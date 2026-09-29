@@ -1,3 +1,4 @@
+import type { ExpenseId, PersonId } from "../domain";
 import * as Application from "../application";
 import { Format } from "./format";
 import { TripScopedController } from "./money";
@@ -348,7 +349,7 @@ export class ItineraryController extends TripScopedController {
             button.disabled = false;
         }
     }
-    formInput(form: any) {
+    formInput(form: any): Application.ItineraryInput {
         const data = new FormData(form);
         const reminderRaw = String(data.get("reminderMinutesBefore") ?? "");
         return {
@@ -357,9 +358,9 @@ export class ItineraryController extends TripScopedController {
             timeZone: String(data.get("timeZone") ?? ""),
             location: String(data.get("location") ?? ""),
             reminderMinutesBefore: reminderRaw === "" ? null : Number(reminderRaw),
-            personIds: data.getAll("personIds").map(String),
+            personIds: data.getAll("personIds").map(String) as PersonId[],
             documents: String(data.get("documents") ?? ""),
-            expenseIds: data.getAll("expenseIds").map(String),
+            expenseIds: data.getAll("expenseIds").map(String) as ExpenseId[],
             notes: String(data.get("notes") ?? "")
         };
     }
