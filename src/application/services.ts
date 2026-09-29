@@ -84,6 +84,147 @@ import {
 } from "./foundation";
 import { TripReadModelService, TripSelectors, TripSnapshotLoader } from "./snapshots";
 
+type PreparationRecord = Omit<Preparation, "kind">;
+type TaskRecord = Omit<Task, "kind">;
+type GoalRecord = Omit<Goal, "kind">;
+type TripFilter = "all" | "active" | "upcoming" | "extended" | "past";
+type TripTemporalStatus = "active" | "upcoming" | "past";
+
+export interface PreparationInput { readonly title?: string; }
+export interface TaskInput {
+    readonly title?: string;
+    readonly priority?: TaskPriority | string;
+    readonly dueAtLocal?: string;
+    readonly note?: string;
+}
+export interface GoalInput { readonly title?: string; }
+export interface HabitInput { readonly title?: string; readonly cadence?: HabitCadence | string; }
+export interface PackingAddInput {
+    readonly name?: string;
+    readonly quantity?: number;
+    readonly category?: string;
+    readonly acquiredDuringTrip?: boolean;
+}
+export interface TripItemUpdateInput {
+    readonly quantity?: number;
+    readonly state?: TripItemState | string;
+    readonly acquiredDuringTrip: boolean;
+    readonly bag?: string;
+    readonly location?: string;
+    readonly notes?: string;
+}
+export interface ItineraryInput {
+    readonly title?: string;
+    readonly startsAtLocal?: string;
+    readonly timeZone?: string;
+    readonly location?: string;
+    readonly notes?: string;
+    readonly reminderMinutesBefore?: number | null;
+    readonly personIds?: readonly PersonId[];
+    readonly documents?: string;
+    readonly expenseIds?: readonly ExpenseId[];
+}
+export interface JournalInput {
+    readonly type?: JournalEntryType | string;
+    readonly content?: string;
+    readonly occurredAtLocal?: string;
+    readonly importantUntil?: string;
+    readonly pinnedToToday?: boolean;
+}
+export interface EncounterInput {
+    readonly personId?: string;
+    readonly name?: string;
+    readonly phone?: string;
+    readonly email?: string;
+    readonly otherContact?: string;
+    readonly socialLink?: string;
+    readonly personNotes?: string;
+    readonly occurredAtLocal?: string;
+    readonly place?: string;
+    readonly context?: string;
+    readonly notes?: string;
+    readonly followUpNote?: string;
+}
+export interface PlaceVisitInput {
+    readonly placeId?: string;
+    readonly name?: string;
+    readonly occurredAtLocal?: string;
+    readonly context?: string;
+    readonly notes?: string;
+}
+export interface TripInput {
+    readonly name?: string;
+    readonly kind?: TripKind | string;
+    readonly startDate?: string;
+    readonly endDate?: string;
+    readonly timeZone?: string;
+}
+export type InboxDestination =
+    | "preparation" | "task" | "packing" | "itinerary" | "goal" | "habit"
+    | "note" | "person" | "place" | "expense" | "document";
+export interface InboxOrganizeInput {
+    readonly destination: InboxDestination;
+    readonly tripId?: TripId;
+    readonly startsAtLocal?: string;
+    readonly cadence?: HabitCadence | string;
+    readonly amount?: number;
+    readonly categoryName?: string;
+    readonly documentKind?: DocumentKind | string;
+    readonly documentScope?: "global" | "trip";
+    readonly documentReference?: string;
+    readonly documentUrl?: string;
+    readonly documentNotes?: string;
+}
+export interface MoneySettingsInput { readonly currency?: string; readonly budgetAmount?: number; }
+export interface CategoryBudgetInput { readonly categoryName?: string; readonly amount?: number; }
+export interface ExpenseInput {
+    readonly amount?: number;
+    readonly occurredOn?: string;
+    readonly categoryName?: string;
+    readonly place?: string;
+    readonly note?: string;
+    readonly paymentMethod?: string;
+}
+export interface PayableInput {
+    readonly title?: string;
+    readonly amount?: number;
+    readonly categoryName?: string;
+    readonly dueDate?: string;
+    readonly notes?: string;
+}
+export interface PersonInput {
+    readonly name?: string;
+    readonly phone?: string;
+    readonly email?: string;
+    readonly otherContact?: string;
+    readonly socialLink?: string;
+    readonly notes?: string;
+}
+export interface DocumentInput {
+    readonly title?: string;
+    readonly kind?: DocumentKind | string;
+    readonly reusable?: boolean;
+    readonly tripId?: TripId | string;
+    readonly referenceNumber?: string;
+    readonly externalUrl?: string;
+    readonly notes?: string;
+}
+interface InboxDestinationServices {
+    readonly preparation: PreparationService;
+    readonly tasks: TaskService;
+    readonly packing: PackingService;
+    readonly itinerary: ItineraryService;
+    readonly goalsHabits: GoalsHabitsService;
+    readonly remember: RememberService;
+    readonly money: MoneyService;
+    readonly documents: DocumentService;
+}
+interface InboxDestinationHandler {
+    readonly label: string;
+    readonly tripRequired: boolean;
+    readonly move: (item: InboxItem, input: InboxOrganizeInput, trip?: Trip) => unknown | Promise<unknown>;
+}
+
 export class PreparationValidationError extends Error {
     constructor(message: string) {
         super(message);
@@ -93,13 +234,13 @@ export class PreparationValidationError extends Error {
 
 export class PreparationService {
     constructor(private readonly repository: PreparationRepository) {}
-    async catalog(tripId: any) {
+    async catalog(tripId: TripId): Promise<ReturnType<typeof TripSelectors.selectPreparation>> {
         return TripSelectors.selectPreparation({ preparationTasks: await this.repository.listForTrip(tripId) });
     }
-    get(id: any) {
+    get(id: WorkItemId): Promise<PreparationRecord | undefined> {
         return this.repository.get(id);
     }
-    async create(tripId: any, input: any) {
+    async create(tripId: TripId, input: PreparationInput): Promise<PreparationRecord> {
         const title = this.validateTitle(input.title);
         const timestamp = new Date().toISOString();
         const task: any = {
@@ -113,7 +254,7 @@ export class PreparationService {
         await this.repository.save(task);
         return task;
     }
-    async update(id: any, input: any) {
+    async update(id: WorkItemId, input: PreparationInput): Promise<PreparationRecord> {
         const existing = await this.requireTask(id);
         const task: any = {
             ...existing,
@@ -123,7 +264,7 @@ export class PreparationService {
         await this.repository.save(task);
         return task;
     }
-    async setCompleted(id: any, completed: any) {
+    async setCompleted(id: WorkItemId, completed: boolean): Promise<PreparationRecord> {
         const existing = await this.requireTask(id);
         if (existing.completed === completed)
             return existing;
@@ -135,13 +276,13 @@ export class PreparationService {
         await this.repository.save(task);
         return task;
     }
-    delete(id: any) {
+    delete(id: WorkItemId): Promise<void> {
         return this.repository.delete(id);
     }
-                            validateTitle(value: any) {
+    private validateTitle(value: any) {
         return Text.required(value, 180, "Add something that needs to be done.", "Keep the preparation task under 180 characters.", (message: any) => new PreparationValidationError(message));
     }
-    async requireTask(id: any) {
+    private async requireTask(id: WorkItemId): Promise<PreparationRecord> {
         return Records.require(this.repository.get(id), "Preparation task not found.");
     }
 }
@@ -159,16 +300,16 @@ export class TaskService {
         private readonly repository: TaskRepository,
         private readonly tripRepository: TripRepository,
     ) {}
-    async catalog(tripId: any) {
+    async catalog(tripId: TripId) {
         const [tasks, trip] = await Promise.all([this.repository.listForTrip(tripId), this.tripRepository.get(tripId)]);
         const catalog = TripSelectors.selectTasks({ tasks });
         catalog.timeZone = trip?.timeZone ?? Temporal.systemTimeZone();
         return catalog;
     }
-    get(id: any) {
+    get(id: WorkItemId): Promise<TaskRecord | undefined> {
         return this.repository.get(id);
     }
-    async create(tripId: any, input: any) {
+    async create(tripId: TripId, input: TaskInput): Promise<TaskRecord> {
         const timestamp = new Date().toISOString();
         const task: any = {
             id: Records.createId("task"),
@@ -185,7 +326,7 @@ export class TaskService {
         await this.repository.save(task);
         return task;
     }
-    async update(id: any, input: any) {
+    async update(id: WorkItemId, input: TaskInput): Promise<TaskRecord> {
         const existing = await this.requireTask(id);
         const task: any = {
             ...existing,
@@ -199,34 +340,34 @@ export class TaskService {
         await this.repository.save(task);
         return task;
     }
-    async setCompleted(id: any, completed: any) {
+    async setCompleted(id: WorkItemId, completed: boolean): Promise<TaskRecord> {
         const existing = await this.requireTask(id);
         if (existing.completed === completed) return existing;
         const task: any = { ...existing, completed, updatedAt: new Date().toISOString() };
         await this.repository.save(task);
         return task;
     }
-    delete(id: any) {
+    delete(id: WorkItemId): Promise<void> {
         return this.repository.delete(id);
     }
-    validateTitle(value: any) {
+    private validateTitle(value: any) {
         return Text.required(value, 180, "Add a task to do.", "Keep the task under 180 characters.", (message: any) => new TaskValidationError(message));
     }
-    validatePriority(value: any) {
+    private validatePriority(value: any) {
         if (!TASK_PRIORITIES.includes(value)) throw new TaskValidationError("Choose a valid task priority.");
         return value;
     }
-    validateNote(value: any) {
+    private validateNote(value: any) {
         const normalized = value?.replace(/\r\n?/g, "\n").trim();
         if (normalized && normalized.length > 1200) throw new TaskValidationError("Keep the task note under 1,200 characters.");
         return normalized;
     }
-    async normalizeDueAt(tripId: any, value: any) {
+    private async normalizeDueAt(tripId: TripId, value: any) {
         if (!value?.trim()) return undefined;
         const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
         return Dates.optionalLocalDateTimeToIso(value, trip.timeZone ?? Temporal.systemTimeZone(), "Choose a valid task date and time.", (message: any) => new TaskValidationError(message));
     }
-    async requireTask(id: any) {
+    private async requireTask(id: WorkItemId): Promise<TaskRecord> {
         return Records.require(this.repository.get(id), "Task not found.");
     }
 }
@@ -245,17 +386,17 @@ export class GoalsHabitsService {
         private readonly habits: HabitRepository,
         private readonly habitCheckIns: HabitCheckInRepository,
     ) {}
-    async catalog(tripId: any) {
+    async catalog(tripId: TripId): Promise<ReturnType<typeof TripSelectors.selectGoalsHabits>> {
         const [goals, habits] = await Promise.all([this.goals.listForTrip(tripId), this.habits.listForTrip(tripId)]);
         return TripSelectors.selectGoalsHabits({ goals, habits });
     }
-    goal(id: any) {
+    goal(id: WorkItemId): Promise<GoalRecord | undefined> {
         return this.goals.get(id);
     }
-    habit(id: any) {
+    habit(id: HabitId): Promise<Habit | undefined> {
         return this.habits.get(id);
     }
-    async createGoal(tripId: any, input: any) {
+    async createGoal(tripId: TripId, input: GoalInput): Promise<GoalRecord> {
         const timestamp = new Date().toISOString();
         const goal: any = {
             id: Records.createId("goal"),
@@ -268,7 +409,7 @@ export class GoalsHabitsService {
         await this.goals.save(goal);
         return goal;
     }
-    async updateGoal(id: any, input: any) {
+    async updateGoal(id: WorkItemId, input: GoalInput): Promise<GoalRecord> {
         const existing = await this.requireGoal(id);
         const goal: any = {
             ...existing,
@@ -278,7 +419,7 @@ export class GoalsHabitsService {
         await this.goals.save(goal);
         return goal;
     }
-    async setGoalCompleted(id: any, completed: any) {
+    async setGoalCompleted(id: WorkItemId, completed: boolean): Promise<GoalRecord> {
         const existing = await this.requireGoal(id);
         if (existing.completed === completed)
             return existing;
@@ -286,10 +427,10 @@ export class GoalsHabitsService {
         await this.goals.save(goal);
         return goal;
     }
-    deleteGoal(id: any) {
+    deleteGoal(id: WorkItemId): Promise<void> {
         return this.goals.delete(id);
     }
-    async createHabit(tripId: any, input: any) {
+    async createHabit(tripId: TripId, input: HabitInput): Promise<Habit> {
         const timestamp = new Date().toISOString();
         const habit: any = {
             id: Records.createId("habit"),
@@ -302,7 +443,7 @@ export class GoalsHabitsService {
         await this.habits.save(habit);
         return habit;
     }
-    async updateHabit(id: any, input: any) {
+    async updateHabit(id: HabitId, input: HabitInput): Promise<Habit> {
         const existing = await this.requireHabit(id);
         const habit: any = {
             ...existing,
@@ -313,22 +454,22 @@ export class GoalsHabitsService {
         await this.habits.save(habit);
         return habit;
     }
-    async deleteHabit(id: any) {
+    async deleteHabit(id: HabitId): Promise<void> {
         const checkIns = await this.habitCheckIns.listForHabit(id);
         await this.habits.deleteWithCheckIns(id, checkIns);
     }
-                                        validateTitle(value: any, kind: any) {
+    private validateTitle(value: any, kind: "goal" | "habit") {
         return Text.required(value, 180, kind === "goal" ? "Add a goal to accomplish." : "Add a habit to maintain.", `Keep the ${kind} under 180 characters.`, (message: any) => new GoalsHabitsValidationError(message));
     }
-    validateCadence(value: any) {
+    private validateCadence(value: any) {
         if (!HABIT_CADENCES.includes(value))
             throw new GoalsHabitsValidationError("Choose a valid habit cadence.");
         return value;
     }
-    async requireGoal(id: any) {
+    private async requireGoal(id: WorkItemId): Promise<GoalRecord> {
         return Records.require(this.goals.get(id), "Goal not found.");
     }
-    async requireHabit(id: any) {
+    private async requireHabit(id: HabitId): Promise<Habit> {
         return Records.require(this.habits.get(id), "Habit not found.");
     }
 }
@@ -353,17 +494,17 @@ export class PackingService {
         private readonly itemRepository: ItemRepository,
         private readonly tripItemRepository: TripItemRepository,
     ) {}
-    async catalog(tripId: any) {
+    async catalog(tripId: TripId): Promise<ReturnType<typeof TripSelectors.selectPacking>> {
         const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
         return TripSelectors.selectPacking({ items, tripItems });
     }
-    getTripItem(id: any) {
+    getTripItem(id: TripItemId): Promise<TripItem | undefined> {
         return this.tripItemRepository.get(id);
     }
-    getItem(id: any) {
+    getItem(id: ItemId): Promise<Item | undefined> {
         return this.itemRepository.get(id);
     }
-    async add(tripId: any, input: any) {
+    async add(tripId: TripId, input: PackingAddInput): Promise<{ item: Item; tripItem: TripItem }> {
         const name = this.validateName(input.name);
         const quantity = this.validateQuantity(input.quantity);
         const category = ItemCategories.normalize(input.category, (message: any) => new PackingValidationError(message));
@@ -392,7 +533,7 @@ export class PackingService {
         }
         return { item, tripItem };
     }
-    async addLibraryItem(tripId: any, itemId: any) {
+    async addLibraryItem(tripId: TripId, itemId: ItemId): Promise<{ item: Item; tripItem: TripItem }> {
         const item = await Records.require(this.itemRepository.get(itemId), "Item not found.");
         const tripItems = await this.tripItemRepository.listForTrip(tripId);
         if (tripItems.some((candidate: any) => candidate.itemId === item.id)) {
@@ -402,7 +543,7 @@ export class PackingService {
         await this.tripItemRepository.save(tripItem);
         return { item, tripItem };
     }
-    async updateTripItem(id: any, input: any) {
+    async updateTripItem(id: TripItemId, input: TripItemUpdateInput): Promise<TripItem> {
         const existing = await this.requireTripItem(id);
         const next: any = {
             ...existing,
@@ -417,7 +558,7 @@ export class PackingService {
         await this.tripItemRepository.save(next);
         return next;
     }
-    async advance(id: any) {
+    async advance(id: TripItemId): Promise<TripItem> {
         const existing = await this.requireTripItem(id);
         const currentIndex = PACKING_STATES.indexOf(existing.state);
         if (currentIndex < 0 || currentIndex === PACKING_STATES.length - 1)
@@ -433,10 +574,10 @@ export class PackingService {
         await this.tripItemRepository.save(next);
         return next;
     }
-    removeFromTrip(id: any) {
+    removeFromTrip(id: TripItemId): Promise<void> {
         return this.tripItemRepository.delete(id);
     }
-    createTripItem(tripId: any, itemId: any, quantity: any, acquiredDuringTrip: any) {
+    private createTripItem(tripId: TripId, itemId: ItemId, quantity: number, acquiredDuringTrip: boolean): TripItem {
         const timestamp = new Date().toISOString();
         return {
             id: Records.createId("trip-item"),
@@ -449,24 +590,24 @@ export class PackingService {
             updatedAt: timestamp
         };
     }
-    async requireTripItem(id: any) {
+    private async requireTripItem(id: TripItemId): Promise<TripItem> {
         return Records.require(this.tripItemRepository.get(id), "Trip item not found.");
     }
-                validateName(value: any) {
+    private validateName(value: any) {
         return Text.required(value, 120, "Add an item name.", "Keep the item name under 120 characters.", (message: any) => new PackingValidationError(message));
     }
-    validateQuantity(value: any) {
+    private validateQuantity(value: any) {
         if (!Number.isInteger(value) || value < 1 || value > DATA_LIMITS.tripItemQuantity) {
             throw new PackingValidationError("Quantity must be a whole number from 1 to 9,999.");
         }
         return value;
     }
-    validateState(value: any) {
+    private validateState(value: any) {
         if (!PACKING_STATES.includes(value))
             throw new PackingValidationError("Choose a valid item state.");
         return value;
     }
-    applyOptional(target: any, key: any, value: any, maxLength: any, message: any) {
+    private applyOptional(target: any, key: any, value: any, maxLength: any, message: any) {
         Text.setOptional(target, key, Text.optional(value, maxLength, message, (error: any) => new PackingValidationError(error)));
     }
 }
@@ -486,7 +627,7 @@ export class ItineraryService {
         private readonly snapshotLoader: TripSnapshotLoader,
         private readonly tripRepository: TripRepository,
     ) {}
-    async catalog(tripId: any) {
+    async catalog(tripId: TripId): Promise<ReturnType<typeof TripSelectors.selectItinerary>> {
         const now = new Date();
         const [snapshot, trip] = await Promise.all([
             this.snapshotLoader.load(tripId, "itinerary"),
@@ -494,10 +635,10 @@ export class ItineraryService {
         ]);
         return TripSelectors.selectItinerary(snapshot, now, trip ?? { timeZone: Temporal.systemTimeZone() });
     }
-    get(id: any) {
+    get(id: ItineraryEventId): Promise<ItineraryEvent | undefined> {
         return this.itineraryRepository.get(id);
     }
-    async entry(id: any) {
+    async entry(id: ItineraryEventId) {
         const event = await this.itineraryRepository.get(id);
         if (!event)
             return undefined;
@@ -508,7 +649,7 @@ export class ItineraryService {
         const catalog = TripSelectors.selectItinerary(snapshot, new Date(), trip ?? { timeZone: Temporal.systemTimeZone() });
         return catalog.entries.find((entry: any) => entry.event.id === id);
     }
-    async create(tripId: any, input: any) {
+    async create(tripId: TripId, input: ItineraryInput): Promise<ItineraryEvent> {
         const normalized = await this.normalize(input, tripId);
         const timestamp = new Date().toISOString();
         const event: any = {
@@ -531,7 +672,7 @@ export class ItineraryService {
         await this.itineraryRepository.save(event);
         return event;
     }
-    async update(id: any, input: any) {
+    async update(id: ItineraryEventId, input: ItineraryInput): Promise<ItineraryEvent> {
         const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
         const normalized = await this.normalize(input, existing.tripId);
         const next: any = {
@@ -553,10 +694,10 @@ export class ItineraryService {
         await this.itineraryRepository.save(next);
         return next;
     }
-    delete(id: any) {
+    delete(id: ItineraryEventId): Promise<void> {
         return this.itineraryRepository.delete(id);
     }
-    async setCompleted(id: any, completed: any) {
+    async setCompleted(id: ItineraryEventId, completed: boolean): Promise<ItineraryEvent> {
         const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
         if (Boolean(existing.completed) === completed)
             return existing;
@@ -564,7 +705,7 @@ export class ItineraryService {
         await this.itineraryRepository.save(next);
         return next;
     }
-                async normalize(input: any, tripId: any) {
+    private async normalize(input: ItineraryInput, tripId: TripId) {
         const title = Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", (message: any) => new ItineraryValidationError(message));
         const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
         const tripTimeZone = trip.timeZone ?? Temporal.systemTimeZone();
@@ -592,7 +733,7 @@ export class ItineraryService {
             throw new ItineraryValidationError("Choose expenses from this trip.");
         return { title, startsAt, timeZone, location, reminderMinutesBefore, personIds, documentIds, expenseIds, notes };
     }
-    normalizeReminder(value: any) {
+    private normalizeReminder(value: number | null | undefined): ReminderMinutesBefore | undefined {
         if (value === null || value === undefined || Number.isNaN(value))
             return undefined;
         if (!REMINDER_VALUES.includes(value)) {
@@ -600,7 +741,7 @@ export class ItineraryService {
         }
         return value;
     }
-    parseRelationshipNames(raw: any, maxLength: any, label: any) {
+    private parseRelationshipNames(raw: string, maxLength: number, label: string): string[] {
         const seen = new Set();
         const values: any[] = [];
         for (const part of raw.split(",")) {
@@ -628,23 +769,23 @@ export class TravelService {
         private readonly habitCheckIns: HabitCheckInRepository,
         private readonly snapshotLoader: TripSnapshotLoader,
     ) {}
-    async catalog(trip: any, now: any = new Date()) {
+    async catalog(trip: Trip, now: Date = new Date()): Promise<ReturnType<typeof TripSelectors.selectTravel>> {
         const snapshot = await this.snapshotLoader.load(trip.id, "travel");
         return TripSelectors.selectTravel(snapshot, trip, now);
     }
-    setPreparationCompleted(id: any, completed: any) {
+    setPreparationCompleted(id: WorkItemId, completed: boolean) {
         return this.preparation.setCompleted(id, completed);
     }
-    setTaskCompleted(id: any, completed: any) {
+    setTaskCompleted(id: WorkItemId, completed: boolean) {
         return this.tasks.setCompleted(id, completed);
     }
-    setGoalCompleted(id: any, completed: any) {
+    setGoalCompleted(id: WorkItemId, completed: boolean) {
         return this.goalsHabits.setGoalCompleted(id, completed);
     }
-    advanceItem(id: any) {
+    advanceItem(id: TripItemId) {
         return this.packing.advance(id);
     }
-    async setHabitSatisfied(habitId: any, tripId: any, date: any, satisfied: any) {
+    async setHabitSatisfied(habitId: HabitId, tripId: TripId, date: string, satisfied: boolean): Promise<void> {
         const habit = await this.goalsHabits.habit(habitId);
         if (!habit || habit.tripId !== tripId)
             throw new Error("Habit not found for this trip.");
@@ -665,7 +806,7 @@ export class TravelService {
             createdAt: timestamp
         });
     }
-                inHabitPeriod(checkInDate: any, referenceDate: any, cadence: any) {
+    private inHabitPeriod(checkInDate: string, referenceDate: string, cadence: HabitCadence) {
         if (cadence === "daily" || cadence === "flexible")
             return checkInDate === referenceDate;
         const start = Temporal.startOfIsoWeek(referenceDate);
@@ -680,7 +821,7 @@ export class GlobalTodayService {
         private readonly readModels: TripReadModelService,
         private readonly travel: TravelService,
     ) {}
-    async catalog(now: any = new Date()) {
+    async catalog(now: Date = new Date()) {
         const today = Temporal.localIsoDate(now);
         const tripCatalog = await this.trips.catalog("all");
         const activeTrips = tripCatalog.items.filter((trip: any) => this.trips.classify(trip, now) === "active");
@@ -729,12 +870,12 @@ export class GlobalTodayService {
         if (nextEvent) summary.nextEvent = nextEvent;
         return { today, activeTrips: activeFocus, ...(nextFocus ? { nextTrip: nextFocus } : {}), focusTrips, summary, todayEvents, upcomingEvents, tasks, completedTasks, goals, completedGoals, preparationAttention, habits, packingAttention, withMe, reminders, importantNotes, moneySignals };
     }
-    setPreparationCompleted(id: any, completed: any) { return this.travel.setPreparationCompleted(id, completed); }
-    setTaskCompleted(id: any, completed: any) { return this.travel.setTaskCompleted(id, completed); }
-    setGoalCompleted(id: any, completed: any) { return this.travel.setGoalCompleted(id, completed); }
-    setHabitSatisfied(habitId: any, tripId: any, date: any, satisfied: any) { return this.travel.setHabitSatisfied(habitId, tripId, date, satisfied); }
-    advanceItem(id: any) { return this.travel.advanceItem(id); }
-    nextEvent(focusTrips: any, now: any) {
+    setPreparationCompleted(id: WorkItemId, completed: boolean) { return this.travel.setPreparationCompleted(id, completed); }
+    setTaskCompleted(id: WorkItemId, completed: boolean) { return this.travel.setTaskCompleted(id, completed); }
+    setGoalCompleted(id: WorkItemId, completed: boolean) { return this.travel.setGoalCompleted(id, completed); }
+    setHabitSatisfied(habitId: HabitId, tripId: TripId, date: string, satisfied: boolean) { return this.travel.setHabitSatisfied(habitId, tripId, date, satisfied); }
+    advanceItem(id: TripItemId) { return this.travel.advanceItem(id); }
+    private nextEvent(focusTrips: any, now: Date) {
         const candidates = focusTrips
             .flatMap((focus: any) => focus.catalog.summary.nextEvent ? [{ trip: focus.trip, entry: focus.catalog.summary.nextEvent }] : [])
             .sort((a: any, b: any) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
@@ -753,14 +894,14 @@ export class ReturnService {
         private readonly packing: PackingService,
         private readonly snapshotLoader: TripSnapshotLoader,
     ) {}
-    async catalog(trip: any, now: any = new Date()) {
+    async catalog(trip: Trip, now: Date = new Date()): Promise<ReturnType<typeof TripSelectors.selectReturn>> {
         const snapshot = await this.snapshotLoader.load(trip.id, "return");
         return TripSelectors.selectReturn(snapshot, trip, now);
     }
-    setTaskCompleted(id: any, completed: any) {
+    setTaskCompleted(id: WorkItemId, completed: boolean) {
         return this.tasks.setCompleted(id, completed);
     }
-    advanceItem(id: any) {
+    advanceItem(id: TripItemId) {
         return this.packing.advance(id);
     }
 }
@@ -782,7 +923,7 @@ export class RememberService {
         private readonly placeVisits: PlaceVisitRepository,
         private readonly tripRepository: TripRepository,
     ) {}
-    async catalog(tripId: any) {
+    async catalog(tripId: TripId): Promise<ReturnType<typeof TripSelectors.selectRemember>> {
         const [journalEntries, encounters, people, placeVisits, places, trip] = await Promise.all([
             this.journal.listForTrip(tripId),
             this.encounters.listForTrip(tripId),
@@ -793,10 +934,10 @@ export class RememberService {
         ]);
         return TripSelectors.selectRemember({ journalEntries, encounters, people, placeVisits, places }, trip ?? { timeZone: Temporal.systemTimeZone() });
     }
-    journalEntry(id: any) {
+    journalEntry(id: JournalEntryId): Promise<JournalEntry | undefined> {
         return this.journal.get(id);
     }
-    async createJournalEntry(tripId: any, input: any) {
+    async createJournalEntry(tripId: TripId, input: JournalInput): Promise<JournalEntry> {
         const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
         const timestamp = new Date().toISOString();
         const entry: any = {
@@ -809,7 +950,7 @@ export class RememberService {
         await this.journal.save(entry);
         return entry;
     }
-    async updateJournalEntry(id: any, input: any) {
+    async updateJournalEntry(id: JournalEntryId, input: JournalInput): Promise<JournalEntry> {
         const existing = await Records.require(this.journal.get(id), "Journal entry not found.");
         if (existing.type === "final-reflection")
             throw new RememberValidationError("Edit the final reflection in its dedicated field.");
@@ -826,8 +967,8 @@ export class RememberService {
         await this.journal.save(entry);
         return entry;
     }
-    deleteJournalEntry(id: any) { return this.journal.delete(id); }
-    async saveFinalReflection(tripId: any, contentValue: any) {
+    deleteJournalEntry(id: JournalEntryId): Promise<void> { return this.journal.delete(id); }
+    async saveFinalReflection(tripId: TripId, contentValue: string): Promise<JournalEntry> {
         const content = this.normalizeRequiredText(contentValue, 6000, "Write a final reflection before saving it.", "Keep the final reflection under 6,000 characters.", false);
         const entries = await this.journal.listForTrip(tripId);
         const existing = entries.find((entry: any) => entry.type === "final-reflection");
@@ -838,8 +979,8 @@ export class RememberService {
         await this.journal.save(entry);
         return entry;
     }
-    encounterEntry(id: any) { return this.encounters.get(id); }
-    async createEncounter(tripId: any, input: any) {
+    encounterEntry(id: EncounterId): Promise<Encounter | undefined> { return this.encounters.get(id); }
+    async createEncounter(tripId: TripId, input: EncounterInput): Promise<Encounter> {
         const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(tripId));
         const personState = await this.resolvePerson(normalized);
         const person = personState.record;
@@ -856,7 +997,7 @@ export class RememberService {
             await this.encounters.save(encounter);
         return encounter;
     }
-    async updateEncounter(id: any, input: any) {
+    async updateEncounter(id: EncounterId, input: EncounterInput): Promise<Encounter> {
         const existing = await Records.require(this.encounters.get(id), "Encounter not found.");
         const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
         const personState = await this.resolvePerson(normalized);
@@ -873,13 +1014,13 @@ export class RememberService {
             await this.encounters.save(encounter);
         return encounter;
     }
-    deleteEncounter(id: any) { return this.encounters.delete(id); }
-    async personForEncounter(id: any) {
+    deleteEncounter(id: EncounterId): Promise<void> { return this.encounters.delete(id); }
+    async personForEncounter(id: EncounterId): Promise<Person | undefined> {
         const encounter = await this.encounters.get(id);
         return encounter ? this.people.get(encounter.personId) : undefined;
     }
-    placeVisit(id: any) { return this.placeVisits.get(id); }
-    async createPlaceVisit(tripId: any, input: any) {
+    placeVisit(id: PlaceVisitId): Promise<PlaceVisit | undefined> { return this.placeVisits.get(id); }
+    async createPlaceVisit(tripId: TripId, input: PlaceVisitInput): Promise<PlaceVisit> {
         const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
         const placeState = await this.resolvePlace(normalized);
         const place = placeState.record;
@@ -891,7 +1032,7 @@ export class RememberService {
         await this.placeVisits.saveWithLifecycle(visit, placeState.created ? place : undefined);
         return visit;
     }
-    async updatePlaceVisit(id: any, input: any) {
+    async updatePlaceVisit(id: PlaceVisitId, input: PlaceVisitInput): Promise<PlaceVisit> {
         const existing = await Records.require(this.placeVisits.get(id), "Place visit not found.");
         const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
         const placeState = await this.resolvePlace(normalized);
@@ -903,16 +1044,16 @@ export class RememberService {
         await this.placeVisits.saveWithLifecycle(visit, placeState.created ? place : undefined, existing.placeId);
         return visit;
     }
-    async deletePlaceVisit(id: any) {
+    async deletePlaceVisit(id: PlaceVisitId): Promise<void> {
         const visit = await this.placeVisits.get(id);
         if (visit)
             await this.placeVisits.deleteWithLifecycle(visit);
     }
-    async placeForVisit(id: any) {
+    async placeForVisit(id: PlaceVisitId): Promise<Place | undefined> {
         const visit = await this.placeVisits.get(id);
         return visit ? this.places.get(visit.placeId) : undefined;
     }
-    journalTypeLabel(type: any) {
+    journalTypeLabel(type: JournalEntryType | string): string {
         if (type === "journal")
             return "Journal";
         if (type === "note")
@@ -923,7 +1064,7 @@ export class RememberService {
             return "Reflection";
         return "Final reflection";
     }
-    normalizeJournal(input: any, timeZone: any) {
+    private normalizeJournal(input: JournalInput, timeZone: string) {
         if (!JOURNAL_TYPES.includes(input.type))
             throw new RememberValidationError("Choose a valid journal entry type.");
         const content = this.normalizeRequiredText(input.content, 6000, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
@@ -933,7 +1074,7 @@ export class RememberService {
             throw new RememberValidationError("Choose a valid important-until date.");
         return { type: input.type, content, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), ...(importantUntil ? { importantUntil } : {}) };
     }
-    normalizeEncounter(input: any, timeZone: any) {
+    private normalizeEncounter(input: EncounterInput, timeZone: string) {
         const result: any = {};
         const personId = input.personId?.trim();
         if (personId)
@@ -958,7 +1099,7 @@ export class RememberService {
         Text.assignOptional(result, "followUpNote", this.normalizeOptionalTextShared(input.followUpNote, 500, "Keep the follow-up note under 500 characters.", false));
         return result;
     }
-    normalizePlaceVisit(input: any, timeZone: any) {
+    private normalizePlaceVisit(input: PlaceVisitInput, timeZone: string) {
         const result: any = {};
         const placeId = input.placeId?.trim();
         if (placeId)
@@ -970,7 +1111,7 @@ export class RememberService {
         Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep place notes under 1,500 characters.", false));
         return result;
     }
-    async resolvePerson(input: any) {
+    private async resolvePerson(input: any) {
         if (input.personId) {
             const person = await this.people.get(input.personId);
             if (!person)
@@ -983,7 +1124,7 @@ export class RememberService {
             Text.setOptional(person, field, input[source!]);
         return { record: person, created: true };
     }
-    async resolvePlace(input: any) {
+    private async resolvePlace(input: any) {
         if (input.placeId) {
             const place = await this.places.get(input.placeId);
             if (!place)
@@ -993,17 +1134,17 @@ export class RememberService {
         const timestamp = new Date().toISOString();
         return { record: { id: Records.createId("place"), name: input.name, createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
-    normalizeOptionalDateTimeShared(value: any, timeZone: any) {
+    private normalizeOptionalDateTimeShared(value: any, timeZone: string) {
         return Dates.optionalLocalDateTimeToIso(value, timeZone, "Choose a valid date and time for this trip's time zone.", (message: any) => new RememberValidationError(message));
     }
-    async timeZoneForTrip(tripId: any) {
+    private async timeZoneForTrip(tripId: TripId): Promise<string> {
         const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
         return trip.timeZone ?? Temporal.systemTimeZone();
     }
-    normalizeRequiredText(value: any, max: any, emptyMessage: any, longMessage: any, collapseWhitespace: any) {
+    private normalizeRequiredText(value: any, max: number, emptyMessage: string, longMessage: string, collapseWhitespace: boolean) {
         return Text.required(value, max, emptyMessage, longMessage, (message: any) => new RememberValidationError(message), collapseWhitespace);
     }
-    normalizeOptionalTextShared(value: any, max: any, longMessage: any, collapseWhitespace: any = true) {
+    private normalizeOptionalTextShared(value: any, max: number, longMessage: string, collapseWhitespace: boolean = true) {
         return Text.optional(value, max, longMessage, (message: any) => new RememberValidationError(message), collapseWhitespace);
     }
             }
@@ -1020,17 +1161,17 @@ export class TripService {
         private readonly repository: TripRepository,
         private readonly aggregateRepository: TripAggregateRepository,
     ) {}
-    async catalog(filter: any = "all") {
+    async catalog(filter: TripFilter = "all") {
         const trips = await this.repository.list();
         return {
             items: this.sortTrips(trips.filter((trip: any) => this.matchesFilter(trip, filter))),
             counts: this.countTrips(trips)
         };
     }
-    get(id: any) {
+    get(id: TripId): Promise<Trip | undefined> {
         return this.repository.get(id);
     }
-    async create(input: any) {
+    async create(input: TripInput): Promise<Trip> {
         const normalized = this.validateAndNormalize(input);
         const timestamp = new Date().toISOString();
         const trip: any = {
@@ -1042,7 +1183,7 @@ export class TripService {
         await this.repository.save(trip);
         return trip;
     }
-    async update(id: any, input: any) {
+    async update(id: TripId, input: TripInput): Promise<Trip> {
         const existing = await Records.require(this.repository.get(id), "Trip not found.");
         const normalized = this.validateAndNormalize(input);
         const trip: any = {
@@ -1053,14 +1194,14 @@ export class TripService {
         await this.repository.save(trip);
         return trip;
     }
-    delete(id: any) {
+    delete(id: TripId): Promise<void> {
         return this.aggregateRepository.delete(id);
     }
-    classify(trip: any, reference: any = new Date()) {
+    classify(trip: Trip, reference: Date | string = new Date()): TripTemporalStatus {
         const today = typeof reference === "string" ? reference : Temporal.dateInTimeZone(reference, trip.timeZone ?? Temporal.systemTimeZone());
         return Temporal.classifyTrip(trip, today);
     }
-    countTrips(trips: any) {
+    private countTrips(trips: readonly Trip[]) {
         const counts: any = { all: trips.length, active: 0, upcoming: 0, extended: 0, past: 0 };
         trips.forEach((trip: any) => {
             counts[this.classify(trip)] += 1;
@@ -1069,14 +1210,14 @@ export class TripService {
         });
         return counts;
     }
-    matchesFilter(trip: any, filter: any) {
+    private matchesFilter(trip: Trip, filter: TripFilter): boolean {
         if (filter === "all")
             return true;
         if (filter === "extended")
             return trip.kind === "extended";
         return this.classify(trip) === filter;
     }
-    sortTrips(trips: any) {
+    private sortTrips(trips: readonly Trip[]): Trip[] {
         const statusRank: any = {
             active: 0,
             upcoming: 1,
@@ -1101,7 +1242,7 @@ export class TripService {
             return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
         });
     }
-    validateAndNormalize(input: any) {
+    private validateAndNormalize(input: TripInput) {
         const name = Text.required(input.name, 120, "Give this trip a name.", "Keep the trip name under 120 characters.", (message: any) => new TripValidationError(message));
         if (input.kind !== "short" && input.kind !== "extended")
             throw new TripValidationError("Choose a valid trip type.");
@@ -1124,7 +1265,9 @@ export class InboxValidationError extends Error {
 }
 
 export class InboxDestinationHandlers {
-    constructor(services: any) {
+    private readonly handlers: Map<InboxDestination, InboxDestinationHandler>;
+
+    constructor(services: InboxDestinationServices) {
         this.handlers = new Map([
             ["preparation", { label: "Preparation", tripRequired: true, move: (item: any, input: any, trip: any) => services.preparation.create(trip.id, { title: item.content }) }],
             ["task", { label: "Task", tripRequired: true, move: (item: any, input: any, trip: any) => services.tasks.create(trip.id, { title: item.content }) }],
@@ -1165,19 +1308,19 @@ export class InboxDestinationHandlers {
                 }]
         ]);
     }
-    has(destination: any) {
+    has(destination: InboxDestination): boolean {
         return this.handlers.has(destination);
     }
-    requiresTrip(destination: any) {
+    requiresTrip(destination: InboxDestination): boolean {
         return this.require(destination).tripRequired;
     }
-    move(destination: any, item: any, input: any, trip: any) {
+    move(destination: InboxDestination, item: InboxItem, input: InboxOrganizeInput, trip?: Trip) {
         return this.require(destination).move(item, input, trip);
     }
-    label(destination: any) {
+    label(destination: InboxDestination): string {
         return this.require(destination).label;
     }
-    require(destination: any) {
+    private require(destination: InboxDestination): InboxDestinationHandler {
         const handler = this.handlers.get(destination);
         if (!handler)
             throw new InboxValidationError("Choose where this Inbox item belongs.");
@@ -1198,10 +1341,10 @@ export class InboxService {
             trips: tripCatalog.items
         };
     }
-    get(id: any) {
+    get(id: InboxItemId): Promise<InboxItem | undefined> {
         return this.repository.get(id);
     }
-    async capture(contentValue: any) {
+    async capture(contentValue: string): Promise<InboxItem> {
         const timestamp = new Date().toISOString();
         const item: any = {
             id: Records.createId("inbox"),
@@ -1212,7 +1355,7 @@ export class InboxService {
         await this.repository.save(item);
         return item;
     }
-    async update(id: any, contentValue: any) {
+    async update(id: InboxItemId, contentValue: string): Promise<InboxItem> {
         const existing = await this.requireItem(id);
         const item: any = {
             ...existing,
@@ -1222,10 +1365,10 @@ export class InboxService {
         await this.repository.save(item);
         return item;
     }
-    delete(id: any) {
+    delete(id: InboxItemId): Promise<void> {
         return this.repository.delete(id);
     }
-    async organize(id: any, input: any) {
+    async organize(id: InboxItemId, input: InboxOrganizeInput): Promise<void> {
         const item = await this.requireItem(id);
         if (!this.destinations.has(input.destination))
             throw new InboxValidationError("Choose where this Inbox item belongs.");
@@ -1240,10 +1383,10 @@ export class InboxService {
         await this.destinations.move(input.destination, item, input, trip);
         await this.repository.delete(item.id);
     }
-    destinationLabel(destination: any) {
+    destinationLabel(destination: InboxDestination): string {
         return this.destinations.label(destination);
     }
-    validateContent(value: any) {
+    private validateContent(value: string): string {
         const content = value.replace(/\r\n?/g, "\n").trim();
         if (!content)
             throw new InboxValidationError("Capture something before adding it.");
@@ -1251,7 +1394,7 @@ export class InboxService {
             throw new InboxValidationError("Keep an Inbox item under 1,200 characters.");
         return content;
     }
-    async requireItem(id: any) {
+    private async requireItem(id: InboxItemId): Promise<InboxItem> {
         return Records.require(this.repository.get(id), "Inbox item not found.");
     }
 }
@@ -1274,7 +1417,7 @@ export class MoneyService {
         private readonly itineraryRepository: ItineraryRepository,
         private readonly tripRepository: TripRepository,
     ) {}
-    async catalog(tripId: any, now: any = new Date()) {
+    async catalog(tripId: TripId, now: Date = new Date()) {
         const [moneySettings, expenseCategories, categoryBudgets, expenses, payables, defaultCurrency, trip] = await Promise.all([
             this.settingsRepository.get(tripId),
             this.categoryRepository.list(),
@@ -1288,7 +1431,7 @@ export class MoneyService {
             tripId, moneySettings, expenseCategories, categoryBudgets, expenses, payables, defaultCurrency
         }, now, trip?.timeZone ?? Temporal.systemTimeZone());
     }
-    async ensureCanonicalSettingsForWrite(tripId: any) {
+    private async ensureCanonicalSettingsForWrite(tripId: TripId) {
         const existing = await this.settingsRepository.get(tripId);
         if (existing) {
             if (!normalizeTwoDecimalCurrencyCode(existing.currency))
@@ -1302,10 +1445,10 @@ export class MoneyService {
             created: true
         };
     }
-    hasMoneyData(settings: any, categoryBudgets: any, expenses: any, payables: any) {
+    private hasMoneyData(settings: any, categoryBudgets: readonly CategoryBudget[], expenses: readonly Expense[], payables: readonly Payable[]): boolean {
         return settings?.budgetAmount !== undefined || categoryBudgets.length > 0 || expenses.length > 0 || payables.length > 0;
     }
-    async saveSettings(tripId: any, input: any) {
+    async saveSettings(tripId: TripId, input: MoneySettingsInput) {
         const [existing, categoryBudgets, expenses, payables] = await Promise.all([
             this.settingsRepository.get(tripId),
             this.categoryBudgetRepository.listForTrip(tripId),
@@ -1344,7 +1487,7 @@ export class MoneyService {
         await this.settingsRepository.save(next);
         return next;
     }
-    async saveCategoryBudget(tripId: any, input: any) {
+    async saveCategoryBudget(tripId: TripId, input: CategoryBudgetInput): Promise<CategoryBudget> {
         const categoryName = this.validateCategoryName(input.categoryName);
         const amount = this.validatePositiveAmount(input.amount, "Category budget");
         const [categoryState, settingsState, budgets] = await Promise.all([
@@ -1361,13 +1504,13 @@ export class MoneyService {
         await this.settingsRepository.saveCategoryBudget(settingsState.created ? settingsState.settings : undefined, categoryState.created ? category : undefined, budget);
         return budget;
     }
-    async deleteCategoryBudget(id: any) {
+    async deleteCategoryBudget(id: CategoryBudgetId): Promise<void> {
         const budget = await this.categoryBudgetRepository.get(id);
         if (!budget) return;
         await this.categoryBudgetRepository.delete(id);
         await this.cleanupCategoryIfUnused(budget.categoryId);
     }
-    async createExpense(tripId: any, input: any) {
+    async createExpense(tripId: TripId, input: ExpenseInput): Promise<Expense> {
         const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
         const defaultOccurredOn = Temporal.dateInTimeZone(new Date(), trip.timeZone ?? Temporal.systemTimeZone());
         const normalized = this.normalizeExpense(input, defaultOccurredOn);
@@ -1393,7 +1536,7 @@ export class MoneyService {
         await this.settingsRepository.saveExpense(settingsState.created ? settingsState.settings : undefined, categoryState?.created ? category : undefined, expense);
         return expense;
     }
-    async updateExpense(id: any, input: any) {
+    async updateExpense(id: ExpenseId, input: ExpenseInput): Promise<Expense> {
         const existing = await Records.require(this.expenseRepository.get(id), "Expense not found.");
         const normalized = this.normalizeExpense(input, existing.occurredOn);
         const [categoryState, settingsState] = await Promise.all([
@@ -1419,10 +1562,10 @@ export class MoneyService {
             await this.cleanupCategoryIfUnused(existing.categoryId);
         return expense;
     }
-    expense(id: any) {
+    expense(id: ExpenseId): Promise<Expense | undefined> {
         return this.expenseRepository.get(id);
     }
-    async deleteExpense(id: any) {
+    async deleteExpense(id: ExpenseId): Promise<void> {
         const expense = await this.expenseRepository.get(id);
         if (!expense)
             return;
@@ -1445,11 +1588,11 @@ export class MoneyService {
         if (expense.categoryId)
             await this.cleanupCategoryIfUnused(expense.categoryId);
     }
-    async categoryForExpense(id: any) {
+    async categoryForExpense(id: ExpenseId): Promise<ExpenseCategory | undefined> {
         const expense = await this.expenseRepository.get(id);
         return expense?.categoryId ? this.categoryRepository.get(expense.categoryId) : undefined;
     }
-    async createPayable(tripId: any, input: any) {
+    async createPayable(tripId: TripId, input: PayableInput): Promise<Payable> {
         const normalized = this.normalizePayable(input);
         const [categoryState, settingsState] = await Promise.all([
             normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(undefined),
@@ -1469,14 +1612,14 @@ export class MoneyService {
         await this.settingsRepository.savePayable(settingsState.created ? settingsState.settings : undefined, categoryState?.created ? category : undefined, payable);
         return payable;
     }
-    async deletePayable(id: any) {
+    async deletePayable(id: PayableId): Promise<void> {
         const payable = await this.payableRepository.get(id);
         if (!payable) return;
         await this.payableRepository.delete(id);
         if (payable.categoryId)
             await this.cleanupCategoryIfUnused(payable.categoryId);
     }
-    async setPayablePaid(id: any, paid: any, createExpense: any = false) {
+    async setPayablePaid(id: PayableId, paid: boolean, createExpense: boolean = false): Promise<Payable> {
         const existing = await Records.require(this.payableRepository.get(id), "Payment not found.");
         if (!paid && existing.expenseId && await this.expenseRepository.get(existing.expenseId)) {
             throw new MoneyValidationError("This payment is linked to an expense. Remove that expense before marking it unpaid.");
@@ -1507,7 +1650,7 @@ export class MoneyService {
             await this.payableRepository.save(next);
         return next;
     }
-    normalizePayable(input: any) {
+    private normalizePayable(input: PayableInput) {
         const result: any = {
             title: Text.required(input.title, 180, "Add what needs to be paid.", "Keep the payment title under 180 characters.", (message: any) => new MoneyValidationError(message))
         };
@@ -1521,7 +1664,7 @@ export class MoneyService {
         Text.assignOptional(result, "notes", this.normalizeOptionalText(input.notes, 1200, "Keep payment notes under 1,200 characters.", false));
         return result;
     }
-    normalizeExpense(input: any, defaultOccurredOn: any) {
+    private normalizeExpense(input: ExpenseInput, defaultOccurredOn: string) {
         const result: any = {
             amount: this.validatePositiveAmount(input.amount, "Expense amount"),
             occurredOn: this.validateDate(input.occurredOn ?? defaultOccurredOn)
@@ -1534,7 +1677,7 @@ export class MoneyService {
         Text.assignOptional(result, "paymentMethod", this.normalizeOptionalText(input.paymentMethod, 100, "Keep the payment method under 100 characters."));
         return result;
     }
-    async categoryUsage(categoryId: any) {
+    private async categoryUsage(categoryId: ExpenseCategoryId) {
         const category = await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
         const [budgets, expenses, payables] = await Promise.all([
             this.categoryBudgetRepository.listForCategory(categoryId),
@@ -1543,7 +1686,7 @@ export class MoneyService {
         ]);
         return { category, budgetCount: budgets.length, expenseCount: expenses.length, payableCount: payables.length, referenceCount: budgets.length + expenses.length + payables.length };
     }
-    async renameCategory(categoryId: any, name: any) {
+    async renameCategory(categoryId: ExpenseCategoryId, name: string): Promise<ExpenseCategory> {
         const existing = await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
         const normalized = this.validateCategoryName(name);
         const targetKey = Text.key(normalized);
@@ -1556,13 +1699,13 @@ export class MoneyService {
         await this.categoryRepository.save(next);
         return next;
     }
-    async deleteCategory(categoryId: any) {
+    async deleteCategory(categoryId: ExpenseCategoryId): Promise<void> {
         const usage = await this.categoryUsage(categoryId);
         if (usage.referenceCount > 0)
             throw new MoneyValidationError(`This category is still used by ${usage.referenceCount} Money record${usage.referenceCount === 1 ? "" : "s"}. Remove or reassign those references first.`);
         await this.categoryRepository.delete(categoryId);
     }
-    async cleanupCategoryIfUnused(categoryId: any) {
+    private async cleanupCategoryIfUnused(categoryId: ExpenseCategoryId | undefined): Promise<void> {
         if (!categoryId) return;
         const [budgets, expenses, payables] = await Promise.all([
             this.categoryBudgetRepository.listForCategory(categoryId),
@@ -1572,40 +1715,40 @@ export class MoneyService {
         if (budgets.length === 0 && expenses.length === 0 && payables.length === 0)
             await this.categoryRepository.delete(categoryId);
     }
-    async prepareCategory(name: any) {
+    private async prepareCategory(name: string) {
         const index = Reusable.indexByName(await this.categoryRepository.list(), (category: any) => category.name);
         const existing = index.get(Text.key(name));
         if (existing) return { record: existing, created: false };
         const timestamp = new Date().toISOString();
         return { record: { id: Records.createId("expense-category"), name, createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
-    validateCategoryName(value: any) {
+    private validateCategoryName(value: any) {
         return Text.required(value, 80, "Add a category name.", "Keep the category under 80 characters.", (message: any) => new MoneyValidationError(message));
     }
-    validateCurrency(value: any) {
+    private validateCurrency(value: any) {
         const normalized = normalizeTwoDecimalCurrencyCode(value);
         if (!normalized)
             throw new MoneyValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
         return normalized;
     }
-    validatePositiveAmount(value: any, label: any) {
+    private validatePositiveAmount(value: any, label: string) {
         if (!Number.isFinite(value) || value <= 0 || value > DATA_LIMITS.moneyAmount) {
             throw new MoneyValidationError(`${label} must be greater than zero.`);
         }
         return Math.round(value * 100) / 100;
     }
-    validateNonNegativeAmount(value: any, label: any) {
+    private validateNonNegativeAmount(value: any, label: string) {
         if (!Number.isFinite(value) || value < 0 || value > DATA_LIMITS.moneyAmount) {
             throw new MoneyValidationError(`${label} must be zero or greater.`);
         }
         return Math.round(value * 100) / 100;
     }
-    validateDate(value: any) {
+    private validateDate(value: any) {
         if (!Dates.isIsoDate(value))
             throw new MoneyValidationError("Choose a valid expense date.");
         return value;
     }
-    normalizeOptionalText(value: any, max: any, message: any, collapseWhitespace: any = true) {
+    private normalizeOptionalText(value: any, max: number, message: string, collapseWhitespace: boolean = true) {
         return Text.optional(value, max, message, (error: any) => new MoneyValidationError(error), collapseWhitespace);
     }
 }
@@ -1647,7 +1790,7 @@ export class ItemLibraryService {
             return { item, tripCount: itemUsage?.trips.size ?? 0, referenceCount: itemUsage?.references ?? 0 };
         }).sort((a: any, b: any) => a.item.name.localeCompare(b.item.name, undefined, { sensitivity: "base" }));
     }
-    async create(name: any, category: any) {
+    async create(name: string, category?: string): Promise<Item> {
         const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
         const normalizedCategory = ItemCategories.normalize(category, (message: any) => new ResourceValidationError(message));
         ResourceValidation.unique((await this.items.list()).map((item: any) => ({ id: item.id, name: item.name })), normalized);
@@ -1655,7 +1798,7 @@ export class ItemLibraryService {
         const item: any = { id: Records.createId("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
         await this.items.save(item); return item;
     }
-    async update(id: any, name: any, category: any) {
+    async update(id: ItemId, name: string, category?: string): Promise<Item> {
         const existing = await Records.require(this.items.get(id), "Item not found.");
         const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
         const normalizedCategory = ItemCategories.normalize(category, (message: any) => new ResourceValidationError(message));
@@ -1663,7 +1806,7 @@ export class ItemLibraryService {
         const item: any = { ...existing, name: normalized, category: normalizedCategory, updatedAt: new Date().toISOString() };
         await this.items.save(item); return item;
     }
-    async delete(id: any) {
+    async delete(id: ItemId): Promise<void> {
         if ((await this.tripItems.list()).some((entry: any) => entry.itemId === id))
             throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
         await this.items.delete(id);
@@ -1687,7 +1830,7 @@ export class PeopleService {
             return { person, tripCount: personUsage?.trips.size ?? 0, encounterCount: personUsage?.encounters ?? 0, itineraryCount: personUsage?.itinerary ?? 0 };
         }).sort((a: any, b: any) => a.person.name.localeCompare(b.person.name, undefined, { sensitivity: "base" }));
     }
-    normalize(input: any) {
+    private normalize(input: PersonInput) {
         const result: any = { name: ResourceValidation.requiredName(input.name, 120, "Add the person's name.") };
         Text.assignOptional(result, "phone", ResourceValidation.optionalText(input.phone, 80, "Keep the phone number under 80 characters."));
         const email = ResourceValidation.optionalText(input.email, 180, "Keep the email under 180 characters.");
@@ -1700,21 +1843,21 @@ export class PeopleService {
         Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep person notes under 1,500 characters.", false));
         return result;
     }
-    async create(input: any) {
+    async create(input: PersonInput): Promise<Person> {
         const normalized = this.normalize(input);
         const timestamp = new Date().toISOString();
         const person: any = { id: Records.createId("person"), name: normalized.name, createdAt: timestamp, updatedAt: timestamp };
         for (const key of ["phone", "email", "otherContact", "socialLink", "notes"]) Text.setOptional(person, key, normalized[key]);
         await this.people.save(person); return person;
     }
-    async update(id: any, input: any) {
+    async update(id: PersonId, input: PersonInput): Promise<Person> {
         const existing = await Records.require(this.people.get(id), "Person not found.");
         const normalized = this.normalize(input);
         const person: any = { ...existing, name: normalized.name, updatedAt: new Date().toISOString() };
         for (const key of ["phone", "email", "otherContact", "socialLink", "notes"]) Text.setOptional(person, key, normalized[key]);
         await this.people.save(person); return person;
     }
-    async delete(id: any) {
+    async delete(id: PersonId): Promise<void> {
         const [encounters, itinerary] = await Promise.all([this.encounters.list(), this.itinerary.list()]);
         if (encounters.some((entry: any) => entry.personId === id) || itinerary.some((event: any) => event.personIds.includes(id)))
             throw new ResourceValidationError("This person is still referenced by a trip. Remove those trip relationships before deleting the permanent contact.");
@@ -1728,10 +1871,10 @@ export class DocumentService {
         private readonly itinerary: ItineraryRepository,
         private readonly trips: TripRepository,
     ) {}
-    list() {
+    list(): Promise<Document[]> {
         return this.documents.list();
     }
-    get(id: any) {
+    get(id: DocumentId): Promise<Document | undefined> {
         return this.documents.get(id);
     }
     async catalog() {
@@ -1756,7 +1899,7 @@ export class DocumentService {
             };
         }).sort((a: any, b: any) => a.document.title.localeCompare(b.document.title, undefined, { sensitivity: "base" }));
     }
-    normalize(input: any) {
+    private normalize(input: DocumentInput) {
         const kinds = ["passport", "ticket", "booking", "insurance", "permit", "other"];
         const kind = input.kind ?? "other";
         if (!kinds.includes(kind)) throw new ResourceValidationError("Choose a valid document type.");
@@ -1773,7 +1916,7 @@ export class DocumentService {
         Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep document notes under 1,500 characters.", false));
         return result;
     }
-    async normalizeLifecycle(input: any) {
+    private async normalizeLifecycle(input: DocumentInput) {
         const reusable = input.reusable !== false;
         if (reusable)
             return { reusable: true };
@@ -1784,12 +1927,12 @@ export class DocumentService {
             throw new ResourceValidationError("Choose a valid trip for this document.");
         return { reusable: false, tripId };
     }
-    sameScope(document: any, lifecycle: any) {
+    private sameScope(document: Document, lifecycle: { reusable: boolean; tripId?: string }): boolean {
         if (lifecycle.reusable)
             return document.reusable !== false;
         return document.reusable === false && document.tripId === lifecycle.tripId;
     }
-    async create(input: any) {
+    async create(input: DocumentInput): Promise<Document> {
         const [normalized, lifecycle, existing] = await Promise.all([
             Promise.resolve(this.normalize(input)),
             this.normalizeLifecycle(input),
@@ -1813,10 +1956,10 @@ export class DocumentService {
         await this.documents.save(document);
         return document;
     }
-    createTripDocument(tripId: any, input: any) {
+    createTripDocument(tripId: TripId, input: Omit<DocumentInput, "reusable" | "tripId">): Promise<Document> {
         return this.create({ ...input, reusable: false, tripId });
     }
-    async update(id: any, input: any) {
+    async update(id: DocumentId, input: DocumentInput): Promise<Document> {
         const existing = await Records.require(this.documents.get(id), "Document not found.");
         const normalized = this.normalize(input);
         const lifecycle: any = { reusable: existing.reusable !== false, ...(existing.reusable === false ? { tripId: existing.tripId } : {}) };
@@ -1832,7 +1975,7 @@ export class DocumentService {
         await this.documents.save(document);
         return document;
     }
-    async resolveForItinerary(tripId: any, titles: any) {
+    async resolveForItinerary(tripId: TripId, titles: readonly string[]): Promise<DocumentId[]> {
         if (titles.length === 0)
             return [];
         if (!(await this.trips.get(tripId)))
@@ -1855,12 +1998,12 @@ export class DocumentService {
         }
         return ids;
     }
-    async delete(id: any) {
+    async delete(id: DocumentId): Promise<void> {
         if ((await this.itinerary.list()).some((event: any) => event.documentIds.includes(id)))
             throw new ResourceValidationError("This document is still linked to an itinerary event. Remove that relationship before deleting the document record.");
         await this.documents.delete(id);
     }
-    kindLabel(kind: any) {
+    kindLabel(kind: DocumentKind | string): string {
         if (kind === "passport") return "Passport";
         if (kind === "ticket") return "Ticket";
         if (kind === "booking") return "Booking";
@@ -1872,8 +2015,8 @@ export class DocumentService {
 
 export class SettingsService {
     constructor(private readonly settings: AppSettingsRepository) {}
-    getDefaultCurrency() { return this.settings.getDefaultCurrency(); }
-    async setDefaultCurrency(value: any) {
+    getDefaultCurrency(): Promise<string> { return this.settings.getDefaultCurrency(); }
+    async setDefaultCurrency(value: string): Promise<string> {
         const currency = normalizeTwoDecimalCurrencyCode(value);
         if (!currency) throw new ResourceValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
         await this.settings.setDefaultCurrency(currency); return currency;
@@ -1891,10 +2034,10 @@ export class BackupService {
         private readonly backupRepository: BackupRepository,
         private readonly settings: AppSettingsRepository,
     ) {}
-    summary() {
+    summary(): ReturnType<BackupRepository["summary"]> {
         return this.backupRepository.summary();
     }
-    async exportBackup(themePreference: any) {
+    async exportBackup(themePreference: ThemePreference) {
         return {
             format: this.backupRepository.backupContract().format,
             formatVersion: this.backupRepository.backupContract().formatVersion,
@@ -1904,13 +2047,13 @@ export class BackupService {
             data: await this.backupRepository.exportData()
         };
     }
-    parse(text: any) {
+    parse(text: string) {
         let value: any;
         try { value = JSON.parse(text); }
         catch { throw new Error("Backup is not valid JSON."); }
         return this.backupRepository.validateBackup(value);
     }
-    inspectBackup(text: any) {
+    inspectBackup(text: string) {
         const backup = this.parse(text);
         const defaultCurrency = normalizeTwoDecimalCurrencyCode(backup.settings.defaultCurrency);
         if (!defaultCurrency) throw new Error("Backup default currency is not supported by the current two-decimal Money model.");
@@ -1924,7 +2067,7 @@ export class BackupService {
             themePreference: backup.settings.themePreference
         };
     }
-    async restoreBackup(text: any) {
+    async restoreBackup(text: string) {
         const inspected = this.inspectBackup(text);
         await this.backupRepository.restoreData(inspected.backup.data, inspected.defaultCurrency);
         return {
