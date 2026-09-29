@@ -26,7 +26,7 @@ export class ItineraryController extends TripScopedController {
         return `${this.renderPanel(catalog)}${this.renderEditorDialog()}`;
     }
     handleClick(container: HTMLElement, target: Element): boolean {
-        const button = target.closest("[data-itinerary-action]");
+        const button = target.closest<HTMLElement>("[data-itinerary-action]");
         if (!button)
             return false;
         const action = button.dataset.itineraryAction;
