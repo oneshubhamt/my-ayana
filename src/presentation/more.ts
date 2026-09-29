@@ -5,7 +5,7 @@ import { kernel } from "./kernel";
 import { RoutePresentation } from "./navigation";
 import { Accessibility, escapeHtml } from "./primitives";
 
-export class MoreSectionController {
+class MoreSectionController {
     declare protected container: HTMLElement | null;
     declare private readonly refreshSection: () => Promise<void>;
     constructor(refresh: () => Promise<void>) {
@@ -39,7 +39,7 @@ export class MoreSectionController {
         catch (error: any) { window.alert(this.errorMessage(error)); }
     }
 }
-export class MoreItemsController extends MoreSectionController {
+class MoreItemsController extends MoreSectionController {
     declare private readonly items: Application.ItemLibraryService;
     declare private itemEntries: Application.ItemLibraryCatalogEntry[];
     constructor(items: Application.ItemLibraryService, refresh: () => Promise<void>) {
@@ -140,7 +140,7 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
     }
     async deleteItem(id: any) { await this.deletePermanentRecord("item", id, this.items); }
 }
-export class MorePeopleController extends MoreSectionController {
+class MorePeopleController extends MoreSectionController {
     declare private readonly people: Application.PeopleService;
     declare private personEntries: Application.PeopleCatalogEntry[];
     constructor(people: Application.PeopleService, refresh: () => Promise<void>) {
@@ -233,7 +233,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
     }
     async deletePerson(id: any) { await this.deletePermanentRecord("person", id, this.people); }
 }
-export class MoreDocumentsController extends MoreSectionController {
+class MoreDocumentsController extends MoreSectionController {
     declare private readonly documents: Application.DocumentService;
     declare private documentEntries: Application.DocumentCatalogEntry[];
     constructor(documents: Application.DocumentService, refresh: () => Promise<void>) {
@@ -343,7 +343,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
     }
     async deleteDocument(id: any) { await this.deletePermanentRecord("document", id, this.documents); }
 }
-export class MoreExportController extends MoreSectionController {
+class MoreExportController extends MoreSectionController {
     declare private readonly backup: Application.BackupService;
     constructor(backup: Application.BackupService, refresh: () => Promise<void>) { super(refresh); this.backup = backup; }
     async render() { return this.renderExport(await this.backup.summary()); }
@@ -417,7 +417,7 @@ export class MoreExportController extends MoreSectionController {
         if (file) void this.restoreFile(file);
     }
 }
-export class MoreSettingsController extends MoreSectionController {
+class MoreSettingsController extends MoreSectionController {
     declare private readonly settings: Application.SettingsService;
     constructor(settings: Application.SettingsService, refresh: () => Promise<void>) { super(refresh); this.settings = settings; }
     async render() { return this.renderSettings(await this.settings.getDefaultCurrency()); }
@@ -530,10 +530,10 @@ ${this.renderSectionNavigation(route.section)}
         container.onchange = (event: any) => this.activeController?.handleChange?.(event);
         container.onsubmit = (event: any) => this.activeController?.handleSubmit?.(event);
     }
-    renderSectionNavigation(active: Application.MoreSection): string {
+    private renderSectionNavigation(active: Application.MoreSection): string {
         return `<nav class="more-nav tc-card tc-tabs" aria-label="More sections">${moreSections().map((section: any) => `<a class="more-nav__item tc-tab ${section.id === active ? "is-active" : ""}" href="${this.router.moreHash(section.id)}" ${section.id === active ? 'aria-current="page"' : ""}><strong>${escapeHtml(section.label)}</strong><small>${escapeHtml(section.description)}</small></a>`).join("")}</nav>`;
     }
-    async refresh() {
+    private async refresh() {
         if (!this.container) return;
         const hash = this.router.moreHash(this.section);
         await this.mount(this.container, { kind: "more", name: "more", section: this.section, hash });
