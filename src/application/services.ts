@@ -87,6 +87,343 @@ import {
 } from "./foundation";
 import { TripReadModelService, TripSelectors, TripSnapshotLoader } from "./snapshots";
 
+export interface CompletionCatalogSummary {
+    readonly total: number;
+    readonly completed: number;
+    readonly outstanding: number;
+    readonly completionPercent: number;
+    readonly complete: boolean;
+}
+
+export interface PreparationCatalog {
+    readonly items: PreparationRecord[];
+    readonly summary: CompletionCatalogSummary;
+}
+
+export interface TaskCatalog {
+    readonly items: TaskRecord[];
+    readonly summary: CompletionCatalogSummary & {
+        readonly importantOutstanding: number;
+        readonly scheduledOutstanding: number;
+    };
+    readonly timeZone: string;
+}
+
+export interface GoalsHabitsCatalog {
+    readonly goals: GoalRecord[];
+    readonly habits: Habit[];
+    readonly summary: {
+        readonly goalsTotal: number;
+        readonly goalsCompleted: number;
+        readonly goalsOutstanding: number;
+        readonly goalCompletionPercent: number;
+        readonly habitsTotal: number;
+        readonly dailyHabits: number;
+        readonly weeklyHabits: number;
+        readonly flexibleHabits: number;
+    };
+}
+
+export interface PackingEntry {
+    readonly item: Item;
+    readonly tripItem: TripItem;
+}
+
+export interface PackingCatalog {
+    readonly entries: PackingEntry[];
+    readonly library: Array<{ readonly item: Item; readonly onTrip: boolean }>;
+    readonly categories: string[];
+    readonly summary: {
+        readonly total: number;
+        readonly notPacked: number;
+        readonly departureReady: number;
+        readonly completionPercent: number;
+        readonly counts: Record<TripItemState, number>;
+    };
+}
+
+export interface MoneyExpenseEntry {
+    readonly expense: Expense;
+    readonly category?: ExpenseCategory;
+}
+
+export interface MoneyPayableEntry {
+    readonly payable: Payable;
+    readonly category?: ExpenseCategory;
+    readonly linkedExpense?: Expense;
+}
+
+export interface MoneyCategorySummary {
+    readonly category: ExpenseCategory;
+    readonly budget?: CategoryBudget;
+    readonly actual: number;
+    readonly remaining?: number;
+}
+
+export interface MoneyCategoryManagement {
+    readonly category: ExpenseCategory;
+    readonly budgetCount: number;
+    readonly expenseCount: number;
+    readonly payableCount: number;
+    readonly referenceCount: number;
+}
+
+export interface MoneyCatalog {
+    readonly tripId: TripId;
+    readonly settings: TripMoneySettings;
+    readonly expenses: MoneyExpenseEntry[];
+    readonly payables: MoneyPayableEntry[];
+    readonly categories: ExpenseCategory[];
+    readonly categorySummaries: MoneyCategorySummary[];
+    readonly categoryManagement: MoneyCategoryManagement[];
+    readonly uncategorizedActual: number;
+    readonly currencyLocked: boolean;
+    readonly summary: {
+        readonly actual: number;
+        readonly allocated: number;
+        readonly spentToday: number;
+        readonly payableCount: number;
+        readonly payableAmount: number;
+        readonly planned?: number;
+        readonly remaining?: number;
+    };
+}
+
+export interface ItineraryEntry {
+    readonly event: ItineraryEvent;
+    readonly timeZone: string;
+    readonly people: Person[];
+    readonly documents: Document[];
+    readonly expenses: MoneyExpenseEntry[];
+}
+
+export interface ItineraryCatalog {
+    readonly entries: ItineraryEntry[];
+    readonly peopleOptions: Person[];
+    readonly expenseOptions: MoneyExpenseEntry[];
+    readonly summary: {
+        readonly total: number;
+        readonly completed: number;
+        readonly upcoming: number;
+        readonly past: number;
+        readonly nextStartsAt?: ISOInstant;
+        readonly nextTimeZone?: string;
+    };
+    readonly timeZone: string;
+}
+
+export interface HabitStatus {
+    readonly habit: Habit;
+    readonly satisfied: boolean;
+    readonly due: boolean;
+    readonly periodLabel: string;
+}
+
+export interface TripStatusModel {
+    readonly status: "not-started" | "ready" | "needs-attention" | "in-progress" | "complete";
+    readonly phase: "departure" | "active" | "return" | "closure";
+    readonly issues: string[];
+    readonly preparationTotal: number;
+    readonly preparationOutstanding: number;
+    readonly packingTotal: number;
+    readonly packingOutstanding: number;
+    readonly tasksTotal: number;
+    readonly tasksOutstanding: number;
+    readonly habitsOutstanding: number;
+    readonly remindersOutstanding: number;
+    readonly payablesTotal: number;
+    readonly payablesOutstanding: number;
+    readonly spentToday: number;
+    readonly remainingBudget?: number;
+}
+
+export interface TravelReminder {
+    readonly entry: ItineraryEntry;
+    readonly triggerAt: ISOInstant;
+    readonly minutesUntilStart: number;
+}
+
+export interface TravelCatalog {
+    readonly trip: Trip;
+    readonly context: {
+        readonly status: TripTemporalStatus;
+        readonly today: ISODate;
+        readonly dayCount: number;
+        readonly dayNumber?: number;
+    };
+    readonly summary: {
+        readonly taskCount: number;
+        readonly goalCount: number;
+        readonly preparationAttentionCount: number;
+        readonly habitsDue: number;
+        readonly habitsSatisfied: number;
+        readonly itemAttentionCount: number;
+        readonly withMeCount: number;
+        readonly reminderCount: number;
+        readonly importantNoteCount: number;
+        readonly spentToday: number;
+        readonly payableDueCount: number;
+        readonly remainingBudget?: number;
+        readonly nextEvent?: ItineraryEntry;
+    };
+    readonly todayEvents: ItineraryEntry[];
+    readonly upcomingEvents: ItineraryEntry[];
+    readonly preparationOutstanding: PreparationRecord[];
+    readonly preparationCompleted: PreparationRecord[];
+    readonly tasksOutstanding: TaskRecord[];
+    readonly tasksCompleted: TaskRecord[];
+    readonly goalsOutstanding: GoalRecord[];
+    readonly goalsCompleted: GoalRecord[];
+    readonly habits: HabitStatus[];
+    readonly packingAttention: PackingEntry[];
+    readonly withMe: PackingEntry[];
+    readonly activeReminders: TravelReminder[];
+    readonly importantNotes: JournalEntry[];
+    readonly duePayables: MoneyPayableEntry[];
+    readonly money: MoneyCatalog;
+    readonly tripStatus: TripStatusModel;
+}
+
+export interface ReturnCatalog {
+    readonly trip: Trip;
+    readonly context: {
+        readonly status: TripTemporalStatus;
+        readonly today: ISODate;
+        readonly dayOffset: number;
+    };
+    readonly summary: {
+        readonly toPack: number;
+        readonly returnPacked: number;
+        readonly home: number;
+        readonly trackedItems: number;
+        readonly needsStatus: number;
+        readonly obligations: number;
+        readonly paymentCount: number;
+        readonly reconciliationPercent: number;
+        readonly clear: boolean;
+    };
+    readonly needsReturnPacking: PackingEntry[];
+    readonly returnPacked: PackingEntry[];
+    readonly home: PackingEntry[];
+    readonly needsStatus: PackingEntry[];
+    readonly notCarried: PackingEntry[];
+    readonly tasksOutstanding: TaskRecord[];
+    readonly tasksCompleted: TaskRecord[];
+    readonly outstandingPayables: MoneyPayableEntry[];
+    readonly duePayables: MoneyPayableEntry[];
+    readonly departureEvents: ItineraryEntry[];
+    readonly money: MoneyCatalog;
+}
+
+export interface RememberCatalog {
+    readonly timeZone: string;
+    readonly journalEntries: JournalEntry[];
+    readonly encounters: Array<{ readonly encounter: Encounter; readonly person: Person }>;
+    readonly places: Array<{ readonly visit: PlaceVisit; readonly place: Place }>;
+    readonly peopleOptions: Person[];
+    readonly placeOptions: Place[];
+    readonly summary: {
+        readonly journalEntries: number;
+        readonly peopleMet: number;
+        readonly placesVisited: number;
+        readonly hasFinalReflection: boolean;
+    };
+    readonly finalReflection?: JournalEntry;
+}
+
+export interface TripCatalog {
+    readonly items: Trip[];
+    readonly counts: {
+        readonly all: number;
+        readonly active: number;
+        readonly upcoming: number;
+        readonly extended: number;
+        readonly past: number;
+    };
+}
+
+export interface InboxCatalog {
+    readonly items: InboxItem[];
+    readonly trips: Trip[];
+}
+
+export interface ItemLibraryCatalogEntry {
+    readonly item: Item;
+    readonly tripCount: number;
+    readonly referenceCount: number;
+}
+
+export interface PeopleCatalogEntry {
+    readonly person: Person;
+    readonly tripCount: number;
+    readonly encounterCount: number;
+    readonly itineraryCount: number;
+}
+
+export interface DocumentCatalogEntry {
+    readonly document: Document;
+    readonly scope: "global" | "trip";
+    readonly ownerTrip?: Trip;
+    readonly tripCount: number;
+    readonly itineraryCount: number;
+}
+
+export interface GlobalTodayEvent {
+    readonly trip: Trip;
+    readonly entry: ItineraryEntry;
+    readonly timing: "today" | "upcoming";
+}
+
+export interface GlobalTodayFocus {
+    readonly trip: Trip;
+    readonly scope: "active" | "next";
+    readonly catalog: TravelCatalog;
+}
+
+export interface GlobalTodayCatalog {
+    readonly today: ISODate;
+    readonly activeTrips: GlobalTodayFocus[];
+    readonly nextTrip?: GlobalTodayFocus;
+    readonly focusTrips: GlobalTodayFocus[];
+    readonly summary: {
+        readonly taskCount: number;
+        readonly goalCount: number;
+        readonly preparationAttentionCount: number;
+        readonly habitsDue: number;
+        readonly habitsSatisfied: number;
+        readonly itemAttentionCount: number;
+        readonly withMeCount: number;
+        readonly reminderCount: number;
+        readonly importantNoteCount: number;
+        readonly paymentDueCount: number;
+        readonly nextEvent?: GlobalTodayEvent;
+    };
+    readonly todayEvents: GlobalTodayEvent[];
+    readonly upcomingEvents: GlobalTodayEvent[];
+    readonly tasks: Array<{ readonly trip: Trip; readonly task: TaskRecord; readonly completed: false }>;
+    readonly completedTasks: Array<{ readonly trip: Trip; readonly task: TaskRecord; readonly completed: true }>;
+    readonly goals: Array<{ readonly trip: Trip; readonly goal: GoalRecord; readonly completed: false }>;
+    readonly completedGoals: Array<{ readonly trip: Trip; readonly goal: GoalRecord; readonly completed: true }>;
+    readonly preparationAttention: Array<{ readonly trip: Trip; readonly task: PreparationRecord }>;
+    readonly habits: Array<{ readonly trip: Trip; readonly status: HabitStatus; readonly date: ISODate }>;
+    readonly packingAttention: Array<{ readonly trip: Trip; readonly entry: PackingEntry }>;
+    readonly withMe: Array<{ readonly trip: Trip; readonly entry: PackingEntry }>;
+    readonly reminders: Array<{ readonly trip: Trip; readonly reminder: TravelReminder }>;
+    readonly importantNotes: Array<{ readonly trip: Trip; readonly entry: JournalEntry }>;
+    readonly moneySignals: Array<{ readonly trip: Trip; readonly money: MoneyCatalog; readonly duePayables: MoneyPayableEntry[] }>;
+}
+
+export interface BackupInspection {
+    readonly backup: import("../data").BackupEnvelope;
+    readonly recordCount: number;
+    readonly tripCount: number;
+    readonly exportedAt: string;
+    readonly defaultCurrency: string;
+    readonly themePreference: ThemePreference;
+}
+
+export type BackupRestoreResult = Omit<BackupInspection, "backup">;
+
 type PreparationRecord = Omit<Preparation, "kind">;
 type TaskRecord = Omit<Task, "kind">;
 type GoalRecord = Omit<Goal, "kind">;
@@ -237,7 +574,7 @@ export class PreparationValidationError extends Error {
 
 export class PreparationService {
     constructor(private readonly repository: PreparationRepository) {}
-    async catalog(tripId: TripId): Promise<ReturnType<typeof TripSelectors.selectPreparation>> {
+    async catalog(tripId: TripId): Promise<PreparationCatalog> {
         return TripSelectors.selectPreparation({ preparationTasks: await this.repository.listForTrip(tripId) });
     }
     get(id: WorkItemId): Promise<PreparationRecord | undefined> {
@@ -303,7 +640,7 @@ export class TaskService {
         private readonly repository: TaskRepository,
         private readonly tripRepository: TripRepository,
     ) {}
-    async catalog(tripId: TripId) {
+    async catalog(tripId: TripId): Promise<TaskCatalog> {
         const [tasks, trip] = await Promise.all([this.repository.listForTrip(tripId), this.tripRepository.get(tripId)]);
         const catalog = TripSelectors.selectTasks({ tasks });
         catalog.timeZone = trip?.timeZone ?? Temporal.systemTimeZone();
@@ -389,7 +726,7 @@ export class GoalsHabitsService {
         private readonly habits: HabitRepository,
         private readonly habitCheckIns: HabitCheckInRepository,
     ) {}
-    async catalog(tripId: TripId): Promise<ReturnType<typeof TripSelectors.selectGoalsHabits>> {
+    async catalog(tripId: TripId): Promise<GoalsHabitsCatalog> {
         const [goals, habits] = await Promise.all([this.goals.listForTrip(tripId), this.habits.listForTrip(tripId)]);
         return TripSelectors.selectGoalsHabits({ goals, habits });
     }
@@ -497,7 +834,7 @@ export class PackingService {
         private readonly itemRepository: ItemRepository,
         private readonly tripItemRepository: TripItemRepository,
     ) {}
-    async catalog(tripId: TripId): Promise<ReturnType<typeof TripSelectors.selectPacking>> {
+    async catalog(tripId: TripId): Promise<PackingCatalog> {
         const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
         return TripSelectors.selectPacking({ items, tripItems });
     }
@@ -630,7 +967,7 @@ export class ItineraryService {
         private readonly snapshotLoader: TripSnapshotLoader,
         private readonly tripRepository: TripRepository,
     ) {}
-    async catalog(tripId: TripId): Promise<ReturnType<typeof TripSelectors.selectItinerary>> {
+    async catalog(tripId: TripId): Promise<ItineraryCatalog> {
         const now = new Date();
         const [snapshot, trip] = await Promise.all([
             this.snapshotLoader.load(tripId, "itinerary"),
@@ -641,7 +978,7 @@ export class ItineraryService {
     get(id: ItineraryEventId): Promise<ItineraryEvent | undefined> {
         return this.itineraryRepository.get(id);
     }
-    async entry(id: ItineraryEventId) {
+    async entry(id: ItineraryEventId): Promise<ItineraryEntry | undefined> {
         const event = await this.itineraryRepository.get(id);
         if (!event)
             return undefined;
@@ -772,20 +1109,20 @@ export class TravelService {
         private readonly habitCheckIns: HabitCheckInRepository,
         private readonly snapshotLoader: TripSnapshotLoader,
     ) {}
-    async catalog(trip: Trip, now: Date = new Date()): Promise<ReturnType<typeof TripSelectors.selectTravel>> {
+    async catalog(trip: Trip, now: Date = new Date()): Promise<TravelCatalog> {
         const snapshot = await this.snapshotLoader.load(trip.id, "travel");
         return TripSelectors.selectTravel(snapshot, trip, now);
     }
-    setPreparationCompleted(id: WorkItemId, completed: boolean) {
+    setPreparationCompleted(id: WorkItemId, completed: boolean): ReturnType<PreparationService["setCompleted"]> {
         return this.preparation.setCompleted(id, completed);
     }
-    setTaskCompleted(id: WorkItemId, completed: boolean) {
+    setTaskCompleted(id: WorkItemId, completed: boolean): ReturnType<TaskService["setCompleted"]> {
         return this.tasks.setCompleted(id, completed);
     }
-    setGoalCompleted(id: WorkItemId, completed: boolean) {
+    setGoalCompleted(id: WorkItemId, completed: boolean): ReturnType<GoalsHabitsService["setGoalCompleted"]> {
         return this.goalsHabits.setGoalCompleted(id, completed);
     }
-    advanceItem(id: TripItemId) {
+    advanceItem(id: TripItemId): ReturnType<PackingService["advance"]> {
         return this.packing.advance(id);
     }
     async setHabitSatisfied(habitId: HabitId, tripId: TripId, date: ISODate, satisfied: boolean): Promise<void> {
@@ -824,7 +1161,7 @@ export class GlobalTodayService {
         private readonly readModels: TripReadModelService,
         private readonly travel: TravelService,
     ) {}
-    async catalog(now: Date = new Date()) {
+    async catalog(now: Date = new Date()): Promise<GlobalTodayCatalog> {
         const today = Temporal.localIsoDate(now);
         const tripCatalog = await this.trips.catalog("all");
         const activeTrips = tripCatalog.items.filter((trip: any) => this.trips.classify(trip, now) === "active");
@@ -873,11 +1210,11 @@ export class GlobalTodayService {
         if (nextEvent) summary.nextEvent = nextEvent;
         return { today, activeTrips: activeFocus, ...(nextFocus ? { nextTrip: nextFocus } : {}), focusTrips, summary, todayEvents, upcomingEvents, tasks, completedTasks, goals, completedGoals, preparationAttention, habits, packingAttention, withMe, reminders, importantNotes, moneySignals };
     }
-    setPreparationCompleted(id: WorkItemId, completed: boolean) { return this.travel.setPreparationCompleted(id, completed); }
-    setTaskCompleted(id: WorkItemId, completed: boolean) { return this.travel.setTaskCompleted(id, completed); }
-    setGoalCompleted(id: WorkItemId, completed: boolean) { return this.travel.setGoalCompleted(id, completed); }
-    setHabitSatisfied(habitId: HabitId, tripId: TripId, date: ISODate, satisfied: boolean) { return this.travel.setHabitSatisfied(habitId, tripId, date, satisfied); }
-    advanceItem(id: TripItemId) { return this.travel.advanceItem(id); }
+    setPreparationCompleted(id: WorkItemId, completed: boolean): ReturnType<TravelService["setPreparationCompleted"]> { return this.travel.setPreparationCompleted(id, completed); }
+    setTaskCompleted(id: WorkItemId, completed: boolean): ReturnType<TravelService["setTaskCompleted"]> { return this.travel.setTaskCompleted(id, completed); }
+    setGoalCompleted(id: WorkItemId, completed: boolean): ReturnType<TravelService["setGoalCompleted"]> { return this.travel.setGoalCompleted(id, completed); }
+    setHabitSatisfied(habitId: HabitId, tripId: TripId, date: ISODate, satisfied: boolean): ReturnType<TravelService["setHabitSatisfied"]> { return this.travel.setHabitSatisfied(habitId, tripId, date, satisfied); }
+    advanceItem(id: TripItemId): ReturnType<TravelService["advanceItem"]> { return this.travel.advanceItem(id); }
     private nextEvent(focusTrips: any, now: Date) {
         const candidates = focusTrips
             .flatMap((focus: any) => focus.catalog.summary.nextEvent ? [{ trip: focus.trip, entry: focus.catalog.summary.nextEvent }] : [])
@@ -897,14 +1234,14 @@ export class ReturnService {
         private readonly packing: PackingService,
         private readonly snapshotLoader: TripSnapshotLoader,
     ) {}
-    async catalog(trip: Trip, now: Date = new Date()): Promise<ReturnType<typeof TripSelectors.selectReturn>> {
+    async catalog(trip: Trip, now: Date = new Date()): Promise<ReturnCatalog> {
         const snapshot = await this.snapshotLoader.load(trip.id, "return");
         return TripSelectors.selectReturn(snapshot, trip, now);
     }
-    setTaskCompleted(id: WorkItemId, completed: boolean) {
+    setTaskCompleted(id: WorkItemId, completed: boolean): ReturnType<TaskService["setCompleted"]> {
         return this.tasks.setCompleted(id, completed);
     }
-    advanceItem(id: TripItemId) {
+    advanceItem(id: TripItemId): ReturnType<PackingService["advance"]> {
         return this.packing.advance(id);
     }
 }
@@ -926,7 +1263,7 @@ export class RememberService {
         private readonly placeVisits: PlaceVisitRepository,
         private readonly tripRepository: TripRepository,
     ) {}
-    async catalog(tripId: TripId): Promise<ReturnType<typeof TripSelectors.selectRemember>> {
+    async catalog(tripId: TripId): Promise<RememberCatalog> {
         const [journalEntries, encounters, people, placeVisits, places, trip] = await Promise.all([
             this.journal.listForTrip(tripId),
             this.encounters.listForTrip(tripId),
@@ -1164,7 +1501,7 @@ export class TripService {
         private readonly repository: TripRepository,
         private readonly aggregateRepository: TripAggregateRepository,
     ) {}
-    async catalog(filter: TripFilter = "all") {
+    async catalog(filter: TripFilter = "all"): Promise<TripCatalog> {
         const trips = await this.repository.list();
         return {
             items: this.sortTrips(trips.filter((trip: any) => this.matchesFilter(trip, filter))),
@@ -1317,7 +1654,7 @@ export class InboxDestinationHandlers {
     requiresTrip(destination: InboxDestination): boolean {
         return this.require(destination).tripRequired;
     }
-    move(destination: InboxDestination, item: InboxItem, input: InboxOrganizeInput, trip?: Trip) {
+    move(destination: InboxDestination, item: InboxItem, input: InboxOrganizeInput, trip?: Trip): unknown | Promise<unknown> {
         return this.require(destination).move(item, input, trip);
     }
     label(destination: InboxDestination): string {
@@ -1337,7 +1674,7 @@ export class InboxService {
         private readonly trips: TripService,
         private readonly destinations: InboxDestinationHandlers,
     ) {}
-    async catalog() {
+    async catalog(): Promise<InboxCatalog> {
         const [items, tripCatalog] = await Promise.all([this.repository.list(), this.trips.catalog("all")]);
         return {
             items: [...items].sort((a: any, b: any) => b.createdAt.localeCompare(a.createdAt)),
@@ -1420,7 +1757,7 @@ export class MoneyService {
         private readonly itineraryRepository: ItineraryRepository,
         private readonly tripRepository: TripRepository,
     ) {}
-    async catalog(tripId: TripId, now: Date = new Date()) {
+    async catalog(tripId: TripId, now: Date = new Date()): Promise<MoneyCatalog> {
         const [moneySettings, expenseCategories, categoryBudgets, expenses, payables, defaultCurrency, trip] = await Promise.all([
             this.settingsRepository.get(tripId),
             this.categoryRepository.list(),
@@ -1451,7 +1788,7 @@ export class MoneyService {
     private hasMoneyData(settings: any, categoryBudgets: readonly CategoryBudget[], expenses: readonly Expense[], payables: readonly Payable[]): boolean {
         return settings?.budgetAmount !== undefined || categoryBudgets.length > 0 || expenses.length > 0 || payables.length > 0;
     }
-    async saveSettings(tripId: TripId, input: MoneySettingsInput) {
+    async saveSettings(tripId: TripId, input: MoneySettingsInput): Promise<TripMoneySettings> {
         const [existing, categoryBudgets, expenses, payables] = await Promise.all([
             this.settingsRepository.get(tripId),
             this.categoryBudgetRepository.listForTrip(tripId),
@@ -1781,7 +2118,7 @@ export class ItemLibraryService {
         private readonly items: ItemRepository,
         private readonly tripItems: TripItemRepository,
     ) {}
-    async catalog() {
+    async catalog(): Promise<ItemLibraryCatalogEntry[]> {
         const [items, tripItems] = await Promise.all([this.items.list(), this.tripItems.list()]);
         const usage = new Map();
         tripItems.forEach((entry: any) => {
@@ -1822,7 +2159,7 @@ export class PeopleService {
         private readonly encounters: EncounterRepository,
         private readonly itinerary: ItineraryRepository,
     ) {}
-    async catalog() {
+    async catalog(): Promise<PeopleCatalogEntry[]> {
         const [people, encounters, itinerary] = await Promise.all([this.people.list(), this.encounters.list(), this.itinerary.list()]);
         const usage = new Map();
         const entryFor = (personId: any) => { const entry = usage.get(personId) ?? { trips: new Set(), encounters: 0, itinerary: 0 }; usage.set(personId, entry); return entry; };
@@ -1880,7 +2217,7 @@ export class DocumentService {
     get(id: DocumentId): Promise<Document | undefined> {
         return this.documents.get(id);
     }
-    async catalog() {
+    async catalog(): Promise<DocumentCatalogEntry[]> {
         const [documents, itinerary, trips] = await Promise.all([this.documents.list(), this.itinerary.list(), this.trips.list()]);
         const usage = new Map();
         itinerary.forEach((event: any) => event.documentIds.forEach((documentId: any) => {
@@ -2040,7 +2377,7 @@ export class BackupService {
     summary(): ReturnType<BackupRepository["summary"]> {
         return this.backupRepository.summary();
     }
-    async exportBackup(themePreference: ThemePreference) {
+    async exportBackup(themePreference: ThemePreference): Promise<import("../data").BackupEnvelope> {
         return {
             format: this.backupRepository.backupContract().format,
             formatVersion: this.backupRepository.backupContract().formatVersion,
@@ -2050,13 +2387,13 @@ export class BackupService {
             data: await this.backupRepository.exportData()
         };
     }
-    parse(text: string) {
+    parse(text: string): import("../data").BackupEnvelope {
         let value: any;
         try { value = JSON.parse(text); }
         catch { throw new Error("Backup is not valid JSON."); }
         return this.backupRepository.validateBackup(value);
     }
-    inspectBackup(text: string) {
+    inspectBackup(text: string): BackupInspection {
         const backup = this.parse(text);
         const defaultCurrency = normalizeTwoDecimalCurrencyCode(backup.settings.defaultCurrency);
         if (!defaultCurrency) throw new Error("Backup default currency is not supported by the current two-decimal Money model.");
@@ -2070,7 +2407,7 @@ export class BackupService {
             themePreference: backup.settings.themePreference
         };
     }
-    async restoreBackup(text: string) {
+    async restoreBackup(text: string): Promise<BackupRestoreResult> {
         const inspected = this.inspectBackup(text);
         await this.backupRepository.restoreData(inspected.backup.data, inspected.defaultCurrency);
         return {
