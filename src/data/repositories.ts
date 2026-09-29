@@ -1,5 +1,6 @@
 import type {
   CategoryBudget,
+  DomainEntityMap,
   Encounter,
   Expense,
   ExpenseCategory,
@@ -17,9 +18,9 @@ import type {
   WorkItemId,
 } from "../domain";
 import { AppDatabase, type AtomicWrite } from "./database";
+import { PersistedRecordAdapters } from "./records";
 import {
   STORES,
-  type DatabaseRecordMap,
   type UserStoreName,
 } from "./schema";
 
@@ -29,16 +30,24 @@ export class EntityRepository<K extends UserStoreName> {
     protected readonly store: K,
   ) {}
 
-  list(): Promise<DatabaseRecordMap[K][]> {
-    return this.database.getAll(this.store);
+  async list(): Promise<DomainEntityMap[K][]> {
+    return PersistedRecordAdapters.listToDomain(
+      await this.database.getAll(this.store),
+    );
   }
 
-  get(id: IDBValidKey): Promise<DatabaseRecordMap[K] | undefined> {
-    return this.database.getRecord(this.store, id);
+  async get(id: IDBValidKey): Promise<DomainEntityMap[K] | undefined> {
+    const record = await this.database.getRecord(this.store, id);
+    return record === undefined
+      ? undefined
+      : PersistedRecordAdapters.toDomain(record);
   }
 
-  async save(entity: DatabaseRecordMap[K]): Promise<void> {
-    await this.database.putRecord(this.store, entity);
+  async save(entity: DomainEntityMap[K]): Promise<void> {
+    await this.database.putRecord(
+      this.store,
+      PersistedRecordAdapters.toPersisted(entity),
+    );
   }
 
   delete(id: IDBValidKey): Promise<void> {
@@ -49,8 +58,10 @@ export class EntityRepository<K extends UserStoreName> {
 export class TripScopedRepository<
   K extends UserStoreName,
 > extends EntityRepository<K> {
-  listForTrip(tripId: TripId): Promise<DatabaseRecordMap[K][]> {
-    return this.database.getAllFromIndex(this.store, "byTripId", tripId);
+  async listForTrip(tripId: TripId): Promise<DomainEntityMap[K][]> {
+    return PersistedRecordAdapters.listToDomain(
+      await this.database.getAllFromIndex(this.store, "byTripId", tripId),
+    );
   }
 }
 
@@ -197,11 +208,13 @@ export class HabitCheckInRepository extends TripScopedRepository<
     super(database, STORES.habitCheckIns);
   }
 
-  listForHabit(habitId: HabitId): Promise<HabitCheckIn[]> {
-    return this.database.getAllFromIndex(
-      STORES.habitCheckIns,
-      "byHabitId",
-      habitId,
+  async listForHabit(habitId: HabitId): Promise<HabitCheckIn[]> {
+    return PersistedRecordAdapters.listToDomain(
+      await this.database.getAllFromIndex(
+        STORES.habitCheckIns,
+        "byHabitId",
+        habitId,
+      ),
     );
   }
 }
@@ -234,12 +247,12 @@ export class EncounterRepository extends TripScopedRepository<
   }
 
   saveWithNewPerson(
-    person: DatabaseRecordMap[typeof STORES.people],
+    person: DomainEntityMap[typeof STORES.people],
     encounter: Encounter,
   ): Promise<void> {
     return this.database.writeAtomically([
-      { kind: "put", storeName: STORES.people, record: person },
-      { kind: "put", storeName: STORES.encounters, record: encounter },
+      persistedPut(STORES.people, person),
+      persistedPut(STORES.encounters, encounter),
     ]);
   }
 }
@@ -262,11 +275,19 @@ export class PlaceVisitRepository extends TripScopedRepository<
     newPlace?: Place,
     oldPlaceId?: Place["id"],
   ): Promise<void> {
-    return this.database.savePlaceVisitLifecycle(visit, newPlace, oldPlaceId);
+    return this.database.savePlaceVisitLifecycle(
+      PersistedRecordAdapters.toPersisted(visit),
+      newPlace === undefined
+        ? undefined
+        : PersistedRecordAdapters.toPersisted(newPlace),
+      oldPlaceId,
+    );
   }
 
   deleteWithLifecycle(visit: PlaceVisit): Promise<void> {
-    return this.database.deletePlaceVisitLifecycle(visit);
+    return this.database.deletePlaceVisitLifecycle(
+      PersistedRecordAdapters.toPersisted(visit),
+    );
   }
 }
 
@@ -300,15 +321,32 @@ type MoneyRecordStore =
   | typeof STORES.payables;
 type MoneyRecord = Expense | CategoryBudget | Payable;
 
+function persistedPut<K extends UserStoreName>(
+  storeName: K,
+  record: DomainEntityMap[K],
+): AtomicWrite {
+  return {
+    kind: "put",
+    storeName,
+    record: PersistedRecordAdapters.toPersisted(record),
+  };
+}
+
 export class TripMoneySettingsRepository {
   constructor(private readonly database: AppDatabase) {}
 
-  get(tripId: TripId): Promise<TripMoneySettings | undefined> {
-    return this.database.getRecord(STORES.tripMoneySettings, tripId);
+  async get(tripId: TripId): Promise<TripMoneySettings | undefined> {
+    const record = await this.database.getRecord(STORES.tripMoneySettings, tripId);
+    return record === undefined
+      ? undefined
+      : PersistedRecordAdapters.toDomain(record);
   }
 
   async save(settings: TripMoneySettings): Promise<void> {
-    await this.database.putRecord(STORES.tripMoneySettings, settings);
+    await this.database.putRecord(
+      STORES.tripMoneySettings,
+      PersistedRecordAdapters.toPersisted(settings),
+    );
   }
 
   private commitMoneyRecord(
@@ -319,20 +357,12 @@ export class TripMoneySettingsRepository {
   ): Promise<void> {
     const operations: AtomicWrite[] = [];
     if (settings) {
-      operations.push({
-        kind: "put",
-        storeName: STORES.tripMoneySettings,
-        record: settings,
-      });
+      operations.push(persistedPut(STORES.tripMoneySettings, settings));
     }
     if (category) {
-      operations.push({
-        kind: "put",
-        storeName: STORES.expenseCategories,
-        record: category,
-      });
+      operations.push(persistedPut(STORES.expenseCategories, category));
     }
-    operations.push({ kind: "put", storeName, record });
+    operations.push(persistedPut(storeName, record as DomainEntityMap[MoneyRecordStore]));
     return this.database.writeAtomically(operations);
   }
 
@@ -372,15 +402,11 @@ export class TripMoneySettingsRepository {
   ): Promise<void> {
     const operations: AtomicWrite[] = [];
     if (settings) {
-      operations.push({
-        kind: "put",
-        storeName: STORES.tripMoneySettings,
-        record: settings,
-      });
+      operations.push(persistedPut(STORES.tripMoneySettings, settings));
     }
     operations.push(
-      { kind: "put", storeName: STORES.payables, record: payable },
-      { kind: "put", storeName: STORES.expenses, record: expense },
+      persistedPut(STORES.payables, payable),
+      persistedPut(STORES.expenses, expense),
     );
     return this.database.writeAtomically(operations);
   }
@@ -401,11 +427,13 @@ export class CategoryBudgetRepository extends TripScopedRepository<
     super(database, STORES.categoryBudgets);
   }
 
-  listForCategory(categoryId: ExpenseCategoryId): Promise<CategoryBudget[]> {
-    return this.database.getAllFromIndex(
-      STORES.categoryBudgets,
-      "byCategoryId",
-      categoryId,
+  async listForCategory(categoryId: ExpenseCategoryId): Promise<CategoryBudget[]> {
+    return PersistedRecordAdapters.listToDomain(
+      await this.database.getAllFromIndex(
+        STORES.categoryBudgets,
+        "byCategoryId",
+        categoryId,
+      ),
     );
   }
 }
@@ -417,11 +445,13 @@ export class ExpenseRepository extends TripScopedRepository<
     super(database, STORES.expenses);
   }
 
-  listForCategory(categoryId: ExpenseCategoryId): Promise<Expense[]> {
-    return this.database.getAllFromIndex(
-      STORES.expenses,
-      "byCategoryId",
-      categoryId,
+  async listForCategory(categoryId: ExpenseCategoryId): Promise<Expense[]> {
+    return PersistedRecordAdapters.listToDomain(
+      await this.database.getAllFromIndex(
+        STORES.expenses,
+        "byCategoryId",
+        categoryId,
+      ),
     );
   }
 
@@ -433,18 +463,10 @@ export class ExpenseRepository extends TripScopedRepository<
     return this.database.writeAtomically([
       { kind: "delete", storeName: STORES.expenses, key: id },
       ...itineraryEvents.map(
-        (event): AtomicWrite => ({
-          kind: "put",
-          storeName: STORES.itineraryEvents,
-          record: event,
-        }),
+        (event): AtomicWrite => (persistedPut(STORES.itineraryEvents, event)),
       ),
       ...payables.map(
-        (payable): AtomicWrite => ({
-          kind: "put",
-          storeName: STORES.payables,
-          record: payable,
-        }),
+        (payable): AtomicWrite => (persistedPut(STORES.payables, payable)),
       ),
     ]);
   }
@@ -457,18 +479,20 @@ export class PayableRepository extends TripScopedRepository<
     super(database, STORES.payables);
   }
 
-  listForCategory(categoryId: ExpenseCategoryId): Promise<Payable[]> {
-    return this.database.getAllFromIndex(
-      STORES.payables,
-      "byCategoryId",
-      categoryId,
+  async listForCategory(categoryId: ExpenseCategoryId): Promise<Payable[]> {
+    return PersistedRecordAdapters.listToDomain(
+      await this.database.getAllFromIndex(
+        STORES.payables,
+        "byCategoryId",
+        categoryId,
+      ),
     );
   }
 
   savePaidWithExpense(payable: Payable, expense: Expense): Promise<void> {
     return this.database.writeAtomically([
-      { kind: "put", storeName: STORES.expenses, record: expense },
-      { kind: "put", storeName: STORES.payables, record: payable },
+      persistedPut(STORES.expenses, expense),
+      persistedPut(STORES.payables, payable),
     ]);
   }
 }
