@@ -16,7 +16,6 @@ export const ROUTE_VOCABULARY = Object.freeze({
     money: MONEY_ROUTE,
     more: freezeRouteList(["items", "people", "documents", "export", "settings"])
 });
-export const RouteVocabulary = ROUTE_VOCABULARY;
 type TopLevelRoute = Extract<ResolvedRoute, { kind: "top-level" }>;
 const ROUTES = Object.freeze(
     Object.fromEntries(
