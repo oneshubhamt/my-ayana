@@ -187,25 +187,27 @@ The current Phase 17.10 footprint is **20 stores / 20 indexes / 152 persisted fi
 
 ### Schema upgrades
 
-Ayana remains a new application, and the current v15 schema explicitly protects compatibility with the Phase 16.7 persisted shape. Upgrade handling remains intentionally lightweight:
+The canonical Data layer opens IndexedDB at schema version 15 and reconciles the **current physical schema** in `onupgradeneeded`:
 
 ```text
-indexedDB.open(version)
+indexedDB.open("travel-companion", 15)
   ↓
 onupgradeneeded
   ↓
-upgradeSchema()
-  ↓
 ensureCurrentSchema()
+  ↓
+create missing current stores/indexes
+remove obsolete indexes
+preserve existing store records
 ```
 
-There is no historical migration registry. Phase 17.1 uses one justified v10→v11 Trip-timezone backfill; Phase 17.4 adds the v11→v12 Document normalization; Phase 17.5 adds one narrow v12→v13 transition that consolidates Preparation/Task/Goal into typed `workItems` and prunes stale indexes; Phase 17.6 adds one narrow v13→v14 hygiene transition that removes obsolete `Payable.paidAt` and renames Encounter `followUp` to `followUpNote`. Phase 17.9 adds one corrective v14→v15 transition that canonicalizes legacy Money ownership, normalizes unsupported legacy global defaults, scrubs legacy health metadata, and resolves one-trip legacy ticket/booking ownership. Add further version-specific transformation only when a real persisted-data transition requires it.
+There is no historical migration registry in the current TypeScript Data layer and no v10→v15 persisted-shape transformation code. Historical compatibility transforms from earlier programme phases were intentionally retired during the TypeScript conversion. A partial/current-shape database can be reconciled structurally without clearing its records; a backup restore must already match the current backup/database contract and is rejected when its `databaseSchemaVersion` is not 15. Add version-specific data transformation only when a future real persisted-data transition requires it.
 
 ## Data hygiene policy
 
 `Payable.paid` is the only payment-completion source; the unused `paidAt` field has been removed. Storage health checks use a temporary `appMeta` probe that is read and deleted inside the same transaction, so diagnostics leave no persistent metadata. Encounter `followUpNote` is contextual memory only; actionable follow-up belongs in the Task domain. Expense Categories are shared ID-backed taxonomy records: rename preserves references, explicit deletion is blocked while referenced, and auto-created categories are removed when their final reference disappears.
 
-`Data.Integrity.analyze(data)` is the canonical on-demand integrity checker. It covers all 24 reference edges plus the three IndexedDB uniqueness constraints, canonical-label conflicts, cross-trip consistency, Document ownership, required Money settings, and orphan convenience entities. `Data.ReferentialIntegrity` remains only as a compatibility alias. It is intended for QA, Restore and real migrations, not continuous production scanning.
+`Data.Integrity.analyze(data)` is the canonical on-demand integrity checker. It covers all 24 reference edges plus the three IndexedDB uniqueness constraints, canonical-label conflicts, cross-trip consistency, Document ownership, required Money settings, and orphan convenience entities. The former compatibility alias has been removed. Integrity analysis is intended for QA, Restore and real migrations, not continuous production scanning.
 
 ## Backup, Restore and privacy
 
@@ -283,7 +285,7 @@ The de novo Programme 16 audit identified two residual architecture gaps: focuse
 
 Shared derived invalidation is owned by `TripWorkspaceScreen`; lifecycle transitions use one canonical workspace snapshot; focused Itinerary reads use a dedicated snapshot profile with no MoneyService dependency. The remaining higher-fan-in coordinators are deliberate composition boundaries rather than domain/service leakage. No rewrite, framework migration, global state framework, backend, migration registry or compatibility layer is warranted.
 
-Broad behavioral, migration, accessibility and Phase 16.7 regression certification remains a separate QA pass. This package includes only targeted implementation verification for the changed architecture surfaces.
+Phase 17.18 closes the separate certification pass: cumulative architecture/transaction regressions, strict compiler dead-code checks, dependency constraints, current-schema reconciliation, backup validation and real direct-file Chromium/IndexedDB smoke coverage are now canonical QA.
 
 
 ## Phase 17.12 TypeScript source foundation
@@ -452,3 +454,23 @@ The browser distribution intentionally remains a single classic `app.js` generat
 For regression tests that need direct access to Data/Application/Presentation exports, the build also emits a QA-only ES-module bundle under `.build/qa-runtime.mjs`. It is ignored by Git and is not part of the browser distribution.
 
 Application service constructor dependencies and externally callable method boundaries are explicitly typed. Internal implementation `any` annotations inherited from recovery remain compiler-visible cleanup debt for Phase 17.18, especially inside selectors/helpers and Presentation implementation details.
+
+
+## Phase 17.18 full regression / architecture cleanup
+
+Phase 17.18 is the final cleanup/certification pass over the modular TypeScript architecture. It does not introduce a framework, runtime dependency, service worker, manifest, backend or persistence-version change.
+
+The compiler now rejects unused locals and parameters. Stale compatibility exports are removed, permissive `[key: string]: any` class escape hatches are prohibited across Application and Presentation, and stable router/controller/service dependency boundaries are typed. Residual explicit `any` is confined to implementation-local recovered seams where DOM/event or selector shapes remain intentionally dynamic; it is no longer used as a class-wide structural escape hatch.
+
+Canonical full QA is:
+
+```text
+npm run test:full
+  ├─ strict TypeScript + dead-code checks
+  ├─ generated app.js build/syntax
+  ├─ Phase 17.11–17.17 cumulative regressions
+  ├─ Phase 17.18 dependency/architecture/schema/backup regression
+  └─ direct-file headless Chromium + real IndexedDB route/persistence smoke
+```
+
+CI additionally verifies that rebuilding leaves checked-in `app.js` unchanged.
