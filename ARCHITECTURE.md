@@ -354,3 +354,30 @@ Application / UI
 The database remains `travel-companion` v15. Current stores, indexes, atomic transaction semantics, referential/invariant analysis and backup persistence remain authoritative. The former Data implementation has been removed from the legacy monolith.
 
 Per the current development decision, historical v10→v15 persisted-shape migrations and legacy compatibility transforms are not part of the new Data layer. `onupgradeneeded` now ensures only the current v15 physical schema. Application/UI conversion remains deferred to Phases 17.15–17.17.
+
+
+## Phase 17.15 Application conversion
+
+The Application layer has been extracted from the recovered runtime into `src/application/`:
+
+```text
+src/domain/*
+      ↓
+src/data/*
+      ↓
+src/application/contracts.ts
+src/application/foundation.ts
+src/application/snapshots.ts
+src/application/services.ts
+src/application/router.ts
+      ↓
+temporary Application namespace adapter
+      ↓
+Presentation / Bootstrap
+```
+
+Application responsibilities now outside the suppression boundary include storage-status orchestration, record/text/temporal helpers, snapshot profiles/loaders, selectors, Trip read models, lifecycle services, Inbox, Money, resource services, backup application orchestration, and hash routing.
+
+The stable snapshot boundary is explicitly typed: `TripSnapshot`, `TripSnapshotProfile`, `TripSnapshotRepositories`, lifecycle and route contracts consume the canonical Domain/Data types. The recovered implementations still contain explicit `any` at internal transitional seams where preserving behavior was safer than inventing types during extraction; these are compiler-visible (not `@ts-nocheck`) and are cleanup debt for the strict-closure/refinement passes, not a hidden suppression boundary.
+
+`src/legacy/app.ts` now contains Presentation and Bootstrap only. The temporary `TravelCompanion.Application` adapter remains solely so the not-yet-converted Presentation/Bootstrap code can consume the extracted modules without a simultaneous UI rewrite.
