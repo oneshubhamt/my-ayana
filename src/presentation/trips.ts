@@ -28,7 +28,7 @@ export class TripManagementController {
     constructor(trips: Application.TripService) { this.trips = trips; }
     renderDialogs(): string { return `${this.renderEditorDialog()}${this.renderDeleteDialog()}`; }
     handleClick(container: PresentationContainer, target: Element, callbacks: TripManagementCallbacks = {}): boolean {
-        const actionButton: any = target.closest("[data-trip-action]");
+        const actionButton = target.closest<HTMLElement>("[data-trip-action]");
         if (!actionButton) return false;
         const action = actionButton.dataset.tripAction;
         const tripId = actionButton.dataset.tripId;
@@ -44,7 +44,7 @@ export class TripManagementController {
     }
     handleChange(container: PresentationContainer, target: EventTarget | null): boolean {
         if (!(target instanceof HTMLInputElement) || target.name !== "startDate") return false;
-        const end = container.querySelector('input[name="endDate"]');
+        const end = container.querySelector<HTMLInputElement>('input[name="endDate"]');
         if (end) end.min = target.value;
         return true;
     }
