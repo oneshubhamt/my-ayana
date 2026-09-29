@@ -955,7 +955,7 @@ class RememberService {
         const timestamp = new Date().toISOString();
         const person: any = { id: Application.Records.createId("person"), name: input.name, createdAt: timestamp, updatedAt: timestamp };
         for (const [field, source] of [["phone", "phone"], ["email", "email"], ["otherContact", "otherContact"], ["socialLink", "socialLink"], ["notes", "personNotes"]])
-            Application.Text.setOptional(person, field, input[source]);
+            Application.Text.setOptional(person, field, input[source!]);
         return { record: person, created: true };
     }
     async resolvePlace(input: any) {

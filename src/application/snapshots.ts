@@ -265,7 +265,7 @@ let TripSelectors: any;
             const category = categoryById.get(categoryId);
             if (!category)
                 return null;
-            const budget = budgetByCategory.get(categoryId);
+            const budget: any = budgetByCategory.get(categoryId);
             const actual = actualByCategory.get(categoryId) ?? 0;
             return { category, ...(budget ? { budget } : {}), actual, ...(budget ? { remaining: budget.amount - actual } : {}) };
         })
