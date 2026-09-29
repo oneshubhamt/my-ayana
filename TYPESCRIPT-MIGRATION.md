@@ -4,7 +4,7 @@
 
 Ayana is fully converted only when the canonical application source is modular TypeScript, strict checking passes, generated JavaScript is not hand-edited, the recovered namespace/IIFE structure is gone, and Data/Application/Presentation/Bootstrap boundaries have explicit types.
 
-## Current stage: Phase 17.17 — strict closure reached
+## Current stage: Phase 17.18 — regression and architecture cleanup
 
 - `src/main.ts` is the minimal typed browser entry.
 - `src/bootstrap.ts` is the typed composition root.
@@ -20,15 +20,17 @@ Ayana is fully converted only when the canonical application source is modular T
 - There are zero `@ts-nocheck` and broad `@ts-ignore` directives in `src/`.
 - esbuild produces root `app.js` for direct-file browser use and a Git-ignored QA-only module bundle for regression instrumentation.
 - Historical persisted-shape migration compatibility remains intentionally out of scope.
+- Compiler dead-code enforcement is enabled with `noUnusedLocals` and `noUnusedParameters`.
+- Application/Presentation class-wide `any` index signatures are removed and forbidden by Phase 17.18 QA.
+- Stale compatibility type/export aliases identified by the audit are removed.
+- Full QA includes dependency constraints, current-schema/backup regression and real direct-file Chromium + IndexedDB smoke coverage.
 
 ## Strictness contract
 
 New source must compile under the repository's strict TypeScript configuration. Suppression boundaries and compatibility globals may not be reintroduced.
 
-Explicit `any` still exists at recovered internal implementation seams, particularly selector/helper internals and Presentation implementation details. Exported Application service constructor dependencies and callable method boundaries no longer rely on `any`. The remaining annotations stay compiler-visible and are Phase 17.18 cleanup debt.
+Phase 17.18 reduces explicit `any` at stable recovered boundaries and removes every class-wide `[key: string]: any` escape hatch from Application and Presentation. Exported Application service boundaries, routing, composition and stable Presentation controller dependencies are typed. Some implementation-local `any` annotations remain in recovered selector/DOM-event/rendering code where the runtime shape is deliberately dynamic; they remain visible to strict TypeScript and are not suppression boundaries.
 
-## Remaining pass
+## Migration end state
 
-- 17.18 — Full regression / architecture cleanup
-
-17.18 performs the final explicit-any reduction, dead-code/duplication cleanup, dependency review and comprehensive application QA over the now fully modular TypeScript architecture.
+The staged TypeScript migration and its final architecture/regression cleanup are complete at Phase 17.18. Future work should be feature- or defect-driven rather than another migration stage. New code must preserve the strict/no-unused compiler contract, module boundaries, zero runtime dependency footprint and canonical full regression QA.
