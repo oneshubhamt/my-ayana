@@ -1,5 +1,3 @@
-import type { Trip, TripId } from "../domain";
-import type { PresentationContainer } from "./contracts";
 import * as Application from "../application";
 import type { Trip, TripId } from "../domain";
 import type { PresentationContainer, TripDataChangedHandler } from "./contracts";
@@ -10,7 +8,7 @@ export class ReturnController {
     declare private readonly service: Application.ReturnService;
     declare private readonly router: Application.HashRouter;
     declare private trip: Trip | null;
-    declare private tripDataChanged: ((container: PresentationContainer, tripId: TripId) => void | Promise<void>) | null;
+    declare private tripDataChanged: TripDataChangedHandler | null;
     constructor(service: Application.ReturnService, router: Application.HashRouter) {
         this.service = service;
         this.router = router;
@@ -23,7 +21,7 @@ export class ReturnController {
     setTripDataChangedHandler(handler: TripDataChangedHandler | null): void {
         this.tripDataChanged = handler;
     }
-    async notifyTripDataChanged(container: any, tripId: any) {
+    private async notifyTripDataChanged(container: PresentationContainer, tripId: TripId): Promise<void> {
         if (!tripId || !this.tripDataChanged)
             return;
         try { await this.tripDataChanged(container, tripId); }
