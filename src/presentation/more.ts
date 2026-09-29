@@ -378,7 +378,7 @@ class MoreExportController extends MoreSectionController {
         if (!this.container) return;
         try {
             const backup = await this.backup.exportBackup(kernel.themePreference());
-            const content = await this.backup.serializeBackup(kernel.themePreference());
+            const content = this.backup.encodeBackup(backup);
             const receipt = await this.destination.write({
                 filename: `ayana-backup-${Application.Temporal.localIsoDate()}.json`,
                 mediaType: "application/json",
