@@ -1,5 +1,6 @@
 import type { DocumentId, ItemId, PersonId } from "../domain";
 import * as Application from "../application";
+import type { BackupDestination } from "../domain";
 import { Format } from "./format";
 import { kernel } from "./kernel";
 import { RoutePresentation } from "./navigation";
@@ -345,7 +346,16 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
 }
 export class MoreExportController extends MoreSectionController {
     declare private readonly backup: Application.BackupService;
-    constructor(backup: Application.BackupService, refresh: () => Promise<void>) { super(refresh); this.backup = backup; }
+    declare private readonly destination: BackupDestination;
+    constructor(
+        backup: Application.BackupService,
+        destination: BackupDestination,
+        refresh: () => Promise<void>,
+    ) {
+        super(refresh);
+        this.backup = backup;
+        this.destination = destination;
+    }
     async render() { return this.renderExport(await this.backup.summary()); }
     renderExport(summary: any) {
         const { recordCount, tripCount, databaseVersion } = summary;
@@ -368,17 +378,13 @@ export class MoreExportController extends MoreSectionController {
         if (!this.container) return;
         try {
             const backup = await this.backup.exportBackup(kernel.themePreference());
-            const text = JSON.stringify(backup, null, 2);
-            const blob = new Blob([text], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const anchor = document.createElement("a");
-            anchor.href = url;
-            anchor.download = `ayana-backup-${Application.Temporal.localIsoDate()}.json`;
-            document.body.appendChild(anchor);
-            anchor.click();
-            anchor.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 0);
-            this.setStatus(`${backup.data.trips?.length ?? 0} trips exported · ${this.formatBytes(blob.size)}`);
+            const content = await this.backup.serializeBackup(kernel.themePreference());
+            const receipt = await this.destination.write({
+                filename: `ayana-backup-${Application.Temporal.localIsoDate()}.json`,
+                mediaType: "application/json",
+                content,
+            });
+            this.setStatus(`${backup.data.trips?.length ?? 0} trips exported · ${this.formatBytes(receipt.bytes)}`);
         }
         catch (error: any) {
             this.setStatus(this.errorMessage(error), true);
@@ -502,7 +508,7 @@ export class MoreScreen {
             items: new MoreItemsController(services.items, refresh),
             people: new MorePeopleController(services.people, refresh),
             documents: new MoreDocumentsController(services.documents, refresh),
-            export: new MoreExportController(services.backup, refresh),
+            export: new MoreExportController(services.backup, services.backupDestination, refresh),
             settings: new MoreSettingsController(services.settings, refresh)
         });
         this.activeController = null;
