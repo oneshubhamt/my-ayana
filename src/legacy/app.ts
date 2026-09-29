@@ -1,7 +1,7 @@
 // @ts-nocheck
-/* Ayana · generated from TypeScript */
+/* Ayana transitional legacy runtime. This file is isolated for staged TypeScript conversion. */
 "use strict";
-var TravelCompanion;
+var TravelCompanion: Record<string, unknown>;
 (function (TravelCompanion) {
     var Data;
     (function (Data) {
@@ -4887,11 +4887,6 @@ var TravelCompanion;
                     input.checked = !completed;
                     input.disabled = false;
                 }
-            }
-            async setTask(container, id, completed, input) {
-                input.disabled = true;
-                try { await this.service.setTaskCompleted(id, completed); await this.refresh(container); }
-                catch (error) { console.error("Travel task update failed.", error); input.checked = !completed; input.disabled = false; }
             }
             async setTask(container, id, completed, input) {
                 input.disabled = true;
@@ -9982,3 +9977,4 @@ var TravelCompanion;
     });
 })(TravelCompanion || (TravelCompanion = {}));
 
+export { TravelCompanion };

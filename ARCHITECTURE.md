@@ -308,3 +308,26 @@ No Study Director attachment/cloud donor code is incorporated in this phase.
 ### TypeScript 7 build contract
 
 TypeScript 7 removes the legacy `module: "none"` and `outFile` modes. Ayana therefore compiles the current single canonical source with `module: "preserve"` into a temporary `.build/` directory, then promotes the single emitted file to root `app.js`. This preserves the existing direct-open runtime while keeping the compiler configuration compatible with TypeScript 7.
+
+
+## Phase 17.13 TypeScript build/module foundation
+
+Phase 17.13 replaces the single transitional TypeScript compilation unit with a real ES-module source foundation:
+
+```text
+src/main.ts
+  ├─ src/domain/*        strict, canonical domain primitives
+  └─ src/legacy/app.ts   temporary recovered runtime boundary
+          ↓
+   TypeScript 7.0.2 strict typecheck
+          ↓
+      esbuild 0.28.2
+          ↓
+        app.js
+```
+
+The browser distribution remains one generated `app.js` consumed by the unchanged `index.html`. The runtime still exposes the historical `TravelCompanion` global explicitly so existing QA and direct-file behavior remain compatible during staged extraction.
+
+Strictness is now the default for the source tree. `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, and `noImplicitReturns` are enabled globally. Only `src/legacy/app.ts` retains `@ts-nocheck`.
+
+The initial domain contracts mirror the current v15 canonical records and constrained values; they do not introduce schema or persistence changes. Data behavior remains in the legacy boundary until Phase 17.14 extracts it into typed Data modules.

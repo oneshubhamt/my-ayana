@@ -1,0 +1,20 @@
+import type { Brand } from "./primitives";
+
+export type TripId = Brand<string, "TripId">;
+export type InboxItemId = Brand<string, "InboxItemId">;
+export type WorkItemId = Brand<string, "WorkItemId">;
+export type HabitId = Brand<string, "HabitId">;
+export type HabitCheckInId = Brand<string, "HabitCheckInId">;
+export type ItemId = Brand<string, "ItemId">;
+export type TripItemId = Brand<string, "TripItemId">;
+export type PersonId = Brand<string, "PersonId">;
+export type EncounterId = Brand<string, "EncounterId">;
+export type ItineraryEventId = Brand<string, "ItineraryEventId">;
+export type DocumentId = Brand<string, "DocumentId">;
+export type JournalEntryId = Brand<string, "JournalEntryId">;
+export type PlaceId = Brand<string, "PlaceId">;
+export type PlaceVisitId = Brand<string, "PlaceVisitId">;
+export type ExpenseCategoryId = Brand<string, "ExpenseCategoryId">;
+export type CategoryBudgetId = Brand<string, "CategoryBudgetId">;
+export type ExpenseId = Brand<string, "ExpenseId">;
+export type PayableId = Brand<string, "PayableId">;

@@ -1,0 +1,231 @@
+import type {
+  CategoryBudgetId,
+  DocumentId,
+  EncounterId,
+  ExpenseCategoryId,
+  ExpenseId,
+  HabitCheckInId,
+  HabitId,
+  InboxItemId,
+  ItineraryEventId,
+  ItemId,
+  JournalEntryId,
+  PayableId,
+  PersonId,
+  PlaceId,
+  PlaceVisitId,
+  TripId,
+  TripItemId,
+  WorkItemId,
+} from "./ids";
+import type {
+  CurrencyCode,
+  DocumentKind,
+  HabitCadence,
+  IanaTimeZone,
+  ISODate,
+  ISOInstant,
+  JournalEntryType,
+  ReminderMinutesBefore,
+  TaskPriority,
+  TripItemState,
+  TripKind,
+} from "./primitives";
+
+export interface TimestampedRecord {
+  readonly createdAt: ISOInstant;
+  readonly updatedAt: ISOInstant;
+}
+
+export interface Trip extends TimestampedRecord {
+  readonly id: TripId;
+  readonly name: string;
+  readonly kind: TripKind;
+  readonly startDate: ISODate;
+  readonly endDate: ISODate;
+  readonly timeZone: IanaTimeZone;
+}
+
+export interface InboxItem extends TimestampedRecord {
+  readonly id: InboxItemId;
+  readonly content: string;
+}
+
+interface WorkItemBase extends TimestampedRecord {
+  readonly id: WorkItemId;
+  readonly tripId: TripId;
+  readonly title: string;
+  readonly completed: boolean;
+}
+
+export interface Preparation extends WorkItemBase {
+  readonly kind: "preparation";
+}
+
+export interface Task extends WorkItemBase {
+  readonly kind: "task";
+  readonly priority?: TaskPriority;
+  readonly dueAt?: ISOInstant;
+  readonly note?: string;
+}
+
+export interface Goal extends WorkItemBase {
+  readonly kind: "goal";
+}
+
+export type WorkItem = Preparation | Task | Goal;
+
+export interface Habit extends TimestampedRecord {
+  readonly id: HabitId;
+  readonly tripId: TripId;
+  readonly title: string;
+  readonly cadence: HabitCadence;
+}
+
+export interface HabitCheckIn {
+  readonly id: HabitCheckInId;
+  readonly tripId: TripId;
+  readonly habitId: HabitId;
+  readonly date: ISODate;
+  readonly createdAt: ISOInstant;
+}
+
+export interface Item extends TimestampedRecord {
+  readonly id: ItemId;
+  readonly name: string;
+  readonly category: string;
+}
+
+export interface TripItem extends TimestampedRecord {
+  readonly id: TripItemId;
+  readonly tripId: TripId;
+  readonly itemId: ItemId;
+  readonly state: TripItemState;
+  readonly quantity: number;
+  readonly acquiredDuringTrip: boolean;
+  readonly bag?: string;
+  readonly location?: string;
+  readonly notes?: string;
+}
+
+export interface Person extends TimestampedRecord {
+  readonly id: PersonId;
+  readonly name: string;
+  readonly phone?: string;
+  readonly email?: string;
+  readonly otherContact?: string;
+  readonly socialLink?: string;
+  readonly notes?: string;
+}
+
+export interface Encounter extends TimestampedRecord {
+  readonly id: EncounterId;
+  readonly tripId: TripId;
+  readonly personId: PersonId;
+  readonly occurredAt?: ISOInstant;
+  readonly place?: string;
+  readonly context?: string;
+  readonly notes?: string;
+  readonly followUpNote?: string;
+}
+
+export interface ItineraryEvent extends TimestampedRecord {
+  readonly id: ItineraryEventId;
+  readonly tripId: TripId;
+  readonly title: string;
+  readonly startsAt: ISOInstant;
+  readonly personIds: readonly PersonId[];
+  readonly documentIds: readonly DocumentId[];
+  readonly expenseIds: readonly ExpenseId[];
+  readonly completed: boolean;
+  readonly location?: string;
+  readonly reminderMinutesBefore?: ReminderMinutesBefore;
+  readonly notes?: string;
+  readonly timeZone?: IanaTimeZone;
+}
+
+interface DocumentBase extends TimestampedRecord {
+  readonly id: DocumentId;
+  readonly title: string;
+  readonly kind: DocumentKind;
+  readonly referenceNumber?: string;
+  readonly externalUrl?: string;
+  readonly notes?: string;
+}
+
+export interface ReusableDocument extends DocumentBase {
+  readonly reusable: true;
+  readonly tripId?: never;
+}
+
+export interface TripDocument extends DocumentBase {
+  readonly reusable: false;
+  readonly tripId: TripId;
+}
+
+export type Document = ReusableDocument | TripDocument;
+
+export interface JournalEntry extends TimestampedRecord {
+  readonly id: JournalEntryId;
+  readonly tripId: TripId;
+  readonly type: JournalEntryType;
+  readonly content: string;
+  readonly occurredAt: ISOInstant;
+  readonly pinnedToToday?: boolean;
+  readonly importantUntil?: ISODate;
+}
+
+export interface Place extends TimestampedRecord {
+  readonly id: PlaceId;
+  readonly name: string;
+}
+
+export interface PlaceVisit extends TimestampedRecord {
+  readonly id: PlaceVisitId;
+  readonly tripId: TripId;
+  readonly placeId: PlaceId;
+  readonly occurredAt?: ISOInstant;
+  readonly context?: string;
+  readonly notes?: string;
+}
+
+export interface TripMoneySettings extends TimestampedRecord {
+  readonly tripId: TripId;
+  readonly currency: CurrencyCode;
+  readonly budgetAmount?: number;
+}
+
+export interface ExpenseCategory extends TimestampedRecord {
+  readonly id: ExpenseCategoryId;
+  readonly name: string;
+}
+
+export interface CategoryBudget extends TimestampedRecord {
+  readonly id: CategoryBudgetId;
+  readonly tripId: TripId;
+  readonly categoryId: ExpenseCategoryId;
+  readonly amount: number;
+}
+
+export interface Expense extends TimestampedRecord {
+  readonly id: ExpenseId;
+  readonly tripId: TripId;
+  readonly amount: number;
+  readonly occurredOn: ISODate;
+  readonly categoryId?: ExpenseCategoryId;
+  readonly place?: string;
+  readonly note?: string;
+  readonly paymentMethod?: string;
+}
+
+export interface Payable extends TimestampedRecord {
+  readonly id: PayableId;
+  readonly tripId: TripId;
+  readonly title: string;
+  readonly paid: boolean;
+  readonly amount?: number;
+  readonly categoryId?: ExpenseCategoryId;
+  readonly dueDate?: ISODate;
+  readonly notes?: string;
+  readonly expenseId?: ExpenseId;
+}
