@@ -2,124 +2,105 @@
 
 Ayana is a local-first personal travel operating system for planning, travelling, returning, and preserving the useful record of a trip or extended stay.
 
-## Run locally
+## Use the app
 
-No server, account, package install, or build step is required for normal use.
+Normal use requires no server, account, package install, or build step:
 
 1. Download or clone the repository.
-2. Open `index.html` in a modern browser.
-3. Ayana stores structured application data locally in IndexedDB.
+2. Open index.html in a modern browser.
+3. Ayana stores structured data locally in IndexedDB.
 
-The app intentionally uses hash-based navigation so the browser-ready build works when opened directly from local files.
-
-## Current release
-
-**Phase 17.19 — Architectural completion**
-
-This phase closes the remaining architectural TypeScript boundaries without changing product behavior, routes, IndexedDB v15, or data semantics.
-
-- compiler dead-code checks (`noUnusedLocals` / `noUnusedParameters`) are enforced;
-- stale compatibility aliases and permissive class index signatures are removed;
-- every exported Presentation controller/screen boundary is explicitly typed and implementation-only helpers are private or file-internal;
-- runtime dependencies remain zero; the exactly pinned TypeScript + esbuild development toolchain is lockfile-backed and CI installs it with `npm ci`;
-- Data owns nominal persisted-record contracts and explicit persisted↔Domain adapters; snapshots/read models remain Application contracts;
-- Ayana-facing Connected Data ports exist for attachment storage, backup codec/destination/encryption, checkpoints and storage health, while Drive/OPFS features remain deferred to 18.x;
-- current-schema reconciliation, backup validation and atomic persistence regressions are part of canonical QA;
-- direct-file Chromium QA exercises UI Trip CRUD, switching, short/extended behavior, packing lifecycle, derived Today, past-trip access, Inbox, export, responsive/mobile layout, keyboard/focus behavior, deletion/error recovery, all Trip lifecycle routes, Money, real IndexedDB v15 and persistence across reload;
-- a deterministic Application regression matrix covers the major CRUD/lifecycle service families;
-- esbuild still generates one classic root `app.js` so direct-file use remains intact.
+Hash-based navigation and the checked-in browser bundle keep direct-file use working.
 
 ## Product structure
 
 Application level:
 
-`Trips · Today · Inbox · More`
+- Trips
+- Today
+- Inbox
+- More
 
 Inside a trip:
 
-`Plan · Travel · Return · Remember`
+- Plan
+- Travel
+- Return
+- Remember
 
-Money is a cross-cutting trip workspace. Short trips and extended stays share one schema and feature architecture; trip kind changes emphasis rather than creating a second data model.
+Money is a cross-cutting trip workspace. Short trips and extended stays use the same schema and capabilities; trip kind changes emphasis rather than creating a second application.
 
-## Data model principles
+Core data principles:
 
-Permanent entities and trip-specific records remain separate where useful:
+- permanent entities and trip-specific records are separate where useful;
+- Today, Trip Status, warnings, readiness and summaries are derived rather than persisted as duplicate state;
+- structured data is local-first in IndexedDB;
+- capture should be fast and optional complexity should stay secondary;
+- user data must remain exportable.
 
-- `Item` → `TripItem`
-- `Person` → `Encounter`
-- `Place` → `PlaceVisit`
+## Source and build
 
-Identity is record-ID based. Today, Trip Status, warnings, and summaries are derived rather than persisted as duplicate state.
+The canonical application source is TypeScript under src/.
 
-Structured data lives in IndexedDB in the `travel-companion` database. The current schema is version 15.
+- src/main.ts is the browser entry.
+- src/bootstrap.ts is the composition root.
+- src/domain/ contains shared domain contracts and records.
+- src/data/ owns IndexedDB, repositories, integrity and backup persistence.
+- src/application/ owns use cases, routing, snapshots, selectors and read models.
+- src/presentation/ owns screens, controllers, forms, formatting and the application shell.
 
-## QA
+app.js is a generated browser artifact produced from src/main.ts by esbuild. Do not edit it by hand. It remains checked in so index.html can be opened directly without a local build toolchain.
 
-Normal browser use still has no runtime dependency or build step. Development uses Node.js 20+ and the pinned TypeScript 7.0.2 compiler.
+The Node-based build and QA harness uses .mjs files. Those files are development tooling, not canonical application source. The generated app.js is marked as generated for GitHub Linguist so repository language statistics better represent the source code.
 
-```bash
+## Development
+
+Requires Node.js 20+.
+
+~~~bash
 npm ci
+npm run build
 npm test
 npm run test:full
-npm run test:programme
-```
+~~~
 
-`npm test` strictly type-checks the canonical multi-module `src/` tree with TypeScript 7.0.2, bundles `src/main.ts` with esbuild, then runs syntax and regression checks against the generated root `app.js`.
+- npm run build performs strict TypeScript checking and regenerates app.js.
+- npm test runs the build plus the non-browser regression suite.
+- npm run test:full adds direct-file Chromium/IndexedDB browser regression.
+- CI runs npm run test:full and verifies that rebuilding produces no app.js diff.
 
-`npm test` runs the cumulative Phase 17.11–17.18 syntax, architecture, transaction, TypeScript-layer, strict-closure and persistence regression checks. `npm run test:full` adds real headless-Chromium direct-file and IndexedDB QA. `npm run test:programme` runs that unchanged full suite and then the Phase 17.19 architectural-completion checks; CI runs the programme command.
-
-## Architecture documentation
-
-- [`ARCHITECTURE.md`](ARCHITECTURE.md) — current product and engineering architecture.
-- [`DATA-ARCHITECTURE-17.11.md`](DATA-ARCHITECTURE-17.11.md) — persistence/data contract lineage.
-- [`PATCH-VERIFICATION-17.11.md`](PATCH-VERIFICATION-17.11.md) — Phase 17.11 verification record.
-- [`PHASE-17.18.md`](PHASE-17.18.md) — regression/cleanup certification record.
-- [`PHASE-17.19.md`](PHASE-17.19.md) — architectural completion and pre-18.x port contract.
+The TypeScript configuration is intentionally strict, including unchecked-index, exact-optional-property, unused-symbol and control-flow checks. Canonical source contains no ts-nocheck compatibility boundary.
 
 ## Repository layout
 
-```text
+~~~text
 my-ayana/
 ├── src/
-│   ├── domain/          # strict shared/domain primitives
-│   ├── data/            # strict schema/IndexedDB/repositories/integrity/backup
-│   ├── application/     # services, snapshots/read models, routing, application contracts
-│   ├── presentation/    # screens/controllers/forms/dialogs/formatting/AppShell
-│   ├── bootstrap.ts     # typed composition root + startup installation
-│   ├── main.ts          # lean browser entry
-│   └── qa-exports.ts    # QA-only module export surface
+│   ├── domain/
+│   ├── data/
+│   ├── application/
+│   ├── presentation/
+│   ├── bootstrap.ts
+│   ├── main.ts
+│   └── qa-exports.ts
+├── qa/                  # regression and browser QA harness
+├── scripts/             # build tooling
 ├── index.html
-├── app.js              # generated browser runtime
+├── app.js               # generated browser bundle
 ├── styles.css
-├── qa/
-│   ├── verify-architecture-closure-17.11.mjs
-│   ├── verify-transaction-patch-17.11.mjs
-│   ├── verify-system-regression-17.18.mjs
-│   ├── verify-typescript-programme-closure-17.18.mjs
-│   ├── verify-application-crud-17.18.mjs
-│   ├── verify-browser-smoke-17.18.mjs
-│   └── verify-architectural-completion-17.19.mjs
-├── ARCHITECTURE.md
-├── DATA-ARCHITECTURE-17.11.md
-├── PATCH-VERIFICATION-17.11.md
-├── PHASE-17.18.md
-├── PHASE-17.19.md
-├── scripts/
-│   └── build.mjs
-├── tsconfig.json
-├── TYPESCRIPT-MIGRATION.md
+├── ARCHITECTURE.md      # current engineering contract
 ├── package.json
+├── package-lock.json
+├── tsconfig.json
 └── .github/workflows/qa.yml
-```
+~~~
+
+Historical migration notes and phase certificates are intentionally not kept in the working tree. Git history and merged pull requests preserve that record without making current documentation harder to navigate.
 
 ## Development discipline
 
-Substantial implementation passes should follow:
+For substantial work:
 
-`audit → objectives → implementation → verify objectives → targeted QA`
+audit → objectives → implementation → verify objectives → targeted QA
 
-When changes become substantial relative to the baseline, run full-system QA before considering the pass complete.
-
-## TypeScript development source
-
-Ayana's canonical entry is `src/main.ts`; `app.js` is generated. Domain, Data, Application, Presentation and Bootstrap all participate in strict TypeScript checking. There is no remaining `@ts-nocheck` boundary or historical runtime namespace adapter. Historical persisted-shape migration compatibility is intentionally not carried forward. See [`TYPESCRIPT-MIGRATION.md`](TYPESCRIPT-MIGRATION.md) for the completed conversion contract and ongoing architectural guardrails.
+When changes become substantial relative to the baseline, run the complete regression suite before merging.
