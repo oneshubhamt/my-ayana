@@ -45,7 +45,7 @@ export const Accessibility = {
                 region.textContent = message;
         }, 20);
     },
-    openDialog(dialog: HTMLDialogElement | null | undefined, initialSelector?: string): void {
+    openDialog(dialog: Element | null | undefined, initialSelector?: string): void {
         if (!(dialog instanceof HTMLDialogElement) || dialog.open)
             return;
         const active = document.activeElement;
