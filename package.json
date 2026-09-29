@@ -1,0 +1,14 @@
+{
+  "name": "my-ayana",
+  "version": "17.11.0",
+  "private": true,
+  "description": "Ayana — local-first personal travel operating system",
+  "scripts": {
+    "check": "node --check app.js && node --check qa/verify-architecture-closure-17.11.mjs && node --check qa/verify-transaction-patch-17.11.mjs",
+    "qa": "node qa/verify-architecture-closure-17.11.mjs && node qa/verify-transaction-patch-17.11.mjs",
+    "test": "npm run check && npm run qa"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
