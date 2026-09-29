@@ -1408,3083 +1408,2981 @@
     StorageInfoRepository
   };
 
-  // src/legacy/app.ts
-  var TravelCompanion = { Data: legacyDataNamespace };
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      class StoragePersistenceService {
-        async request() {
-          const storage = navigator.storage;
-          if (!storage || typeof storage.persist !== "function")
-            return "unsupported";
-          try {
-            if (typeof storage.persisted === "function" && await storage.persisted()) {
-              return "granted";
-            }
-            return await storage.persist() ? "granted" : "not-granted";
-          } catch {
-            return "not-granted";
-          }
+  // src/application/namespace.ts
+  var Application = {};
+  var TravelCompanion = {
+    Data: legacyDataNamespace,
+    Application
+  };
+
+  // src/application/foundation.ts
+  var StoragePersistenceService = class {
+    async request() {
+      const storage = navigator.storage;
+      if (!storage || typeof storage.persist !== "function")
+        return "unsupported";
+      try {
+        if (typeof storage.persisted === "function" && await storage.persisted()) {
+          return "granted";
         }
+        return await storage.persist() ? "granted" : "not-granted";
+      } catch {
+        return "not-granted";
       }
-      Application2.StoragePersistenceService = StoragePersistenceService;
-      class StorageStatusService {
-        constructor(storageInfo, persistence) {
-          this.storageInfo = storageInfo;
-          this.persistence = persistence;
-        }
-        async check() {
-          const databaseOk = await this.storageInfo.healthCheck();
-          const persistenceStatus = await this.persistence.request();
-          return { databaseOk, persistenceStatus };
-        }
+    }
+  };
+  Application.StoragePersistenceService = StoragePersistenceService;
+  var StorageStatusService = class {
+    constructor(storageInfo, persistence) {
+      this.storageInfo = storageInfo;
+      this.persistence = persistence;
+    }
+    async check() {
+      const databaseOk = await this.storageInfo.healthCheck();
+      const persistenceStatus = await this.persistence.request();
+      return { databaseOk, persistenceStatus };
+    }
+  };
+  Application.StorageStatusService = StorageStatusService;
+  var Records;
+  (function(Records2) {
+    function createId(prefix) {
+      if (typeof crypto.randomUUID === "function")
+        return crypto.randomUUID();
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    Records2.createId = createId;
+    async function require2(value, message) {
+      const record = await value;
+      if (!record)
+        throw new Error(message);
+      return record;
+    }
+    Records2.require = require2;
+  })(Records = Application.Records || (Application.Records = {}));
+  var Text;
+  (function(Text2) {
+    function required(value, maxLength, emptyMessage, longMessage, makeError, collapseWhitespace = true) {
+      const trimmed = value.trim();
+      const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
+      if (!normalized)
+        throw makeError(emptyMessage);
+      if (normalized.length > maxLength)
+        throw makeError(longMessage);
+      return normalized;
+    }
+    Text2.required = required;
+    function optional(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
+      const trimmed = value?.trim() ?? "";
+      const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
+      if (normalized.length > maxLength)
+        throw makeError(longMessage);
+      return normalized || void 0;
+    }
+    Text2.optional = optional;
+    function key(value) {
+      return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+    }
+    Text2.key = key;
+    function assignOptional(target, key2, value) {
+      if (value !== void 0)
+        target[key2] = value;
+    }
+    Text2.assignOptional = assignOptional;
+    function setOptional(target, key2, value) {
+      if (value === void 0)
+        delete target[key2];
+      else
+        target[key2] = value;
+    }
+    Text2.setOptional = setOptional;
+  })(Text = Application.Text || (Application.Text = {}));
+  var Reusable;
+  (function(Reusable2) {
+    function indexByName(records2, nameOf) {
+      return new Map(records2.map((record) => [Text.key(nameOf(record)), record]));
+    }
+    Reusable2.indexByName = indexByName;
+    async function resolveByName(name, index, create, save) {
+      const key = Text.key(name);
+      const existing = index.get(key);
+      if (existing)
+        return { record: existing, created: false };
+      const record = create();
+      await save(record);
+      index.set(key, record);
+      return { record, created: true };
+    }
+    Reusable2.resolveByName = resolveByName;
+  })(Reusable = Application.Reusable || (Application.Reusable = {}));
+  var Completion;
+  (function(Completion2) {
+    function summarize(items) {
+      const total = items.length;
+      const completed = items.filter((item) => item.completed).length;
+      const outstanding = total - completed;
+      return {
+        total,
+        completed,
+        outstanding,
+        percent: total === 0 ? 0 : Math.round(completed / total * 100),
+        complete: total > 0 && outstanding === 0
+      };
+    }
+    Completion2.summarize = summarize;
+  })(Completion = Application.Completion || (Application.Completion = {}));
+  var Dates;
+  (function(Dates2) {
+    function isIsoDate(value) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
+        return false;
+      const [yearText, monthText, dayText] = value.split("-");
+      const year = Number(yearText);
+      const month = Number(monthText);
+      const day = Number(dayText);
+      const date = new Date(year, month - 1, day);
+      return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+    }
+    Dates2.isIsoDate = isIsoDate;
+    function localDateTimeToIso(value, timeZone, emptyMessage, invalidMessage, makeError) {
+      const normalized = value.trim();
+      if (!normalized)
+        throw makeError(emptyMessage);
+      try {
+        return Application.Temporal.localDateTimeToInstant(normalized, timeZone);
+      } catch {
+        throw makeError(invalidMessage);
       }
-      Application2.StorageStatusService = StorageStatusService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      let Records;
-      (function(Records2) {
-        function createId(prefix) {
-          if (typeof crypto.randomUUID === "function")
-            return crypto.randomUUID();
-          return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-        }
-        Records2.createId = createId;
-        async function require2(value, message) {
-          const record = await value;
-          if (!record)
-            throw new Error(message);
-          return record;
-        }
-        Records2.require = require2;
-      })(Records = Application2.Records || (Application2.Records = {}));
-      let Text;
-      (function(Text2) {
-        function required(value, maxLength, emptyMessage, longMessage, makeError, collapseWhitespace = true) {
-          const trimmed = value.trim();
-          const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
-          if (!normalized)
-            throw makeError(emptyMessage);
-          if (normalized.length > maxLength)
-            throw makeError(longMessage);
-          return normalized;
-        }
-        Text2.required = required;
-        function optional(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
-          const trimmed = value?.trim() ?? "";
-          const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
-          if (normalized.length > maxLength)
-            throw makeError(longMessage);
-          return normalized || void 0;
-        }
-        Text2.optional = optional;
-        function key(value) {
-          return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
-        }
-        Text2.key = key;
-        function assignOptional(target, key2, value) {
-          if (value !== void 0)
-            target[key2] = value;
-        }
-        Text2.assignOptional = assignOptional;
-        function setOptional(target, key2, value) {
-          if (value === void 0)
-            delete target[key2];
-          else
-            target[key2] = value;
-        }
-        Text2.setOptional = setOptional;
-      })(Text = Application2.Text || (Application2.Text = {}));
-      let Reusable;
-      (function(Reusable2) {
-        function indexByName(records2, nameOf) {
-          return new Map(records2.map((record) => [Text.key(nameOf(record)), record]));
-        }
-        Reusable2.indexByName = indexByName;
-        async function resolveByName(name, index, create, save) {
-          const key = Text.key(name);
-          const existing = index.get(key);
-          if (existing)
-            return { record: existing, created: false };
-          const record = create();
-          await save(record);
-          index.set(key, record);
-          return { record, created: true };
-        }
-        Reusable2.resolveByName = resolveByName;
-      })(Reusable = Application2.Reusable || (Application2.Reusable = {}));
-      let Completion;
-      (function(Completion2) {
-        function summarize(items) {
-          const total = items.length;
-          const completed = items.filter((item) => item.completed).length;
-          const outstanding = total - completed;
-          return {
-            total,
-            completed,
-            outstanding,
-            percent: total === 0 ? 0 : Math.round(completed / total * 100),
-            complete: total > 0 && outstanding === 0
-          };
-        }
-        Completion2.summarize = summarize;
-      })(Completion = Application2.Completion || (Application2.Completion = {}));
-      let Dates;
-      (function(Dates2) {
-        function isIsoDate(value) {
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
-            return false;
-          const [yearText, monthText, dayText] = value.split("-");
-          const year = Number(yearText);
-          const month = Number(monthText);
-          const day = Number(dayText);
-          const date = new Date(year, month - 1, day);
-          return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
-        }
-        Dates2.isIsoDate = isIsoDate;
-        function localDateTimeToIso(value, timeZone, emptyMessage, invalidMessage, makeError) {
-          const normalized = value.trim();
-          if (!normalized)
-            throw makeError(emptyMessage);
-          try {
-            return Application2.Temporal.localDateTimeToInstant(normalized, timeZone);
-          } catch {
-            throw makeError(invalidMessage);
-          }
-        }
-        Dates2.localDateTimeToIso = localDateTimeToIso;
-        function optionalLocalDateTimeToIso(value, timeZone, invalidMessage, makeError) {
-          const normalized = value?.trim();
-          if (!normalized)
-            return void 0;
-          try {
-            return Application2.Temporal.localDateTimeToInstant(normalized, timeZone);
-          } catch {
-            throw makeError(invalidMessage);
-          }
-        }
-        Dates2.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso;
-      })(Dates = Application2.Dates || (Application2.Dates = {}));
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      function normalizeCurrencyCode(value) {
-        const normalized = value.trim().toUpperCase();
-        return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
+    }
+    Dates2.localDateTimeToIso = localDateTimeToIso;
+    function optionalLocalDateTimeToIso(value, timeZone, invalidMessage, makeError) {
+      const normalized = value?.trim();
+      if (!normalized)
+        return void 0;
+      try {
+        return Application.Temporal.localDateTimeToInstant(normalized, timeZone);
+      } catch {
+        throw makeError(invalidMessage);
       }
-      Application2.normalizeCurrencyCode = normalizeCurrencyCode;
-      function normalizeTwoDecimalCurrencyCode(value) {
-        const currency = normalizeCurrencyCode(value);
-        if (!currency)
+    }
+    Dates2.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso;
+  })(Dates = Application.Dates || (Application.Dates = {}));
+  function normalizeCurrencyCode(value) {
+    const normalized = value.trim().toUpperCase();
+    return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
+  }
+  Application.normalizeCurrencyCode = normalizeCurrencyCode;
+  function normalizeTwoDecimalCurrencyCode(value) {
+    const currency = normalizeCurrencyCode(value);
+    if (!currency)
+      return null;
+    try {
+      const options = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions();
+      return options.minimumFractionDigits === 2 && options.maximumFractionDigits === 2 ? currency : null;
+    } catch {
+      return null;
+    }
+  }
+  Application.normalizeTwoDecimalCurrencyCode = normalizeTwoDecimalCurrencyCode;
+  var Temporal;
+  (function(Temporal2) {
+    function localIsoDate(date = /* @__PURE__ */ new Date()) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day = String(date.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
+    Temporal2.localIsoDate = localIsoDate;
+    function classifyTrip(trip, today = localIsoDate()) {
+      if (trip.endDate < today)
+        return "past";
+      if (trip.startDate > today)
+        return "upcoming";
+      return "active";
+    }
+    Temporal2.classifyTrip = classifyTrip;
+    function dayDistance(start, end) {
+      const [sy, sm, sd] = start.split("-").map(Number);
+      const [ey, em, ed] = end.split("-").map(Number);
+      return Math.round((Date.UTC(ey ?? 0, (em ?? 1) - 1, ed ?? 1) - Date.UTC(sy ?? 0, (sm ?? 1) - 1, sd ?? 1)) / 864e5);
+    }
+    Temporal2.dayDistance = dayDistance;
+    function isoDateAtNoon(value) {
+      const [year, month, day] = value.split("-").map(Number);
+      return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1, 12);
+    }
+    Temporal2.isoDateAtNoon = isoDateAtNoon;
+    function addDays(value, days) {
+      const date = isoDateAtNoon(value);
+      date.setDate(date.getDate() + days);
+      return localIsoDate(date);
+    }
+    Temporal2.addDays = addDays;
+    function startOfIsoWeek(value) {
+      const date = isoDateAtNoon(value);
+      const day = date.getDay() || 7;
+      date.setDate(date.getDate() - day + 1);
+      return localIsoDate(date);
+    }
+    Temporal2.startOfIsoWeek = startOfIsoWeek;
+    function systemTimeZone() {
+      try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      } catch {
+        return "UTC";
+      }
+    }
+    Temporal2.systemTimeZone = systemTimeZone;
+    function isValidTimeZone(value) {
+      if (!value || typeof value !== "string") return false;
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: value }).format(0);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    Temporal2.isValidTimeZone = isValidTimeZone;
+    function normalizeTimeZone(value, fallback = systemTimeZone()) {
+      const normalized = value?.trim();
+      if (!normalized) return fallback;
+      if (!isValidTimeZone(normalized)) throw new RangeError("Invalid IANA time zone.");
+      return normalized;
+    }
+    Temporal2.normalizeTimeZone = normalizeTimeZone;
+    function zonedParts(date, timeZone) {
+      const formatter = new Intl.DateTimeFormat("en-CA", {
+        timeZone: normalizeTimeZone(timeZone),
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23"
+      });
+      const parts = Object.fromEntries(formatter.formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+      return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
+    }
+    Temporal2.zonedParts = zonedParts;
+    function dateInTimeZone(date = /* @__PURE__ */ new Date(), timeZone = systemTimeZone()) {
+      const parts = zonedParts(date, timeZone);
+      const pad = (value) => String(value).padStart(2, "0");
+      return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
+    }
+    Temporal2.dateInTimeZone = dateInTimeZone;
+    function instantToTripLocal(instant, timeZone = systemTimeZone()) {
+      if (!instant) return "";
+      const date = instant instanceof Date ? instant : new Date(instant);
+      if (Number.isNaN(date.getTime())) return "";
+      const parts = zonedParts(date, timeZone);
+      const pad = (value) => String(value).padStart(2, "0");
+      return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`;
+    }
+    Temporal2.instantToTripLocal = instantToTripLocal;
+    function offsetMilliseconds(date, timeZone) {
+      const parts = zonedParts(date, timeZone);
+      return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(date.getTime() / 1e3) * 1e3;
+    }
+    function parseLocalDateTime(value) {
+      const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+      if (!match) throw new RangeError("Invalid local date-time.");
+      const [year, month, day, hour, minute] = match.slice(1, 6).map(Number);
+      const second = Number(match[6] ?? "0");
+      const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+      if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second)
+        throw new RangeError("Invalid local date-time.");
+      return { year, month, day, hour, minute, second };
+    }
+    function localDateTimeToInstant(value, timeZone = systemTimeZone()) {
+      const zone = normalizeTimeZone(timeZone);
+      const target = parseLocalDateTime(value);
+      const localUtc = Date.UTC(target.year, target.month - 1, target.day, target.hour, target.minute, target.second);
+      const probes = [-864e5, -432e5, 0, 432e5, 864e5].map((delta) => new Date(localUtc + delta));
+      const offsets = [...new Set(probes.map((probe) => offsetMilliseconds(probe, zone)))];
+      const matches = offsets.map((offset) => new Date(localUtc - offset)).filter((candidate) => {
+        const parts = zonedParts(candidate, zone);
+        return parts.year === target.year && parts.month === target.month && parts.day === target.day && parts.hour === target.hour && parts.minute === target.minute && parts.second === target.second;
+      }).sort((a, b) => a.getTime() - b.getTime());
+      if (!matches.length) throw new RangeError("This local time does not exist in the selected time zone.");
+      return matches[0].toISOString();
+    }
+    Temporal2.localDateTimeToInstant = localDateTimeToInstant;
+    function resolveEventTimeZone(event, trip) {
+      return normalizeTimeZone(event?.timeZone, normalizeTimeZone(trip?.timeZone));
+    }
+    Temporal2.resolveEventTimeZone = resolveEventTimeZone;
+    function formatTripDateTime(instant, timeZone, options) {
+      return new Intl.DateTimeFormat(void 0, { ...options, timeZone: normalizeTimeZone(timeZone) }).format(new Date(instant));
+    }
+    Temporal2.formatTripDateTime = formatTripDateTime;
+  })(Temporal = Application.Temporal || (Application.Temporal = {}));
+
+  // src/application/snapshots.ts
+  var TRIP_SNAPSHOT_PROFILES = Object.freeze({
+    plan: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
+    itinerary: ["itineraryEvents", "people", "documents", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
+    travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
+    return: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
+    remember: ["journalEntries", "encounters", "people", "placeVisits", "places", "preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
+    "remember-content": ["journalEntries", "encounters", "people", "placeVisits", "places"],
+    money: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
+    today: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"]
+  });
+  var TRIP_SNAPSHOT_SHARED_FIELDS = /* @__PURE__ */ new Set(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);
+  var TripSnapshotLoader = class {
+    constructor(repositories) {
+      this.repositories = repositories;
+    }
+    async load(tripId, profile) {
+      const fields = this.fields(profile);
+      const shared = await this.loadShared(fields);
+      return this.loadTrip(tripId, fields, shared);
+    }
+    async loadMany(tripIds, profile) {
+      const uniqueTripIds = [...new Set(tripIds)];
+      if (uniqueTripIds.length === 0)
+        return /* @__PURE__ */ new Map();
+      const fields = this.fields(profile);
+      const shared = await this.loadShared(fields);
+      const snapshots = await Promise.all(uniqueTripIds.map((tripId) => this.loadTrip(tripId, fields, shared)));
+      return new Map(snapshots.map((snapshot) => [snapshot.tripId, snapshot]));
+    }
+    fields(profile) {
+      const configured = TRIP_SNAPSHOT_PROFILES[profile];
+      if (!configured)
+        throw new Error(`Unknown trip snapshot profile: ${profile}`);
+      return new Set(configured);
+    }
+    empty(tripId) {
+      return {
+        tripId,
+        preparationTasks: [],
+        tasks: [],
+        items: [],
+        tripItems: [],
+        itineraryEvents: [],
+        goals: [],
+        habits: [],
+        habitCheckIns: [],
+        journalEntries: [],
+        encounters: [],
+        people: [],
+        placeVisits: [],
+        places: [],
+        documents: [],
+        moneySettings: void 0,
+        expenseCategories: [],
+        categoryBudgets: [],
+        expenses: [],
+        payables: [],
+        defaultCurrency: "INR"
+      };
+    }
+    async loadShared(fields) {
+      const shared = {};
+      const jobs = [];
+      const load = (field, job) => {
+        if (!fields.has(field))
+          return;
+        jobs.push(Promise.resolve(job()).then((value) => {
+          shared[field] = value;
+        }));
+      };
+      load("items", () => this.repositories.items.list());
+      load("people", () => this.repositories.people.list());
+      load("places", () => this.repositories.places.list());
+      load("documents", () => this.repositories.documents.list());
+      load("expenseCategories", () => this.repositories.expenseCategories.list());
+      load("defaultCurrency", () => this.repositories.appSettings.getDefaultCurrency());
+      await Promise.all(jobs);
+      return shared;
+    }
+    async loadTrip(tripId, fields, shared) {
+      const snapshot = { ...this.empty(tripId), ...shared };
+      const jobs = [];
+      const load = (field, job) => {
+        if (!fields.has(field) || TRIP_SNAPSHOT_SHARED_FIELDS.has(field))
+          return;
+        jobs.push(Promise.resolve(job()).then((value) => {
+          snapshot[field] = value;
+        }));
+      };
+      const finiteWorkFields = ["preparationTasks", "tasks", "goals"].filter((field) => fields.has(field));
+      if (finiteWorkFields.length) {
+        jobs.push(Promise.resolve(this.repositories.workItems.listForTrip(tripId)).then((workItems) => {
+          if (fields.has("preparationTasks")) snapshot.preparationTasks = workItems.filter((item) => item.kind === "preparation").map(({ kind: _kind, ...item }) => item);
+          if (fields.has("tasks")) snapshot.tasks = workItems.filter((item) => item.kind === "task").map(({ kind: _kind, ...item }) => item);
+          if (fields.has("goals")) snapshot.goals = workItems.filter((item) => item.kind === "goal").map(({ kind: _kind, ...item }) => item);
+        }));
+      }
+      load("tripItems", () => this.repositories.tripItems.listForTrip(tripId));
+      load("itineraryEvents", () => this.repositories.itinerary.listForTrip(tripId));
+      load("habits", () => this.repositories.habits.listForTrip(tripId));
+      load("habitCheckIns", () => this.repositories.habitCheckIns.listForTrip(tripId));
+      load("journalEntries", () => this.repositories.journal.listForTrip(tripId));
+      load("encounters", () => this.repositories.encounters.listForTrip(tripId));
+      load("placeVisits", () => this.repositories.placeVisits.listForTrip(tripId));
+      load("moneySettings", () => this.repositories.moneySettings.get(tripId));
+      load("categoryBudgets", () => this.repositories.categoryBudgets.listForTrip(tripId));
+      load("expenses", () => this.repositories.expenses.listForTrip(tripId));
+      load("payables", () => this.repositories.payables.listForTrip(tripId));
+      await Promise.all(jobs);
+      return snapshot;
+    }
+  };
+  Application.TripSnapshotLoader = TripSnapshotLoader;
+  var TripSelectors;
+  (function(TripSelectors2) {
+    const PACKING_STATE_ORDER = ["need", "ready", "packed", "with-me", "return-packed", "home"];
+    function selectPreparation(snapshot) {
+      const items = [...snapshot.preparationTasks].sort((a, b) => {
+        if (a.completed !== b.completed)
+          return a.completed ? 1 : -1;
+        const byCreated = a.createdAt.localeCompare(b.createdAt);
+        if (byCreated !== 0)
+          return byCreated;
+        return a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
+      });
+      const base = Application.Completion.summarize(items);
+      return {
+        items,
+        summary: {
+          total: base.total,
+          completed: base.completed,
+          outstanding: base.outstanding,
+          completionPercent: base.percent,
+          complete: base.complete
+        }
+      };
+    }
+    TripSelectors2.selectPreparation = selectPreparation;
+    function selectTasks(snapshot) {
+      const tasks = [...snapshot.tasks ?? []].sort((a, b) => {
+        if (a.completed !== b.completed) return a.completed ? 1 : -1;
+        if (a.priority === "important" !== (b.priority === "important")) return a.priority === "important" ? -1 : 1;
+        const dueA = a.dueAt ?? "9999-12-31T23:59:59.999Z";
+        const dueB = b.dueAt ?? "9999-12-31T23:59:59.999Z";
+        const byDue = dueA.localeCompare(dueB);
+        if (byDue !== 0) return byDue;
+        const byCreated = a.createdAt.localeCompare(b.createdAt);
+        return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
+      });
+      const base = Application.Completion.summarize(tasks);
+      return {
+        items: tasks,
+        summary: {
+          total: base.total,
+          completed: base.completed,
+          outstanding: base.outstanding,
+          completionPercent: base.percent,
+          importantOutstanding: tasks.filter((task) => !task.completed && task.priority === "important").length,
+          scheduledOutstanding: tasks.filter((task) => !task.completed && Boolean(task.dueAt)).length,
+          complete: base.complete
+        }
+      };
+    }
+    TripSelectors2.selectTasks = selectTasks;
+    function selectPacking(snapshot) {
+      const itemsById = new Map(snapshot.items.map((item) => [item.id, item]));
+      const rank = new Map(PACKING_STATE_ORDER.map((state, index) => [state, index]));
+      const entries = snapshot.tripItems.map((tripItem) => {
+        const item = itemsById.get(tripItem.itemId);
+        return item ? { item, tripItem } : null;
+      }).filter((entry) => entry !== null).sort((a, b) => {
+        const stateDifference = (rank.get(a.tripItem.state) ?? 99) - (rank.get(b.tripItem.state) ?? 99);
+        return stateDifference || a.item.name.localeCompare(b.item.name, void 0, { sensitivity: "base" });
+      });
+      const onTripIds = new Set(entries.map((entry) => entry.item.id));
+      const counts = { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
+      entries.forEach(({ tripItem }) => {
+        counts[tripItem.state] += 1;
+      });
+      const total = entries.length;
+      const notPacked = counts.need + counts.ready;
+      const departureReady = total - notPacked;
+      return {
+        entries,
+        library: [...snapshot.items].sort((a, b) => Application.ItemCategories.value(a).localeCompare(Application.ItemCategories.value(b), void 0, { sensitivity: "base" }) || a.name.localeCompare(b.name, void 0, { sensitivity: "base" })).map((item) => ({ item, onTrip: onTripIds.has(item.id) })),
+        categories: Application.ItemCategories.list(snapshot.items),
+        summary: { total, notPacked, departureReady, completionPercent: total === 0 ? 0 : Math.round(departureReady / total * 100), counts }
+      };
+    }
+    TripSelectors2.selectPacking = selectPacking;
+    function selectGoalsHabits(snapshot) {
+      const goals = [...snapshot.goals].sort((a, b) => {
+        if (a.completed !== b.completed)
+          return a.completed ? 1 : -1;
+        const byCreated = a.createdAt.localeCompare(b.createdAt);
+        return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
+      });
+      const cadenceRank = { daily: 0, weekly: 1, flexible: 2 };
+      const habits = [...snapshot.habits].sort((a, b) => {
+        const cadence = cadenceRank[a.cadence] - cadenceRank[b.cadence];
+        if (cadence !== 0)
+          return cadence;
+        const byCreated = a.createdAt.localeCompare(b.createdAt);
+        return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
+      });
+      const goalSummary = Application.Completion.summarize(goals);
+      return {
+        goals,
+        habits,
+        summary: {
+          goalsTotal: goalSummary.total,
+          goalsCompleted: goalSummary.completed,
+          goalsOutstanding: goalSummary.outstanding,
+          goalCompletionPercent: goalSummary.percent,
+          habitsTotal: habits.length,
+          dailyHabits: habits.filter((habit) => habit.cadence === "daily").length,
+          weeklyHabits: habits.filter((habit) => habit.cadence === "weekly").length,
+          flexibleHabits: habits.filter((habit) => habit.cadence === "flexible").length
+        }
+      };
+    }
+    TripSelectors2.selectGoalsHabits = selectGoalsHabits;
+    function selectMoney(snapshot, now, timeZone = Application.Temporal.systemTimeZone()) {
+      if (snapshot.moneyCatalog)
+        return snapshot.moneyCatalog;
+      const settings = snapshot.moneySettings ?? {
+        tripId: snapshot.tripId,
+        currency: snapshot.defaultCurrency || "INR",
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString()
+      };
+      const categoryById = new Map(snapshot.expenseCategories.map((category) => [category.id, category]));
+      const expenseEntries = snapshot.expenses.map((expense) => {
+        const category = expense.categoryId ? categoryById.get(expense.categoryId) : void 0;
+        return category ? { expense, category } : { expense };
+      }).sort((a, b) => b.expense.occurredOn.localeCompare(a.expense.occurredOn) || b.expense.createdAt.localeCompare(a.expense.createdAt));
+      const expenseById = new Map(snapshot.expenses.map((expense) => [expense.id, expense]));
+      const payableEntries = snapshot.payables.map((payable) => {
+        const category = payable.categoryId ? categoryById.get(payable.categoryId) : void 0;
+        const linkedExpense = payable.expenseId ? expenseById.get(payable.expenseId) : void 0;
+        return { payable, ...category ? { category } : {}, ...linkedExpense ? { linkedExpense } : {} };
+      }).sort((a, b) => Number(a.payable.paid) - Number(b.payable.paid) || (a.payable.dueDate ?? "9999-12-31").localeCompare(b.payable.dueDate ?? "9999-12-31") || a.payable.title.localeCompare(b.payable.title));
+      const actualByCategory = /* @__PURE__ */ new Map();
+      let uncategorizedActual = 0;
+      snapshot.expenses.forEach((expense) => {
+        if (!expense.categoryId) {
+          uncategorizedActual += expense.amount;
+          return;
+        }
+        actualByCategory.set(expense.categoryId, (actualByCategory.get(expense.categoryId) ?? 0) + expense.amount);
+      });
+      const budgetByCategory = new Map(snapshot.categoryBudgets.map((budget) => [budget.categoryId, budget]));
+      const relevantCategoryIds = /* @__PURE__ */ new Set([
+        ...snapshot.categoryBudgets.map((budget) => budget.categoryId),
+        ...snapshot.expenses.flatMap((expense) => expense.categoryId ? [expense.categoryId] : [])
+      ]);
+      const categorySummaries = [...relevantCategoryIds].map((categoryId) => {
+        const category = categoryById.get(categoryId);
+        if (!category)
           return null;
+        const budget = budgetByCategory.get(categoryId);
+        const actual2 = actualByCategory.get(categoryId) ?? 0;
+        return { category, ...budget ? { budget } : {}, actual: actual2, ...budget ? { remaining: budget.amount - actual2 } : {} };
+      }).filter((entry) => entry !== null).sort((a, b) => a.category.name.localeCompare(b.category.name, void 0, { sensitivity: "base" }));
+      const categoryManagement = snapshot.expenseCategories.map((category) => {
+        const budgetCount = snapshot.categoryBudgets.filter((budget) => budget.categoryId === category.id).length;
+        const expenseCount = snapshot.expenses.filter((expense) => expense.categoryId === category.id).length;
+        const payableCount = snapshot.payables.filter((payable) => payable.categoryId === category.id).length;
+        return { category, budgetCount, expenseCount, payableCount, referenceCount: budgetCount + expenseCount + payableCount };
+      }).sort((a, b) => a.category.name.localeCompare(b.category.name, void 0, { sensitivity: "base" }));
+      const actual = snapshot.expenses.reduce((sum, expense) => sum + expense.amount, 0);
+      const allocated = snapshot.categoryBudgets.reduce((sum, budget) => sum + budget.amount, 0);
+      const spentToday = snapshot.expenses.filter((expense) => expense.occurredOn === Application.Temporal.dateInTimeZone(now, timeZone)).reduce((sum, expense) => sum + expense.amount, 0);
+      const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
+      const currencyLocked = settings.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0;
+      const summary = {
+        actual,
+        allocated,
+        spentToday,
+        payableCount: outstandingPayables.length,
+        payableAmount: outstandingPayables.reduce((sum, payable) => sum + (payable.amount ?? 0), 0)
+      };
+      if (settings.budgetAmount !== void 0) {
+        summary.planned = settings.budgetAmount;
+        summary.remaining = settings.budgetAmount - actual;
+      }
+      return {
+        tripId: snapshot.tripId,
+        settings,
+        expenses: expenseEntries,
+        payables: payableEntries,
+        categories: [...snapshot.expenseCategories].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" })),
+        categorySummaries,
+        categoryManagement,
+        uncategorizedActual,
+        currencyLocked,
+        summary
+      };
+    }
+    TripSelectors2.selectMoneySummary = selectMoney;
+    function selectItinerary(snapshot, now, trip) {
+      const timeZone = trip?.timeZone ?? Application.Temporal.systemTimeZone();
+      const money = selectMoney(snapshot, now, timeZone);
+      const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
+      const documentsById = new Map(snapshot.documents.map((document2) => [document2.id, document2]));
+      const expensesById = new Map(money.expenses.map((entry) => [entry.expense.id, entry]));
+      const events = [...snapshot.itineraryEvents];
+      const entries = events.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((event) => ({
+        event,
+        timeZone: Application.Temporal.resolveEventTimeZone(event, trip),
+        people: event.personIds.map((id) => peopleById.get(id)).filter((item) => Boolean(item)),
+        documents: event.documentIds.map((id) => documentsById.get(id)).filter((item) => Boolean(item)),
+        expenses: (event.expenseIds ?? []).map((id) => expensesById.get(id)).filter((item) => Boolean(item))
+      }));
+      const upcoming = events.filter((event) => !event.completed && event.startsAt >= now.toISOString());
+      const summary = {
+        total: events.length,
+        completed: events.filter((event) => Boolean(event.completed)).length,
+        upcoming: upcoming.length,
+        past: events.filter((event) => event.startsAt < now.toISOString()).length
+      };
+      if (upcoming[0]) {
+        summary.nextStartsAt = upcoming[0].startsAt;
+        summary.nextTimeZone = Application.Temporal.resolveEventTimeZone(upcoming[0], trip);
+      }
+      const peopleOptions = [...snapshot.people].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id));
+      return { entries, peopleOptions, expenseOptions: money.expenses, summary, timeZone };
+    }
+    TripSelectors2.selectItinerary = selectItinerary;
+    function selectRemember(snapshot, trip) {
+      const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
+      const placesById = new Map(snapshot.places.map((place) => [place.id, place]));
+      const sortedJournal = [...snapshot.journalEntries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+      const finalReflection = sortedJournal.find((entry) => entry.type === "final-reflection");
+      const regularJournal = sortedJournal.filter((entry) => entry.type !== "final-reflection");
+      const dateDesc = (aDate, aCreated, bDate, bCreated) => (bDate ?? bCreated).localeCompare(aDate ?? aCreated);
+      const encounterEntries = snapshot.encounters.map((encounter) => ({ encounter, person: peopleById.get(encounter.personId) })).filter((entry) => Boolean(entry.person)).sort((a, b) => dateDesc(a.encounter.occurredAt, a.encounter.createdAt, b.encounter.occurredAt, b.encounter.createdAt));
+      const placeEntries = snapshot.placeVisits.map((visit) => ({ visit, place: placesById.get(visit.placeId) })).filter((entry) => Boolean(entry.place)).sort((a, b) => dateDesc(a.visit.occurredAt, a.visit.createdAt, b.visit.occurredAt, b.visit.createdAt));
+      const catalog = {
+        timeZone: trip?.timeZone ?? Application.Temporal.systemTimeZone(),
+        journalEntries: regularJournal,
+        encounters: encounterEntries,
+        places: placeEntries,
+        peopleOptions: [...snapshot.people].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id)),
+        placeOptions: [...snapshot.places].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id)),
+        summary: { journalEntries: regularJournal.length, peopleMet: encounterEntries.length, placesVisited: placeEntries.length, hasFinalReflection: Boolean(finalReflection) }
+      };
+      if (finalReflection)
+        catalog.finalReflection = finalReflection;
+      return catalog;
+    }
+    TripSelectors2.selectRemember = selectRemember;
+    function selectImportantNotes(snapshot, today) {
+      return snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    }
+    function taskDueDate(task, timeZone) {
+      return task.dueAt ? Application.Temporal.dateInTimeZone(new Date(task.dueAt), timeZone) : void 0;
+    }
+    function payableDueBy(payable, cutoff) {
+      return !payable.paid && Boolean(payable.dueDate) && payable.dueDate <= cutoff;
+    }
+    function activeReminderCount(snapshot, now) {
+      return (snapshot.itineraryEvents ?? []).filter((event) => {
+        if (event.completed || event.reminderMinutesBefore === void 0) return false;
+        const start = new Date(event.startsAt).getTime();
+        const trigger = start - (event.reminderMinutesBefore ?? 0) * 6e4;
+        const visibleUntil = (event.reminderMinutesBefore ?? 0) === 0 ? start + 15 * 6e4 : start;
+        return now.getTime() >= trigger && now.getTime() <= visibleUntil;
+      }).length;
+    }
+    function selectTripStatus(snapshot, trip, reference = /* @__PURE__ */ new Date()) {
+      const now = reference instanceof Date ? reference : Application.Temporal.isoDateAtNoon(reference);
+      const timeZone = trip.timeZone ?? Application.Temporal.systemTimeZone();
+      const today = Application.Temporal.dateInTimeZone(now, timeZone);
+      const temporal = Application.Temporal.classifyTrip(trip, today);
+      const phase = temporal === "upcoming" ? "departure" : temporal === "past" ? "closure" : today === trip.endDate ? "return" : "active";
+      const preparation = selectPreparation(snapshot);
+      const tasks = selectTasks(snapshot);
+      const packing = selectPacking(snapshot);
+      const money = selectMoney(snapshot, now, timeZone);
+      const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
+      const packingDepartureOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready").length;
+      const packingActiveAttention = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready" || tripItem.state === "packed").length;
+      const returnItemOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me" || tripItem.state === "packed").length;
+      const closureItemOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "packed" || tripItem.state === "with-me" || tripItem.state === "return-packed").length;
+      const openTasks = tasks.items.filter((task) => !task.completed);
+      const departureTaskOutstanding = openTasks.filter((task) => {
+        const due = taskDueDate(task, timeZone);
+        return Boolean(due) && due <= trip.startDate;
+      }).length;
+      const activeTaskOutstanding = openTasks.filter((task) => {
+        const due = taskDueDate(task, timeZone);
+        return Boolean(due) && due <= today;
+      }).length;
+      const returnTaskOutstanding = openTasks.filter((task) => {
+        const due = taskDueDate(task, timeZone);
+        return Boolean(due) && due <= trip.endDate;
+      }).length;
+      const closureTaskOutstanding = openTasks.length;
+      const payables = money.payables.map((entry) => entry.payable);
+      const payablesOutstanding = payables.filter((payable) => !payable.paid).length;
+      const departurePayablesOutstanding = payables.filter((payable) => payableDueBy(payable, trip.startDate)).length;
+      const activePayablesOutstanding = payables.filter((payable) => payableDueBy(payable, today)).length;
+      const returnPayablesOutstanding = payables.filter((payable) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate)).length;
+      const dueHabits = phase === "active" ? habitStatuses(snapshot.habits ?? [], snapshot.habitCheckIns ?? [], today, true) : [];
+      const habitsOutstanding = dueHabits.filter((habit) => habit.due && !habit.satisfied).length;
+      const remindersOutstanding = phase === "active" ? activeReminderCount(snapshot, now) : 0;
+      const overBudget = phase === "active" && money.summary.remaining !== void 0 && money.summary.remaining < 0;
+      const issues = [];
+      let status = "in-progress";
+      if (phase === "departure") {
+        if (preparationOutstanding) issues.push(`${preparationOutstanding} preparation ${preparationOutstanding === 1 ? "task" : "tasks"}`);
+        if (packingDepartureOutstanding) issues.push(`${packingDepartureOutstanding} ${packingDepartureOutstanding === 1 ? "item" : "items"} not departure-ready`);
+        if (departureTaskOutstanding) issues.push(`${departureTaskOutstanding} ${departureTaskOutstanding === 1 ? "task" : "tasks"} due by departure`);
+        if (departurePayablesOutstanding) issues.push(`${departurePayablesOutstanding} ${departurePayablesOutstanding === 1 ? "payment" : "payments"} due by departure`);
+        const relevantTotal = preparation.items.length + packing.entries.length + tasks.items.filter((task) => {
+          const due = taskDueDate(task, timeZone);
+          return Boolean(due) && due <= trip.startDate;
+        }).length + payables.filter((payable) => Boolean(payable.dueDate) && payable.dueDate <= trip.startDate).length;
+        status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
+      } else if (phase === "active") {
+        if (preparationOutstanding) issues.push(`${preparationOutstanding} unresolved preparation ${preparationOutstanding === 1 ? "item" : "items"}`);
+        if (activeTaskOutstanding) issues.push(`${activeTaskOutstanding} due ${activeTaskOutstanding === 1 ? "task" : "tasks"}`);
+        if (habitsOutstanding) issues.push(`${habitsOutstanding} due ${habitsOutstanding === 1 ? "habit" : "habits"}`);
+        if (packingActiveAttention) issues.push(`${packingActiveAttention} ${packingActiveAttention === 1 ? "item needs" : "items need"} attention`);
+        if (remindersOutstanding) issues.push(`${remindersOutstanding} active ${remindersOutstanding === 1 ? "reminder" : "reminders"}`);
+        if (activePayablesOutstanding) issues.push(`${activePayablesOutstanding} due ${activePayablesOutstanding === 1 ? "payment" : "payments"}`);
+        if (overBudget) issues.push("trip budget exceeded");
+        status = issues.length ? "needs-attention" : "in-progress";
+      } else if (phase === "return") {
+        if (returnItemOutstanding) issues.push(`${returnItemOutstanding} ${returnItemOutstanding === 1 ? "item" : "items"} still need return action`);
+        if (returnTaskOutstanding) issues.push(`${returnTaskOutstanding} ${returnTaskOutstanding === 1 ? "task" : "tasks"} due by return`);
+        if (returnPayablesOutstanding) issues.push(`${returnPayablesOutstanding} ${returnPayablesOutstanding === 1 ? "payment" : "payments"} due by return`);
+        status = issues.length ? "needs-attention" : "ready";
+      } else {
+        if (closureItemOutstanding) issues.push(`${closureItemOutstanding} carried ${closureItemOutstanding === 1 ? "item is" : "items are"} not confirmed home`);
+        if (closureTaskOutstanding) issues.push(`${closureTaskOutstanding} open ${closureTaskOutstanding === 1 ? "task" : "tasks"}`);
+        if (payablesOutstanding) issues.push(`${payablesOutstanding} outstanding ${payablesOutstanding === 1 ? "payment" : "payments"}`);
+        status = issues.length ? "needs-attention" : "complete";
+      }
+      return {
+        status,
+        phase,
+        issues,
+        preparationTotal: preparation.items.length,
+        preparationOutstanding,
+        packingTotal: packing.entries.length,
+        packingOutstanding: phase === "departure" ? packingDepartureOutstanding : phase === "active" ? packingActiveAttention : phase === "return" ? returnItemOutstanding : closureItemOutstanding,
+        tasksTotal: tasks.items.length,
+        tasksOutstanding: phase === "departure" ? departureTaskOutstanding : phase === "active" ? activeTaskOutstanding : phase === "return" ? returnTaskOutstanding : closureTaskOutstanding,
+        habitsOutstanding,
+        remindersOutstanding,
+        payablesTotal: payables.length,
+        payablesOutstanding: phase === "departure" ? departurePayablesOutstanding : phase === "active" ? activePayablesOutstanding : phase === "return" ? returnPayablesOutstanding : payablesOutstanding,
+        spentToday: money.summary.spentToday,
+        remainingBudget: money.summary.remaining
+      };
+    }
+    function inHabitPeriod(checkInDate, referenceDate, cadence) {
+      if (cadence === "daily" || cadence === "flexible")
+        return checkInDate === referenceDate;
+      const start = Application.Temporal.startOfIsoWeek(referenceDate);
+      const end = Application.Temporal.addDays(start, 6);
+      return checkInDate >= start && checkInDate <= end;
+    }
+    function habitStatuses(habits, checkIns, today, active) {
+      const rank = { daily: 0, weekly: 1, flexible: 2 };
+      return [...habits].sort((a, b) => rank[a.cadence] - rank[b.cadence] || a.title.localeCompare(b.title, void 0, { sensitivity: "base" })).map((habit) => ({
+        habit,
+        satisfied: checkIns.some((checkIn) => checkIn.habitId === habit.id && inHabitPeriod(checkIn.date, today, habit.cadence)),
+        due: active && habit.cadence !== "flexible",
+        periodLabel: habit.cadence === "daily" ? "Today" : habit.cadence === "weekly" ? "This week" : "Optional today"
+      }));
+    }
+    function selectTravel(snapshot, trip, now) {
+      const timeZone = trip.timeZone ?? Application.Temporal.systemTimeZone();
+      const today = Application.Temporal.dateInTimeZone(now, timeZone);
+      const preparation = selectPreparation(snapshot);
+      const tasks = selectTasks(snapshot);
+      const packing = selectPacking(snapshot);
+      const itinerary = selectItinerary(snapshot, now, trip);
+      const goalsHabits = selectGoalsHabits(snapshot);
+      const money = selectMoney(snapshot, now, timeZone);
+      const tripStatus = selectTripStatus(snapshot, trip, now);
+      const importantNotes = selectImportantNotes(snapshot, today);
+      const status = Application.Temporal.classifyTrip(trip, today);
+      const active = status === "active";
+      const todayEvents = itinerary.entries.filter((entry) => Application.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === today);
+      const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && new Date(entry.event.startsAt).getTime() >= now.getTime());
+      const upcomingEvents = upcoming.filter((entry) => Application.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) !== today).slice(0, 4);
+      const preparationOutstanding = preparation.items.filter((task) => !task.completed);
+      const preparationCompleted = preparation.items.filter((task) => task.completed);
+      const tasksOutstanding = tasks.items.filter((task) => !task.completed);
+      const tasksCompleted = tasks.items.filter((task) => task.completed);
+      const goalsOutstanding = goalsHabits.goals.filter((goal) => !goal.completed);
+      const goalsCompleted = goalsHabits.goals.filter((goal) => goal.completed);
+      const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active);
+      const packingAttention = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready" || tripItem.state === "packed");
+      const withMe = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me");
+      const activeReminders = itinerary.entries.filter((entry) => !entry.event.completed && entry.event.reminderMinutesBefore !== void 0).map((entry) => {
+        const start = new Date(entry.event.startsAt).getTime();
+        const reminderMinutes = entry.event.reminderMinutesBefore ?? 0;
+        const trigger = start - reminderMinutes * 6e4;
+        const visibleUntil = reminderMinutes === 0 ? start + 15 * 6e4 : start;
+        if (now.getTime() < trigger || now.getTime() > visibleUntil) return null;
+        return { entry, triggerAt: new Date(trigger).toISOString(), minutesUntilStart: Math.max(0, Math.ceil((start - now.getTime()) / 6e4)) };
+      }).filter((item) => item !== null).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
+      const duePayables = money.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && payable.dueDate <= today);
+      const dueHabits = habits.filter((habit) => habit.due);
+      const summary = {
+        taskCount: tasksOutstanding.length,
+        goalCount: goalsOutstanding.length,
+        preparationAttentionCount: preparationOutstanding.length,
+        habitsDue: dueHabits.length,
+        habitsSatisfied: dueHabits.filter((habit) => habit.satisfied).length,
+        itemAttentionCount: packingAttention.length,
+        withMeCount: withMe.length,
+        reminderCount: activeReminders.length,
+        importantNoteCount: importantNotes.length,
+        spentToday: money.summary.spentToday,
+        payableDueCount: duePayables.length
+      };
+      if (money.summary.remaining !== void 0) summary.remainingBudget = money.summary.remaining;
+      if (upcoming[0]) summary.nextEvent = upcoming[0];
+      const context = { status, today, dayCount: Application.Temporal.dayDistance(trip.startDate, trip.endDate) + 1 };
+      if (active) context.dayNumber = Application.Temporal.dayDistance(trip.startDate, today) + 1;
+      return { trip, context, summary, todayEvents, upcomingEvents, preparationOutstanding, preparationCompleted, tasksOutstanding, tasksCompleted, goalsOutstanding, goalsCompleted, habits, packingAttention, withMe, activeReminders, importantNotes, duePayables, money, tripStatus };
+    }
+    TripSelectors2.selectTravel = selectTravel;
+    function selectReturn(snapshot, trip, now) {
+      const timeZone = trip.timeZone ?? Application.Temporal.systemTimeZone();
+      const tasks = selectTasks(snapshot);
+      const packing = selectPacking(snapshot);
+      const itinerary = selectItinerary(snapshot, now, trip);
+      const money = selectMoney(snapshot, now, timeZone);
+      const today = Application.Temporal.dateInTimeZone(now, timeZone);
+      const needsReturnPacking = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me");
+      const returnPacked = packing.entries.filter(({ tripItem }) => tripItem.state === "return-packed");
+      const home = packing.entries.filter(({ tripItem }) => tripItem.state === "home");
+      const needsStatus = packing.entries.filter(({ tripItem }) => tripItem.state === "packed");
+      const notCarried = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready");
+      const tasksOutstanding = tasks.items.filter((task) => !task.completed);
+      const tasksCompleted = tasks.items.filter((task) => task.completed);
+      const outstandingPayables = money.payables.filter(({ payable }) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate));
+      const duePayables = outstandingPayables.filter(({ payable }) => Boolean(payable.dueDate) && payable.dueDate <= trip.endDate);
+      const departureEvents = itinerary.entries.filter((entry) => Application.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === trip.endDate);
+      const trackedItems = needsStatus.length + needsReturnPacking.length + returnPacked.length + home.length;
+      const obligations = tasksOutstanding.length + outstandingPayables.length;
+      const attention = needsStatus.length + needsReturnPacking.length + returnPacked.length + tasksOutstanding.length + outstandingPayables.length;
+      return {
+        trip,
+        context: { status: Application.Temporal.classifyTrip(trip, today), today, dayOffset: Application.Temporal.dayDistance(today, trip.endDate) },
+        summary: { toPack: needsReturnPacking.length, returnPacked: returnPacked.length, home: home.length, trackedItems, needsStatus: needsStatus.length, obligations, paymentCount: outstandingPayables.length, reconciliationPercent: trackedItems === 0 ? 100 : Math.round(home.length / trackedItems * 100), clear: attention === 0 },
+        needsReturnPacking,
+        returnPacked,
+        home,
+        needsStatus,
+        notCarried,
+        tasksOutstanding,
+        tasksCompleted,
+        outstandingPayables,
+        duePayables,
+        departureEvents,
+        money
+      };
+    }
+    TripSelectors2.selectReturn = selectReturn;
+    function selectTripHeader(snapshot, trip, now) {
+      return { tripStatus: selectTripStatus(snapshot, trip, now), money: selectMoney(snapshot, now, trip.timeZone ?? Application.Temporal.systemTimeZone()) };
+    }
+    TripSelectors2.selectTripHeader = selectTripHeader;
+    function selectToday(snapshot, trip, now) {
+      return selectTravel(snapshot, trip, now);
+    }
+    TripSelectors2.selectToday = selectToday;
+  })(TripSelectors = Application.TripSelectors || (Application.TripSelectors = {}));
+  var TripReadModelService = class {
+    constructor(loader) {
+      this.loader = loader;
+    }
+    async workspace(trip, lifecycle, now = /* @__PURE__ */ new Date()) {
+      const snapshot = await this.loader.load(trip.id, lifecycle);
+      const header = Application.TripSelectors.selectTripHeader(snapshot, trip, now);
+      return {
+        plan: lifecycle === "plan" ? this.plan(snapshot, trip, now) : null,
+        travel: lifecycle === "travel" ? Application.TripSelectors.selectTravel(snapshot, trip, now) : null,
+        returns: lifecycle === "return" ? Application.TripSelectors.selectReturn(snapshot, trip, now) : null,
+        remember: lifecycle === "remember" ? Application.TripSelectors.selectRemember(snapshot, trip) : null,
+        tripStatus: header.tripStatus,
+        money: header.money
+      };
+    }
+    async lifecycle(trip, lifecycle, now = /* @__PURE__ */ new Date()) {
+      const profile = lifecycle === "remember" ? "remember-content" : lifecycle;
+      const snapshot = await this.loader.load(trip.id, profile);
+      if (lifecycle === "plan")
+        return this.plan(snapshot, trip, now);
+      if (lifecycle === "travel")
+        return Application.TripSelectors.selectTravel(snapshot, trip, now);
+      if (lifecycle === "return")
+        return Application.TripSelectors.selectReturn(snapshot, trip, now);
+      if (lifecycle === "remember")
+        return Application.TripSelectors.selectRemember(snapshot, trip);
+      return null;
+    }
+    async moneyWorkspace(trip, now = /* @__PURE__ */ new Date()) {
+      const snapshot = await this.loader.load(trip.id, "money");
+      return Application.TripSelectors.selectTripHeader(snapshot, trip, now);
+    }
+    async todayTrips(trips, now = /* @__PURE__ */ new Date()) {
+      const snapshots = await this.loader.loadMany(trips.map((trip) => trip.id), "today");
+      return new Map(trips.map((trip) => [trip.id, Application.TripSelectors.selectToday(snapshots.get(trip.id), trip, now)]));
+    }
+    plan(snapshot, trip, now) {
+      const tasks = Application.TripSelectors.selectTasks(snapshot);
+      tasks.timeZone = trip.timeZone ?? Application.Temporal.systemTimeZone();
+      return {
+        preparation: Application.TripSelectors.selectPreparation(snapshot),
+        tasks,
+        packing: Application.TripSelectors.selectPacking(snapshot),
+        itinerary: Application.TripSelectors.selectItinerary(snapshot, now, trip),
+        goalsHabits: Application.TripSelectors.selectGoalsHabits(snapshot)
+      };
+    }
+  };
+  Application.TripReadModelService = TripReadModelService;
+
+  // src/application/services.ts
+  var PreparationValidationError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "PreparationValidationError";
+    }
+  };
+  Application.PreparationValidationError = PreparationValidationError;
+  var PreparationService = class {
+    constructor(repository) {
+      this.repository = repository;
+    }
+    async catalog(tripId) {
+      return Application.TripSelectors.selectPreparation({ preparationTasks: await this.repository.listForTrip(tripId) });
+    }
+    get(id) {
+      return this.repository.get(id);
+    }
+    async create(tripId, input) {
+      const title = this.validateTitle(input.title);
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const task = {
+        id: Application.Records.createId("prep"),
+        tripId,
+        title,
+        completed: false,
+        createdAt: timestamp,
+        updatedAt: timestamp
+      };
+      await this.repository.save(task);
+      return task;
+    }
+    async update(id, input) {
+      const existing = await this.requireTask(id);
+      const task = {
+        ...existing,
+        title: this.validateTitle(input.title),
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      await this.repository.save(task);
+      return task;
+    }
+    async setCompleted(id, completed) {
+      const existing = await this.requireTask(id);
+      if (existing.completed === completed)
+        return existing;
+      const task = {
+        ...existing,
+        completed,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      await this.repository.save(task);
+      return task;
+    }
+    delete(id) {
+      return this.repository.delete(id);
+    }
+    validateTitle(value) {
+      return Application.Text.required(value, 180, "Add something that needs to be done.", "Keep the preparation task under 180 characters.", (message) => new PreparationValidationError(message));
+    }
+    async requireTask(id) {
+      return Application.Records.require(this.repository.get(id), "Preparation task not found.");
+    }
+  };
+  Application.PreparationService = PreparationService;
+  var TASK_PRIORITIES = ["normal", "important"];
+  var TaskValidationError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "TaskValidationError";
+    }
+  };
+  Application.TaskValidationError = TaskValidationError;
+  var TaskService = class {
+    constructor(repository, tripRepository) {
+      this.repository = repository;
+      this.tripRepository = tripRepository;
+    }
+    async catalog(tripId) {
+      const [tasks, trip] = await Promise.all([this.repository.listForTrip(tripId), this.tripRepository.get(tripId)]);
+      const catalog = Application.TripSelectors.selectTasks({ tasks });
+      catalog.timeZone = trip?.timeZone ?? Application.Temporal.systemTimeZone();
+      return catalog;
+    }
+    get(id) {
+      return this.repository.get(id);
+    }
+    async create(tripId, input) {
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const task = {
+        id: Application.Records.createId("task"),
+        tripId,
+        title: this.validateTitle(input.title),
+        completed: false,
+        priority: this.validatePriority(input.priority ?? "normal"),
+        createdAt: timestamp,
+        updatedAt: timestamp
+      };
+      const dueAt = await this.normalizeDueAt(tripId, input.dueAtLocal);
+      if (dueAt) task.dueAt = dueAt;
+      Application.Text.setOptional(task, "note", this.validateNote(input.note));
+      await this.repository.save(task);
+      return task;
+    }
+    async update(id, input) {
+      const existing = await this.requireTask(id);
+      const task = {
+        ...existing,
+        title: this.validateTitle(input.title),
+        priority: this.validatePriority(input.priority ?? "normal"),
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      const dueAt = await this.normalizeDueAt(existing.tripId, input.dueAtLocal);
+      if (dueAt) task.dueAt = dueAt;
+      else delete task.dueAt;
+      Application.Text.setOptional(task, "note", this.validateNote(input.note));
+      await this.repository.save(task);
+      return task;
+    }
+    async setCompleted(id, completed) {
+      const existing = await this.requireTask(id);
+      if (existing.completed === completed) return existing;
+      const task = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      await this.repository.save(task);
+      return task;
+    }
+    delete(id) {
+      return this.repository.delete(id);
+    }
+    validateTitle(value) {
+      return Application.Text.required(value, 180, "Add a task to do.", "Keep the task under 180 characters.", (message) => new TaskValidationError(message));
+    }
+    validatePriority(value) {
+      if (!TASK_PRIORITIES.includes(value)) throw new TaskValidationError("Choose a valid task priority.");
+      return value;
+    }
+    validateNote(value) {
+      const normalized = value?.replace(/\r\n?/g, "\n").trim();
+      if (normalized && normalized.length > 1200) throw new TaskValidationError("Keep the task note under 1,200 characters.");
+      return normalized;
+    }
+    async normalizeDueAt(tripId, value) {
+      if (!value?.trim()) return void 0;
+      const trip = await Application.Records.require(this.tripRepository.get(tripId), "Trip not found.");
+      return Application.Dates.optionalLocalDateTimeToIso(value, trip.timeZone ?? Application.Temporal.systemTimeZone(), "Choose a valid task date and time.", (message) => new TaskValidationError(message));
+    }
+    async requireTask(id) {
+      return Application.Records.require(this.repository.get(id), "Task not found.");
+    }
+  };
+  Application.TaskService = TaskService;
+  var HABIT_CADENCES = ["daily", "weekly", "flexible"];
+  var GoalsHabitsValidationError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "GoalsHabitsValidationError";
+    }
+  };
+  Application.GoalsHabitsValidationError = GoalsHabitsValidationError;
+  var GoalsHabitsService = class {
+    constructor(goals, habits, habitCheckIns) {
+      this.goals = goals;
+      this.habits = habits;
+      this.habitCheckIns = habitCheckIns;
+    }
+    async catalog(tripId) {
+      const [goals, habits] = await Promise.all([this.goals.listForTrip(tripId), this.habits.listForTrip(tripId)]);
+      return Application.TripSelectors.selectGoalsHabits({ goals, habits });
+    }
+    goal(id) {
+      return this.goals.get(id);
+    }
+    habit(id) {
+      return this.habits.get(id);
+    }
+    async createGoal(tripId, input) {
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const goal = {
+        id: Application.Records.createId("goal"),
+        tripId,
+        title: this.validateTitle(input.title, "goal"),
+        completed: false,
+        createdAt: timestamp,
+        updatedAt: timestamp
+      };
+      await this.goals.save(goal);
+      return goal;
+    }
+    async updateGoal(id, input) {
+      const existing = await this.requireGoal(id);
+      const goal = {
+        ...existing,
+        title: this.validateTitle(input.title, "goal"),
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      await this.goals.save(goal);
+      return goal;
+    }
+    async setGoalCompleted(id, completed) {
+      const existing = await this.requireGoal(id);
+      if (existing.completed === completed)
+        return existing;
+      const goal = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      await this.goals.save(goal);
+      return goal;
+    }
+    deleteGoal(id) {
+      return this.goals.delete(id);
+    }
+    async createHabit(tripId, input) {
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const habit = {
+        id: Application.Records.createId("habit"),
+        tripId,
+        title: this.validateTitle(input.title, "habit"),
+        cadence: this.validateCadence(input.cadence),
+        createdAt: timestamp,
+        updatedAt: timestamp
+      };
+      await this.habits.save(habit);
+      return habit;
+    }
+    async updateHabit(id, input) {
+      const existing = await this.requireHabit(id);
+      const habit = {
+        ...existing,
+        title: this.validateTitle(input.title, "habit"),
+        cadence: this.validateCadence(input.cadence),
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      await this.habits.save(habit);
+      return habit;
+    }
+    async deleteHabit(id) {
+      const checkIns = await this.habitCheckIns.listForHabit(id);
+      await this.habits.deleteWithCheckIns(id, checkIns);
+    }
+    validateTitle(value, kind) {
+      return Application.Text.required(value, 180, kind === "goal" ? "Add a goal to accomplish." : "Add a habit to maintain.", `Keep the ${kind} under 180 characters.`, (message) => new GoalsHabitsValidationError(message));
+    }
+    validateCadence(value) {
+      if (!HABIT_CADENCES.includes(value))
+        throw new GoalsHabitsValidationError("Choose a valid habit cadence.");
+      return value;
+    }
+    async requireGoal(id) {
+      return Application.Records.require(this.goals.get(id), "Goal not found.");
+    }
+    async requireHabit(id) {
+      return Application.Records.require(this.habits.get(id), "Habit not found.");
+    }
+  };
+  Application.GoalsHabitsService = GoalsHabitsService;
+  var DEFAULT_ITEM_CATEGORIES = Object.freeze([
+    "Personal care",
+    "Clothing",
+    "Electronics",
+    "Medicines",
+    "Books & documents",
+    "Miscellaneous"
+  ]);
+  Application.ItemCategories = Object.freeze({
+    defaults: DEFAULT_ITEM_CATEGORIES,
+    value(item) {
+      const value = typeof item?.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
+      return value || "Miscellaneous";
+    },
+    normalize(value, errorFactory) {
+      const normalized = String(value ?? "").trim().replace(/\s+/g, " ") || "Miscellaneous";
+      if (normalized.length > 80)
+        throw errorFactory("Keep the item category under 80 characters.");
+      return normalized;
+    },
+    list(items) {
+      const seen = /* @__PURE__ */ new Set();
+      const result = [];
+      for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item) => Application.ItemCategories.value(item))]) {
+        const key = value.toLocaleLowerCase();
+        if (seen.has(key))
+          continue;
+        seen.add(key);
+        result.push(value);
+      }
+      return result;
+    }
+  });
+  var PACKING_STATES = [
+    "need",
+    "ready",
+    "packed",
+    "with-me",
+    "return-packed",
+    "home"
+  ];
+  var PackingValidationError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "PackingValidationError";
+    }
+  };
+  Application.PackingValidationError = PackingValidationError;
+  var PackingService = class {
+    constructor(itemRepository, tripItemRepository) {
+      this.itemRepository = itemRepository;
+      this.tripItemRepository = tripItemRepository;
+    }
+    async catalog(tripId) {
+      const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
+      return Application.TripSelectors.selectPacking({ items, tripItems });
+    }
+    getTripItem(id) {
+      return this.tripItemRepository.get(id);
+    }
+    getItem(id) {
+      return this.itemRepository.get(id);
+    }
+    async add(tripId, input) {
+      const name = this.validateName(input.name);
+      const quantity = this.validateQuantity(input.quantity);
+      const category = Application.ItemCategories.normalize(input.category, (message) => new PackingValidationError(message));
+      const existingItems = await this.itemRepository.list();
+      const itemIndex = Application.Reusable.indexByName(existingItems, (candidate) => candidate.name);
+      const resolvedItem = await Application.Reusable.resolveByName(name, itemIndex, () => {
+        const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+        return { id: Application.Records.createId("item"), name, category, createdAt: timestamp, updatedAt: timestamp };
+      }, (item2) => this.itemRepository.save(item2));
+      const item = resolvedItem.record;
+      const createdItem = resolvedItem.created;
+      const tripItems = await this.tripItemRepository.listForTrip(tripId);
+      if (tripItems.some((candidate) => candidate.itemId === item.id)) {
+        if (createdItem)
+          await this.itemRepository.delete(item.id);
+        throw new PackingValidationError("That item is already on this trip.");
+      }
+      const tripItem = this.createTripItem(tripId, item.id, quantity, input.acquiredDuringTrip);
+      try {
+        await this.tripItemRepository.save(tripItem);
+      } catch (error) {
+        if (createdItem)
+          await this.itemRepository.delete(item.id);
+        throw error;
+      }
+      return { item, tripItem };
+    }
+    async addLibraryItem(tripId, itemId) {
+      const item = await Application.Records.require(this.itemRepository.get(itemId), "Item not found.");
+      const tripItems = await this.tripItemRepository.listForTrip(tripId);
+      if (tripItems.some((candidate) => candidate.itemId === item.id)) {
+        throw new PackingValidationError("That item is already on this trip.");
+      }
+      const tripItem = this.createTripItem(tripId, item.id, 1, false);
+      await this.tripItemRepository.save(tripItem);
+      return { item, tripItem };
+    }
+    async updateTripItem(id, input) {
+      const existing = await this.requireTripItem(id);
+      const next = {
+        ...existing,
+        quantity: this.validateQuantity(input.quantity),
+        state: this.validateState(input.state),
+        acquiredDuringTrip: input.acquiredDuringTrip,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      this.applyOptional(next, "bag", input.bag, 100, "Keep the bag name under 100 characters.");
+      this.applyOptional(next, "location", input.location, 120, "Keep the location under 120 characters.");
+      this.applyOptional(next, "notes", input.notes, 600, "Keep notes under 600 characters.");
+      await this.tripItemRepository.save(next);
+      return next;
+    }
+    async advance(id) {
+      const existing = await this.requireTripItem(id);
+      const currentIndex = PACKING_STATES.indexOf(existing.state);
+      if (currentIndex < 0 || currentIndex === PACKING_STATES.length - 1)
+        return existing;
+      const state = PACKING_STATES[currentIndex + 1];
+      if (!state)
+        return existing;
+      const next = {
+        ...existing,
+        state,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      await this.tripItemRepository.save(next);
+      return next;
+    }
+    removeFromTrip(id) {
+      return this.tripItemRepository.delete(id);
+    }
+    createTripItem(tripId, itemId, quantity, acquiredDuringTrip) {
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      return {
+        id: Application.Records.createId("trip-item"),
+        tripId,
+        itemId,
+        state: acquiredDuringTrip ? "with-me" : "need",
+        quantity,
+        acquiredDuringTrip,
+        createdAt: timestamp,
+        updatedAt: timestamp
+      };
+    }
+    async requireTripItem(id) {
+      return Application.Records.require(this.tripItemRepository.get(id), "Trip item not found.");
+    }
+    validateName(value) {
+      return Application.Text.required(value, 120, "Add an item name.", "Keep the item name under 120 characters.", (message) => new PackingValidationError(message));
+    }
+    validateQuantity(value) {
+      if (!Number.isInteger(value) || value < 1 || value > TravelCompanion.Data.DATA_LIMITS.tripItemQuantity) {
+        throw new PackingValidationError("Quantity must be a whole number from 1 to 9,999.");
+      }
+      return value;
+    }
+    validateState(value) {
+      if (!PACKING_STATES.includes(value))
+        throw new PackingValidationError("Choose a valid item state.");
+      return value;
+    }
+    applyOptional(target, key, value, maxLength, message) {
+      Application.Text.setOptional(target, key, Application.Text.optional(value, maxLength, message, (error) => new PackingValidationError(error)));
+    }
+  };
+  Application.PackingService = PackingService;
+  var REMINDER_VALUES = [0, 15, 30, 60, 120, 1440];
+  var ItineraryValidationError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "ItineraryValidationError";
+    }
+  };
+  Application.ItineraryValidationError = ItineraryValidationError;
+  var ItineraryService = class {
+    constructor(itineraryRepository, documents, snapshotLoader, tripRepository) {
+      this.itineraryRepository = itineraryRepository;
+      this.documents = documents;
+      this.snapshotLoader = snapshotLoader;
+      this.tripRepository = tripRepository;
+    }
+    async catalog(tripId) {
+      const now = /* @__PURE__ */ new Date();
+      const [snapshot, trip] = await Promise.all([
+        this.snapshotLoader.load(tripId, "itinerary"),
+        this.tripRepository.get(tripId)
+      ]);
+      return Application.TripSelectors.selectItinerary(snapshot, now, trip ?? { timeZone: Application.Temporal.systemTimeZone() });
+    }
+    get(id) {
+      return this.itineraryRepository.get(id);
+    }
+    async entry(id) {
+      const event = await this.itineraryRepository.get(id);
+      if (!event)
+        return void 0;
+      const [snapshot, trip] = await Promise.all([
+        this.snapshotLoader.load(event.tripId, "itinerary"),
+        this.tripRepository.get(event.tripId)
+      ]);
+      const catalog = Application.TripSelectors.selectItinerary(snapshot, /* @__PURE__ */ new Date(), trip ?? { timeZone: Application.Temporal.systemTimeZone() });
+      return catalog.entries.find((entry) => entry.event.id === id);
+    }
+    async create(tripId, input) {
+      const normalized = await this.normalize(input, tripId);
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const event = {
+        id: Application.Records.createId("event"),
+        tripId,
+        title: normalized.title,
+        startsAt: normalized.startsAt,
+        personIds: normalized.personIds,
+        documentIds: normalized.documentIds,
+        expenseIds: normalized.expenseIds,
+        completed: false,
+        createdAt: timestamp,
+        updatedAt: timestamp
+      };
+      Application.Text.setOptional(event, "location", normalized.location);
+      Application.Text.setOptional(event, "timeZone", normalized.timeZone);
+      if (normalized.reminderMinutesBefore !== void 0)
+        event.reminderMinutesBefore = normalized.reminderMinutesBefore;
+      Application.Text.setOptional(event, "notes", normalized.notes);
+      await this.itineraryRepository.save(event);
+      return event;
+    }
+    async update(id, input) {
+      const existing = await Application.Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
+      const normalized = await this.normalize(input, existing.tripId);
+      const next = {
+        ...existing,
+        title: normalized.title,
+        startsAt: normalized.startsAt,
+        personIds: normalized.personIds,
+        documentIds: normalized.documentIds,
+        expenseIds: normalized.expenseIds,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      Application.Text.setOptional(next, "location", normalized.location);
+      Application.Text.setOptional(next, "timeZone", normalized.timeZone);
+      if (normalized.reminderMinutesBefore === void 0)
+        delete next.reminderMinutesBefore;
+      else
+        next.reminderMinutesBefore = normalized.reminderMinutesBefore;
+      Application.Text.setOptional(next, "notes", normalized.notes);
+      await this.itineraryRepository.save(next);
+      return next;
+    }
+    delete(id) {
+      return this.itineraryRepository.delete(id);
+    }
+    async setCompleted(id, completed) {
+      const existing = await Application.Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
+      if (Boolean(existing.completed) === completed)
+        return existing;
+      const next = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      await this.itineraryRepository.save(next);
+      return next;
+    }
+    async normalize(input, tripId) {
+      const title = Application.Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", (message) => new ItineraryValidationError(message));
+      const trip = await Application.Records.require(this.tripRepository.get(tripId), "Trip not found.");
+      const tripTimeZone = trip.timeZone ?? Application.Temporal.systemTimeZone();
+      const override = input.timeZone?.trim();
+      if (override && !Application.Temporal.isValidTimeZone(override))
+        throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
+      const effectiveTimeZone = override || tripTimeZone;
+      const startsAt = Application.Dates.localDateTimeToIso(input.startsAtLocal, effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", (message) => new ItineraryValidationError(message));
+      const timeZone = override && override !== tripTimeZone ? override : void 0;
+      const location = Application.Text.optional(input.location, 180, "Keep the location under 180 characters.", (message) => new ItineraryValidationError(message));
+      const notes = Application.Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", (message) => new ItineraryValidationError(message));
+      const reminderMinutesBefore = this.normalizeReminder(input.reminderMinutesBefore);
+      const personIds = [...new Set(input.personIds ?? [])];
+      const documentTitles = this.parseRelationshipNames(input.documents ?? "", 180, "document");
+      const [snapshot, documentIds] = await Promise.all([
+        this.snapshotLoader.load(tripId, "itinerary"),
+        this.documents.resolveForItinerary(tripId, documentTitles)
+      ]);
+      const validPersonIds = new Set(snapshot.people.map((person) => person.id));
+      if (personIds.some((id) => !validPersonIds.has(id)))
+        throw new ItineraryValidationError("Choose saved people for this event.");
+      const validExpenseIds = new Set(snapshot.expenses.map((expense) => expense.id));
+      const expenseIds = [...new Set(input.expenseIds ?? [])];
+      if (expenseIds.some((id) => !validExpenseIds.has(id)))
+        throw new ItineraryValidationError("Choose expenses from this trip.");
+      return { title, startsAt, timeZone, location, reminderMinutesBefore, personIds, documentIds, expenseIds, notes };
+    }
+    normalizeReminder(value) {
+      if (value === null || value === void 0 || Number.isNaN(value))
+        return void 0;
+      if (!REMINDER_VALUES.includes(value)) {
+        throw new ItineraryValidationError("Choose a valid reminder time.");
+      }
+      return value;
+    }
+    parseRelationshipNames(raw, maxLength, label) {
+      const seen = /* @__PURE__ */ new Set();
+      const values = [];
+      for (const part of raw.split(",")) {
+        const value = part.trim().replace(/\s+/g, " ");
+        if (!value)
+          continue;
+        if (value.length > maxLength)
+          throw new ItineraryValidationError(`Keep each ${label} name under ${maxLength} characters.`);
+        const key = Application.Text.key(value);
+        if (!seen.has(key)) {
+          seen.add(key);
+          values.push(value);
+        }
+      }
+      return values;
+    }
+  };
+  Application.ItineraryService = ItineraryService;
+  var TravelService = class {
+    constructor(preparation, tasks, packing, goalsHabits, habitCheckIns, snapshotLoader) {
+      this.preparation = preparation;
+      this.tasks = tasks;
+      this.packing = packing;
+      this.goalsHabits = goalsHabits;
+      this.habitCheckIns = habitCheckIns;
+      this.snapshotLoader = snapshotLoader;
+    }
+    async catalog(trip, now = /* @__PURE__ */ new Date()) {
+      const snapshot = await this.snapshotLoader.load(trip.id, "travel");
+      return Application.TripSelectors.selectTravel(snapshot, trip, now);
+    }
+    setPreparationCompleted(id, completed) {
+      return this.preparation.setCompleted(id, completed);
+    }
+    setTaskCompleted(id, completed) {
+      return this.tasks.setCompleted(id, completed);
+    }
+    setGoalCompleted(id, completed) {
+      return this.goalsHabits.setGoalCompleted(id, completed);
+    }
+    advanceItem(id) {
+      return this.packing.advance(id);
+    }
+    async setHabitSatisfied(habitId, tripId, date, satisfied) {
+      const habit = await this.goalsHabits.habit(habitId);
+      if (!habit || habit.tripId !== tripId)
+        throw new Error("Habit not found for this trip.");
+      const existing = await this.habitCheckIns.listForHabit(habitId);
+      const matching = existing.filter((checkIn) => this.inHabitPeriod(checkIn.date, date, habit.cadence));
+      if (!satisfied) {
+        await Promise.all(matching.map((checkIn) => this.habitCheckIns.delete(checkIn.id)));
+        return;
+      }
+      if (matching.length > 0)
+        return;
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      await this.habitCheckIns.save({
+        id: Application.Records.createId("habit-checkin"),
+        tripId,
+        habitId,
+        date,
+        createdAt: timestamp
+      });
+    }
+    inHabitPeriod(checkInDate, referenceDate, cadence) {
+      if (cadence === "daily" || cadence === "flexible")
+        return checkInDate === referenceDate;
+      const start = Application.Temporal.startOfIsoWeek(referenceDate);
+      const end = Application.Temporal.addDays(start, 6);
+      return checkInDate >= start && checkInDate <= end;
+    }
+  };
+  Application.TravelService = TravelService;
+  var GlobalTodayService = class {
+    constructor(trips, readModels, travel) {
+      this.trips = trips;
+      this.readModels = readModels;
+      this.travel = travel;
+    }
+    async catalog(now = /* @__PURE__ */ new Date()) {
+      const today = Application.Temporal.localIsoDate(now);
+      const tripCatalog = await this.trips.catalog("all");
+      const activeTrips = tripCatalog.items.filter((trip) => this.trips.classify(trip, now) === "active");
+      const nextUpcoming = tripCatalog.items.filter((trip) => this.trips.classify(trip, now) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate) || a.name.localeCompare(b.name, void 0, { sensitivity: "base" }))[0];
+      const focusSources = [...activeTrips.map((trip) => ({ trip, scope: "active" }))];
+      if (nextUpcoming) focusSources.push({ trip: nextUpcoming, scope: "next" });
+      const catalogs = await this.readModels.todayTrips(focusSources.map((focus) => focus.trip), now);
+      const focusTrips = focusSources.map(({ trip, scope }) => ({ trip, scope, catalog: catalogs.get(trip.id) }));
+      const activeFocus = focusTrips.filter((focus) => focus.scope === "active");
+      const nextFocus = focusTrips.find((focus) => focus.scope === "next");
+      const todayEvents = activeFocus.flatMap((focus) => focus.catalog.todayEvents.map((entry) => ({ trip: focus.trip, entry, timing: "today" }))).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
+      const upcomingEvents = focusTrips.flatMap((focus) => focus.catalog.upcomingEvents.map((entry) => ({ trip: focus.trip, entry, timing: "upcoming" }))).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt)).slice(0, 8);
+      const tasks = focusTrips.flatMap((focus) => focus.catalog.tasksOutstanding.map((task) => ({ trip: focus.trip, task, completed: false })));
+      const completedTasks = focusTrips.flatMap((focus) => focus.catalog.tasksCompleted.map((task) => ({ trip: focus.trip, task, completed: true })));
+      const goals = focusTrips.flatMap((focus) => focus.catalog.goalsOutstanding.map((goal) => ({ trip: focus.trip, goal, completed: false })));
+      const completedGoals = focusTrips.flatMap((focus) => focus.catalog.goalsCompleted.map((goal) => ({ trip: focus.trip, goal, completed: true })));
+      const preparationAttention = focusTrips.flatMap((focus) => focus.catalog.preparationOutstanding.map((task) => ({ trip: focus.trip, task })));
+      const habits = activeFocus.flatMap((focus) => focus.catalog.habits.map((status) => ({ trip: focus.trip, status, date: focus.catalog.context.today })));
+      const packingAttention = focusTrips.flatMap((focus) => focus.catalog.packingAttention.map((entry) => ({ trip: focus.trip, entry })));
+      const withMe = activeFocus.flatMap((focus) => focus.catalog.withMe.map((entry) => ({ trip: focus.trip, entry })));
+      const reminders = focusTrips.flatMap((focus) => focus.catalog.activeReminders.map((reminder) => ({ trip: focus.trip, reminder })));
+      const importantNotes = focusTrips.flatMap((focus) => focus.catalog.importantNotes.map((entry) => ({ trip: focus.trip, entry })));
+      const moneySignals = focusTrips.map((focus) => ({ trip: focus.trip, money: focus.catalog.money, duePayables: focus.catalog.duePayables })).filter(({ money, duePayables }) => money.summary.actual > 0 || money.summary.planned !== void 0 || money.summary.payableCount > 0 || duePayables.length > 0);
+      const dueHabits = habits.filter(({ status }) => status.due);
+      const nextEvent = this.nextEvent(focusTrips, now);
+      const summary = {
+        taskCount: tasks.length,
+        goalCount: goals.length,
+        preparationAttentionCount: preparationAttention.length,
+        habitsDue: dueHabits.length,
+        habitsSatisfied: dueHabits.filter(({ status }) => status.satisfied).length,
+        itemAttentionCount: packingAttention.length,
+        withMeCount: withMe.length,
+        reminderCount: reminders.length,
+        importantNoteCount: importantNotes.length,
+        paymentDueCount: moneySignals.reduce((sum, signal) => sum + signal.duePayables.length, 0)
+      };
+      if (nextEvent) summary.nextEvent = nextEvent;
+      return { today, activeTrips: activeFocus, ...nextFocus ? { nextTrip: nextFocus } : {}, focusTrips, summary, todayEvents, upcomingEvents, tasks, completedTasks, goals, completedGoals, preparationAttention, habits, packingAttention, withMe, reminders, importantNotes, moneySignals };
+    }
+    setPreparationCompleted(id, completed) {
+      return this.travel.setPreparationCompleted(id, completed);
+    }
+    setTaskCompleted(id, completed) {
+      return this.travel.setTaskCompleted(id, completed);
+    }
+    setGoalCompleted(id, completed) {
+      return this.travel.setGoalCompleted(id, completed);
+    }
+    setHabitSatisfied(habitId, tripId, date, satisfied) {
+      return this.travel.setHabitSatisfied(habitId, tripId, date, satisfied);
+    }
+    advanceItem(id) {
+      return this.travel.advanceItem(id);
+    }
+    nextEvent(focusTrips, now) {
+      const candidates = focusTrips.flatMap((focus) => focus.catalog.summary.nextEvent ? [{ trip: focus.trip, entry: focus.catalog.summary.nextEvent }] : []).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
+      const candidate = candidates[0];
+      if (!candidate) return void 0;
+      const timeZone = candidate.entry.timeZone ?? Application.Temporal.resolveEventTimeZone(candidate.entry.event, candidate.trip);
+      const eventDate = Application.Temporal.dateInTimeZone(new Date(candidate.entry.event.startsAt), timeZone);
+      const today = Application.Temporal.dateInTimeZone(now, candidate.trip.timeZone ?? Application.Temporal.systemTimeZone());
+      return { ...candidate, timing: eventDate === today ? "today" : "upcoming" };
+    }
+  };
+  Application.GlobalTodayService = GlobalTodayService;
+  var ReturnService = class {
+    constructor(tasks, packing, snapshotLoader) {
+      this.tasks = tasks;
+      this.packing = packing;
+      this.snapshotLoader = snapshotLoader;
+    }
+    async catalog(trip, now = /* @__PURE__ */ new Date()) {
+      const snapshot = await this.snapshotLoader.load(trip.id, "return");
+      return Application.TripSelectors.selectReturn(snapshot, trip, now);
+    }
+    setTaskCompleted(id, completed) {
+      return this.tasks.setCompleted(id, completed);
+    }
+    advanceItem(id) {
+      return this.packing.advance(id);
+    }
+  };
+  Application.ReturnService = ReturnService;
+  var JOURNAL_TYPES = ["journal", "note", "decision", "reflection"];
+  var RememberValidationError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "RememberValidationError";
+    }
+  };
+  Application.RememberValidationError = RememberValidationError;
+  var RememberService = class {
+    constructor(journal, people, encounters, places, placeVisits, tripRepository) {
+      this.journal = journal;
+      this.people = people;
+      this.encounters = encounters;
+      this.places = places;
+      this.placeVisits = placeVisits;
+      this.tripRepository = tripRepository;
+    }
+    async catalog(tripId) {
+      const [journalEntries, encounters, people, placeVisits, places, trip] = await Promise.all([
+        this.journal.listForTrip(tripId),
+        this.encounters.listForTrip(tripId),
+        this.people.list(),
+        this.placeVisits.listForTrip(tripId),
+        this.places.list(),
+        this.tripRepository.get(tripId)
+      ]);
+      return Application.TripSelectors.selectRemember({ journalEntries, encounters, people, placeVisits, places }, trip ?? { timeZone: Application.Temporal.systemTimeZone() });
+    }
+    journalEntry(id) {
+      return this.journal.get(id);
+    }
+    async createJournalEntry(tripId, input) {
+      const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const entry = {
+        id: Application.Records.createId("journal"),
+        tripId,
+        type: normalized.type,
+        content: normalized.content,
+        occurredAt: normalized.occurredAt,
+        createdAt: timestamp,
+        updatedAt: timestamp
+      };
+      if (normalized.pinnedToToday)
+        entry.pinnedToToday = true;
+      Application.Text.setOptional(entry, "importantUntil", normalized.importantUntil);
+      await this.journal.save(entry);
+      return entry;
+    }
+    async updateJournalEntry(id, input) {
+      const existing = await Application.Records.require(this.journal.get(id), "Journal entry not found.");
+      if (existing.type === "final-reflection")
+        throw new RememberValidationError("Edit the final reflection in its dedicated field.");
+      const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
+      const entry = {
+        ...existing,
+        type: normalized.type,
+        content: normalized.content,
+        occurredAt: normalized.occurredAt,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      if (normalized.pinnedToToday)
+        entry.pinnedToToday = true;
+      else
+        delete entry.pinnedToToday;
+      Application.Text.setOptional(entry, "importantUntil", normalized.importantUntil);
+      await this.journal.save(entry);
+      return entry;
+    }
+    deleteJournalEntry(id) {
+      return this.journal.delete(id);
+    }
+    async saveFinalReflection(tripId, contentValue) {
+      const content = this.normalizeRequiredText(contentValue, 6e3, "Write a final reflection before saving it.", "Keep the final reflection under 6,000 characters.", false);
+      const entries = await this.journal.listForTrip(tripId);
+      const existing = entries.find((entry2) => entry2.type === "final-reflection");
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const entry = existing ? { ...existing, content, updatedAt: timestamp } : { id: Application.Records.createId("reflection"), tripId, type: "final-reflection", content, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
+      await this.journal.save(entry);
+      return entry;
+    }
+    encounterEntry(id) {
+      return this.encounters.get(id);
+    }
+    async createEncounter(tripId, input) {
+      const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(tripId));
+      const personState = await this.resolvePerson(normalized);
+      const person = personState.record;
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const encounter = { id: Application.Records.createId("encounter"), tripId, personId: person.id, createdAt: timestamp, updatedAt: timestamp };
+      Application.Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
+      Application.Text.setOptional(encounter, "place", normalized.place);
+      Application.Text.setOptional(encounter, "context", normalized.context);
+      Application.Text.setOptional(encounter, "notes", normalized.notes);
+      Application.Text.setOptional(encounter, "followUpNote", normalized.followUpNote);
+      if (personState.created)
+        await this.encounters.saveWithNewPerson(person, encounter);
+      else
+        await this.encounters.save(encounter);
+      return encounter;
+    }
+    async updateEncounter(id, input) {
+      const existing = await Application.Records.require(this.encounters.get(id), "Encounter not found.");
+      const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
+      const personState = await this.resolvePerson(normalized);
+      const person = personState.record;
+      const encounter = { ...existing, personId: person.id, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      Application.Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
+      Application.Text.setOptional(encounter, "place", normalized.place);
+      Application.Text.setOptional(encounter, "context", normalized.context);
+      Application.Text.setOptional(encounter, "notes", normalized.notes);
+      Application.Text.setOptional(encounter, "followUpNote", normalized.followUpNote);
+      if (personState.created)
+        await this.encounters.saveWithNewPerson(person, encounter);
+      else
+        await this.encounters.save(encounter);
+      return encounter;
+    }
+    deleteEncounter(id) {
+      return this.encounters.delete(id);
+    }
+    async personForEncounter(id) {
+      const encounter = await this.encounters.get(id);
+      return encounter ? this.people.get(encounter.personId) : void 0;
+    }
+    placeVisit(id) {
+      return this.placeVisits.get(id);
+    }
+    async createPlaceVisit(tripId, input) {
+      const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
+      const placeState = await this.resolvePlace(normalized);
+      const place = placeState.record;
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const visit = { id: Application.Records.createId("visit"), tripId, placeId: place.id, createdAt: timestamp, updatedAt: timestamp };
+      Application.Text.setOptional(visit, "occurredAt", normalized.occurredAt);
+      Application.Text.setOptional(visit, "context", normalized.context);
+      Application.Text.setOptional(visit, "notes", normalized.notes);
+      await this.placeVisits.saveWithLifecycle(visit, placeState.created ? place : void 0);
+      return visit;
+    }
+    async updatePlaceVisit(id, input) {
+      const existing = await Application.Records.require(this.placeVisits.get(id), "Place visit not found.");
+      const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
+      const placeState = await this.resolvePlace(normalized);
+      const place = placeState.record;
+      const visit = { ...existing, placeId: place.id, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      Application.Text.setOptional(visit, "occurredAt", normalized.occurredAt);
+      Application.Text.setOptional(visit, "context", normalized.context);
+      Application.Text.setOptional(visit, "notes", normalized.notes);
+      await this.placeVisits.saveWithLifecycle(visit, placeState.created ? place : void 0, existing.placeId);
+      return visit;
+    }
+    async deletePlaceVisit(id) {
+      const visit = await this.placeVisits.get(id);
+      if (visit)
+        await this.placeVisits.deleteWithLifecycle(visit);
+    }
+    async placeForVisit(id) {
+      const visit = await this.placeVisits.get(id);
+      return visit ? this.places.get(visit.placeId) : void 0;
+    }
+    journalTypeLabel(type) {
+      if (type === "journal")
+        return "Journal";
+      if (type === "note")
+        return "Note";
+      if (type === "decision")
+        return "Decision";
+      if (type === "reflection")
+        return "Reflection";
+      return "Final reflection";
+    }
+    normalizeJournal(input, timeZone) {
+      if (!JOURNAL_TYPES.includes(input.type))
+        throw new RememberValidationError("Choose a valid journal entry type.");
+      const content = this.normalizeRequiredText(input.content, 6e3, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
+      const occurredAt = this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone) ?? (/* @__PURE__ */ new Date()).toISOString();
+      const importantUntil = input.importantUntil?.trim();
+      if (importantUntil && !Application.Dates.isIsoDate(importantUntil))
+        throw new RememberValidationError("Choose a valid important-until date.");
+      return { type: input.type, content, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), ...importantUntil ? { importantUntil } : {} };
+    }
+    normalizeEncounter(input, timeZone) {
+      const result = {};
+      const personId = input.personId?.trim();
+      if (personId)
+        result.personId = personId;
+      else
+        result.name = this.normalizeRequiredText(input.name, 120, "Add the person's name or choose a saved person.", "Keep the name under 120 characters.", true);
+      Application.Text.assignOptional(result, "phone", this.normalizeOptionalTextShared(input.phone, 80, "Keep the phone number under 80 characters."));
+      const email = this.normalizeOptionalTextShared(input.email, 180, "Keep the email under 180 characters.");
+      if (email && !/^\S+@\S+\.\S+$/.test(email))
+        throw new RememberValidationError("Enter a valid email address or leave it blank.");
+      Application.Text.assignOptional(result, "email", email);
+      Application.Text.assignOptional(result, "otherContact", this.normalizeOptionalTextShared(input.otherContact, 240, "Keep other contact details under 240 characters."));
+      const socialLink = this.normalizeOptionalTextShared(input.socialLink, 500, "Keep the social link under 500 characters.", false);
+      if (socialLink && !/^https?:\/\//i.test(socialLink))
+        throw new RememberValidationError("Social links must start with http:// or https://.");
+      Application.Text.assignOptional(result, "socialLink", socialLink);
+      Application.Text.assignOptional(result, "personNotes", this.normalizeOptionalTextShared(input.personNotes, 1500, "Keep person notes under 1,500 characters.", false));
+      Application.Text.assignOptional(result, "occurredAt", this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone));
+      Application.Text.assignOptional(result, "place", this.normalizeOptionalTextShared(input.place, 180, "Keep where you met under 180 characters."));
+      Application.Text.assignOptional(result, "context", this.normalizeOptionalTextShared(input.context, 500, "Keep the context under 500 characters."));
+      Application.Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep encounter notes under 1,500 characters.", false));
+      Application.Text.assignOptional(result, "followUpNote", this.normalizeOptionalTextShared(input.followUpNote, 500, "Keep the follow-up note under 500 characters.", false));
+      return result;
+    }
+    normalizePlaceVisit(input, timeZone) {
+      const result = {};
+      const placeId = input.placeId?.trim();
+      if (placeId)
+        result.placeId = placeId;
+      else
+        result.name = this.normalizeRequiredText(input.name, 180, "Add the place name or choose a saved place.", "Keep the place name under 180 characters.", true);
+      Application.Text.assignOptional(result, "occurredAt", this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone));
+      Application.Text.assignOptional(result, "context", this.normalizeOptionalTextShared(input.context, 500, "Keep the context under 500 characters."));
+      Application.Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep place notes under 1,500 characters.", false));
+      return result;
+    }
+    async resolvePerson(input) {
+      if (input.personId) {
+        const person2 = await this.people.get(input.personId);
+        if (!person2)
+          throw new RememberValidationError("Choose a valid saved person or create a new one.");
+        return { record: person2, created: false };
+      }
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const person = { id: Application.Records.createId("person"), name: input.name, createdAt: timestamp, updatedAt: timestamp };
+      for (const [field, source] of [["phone", "phone"], ["email", "email"], ["otherContact", "otherContact"], ["socialLink", "socialLink"], ["notes", "personNotes"]])
+        Application.Text.setOptional(person, field, input[source]);
+      return { record: person, created: true };
+    }
+    async resolvePlace(input) {
+      if (input.placeId) {
+        const place = await this.places.get(input.placeId);
+        if (!place)
+          throw new RememberValidationError("Choose a valid saved place or create a new one.");
+        return { record: place, created: false };
+      }
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      return { record: { id: Application.Records.createId("place"), name: input.name, createdAt: timestamp, updatedAt: timestamp }, created: true };
+    }
+    normalizeOptionalDateTimeShared(value, timeZone) {
+      return Application.Dates.optionalLocalDateTimeToIso(value, timeZone, "Choose a valid date and time for this trip's time zone.", (message) => new RememberValidationError(message));
+    }
+    async timeZoneForTrip(tripId) {
+      const trip = await Application.Records.require(this.tripRepository.get(tripId), "Trip not found.");
+      return trip.timeZone ?? Application.Temporal.systemTimeZone();
+    }
+    normalizeRequiredText(value, max, emptyMessage, longMessage, collapseWhitespace) {
+      return Application.Text.required(value, max, emptyMessage, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
+    }
+    normalizeOptionalTextShared(value, max, longMessage, collapseWhitespace = true) {
+      return Application.Text.optional(value, max, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
+    }
+  };
+  Application.RememberService = RememberService;
+  var TripValidationError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "TripValidationError";
+    }
+  };
+  Application.TripValidationError = TripValidationError;
+  var TripService = class {
+    constructor(repository, aggregateRepository) {
+      this.repository = repository;
+      this.aggregateRepository = aggregateRepository;
+    }
+    async catalog(filter = "all") {
+      const trips = await this.repository.list();
+      return {
+        items: this.sortTrips(trips.filter((trip) => this.matchesFilter(trip, filter))),
+        counts: this.countTrips(trips)
+      };
+    }
+    get(id) {
+      return this.repository.get(id);
+    }
+    async create(input) {
+      const normalized = this.validateAndNormalize(input);
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const trip = {
+        id: Application.Records.createId("trip"),
+        ...normalized,
+        createdAt: timestamp,
+        updatedAt: timestamp
+      };
+      await this.repository.save(trip);
+      return trip;
+    }
+    async update(id, input) {
+      const existing = await Application.Records.require(this.repository.get(id), "Trip not found.");
+      const normalized = this.validateAndNormalize(input);
+      const trip = {
+        ...existing,
+        ...normalized,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      await this.repository.save(trip);
+      return trip;
+    }
+    delete(id) {
+      return this.aggregateRepository.delete(id);
+    }
+    classify(trip, reference = /* @__PURE__ */ new Date()) {
+      const today = typeof reference === "string" ? reference : Application.Temporal.dateInTimeZone(reference, trip.timeZone ?? Application.Temporal.systemTimeZone());
+      return Application.Temporal.classifyTrip(trip, today);
+    }
+    countTrips(trips) {
+      const counts = { all: trips.length, active: 0, upcoming: 0, extended: 0, past: 0 };
+      trips.forEach((trip) => {
+        counts[this.classify(trip)] += 1;
+        if (trip.kind === "extended")
+          counts.extended += 1;
+      });
+      return counts;
+    }
+    matchesFilter(trip, filter) {
+      if (filter === "all")
+        return true;
+      if (filter === "extended")
+        return trip.kind === "extended";
+      return this.classify(trip) === filter;
+    }
+    sortTrips(trips) {
+      const statusRank = {
+        active: 0,
+        upcoming: 1,
+        past: 2
+      };
+      return [...trips].sort((a, b) => {
+        const aStatus = this.classify(a);
+        const bStatus = this.classify(b);
+        const rankDifference = statusRank[aStatus] - statusRank[bStatus];
+        if (rankDifference !== 0)
+          return rankDifference;
+        if (aStatus === "past" && bStatus === "past") {
+          const byEnd = b.endDate.localeCompare(a.endDate);
+          if (byEnd !== 0)
+            return byEnd;
+        } else {
+          const byStart = a.startDate.localeCompare(b.startDate);
+          if (byStart !== 0)
+            return byStart;
+        }
+        return a.name.localeCompare(b.name, void 0, { sensitivity: "base" });
+      });
+    }
+    validateAndNormalize(input) {
+      const name = Application.Text.required(input.name, 120, "Give this trip a name.", "Keep the trip name under 120 characters.", (message) => new TripValidationError(message));
+      if (input.kind !== "short" && input.kind !== "extended")
+        throw new TripValidationError("Choose a valid trip type.");
+      if (!Application.Dates.isIsoDate(input.startDate) || !Application.Dates.isIsoDate(input.endDate))
+        throw new TripValidationError("Choose valid start and end dates.");
+      if (input.endDate < input.startDate)
+        throw new TripValidationError("End date cannot be before the start date.");
+      const timeZone = input.timeZone?.trim() || Application.Temporal.systemTimeZone();
+      if (!Application.Temporal.isValidTimeZone(timeZone))
+        throw new TripValidationError("Choose a valid IANA time zone, such as Asia/Kolkata or Europe/London.");
+      return { name, kind: input.kind, startDate: input.startDate, endDate: input.endDate, timeZone };
+    }
+  };
+  Application.TripService = TripService;
+  var InboxValidationError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "InboxValidationError";
+    }
+  };
+  Application.InboxValidationError = InboxValidationError;
+  var InboxDestinationHandlers = class {
+    constructor(services) {
+      this.handlers = /* @__PURE__ */ new Map([
+        ["preparation", { label: "Preparation", tripRequired: true, move: (item, input, trip) => services.preparation.create(trip.id, { title: item.content }) }],
+        ["task", { label: "Task", tripRequired: true, move: (item, input, trip) => services.tasks.create(trip.id, { title: item.content }) }],
+        ["packing", { label: "Packing", tripRequired: true, move: (item, input, trip) => services.packing.add(trip.id, { name: item.content, quantity: 1, acquiredDuringTrip: false }) }],
+        ["itinerary", {
+          label: "Itinerary",
+          tripRequired: true,
+          move: (item, input, trip) => {
+            if (!input.startsAtLocal?.trim())
+              throw new InboxValidationError("Add when this event happens.");
+            return services.itinerary.create(trip.id, { title: item.content, startsAtLocal: input.startsAtLocal });
+          }
+        }],
+        ["goal", { label: "Goal", tripRequired: true, move: (item, input, trip) => services.goalsHabits.createGoal(trip.id, { title: item.content }) }],
+        ["habit", { label: "Habit", tripRequired: true, move: (item, input, trip) => services.goalsHabits.createHabit(trip.id, { title: item.content, cadence: input.cadence ?? "flexible" }) }],
+        ["note", { label: "Remember · Note", tripRequired: true, move: (item, input, trip) => services.remember.createJournalEntry(trip.id, { type: "note", content: item.content }) }],
+        ["person", { label: "Remember · Person", tripRequired: true, move: (item, input, trip) => services.remember.createEncounter(trip.id, { name: item.content }) }],
+        ["place", { label: "Remember · Place", tripRequired: true, move: (item, input, trip) => services.remember.createPlaceVisit(trip.id, { name: item.content }) }],
+        ["expense", {
+          label: "Money · Expense",
+          tripRequired: true,
+          move: (item, input, trip) => {
+            if (input.amount === void 0)
+              throw new InboxValidationError("Add the expense amount.");
+            return services.money.createExpense(trip.id, {
+              amount: input.amount,
+              ...input.categoryName?.trim() ? { categoryName: input.categoryName } : {},
+              note: item.content
+            });
+          }
+        }],
+        ["document", {
+          label: "Document",
+          tripRequired: false,
+          move: (item, input) => services.documents.create({
+            title: item.content,
+            kind: input.documentKind ?? "other",
+            reusable: input.documentScope !== "trip",
+            ...input.documentScope === "trip" ? { tripId: input.tripId } : {},
+            ...input.documentReference?.trim() ? { referenceNumber: input.documentReference } : {},
+            ...input.documentUrl?.trim() ? { externalUrl: input.documentUrl } : {},
+            ...input.documentNotes?.trim() ? { notes: input.documentNotes } : {}
+          })
+        }]
+      ]);
+    }
+    has(destination) {
+      return this.handlers.has(destination);
+    }
+    requiresTrip(destination) {
+      return this.require(destination).tripRequired;
+    }
+    move(destination, item, input, trip) {
+      return this.require(destination).move(item, input, trip);
+    }
+    label(destination) {
+      return this.require(destination).label;
+    }
+    require(destination) {
+      const handler = this.handlers.get(destination);
+      if (!handler)
+        throw new InboxValidationError("Choose where this Inbox item belongs.");
+      return handler;
+    }
+  };
+  Application.InboxDestinationHandlers = InboxDestinationHandlers;
+  var InboxService = class {
+    constructor(repository, trips, destinations) {
+      this.repository = repository;
+      this.trips = trips;
+      this.destinations = destinations;
+    }
+    async catalog() {
+      const [items, tripCatalog] = await Promise.all([this.repository.list(), this.trips.catalog("all")]);
+      return {
+        items: [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        trips: tripCatalog.items
+      };
+    }
+    get(id) {
+      return this.repository.get(id);
+    }
+    async capture(contentValue) {
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const item = {
+        id: Application.Records.createId("inbox"),
+        content: this.validateContent(contentValue),
+        createdAt: timestamp,
+        updatedAt: timestamp
+      };
+      await this.repository.save(item);
+      return item;
+    }
+    async update(id, contentValue) {
+      const existing = await this.requireItem(id);
+      const item = {
+        ...existing,
+        content: this.validateContent(contentValue),
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      await this.repository.save(item);
+      return item;
+    }
+    delete(id) {
+      return this.repository.delete(id);
+    }
+    async organize(id, input) {
+      const item = await this.requireItem(id);
+      if (!this.destinations.has(input.destination))
+        throw new InboxValidationError("Choose where this Inbox item belongs.");
+      let trip;
+      if (this.destinations.requiresTrip(input.destination)) {
+        if (!input.tripId)
+          throw new InboxValidationError("Choose a trip for this destination.");
+        trip = await this.trips.get(input.tripId);
+        if (!trip)
+          throw new InboxValidationError("Choose a valid trip.");
+      }
+      await this.destinations.move(input.destination, item, input, trip);
+      await this.repository.delete(item.id);
+    }
+    destinationLabel(destination) {
+      return this.destinations.label(destination);
+    }
+    validateContent(value) {
+      const content = value.replace(/\r\n?/g, "\n").trim();
+      if (!content)
+        throw new InboxValidationError("Capture something before adding it.");
+      if (content.length > 1200)
+        throw new InboxValidationError("Keep an Inbox item under 1,200 characters.");
+      return content;
+    }
+    async requireItem(id) {
+      return Application.Records.require(this.repository.get(id), "Inbox item not found.");
+    }
+  };
+  Application.InboxService = InboxService;
+  var MoneyValidationError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "MoneyValidationError";
+    }
+  };
+  Application.MoneyValidationError = MoneyValidationError;
+  var MoneyService = class {
+    constructor(settingsRepository, categoryRepository, categoryBudgetRepository, expenseRepository, payableRepository, appSettingsRepository, itineraryRepository, tripRepository) {
+      this.settingsRepository = settingsRepository;
+      this.categoryRepository = categoryRepository;
+      this.categoryBudgetRepository = categoryBudgetRepository;
+      this.expenseRepository = expenseRepository;
+      this.payableRepository = payableRepository;
+      this.appSettingsRepository = appSettingsRepository;
+      this.itineraryRepository = itineraryRepository;
+      this.tripRepository = tripRepository;
+    }
+    async catalog(tripId, now = /* @__PURE__ */ new Date()) {
+      const [moneySettings, expenseCategories, categoryBudgets, expenses, payables, defaultCurrency, trip] = await Promise.all([
+        this.settingsRepository.get(tripId),
+        this.categoryRepository.list(),
+        this.categoryBudgetRepository.listForTrip(tripId),
+        this.expenseRepository.listForTrip(tripId),
+        this.payableRepository.listForTrip(tripId),
+        this.appSettingsRepository.getDefaultCurrency(),
+        this.tripRepository.get(tripId)
+      ]);
+      return Application.TripSelectors.selectMoneySummary({
+        tripId,
+        moneySettings,
+        expenseCategories,
+        categoryBudgets,
+        expenses,
+        payables,
+        defaultCurrency
+      }, now, trip?.timeZone ?? Application.Temporal.systemTimeZone());
+    }
+    async ensureCanonicalSettingsForWrite(tripId) {
+      const existing = await this.settingsRepository.get(tripId);
+      if (existing) {
+        if (!Application.normalizeTwoDecimalCurrencyCode(existing.currency))
+          throw new MoneyValidationError(`This trip uses legacy currency ${existing.currency}. Historical Money is preserved read-only; clear its Money records, then choose a supported two-decimal currency before adding or editing Money.`);
+        return { settings: existing, created: false };
+      }
+      const currency = this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      return {
+        settings: { tripId, currency, createdAt: timestamp, updatedAt: timestamp },
+        created: true
+      };
+    }
+    hasMoneyData(settings, categoryBudgets, expenses, payables) {
+      return settings?.budgetAmount !== void 0 || categoryBudgets.length > 0 || expenses.length > 0 || payables.length > 0;
+    }
+    async saveSettings(tripId, input) {
+      const [existing, categoryBudgets, expenses, payables] = await Promise.all([
+        this.settingsRepository.get(tripId),
+        this.categoryBudgetRepository.listForTrip(tripId),
+        this.expenseRepository.listForTrip(tripId),
+        this.payableRepository.listForTrip(tripId)
+      ]);
+      const hasMoneyData = this.hasMoneyData(existing, categoryBudgets, expenses, payables);
+      const existingCurrency = existing ? Application.normalizeCurrencyCode(existing.currency) : null;
+      const legacyCurrency = existingCurrency && !Application.normalizeTwoDecimalCurrencyCode(existingCurrency) ? existingCurrency : null;
+      let currency;
+      if (legacyCurrency && hasMoneyData) {
+        const requestedCurrency = Application.normalizeCurrencyCode(input.currency);
+        if (requestedCurrency !== legacyCurrency)
+          throw new MoneyValidationError(`Trip currency is locked to legacy ${legacyCurrency} while Money records exist. Clear those records first, then choose a supported two-decimal currency.`);
+        if (input.budgetAmount !== void 0 && input.budgetAmount !== existing?.budgetAmount)
+          throw new MoneyValidationError(`Historical ${legacyCurrency} Money is read-only. Clear the existing trip budget before changing monetary values.`);
+        currency = legacyCurrency;
+      } else {
+        currency = this.validateCurrency(input.currency);
+        if (hasMoneyData) {
+          const canonicalCurrency = existing?.currency ?? this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
+          if (currency !== canonicalCurrency)
+            throw new MoneyValidationError(`Trip currency is locked to ${canonicalCurrency} while Money records exist. Clear the trip budget, category budgets, expenses and planned payments before changing it.`);
+        }
+      }
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const next = {
+        tripId,
+        currency,
+        createdAt: existing?.createdAt ?? timestamp,
+        updatedAt: timestamp
+      };
+      if (input.budgetAmount !== void 0)
+        next.budgetAmount = this.validateNonNegativeAmount(input.budgetAmount, "Trip budget");
+      await this.settingsRepository.save(next);
+      return next;
+    }
+    async saveCategoryBudget(tripId, input) {
+      const categoryName = this.validateCategoryName(input.categoryName);
+      const amount = this.validatePositiveAmount(input.amount, "Category budget");
+      const [categoryState, settingsState, budgets] = await Promise.all([
+        this.prepareCategory(categoryName),
+        this.ensureCanonicalSettingsForWrite(tripId),
+        this.categoryBudgetRepository.listForTrip(tripId)
+      ]);
+      const category = categoryState.record;
+      const existing = budgets.find((budget2) => budget2.categoryId === category.id);
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const budget = existing ? { ...existing, amount, updatedAt: timestamp } : { id: Application.Records.createId("category-budget"), tripId, categoryId: category.id, amount, createdAt: timestamp, updatedAt: timestamp };
+      await this.settingsRepository.saveCategoryBudget(settingsState.created ? settingsState.settings : void 0, categoryState.created ? category : void 0, budget);
+      return budget;
+    }
+    async deleteCategoryBudget(id) {
+      const budget = await this.categoryBudgetRepository.get(id);
+      if (!budget) return;
+      await this.categoryBudgetRepository.delete(id);
+      await this.cleanupCategoryIfUnused(budget.categoryId);
+    }
+    async createExpense(tripId, input) {
+      const trip = await Application.Records.require(this.tripRepository.get(tripId), "Trip not found.");
+      const defaultOccurredOn = Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? Application.Temporal.systemTimeZone());
+      const normalized = this.normalizeExpense(input, defaultOccurredOn);
+      const [categoryState, settingsState] = await Promise.all([
+        normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
+        this.ensureCanonicalSettingsForWrite(tripId)
+      ]);
+      const category = categoryState?.record;
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const expense = {
+        id: Application.Records.createId("expense"),
+        tripId,
+        amount: normalized.amount,
+        occurredOn: normalized.occurredOn,
+        createdAt: timestamp,
+        updatedAt: timestamp
+      };
+      if (category)
+        expense.categoryId = category.id;
+      Application.Text.setOptional(expense, "place", normalized.place);
+      Application.Text.setOptional(expense, "note", normalized.note);
+      Application.Text.setOptional(expense, "paymentMethod", normalized.paymentMethod);
+      await this.settingsRepository.saveExpense(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, expense);
+      return expense;
+    }
+    async updateExpense(id, input) {
+      const existing = await Application.Records.require(this.expenseRepository.get(id), "Expense not found.");
+      const normalized = this.normalizeExpense(input, existing.occurredOn);
+      const [categoryState, settingsState] = await Promise.all([
+        normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
+        this.ensureCanonicalSettingsForWrite(existing.tripId)
+      ]);
+      const category = categoryState?.record;
+      const expense = {
+        ...existing,
+        amount: normalized.amount,
+        occurredOn: normalized.occurredOn,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      if (category)
+        expense.categoryId = category.id;
+      else
+        delete expense.categoryId;
+      Application.Text.setOptional(expense, "place", normalized.place);
+      Application.Text.setOptional(expense, "note", normalized.note);
+      Application.Text.setOptional(expense, "paymentMethod", normalized.paymentMethod);
+      await this.settingsRepository.saveExpense(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, expense);
+      if (existing.categoryId && existing.categoryId !== expense.categoryId)
+        await this.cleanupCategoryIfUnused(existing.categoryId);
+      return expense;
+    }
+    expense(id) {
+      return this.expenseRepository.get(id);
+    }
+    async deleteExpense(id) {
+      const expense = await this.expenseRepository.get(id);
+      if (!expense)
+        return;
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const [events, payables] = await Promise.all([
+        this.itineraryRepository.listForTrip(expense.tripId),
+        this.payableRepository.listForTrip(expense.tripId)
+      ]);
+      const changedEvents = events.filter((event) => (event.expenseIds ?? []).includes(id)).map((event) => ({ ...event, expenseIds: (event.expenseIds ?? []).filter((expenseId) => expenseId !== id), updatedAt: timestamp }));
+      const changedPayables = payables.filter((payable) => payable.expenseId === id).map((payable) => {
+        const next = { ...payable, updatedAt: timestamp };
+        delete next.expenseId;
+        return next;
+      });
+      await this.expenseRepository.deleteWithReferenceUpdates(id, changedEvents, changedPayables);
+      if (expense.categoryId)
+        await this.cleanupCategoryIfUnused(expense.categoryId);
+    }
+    async categoryForExpense(id) {
+      const expense = await this.expenseRepository.get(id);
+      return expense?.categoryId ? this.categoryRepository.get(expense.categoryId) : void 0;
+    }
+    async createPayable(tripId, input) {
+      const normalized = this.normalizePayable(input);
+      const [categoryState, settingsState] = await Promise.all([
+        normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
+        this.ensureCanonicalSettingsForWrite(tripId)
+      ]);
+      const category = categoryState?.record;
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const payable = {
+        id: Application.Records.createId("payable"),
+        tripId,
+        title: normalized.title,
+        paid: false,
+        createdAt: timestamp,
+        updatedAt: timestamp
+      };
+      if (normalized.amount !== void 0)
+        payable.amount = normalized.amount;
+      if (category)
+        payable.categoryId = category.id;
+      Application.Text.setOptional(payable, "dueDate", normalized.dueDate);
+      Application.Text.setOptional(payable, "notes", normalized.notes);
+      await this.settingsRepository.savePayable(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, payable);
+      return payable;
+    }
+    async deletePayable(id) {
+      const payable = await this.payableRepository.get(id);
+      if (!payable) return;
+      await this.payableRepository.delete(id);
+      if (payable.categoryId)
+        await this.cleanupCategoryIfUnused(payable.categoryId);
+    }
+    async setPayablePaid(id, paid, createExpense = false) {
+      const existing = await Application.Records.require(this.payableRepository.get(id), "Payment not found.");
+      if (!paid && existing.expenseId && await this.expenseRepository.get(existing.expenseId)) {
+        throw new MoneyValidationError("This payment is linked to an expense. Remove that expense before marking it unpaid.");
+      }
+      const settingsState = await this.ensureCanonicalSettingsForWrite(existing.tripId);
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const next = { ...existing, paid, updatedAt: timestamp };
+      if (paid && createExpense && !next.expenseId) {
+        if (next.amount === void 0)
+          throw new MoneyValidationError("Add an amount before recording this payment as an expense.");
+        const trip = await this.tripRepository.get(next.tripId);
+        const expense = {
+          id: Application.Records.createId("expense"),
+          tripId: next.tripId,
+          amount: next.amount,
+          occurredOn: Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip?.timeZone ?? Application.Temporal.systemTimeZone()),
+          note: `Paid: ${next.title}`,
+          createdAt: timestamp,
+          updatedAt: timestamp
+        };
+        if (next.categoryId)
+          expense.categoryId = next.categoryId;
+        next.expenseId = expense.id;
+        if (settingsState.created)
+          await this.settingsRepository.savePaidExpense(settingsState.settings, next, expense);
+        else
+          await this.payableRepository.savePaidWithExpense(next, expense);
+        return next;
+      }
+      if (settingsState.created)
+        await this.settingsRepository.savePayable(settingsState.settings, void 0, next);
+      else
+        await this.payableRepository.save(next);
+      return next;
+    }
+    normalizePayable(input) {
+      const result = {
+        title: Application.Text.required(input.title, 180, "Add what needs to be paid.", "Keep the payment title under 180 characters.", (message) => new MoneyValidationError(message))
+      };
+      if (input.amount !== void 0)
+        result.amount = this.validatePositiveAmount(input.amount, "Payment amount");
+      const categoryName = input.categoryName?.trim();
+      if (categoryName)
+        result.categoryName = this.validateCategoryName(categoryName);
+      if (input.dueDate?.trim())
+        result.dueDate = this.validateDate(input.dueDate);
+      Application.Text.assignOptional(result, "notes", this.normalizeOptionalText(input.notes, 1200, "Keep payment notes under 1,200 characters.", false));
+      return result;
+    }
+    normalizeExpense(input, defaultOccurredOn) {
+      const result = {
+        amount: this.validatePositiveAmount(input.amount, "Expense amount"),
+        occurredOn: this.validateDate(input.occurredOn ?? defaultOccurredOn)
+      };
+      const categoryName = input.categoryName?.trim();
+      if (categoryName)
+        result.categoryName = this.validateCategoryName(categoryName);
+      Application.Text.assignOptional(result, "place", this.normalizeOptionalText(input.place, 180, "Keep the place under 180 characters."));
+      Application.Text.assignOptional(result, "note", this.normalizeOptionalText(input.note, 1200, "Keep the expense note under 1,200 characters.", false));
+      Application.Text.assignOptional(result, "paymentMethod", this.normalizeOptionalText(input.paymentMethod, 100, "Keep the payment method under 100 characters."));
+      return result;
+    }
+    async categoryUsage(categoryId) {
+      const category = await Application.Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
+      const [budgets, expenses, payables] = await Promise.all([
+        this.categoryBudgetRepository.listForCategory(categoryId),
+        this.expenseRepository.listForCategory(categoryId),
+        this.payableRepository.listForCategory(categoryId)
+      ]);
+      return { category, budgetCount: budgets.length, expenseCount: expenses.length, payableCount: payables.length, referenceCount: budgets.length + expenses.length + payables.length };
+    }
+    async renameCategory(categoryId, name) {
+      const existing = await Application.Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
+      const normalized = this.validateCategoryName(name);
+      const targetKey = Application.Text.key(normalized);
+      const collision = (await this.categoryRepository.list()).find((category) => category.id !== categoryId && Application.Text.key(category.name) === targetKey);
+      if (collision)
+        throw new MoneyValidationError(`A category named ${collision.name} already exists.`);
+      if (existing.name === normalized)
+        return existing;
+      const next = { ...existing, name: normalized, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      await this.categoryRepository.save(next);
+      return next;
+    }
+    async deleteCategory(categoryId) {
+      const usage = await this.categoryUsage(categoryId);
+      if (usage.referenceCount > 0)
+        throw new MoneyValidationError(`This category is still used by ${usage.referenceCount} Money record${usage.referenceCount === 1 ? "" : "s"}. Remove or reassign those references first.`);
+      await this.categoryRepository.delete(categoryId);
+    }
+    async cleanupCategoryIfUnused(categoryId) {
+      if (!categoryId) return;
+      const [budgets, expenses, payables] = await Promise.all([
+        this.categoryBudgetRepository.listForCategory(categoryId),
+        this.expenseRepository.listForCategory(categoryId),
+        this.payableRepository.listForCategory(categoryId)
+      ]);
+      if (budgets.length === 0 && expenses.length === 0 && payables.length === 0)
+        await this.categoryRepository.delete(categoryId);
+    }
+    async prepareCategory(name) {
+      const index = Application.Reusable.indexByName(await this.categoryRepository.list(), (category) => category.name);
+      const existing = index.get(Application.Text.key(name));
+      if (existing) return { record: existing, created: false };
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      return { record: { id: Application.Records.createId("expense-category"), name, createdAt: timestamp, updatedAt: timestamp }, created: true };
+    }
+    validateCategoryName(value) {
+      return Application.Text.required(value, 80, "Add a category name.", "Keep the category under 80 characters.", (message) => new MoneyValidationError(message));
+    }
+    validateCurrency(value) {
+      const normalized = Application.normalizeTwoDecimalCurrencyCode(value);
+      if (!normalized)
+        throw new MoneyValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
+      return normalized;
+    }
+    validatePositiveAmount(value, label) {
+      if (!Number.isFinite(value) || value <= 0 || value > TravelCompanion.Data.DATA_LIMITS.moneyAmount) {
+        throw new MoneyValidationError(`${label} must be greater than zero.`);
+      }
+      return Math.round(value * 100) / 100;
+    }
+    validateNonNegativeAmount(value, label) {
+      if (!Number.isFinite(value) || value < 0 || value > TravelCompanion.Data.DATA_LIMITS.moneyAmount) {
+        throw new MoneyValidationError(`${label} must be zero or greater.`);
+      }
+      return Math.round(value * 100) / 100;
+    }
+    validateDate(value) {
+      if (!Application.Dates.isIsoDate(value))
+        throw new MoneyValidationError("Choose a valid expense date.");
+      return value;
+    }
+    normalizeOptionalText(value, max, message, collapseWhitespace = true) {
+      return Application.Text.optional(value, max, message, (error) => new MoneyValidationError(error), collapseWhitespace);
+    }
+  };
+  Application.MoneyService = MoneyService;
+  var ResourceValidationError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "ResourceValidationError";
+    }
+  };
+  Application.ResourceValidationError = ResourceValidationError;
+  var ResourceValidation = {
+    unique(entries, name, exceptId = void 0) {
+      const key = Application.Text.key(name);
+      if (entries.some((entry) => entry.id !== exceptId && Application.Text.key(entry.name) === key))
+        throw new ResourceValidationError("A permanent record with this name already exists.");
+    },
+    requiredName(value, max, emptyMessage) {
+      return Application.Text.required(value, max, emptyMessage, `Keep this under ${max} characters.`, (message) => new ResourceValidationError(message));
+    },
+    optionalText(value, max, longMessage, collapseWhitespace = true) {
+      return Application.Text.optional(value, max, longMessage, (message) => new ResourceValidationError(message), collapseWhitespace);
+    }
+  };
+  var ItemLibraryService = class {
+    constructor(items, tripItems) {
+      this.items = items;
+      this.tripItems = tripItems;
+    }
+    async catalog() {
+      const [items, tripItems] = await Promise.all([this.items.list(), this.tripItems.list()]);
+      const usage = /* @__PURE__ */ new Map();
+      tripItems.forEach((entry) => {
+        const current = usage.get(entry.itemId) ?? { trips: /* @__PURE__ */ new Set(), references: 0 };
+        current.trips.add(entry.tripId);
+        current.references += 1;
+        usage.set(entry.itemId, current);
+      });
+      return items.map((item) => {
+        const itemUsage = usage.get(item.id);
+        return { item, tripCount: itemUsage?.trips.size ?? 0, referenceCount: itemUsage?.references ?? 0 };
+      }).sort((a, b) => a.item.name.localeCompare(b.item.name, void 0, { sensitivity: "base" }));
+    }
+    async create(name, category) {
+      const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
+      const normalizedCategory = Application.ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
+      ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized);
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const item = { id: Application.Records.createId("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
+      await this.items.save(item);
+      return item;
+    }
+    async update(id, name, category) {
+      const existing = await Application.Records.require(this.items.get(id), "Item not found.");
+      const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
+      const normalizedCategory = Application.ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
+      ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized, id);
+      const item = { ...existing, name: normalized, category: normalizedCategory, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      await this.items.save(item);
+      return item;
+    }
+    async delete(id) {
+      if ((await this.tripItems.list()).some((entry) => entry.itemId === id))
+        throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
+      await this.items.delete(id);
+    }
+  };
+  Application.ItemLibraryService = ItemLibraryService;
+  var PeopleService = class {
+    constructor(people, encounters, itinerary) {
+      this.people = people;
+      this.encounters = encounters;
+      this.itinerary = itinerary;
+    }
+    async catalog() {
+      const [people, encounters, itinerary] = await Promise.all([this.people.list(), this.encounters.list(), this.itinerary.list()]);
+      const usage = /* @__PURE__ */ new Map();
+      const entryFor = (personId) => {
+        const entry = usage.get(personId) ?? { trips: /* @__PURE__ */ new Set(), encounters: 0, itinerary: 0 };
+        usage.set(personId, entry);
+        return entry;
+      };
+      encounters.forEach((encounter) => {
+        const entry = entryFor(encounter.personId);
+        entry.trips.add(encounter.tripId);
+        entry.encounters += 1;
+      });
+      itinerary.forEach((event) => event.personIds.forEach((personId) => {
+        const entry = entryFor(personId);
+        entry.trips.add(event.tripId);
+        entry.itinerary += 1;
+      }));
+      return people.map((person) => {
+        const personUsage = usage.get(person.id);
+        return { person, tripCount: personUsage?.trips.size ?? 0, encounterCount: personUsage?.encounters ?? 0, itineraryCount: personUsage?.itinerary ?? 0 };
+      }).sort((a, b) => a.person.name.localeCompare(b.person.name, void 0, { sensitivity: "base" }));
+    }
+    normalize(input) {
+      const result = { name: ResourceValidation.requiredName(input.name, 120, "Add the person's name.") };
+      Application.Text.assignOptional(result, "phone", ResourceValidation.optionalText(input.phone, 80, "Keep the phone number under 80 characters."));
+      const email = ResourceValidation.optionalText(input.email, 180, "Keep the email under 180 characters.");
+      if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new ResourceValidationError("Enter a valid email address or leave it blank.");
+      Application.Text.assignOptional(result, "email", email);
+      Application.Text.assignOptional(result, "otherContact", ResourceValidation.optionalText(input.otherContact, 240, "Keep other contact details under 240 characters."));
+      const socialLink = ResourceValidation.optionalText(input.socialLink, 500, "Keep the social link under 500 characters.", false);
+      if (socialLink && !/^https?:\/\//i.test(socialLink)) throw new ResourceValidationError("Social links must start with http:// or https://.");
+      Application.Text.assignOptional(result, "socialLink", socialLink);
+      Application.Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep person notes under 1,500 characters.", false));
+      return result;
+    }
+    async create(input) {
+      const normalized = this.normalize(input);
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const person = { id: Application.Records.createId("person"), name: normalized.name, createdAt: timestamp, updatedAt: timestamp };
+      for (const key of ["phone", "email", "otherContact", "socialLink", "notes"]) Application.Text.setOptional(person, key, normalized[key]);
+      await this.people.save(person);
+      return person;
+    }
+    async update(id, input) {
+      const existing = await Application.Records.require(this.people.get(id), "Person not found.");
+      const normalized = this.normalize(input);
+      const person = { ...existing, name: normalized.name, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      for (const key of ["phone", "email", "otherContact", "socialLink", "notes"]) Application.Text.setOptional(person, key, normalized[key]);
+      await this.people.save(person);
+      return person;
+    }
+    async delete(id) {
+      const [encounters, itinerary] = await Promise.all([this.encounters.list(), this.itinerary.list()]);
+      if (encounters.some((entry) => entry.personId === id) || itinerary.some((event) => event.personIds.includes(id)))
+        throw new ResourceValidationError("This person is still referenced by a trip. Remove those trip relationships before deleting the permanent contact.");
+      await this.people.delete(id);
+    }
+  };
+  Application.PeopleService = PeopleService;
+  var DocumentService = class {
+    constructor(documents, itinerary, trips) {
+      this.documents = documents;
+      this.itinerary = itinerary;
+      this.trips = trips;
+    }
+    list() {
+      return this.documents.list();
+    }
+    get(id) {
+      return this.documents.get(id);
+    }
+    async catalog() {
+      const [documents, itinerary, trips] = await Promise.all([this.documents.list(), this.itinerary.list(), this.trips.list()]);
+      const usage = /* @__PURE__ */ new Map();
+      itinerary.forEach((event) => event.documentIds.forEach((documentId) => {
+        const entry = usage.get(documentId) ?? { trips: /* @__PURE__ */ new Set(), itinerary: 0 };
+        entry.trips.add(event.tripId);
+        entry.itinerary += 1;
+        usage.set(documentId, entry);
+      }));
+      const tripById = new Map(trips.map((trip) => [trip.id, trip]));
+      return documents.map((document2) => {
+        const documentUsage = usage.get(document2.id);
+        const reusable = document2.reusable !== false;
+        return {
+          document: document2,
+          scope: reusable ? "global" : "trip",
+          ownerTrip: !reusable && document2.tripId ? tripById.get(document2.tripId) : void 0,
+          tripCount: documentUsage?.trips.size ?? 0,
+          itineraryCount: documentUsage?.itinerary ?? 0
+        };
+      }).sort((a, b) => a.document.title.localeCompare(b.document.title, void 0, { sensitivity: "base" }));
+    }
+    normalize(input) {
+      const kinds = ["passport", "ticket", "booking", "insurance", "permit", "other"];
+      const kind = input.kind ?? "other";
+      if (!kinds.includes(kind)) throw new ResourceValidationError("Choose a valid document type.");
+      const result = { title: ResourceValidation.requiredName(input.title, 180, "Add a document title."), kind };
+      Application.Text.assignOptional(result, "referenceNumber", ResourceValidation.optionalText(input.referenceNumber, 180, "Keep the reference under 180 characters."));
+      const externalUrl = ResourceValidation.optionalText(input.externalUrl, 1e3, "Keep the link under 1,000 characters.", false);
+      if (externalUrl) {
+        let url;
         try {
-          const options = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions();
-          return options.minimumFractionDigits === 2 && options.maximumFractionDigits === 2 ? currency : null;
+          url = new URL(externalUrl);
+        } catch {
+          throw new ResourceValidationError("Enter a valid http or https link.");
+        }
+        if (url.protocol !== "http:" && url.protocol !== "https:") throw new ResourceValidationError("Document links must use http or https.");
+        result.externalUrl = url.toString();
+      }
+      Application.Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep document notes under 1,500 characters.", false));
+      return result;
+    }
+    async normalizeLifecycle(input) {
+      const reusable = input.reusable !== false;
+      if (reusable)
+        return { reusable: true };
+      const tripId = String(input.tripId ?? "").trim();
+      if (!tripId)
+        throw new ResourceValidationError("Choose a trip for a trip-specific document.");
+      if (!await this.trips.get(tripId))
+        throw new ResourceValidationError("Choose a valid trip for this document.");
+      return { reusable: false, tripId };
+    }
+    sameScope(document2, lifecycle) {
+      if (lifecycle.reusable)
+        return document2.reusable !== false;
+      return document2.reusable === false && document2.tripId === lifecycle.tripId;
+    }
+    async create(input) {
+      const [normalized, lifecycle, existing] = await Promise.all([
+        Promise.resolve(this.normalize(input)),
+        this.normalizeLifecycle(input),
+        this.documents.list()
+      ]);
+      ResourceValidation.unique(existing.filter((document3) => this.sameScope(document3, lifecycle)).map((document3) => ({ id: document3.id, name: document3.title })), normalized.title);
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const document2 = {
+        id: Application.Records.createId("document"),
+        title: normalized.title,
+        kind: normalized.kind,
+        reusable: lifecycle.reusable,
+        createdAt: timestamp,
+        updatedAt: timestamp
+      };
+      if (!lifecycle.reusable)
+        document2.tripId = lifecycle.tripId;
+      Application.Text.setOptional(document2, "referenceNumber", normalized.referenceNumber);
+      Application.Text.setOptional(document2, "externalUrl", normalized.externalUrl);
+      Application.Text.setOptional(document2, "notes", normalized.notes);
+      await this.documents.save(document2);
+      return document2;
+    }
+    createTripDocument(tripId, input) {
+      return this.create({ ...input, reusable: false, tripId });
+    }
+    async update(id, input) {
+      const existing = await Application.Records.require(this.documents.get(id), "Document not found.");
+      const normalized = this.normalize(input);
+      const lifecycle = { reusable: existing.reusable !== false, ...existing.reusable === false ? { tripId: existing.tripId } : {} };
+      ResourceValidation.unique((await this.documents.list()).filter((document3) => this.sameScope(document3, lifecycle)).map((document3) => ({ id: document3.id, name: document3.title })), normalized.title, id);
+      const document2 = { ...existing, title: normalized.title, kind: normalized.kind, reusable: lifecycle.reusable, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      if (lifecycle.reusable)
+        delete document2.tripId;
+      else
+        document2.tripId = lifecycle.tripId;
+      Application.Text.setOptional(document2, "referenceNumber", normalized.referenceNumber);
+      Application.Text.setOptional(document2, "externalUrl", normalized.externalUrl);
+      Application.Text.setOptional(document2, "notes", normalized.notes);
+      await this.documents.save(document2);
+      return document2;
+    }
+    async resolveForItinerary(tripId, titles) {
+      if (titles.length === 0)
+        return [];
+      if (!await this.trips.get(tripId))
+        throw new ResourceValidationError("Trip not found for related documents.");
+      const documents = await this.documents.list();
+      const index = (records2) => Application.Reusable.indexByName(records2, (document2) => document2.title);
+      const tripDocuments = index(documents.filter((document2) => document2.reusable === false && document2.tripId === tripId));
+      const reusableDocuments = index(documents.filter((document2) => document2.reusable !== false));
+      const ids = [];
+      for (const title of titles) {
+        const key = Application.Text.key(title);
+        const existing = tripDocuments.get(key) ?? reusableDocuments.get(key);
+        if (existing) {
+          ids.push(existing.id);
+          continue;
+        }
+        const created = await this.createTripDocument(tripId, { title, kind: "other" });
+        tripDocuments.set(key, created);
+        ids.push(created.id);
+      }
+      return ids;
+    }
+    async delete(id) {
+      if ((await this.itinerary.list()).some((event) => event.documentIds.includes(id)))
+        throw new ResourceValidationError("This document is still linked to an itinerary event. Remove that relationship before deleting the document record.");
+      await this.documents.delete(id);
+    }
+    kindLabel(kind) {
+      if (kind === "passport") return "Passport";
+      if (kind === "ticket") return "Ticket";
+      if (kind === "booking") return "Booking";
+      if (kind === "insurance") return "Insurance";
+      if (kind === "permit") return "Permit";
+      return "Reference";
+    }
+  };
+  Application.DocumentService = DocumentService;
+  var SettingsService = class {
+    constructor(settings) {
+      this.settings = settings;
+    }
+    getDefaultCurrency() {
+      return this.settings.getDefaultCurrency();
+    }
+    async setDefaultCurrency(value) {
+      const currency = Application.normalizeTwoDecimalCurrencyCode(value);
+      if (!currency) throw new ResourceValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
+      await this.settings.setDefaultCurrency(currency);
+      return currency;
+    }
+  };
+  Application.SettingsService = SettingsService;
+  Application.BackupPrivacyContract = Object.freeze({
+    manualExport: "plaintext-user-initiated",
+    automaticCloudBackup: "encrypted-or-explicit-plaintext-opt-in",
+    localDatabaseEncryptionRequired: false,
+    silentCloudUploadAllowed: false
+  });
+  var BackupService = class {
+    constructor(backupRepository, settings) {
+      this.backupRepository = backupRepository;
+      this.settings = settings;
+    }
+    summary() {
+      return this.backupRepository.summary();
+    }
+    async exportBackup(themePreference) {
+      return {
+        format: this.backupRepository.backupContract().format,
+        formatVersion: this.backupRepository.backupContract().formatVersion,
+        databaseSchemaVersion: this.backupRepository.databaseVersion(),
+        exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        settings: { themePreference, defaultCurrency: await this.settings.getDefaultCurrency() },
+        data: await this.backupRepository.exportData()
+      };
+    }
+    parse(text) {
+      let value;
+      try {
+        value = JSON.parse(text);
+      } catch {
+        throw new Error("Backup is not valid JSON.");
+      }
+      return this.backupRepository.validateBackup(value);
+    }
+    inspectBackup(text) {
+      const backup = this.parse(text);
+      const defaultCurrency = Application.normalizeTwoDecimalCurrencyCode(backup.settings.defaultCurrency);
+      if (!defaultCurrency) throw new Error("Backup default currency is not supported by the current two-decimal Money model.");
+      const recordCount = Object.values(backup.data).reduce((total, records2) => total + records2.length, 0);
+      return {
+        backup,
+        recordCount,
+        tripCount: backup.data.trips.length,
+        exportedAt: backup.exportedAt,
+        defaultCurrency,
+        themePreference: backup.settings.themePreference
+      };
+    }
+    async restoreBackup(text) {
+      const inspected = this.inspectBackup(text);
+      await this.backupRepository.restoreData(inspected.backup.data, inspected.defaultCurrency);
+      return {
+        recordCount: inspected.recordCount,
+        tripCount: inspected.tripCount,
+        exportedAt: inspected.exportedAt,
+        defaultCurrency: inspected.defaultCurrency,
+        themePreference: inspected.themePreference
+      };
+    }
+  };
+  Application.BackupService = BackupService;
+
+  // src/application/router.ts
+  var freezeRouteList = (values) => Object.freeze([...values]);
+  var LIFECYCLE_ROUTES = freezeRouteList(["plan", "travel", "return", "remember"]);
+  var MONEY_ROUTE = "money";
+  var ROUTE_VOCABULARY = Object.freeze({
+    topLevel: freezeRouteList(["trips", "today", "inbox", "more"]),
+    lifecycle: LIFECYCLE_ROUTES,
+    money: MONEY_ROUTE,
+    more: freezeRouteList(["items", "people", "documents", "export", "settings"])
+  });
+  Application.RouteVocabulary = ROUTE_VOCABULARY;
+  var ROUTES = Object.freeze(Object.fromEntries(ROUTE_VOCABULARY.topLevel.map((name) => [name, Object.freeze({ kind: "top-level", name, hash: `#/${name}` })])));
+  var DEFAULT_MORE_SECTION = ROUTE_VOCABULARY.more[0];
+  var MORE_ROUTE_PATTERN = new RegExp(`^#/more/(${ROUTE_VOCABULARY.more.join("|")})$`);
+  var WORKSPACE_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/(${ROUTE_VOCABULARY.lifecycle.join("|")})$`);
+  var MONEY_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/${MONEY_ROUTE}$`);
+  var HashRouter = class {
+    constructor() {
+      this.listener = null;
+      this.onHashChange = () => this.emit();
+    }
+    start(listener) {
+      this.listener = listener;
+      window.addEventListener("hashchange", this.onHashChange);
+      if (!this.resolve(window.location.hash)) {
+        window.location.replace(ROUTES.trips.hash);
+        return;
+      }
+      this.emit();
+    }
+    resolve(hash) {
+      if (hash === ROUTES.more.hash)
+        return { kind: "more", name: "more", section: DEFAULT_MORE_SECTION, hash };
+      const moreMatch = MORE_ROUTE_PATTERN.exec(hash);
+      if (moreMatch?.[1]) {
+        return { kind: "more", name: "more", section: moreMatch[1], hash };
+      }
+      const topLevel = Object.values(ROUTES).find((route) => route.hash === hash);
+      if (topLevel)
+        return topLevel;
+      const workspaceMatch = WORKSPACE_ROUTE_PATTERN.exec(hash);
+      if (workspaceMatch?.[1] && workspaceMatch[2]) {
+        try {
+          const tripId = decodeURIComponent(workspaceMatch[1]);
+          const lifecycle = workspaceMatch[2];
+          return { kind: "trip", name: "trip", tripId, lifecycle, hash };
         } catch {
           return null;
         }
       }
-      Application2.normalizeTwoDecimalCurrencyCode = normalizeTwoDecimalCurrencyCode;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      let Temporal;
-      (function(Temporal2) {
-        function localIsoDate(date = /* @__PURE__ */ new Date()) {
-          const year = date.getFullYear();
-          const month = String(date.getMonth() + 1).padStart(2, "0");
-          const day = String(date.getDate()).padStart(2, "0");
-          return `${year}-${month}-${day}`;
-        }
-        Temporal2.localIsoDate = localIsoDate;
-        function classifyTrip(trip, today = localIsoDate()) {
-          if (trip.endDate < today)
-            return "past";
-          if (trip.startDate > today)
-            return "upcoming";
-          return "active";
-        }
-        Temporal2.classifyTrip = classifyTrip;
-        function dayDistance(start, end) {
-          const [sy, sm, sd] = start.split("-").map(Number);
-          const [ey, em, ed] = end.split("-").map(Number);
-          return Math.round((Date.UTC(ey ?? 0, (em ?? 1) - 1, ed ?? 1) - Date.UTC(sy ?? 0, (sm ?? 1) - 1, sd ?? 1)) / 864e5);
-        }
-        Temporal2.dayDistance = dayDistance;
-        function isoDateAtNoon(value) {
-          const [year, month, day] = value.split("-").map(Number);
-          return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1, 12);
-        }
-        Temporal2.isoDateAtNoon = isoDateAtNoon;
-        function addDays(value, days) {
-          const date = isoDateAtNoon(value);
-          date.setDate(date.getDate() + days);
-          return localIsoDate(date);
-        }
-        Temporal2.addDays = addDays;
-        function startOfIsoWeek(value) {
-          const date = isoDateAtNoon(value);
-          const day = date.getDay() || 7;
-          date.setDate(date.getDate() - day + 1);
-          return localIsoDate(date);
-        }
-        Temporal2.startOfIsoWeek = startOfIsoWeek;
-        function systemTimeZone() {
-          try {
-            return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-          } catch {
-            return "UTC";
-          }
-        }
-        Temporal2.systemTimeZone = systemTimeZone;
-        function isValidTimeZone(value) {
-          if (!value || typeof value !== "string") return false;
-          try {
-            new Intl.DateTimeFormat("en-US", { timeZone: value }).format(0);
-            return true;
-          } catch {
-            return false;
-          }
-        }
-        Temporal2.isValidTimeZone = isValidTimeZone;
-        function normalizeTimeZone(value, fallback = systemTimeZone()) {
-          const normalized = value?.trim();
-          if (!normalized) return fallback;
-          if (!isValidTimeZone(normalized)) throw new RangeError("Invalid IANA time zone.");
-          return normalized;
-        }
-        Temporal2.normalizeTimeZone = normalizeTimeZone;
-        function zonedParts(date, timeZone) {
-          const formatter = new Intl.DateTimeFormat("en-CA", {
-            timeZone: normalizeTimeZone(timeZone),
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit",
-            hourCycle: "h23"
-          });
-          const parts = Object.fromEntries(formatter.formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-          return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
-        }
-        Temporal2.zonedParts = zonedParts;
-        function dateInTimeZone(date = /* @__PURE__ */ new Date(), timeZone = systemTimeZone()) {
-          const parts = zonedParts(date, timeZone);
-          const pad = (value) => String(value).padStart(2, "0");
-          return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
-        }
-        Temporal2.dateInTimeZone = dateInTimeZone;
-        function instantToTripLocal(instant, timeZone = systemTimeZone()) {
-          if (!instant) return "";
-          const date = instant instanceof Date ? instant : new Date(instant);
-          if (Number.isNaN(date.getTime())) return "";
-          const parts = zonedParts(date, timeZone);
-          const pad = (value) => String(value).padStart(2, "0");
-          return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`;
-        }
-        Temporal2.instantToTripLocal = instantToTripLocal;
-        function offsetMilliseconds(date, timeZone) {
-          const parts = zonedParts(date, timeZone);
-          return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(date.getTime() / 1e3) * 1e3;
-        }
-        function parseLocalDateTime(value) {
-          const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
-          if (!match) throw new RangeError("Invalid local date-time.");
-          const [year, month, day, hour, minute] = match.slice(1, 6).map(Number);
-          const second = Number(match[6] ?? "0");
-          const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
-          if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second)
-            throw new RangeError("Invalid local date-time.");
-          return { year, month, day, hour, minute, second };
-        }
-        function localDateTimeToInstant(value, timeZone = systemTimeZone()) {
-          const zone = normalizeTimeZone(timeZone);
-          const target = parseLocalDateTime(value);
-          const localUtc = Date.UTC(target.year, target.month - 1, target.day, target.hour, target.minute, target.second);
-          const probes = [-864e5, -432e5, 0, 432e5, 864e5].map((delta) => new Date(localUtc + delta));
-          const offsets = [...new Set(probes.map((probe) => offsetMilliseconds(probe, zone)))];
-          const matches = offsets.map((offset) => new Date(localUtc - offset)).filter((candidate) => {
-            const parts = zonedParts(candidate, zone);
-            return parts.year === target.year && parts.month === target.month && parts.day === target.day && parts.hour === target.hour && parts.minute === target.minute && parts.second === target.second;
-          }).sort((a, b) => a.getTime() - b.getTime());
-          if (!matches.length) throw new RangeError("This local time does not exist in the selected time zone.");
-          return matches[0].toISOString();
-        }
-        Temporal2.localDateTimeToInstant = localDateTimeToInstant;
-        function resolveEventTimeZone(event, trip) {
-          return normalizeTimeZone(event?.timeZone, normalizeTimeZone(trip?.timeZone));
-        }
-        Temporal2.resolveEventTimeZone = resolveEventTimeZone;
-        function formatTripDateTime(instant, timeZone, options) {
-          return new Intl.DateTimeFormat(void 0, { ...options, timeZone: normalizeTimeZone(timeZone) }).format(new Date(instant));
-        }
-        Temporal2.formatTripDateTime = formatTripDateTime;
-      })(Temporal = Application2.Temporal || (Application2.Temporal = {}));
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      const TRIP_SNAPSHOT_PROFILES = Object.freeze({
-        plan: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-        itinerary: ["itineraryEvents", "people", "documents", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-        travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-        return: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-        remember: ["journalEntries", "encounters", "people", "placeVisits", "places", "preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-        "remember-content": ["journalEntries", "encounters", "people", "placeVisits", "places"],
-        money: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-        today: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"]
-      });
-      const TRIP_SNAPSHOT_SHARED_FIELDS = /* @__PURE__ */ new Set(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);
-      class TripSnapshotLoader {
-        constructor(repositories) {
-          this.repositories = repositories;
-        }
-        async load(tripId, profile) {
-          const fields = this.fields(profile);
-          const shared = await this.loadShared(fields);
-          return this.loadTrip(tripId, fields, shared);
-        }
-        async loadMany(tripIds, profile) {
-          const uniqueTripIds = [...new Set(tripIds)];
-          if (uniqueTripIds.length === 0)
-            return /* @__PURE__ */ new Map();
-          const fields = this.fields(profile);
-          const shared = await this.loadShared(fields);
-          const snapshots = await Promise.all(uniqueTripIds.map((tripId) => this.loadTrip(tripId, fields, shared)));
-          return new Map(snapshots.map((snapshot) => [snapshot.tripId, snapshot]));
-        }
-        fields(profile) {
-          const configured = TRIP_SNAPSHOT_PROFILES[profile];
-          if (!configured)
-            throw new Error(`Unknown trip snapshot profile: ${profile}`);
-          return new Set(configured);
-        }
-        empty(tripId) {
-          return {
-            tripId,
-            preparationTasks: [],
-            tasks: [],
-            items: [],
-            tripItems: [],
-            itineraryEvents: [],
-            goals: [],
-            habits: [],
-            habitCheckIns: [],
-            journalEntries: [],
-            encounters: [],
-            people: [],
-            placeVisits: [],
-            places: [],
-            documents: [],
-            moneySettings: void 0,
-            expenseCategories: [],
-            categoryBudgets: [],
-            expenses: [],
-            payables: [],
-            defaultCurrency: "INR"
-          };
-        }
-        async loadShared(fields) {
-          const shared = {};
-          const jobs = [];
-          const load = (field, job) => {
-            if (!fields.has(field))
-              return;
-            jobs.push(Promise.resolve(job()).then((value) => {
-              shared[field] = value;
-            }));
-          };
-          load("items", () => this.repositories.items.list());
-          load("people", () => this.repositories.people.list());
-          load("places", () => this.repositories.places.list());
-          load("documents", () => this.repositories.documents.list());
-          load("expenseCategories", () => this.repositories.expenseCategories.list());
-          load("defaultCurrency", () => this.repositories.appSettings.getDefaultCurrency());
-          await Promise.all(jobs);
-          return shared;
-        }
-        async loadTrip(tripId, fields, shared) {
-          const snapshot = { ...this.empty(tripId), ...shared };
-          const jobs = [];
-          const load = (field, job) => {
-            if (!fields.has(field) || TRIP_SNAPSHOT_SHARED_FIELDS.has(field))
-              return;
-            jobs.push(Promise.resolve(job()).then((value) => {
-              snapshot[field] = value;
-            }));
-          };
-          const finiteWorkFields = ["preparationTasks", "tasks", "goals"].filter((field) => fields.has(field));
-          if (finiteWorkFields.length) {
-            jobs.push(Promise.resolve(this.repositories.workItems.listForTrip(tripId)).then((workItems) => {
-              if (fields.has("preparationTasks")) snapshot.preparationTasks = workItems.filter((item) => item.kind === "preparation").map(({ kind: _kind, ...item }) => item);
-              if (fields.has("tasks")) snapshot.tasks = workItems.filter((item) => item.kind === "task").map(({ kind: _kind, ...item }) => item);
-              if (fields.has("goals")) snapshot.goals = workItems.filter((item) => item.kind === "goal").map(({ kind: _kind, ...item }) => item);
-            }));
-          }
-          load("tripItems", () => this.repositories.tripItems.listForTrip(tripId));
-          load("itineraryEvents", () => this.repositories.itinerary.listForTrip(tripId));
-          load("habits", () => this.repositories.habits.listForTrip(tripId));
-          load("habitCheckIns", () => this.repositories.habitCheckIns.listForTrip(tripId));
-          load("journalEntries", () => this.repositories.journal.listForTrip(tripId));
-          load("encounters", () => this.repositories.encounters.listForTrip(tripId));
-          load("placeVisits", () => this.repositories.placeVisits.listForTrip(tripId));
-          load("moneySettings", () => this.repositories.moneySettings.get(tripId));
-          load("categoryBudgets", () => this.repositories.categoryBudgets.listForTrip(tripId));
-          load("expenses", () => this.repositories.expenses.listForTrip(tripId));
-          load("payables", () => this.repositories.payables.listForTrip(tripId));
-          await Promise.all(jobs);
-          return snapshot;
-        }
-      }
-      Application2.TripSnapshotLoader = TripSnapshotLoader;
-      let TripSelectors;
-      (function(TripSelectors2) {
-        const PACKING_STATE_ORDER = ["need", "ready", "packed", "with-me", "return-packed", "home"];
-        function selectPreparation(snapshot) {
-          const items = [...snapshot.preparationTasks].sort((a, b) => {
-            if (a.completed !== b.completed)
-              return a.completed ? 1 : -1;
-            const byCreated = a.createdAt.localeCompare(b.createdAt);
-            if (byCreated !== 0)
-              return byCreated;
-            return a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
-          });
-          const base = Application2.Completion.summarize(items);
-          return {
-            items,
-            summary: {
-              total: base.total,
-              completed: base.completed,
-              outstanding: base.outstanding,
-              completionPercent: base.percent,
-              complete: base.complete
-            }
-          };
-        }
-        TripSelectors2.selectPreparation = selectPreparation;
-        function selectTasks(snapshot) {
-          const tasks = [...snapshot.tasks ?? []].sort((a, b) => {
-            if (a.completed !== b.completed) return a.completed ? 1 : -1;
-            if (a.priority === "important" !== (b.priority === "important")) return a.priority === "important" ? -1 : 1;
-            const dueA = a.dueAt ?? "9999-12-31T23:59:59.999Z";
-            const dueB = b.dueAt ?? "9999-12-31T23:59:59.999Z";
-            const byDue = dueA.localeCompare(dueB);
-            if (byDue !== 0) return byDue;
-            const byCreated = a.createdAt.localeCompare(b.createdAt);
-            return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
-          });
-          const base = Application2.Completion.summarize(tasks);
-          return {
-            items: tasks,
-            summary: {
-              total: base.total,
-              completed: base.completed,
-              outstanding: base.outstanding,
-              completionPercent: base.percent,
-              importantOutstanding: tasks.filter((task) => !task.completed && task.priority === "important").length,
-              scheduledOutstanding: tasks.filter((task) => !task.completed && Boolean(task.dueAt)).length,
-              complete: base.complete
-            }
-          };
-        }
-        TripSelectors2.selectTasks = selectTasks;
-        function selectPacking(snapshot) {
-          const itemsById = new Map(snapshot.items.map((item) => [item.id, item]));
-          const rank = new Map(PACKING_STATE_ORDER.map((state, index) => [state, index]));
-          const entries = snapshot.tripItems.map((tripItem) => {
-            const item = itemsById.get(tripItem.itemId);
-            return item ? { item, tripItem } : null;
-          }).filter((entry) => entry !== null).sort((a, b) => {
-            const stateDifference = (rank.get(a.tripItem.state) ?? 99) - (rank.get(b.tripItem.state) ?? 99);
-            return stateDifference || a.item.name.localeCompare(b.item.name, void 0, { sensitivity: "base" });
-          });
-          const onTripIds = new Set(entries.map((entry) => entry.item.id));
-          const counts = { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
-          entries.forEach(({ tripItem }) => {
-            counts[tripItem.state] += 1;
-          });
-          const total = entries.length;
-          const notPacked = counts.need + counts.ready;
-          const departureReady = total - notPacked;
-          return {
-            entries,
-            library: [...snapshot.items].sort((a, b) => Application2.ItemCategories.value(a).localeCompare(Application2.ItemCategories.value(b), void 0, { sensitivity: "base" }) || a.name.localeCompare(b.name, void 0, { sensitivity: "base" })).map((item) => ({ item, onTrip: onTripIds.has(item.id) })),
-            categories: Application2.ItemCategories.list(snapshot.items),
-            summary: { total, notPacked, departureReady, completionPercent: total === 0 ? 0 : Math.round(departureReady / total * 100), counts }
-          };
-        }
-        TripSelectors2.selectPacking = selectPacking;
-        function selectGoalsHabits(snapshot) {
-          const goals = [...snapshot.goals].sort((a, b) => {
-            if (a.completed !== b.completed)
-              return a.completed ? 1 : -1;
-            const byCreated = a.createdAt.localeCompare(b.createdAt);
-            return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
-          });
-          const cadenceRank = { daily: 0, weekly: 1, flexible: 2 };
-          const habits = [...snapshot.habits].sort((a, b) => {
-            const cadence = cadenceRank[a.cadence] - cadenceRank[b.cadence];
-            if (cadence !== 0)
-              return cadence;
-            const byCreated = a.createdAt.localeCompare(b.createdAt);
-            return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
-          });
-          const goalSummary = Application2.Completion.summarize(goals);
-          return {
-            goals,
-            habits,
-            summary: {
-              goalsTotal: goalSummary.total,
-              goalsCompleted: goalSummary.completed,
-              goalsOutstanding: goalSummary.outstanding,
-              goalCompletionPercent: goalSummary.percent,
-              habitsTotal: habits.length,
-              dailyHabits: habits.filter((habit) => habit.cadence === "daily").length,
-              weeklyHabits: habits.filter((habit) => habit.cadence === "weekly").length,
-              flexibleHabits: habits.filter((habit) => habit.cadence === "flexible").length
-            }
-          };
-        }
-        TripSelectors2.selectGoalsHabits = selectGoalsHabits;
-        function selectMoney(snapshot, now, timeZone = Application2.Temporal.systemTimeZone()) {
-          if (snapshot.moneyCatalog)
-            return snapshot.moneyCatalog;
-          const settings = snapshot.moneySettings ?? {
-            tripId: snapshot.tripId,
-            currency: snapshot.defaultCurrency || "INR",
-            createdAt: now.toISOString(),
-            updatedAt: now.toISOString()
-          };
-          const categoryById = new Map(snapshot.expenseCategories.map((category) => [category.id, category]));
-          const expenseEntries = snapshot.expenses.map((expense) => {
-            const category = expense.categoryId ? categoryById.get(expense.categoryId) : void 0;
-            return category ? { expense, category } : { expense };
-          }).sort((a, b) => b.expense.occurredOn.localeCompare(a.expense.occurredOn) || b.expense.createdAt.localeCompare(a.expense.createdAt));
-          const expenseById = new Map(snapshot.expenses.map((expense) => [expense.id, expense]));
-          const payableEntries = snapshot.payables.map((payable) => {
-            const category = payable.categoryId ? categoryById.get(payable.categoryId) : void 0;
-            const linkedExpense = payable.expenseId ? expenseById.get(payable.expenseId) : void 0;
-            return { payable, ...category ? { category } : {}, ...linkedExpense ? { linkedExpense } : {} };
-          }).sort((a, b) => Number(a.payable.paid) - Number(b.payable.paid) || (a.payable.dueDate ?? "9999-12-31").localeCompare(b.payable.dueDate ?? "9999-12-31") || a.payable.title.localeCompare(b.payable.title));
-          const actualByCategory = /* @__PURE__ */ new Map();
-          let uncategorizedActual = 0;
-          snapshot.expenses.forEach((expense) => {
-            if (!expense.categoryId) {
-              uncategorizedActual += expense.amount;
-              return;
-            }
-            actualByCategory.set(expense.categoryId, (actualByCategory.get(expense.categoryId) ?? 0) + expense.amount);
-          });
-          const budgetByCategory = new Map(snapshot.categoryBudgets.map((budget) => [budget.categoryId, budget]));
-          const relevantCategoryIds = /* @__PURE__ */ new Set([
-            ...snapshot.categoryBudgets.map((budget) => budget.categoryId),
-            ...snapshot.expenses.flatMap((expense) => expense.categoryId ? [expense.categoryId] : [])
-          ]);
-          const categorySummaries = [...relevantCategoryIds].map((categoryId) => {
-            const category = categoryById.get(categoryId);
-            if (!category)
-              return null;
-            const budget = budgetByCategory.get(categoryId);
-            const actual2 = actualByCategory.get(categoryId) ?? 0;
-            return { category, ...budget ? { budget } : {}, actual: actual2, ...budget ? { remaining: budget.amount - actual2 } : {} };
-          }).filter((entry) => entry !== null).sort((a, b) => a.category.name.localeCompare(b.category.name, void 0, { sensitivity: "base" }));
-          const categoryManagement = snapshot.expenseCategories.map((category) => {
-            const budgetCount = snapshot.categoryBudgets.filter((budget) => budget.categoryId === category.id).length;
-            const expenseCount = snapshot.expenses.filter((expense) => expense.categoryId === category.id).length;
-            const payableCount = snapshot.payables.filter((payable) => payable.categoryId === category.id).length;
-            return { category, budgetCount, expenseCount, payableCount, referenceCount: budgetCount + expenseCount + payableCount };
-          }).sort((a, b) => a.category.name.localeCompare(b.category.name, void 0, { sensitivity: "base" }));
-          const actual = snapshot.expenses.reduce((sum, expense) => sum + expense.amount, 0);
-          const allocated = snapshot.categoryBudgets.reduce((sum, budget) => sum + budget.amount, 0);
-          const spentToday = snapshot.expenses.filter((expense) => expense.occurredOn === Application2.Temporal.dateInTimeZone(now, timeZone)).reduce((sum, expense) => sum + expense.amount, 0);
-          const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
-          const currencyLocked = settings.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0;
-          const summary = {
-            actual,
-            allocated,
-            spentToday,
-            payableCount: outstandingPayables.length,
-            payableAmount: outstandingPayables.reduce((sum, payable) => sum + (payable.amount ?? 0), 0)
-          };
-          if (settings.budgetAmount !== void 0) {
-            summary.planned = settings.budgetAmount;
-            summary.remaining = settings.budgetAmount - actual;
-          }
-          return {
-            tripId: snapshot.tripId,
-            settings,
-            expenses: expenseEntries,
-            payables: payableEntries,
-            categories: [...snapshot.expenseCategories].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" })),
-            categorySummaries,
-            categoryManagement,
-            uncategorizedActual,
-            currencyLocked,
-            summary
-          };
-        }
-        TripSelectors2.selectMoneySummary = selectMoney;
-        function selectItinerary(snapshot, now, trip) {
-          const timeZone = trip?.timeZone ?? Application2.Temporal.systemTimeZone();
-          const money = selectMoney(snapshot, now, timeZone);
-          const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
-          const documentsById = new Map(snapshot.documents.map((document2) => [document2.id, document2]));
-          const expensesById = new Map(money.expenses.map((entry) => [entry.expense.id, entry]));
-          const events = [...snapshot.itineraryEvents];
-          const entries = events.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((event) => ({
-            event,
-            timeZone: Application2.Temporal.resolveEventTimeZone(event, trip),
-            people: event.personIds.map((id) => peopleById.get(id)).filter((item) => Boolean(item)),
-            documents: event.documentIds.map((id) => documentsById.get(id)).filter((item) => Boolean(item)),
-            expenses: (event.expenseIds ?? []).map((id) => expensesById.get(id)).filter((item) => Boolean(item))
-          }));
-          const upcoming = events.filter((event) => !event.completed && event.startsAt >= now.toISOString());
-          const summary = {
-            total: events.length,
-            completed: events.filter((event) => Boolean(event.completed)).length,
-            upcoming: upcoming.length,
-            past: events.filter((event) => event.startsAt < now.toISOString()).length
-          };
-          if (upcoming[0]) {
-            summary.nextStartsAt = upcoming[0].startsAt;
-            summary.nextTimeZone = Application2.Temporal.resolveEventTimeZone(upcoming[0], trip);
-          }
-          const peopleOptions = [...snapshot.people].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id));
-          return { entries, peopleOptions, expenseOptions: money.expenses, summary, timeZone };
-        }
-        TripSelectors2.selectItinerary = selectItinerary;
-        function selectRemember(snapshot, trip) {
-          const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
-          const placesById = new Map(snapshot.places.map((place) => [place.id, place]));
-          const sortedJournal = [...snapshot.journalEntries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
-          const finalReflection = sortedJournal.find((entry) => entry.type === "final-reflection");
-          const regularJournal = sortedJournal.filter((entry) => entry.type !== "final-reflection");
-          const dateDesc = (aDate, aCreated, bDate, bCreated) => (bDate ?? bCreated).localeCompare(aDate ?? aCreated);
-          const encounterEntries = snapshot.encounters.map((encounter) => ({ encounter, person: peopleById.get(encounter.personId) })).filter((entry) => Boolean(entry.person)).sort((a, b) => dateDesc(a.encounter.occurredAt, a.encounter.createdAt, b.encounter.occurredAt, b.encounter.createdAt));
-          const placeEntries = snapshot.placeVisits.map((visit) => ({ visit, place: placesById.get(visit.placeId) })).filter((entry) => Boolean(entry.place)).sort((a, b) => dateDesc(a.visit.occurredAt, a.visit.createdAt, b.visit.occurredAt, b.visit.createdAt));
-          const catalog = {
-            timeZone: trip?.timeZone ?? Application2.Temporal.systemTimeZone(),
-            journalEntries: regularJournal,
-            encounters: encounterEntries,
-            places: placeEntries,
-            peopleOptions: [...snapshot.people].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id)),
-            placeOptions: [...snapshot.places].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id)),
-            summary: { journalEntries: regularJournal.length, peopleMet: encounterEntries.length, placesVisited: placeEntries.length, hasFinalReflection: Boolean(finalReflection) }
-          };
-          if (finalReflection)
-            catalog.finalReflection = finalReflection;
-          return catalog;
-        }
-        TripSelectors2.selectRemember = selectRemember;
-        function selectImportantNotes(snapshot, today) {
-          return snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        }
-        function taskDueDate(task, timeZone) {
-          return task.dueAt ? Application2.Temporal.dateInTimeZone(new Date(task.dueAt), timeZone) : void 0;
-        }
-        function payableDueBy(payable, cutoff) {
-          return !payable.paid && Boolean(payable.dueDate) && payable.dueDate <= cutoff;
-        }
-        function activeReminderCount(snapshot, now) {
-          return (snapshot.itineraryEvents ?? []).filter((event) => {
-            if (event.completed || event.reminderMinutesBefore === void 0) return false;
-            const start = new Date(event.startsAt).getTime();
-            const trigger = start - (event.reminderMinutesBefore ?? 0) * 6e4;
-            const visibleUntil = (event.reminderMinutesBefore ?? 0) === 0 ? start + 15 * 6e4 : start;
-            return now.getTime() >= trigger && now.getTime() <= visibleUntil;
-          }).length;
-        }
-        function selectTripStatus(snapshot, trip, reference = /* @__PURE__ */ new Date()) {
-          const now = reference instanceof Date ? reference : Application2.Temporal.isoDateAtNoon(reference);
-          const timeZone = trip.timeZone ?? Application2.Temporal.systemTimeZone();
-          const today = Application2.Temporal.dateInTimeZone(now, timeZone);
-          const temporal = Application2.Temporal.classifyTrip(trip, today);
-          const phase = temporal === "upcoming" ? "departure" : temporal === "past" ? "closure" : today === trip.endDate ? "return" : "active";
-          const preparation = selectPreparation(snapshot);
-          const tasks = selectTasks(snapshot);
-          const packing = selectPacking(snapshot);
-          const money = selectMoney(snapshot, now, timeZone);
-          const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
-          const packingDepartureOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready").length;
-          const packingActiveAttention = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready" || tripItem.state === "packed").length;
-          const returnItemOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me" || tripItem.state === "packed").length;
-          const closureItemOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "packed" || tripItem.state === "with-me" || tripItem.state === "return-packed").length;
-          const openTasks = tasks.items.filter((task) => !task.completed);
-          const departureTaskOutstanding = openTasks.filter((task) => {
-            const due = taskDueDate(task, timeZone);
-            return Boolean(due) && due <= trip.startDate;
-          }).length;
-          const activeTaskOutstanding = openTasks.filter((task) => {
-            const due = taskDueDate(task, timeZone);
-            return Boolean(due) && due <= today;
-          }).length;
-          const returnTaskOutstanding = openTasks.filter((task) => {
-            const due = taskDueDate(task, timeZone);
-            return Boolean(due) && due <= trip.endDate;
-          }).length;
-          const closureTaskOutstanding = openTasks.length;
-          const payables = money.payables.map((entry) => entry.payable);
-          const payablesOutstanding = payables.filter((payable) => !payable.paid).length;
-          const departurePayablesOutstanding = payables.filter((payable) => payableDueBy(payable, trip.startDate)).length;
-          const activePayablesOutstanding = payables.filter((payable) => payableDueBy(payable, today)).length;
-          const returnPayablesOutstanding = payables.filter((payable) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate)).length;
-          const dueHabits = phase === "active" ? habitStatuses(snapshot.habits ?? [], snapshot.habitCheckIns ?? [], today, true) : [];
-          const habitsOutstanding = dueHabits.filter((habit) => habit.due && !habit.satisfied).length;
-          const remindersOutstanding = phase === "active" ? activeReminderCount(snapshot, now) : 0;
-          const overBudget = phase === "active" && money.summary.remaining !== void 0 && money.summary.remaining < 0;
-          const issues = [];
-          let status = "in-progress";
-          if (phase === "departure") {
-            if (preparationOutstanding) issues.push(`${preparationOutstanding} preparation ${preparationOutstanding === 1 ? "task" : "tasks"}`);
-            if (packingDepartureOutstanding) issues.push(`${packingDepartureOutstanding} ${packingDepartureOutstanding === 1 ? "item" : "items"} not departure-ready`);
-            if (departureTaskOutstanding) issues.push(`${departureTaskOutstanding} ${departureTaskOutstanding === 1 ? "task" : "tasks"} due by departure`);
-            if (departurePayablesOutstanding) issues.push(`${departurePayablesOutstanding} ${departurePayablesOutstanding === 1 ? "payment" : "payments"} due by departure`);
-            const relevantTotal = preparation.items.length + packing.entries.length + tasks.items.filter((task) => {
-              const due = taskDueDate(task, timeZone);
-              return Boolean(due) && due <= trip.startDate;
-            }).length + payables.filter((payable) => Boolean(payable.dueDate) && payable.dueDate <= trip.startDate).length;
-            status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
-          } else if (phase === "active") {
-            if (preparationOutstanding) issues.push(`${preparationOutstanding} unresolved preparation ${preparationOutstanding === 1 ? "item" : "items"}`);
-            if (activeTaskOutstanding) issues.push(`${activeTaskOutstanding} due ${activeTaskOutstanding === 1 ? "task" : "tasks"}`);
-            if (habitsOutstanding) issues.push(`${habitsOutstanding} due ${habitsOutstanding === 1 ? "habit" : "habits"}`);
-            if (packingActiveAttention) issues.push(`${packingActiveAttention} ${packingActiveAttention === 1 ? "item needs" : "items need"} attention`);
-            if (remindersOutstanding) issues.push(`${remindersOutstanding} active ${remindersOutstanding === 1 ? "reminder" : "reminders"}`);
-            if (activePayablesOutstanding) issues.push(`${activePayablesOutstanding} due ${activePayablesOutstanding === 1 ? "payment" : "payments"}`);
-            if (overBudget) issues.push("trip budget exceeded");
-            status = issues.length ? "needs-attention" : "in-progress";
-          } else if (phase === "return") {
-            if (returnItemOutstanding) issues.push(`${returnItemOutstanding} ${returnItemOutstanding === 1 ? "item" : "items"} still need return action`);
-            if (returnTaskOutstanding) issues.push(`${returnTaskOutstanding} ${returnTaskOutstanding === 1 ? "task" : "tasks"} due by return`);
-            if (returnPayablesOutstanding) issues.push(`${returnPayablesOutstanding} ${returnPayablesOutstanding === 1 ? "payment" : "payments"} due by return`);
-            status = issues.length ? "needs-attention" : "ready";
-          } else {
-            if (closureItemOutstanding) issues.push(`${closureItemOutstanding} carried ${closureItemOutstanding === 1 ? "item is" : "items are"} not confirmed home`);
-            if (closureTaskOutstanding) issues.push(`${closureTaskOutstanding} open ${closureTaskOutstanding === 1 ? "task" : "tasks"}`);
-            if (payablesOutstanding) issues.push(`${payablesOutstanding} outstanding ${payablesOutstanding === 1 ? "payment" : "payments"}`);
-            status = issues.length ? "needs-attention" : "complete";
-          }
-          return {
-            status,
-            phase,
-            issues,
-            preparationTotal: preparation.items.length,
-            preparationOutstanding,
-            packingTotal: packing.entries.length,
-            packingOutstanding: phase === "departure" ? packingDepartureOutstanding : phase === "active" ? packingActiveAttention : phase === "return" ? returnItemOutstanding : closureItemOutstanding,
-            tasksTotal: tasks.items.length,
-            tasksOutstanding: phase === "departure" ? departureTaskOutstanding : phase === "active" ? activeTaskOutstanding : phase === "return" ? returnTaskOutstanding : closureTaskOutstanding,
-            habitsOutstanding,
-            remindersOutstanding,
-            payablesTotal: payables.length,
-            payablesOutstanding: phase === "departure" ? departurePayablesOutstanding : phase === "active" ? activePayablesOutstanding : phase === "return" ? returnPayablesOutstanding : payablesOutstanding,
-            spentToday: money.summary.spentToday,
-            remainingBudget: money.summary.remaining
-          };
-        }
-        function inHabitPeriod(checkInDate, referenceDate, cadence) {
-          if (cadence === "daily" || cadence === "flexible")
-            return checkInDate === referenceDate;
-          const start = Application2.Temporal.startOfIsoWeek(referenceDate);
-          const end = Application2.Temporal.addDays(start, 6);
-          return checkInDate >= start && checkInDate <= end;
-        }
-        function habitStatuses(habits, checkIns, today, active) {
-          const rank = { daily: 0, weekly: 1, flexible: 2 };
-          return [...habits].sort((a, b) => rank[a.cadence] - rank[b.cadence] || a.title.localeCompare(b.title, void 0, { sensitivity: "base" })).map((habit) => ({
-            habit,
-            satisfied: checkIns.some((checkIn) => checkIn.habitId === habit.id && inHabitPeriod(checkIn.date, today, habit.cadence)),
-            due: active && habit.cadence !== "flexible",
-            periodLabel: habit.cadence === "daily" ? "Today" : habit.cadence === "weekly" ? "This week" : "Optional today"
-          }));
-        }
-        function selectTravel(snapshot, trip, now) {
-          const timeZone = trip.timeZone ?? Application2.Temporal.systemTimeZone();
-          const today = Application2.Temporal.dateInTimeZone(now, timeZone);
-          const preparation = selectPreparation(snapshot);
-          const tasks = selectTasks(snapshot);
-          const packing = selectPacking(snapshot);
-          const itinerary = selectItinerary(snapshot, now, trip);
-          const goalsHabits = selectGoalsHabits(snapshot);
-          const money = selectMoney(snapshot, now, timeZone);
-          const tripStatus = selectTripStatus(snapshot, trip, now);
-          const importantNotes = selectImportantNotes(snapshot, today);
-          const status = Application2.Temporal.classifyTrip(trip, today);
-          const active = status === "active";
-          const todayEvents = itinerary.entries.filter((entry) => Application2.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === today);
-          const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && new Date(entry.event.startsAt).getTime() >= now.getTime());
-          const upcomingEvents = upcoming.filter((entry) => Application2.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) !== today).slice(0, 4);
-          const preparationOutstanding = preparation.items.filter((task) => !task.completed);
-          const preparationCompleted = preparation.items.filter((task) => task.completed);
-          const tasksOutstanding = tasks.items.filter((task) => !task.completed);
-          const tasksCompleted = tasks.items.filter((task) => task.completed);
-          const goalsOutstanding = goalsHabits.goals.filter((goal) => !goal.completed);
-          const goalsCompleted = goalsHabits.goals.filter((goal) => goal.completed);
-          const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active);
-          const packingAttention = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready" || tripItem.state === "packed");
-          const withMe = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me");
-          const activeReminders = itinerary.entries.filter((entry) => !entry.event.completed && entry.event.reminderMinutesBefore !== void 0).map((entry) => {
-            const start = new Date(entry.event.startsAt).getTime();
-            const reminderMinutes = entry.event.reminderMinutesBefore ?? 0;
-            const trigger = start - reminderMinutes * 6e4;
-            const visibleUntil = reminderMinutes === 0 ? start + 15 * 6e4 : start;
-            if (now.getTime() < trigger || now.getTime() > visibleUntil) return null;
-            return { entry, triggerAt: new Date(trigger).toISOString(), minutesUntilStart: Math.max(0, Math.ceil((start - now.getTime()) / 6e4)) };
-          }).filter((item) => item !== null).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
-          const duePayables = money.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && payable.dueDate <= today);
-          const dueHabits = habits.filter((habit) => habit.due);
-          const summary = {
-            taskCount: tasksOutstanding.length,
-            goalCount: goalsOutstanding.length,
-            preparationAttentionCount: preparationOutstanding.length,
-            habitsDue: dueHabits.length,
-            habitsSatisfied: dueHabits.filter((habit) => habit.satisfied).length,
-            itemAttentionCount: packingAttention.length,
-            withMeCount: withMe.length,
-            reminderCount: activeReminders.length,
-            importantNoteCount: importantNotes.length,
-            spentToday: money.summary.spentToday,
-            payableDueCount: duePayables.length
-          };
-          if (money.summary.remaining !== void 0) summary.remainingBudget = money.summary.remaining;
-          if (upcoming[0]) summary.nextEvent = upcoming[0];
-          const context = { status, today, dayCount: Application2.Temporal.dayDistance(trip.startDate, trip.endDate) + 1 };
-          if (active) context.dayNumber = Application2.Temporal.dayDistance(trip.startDate, today) + 1;
-          return { trip, context, summary, todayEvents, upcomingEvents, preparationOutstanding, preparationCompleted, tasksOutstanding, tasksCompleted, goalsOutstanding, goalsCompleted, habits, packingAttention, withMe, activeReminders, importantNotes, duePayables, money, tripStatus };
-        }
-        TripSelectors2.selectTravel = selectTravel;
-        function selectReturn(snapshot, trip, now) {
-          const timeZone = trip.timeZone ?? Application2.Temporal.systemTimeZone();
-          const tasks = selectTasks(snapshot);
-          const packing = selectPacking(snapshot);
-          const itinerary = selectItinerary(snapshot, now, trip);
-          const money = selectMoney(snapshot, now, timeZone);
-          const today = Application2.Temporal.dateInTimeZone(now, timeZone);
-          const needsReturnPacking = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me");
-          const returnPacked = packing.entries.filter(({ tripItem }) => tripItem.state === "return-packed");
-          const home = packing.entries.filter(({ tripItem }) => tripItem.state === "home");
-          const needsStatus = packing.entries.filter(({ tripItem }) => tripItem.state === "packed");
-          const notCarried = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready");
-          const tasksOutstanding = tasks.items.filter((task) => !task.completed);
-          const tasksCompleted = tasks.items.filter((task) => task.completed);
-          const outstandingPayables = money.payables.filter(({ payable }) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate));
-          const duePayables = outstandingPayables.filter(({ payable }) => Boolean(payable.dueDate) && payable.dueDate <= trip.endDate);
-          const departureEvents = itinerary.entries.filter((entry) => Application2.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === trip.endDate);
-          const trackedItems = needsStatus.length + needsReturnPacking.length + returnPacked.length + home.length;
-          const obligations = tasksOutstanding.length + outstandingPayables.length;
-          const attention = needsStatus.length + needsReturnPacking.length + returnPacked.length + tasksOutstanding.length + outstandingPayables.length;
-          return {
-            trip,
-            context: { status: Application2.Temporal.classifyTrip(trip, today), today, dayOffset: Application2.Temporal.dayDistance(today, trip.endDate) },
-            summary: { toPack: needsReturnPacking.length, returnPacked: returnPacked.length, home: home.length, trackedItems, needsStatus: needsStatus.length, obligations, paymentCount: outstandingPayables.length, reconciliationPercent: trackedItems === 0 ? 100 : Math.round(home.length / trackedItems * 100), clear: attention === 0 },
-            needsReturnPacking,
-            returnPacked,
-            home,
-            needsStatus,
-            notCarried,
-            tasksOutstanding,
-            tasksCompleted,
-            outstandingPayables,
-            duePayables,
-            departureEvents,
-            money
-          };
-        }
-        TripSelectors2.selectReturn = selectReturn;
-        function selectTripHeader(snapshot, trip, now) {
-          return { tripStatus: selectTripStatus(snapshot, trip, now), money: selectMoney(snapshot, now, trip.timeZone ?? Application2.Temporal.systemTimeZone()) };
-        }
-        TripSelectors2.selectTripHeader = selectTripHeader;
-        function selectToday(snapshot, trip, now) {
-          return selectTravel(snapshot, trip, now);
-        }
-        TripSelectors2.selectToday = selectToday;
-      })(TripSelectors = Application2.TripSelectors || (Application2.TripSelectors = {}));
-      class TripReadModelService {
-        constructor(loader) {
-          this.loader = loader;
-        }
-        async workspace(trip, lifecycle, now = /* @__PURE__ */ new Date()) {
-          const snapshot = await this.loader.load(trip.id, lifecycle);
-          const header = Application2.TripSelectors.selectTripHeader(snapshot, trip, now);
-          return {
-            plan: lifecycle === "plan" ? this.plan(snapshot, trip, now) : null,
-            travel: lifecycle === "travel" ? Application2.TripSelectors.selectTravel(snapshot, trip, now) : null,
-            returns: lifecycle === "return" ? Application2.TripSelectors.selectReturn(snapshot, trip, now) : null,
-            remember: lifecycle === "remember" ? Application2.TripSelectors.selectRemember(snapshot, trip) : null,
-            tripStatus: header.tripStatus,
-            money: header.money
-          };
-        }
-        async lifecycle(trip, lifecycle, now = /* @__PURE__ */ new Date()) {
-          const profile = lifecycle === "remember" ? "remember-content" : lifecycle;
-          const snapshot = await this.loader.load(trip.id, profile);
-          if (lifecycle === "plan")
-            return this.plan(snapshot, trip, now);
-          if (lifecycle === "travel")
-            return Application2.TripSelectors.selectTravel(snapshot, trip, now);
-          if (lifecycle === "return")
-            return Application2.TripSelectors.selectReturn(snapshot, trip, now);
-          if (lifecycle === "remember")
-            return Application2.TripSelectors.selectRemember(snapshot, trip);
+      const moneyMatch = MONEY_ROUTE_PATTERN.exec(hash);
+      if (moneyMatch?.[1]) {
+        try {
+          const tripId = decodeURIComponent(moneyMatch[1]);
+          return { kind: "trip-money", name: MONEY_ROUTE, tripId, hash };
+        } catch {
           return null;
         }
-        async moneyWorkspace(trip, now = /* @__PURE__ */ new Date()) {
-          const snapshot = await this.loader.load(trip.id, "money");
-          return Application2.TripSelectors.selectTripHeader(snapshot, trip, now);
-        }
-        async todayTrips(trips, now = /* @__PURE__ */ new Date()) {
-          const snapshots = await this.loader.loadMany(trips.map((trip) => trip.id), "today");
-          return new Map(trips.map((trip) => [trip.id, Application2.TripSelectors.selectToday(snapshots.get(trip.id), trip, now)]));
-        }
-        plan(snapshot, trip, now) {
-          const tasks = Application2.TripSelectors.selectTasks(snapshot);
-          tasks.timeZone = trip.timeZone ?? Application2.Temporal.systemTimeZone();
-          return {
-            preparation: Application2.TripSelectors.selectPreparation(snapshot),
-            tasks,
-            packing: Application2.TripSelectors.selectPacking(snapshot),
-            itinerary: Application2.TripSelectors.selectItinerary(snapshot, now, trip),
-            goalsHabits: Application2.TripSelectors.selectGoalsHabits(snapshot)
-          };
-        }
       }
-      Application2.TripReadModelService = TripReadModelService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      class PreparationValidationError extends Error {
-        constructor(message) {
-          super(message);
-          this.name = "PreparationValidationError";
-        }
+      return null;
+    }
+    routeFor(name) {
+      return ROUTES[name];
+    }
+    tripWorkspaceHash(id, lifecycle) {
+      return `#/trip/${encodeURIComponent(id)}/${lifecycle}`;
+    }
+    tripMoneyHash(id) {
+      return `#/trip/${encodeURIComponent(id)}/${MONEY_ROUTE}`;
+    }
+    moreHash(section) {
+      return `#/more/${section}`;
+    }
+    emit() {
+      const route = this.resolve(window.location.hash);
+      if (!route) {
+        window.location.replace(ROUTES.trips.hash);
+        return;
       }
-      Application2.PreparationValidationError = PreparationValidationError;
-      class PreparationService {
-        constructor(repository) {
-          this.repository = repository;
-        }
-        async catalog(tripId) {
-          return Application2.TripSelectors.selectPreparation({ preparationTasks: await this.repository.listForTrip(tripId) });
-        }
-        get(id) {
-          return this.repository.get(id);
-        }
-        async create(tripId, input) {
-          const title = this.validateTitle(input.title);
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const task = {
-            id: Application2.Records.createId("prep"),
-            tripId,
-            title,
-            completed: false,
-            createdAt: timestamp,
-            updatedAt: timestamp
-          };
-          await this.repository.save(task);
-          return task;
-        }
-        async update(id, input) {
-          const existing = await this.requireTask(id);
-          const task = {
-            ...existing,
-            title: this.validateTitle(input.title),
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          };
-          await this.repository.save(task);
-          return task;
-        }
-        async setCompleted(id, completed) {
-          const existing = await this.requireTask(id);
-          if (existing.completed === completed)
-            return existing;
-          const task = {
-            ...existing,
-            completed,
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          };
-          await this.repository.save(task);
-          return task;
-        }
-        delete(id) {
-          return this.repository.delete(id);
-        }
-        validateTitle(value) {
-          return Application2.Text.required(value, 180, "Add something that needs to be done.", "Keep the preparation task under 180 characters.", (message) => new PreparationValidationError(message));
-        }
-        async requireTask(id) {
-          return Application2.Records.require(this.repository.get(id), "Preparation task not found.");
-        }
-      }
-      Application2.PreparationService = PreparationService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      const TASK_PRIORITIES = ["normal", "important"];
-      class TaskValidationError extends Error {
-        constructor(message) {
-          super(message);
-          this.name = "TaskValidationError";
-        }
-      }
-      Application2.TaskValidationError = TaskValidationError;
-      class TaskService {
-        constructor(repository, tripRepository) {
-          this.repository = repository;
-          this.tripRepository = tripRepository;
-        }
-        async catalog(tripId) {
-          const [tasks, trip] = await Promise.all([this.repository.listForTrip(tripId), this.tripRepository.get(tripId)]);
-          const catalog = Application2.TripSelectors.selectTasks({ tasks });
-          catalog.timeZone = trip?.timeZone ?? Application2.Temporal.systemTimeZone();
-          return catalog;
-        }
-        get(id) {
-          return this.repository.get(id);
-        }
-        async create(tripId, input) {
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const task = {
-            id: Application2.Records.createId("task"),
-            tripId,
-            title: this.validateTitle(input.title),
-            completed: false,
-            priority: this.validatePriority(input.priority ?? "normal"),
-            createdAt: timestamp,
-            updatedAt: timestamp
-          };
-          const dueAt = await this.normalizeDueAt(tripId, input.dueAtLocal);
-          if (dueAt) task.dueAt = dueAt;
-          Application2.Text.setOptional(task, "note", this.validateNote(input.note));
-          await this.repository.save(task);
-          return task;
-        }
-        async update(id, input) {
-          const existing = await this.requireTask(id);
-          const task = {
-            ...existing,
-            title: this.validateTitle(input.title),
-            priority: this.validatePriority(input.priority ?? "normal"),
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          };
-          const dueAt = await this.normalizeDueAt(existing.tripId, input.dueAtLocal);
-          if (dueAt) task.dueAt = dueAt;
-          else delete task.dueAt;
-          Application2.Text.setOptional(task, "note", this.validateNote(input.note));
-          await this.repository.save(task);
-          return task;
-        }
-        async setCompleted(id, completed) {
-          const existing = await this.requireTask(id);
-          if (existing.completed === completed) return existing;
-          const task = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-          await this.repository.save(task);
-          return task;
-        }
-        delete(id) {
-          return this.repository.delete(id);
-        }
-        validateTitle(value) {
-          return Application2.Text.required(value, 180, "Add a task to do.", "Keep the task under 180 characters.", (message) => new TaskValidationError(message));
-        }
-        validatePriority(value) {
-          if (!TASK_PRIORITIES.includes(value)) throw new TaskValidationError("Choose a valid task priority.");
-          return value;
-        }
-        validateNote(value) {
-          const normalized = value?.replace(/\r\n?/g, "\n").trim();
-          if (normalized && normalized.length > 1200) throw new TaskValidationError("Keep the task note under 1,200 characters.");
-          return normalized;
-        }
-        async normalizeDueAt(tripId, value) {
-          if (!value?.trim()) return void 0;
-          const trip = await Application2.Records.require(this.tripRepository.get(tripId), "Trip not found.");
-          return Application2.Dates.optionalLocalDateTimeToIso(value, trip.timeZone ?? Application2.Temporal.systemTimeZone(), "Choose a valid task date and time.", (message) => new TaskValidationError(message));
-        }
-        async requireTask(id) {
-          return Application2.Records.require(this.repository.get(id), "Task not found.");
-        }
-      }
-      Application2.TaskService = TaskService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      const HABIT_CADENCES = ["daily", "weekly", "flexible"];
-      class GoalsHabitsValidationError extends Error {
-        constructor(message) {
-          super(message);
-          this.name = "GoalsHabitsValidationError";
-        }
-      }
-      Application2.GoalsHabitsValidationError = GoalsHabitsValidationError;
-      class GoalsHabitsService {
-        constructor(goals, habits, habitCheckIns) {
-          this.goals = goals;
-          this.habits = habits;
-          this.habitCheckIns = habitCheckIns;
-        }
-        async catalog(tripId) {
-          const [goals, habits] = await Promise.all([this.goals.listForTrip(tripId), this.habits.listForTrip(tripId)]);
-          return Application2.TripSelectors.selectGoalsHabits({ goals, habits });
-        }
-        goal(id) {
-          return this.goals.get(id);
-        }
-        habit(id) {
-          return this.habits.get(id);
-        }
-        async createGoal(tripId, input) {
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const goal = {
-            id: Application2.Records.createId("goal"),
-            tripId,
-            title: this.validateTitle(input.title, "goal"),
-            completed: false,
-            createdAt: timestamp,
-            updatedAt: timestamp
-          };
-          await this.goals.save(goal);
-          return goal;
-        }
-        async updateGoal(id, input) {
-          const existing = await this.requireGoal(id);
-          const goal = {
-            ...existing,
-            title: this.validateTitle(input.title, "goal"),
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          };
-          await this.goals.save(goal);
-          return goal;
-        }
-        async setGoalCompleted(id, completed) {
-          const existing = await this.requireGoal(id);
-          if (existing.completed === completed)
-            return existing;
-          const goal = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-          await this.goals.save(goal);
-          return goal;
-        }
-        deleteGoal(id) {
-          return this.goals.delete(id);
-        }
-        async createHabit(tripId, input) {
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const habit = {
-            id: Application2.Records.createId("habit"),
-            tripId,
-            title: this.validateTitle(input.title, "habit"),
-            cadence: this.validateCadence(input.cadence),
-            createdAt: timestamp,
-            updatedAt: timestamp
-          };
-          await this.habits.save(habit);
-          return habit;
-        }
-        async updateHabit(id, input) {
-          const existing = await this.requireHabit(id);
-          const habit = {
-            ...existing,
-            title: this.validateTitle(input.title, "habit"),
-            cadence: this.validateCadence(input.cadence),
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          };
-          await this.habits.save(habit);
-          return habit;
-        }
-        async deleteHabit(id) {
-          const checkIns = await this.habitCheckIns.listForHabit(id);
-          await this.habits.deleteWithCheckIns(id, checkIns);
-        }
-        validateTitle(value, kind) {
-          return Application2.Text.required(value, 180, kind === "goal" ? "Add a goal to accomplish." : "Add a habit to maintain.", `Keep the ${kind} under 180 characters.`, (message) => new GoalsHabitsValidationError(message));
-        }
-        validateCadence(value) {
-          if (!HABIT_CADENCES.includes(value))
-            throw new GoalsHabitsValidationError("Choose a valid habit cadence.");
-          return value;
-        }
-        async requireGoal(id) {
-          return Application2.Records.require(this.goals.get(id), "Goal not found.");
-        }
-        async requireHabit(id) {
-          return Application2.Records.require(this.habits.get(id), "Habit not found.");
-        }
-      }
-      Application2.GoalsHabitsService = GoalsHabitsService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      const DEFAULT_ITEM_CATEGORIES = Object.freeze([
-        "Personal care",
-        "Clothing",
-        "Electronics",
-        "Medicines",
-        "Books & documents",
-        "Miscellaneous"
-      ]);
-      Application2.ItemCategories = Object.freeze({
-        defaults: DEFAULT_ITEM_CATEGORIES,
-        value(item) {
-          const value = typeof item?.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
-          return value || "Miscellaneous";
-        },
-        normalize(value, errorFactory) {
-          const normalized = String(value ?? "").trim().replace(/\s+/g, " ") || "Miscellaneous";
-          if (normalized.length > 80)
-            throw errorFactory("Keep the item category under 80 characters.");
-          return normalized;
-        },
-        list(items) {
-          const seen = /* @__PURE__ */ new Set();
-          const result = [];
-          for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item) => Application2.ItemCategories.value(item))]) {
-            const key = value.toLocaleLowerCase();
-            if (seen.has(key))
-              continue;
-            seen.add(key);
-            result.push(value);
-          }
-          return result;
-        }
-      });
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      const PACKING_STATES = [
-        "need",
-        "ready",
-        "packed",
-        "with-me",
-        "return-packed",
-        "home"
-      ];
-      class PackingValidationError extends Error {
-        constructor(message) {
-          super(message);
-          this.name = "PackingValidationError";
-        }
-      }
-      Application2.PackingValidationError = PackingValidationError;
-      class PackingService {
-        constructor(itemRepository, tripItemRepository) {
-          this.itemRepository = itemRepository;
-          this.tripItemRepository = tripItemRepository;
-        }
-        async catalog(tripId) {
-          const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
-          return Application2.TripSelectors.selectPacking({ items, tripItems });
-        }
-        getTripItem(id) {
-          return this.tripItemRepository.get(id);
-        }
-        getItem(id) {
-          return this.itemRepository.get(id);
-        }
-        async add(tripId, input) {
-          const name = this.validateName(input.name);
-          const quantity = this.validateQuantity(input.quantity);
-          const category = Application2.ItemCategories.normalize(input.category, (message) => new PackingValidationError(message));
-          const existingItems = await this.itemRepository.list();
-          const itemIndex = Application2.Reusable.indexByName(existingItems, (candidate) => candidate.name);
-          const resolvedItem = await Application2.Reusable.resolveByName(name, itemIndex, () => {
-            const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-            return { id: Application2.Records.createId("item"), name, category, createdAt: timestamp, updatedAt: timestamp };
-          }, (item2) => this.itemRepository.save(item2));
-          const item = resolvedItem.record;
-          const createdItem = resolvedItem.created;
-          const tripItems = await this.tripItemRepository.listForTrip(tripId);
-          if (tripItems.some((candidate) => candidate.itemId === item.id)) {
-            if (createdItem)
-              await this.itemRepository.delete(item.id);
-            throw new PackingValidationError("That item is already on this trip.");
-          }
-          const tripItem = this.createTripItem(tripId, item.id, quantity, input.acquiredDuringTrip);
-          try {
-            await this.tripItemRepository.save(tripItem);
-          } catch (error) {
-            if (createdItem)
-              await this.itemRepository.delete(item.id);
-            throw error;
-          }
-          return { item, tripItem };
-        }
-        async addLibraryItem(tripId, itemId) {
-          const item = await Application2.Records.require(this.itemRepository.get(itemId), "Item not found.");
-          const tripItems = await this.tripItemRepository.listForTrip(tripId);
-          if (tripItems.some((candidate) => candidate.itemId === item.id)) {
-            throw new PackingValidationError("That item is already on this trip.");
-          }
-          const tripItem = this.createTripItem(tripId, item.id, 1, false);
-          await this.tripItemRepository.save(tripItem);
-          return { item, tripItem };
-        }
-        async updateTripItem(id, input) {
-          const existing = await this.requireTripItem(id);
-          const next = {
-            ...existing,
-            quantity: this.validateQuantity(input.quantity),
-            state: this.validateState(input.state),
-            acquiredDuringTrip: input.acquiredDuringTrip,
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          };
-          this.applyOptional(next, "bag", input.bag, 100, "Keep the bag name under 100 characters.");
-          this.applyOptional(next, "location", input.location, 120, "Keep the location under 120 characters.");
-          this.applyOptional(next, "notes", input.notes, 600, "Keep notes under 600 characters.");
-          await this.tripItemRepository.save(next);
-          return next;
-        }
-        async advance(id) {
-          const existing = await this.requireTripItem(id);
-          const currentIndex = PACKING_STATES.indexOf(existing.state);
-          if (currentIndex < 0 || currentIndex === PACKING_STATES.length - 1)
-            return existing;
-          const state = PACKING_STATES[currentIndex + 1];
-          if (!state)
-            return existing;
-          const next = {
-            ...existing,
-            state,
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          };
-          await this.tripItemRepository.save(next);
-          return next;
-        }
-        removeFromTrip(id) {
-          return this.tripItemRepository.delete(id);
-        }
-        createTripItem(tripId, itemId, quantity, acquiredDuringTrip) {
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          return {
-            id: Application2.Records.createId("trip-item"),
-            tripId,
-            itemId,
-            state: acquiredDuringTrip ? "with-me" : "need",
-            quantity,
-            acquiredDuringTrip,
-            createdAt: timestamp,
-            updatedAt: timestamp
-          };
-        }
-        async requireTripItem(id) {
-          return Application2.Records.require(this.tripItemRepository.get(id), "Trip item not found.");
-        }
-        validateName(value) {
-          return Application2.Text.required(value, 120, "Add an item name.", "Keep the item name under 120 characters.", (message) => new PackingValidationError(message));
-        }
-        validateQuantity(value) {
-          if (!Number.isInteger(value) || value < 1 || value > TravelCompanion2.Data.DATA_LIMITS.tripItemQuantity) {
-            throw new PackingValidationError("Quantity must be a whole number from 1 to 9,999.");
-          }
-          return value;
-        }
-        validateState(value) {
-          if (!PACKING_STATES.includes(value))
-            throw new PackingValidationError("Choose a valid item state.");
-          return value;
-        }
-        applyOptional(target, key, value, maxLength, message) {
-          Application2.Text.setOptional(target, key, Application2.Text.optional(value, maxLength, message, (error) => new PackingValidationError(error)));
-        }
-      }
-      Application2.PackingService = PackingService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      const REMINDER_VALUES = [0, 15, 30, 60, 120, 1440];
-      class ItineraryValidationError extends Error {
-        constructor(message) {
-          super(message);
-          this.name = "ItineraryValidationError";
-        }
-      }
-      Application2.ItineraryValidationError = ItineraryValidationError;
-      class ItineraryService {
-        constructor(itineraryRepository, documents, snapshotLoader, tripRepository) {
-          this.itineraryRepository = itineraryRepository;
-          this.documents = documents;
-          this.snapshotLoader = snapshotLoader;
-          this.tripRepository = tripRepository;
-        }
-        async catalog(tripId) {
-          const now = /* @__PURE__ */ new Date();
-          const [snapshot, trip] = await Promise.all([
-            this.snapshotLoader.load(tripId, "itinerary"),
-            this.tripRepository.get(tripId)
-          ]);
-          return Application2.TripSelectors.selectItinerary(snapshot, now, trip ?? { timeZone: Application2.Temporal.systemTimeZone() });
-        }
-        get(id) {
-          return this.itineraryRepository.get(id);
-        }
-        async entry(id) {
-          const event = await this.itineraryRepository.get(id);
-          if (!event)
-            return void 0;
-          const [snapshot, trip] = await Promise.all([
-            this.snapshotLoader.load(event.tripId, "itinerary"),
-            this.tripRepository.get(event.tripId)
-          ]);
-          const catalog = Application2.TripSelectors.selectItinerary(snapshot, /* @__PURE__ */ new Date(), trip ?? { timeZone: Application2.Temporal.systemTimeZone() });
-          return catalog.entries.find((entry) => entry.event.id === id);
-        }
-        async create(tripId, input) {
-          const normalized = await this.normalize(input, tripId);
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const event = {
-            id: Application2.Records.createId("event"),
-            tripId,
-            title: normalized.title,
-            startsAt: normalized.startsAt,
-            personIds: normalized.personIds,
-            documentIds: normalized.documentIds,
-            expenseIds: normalized.expenseIds,
-            completed: false,
-            createdAt: timestamp,
-            updatedAt: timestamp
-          };
-          Application2.Text.setOptional(event, "location", normalized.location);
-          Application2.Text.setOptional(event, "timeZone", normalized.timeZone);
-          if (normalized.reminderMinutesBefore !== void 0)
-            event.reminderMinutesBefore = normalized.reminderMinutesBefore;
-          Application2.Text.setOptional(event, "notes", normalized.notes);
-          await this.itineraryRepository.save(event);
-          return event;
-        }
-        async update(id, input) {
-          const existing = await Application2.Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
-          const normalized = await this.normalize(input, existing.tripId);
-          const next = {
-            ...existing,
-            title: normalized.title,
-            startsAt: normalized.startsAt,
-            personIds: normalized.personIds,
-            documentIds: normalized.documentIds,
-            expenseIds: normalized.expenseIds,
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          };
-          Application2.Text.setOptional(next, "location", normalized.location);
-          Application2.Text.setOptional(next, "timeZone", normalized.timeZone);
-          if (normalized.reminderMinutesBefore === void 0)
-            delete next.reminderMinutesBefore;
-          else
-            next.reminderMinutesBefore = normalized.reminderMinutesBefore;
-          Application2.Text.setOptional(next, "notes", normalized.notes);
-          await this.itineraryRepository.save(next);
-          return next;
-        }
-        delete(id) {
-          return this.itineraryRepository.delete(id);
-        }
-        async setCompleted(id, completed) {
-          const existing = await Application2.Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
-          if (Boolean(existing.completed) === completed)
-            return existing;
-          const next = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-          await this.itineraryRepository.save(next);
-          return next;
-        }
-        async normalize(input, tripId) {
-          const title = Application2.Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", (message) => new ItineraryValidationError(message));
-          const trip = await Application2.Records.require(this.tripRepository.get(tripId), "Trip not found.");
-          const tripTimeZone = trip.timeZone ?? Application2.Temporal.systemTimeZone();
-          const override = input.timeZone?.trim();
-          if (override && !Application2.Temporal.isValidTimeZone(override))
-            throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
-          const effectiveTimeZone = override || tripTimeZone;
-          const startsAt = Application2.Dates.localDateTimeToIso(input.startsAtLocal, effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", (message) => new ItineraryValidationError(message));
-          const timeZone = override && override !== tripTimeZone ? override : void 0;
-          const location = Application2.Text.optional(input.location, 180, "Keep the location under 180 characters.", (message) => new ItineraryValidationError(message));
-          const notes = Application2.Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", (message) => new ItineraryValidationError(message));
-          const reminderMinutesBefore = this.normalizeReminder(input.reminderMinutesBefore);
-          const personIds = [...new Set(input.personIds ?? [])];
-          const documentTitles = this.parseRelationshipNames(input.documents ?? "", 180, "document");
-          const [snapshot, documentIds] = await Promise.all([
-            this.snapshotLoader.load(tripId, "itinerary"),
-            this.documents.resolveForItinerary(tripId, documentTitles)
-          ]);
-          const validPersonIds = new Set(snapshot.people.map((person) => person.id));
-          if (personIds.some((id) => !validPersonIds.has(id)))
-            throw new ItineraryValidationError("Choose saved people for this event.");
-          const validExpenseIds = new Set(snapshot.expenses.map((expense) => expense.id));
-          const expenseIds = [...new Set(input.expenseIds ?? [])];
-          if (expenseIds.some((id) => !validExpenseIds.has(id)))
-            throw new ItineraryValidationError("Choose expenses from this trip.");
-          return { title, startsAt, timeZone, location, reminderMinutesBefore, personIds, documentIds, expenseIds, notes };
-        }
-        normalizeReminder(value) {
-          if (value === null || value === void 0 || Number.isNaN(value))
-            return void 0;
-          if (!REMINDER_VALUES.includes(value)) {
-            throw new ItineraryValidationError("Choose a valid reminder time.");
-          }
-          return value;
-        }
-        parseRelationshipNames(raw, maxLength, label) {
-          const seen = /* @__PURE__ */ new Set();
-          const values = [];
-          for (const part of raw.split(",")) {
-            const value = part.trim().replace(/\s+/g, " ");
-            if (!value)
-              continue;
-            if (value.length > maxLength)
-              throw new ItineraryValidationError(`Keep each ${label} name under ${maxLength} characters.`);
-            const key = Application2.Text.key(value);
-            if (!seen.has(key)) {
-              seen.add(key);
-              values.push(value);
-            }
-          }
-          return values;
-        }
-      }
-      Application2.ItineraryService = ItineraryService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      class TravelService {
-        constructor(preparation, tasks, packing, goalsHabits, habitCheckIns, snapshotLoader) {
-          this.preparation = preparation;
-          this.tasks = tasks;
-          this.packing = packing;
-          this.goalsHabits = goalsHabits;
-          this.habitCheckIns = habitCheckIns;
-          this.snapshotLoader = snapshotLoader;
-        }
-        async catalog(trip, now = /* @__PURE__ */ new Date()) {
-          const snapshot = await this.snapshotLoader.load(trip.id, "travel");
-          return Application2.TripSelectors.selectTravel(snapshot, trip, now);
-        }
-        setPreparationCompleted(id, completed) {
-          return this.preparation.setCompleted(id, completed);
-        }
-        setTaskCompleted(id, completed) {
-          return this.tasks.setCompleted(id, completed);
-        }
-        setGoalCompleted(id, completed) {
-          return this.goalsHabits.setGoalCompleted(id, completed);
-        }
-        advanceItem(id) {
-          return this.packing.advance(id);
-        }
-        async setHabitSatisfied(habitId, tripId, date, satisfied) {
-          const habit = await this.goalsHabits.habit(habitId);
-          if (!habit || habit.tripId !== tripId)
-            throw new Error("Habit not found for this trip.");
-          const existing = await this.habitCheckIns.listForHabit(habitId);
-          const matching = existing.filter((checkIn) => this.inHabitPeriod(checkIn.date, date, habit.cadence));
-          if (!satisfied) {
-            await Promise.all(matching.map((checkIn) => this.habitCheckIns.delete(checkIn.id)));
-            return;
-          }
-          if (matching.length > 0)
-            return;
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          await this.habitCheckIns.save({
-            id: Application2.Records.createId("habit-checkin"),
-            tripId,
-            habitId,
-            date,
-            createdAt: timestamp
-          });
-        }
-        inHabitPeriod(checkInDate, referenceDate, cadence) {
-          if (cadence === "daily" || cadence === "flexible")
-            return checkInDate === referenceDate;
-          const start = Application2.Temporal.startOfIsoWeek(referenceDate);
-          const end = Application2.Temporal.addDays(start, 6);
-          return checkInDate >= start && checkInDate <= end;
-        }
-      }
-      Application2.TravelService = TravelService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      class GlobalTodayService {
-        constructor(trips, readModels, travel) {
-          this.trips = trips;
-          this.readModels = readModels;
-          this.travel = travel;
-        }
-        async catalog(now = /* @__PURE__ */ new Date()) {
-          const today = Application2.Temporal.localIsoDate(now);
-          const tripCatalog = await this.trips.catalog("all");
-          const activeTrips = tripCatalog.items.filter((trip) => this.trips.classify(trip, now) === "active");
-          const nextUpcoming = tripCatalog.items.filter((trip) => this.trips.classify(trip, now) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate) || a.name.localeCompare(b.name, void 0, { sensitivity: "base" }))[0];
-          const focusSources = [...activeTrips.map((trip) => ({ trip, scope: "active" }))];
-          if (nextUpcoming) focusSources.push({ trip: nextUpcoming, scope: "next" });
-          const catalogs = await this.readModels.todayTrips(focusSources.map((focus) => focus.trip), now);
-          const focusTrips = focusSources.map(({ trip, scope }) => ({ trip, scope, catalog: catalogs.get(trip.id) }));
-          const activeFocus = focusTrips.filter((focus) => focus.scope === "active");
-          const nextFocus = focusTrips.find((focus) => focus.scope === "next");
-          const todayEvents = activeFocus.flatMap((focus) => focus.catalog.todayEvents.map((entry) => ({ trip: focus.trip, entry, timing: "today" }))).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
-          const upcomingEvents = focusTrips.flatMap((focus) => focus.catalog.upcomingEvents.map((entry) => ({ trip: focus.trip, entry, timing: "upcoming" }))).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt)).slice(0, 8);
-          const tasks = focusTrips.flatMap((focus) => focus.catalog.tasksOutstanding.map((task) => ({ trip: focus.trip, task, completed: false })));
-          const completedTasks = focusTrips.flatMap((focus) => focus.catalog.tasksCompleted.map((task) => ({ trip: focus.trip, task, completed: true })));
-          const goals = focusTrips.flatMap((focus) => focus.catalog.goalsOutstanding.map((goal) => ({ trip: focus.trip, goal, completed: false })));
-          const completedGoals = focusTrips.flatMap((focus) => focus.catalog.goalsCompleted.map((goal) => ({ trip: focus.trip, goal, completed: true })));
-          const preparationAttention = focusTrips.flatMap((focus) => focus.catalog.preparationOutstanding.map((task) => ({ trip: focus.trip, task })));
-          const habits = activeFocus.flatMap((focus) => focus.catalog.habits.map((status) => ({ trip: focus.trip, status, date: focus.catalog.context.today })));
-          const packingAttention = focusTrips.flatMap((focus) => focus.catalog.packingAttention.map((entry) => ({ trip: focus.trip, entry })));
-          const withMe = activeFocus.flatMap((focus) => focus.catalog.withMe.map((entry) => ({ trip: focus.trip, entry })));
-          const reminders = focusTrips.flatMap((focus) => focus.catalog.activeReminders.map((reminder) => ({ trip: focus.trip, reminder })));
-          const importantNotes = focusTrips.flatMap((focus) => focus.catalog.importantNotes.map((entry) => ({ trip: focus.trip, entry })));
-          const moneySignals = focusTrips.map((focus) => ({ trip: focus.trip, money: focus.catalog.money, duePayables: focus.catalog.duePayables })).filter(({ money, duePayables }) => money.summary.actual > 0 || money.summary.planned !== void 0 || money.summary.payableCount > 0 || duePayables.length > 0);
-          const dueHabits = habits.filter(({ status }) => status.due);
-          const nextEvent = this.nextEvent(focusTrips, now);
-          const summary = {
-            taskCount: tasks.length,
-            goalCount: goals.length,
-            preparationAttentionCount: preparationAttention.length,
-            habitsDue: dueHabits.length,
-            habitsSatisfied: dueHabits.filter(({ status }) => status.satisfied).length,
-            itemAttentionCount: packingAttention.length,
-            withMeCount: withMe.length,
-            reminderCount: reminders.length,
-            importantNoteCount: importantNotes.length,
-            paymentDueCount: moneySignals.reduce((sum, signal) => sum + signal.duePayables.length, 0)
-          };
-          if (nextEvent) summary.nextEvent = nextEvent;
-          return { today, activeTrips: activeFocus, ...nextFocus ? { nextTrip: nextFocus } : {}, focusTrips, summary, todayEvents, upcomingEvents, tasks, completedTasks, goals, completedGoals, preparationAttention, habits, packingAttention, withMe, reminders, importantNotes, moneySignals };
-        }
-        setPreparationCompleted(id, completed) {
-          return this.travel.setPreparationCompleted(id, completed);
-        }
-        setTaskCompleted(id, completed) {
-          return this.travel.setTaskCompleted(id, completed);
-        }
-        setGoalCompleted(id, completed) {
-          return this.travel.setGoalCompleted(id, completed);
-        }
-        setHabitSatisfied(habitId, tripId, date, satisfied) {
-          return this.travel.setHabitSatisfied(habitId, tripId, date, satisfied);
-        }
-        advanceItem(id) {
-          return this.travel.advanceItem(id);
-        }
-        nextEvent(focusTrips, now) {
-          const candidates = focusTrips.flatMap((focus) => focus.catalog.summary.nextEvent ? [{ trip: focus.trip, entry: focus.catalog.summary.nextEvent }] : []).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
-          const candidate = candidates[0];
-          if (!candidate) return void 0;
-          const timeZone = candidate.entry.timeZone ?? Application2.Temporal.resolveEventTimeZone(candidate.entry.event, candidate.trip);
-          const eventDate = Application2.Temporal.dateInTimeZone(new Date(candidate.entry.event.startsAt), timeZone);
-          const today = Application2.Temporal.dateInTimeZone(now, candidate.trip.timeZone ?? Application2.Temporal.systemTimeZone());
-          return { ...candidate, timing: eventDate === today ? "today" : "upcoming" };
-        }
-      }
-      Application2.GlobalTodayService = GlobalTodayService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      class ReturnService {
-        constructor(tasks, packing, snapshotLoader) {
-          this.tasks = tasks;
-          this.packing = packing;
-          this.snapshotLoader = snapshotLoader;
-        }
-        async catalog(trip, now = /* @__PURE__ */ new Date()) {
-          const snapshot = await this.snapshotLoader.load(trip.id, "return");
-          return Application2.TripSelectors.selectReturn(snapshot, trip, now);
-        }
-        setTaskCompleted(id, completed) {
-          return this.tasks.setCompleted(id, completed);
-        }
-        advanceItem(id) {
-          return this.packing.advance(id);
-        }
-      }
-      Application2.ReturnService = ReturnService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      const JOURNAL_TYPES = ["journal", "note", "decision", "reflection"];
-      class RememberValidationError extends Error {
-        constructor(message) {
-          super(message);
-          this.name = "RememberValidationError";
-        }
-      }
-      Application2.RememberValidationError = RememberValidationError;
-      class RememberService {
-        constructor(journal, people, encounters, places, placeVisits, tripRepository) {
-          this.journal = journal;
-          this.people = people;
-          this.encounters = encounters;
-          this.places = places;
-          this.placeVisits = placeVisits;
-          this.tripRepository = tripRepository;
-        }
-        async catalog(tripId) {
-          const [journalEntries, encounters, people, placeVisits, places, trip] = await Promise.all([
-            this.journal.listForTrip(tripId),
-            this.encounters.listForTrip(tripId),
-            this.people.list(),
-            this.placeVisits.listForTrip(tripId),
-            this.places.list(),
-            this.tripRepository.get(tripId)
-          ]);
-          return Application2.TripSelectors.selectRemember({ journalEntries, encounters, people, placeVisits, places }, trip ?? { timeZone: Application2.Temporal.systemTimeZone() });
-        }
-        journalEntry(id) {
-          return this.journal.get(id);
-        }
-        async createJournalEntry(tripId, input) {
-          const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const entry = {
-            id: Application2.Records.createId("journal"),
-            tripId,
-            type: normalized.type,
-            content: normalized.content,
-            occurredAt: normalized.occurredAt,
-            createdAt: timestamp,
-            updatedAt: timestamp
-          };
-          if (normalized.pinnedToToday)
-            entry.pinnedToToday = true;
-          Application2.Text.setOptional(entry, "importantUntil", normalized.importantUntil);
-          await this.journal.save(entry);
-          return entry;
-        }
-        async updateJournalEntry(id, input) {
-          const existing = await Application2.Records.require(this.journal.get(id), "Journal entry not found.");
-          if (existing.type === "final-reflection")
-            throw new RememberValidationError("Edit the final reflection in its dedicated field.");
-          const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
-          const entry = {
-            ...existing,
-            type: normalized.type,
-            content: normalized.content,
-            occurredAt: normalized.occurredAt,
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          };
-          if (normalized.pinnedToToday)
-            entry.pinnedToToday = true;
-          else
-            delete entry.pinnedToToday;
-          Application2.Text.setOptional(entry, "importantUntil", normalized.importantUntil);
-          await this.journal.save(entry);
-          return entry;
-        }
-        deleteJournalEntry(id) {
-          return this.journal.delete(id);
-        }
-        async saveFinalReflection(tripId, contentValue) {
-          const content = this.normalizeRequiredText(contentValue, 6e3, "Write a final reflection before saving it.", "Keep the final reflection under 6,000 characters.", false);
-          const entries = await this.journal.listForTrip(tripId);
-          const existing = entries.find((entry2) => entry2.type === "final-reflection");
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const entry = existing ? { ...existing, content, updatedAt: timestamp } : { id: Application2.Records.createId("reflection"), tripId, type: "final-reflection", content, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
-          await this.journal.save(entry);
-          return entry;
-        }
-        encounterEntry(id) {
-          return this.encounters.get(id);
-        }
-        async createEncounter(tripId, input) {
-          const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(tripId));
-          const personState = await this.resolvePerson(normalized);
-          const person = personState.record;
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const encounter = { id: Application2.Records.createId("encounter"), tripId, personId: person.id, createdAt: timestamp, updatedAt: timestamp };
-          Application2.Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
-          Application2.Text.setOptional(encounter, "place", normalized.place);
-          Application2.Text.setOptional(encounter, "context", normalized.context);
-          Application2.Text.setOptional(encounter, "notes", normalized.notes);
-          Application2.Text.setOptional(encounter, "followUpNote", normalized.followUpNote);
-          if (personState.created)
-            await this.encounters.saveWithNewPerson(person, encounter);
-          else
-            await this.encounters.save(encounter);
-          return encounter;
-        }
-        async updateEncounter(id, input) {
-          const existing = await Application2.Records.require(this.encounters.get(id), "Encounter not found.");
-          const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
-          const personState = await this.resolvePerson(normalized);
-          const person = personState.record;
-          const encounter = { ...existing, personId: person.id, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-          Application2.Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
-          Application2.Text.setOptional(encounter, "place", normalized.place);
-          Application2.Text.setOptional(encounter, "context", normalized.context);
-          Application2.Text.setOptional(encounter, "notes", normalized.notes);
-          Application2.Text.setOptional(encounter, "followUpNote", normalized.followUpNote);
-          if (personState.created)
-            await this.encounters.saveWithNewPerson(person, encounter);
-          else
-            await this.encounters.save(encounter);
-          return encounter;
-        }
-        deleteEncounter(id) {
-          return this.encounters.delete(id);
-        }
-        async personForEncounter(id) {
-          const encounter = await this.encounters.get(id);
-          return encounter ? this.people.get(encounter.personId) : void 0;
-        }
-        placeVisit(id) {
-          return this.placeVisits.get(id);
-        }
-        async createPlaceVisit(tripId, input) {
-          const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
-          const placeState = await this.resolvePlace(normalized);
-          const place = placeState.record;
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const visit = { id: Application2.Records.createId("visit"), tripId, placeId: place.id, createdAt: timestamp, updatedAt: timestamp };
-          Application2.Text.setOptional(visit, "occurredAt", normalized.occurredAt);
-          Application2.Text.setOptional(visit, "context", normalized.context);
-          Application2.Text.setOptional(visit, "notes", normalized.notes);
-          await this.placeVisits.saveWithLifecycle(visit, placeState.created ? place : void 0);
-          return visit;
-        }
-        async updatePlaceVisit(id, input) {
-          const existing = await Application2.Records.require(this.placeVisits.get(id), "Place visit not found.");
-          const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
-          const placeState = await this.resolvePlace(normalized);
-          const place = placeState.record;
-          const visit = { ...existing, placeId: place.id, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-          Application2.Text.setOptional(visit, "occurredAt", normalized.occurredAt);
-          Application2.Text.setOptional(visit, "context", normalized.context);
-          Application2.Text.setOptional(visit, "notes", normalized.notes);
-          await this.placeVisits.saveWithLifecycle(visit, placeState.created ? place : void 0, existing.placeId);
-          return visit;
-        }
-        async deletePlaceVisit(id) {
-          const visit = await this.placeVisits.get(id);
-          if (visit)
-            await this.placeVisits.deleteWithLifecycle(visit);
-        }
-        async placeForVisit(id) {
-          const visit = await this.placeVisits.get(id);
-          return visit ? this.places.get(visit.placeId) : void 0;
-        }
-        journalTypeLabel(type) {
-          if (type === "journal")
-            return "Journal";
-          if (type === "note")
-            return "Note";
-          if (type === "decision")
-            return "Decision";
-          if (type === "reflection")
-            return "Reflection";
-          return "Final reflection";
-        }
-        normalizeJournal(input, timeZone) {
-          if (!JOURNAL_TYPES.includes(input.type))
-            throw new RememberValidationError("Choose a valid journal entry type.");
-          const content = this.normalizeRequiredText(input.content, 6e3, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
-          const occurredAt = this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone) ?? (/* @__PURE__ */ new Date()).toISOString();
-          const importantUntil = input.importantUntil?.trim();
-          if (importantUntil && !Application2.Dates.isIsoDate(importantUntil))
-            throw new RememberValidationError("Choose a valid important-until date.");
-          return { type: input.type, content, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), ...importantUntil ? { importantUntil } : {} };
-        }
-        normalizeEncounter(input, timeZone) {
-          const result = {};
-          const personId = input.personId?.trim();
-          if (personId)
-            result.personId = personId;
-          else
-            result.name = this.normalizeRequiredText(input.name, 120, "Add the person's name or choose a saved person.", "Keep the name under 120 characters.", true);
-          Application2.Text.assignOptional(result, "phone", this.normalizeOptionalTextShared(input.phone, 80, "Keep the phone number under 80 characters."));
-          const email = this.normalizeOptionalTextShared(input.email, 180, "Keep the email under 180 characters.");
-          if (email && !/^\S+@\S+\.\S+$/.test(email))
-            throw new RememberValidationError("Enter a valid email address or leave it blank.");
-          Application2.Text.assignOptional(result, "email", email);
-          Application2.Text.assignOptional(result, "otherContact", this.normalizeOptionalTextShared(input.otherContact, 240, "Keep other contact details under 240 characters."));
-          const socialLink = this.normalizeOptionalTextShared(input.socialLink, 500, "Keep the social link under 500 characters.", false);
-          if (socialLink && !/^https?:\/\//i.test(socialLink))
-            throw new RememberValidationError("Social links must start with http:// or https://.");
-          Application2.Text.assignOptional(result, "socialLink", socialLink);
-          Application2.Text.assignOptional(result, "personNotes", this.normalizeOptionalTextShared(input.personNotes, 1500, "Keep person notes under 1,500 characters.", false));
-          Application2.Text.assignOptional(result, "occurredAt", this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone));
-          Application2.Text.assignOptional(result, "place", this.normalizeOptionalTextShared(input.place, 180, "Keep where you met under 180 characters."));
-          Application2.Text.assignOptional(result, "context", this.normalizeOptionalTextShared(input.context, 500, "Keep the context under 500 characters."));
-          Application2.Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep encounter notes under 1,500 characters.", false));
-          Application2.Text.assignOptional(result, "followUpNote", this.normalizeOptionalTextShared(input.followUpNote, 500, "Keep the follow-up note under 500 characters.", false));
-          return result;
-        }
-        normalizePlaceVisit(input, timeZone) {
-          const result = {};
-          const placeId = input.placeId?.trim();
-          if (placeId)
-            result.placeId = placeId;
-          else
-            result.name = this.normalizeRequiredText(input.name, 180, "Add the place name or choose a saved place.", "Keep the place name under 180 characters.", true);
-          Application2.Text.assignOptional(result, "occurredAt", this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone));
-          Application2.Text.assignOptional(result, "context", this.normalizeOptionalTextShared(input.context, 500, "Keep the context under 500 characters."));
-          Application2.Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep place notes under 1,500 characters.", false));
-          return result;
-        }
-        async resolvePerson(input) {
-          if (input.personId) {
-            const person2 = await this.people.get(input.personId);
-            if (!person2)
-              throw new RememberValidationError("Choose a valid saved person or create a new one.");
-            return { record: person2, created: false };
-          }
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const person = { id: Application2.Records.createId("person"), name: input.name, createdAt: timestamp, updatedAt: timestamp };
-          for (const [field, source] of [["phone", "phone"], ["email", "email"], ["otherContact", "otherContact"], ["socialLink", "socialLink"], ["notes", "personNotes"]])
-            Application2.Text.setOptional(person, field, input[source]);
-          return { record: person, created: true };
-        }
-        async resolvePlace(input) {
-          if (input.placeId) {
-            const place = await this.places.get(input.placeId);
-            if (!place)
-              throw new RememberValidationError("Choose a valid saved place or create a new one.");
-            return { record: place, created: false };
-          }
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          return { record: { id: Application2.Records.createId("place"), name: input.name, createdAt: timestamp, updatedAt: timestamp }, created: true };
-        }
-        normalizeOptionalDateTimeShared(value, timeZone) {
-          return Application2.Dates.optionalLocalDateTimeToIso(value, timeZone, "Choose a valid date and time for this trip's time zone.", (message) => new RememberValidationError(message));
-        }
-        async timeZoneForTrip(tripId) {
-          const trip = await Application2.Records.require(this.tripRepository.get(tripId), "Trip not found.");
-          return trip.timeZone ?? Application2.Temporal.systemTimeZone();
-        }
-        normalizeRequiredText(value, max, emptyMessage, longMessage, collapseWhitespace) {
-          return Application2.Text.required(value, max, emptyMessage, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
-        }
-        normalizeOptionalTextShared(value, max, longMessage, collapseWhitespace = true) {
-          return Application2.Text.optional(value, max, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
-        }
-      }
-      Application2.RememberService = RememberService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      class TripValidationError extends Error {
-        constructor(message) {
-          super(message);
-          this.name = "TripValidationError";
-        }
-      }
-      Application2.TripValidationError = TripValidationError;
-      class TripService {
-        constructor(repository, aggregateRepository) {
-          this.repository = repository;
-          this.aggregateRepository = aggregateRepository;
-        }
-        async catalog(filter = "all") {
-          const trips = await this.repository.list();
-          return {
-            items: this.sortTrips(trips.filter((trip) => this.matchesFilter(trip, filter))),
-            counts: this.countTrips(trips)
-          };
-        }
-        get(id) {
-          return this.repository.get(id);
-        }
-        async create(input) {
-          const normalized = this.validateAndNormalize(input);
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const trip = {
-            id: Application2.Records.createId("trip"),
-            ...normalized,
-            createdAt: timestamp,
-            updatedAt: timestamp
-          };
-          await this.repository.save(trip);
-          return trip;
-        }
-        async update(id, input) {
-          const existing = await Application2.Records.require(this.repository.get(id), "Trip not found.");
-          const normalized = this.validateAndNormalize(input);
-          const trip = {
-            ...existing,
-            ...normalized,
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          };
-          await this.repository.save(trip);
-          return trip;
-        }
-        delete(id) {
-          return this.aggregateRepository.delete(id);
-        }
-        classify(trip, reference = /* @__PURE__ */ new Date()) {
-          const today = typeof reference === "string" ? reference : Application2.Temporal.dateInTimeZone(reference, trip.timeZone ?? Application2.Temporal.systemTimeZone());
-          return Application2.Temporal.classifyTrip(trip, today);
-        }
-        countTrips(trips) {
-          const counts = { all: trips.length, active: 0, upcoming: 0, extended: 0, past: 0 };
-          trips.forEach((trip) => {
-            counts[this.classify(trip)] += 1;
-            if (trip.kind === "extended")
-              counts.extended += 1;
-          });
-          return counts;
-        }
-        matchesFilter(trip, filter) {
-          if (filter === "all")
-            return true;
-          if (filter === "extended")
-            return trip.kind === "extended";
-          return this.classify(trip) === filter;
-        }
-        sortTrips(trips) {
-          const statusRank = {
-            active: 0,
-            upcoming: 1,
-            past: 2
-          };
-          return [...trips].sort((a, b) => {
-            const aStatus = this.classify(a);
-            const bStatus = this.classify(b);
-            const rankDifference = statusRank[aStatus] - statusRank[bStatus];
-            if (rankDifference !== 0)
-              return rankDifference;
-            if (aStatus === "past" && bStatus === "past") {
-              const byEnd = b.endDate.localeCompare(a.endDate);
-              if (byEnd !== 0)
-                return byEnd;
-            } else {
-              const byStart = a.startDate.localeCompare(b.startDate);
-              if (byStart !== 0)
-                return byStart;
-            }
-            return a.name.localeCompare(b.name, void 0, { sensitivity: "base" });
-          });
-        }
-        validateAndNormalize(input) {
-          const name = Application2.Text.required(input.name, 120, "Give this trip a name.", "Keep the trip name under 120 characters.", (message) => new TripValidationError(message));
-          if (input.kind !== "short" && input.kind !== "extended")
-            throw new TripValidationError("Choose a valid trip type.");
-          if (!Application2.Dates.isIsoDate(input.startDate) || !Application2.Dates.isIsoDate(input.endDate))
-            throw new TripValidationError("Choose valid start and end dates.");
-          if (input.endDate < input.startDate)
-            throw new TripValidationError("End date cannot be before the start date.");
-          const timeZone = input.timeZone?.trim() || Application2.Temporal.systemTimeZone();
-          if (!Application2.Temporal.isValidTimeZone(timeZone))
-            throw new TripValidationError("Choose a valid IANA time zone, such as Asia/Kolkata or Europe/London.");
-          return { name, kind: input.kind, startDate: input.startDate, endDate: input.endDate, timeZone };
-        }
-      }
-      Application2.TripService = TripService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      class InboxValidationError extends Error {
-        constructor(message) {
-          super(message);
-          this.name = "InboxValidationError";
-        }
-      }
-      Application2.InboxValidationError = InboxValidationError;
-      class InboxDestinationHandlers {
-        constructor(services) {
-          this.handlers = /* @__PURE__ */ new Map([
-            ["preparation", { label: "Preparation", tripRequired: true, move: (item, input, trip) => services.preparation.create(trip.id, { title: item.content }) }],
-            ["task", { label: "Task", tripRequired: true, move: (item, input, trip) => services.tasks.create(trip.id, { title: item.content }) }],
-            ["packing", { label: "Packing", tripRequired: true, move: (item, input, trip) => services.packing.add(trip.id, { name: item.content, quantity: 1, acquiredDuringTrip: false }) }],
-            ["itinerary", {
-              label: "Itinerary",
-              tripRequired: true,
-              move: (item, input, trip) => {
-                if (!input.startsAtLocal?.trim())
-                  throw new InboxValidationError("Add when this event happens.");
-                return services.itinerary.create(trip.id, { title: item.content, startsAtLocal: input.startsAtLocal });
-              }
-            }],
-            ["goal", { label: "Goal", tripRequired: true, move: (item, input, trip) => services.goalsHabits.createGoal(trip.id, { title: item.content }) }],
-            ["habit", { label: "Habit", tripRequired: true, move: (item, input, trip) => services.goalsHabits.createHabit(trip.id, { title: item.content, cadence: input.cadence ?? "flexible" }) }],
-            ["note", { label: "Remember · Note", tripRequired: true, move: (item, input, trip) => services.remember.createJournalEntry(trip.id, { type: "note", content: item.content }) }],
-            ["person", { label: "Remember · Person", tripRequired: true, move: (item, input, trip) => services.remember.createEncounter(trip.id, { name: item.content }) }],
-            ["place", { label: "Remember · Place", tripRequired: true, move: (item, input, trip) => services.remember.createPlaceVisit(trip.id, { name: item.content }) }],
-            ["expense", {
-              label: "Money · Expense",
-              tripRequired: true,
-              move: (item, input, trip) => {
-                if (input.amount === void 0)
-                  throw new InboxValidationError("Add the expense amount.");
-                return services.money.createExpense(trip.id, {
-                  amount: input.amount,
-                  ...input.categoryName?.trim() ? { categoryName: input.categoryName } : {},
-                  note: item.content
-                });
-              }
-            }],
-            ["document", {
-              label: "Document",
-              tripRequired: false,
-              move: (item, input) => services.documents.create({
-                title: item.content,
-                kind: input.documentKind ?? "other",
-                reusable: input.documentScope !== "trip",
-                ...input.documentScope === "trip" ? { tripId: input.tripId } : {},
-                ...input.documentReference?.trim() ? { referenceNumber: input.documentReference } : {},
-                ...input.documentUrl?.trim() ? { externalUrl: input.documentUrl } : {},
-                ...input.documentNotes?.trim() ? { notes: input.documentNotes } : {}
-              })
-            }]
-          ]);
-        }
-        has(destination) {
-          return this.handlers.has(destination);
-        }
-        requiresTrip(destination) {
-          return this.require(destination).tripRequired;
-        }
-        move(destination, item, input, trip) {
-          return this.require(destination).move(item, input, trip);
-        }
-        label(destination) {
-          return this.require(destination).label;
-        }
-        require(destination) {
-          const handler = this.handlers.get(destination);
-          if (!handler)
-            throw new InboxValidationError("Choose where this Inbox item belongs.");
-          return handler;
-        }
-      }
-      Application2.InboxDestinationHandlers = InboxDestinationHandlers;
-      class InboxService {
-        constructor(repository, trips, destinations) {
-          this.repository = repository;
-          this.trips = trips;
-          this.destinations = destinations;
-        }
-        async catalog() {
-          const [items, tripCatalog] = await Promise.all([this.repository.list(), this.trips.catalog("all")]);
-          return {
-            items: [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-            trips: tripCatalog.items
-          };
-        }
-        get(id) {
-          return this.repository.get(id);
-        }
-        async capture(contentValue) {
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const item = {
-            id: Application2.Records.createId("inbox"),
-            content: this.validateContent(contentValue),
-            createdAt: timestamp,
-            updatedAt: timestamp
-          };
-          await this.repository.save(item);
-          return item;
-        }
-        async update(id, contentValue) {
-          const existing = await this.requireItem(id);
-          const item = {
-            ...existing,
-            content: this.validateContent(contentValue),
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          };
-          await this.repository.save(item);
-          return item;
-        }
-        delete(id) {
-          return this.repository.delete(id);
-        }
-        async organize(id, input) {
-          const item = await this.requireItem(id);
-          if (!this.destinations.has(input.destination))
-            throw new InboxValidationError("Choose where this Inbox item belongs.");
-          let trip;
-          if (this.destinations.requiresTrip(input.destination)) {
-            if (!input.tripId)
-              throw new InboxValidationError("Choose a trip for this destination.");
-            trip = await this.trips.get(input.tripId);
-            if (!trip)
-              throw new InboxValidationError("Choose a valid trip.");
-          }
-          await this.destinations.move(input.destination, item, input, trip);
-          await this.repository.delete(item.id);
-        }
-        destinationLabel(destination) {
-          return this.destinations.label(destination);
-        }
-        validateContent(value) {
-          const content = value.replace(/\r\n?/g, "\n").trim();
-          if (!content)
-            throw new InboxValidationError("Capture something before adding it.");
-          if (content.length > 1200)
-            throw new InboxValidationError("Keep an Inbox item under 1,200 characters.");
-          return content;
-        }
-        async requireItem(id) {
-          return Application2.Records.require(this.repository.get(id), "Inbox item not found.");
-        }
-      }
-      Application2.InboxService = InboxService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      class MoneyValidationError extends Error {
-        constructor(message) {
-          super(message);
-          this.name = "MoneyValidationError";
-        }
-      }
-      Application2.MoneyValidationError = MoneyValidationError;
-      class MoneyService {
-        constructor(settingsRepository, categoryRepository, categoryBudgetRepository, expenseRepository, payableRepository, appSettingsRepository, itineraryRepository, tripRepository) {
-          this.settingsRepository = settingsRepository;
-          this.categoryRepository = categoryRepository;
-          this.categoryBudgetRepository = categoryBudgetRepository;
-          this.expenseRepository = expenseRepository;
-          this.payableRepository = payableRepository;
-          this.appSettingsRepository = appSettingsRepository;
-          this.itineraryRepository = itineraryRepository;
-          this.tripRepository = tripRepository;
-        }
-        async catalog(tripId, now = /* @__PURE__ */ new Date()) {
-          const [moneySettings, expenseCategories, categoryBudgets, expenses, payables, defaultCurrency, trip] = await Promise.all([
-            this.settingsRepository.get(tripId),
-            this.categoryRepository.list(),
-            this.categoryBudgetRepository.listForTrip(tripId),
-            this.expenseRepository.listForTrip(tripId),
-            this.payableRepository.listForTrip(tripId),
-            this.appSettingsRepository.getDefaultCurrency(),
-            this.tripRepository.get(tripId)
-          ]);
-          return Application2.TripSelectors.selectMoneySummary({
-            tripId,
-            moneySettings,
-            expenseCategories,
-            categoryBudgets,
-            expenses,
-            payables,
-            defaultCurrency
-          }, now, trip?.timeZone ?? Application2.Temporal.systemTimeZone());
-        }
-        async ensureCanonicalSettingsForWrite(tripId) {
-          const existing = await this.settingsRepository.get(tripId);
-          if (existing) {
-            if (!Application2.normalizeTwoDecimalCurrencyCode(existing.currency))
-              throw new MoneyValidationError(`This trip uses legacy currency ${existing.currency}. Historical Money is preserved read-only; clear its Money records, then choose a supported two-decimal currency before adding or editing Money.`);
-            return { settings: existing, created: false };
-          }
-          const currency = this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          return {
-            settings: { tripId, currency, createdAt: timestamp, updatedAt: timestamp },
-            created: true
-          };
-        }
-        hasMoneyData(settings, categoryBudgets, expenses, payables) {
-          return settings?.budgetAmount !== void 0 || categoryBudgets.length > 0 || expenses.length > 0 || payables.length > 0;
-        }
-        async saveSettings(tripId, input) {
-          const [existing, categoryBudgets, expenses, payables] = await Promise.all([
-            this.settingsRepository.get(tripId),
-            this.categoryBudgetRepository.listForTrip(tripId),
-            this.expenseRepository.listForTrip(tripId),
-            this.payableRepository.listForTrip(tripId)
-          ]);
-          const hasMoneyData = this.hasMoneyData(existing, categoryBudgets, expenses, payables);
-          const existingCurrency = existing ? Application2.normalizeCurrencyCode(existing.currency) : null;
-          const legacyCurrency = existingCurrency && !Application2.normalizeTwoDecimalCurrencyCode(existingCurrency) ? existingCurrency : null;
-          let currency;
-          if (legacyCurrency && hasMoneyData) {
-            const requestedCurrency = Application2.normalizeCurrencyCode(input.currency);
-            if (requestedCurrency !== legacyCurrency)
-              throw new MoneyValidationError(`Trip currency is locked to legacy ${legacyCurrency} while Money records exist. Clear those records first, then choose a supported two-decimal currency.`);
-            if (input.budgetAmount !== void 0 && input.budgetAmount !== existing?.budgetAmount)
-              throw new MoneyValidationError(`Historical ${legacyCurrency} Money is read-only. Clear the existing trip budget before changing monetary values.`);
-            currency = legacyCurrency;
-          } else {
-            currency = this.validateCurrency(input.currency);
-            if (hasMoneyData) {
-              const canonicalCurrency = existing?.currency ?? this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
-              if (currency !== canonicalCurrency)
-                throw new MoneyValidationError(`Trip currency is locked to ${canonicalCurrency} while Money records exist. Clear the trip budget, category budgets, expenses and planned payments before changing it.`);
-            }
-          }
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const next = {
-            tripId,
-            currency,
-            createdAt: existing?.createdAt ?? timestamp,
-            updatedAt: timestamp
-          };
-          if (input.budgetAmount !== void 0)
-            next.budgetAmount = this.validateNonNegativeAmount(input.budgetAmount, "Trip budget");
-          await this.settingsRepository.save(next);
-          return next;
-        }
-        async saveCategoryBudget(tripId, input) {
-          const categoryName = this.validateCategoryName(input.categoryName);
-          const amount = this.validatePositiveAmount(input.amount, "Category budget");
-          const [categoryState, settingsState, budgets] = await Promise.all([
-            this.prepareCategory(categoryName),
-            this.ensureCanonicalSettingsForWrite(tripId),
-            this.categoryBudgetRepository.listForTrip(tripId)
-          ]);
-          const category = categoryState.record;
-          const existing = budgets.find((budget2) => budget2.categoryId === category.id);
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const budget = existing ? { ...existing, amount, updatedAt: timestamp } : { id: Application2.Records.createId("category-budget"), tripId, categoryId: category.id, amount, createdAt: timestamp, updatedAt: timestamp };
-          await this.settingsRepository.saveCategoryBudget(settingsState.created ? settingsState.settings : void 0, categoryState.created ? category : void 0, budget);
-          return budget;
-        }
-        async deleteCategoryBudget(id) {
-          const budget = await this.categoryBudgetRepository.get(id);
-          if (!budget) return;
-          await this.categoryBudgetRepository.delete(id);
-          await this.cleanupCategoryIfUnused(budget.categoryId);
-        }
-        async createExpense(tripId, input) {
-          const trip = await Application2.Records.require(this.tripRepository.get(tripId), "Trip not found.");
-          const defaultOccurredOn = Application2.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? Application2.Temporal.systemTimeZone());
-          const normalized = this.normalizeExpense(input, defaultOccurredOn);
-          const [categoryState, settingsState] = await Promise.all([
-            normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
-            this.ensureCanonicalSettingsForWrite(tripId)
-          ]);
-          const category = categoryState?.record;
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const expense = {
-            id: Application2.Records.createId("expense"),
-            tripId,
-            amount: normalized.amount,
-            occurredOn: normalized.occurredOn,
-            createdAt: timestamp,
-            updatedAt: timestamp
-          };
-          if (category)
-            expense.categoryId = category.id;
-          Application2.Text.setOptional(expense, "place", normalized.place);
-          Application2.Text.setOptional(expense, "note", normalized.note);
-          Application2.Text.setOptional(expense, "paymentMethod", normalized.paymentMethod);
-          await this.settingsRepository.saveExpense(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, expense);
-          return expense;
-        }
-        async updateExpense(id, input) {
-          const existing = await Application2.Records.require(this.expenseRepository.get(id), "Expense not found.");
-          const normalized = this.normalizeExpense(input, existing.occurredOn);
-          const [categoryState, settingsState] = await Promise.all([
-            normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
-            this.ensureCanonicalSettingsForWrite(existing.tripId)
-          ]);
-          const category = categoryState?.record;
-          const expense = {
-            ...existing,
-            amount: normalized.amount,
-            occurredOn: normalized.occurredOn,
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          };
-          if (category)
-            expense.categoryId = category.id;
-          else
-            delete expense.categoryId;
-          Application2.Text.setOptional(expense, "place", normalized.place);
-          Application2.Text.setOptional(expense, "note", normalized.note);
-          Application2.Text.setOptional(expense, "paymentMethod", normalized.paymentMethod);
-          await this.settingsRepository.saveExpense(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, expense);
-          if (existing.categoryId && existing.categoryId !== expense.categoryId)
-            await this.cleanupCategoryIfUnused(existing.categoryId);
-          return expense;
-        }
-        expense(id) {
-          return this.expenseRepository.get(id);
-        }
-        async deleteExpense(id) {
-          const expense = await this.expenseRepository.get(id);
-          if (!expense)
-            return;
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const [events, payables] = await Promise.all([
-            this.itineraryRepository.listForTrip(expense.tripId),
-            this.payableRepository.listForTrip(expense.tripId)
-          ]);
-          const changedEvents = events.filter((event) => (event.expenseIds ?? []).includes(id)).map((event) => ({ ...event, expenseIds: (event.expenseIds ?? []).filter((expenseId) => expenseId !== id), updatedAt: timestamp }));
-          const changedPayables = payables.filter((payable) => payable.expenseId === id).map((payable) => {
-            const next = { ...payable, updatedAt: timestamp };
-            delete next.expenseId;
-            return next;
-          });
-          await this.expenseRepository.deleteWithReferenceUpdates(id, changedEvents, changedPayables);
-          if (expense.categoryId)
-            await this.cleanupCategoryIfUnused(expense.categoryId);
-        }
-        async categoryForExpense(id) {
-          const expense = await this.expenseRepository.get(id);
-          return expense?.categoryId ? this.categoryRepository.get(expense.categoryId) : void 0;
-        }
-        async createPayable(tripId, input) {
-          const normalized = this.normalizePayable(input);
-          const [categoryState, settingsState] = await Promise.all([
-            normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
-            this.ensureCanonicalSettingsForWrite(tripId)
-          ]);
-          const category = categoryState?.record;
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const payable = {
-            id: Application2.Records.createId("payable"),
-            tripId,
-            title: normalized.title,
-            paid: false,
-            createdAt: timestamp,
-            updatedAt: timestamp
-          };
-          if (normalized.amount !== void 0)
-            payable.amount = normalized.amount;
-          if (category)
-            payable.categoryId = category.id;
-          Application2.Text.setOptional(payable, "dueDate", normalized.dueDate);
-          Application2.Text.setOptional(payable, "notes", normalized.notes);
-          await this.settingsRepository.savePayable(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, payable);
-          return payable;
-        }
-        async deletePayable(id) {
-          const payable = await this.payableRepository.get(id);
-          if (!payable) return;
-          await this.payableRepository.delete(id);
-          if (payable.categoryId)
-            await this.cleanupCategoryIfUnused(payable.categoryId);
-        }
-        async setPayablePaid(id, paid, createExpense = false) {
-          const existing = await Application2.Records.require(this.payableRepository.get(id), "Payment not found.");
-          if (!paid && existing.expenseId && await this.expenseRepository.get(existing.expenseId)) {
-            throw new MoneyValidationError("This payment is linked to an expense. Remove that expense before marking it unpaid.");
-          }
-          const settingsState = await this.ensureCanonicalSettingsForWrite(existing.tripId);
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const next = { ...existing, paid, updatedAt: timestamp };
-          if (paid && createExpense && !next.expenseId) {
-            if (next.amount === void 0)
-              throw new MoneyValidationError("Add an amount before recording this payment as an expense.");
-            const trip = await this.tripRepository.get(next.tripId);
-            const expense = {
-              id: Application2.Records.createId("expense"),
-              tripId: next.tripId,
-              amount: next.amount,
-              occurredOn: Application2.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip?.timeZone ?? Application2.Temporal.systemTimeZone()),
-              note: `Paid: ${next.title}`,
-              createdAt: timestamp,
-              updatedAt: timestamp
-            };
-            if (next.categoryId)
-              expense.categoryId = next.categoryId;
-            next.expenseId = expense.id;
-            if (settingsState.created)
-              await this.settingsRepository.savePaidExpense(settingsState.settings, next, expense);
-            else
-              await this.payableRepository.savePaidWithExpense(next, expense);
-            return next;
-          }
-          if (settingsState.created)
-            await this.settingsRepository.savePayable(settingsState.settings, void 0, next);
-          else
-            await this.payableRepository.save(next);
-          return next;
-        }
-        normalizePayable(input) {
-          const result = {
-            title: Application2.Text.required(input.title, 180, "Add what needs to be paid.", "Keep the payment title under 180 characters.", (message) => new MoneyValidationError(message))
-          };
-          if (input.amount !== void 0)
-            result.amount = this.validatePositiveAmount(input.amount, "Payment amount");
-          const categoryName = input.categoryName?.trim();
-          if (categoryName)
-            result.categoryName = this.validateCategoryName(categoryName);
-          if (input.dueDate?.trim())
-            result.dueDate = this.validateDate(input.dueDate);
-          Application2.Text.assignOptional(result, "notes", this.normalizeOptionalText(input.notes, 1200, "Keep payment notes under 1,200 characters.", false));
-          return result;
-        }
-        normalizeExpense(input, defaultOccurredOn) {
-          const result = {
-            amount: this.validatePositiveAmount(input.amount, "Expense amount"),
-            occurredOn: this.validateDate(input.occurredOn ?? defaultOccurredOn)
-          };
-          const categoryName = input.categoryName?.trim();
-          if (categoryName)
-            result.categoryName = this.validateCategoryName(categoryName);
-          Application2.Text.assignOptional(result, "place", this.normalizeOptionalText(input.place, 180, "Keep the place under 180 characters."));
-          Application2.Text.assignOptional(result, "note", this.normalizeOptionalText(input.note, 1200, "Keep the expense note under 1,200 characters.", false));
-          Application2.Text.assignOptional(result, "paymentMethod", this.normalizeOptionalText(input.paymentMethod, 100, "Keep the payment method under 100 characters."));
-          return result;
-        }
-        async categoryUsage(categoryId) {
-          const category = await Application2.Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
-          const [budgets, expenses, payables] = await Promise.all([
-            this.categoryBudgetRepository.listForCategory(categoryId),
-            this.expenseRepository.listForCategory(categoryId),
-            this.payableRepository.listForCategory(categoryId)
-          ]);
-          return { category, budgetCount: budgets.length, expenseCount: expenses.length, payableCount: payables.length, referenceCount: budgets.length + expenses.length + payables.length };
-        }
-        async renameCategory(categoryId, name) {
-          const existing = await Application2.Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
-          const normalized = this.validateCategoryName(name);
-          const targetKey = Application2.Text.key(normalized);
-          const collision = (await this.categoryRepository.list()).find((category) => category.id !== categoryId && Application2.Text.key(category.name) === targetKey);
-          if (collision)
-            throw new MoneyValidationError(`A category named ${collision.name} already exists.`);
-          if (existing.name === normalized)
-            return existing;
-          const next = { ...existing, name: normalized, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-          await this.categoryRepository.save(next);
-          return next;
-        }
-        async deleteCategory(categoryId) {
-          const usage = await this.categoryUsage(categoryId);
-          if (usage.referenceCount > 0)
-            throw new MoneyValidationError(`This category is still used by ${usage.referenceCount} Money record${usage.referenceCount === 1 ? "" : "s"}. Remove or reassign those references first.`);
-          await this.categoryRepository.delete(categoryId);
-        }
-        async cleanupCategoryIfUnused(categoryId) {
-          if (!categoryId) return;
-          const [budgets, expenses, payables] = await Promise.all([
-            this.categoryBudgetRepository.listForCategory(categoryId),
-            this.expenseRepository.listForCategory(categoryId),
-            this.payableRepository.listForCategory(categoryId)
-          ]);
-          if (budgets.length === 0 && expenses.length === 0 && payables.length === 0)
-            await this.categoryRepository.delete(categoryId);
-        }
-        async prepareCategory(name) {
-          const index = Application2.Reusable.indexByName(await this.categoryRepository.list(), (category) => category.name);
-          const existing = index.get(Application2.Text.key(name));
-          if (existing) return { record: existing, created: false };
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          return { record: { id: Application2.Records.createId("expense-category"), name, createdAt: timestamp, updatedAt: timestamp }, created: true };
-        }
-        validateCategoryName(value) {
-          return Application2.Text.required(value, 80, "Add a category name.", "Keep the category under 80 characters.", (message) => new MoneyValidationError(message));
-        }
-        validateCurrency(value) {
-          const normalized = Application2.normalizeTwoDecimalCurrencyCode(value);
-          if (!normalized)
-            throw new MoneyValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
-          return normalized;
-        }
-        validatePositiveAmount(value, label) {
-          if (!Number.isFinite(value) || value <= 0 || value > TravelCompanion2.Data.DATA_LIMITS.moneyAmount) {
-            throw new MoneyValidationError(`${label} must be greater than zero.`);
-          }
-          return Math.round(value * 100) / 100;
-        }
-        validateNonNegativeAmount(value, label) {
-          if (!Number.isFinite(value) || value < 0 || value > TravelCompanion2.Data.DATA_LIMITS.moneyAmount) {
-            throw new MoneyValidationError(`${label} must be zero or greater.`);
-          }
-          return Math.round(value * 100) / 100;
-        }
-        validateDate(value) {
-          if (!Application2.Dates.isIsoDate(value))
-            throw new MoneyValidationError("Choose a valid expense date.");
-          return value;
-        }
-        normalizeOptionalText(value, max, message, collapseWhitespace = true) {
-          return Application2.Text.optional(value, max, message, (error) => new MoneyValidationError(error), collapseWhitespace);
-        }
-      }
-      Application2.MoneyService = MoneyService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      class ResourceValidationError extends Error {
-        constructor(message) {
-          super(message);
-          this.name = "ResourceValidationError";
-        }
-      }
-      Application2.ResourceValidationError = ResourceValidationError;
-      const ResourceValidation = {
-        unique(entries, name, exceptId) {
-          const key = Application2.Text.key(name);
-          if (entries.some((entry) => entry.id !== exceptId && Application2.Text.key(entry.name) === key))
-            throw new ResourceValidationError("A permanent record with this name already exists.");
-        },
-        requiredName(value, max, emptyMessage) {
-          return Application2.Text.required(value, max, emptyMessage, `Keep this under ${max} characters.`, (message) => new ResourceValidationError(message));
-        },
-        optionalText(value, max, longMessage, collapseWhitespace = true) {
-          return Application2.Text.optional(value, max, longMessage, (message) => new ResourceValidationError(message), collapseWhitespace);
-        }
-      };
-      class ItemLibraryService {
-        constructor(items, tripItems) {
-          this.items = items;
-          this.tripItems = tripItems;
-        }
-        async catalog() {
-          const [items, tripItems] = await Promise.all([this.items.list(), this.tripItems.list()]);
-          const usage = /* @__PURE__ */ new Map();
-          tripItems.forEach((entry) => {
-            const current = usage.get(entry.itemId) ?? { trips: /* @__PURE__ */ new Set(), references: 0 };
-            current.trips.add(entry.tripId);
-            current.references += 1;
-            usage.set(entry.itemId, current);
-          });
-          return items.map((item) => {
-            const itemUsage = usage.get(item.id);
-            return { item, tripCount: itemUsage?.trips.size ?? 0, referenceCount: itemUsage?.references ?? 0 };
-          }).sort((a, b) => a.item.name.localeCompare(b.item.name, void 0, { sensitivity: "base" }));
-        }
-        async create(name, category) {
-          const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
-          const normalizedCategory = Application2.ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
-          ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized);
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const item = { id: Application2.Records.createId("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
-          await this.items.save(item);
-          return item;
-        }
-        async update(id, name, category) {
-          const existing = await Application2.Records.require(this.items.get(id), "Item not found.");
-          const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
-          const normalizedCategory = Application2.ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
-          ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized, id);
-          const item = { ...existing, name: normalized, category: normalizedCategory, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-          await this.items.save(item);
-          return item;
-        }
-        async delete(id) {
-          if ((await this.tripItems.list()).some((entry) => entry.itemId === id))
-            throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
-          await this.items.delete(id);
-        }
-      }
-      Application2.ItemLibraryService = ItemLibraryService;
-      class PeopleService {
-        constructor(people, encounters, itinerary) {
-          this.people = people;
-          this.encounters = encounters;
-          this.itinerary = itinerary;
-        }
-        async catalog() {
-          const [people, encounters, itinerary] = await Promise.all([this.people.list(), this.encounters.list(), this.itinerary.list()]);
-          const usage = /* @__PURE__ */ new Map();
-          const entryFor = (personId) => {
-            const entry = usage.get(personId) ?? { trips: /* @__PURE__ */ new Set(), encounters: 0, itinerary: 0 };
-            usage.set(personId, entry);
-            return entry;
-          };
-          encounters.forEach((encounter) => {
-            const entry = entryFor(encounter.personId);
-            entry.trips.add(encounter.tripId);
-            entry.encounters += 1;
-          });
-          itinerary.forEach((event) => event.personIds.forEach((personId) => {
-            const entry = entryFor(personId);
-            entry.trips.add(event.tripId);
-            entry.itinerary += 1;
-          }));
-          return people.map((person) => {
-            const personUsage = usage.get(person.id);
-            return { person, tripCount: personUsage?.trips.size ?? 0, encounterCount: personUsage?.encounters ?? 0, itineraryCount: personUsage?.itinerary ?? 0 };
-          }).sort((a, b) => a.person.name.localeCompare(b.person.name, void 0, { sensitivity: "base" }));
-        }
-        normalize(input) {
-          const result = { name: ResourceValidation.requiredName(input.name, 120, "Add the person's name.") };
-          Application2.Text.assignOptional(result, "phone", ResourceValidation.optionalText(input.phone, 80, "Keep the phone number under 80 characters."));
-          const email = ResourceValidation.optionalText(input.email, 180, "Keep the email under 180 characters.");
-          if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new ResourceValidationError("Enter a valid email address or leave it blank.");
-          Application2.Text.assignOptional(result, "email", email);
-          Application2.Text.assignOptional(result, "otherContact", ResourceValidation.optionalText(input.otherContact, 240, "Keep other contact details under 240 characters."));
-          const socialLink = ResourceValidation.optionalText(input.socialLink, 500, "Keep the social link under 500 characters.", false);
-          if (socialLink && !/^https?:\/\//i.test(socialLink)) throw new ResourceValidationError("Social links must start with http:// or https://.");
-          Application2.Text.assignOptional(result, "socialLink", socialLink);
-          Application2.Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep person notes under 1,500 characters.", false));
-          return result;
-        }
-        async create(input) {
-          const normalized = this.normalize(input);
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const person = { id: Application2.Records.createId("person"), name: normalized.name, createdAt: timestamp, updatedAt: timestamp };
-          for (const key of ["phone", "email", "otherContact", "socialLink", "notes"]) Application2.Text.setOptional(person, key, normalized[key]);
-          await this.people.save(person);
-          return person;
-        }
-        async update(id, input) {
-          const existing = await Application2.Records.require(this.people.get(id), "Person not found.");
-          const normalized = this.normalize(input);
-          const person = { ...existing, name: normalized.name, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-          for (const key of ["phone", "email", "otherContact", "socialLink", "notes"]) Application2.Text.setOptional(person, key, normalized[key]);
-          await this.people.save(person);
-          return person;
-        }
-        async delete(id) {
-          const [encounters, itinerary] = await Promise.all([this.encounters.list(), this.itinerary.list()]);
-          if (encounters.some((entry) => entry.personId === id) || itinerary.some((event) => event.personIds.includes(id)))
-            throw new ResourceValidationError("This person is still referenced by a trip. Remove those trip relationships before deleting the permanent contact.");
-          await this.people.delete(id);
-        }
-      }
-      Application2.PeopleService = PeopleService;
-      class DocumentService {
-        constructor(documents, itinerary, trips) {
-          this.documents = documents;
-          this.itinerary = itinerary;
-          this.trips = trips;
-        }
-        list() {
-          return this.documents.list();
-        }
-        get(id) {
-          return this.documents.get(id);
-        }
-        async catalog() {
-          const [documents, itinerary, trips] = await Promise.all([this.documents.list(), this.itinerary.list(), this.trips.list()]);
-          const usage = /* @__PURE__ */ new Map();
-          itinerary.forEach((event) => event.documentIds.forEach((documentId) => {
-            const entry = usage.get(documentId) ?? { trips: /* @__PURE__ */ new Set(), itinerary: 0 };
-            entry.trips.add(event.tripId);
-            entry.itinerary += 1;
-            usage.set(documentId, entry);
-          }));
-          const tripById = new Map(trips.map((trip) => [trip.id, trip]));
-          return documents.map((document2) => {
-            const documentUsage = usage.get(document2.id);
-            const reusable = document2.reusable !== false;
-            return {
-              document: document2,
-              scope: reusable ? "global" : "trip",
-              ownerTrip: !reusable && document2.tripId ? tripById.get(document2.tripId) : void 0,
-              tripCount: documentUsage?.trips.size ?? 0,
-              itineraryCount: documentUsage?.itinerary ?? 0
-            };
-          }).sort((a, b) => a.document.title.localeCompare(b.document.title, void 0, { sensitivity: "base" }));
-        }
-        normalize(input) {
-          const kinds = ["passport", "ticket", "booking", "insurance", "permit", "other"];
-          const kind = input.kind ?? "other";
-          if (!kinds.includes(kind)) throw new ResourceValidationError("Choose a valid document type.");
-          const result = { title: ResourceValidation.requiredName(input.title, 180, "Add a document title."), kind };
-          Application2.Text.assignOptional(result, "referenceNumber", ResourceValidation.optionalText(input.referenceNumber, 180, "Keep the reference under 180 characters."));
-          const externalUrl = ResourceValidation.optionalText(input.externalUrl, 1e3, "Keep the link under 1,000 characters.", false);
-          if (externalUrl) {
-            let url;
-            try {
-              url = new URL(externalUrl);
-            } catch {
-              throw new ResourceValidationError("Enter a valid http or https link.");
-            }
-            if (url.protocol !== "http:" && url.protocol !== "https:") throw new ResourceValidationError("Document links must use http or https.");
-            result.externalUrl = url.toString();
-          }
-          Application2.Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep document notes under 1,500 characters.", false));
-          return result;
-        }
-        async normalizeLifecycle(input) {
-          const reusable = input.reusable !== false;
-          if (reusable)
-            return { reusable: true };
-          const tripId = String(input.tripId ?? "").trim();
-          if (!tripId)
-            throw new ResourceValidationError("Choose a trip for a trip-specific document.");
-          if (!await this.trips.get(tripId))
-            throw new ResourceValidationError("Choose a valid trip for this document.");
-          return { reusable: false, tripId };
-        }
-        sameScope(document2, lifecycle) {
-          if (lifecycle.reusable)
-            return document2.reusable !== false;
-          return document2.reusable === false && document2.tripId === lifecycle.tripId;
-        }
-        async create(input) {
-          const [normalized, lifecycle, existing] = await Promise.all([
-            Promise.resolve(this.normalize(input)),
-            this.normalizeLifecycle(input),
-            this.documents.list()
-          ]);
-          ResourceValidation.unique(existing.filter((document3) => this.sameScope(document3, lifecycle)).map((document3) => ({ id: document3.id, name: document3.title })), normalized.title);
-          const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-          const document2 = {
-            id: Application2.Records.createId("document"),
-            title: normalized.title,
-            kind: normalized.kind,
-            reusable: lifecycle.reusable,
-            createdAt: timestamp,
-            updatedAt: timestamp
-          };
-          if (!lifecycle.reusable)
-            document2.tripId = lifecycle.tripId;
-          Application2.Text.setOptional(document2, "referenceNumber", normalized.referenceNumber);
-          Application2.Text.setOptional(document2, "externalUrl", normalized.externalUrl);
-          Application2.Text.setOptional(document2, "notes", normalized.notes);
-          await this.documents.save(document2);
-          return document2;
-        }
-        createTripDocument(tripId, input) {
-          return this.create({ ...input, reusable: false, tripId });
-        }
-        async update(id, input) {
-          const existing = await Application2.Records.require(this.documents.get(id), "Document not found.");
-          const normalized = this.normalize(input);
-          const lifecycle = { reusable: existing.reusable !== false, ...existing.reusable === false ? { tripId: existing.tripId } : {} };
-          ResourceValidation.unique((await this.documents.list()).filter((document3) => this.sameScope(document3, lifecycle)).map((document3) => ({ id: document3.id, name: document3.title })), normalized.title, id);
-          const document2 = { ...existing, title: normalized.title, kind: normalized.kind, reusable: lifecycle.reusable, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-          if (lifecycle.reusable)
-            delete document2.tripId;
-          else
-            document2.tripId = lifecycle.tripId;
-          Application2.Text.setOptional(document2, "referenceNumber", normalized.referenceNumber);
-          Application2.Text.setOptional(document2, "externalUrl", normalized.externalUrl);
-          Application2.Text.setOptional(document2, "notes", normalized.notes);
-          await this.documents.save(document2);
-          return document2;
-        }
-        async resolveForItinerary(tripId, titles) {
-          if (titles.length === 0)
-            return [];
-          if (!await this.trips.get(tripId))
-            throw new ResourceValidationError("Trip not found for related documents.");
-          const documents = await this.documents.list();
-          const index = (records2) => Application2.Reusable.indexByName(records2, (document2) => document2.title);
-          const tripDocuments = index(documents.filter((document2) => document2.reusable === false && document2.tripId === tripId));
-          const reusableDocuments = index(documents.filter((document2) => document2.reusable !== false));
-          const ids = [];
-          for (const title of titles) {
-            const key = Application2.Text.key(title);
-            const existing = tripDocuments.get(key) ?? reusableDocuments.get(key);
-            if (existing) {
-              ids.push(existing.id);
-              continue;
-            }
-            const created = await this.createTripDocument(tripId, { title, kind: "other" });
-            tripDocuments.set(key, created);
-            ids.push(created.id);
-          }
-          return ids;
-        }
-        async delete(id) {
-          if ((await this.itinerary.list()).some((event) => event.documentIds.includes(id)))
-            throw new ResourceValidationError("This document is still linked to an itinerary event. Remove that relationship before deleting the document record.");
-          await this.documents.delete(id);
-        }
-        kindLabel(kind) {
-          if (kind === "passport") return "Passport";
-          if (kind === "ticket") return "Ticket";
-          if (kind === "booking") return "Booking";
-          if (kind === "insurance") return "Insurance";
-          if (kind === "permit") return "Permit";
-          return "Reference";
-        }
-      }
-      Application2.DocumentService = DocumentService;
-      class SettingsService {
-        constructor(settings) {
-          this.settings = settings;
-        }
-        getDefaultCurrency() {
-          return this.settings.getDefaultCurrency();
-        }
-        async setDefaultCurrency(value) {
-          const currency = Application2.normalizeTwoDecimalCurrencyCode(value);
-          if (!currency) throw new ResourceValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
-          await this.settings.setDefaultCurrency(currency);
-          return currency;
-        }
-      }
-      Application2.SettingsService = SettingsService;
-      Application2.BackupPrivacyContract = Object.freeze({
-        manualExport: "plaintext-user-initiated",
-        automaticCloudBackup: "encrypted-or-explicit-plaintext-opt-in",
-        localDatabaseEncryptionRequired: false,
-        silentCloudUploadAllowed: false
-      });
-      class BackupService {
-        constructor(backupRepository, settings) {
-          this.backupRepository = backupRepository;
-          this.settings = settings;
-        }
-        summary() {
-          return this.backupRepository.summary();
-        }
-        async exportBackup(themePreference) {
-          return {
-            format: this.backupRepository.backupContract().format,
-            formatVersion: this.backupRepository.backupContract().formatVersion,
-            databaseSchemaVersion: this.backupRepository.databaseVersion(),
-            exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
-            settings: { themePreference, defaultCurrency: await this.settings.getDefaultCurrency() },
-            data: await this.backupRepository.exportData()
-          };
-        }
-        parse(text) {
-          let value;
-          try {
-            value = JSON.parse(text);
-          } catch {
-            throw new Error("Backup is not valid JSON.");
-          }
-          return this.backupRepository.validateBackup(value);
-        }
-        inspectBackup(text) {
-          const backup = this.parse(text);
-          const defaultCurrency = Application2.normalizeTwoDecimalCurrencyCode(backup.settings.defaultCurrency);
-          if (!defaultCurrency) throw new Error("Backup default currency is not supported by the current two-decimal Money model.");
-          const recordCount = Object.values(backup.data).reduce((total, records2) => total + records2.length, 0);
-          return {
-            backup,
-            recordCount,
-            tripCount: backup.data.trips.length,
-            exportedAt: backup.exportedAt,
-            defaultCurrency,
-            themePreference: backup.settings.themePreference
-          };
-        }
-        async restoreBackup(text) {
-          const inspected = this.inspectBackup(text);
-          await this.backupRepository.restoreData(inspected.backup.data, inspected.defaultCurrency);
-          return {
-            recordCount: inspected.recordCount,
-            tripCount: inspected.tripCount,
-            exportedAt: inspected.exportedAt,
-            defaultCurrency: inspected.defaultCurrency,
-            themePreference: inspected.themePreference
-          };
-        }
-      }
-      Application2.BackupService = BackupService;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
-    var Application;
-    (function(Application2) {
-      const freezeRouteList = (values) => Object.freeze([...values]);
-      const LIFECYCLE_ROUTES = freezeRouteList(["plan", "travel", "return", "remember"]);
-      const MONEY_ROUTE = "money";
-      const ROUTE_VOCABULARY = Object.freeze({
-        topLevel: freezeRouteList(["trips", "today", "inbox", "more"]),
-        lifecycle: LIFECYCLE_ROUTES,
-        money: MONEY_ROUTE,
-        more: freezeRouteList(["items", "people", "documents", "export", "settings"])
-      });
-      Application2.RouteVocabulary = ROUTE_VOCABULARY;
-      const ROUTES = Object.freeze(Object.fromEntries(ROUTE_VOCABULARY.topLevel.map((name) => [name, Object.freeze({ kind: "top-level", name, hash: `#/${name}` })])));
-      const DEFAULT_MORE_SECTION = ROUTE_VOCABULARY.more[0];
-      const MORE_ROUTE_PATTERN = new RegExp(`^#/more/(${ROUTE_VOCABULARY.more.join("|")})$`);
-      const WORKSPACE_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/(${ROUTE_VOCABULARY.lifecycle.join("|")})$`);
-      const MONEY_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/${MONEY_ROUTE}$`);
-      class HashRouter {
-        constructor() {
-          this.listener = null;
-          this.onHashChange = () => this.emit();
-        }
-        start(listener) {
-          this.listener = listener;
-          window.addEventListener("hashchange", this.onHashChange);
-          if (!this.resolve(window.location.hash)) {
-            window.location.replace(ROUTES.trips.hash);
-            return;
-          }
-          this.emit();
-        }
-        resolve(hash) {
-          if (hash === ROUTES.more.hash)
-            return { kind: "more", name: "more", section: DEFAULT_MORE_SECTION, hash };
-          const moreMatch = MORE_ROUTE_PATTERN.exec(hash);
-          if (moreMatch?.[1]) {
-            return { kind: "more", name: "more", section: moreMatch[1], hash };
-          }
-          const topLevel = Object.values(ROUTES).find((route) => route.hash === hash);
-          if (topLevel)
-            return topLevel;
-          const workspaceMatch = WORKSPACE_ROUTE_PATTERN.exec(hash);
-          if (workspaceMatch?.[1] && workspaceMatch[2]) {
-            try {
-              const tripId = decodeURIComponent(workspaceMatch[1]);
-              const lifecycle = workspaceMatch[2];
-              return { kind: "trip", name: "trip", tripId, lifecycle, hash };
-            } catch {
-              return null;
-            }
-          }
-          const moneyMatch = MONEY_ROUTE_PATTERN.exec(hash);
-          if (moneyMatch?.[1]) {
-            try {
-              const tripId = decodeURIComponent(moneyMatch[1]);
-              return { kind: "trip-money", name: MONEY_ROUTE, tripId, hash };
-            } catch {
-              return null;
-            }
-          }
-          return null;
-        }
-        routeFor(name) {
-          return ROUTES[name];
-        }
-        tripWorkspaceHash(id, lifecycle) {
-          return `#/trip/${encodeURIComponent(id)}/${lifecycle}`;
-        }
-        tripMoneyHash(id) {
-          return `#/trip/${encodeURIComponent(id)}/${MONEY_ROUTE}`;
-        }
-        moreHash(section) {
-          return `#/more/${section}`;
-        }
-        emit() {
-          const route = this.resolve(window.location.hash);
-          if (!route) {
-            window.location.replace(ROUTES.trips.hash);
-            return;
-          }
-          this.listener?.(route);
-        }
-      }
-      Application2.HashRouter = HashRouter;
-    })(Application = TravelCompanion2.Application || (TravelCompanion2.Application = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+      this.listener?.(route);
+    }
+  };
+  Application.HashRouter = HashRouter;
+
+  // src/legacy/app.ts
+  var TravelCompanion5 = {
+    Data: legacyDataNamespace,
+    Application
+  };
+  (function(TravelCompanion6) {
     var Presentation;
     (function(Presentation2) {
       const DEFAULT_THEME_PREFERENCE = "system";
@@ -4562,10 +4460,10 @@
       }
       Presentation2.kernel = new PresentationKernel();
       Presentation2.kernel.start();
-    })(Presentation = TravelCompanion2.Presentation || (TravelCompanion2.Presentation = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(Presentation = TravelCompanion6.Presentation || (TravelCompanion6.Presentation = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       const PATHS = {
@@ -4600,10 +4498,10 @@
           settings: Object.freeze({ label: "Settings", description: "Small global preferences" })
         })
       });
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       function escapeHtml(value) {
@@ -4698,23 +4596,23 @@
             element.removeAttribute("aria-busy");
         }
       };
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       let Format;
       (function(Format2) {
         function isoDate(iso) {
-          return TravelCompanion2.Application.Temporal.isoDateAtNoon(iso);
+          return TravelCompanion6.Application.Temporal.isoDateAtNoon(iso);
         }
         function time(iso, twoDigitHour = false, timeZone) {
-          return TravelCompanion2.Application.Temporal.formatTripDateTime(iso, timeZone ?? TravelCompanion2.Application.Temporal.systemTimeZone(), { hour: twoDigitHour ? "2-digit" : "numeric", minute: "2-digit" });
+          return TravelCompanion6.Application.Temporal.formatTripDateTime(iso, timeZone ?? TravelCompanion6.Application.Temporal.systemTimeZone(), { hour: twoDigitHour ? "2-digit" : "numeric", minute: "2-digit" });
         }
         Format2.time = time;
         function compactDateTime(iso, twoDigitHour = false, timeZone) {
-          return TravelCompanion2.Application.Temporal.formatTripDateTime(iso, timeZone ?? TravelCompanion2.Application.Temporal.systemTimeZone(), {
+          return TravelCompanion6.Application.Temporal.formatTripDateTime(iso, timeZone ?? TravelCompanion6.Application.Temporal.systemTimeZone(), {
             day: "numeric",
             month: "short",
             hour: twoDigitHour ? "2-digit" : "numeric",
@@ -4744,7 +4642,7 @@
         }
         Format2.timelineDate = timelineDate;
         function dateTime(iso, timeZone) {
-          return TravelCompanion2.Application.Temporal.formatTripDateTime(iso, timeZone ?? TravelCompanion2.Application.Temporal.systemTimeZone(), {
+          return TravelCompanion6.Application.Temporal.formatTripDateTime(iso, timeZone ?? TravelCompanion6.Application.Temporal.systemTimeZone(), {
             day: "numeric",
             month: "short",
             year: "numeric",
@@ -4772,7 +4670,7 @@
         }
         Format2.dateRange = dateRange;
         function localDateTimeInput(iso, timeZone) {
-          return TravelCompanion2.Application.Temporal.instantToTripLocal(iso, timeZone ?? TravelCompanion2.Application.Temporal.systemTimeZone());
+          return TravelCompanion6.Application.Temporal.instantToTripLocal(iso, timeZone ?? TravelCompanion6.Application.Temporal.systemTimeZone());
         }
         Format2.localDateTimeInput = localDateTimeInput;
         function personLabel(person) {
@@ -4781,7 +4679,7 @@
         }
         Format2.personLabel = personLabel;
         function timeZoneOptions() {
-          const current = TravelCompanion2.Application.Temporal.systemTimeZone();
+          const current = TravelCompanion6.Application.Temporal.systemTimeZone();
           let zones = [current, "UTC"];
           try {
             if (typeof Intl.supportedValuesOf === "function") zones = [current, ...Intl.supportedValuesOf("timeZone"), "UTC"];
@@ -4811,10 +4709,10 @@
         }
         Format2.habitCadence = habitCadence;
       })(Format = UI2.Format || (UI2.Format = {}));
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       const SHORT_TRIP_EMPHASIS = {
@@ -4853,17 +4751,17 @@
         return kind === "extended" ? EXTENDED_STAY_EMPHASIS : SHORT_TRIP_EMPHASIS;
       }
       UI2.tripPresentationEmphasis = tripPresentationEmphasis;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       class GlobalTodayScreen {
         constructor(service, router) {
           this.service = service;
           this.router = router;
-          this.today = TravelCompanion2.Application.Temporal.localIsoDate();
+          this.today = TravelCompanion6.Application.Temporal.localIsoDate();
         }
         async mount(container) {
           const expectedHash = this.router.routeFor("today").hash;
@@ -5133,10 +5031,10 @@
         }
       }
       UI2.GlobalTodayScreen = GlobalTodayScreen;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       class InboxScreen {
@@ -5430,10 +5328,10 @@
         }
       }
       UI2.InboxScreen = InboxScreen;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       class TripScopedController {
@@ -5468,7 +5366,7 @@
           super.useTrip(tripId);
           this.tripTimeZone = tripId ? tripTimeZone : null;
         }
-        render(catalog, tripTimeZone = TravelCompanion2.Application.Temporal.systemTimeZone()) {
+        render(catalog, tripTimeZone = TravelCompanion6.Application.Temporal.systemTimeZone()) {
           const currency = catalog.settings.currency;
           const budget = catalog.summary.planned;
           const remaining = catalog.summary.remaining;
@@ -5507,7 +5405,7 @@
                 <label class="form-field"><span>Category</span><input class="tc-field" type="text" name="categoryName" maxlength="80" list="money-category-list" placeholder="Optional" /></label>
                 <button class="tc-button tc-button--primary" type="submit">Add expense</button>
                 <details class="money-expense-more"><summary>More details</summary><div class="money-expense-more__grid">
-                  <label class="form-field"><span>Date</span><input class="tc-field" type="date" name="occurredOn" value="${UI2.escapeHtml(TravelCompanion2.Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), tripTimeZone))}" /></label>
+                  <label class="form-field"><span>Date</span><input class="tc-field" type="date" name="occurredOn" value="${UI2.escapeHtml(TravelCompanion6.Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), tripTimeZone))}" /></label>
                   <label class="form-field"><span>Place</span><input class="tc-field" type="text" name="place" maxlength="180" /></label>
                   <label class="form-field"><span>Payment method</span><input class="tc-field" type="text" name="paymentMethod" maxlength="100" placeholder="Optional" /></label>
                   <label class="form-field money-expense-note"><span>Note</span><textarea class="tc-field" name="note" rows="2" maxlength="1200"></textarea></label>
@@ -5879,7 +5777,7 @@
             return;
           const catalog = await this.money.catalog(this.tripId);
           const wrapper = document.createElement("div");
-          wrapper.innerHTML = this.render(catalog, this.tripTimeZone ?? TravelCompanion2.Application.Temporal.systemTimeZone());
+          wrapper.innerHTML = this.render(catalog, this.tripTimeZone ?? TravelCompanion6.Application.Temporal.systemTimeZone());
           const next = wrapper.firstElementChild;
           if (next) {
             host.replaceWith(next);
@@ -5907,10 +5805,10 @@
         }
       }
       UI2.MoneyController = MoneyController;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       class MoreSectionController {
@@ -5979,7 +5877,7 @@
         }
         renderItems(entries) {
           this.itemEntries = entries;
-          const categories = TravelCompanion2.Application.ItemCategories.list(entries.map((entry) => entry.item));
+          const categories = TravelCompanion6.Application.ItemCategories.list(entries.map((entry) => entry.item));
           const groups = this.groupItemsByCategory(entries);
           return `<section class="more-section tc-card" aria-labelledby="more-items-title">
         <header class="more-section__header"><div><p class="kicker">Permanent belongings</p><h2 id="more-items-title">Item Library</h2><p>Save an item once, categorise it, and reuse it across trips.</p></div><span class="tc-chip">${entries.length} ${entries.length === 1 ? "item" : "items"}</span></header>
@@ -5996,12 +5894,12 @@
         groupItemsByCategory(entries) {
           const groups = /* @__PURE__ */ new Map();
           entries.forEach((entry) => {
-            const category = TravelCompanion2.Application.ItemCategories.value(entry.item);
+            const category = TravelCompanion6.Application.ItemCategories.value(entry.item);
             const group = groups.get(category) ?? [];
             group.push(entry);
             groups.set(category, group);
           });
-          const preferred = TravelCompanion2.Application.ItemCategories.defaults;
+          const preferred = TravelCompanion6.Application.ItemCategories.defaults;
           return Array.from(groups, ([category, items]) => ({ category, items })).sort((a, b) => {
             const ai = preferred.indexOf(a.category), bi = preferred.indexOf(b.category);
             if (ai >= 0 || bi >= 0)
@@ -6009,7 +5907,7 @@
             return a.category.localeCompare(b.category, void 0, { sensitivity: "base" });
           });
         }
-        renderItemDialog(categories = TravelCompanion2.Application.ItemCategories.defaults) {
+        renderItemDialog(categories = TravelCompanion6.Application.ItemCategories.defaults) {
           return `<dialog class="tc-dialog more-dialog" data-more-item-dialog aria-labelledby="more-item-edit-title"><form method="dialog"><button class="dialog-close" aria-label="Close" value="cancel">×</button></form><form data-more-item-edit-form novalidate><input type="hidden" name="id" /><div class="dialog-header"><p class="kicker">Item Library</p><h2 id="more-item-edit-title">Edit item</h2></div><div class="dialog-body more-dialog-grid"><label class="form-field more-span-all"><span>Item</span><input class="tc-field" name="name" maxlength="140" required /></label><label class="form-field more-span-all"><span>Category</span><input class="tc-field" name="category" maxlength="80" list="more-item-edit-categories" required /></label><datalist id="more-item-edit-categories">${categories.map((category) => `<option value="${UI2.escapeHtml(category)}"></option>`).join("")}</datalist><p class="form-message more-span-all" data-more-dialog-message role="status" aria-live="polite"></p></div><div class="dialog-footer"><button class="tc-button" type="button" data-more-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></div></form></dialog>`;
         }
         async createItem(form) {
@@ -6045,7 +5943,7 @@
             return;
           this.setInput(form, "id", entry.item.id);
           this.setInput(form, "name", entry.item.name);
-          this.setInput(form, "category", TravelCompanion2.Application.ItemCategories.value(entry.item));
+          this.setInput(form, "category", TravelCompanion6.Application.ItemCategories.value(entry.item));
           this.setDialogMessage(form, "");
           UI2.Accessibility.openDialog(dialog);
         }
@@ -6332,13 +6230,13 @@
         async downloadBackup() {
           if (!this.container) return;
           try {
-            const backup = await this.backup.exportBackup(TravelCompanion2.Presentation.kernel.themePreference());
+            const backup = await this.backup.exportBackup(TravelCompanion6.Presentation.kernel.themePreference());
             const text = JSON.stringify(backup, null, 2);
             const blob = new Blob([text], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement("a");
             anchor.href = url;
-            anchor.download = `ayana-backup-${TravelCompanion2.Application.Temporal.localIsoDate()}.json`;
+            anchor.download = `ayana-backup-${TravelCompanion6.Application.Temporal.localIsoDate()}.json`;
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();
@@ -6363,7 +6261,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             }
             this.setStatus("Validating and restoring…");
             const restored = await this.backup.restoreBackup(text);
-            TravelCompanion2.Presentation.kernel.setThemePreference(restored.themePreference);
+            TravelCompanion6.Presentation.kernel.setThemePreference(restored.themePreference);
             this.setStatus(`${restored.tripCount} trips restored · ${restored.recordCount} records. Reloading…`);
             setTimeout(() => window.location.reload(), 50);
           } catch (error) {
@@ -6399,8 +6297,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
           return this.renderSettings(await this.settings.getDefaultCurrency());
         }
         renderSettings(defaultCurrency) {
-          const themePreference = TravelCompanion2.Presentation.kernel.themePreference();
-          const active = TravelCompanion2.Presentation.kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light";
+          const themePreference = TravelCompanion6.Presentation.kernel.themePreference();
+          const active = TravelCompanion6.Presentation.kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light";
           return `<section class="more-settings tc-card" aria-labelledby="more-settings-title">
         <header class="more-section__header"><div><p class="kicker">Global preferences</p><h2 id="more-settings-title">Settings</h2></div><span class="tc-chip" data-more-active-theme>${UI2.escapeHtml(active)} now</span></header>
         <form class="more-settings-form" data-more-settings-form novalidate>
@@ -6419,10 +6317,10 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             if (name === "themePreference") {
               if (theme.value !== "system" && theme.value !== "light" && theme.value !== "dark")
                 throw new Error("Choose a valid theme.");
-              TravelCompanion2.Presentation.kernel.setThemePreference(theme.value);
+              TravelCompanion6.Presentation.kernel.setThemePreference(theme.value);
               const chip = this.container?.querySelector("[data-more-active-theme]");
               if (chip)
-                chip.textContent = `${TravelCompanion2.Presentation.kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light"} now`;
+                chip.textContent = `${TravelCompanion6.Presentation.kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light"} now`;
             }
             if (name === "defaultCurrency") {
               const savedCurrency = await this.settings.setDefaultCurrency(currency.value);
@@ -6458,11 +6356,11 @@ This will replace ${current.recordCount} current user records with ${inspected.r
           }
         }
       }
-      const moreSections = () => TravelCompanion2.Application.RouteVocabulary.more.map((id) => ({ id, ...UI2.RoutePresentation.more[id] }));
+      const moreSections = () => TravelCompanion6.Application.RouteVocabulary.more.map((id) => ({ id, ...UI2.RoutePresentation.more[id] }));
       class MoreScreen {
         constructor(services, router) {
           this.router = router;
-          this.section = TravelCompanion2.Application.RouteVocabulary.more[0];
+          this.section = TravelCompanion6.Application.RouteVocabulary.more[0];
           this.container = null;
           const refresh = () => this.refresh();
           this.controllers = Object.freeze({
@@ -6512,10 +6410,10 @@ This will replace ${current.recordCount} current user records with ${inspected.r
       UI2.MoreExportController = MoreExportController;
       UI2.MoreSettingsController = MoreSettingsController;
       UI2.MoreScreen = MoreScreen;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       class PreparationController extends UI2.TripScopedController {
@@ -6654,8 +6552,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             await this.refresh(container, tripId);
             container.querySelector('[data-preparation-add-form] input[name="title"]')?.focus();
           } catch (error) {
-            const message = error instanceof TravelCompanion2.Application.PreparationValidationError ? error.message : "The preparation task could not be added. Please try again.";
-            if (!(error instanceof TravelCompanion2.Application.PreparationValidationError)) {
+            const message = error instanceof TravelCompanion6.Application.PreparationValidationError ? error.message : "The preparation task could not be added. Please try again.";
+            if (!(error instanceof TravelCompanion6.Application.PreparationValidationError)) {
               console.error("Preparation task creation failed.", error);
             }
             this.setAddError(form, message);
@@ -6722,8 +6620,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             this.editorDialog(container)?.close();
             await this.refresh(container, tripId);
           } catch (error) {
-            const message = error instanceof TravelCompanion2.Application.PreparationValidationError ? error.message : "The preparation task could not be saved. Please try again.";
-            if (!(error instanceof TravelCompanion2.Application.PreparationValidationError)) {
+            const message = error instanceof TravelCompanion6.Application.PreparationValidationError ? error.message : "The preparation task could not be saved. Please try again.";
+            if (!(error instanceof TravelCompanion6.Application.PreparationValidationError)) {
               console.error("Preparation task edit failed.", error);
             }
             this.setEditError(form, message);
@@ -6777,10 +6675,10 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         }
       }
       UI2.PreparationController = PreparationController;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       class TaskController extends UI2.TripScopedController {
@@ -6789,7 +6687,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
           this.tasks = tasks;
         }
         render(catalog) {
-          this.timeZone = catalog.timeZone ?? TravelCompanion2.Application.Temporal.systemTimeZone();
+          this.timeZone = catalog.timeZone ?? TravelCompanion6.Application.Temporal.systemTimeZone();
           return `${this.renderPanel(catalog)}${this.renderEditorDialog()}`;
         }
         handleClick(container, target) {
@@ -6861,8 +6759,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             UI2.Accessibility.announce("Task added.");
             return created;
           } catch (error) {
-            this.setError(form, "[data-task-add-error]", error instanceof TravelCompanion2.Application.TaskValidationError ? error.message : "The task could not be added. Please try again.");
-            if (!(error instanceof TravelCompanion2.Application.TaskValidationError)) console.error("Task creation failed.", error);
+            this.setError(form, "[data-task-add-error]", error instanceof TravelCompanion6.Application.TaskValidationError ? error.message : "The task could not be added. Please try again.");
+            if (!(error instanceof TravelCompanion6.Application.TaskValidationError)) console.error("Task creation failed.", error);
           } finally {
             if (save) save.disabled = false;
           }
@@ -6914,8 +6812,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             this.editorDialog(container)?.close();
             await this.refresh(container, tripId);
           } catch (error) {
-            this.setError(form, "[data-task-edit-error]", error instanceof TravelCompanion2.Application.TaskValidationError ? error.message : "The task could not be saved. Please try again.");
-            if (!(error instanceof TravelCompanion2.Application.TaskValidationError)) console.error("Task edit failed.", error);
+            this.setError(form, "[data-task-edit-error]", error instanceof TravelCompanion6.Application.TaskValidationError ? error.message : "The task could not be saved. Please try again.");
+            if (!(error instanceof TravelCompanion6.Application.TaskValidationError)) console.error("Task edit failed.", error);
           } finally {
             if (save) save.disabled = false;
           }
@@ -6954,10 +6852,10 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         }
       }
       UI2.TaskController = TaskController;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       const PACKING_STATE_UI = {
@@ -7181,7 +7079,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
               <div class="packing-library-list" role="list">
                 ${catalog.library.map(({ item, onTrip }) => `
                   <div class="packing-library-row" role="listitem" data-library-item="${UI2.escapeHtml(item.id)}">
-                    <span><strong>${UI2.escapeHtml(item.name)}</strong><small>${UI2.escapeHtml(TravelCompanion2.Application.ItemCategories.value(item))}</small></span>
+                    <span><strong>${UI2.escapeHtml(item.name)}</strong><small>${UI2.escapeHtml(TravelCompanion6.Application.ItemCategories.value(item))}</small></span>
                     <button class="tc-button" type="button" data-packing-action="add-library" data-item-id="${UI2.escapeHtml(item.id)}"${onTrip ? " disabled" : ""}>${onTrip ? "Added" : "Add"}</button>
                   </div>`).join("")}
               </div>` : `
@@ -7211,8 +7109,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             await this.refresh(container, tripId, { selector: `[data-packing-item="${created.tripItem.id}"]`, kind: "enter" });
             container.querySelector('[data-packing-add-form] input[name="name"]')?.focus();
           } catch (error) {
-            const message = error instanceof TravelCompanion2.Application.PackingValidationError ? error.message : "The item could not be added. Please try again.";
-            if (!(error instanceof TravelCompanion2.Application.PackingValidationError))
+            const message = error instanceof TravelCompanion6.Application.PackingValidationError ? error.message : "The item could not be added. Please try again.";
+            if (!(error instanceof TravelCompanion6.Application.PackingValidationError))
               console.error("Packing item creation failed.", error);
             this.setAddError(form, message);
           } finally {
@@ -7230,7 +7128,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             this.libraryDialog(container)?.close();
             await this.refresh(container, tripId, { selector: `[data-packing-item="${created.tripItem.id}"]`, kind: "enter" });
           } catch (error) {
-            if (error instanceof TravelCompanion2.Application.PackingValidationError) {
+            if (error instanceof TravelCompanion6.Application.PackingValidationError) {
               console.warn(error.message);
             } else {
               console.error("Library item could not be added to trip.", error);
@@ -7324,8 +7222,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             this.editorDialog(container)?.close();
             await this.refresh(container, tripId, { selector: `[data-packing-item="${tripItemId}"]`, kind: "state" });
           } catch (error) {
-            const message = error instanceof TravelCompanion2.Application.PackingValidationError ? error.message : "The item could not be saved. Please try again.";
-            if (!(error instanceof TravelCompanion2.Application.PackingValidationError))
+            const message = error instanceof TravelCompanion6.Application.PackingValidationError ? error.message : "The item could not be saved. Please try again.";
+            if (!(error instanceof TravelCompanion6.Application.PackingValidationError))
               console.error("Packing item edit failed.", error);
             this.setEditError(form, message);
           } finally {
@@ -7359,12 +7257,12 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         groupEntriesByCategory(entries) {
           const groups = /* @__PURE__ */ new Map();
           entries.forEach((entry) => {
-            const category = TravelCompanion2.Application.ItemCategories.value(entry.item);
+            const category = TravelCompanion6.Application.ItemCategories.value(entry.item);
             const group = groups.get(category) ?? [];
             group.push(entry);
             groups.set(category, group);
           });
-          const preferred = TravelCompanion2.Application.ItemCategories.defaults;
+          const preferred = TravelCompanion6.Application.ItemCategories.defaults;
           return Array.from(groups, ([category, groupEntries]) => ({ category, entries: groupEntries })).sort((a, b) => {
             const ai = preferred.indexOf(a.category), bi = preferred.indexOf(b.category);
             if (ai >= 0 || bi >= 0)
@@ -7403,10 +7301,10 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         }
       }
       UI2.PackingController = PackingController;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       const REMINDER_OPTIONS = [
@@ -7528,7 +7426,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
           </label>
           <label class="form-field">
             <span>Time zone override</span>
-            <input class="tc-field" type="text" name="timeZone" maxlength="64" autocomplete="off" placeholder="Trip default · ${UI2.escapeHtml(this.currentCatalog?.timeZone ?? TravelCompanion2.Application.Temporal.systemTimeZone())}" value="${UI2.escapeHtml(event?.timeZone ?? "")}" />
+            <input class="tc-field" type="text" name="timeZone" maxlength="64" autocomplete="off" placeholder="Trip default · ${UI2.escapeHtml(this.currentCatalog?.timeZone ?? TravelCompanion6.Application.Temporal.systemTimeZone())}" value="${UI2.escapeHtml(event?.timeZone ?? "")}" />
           </label>
           ${peopleOptions.length ? `<fieldset class="form-field form-field--fieldset itinerary-field--wide"><legend>People</legend><div class="itinerary-expense-options">${peopleOptions.map((person) => `<label><input type="checkbox" name="personIds" value="${UI2.escapeHtml(person.id)}"${selectedPersonIds.has(person.id) ? " checked" : ""} /><span>${UI2.escapeHtml(UI2.Format.personLabel(person))}</span></label>`).join("")}</div><small>People are linked by saved identity. Add a new permanent contact in Remember or More first.</small></fieldset>` : `<p class="itinerary-more__hint itinerary-field--wide">No saved people yet. Add a permanent contact in Remember or More before linking someone to the itinerary.</p>`}
           <label class="form-field itinerary-field--wide">
@@ -7633,8 +7531,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             await this.refresh(container, tripId, { selector: `[data-itinerary-event="${created.id}"]`, kind: "enter" });
             container.querySelector('[data-itinerary-add-form] input[name="title"]')?.focus();
           } catch (error) {
-            const message = error instanceof TravelCompanion2.Application.ItineraryValidationError ? error.message : "The itinerary event could not be added. Please try again.";
-            if (!(error instanceof TravelCompanion2.Application.ItineraryValidationError))
+            const message = error instanceof TravelCompanion6.Application.ItineraryValidationError ? error.message : "The itinerary event could not be added. Please try again.";
+            if (!(error instanceof TravelCompanion6.Application.ItineraryValidationError))
               console.error("Itinerary event creation failed.", error);
             this.setError(form, "[data-itinerary-add-error]", message);
           } finally {
@@ -7705,8 +7603,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             this.editorDialog(container)?.close();
             await this.refresh(container, tripId, { selector: `[data-itinerary-event="${eventId}"]`, kind: "state" });
           } catch (error) {
-            const message = error instanceof TravelCompanion2.Application.ItineraryValidationError ? error.message : "The itinerary event could not be saved. Please try again.";
-            if (!(error instanceof TravelCompanion2.Application.ItineraryValidationError))
+            const message = error instanceof TravelCompanion6.Application.ItineraryValidationError ? error.message : "The itinerary event could not be saved. Please try again.";
+            if (!(error instanceof TravelCompanion6.Application.ItineraryValidationError))
               console.error("Itinerary event update failed.", error);
             this.setError(form, "[data-itinerary-edit-error]", message);
           } finally {
@@ -7768,7 +7666,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         groupEntries(entries) {
           const groups = /* @__PURE__ */ new Map();
           entries.forEach((entry) => {
-            const key = TravelCompanion2.Application.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
+            const key = TravelCompanion6.Application.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
             const group = groups.get(key) ?? [];
             group.push(entry);
             groups.set(key, group);
@@ -7799,10 +7697,10 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         }
       }
       UI2.ItineraryController = ItineraryController;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       class GoalsHabitsController extends UI2.TripScopedController {
@@ -7985,8 +7883,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             await this.refresh(container, tripId, { selector: `[data-goal-row="${created.id}"]`, kind: "enter" }, false);
             container.querySelector('[data-goal-add-form] input[name="title"]')?.focus();
           } catch (error) {
-            const message = error instanceof TravelCompanion2.Application.GoalsHabitsValidationError ? error.message : "The goal could not be added. Please try again.";
-            if (!(error instanceof TravelCompanion2.Application.GoalsHabitsValidationError))
+            const message = error instanceof TravelCompanion6.Application.GoalsHabitsValidationError ? error.message : "The goal could not be added. Please try again.";
+            if (!(error instanceof TravelCompanion6.Application.GoalsHabitsValidationError))
               console.error("Goal creation failed.", error);
             this.setError(form, "[data-goal-add-error]", message);
           } finally {
@@ -8007,8 +7905,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             await this.refresh(container, tripId, { selector: `[data-habit-row="${created.id}"]`, kind: "enter" });
             container.querySelector('[data-habit-add-form] input[name="title"]')?.focus();
           } catch (error) {
-            const message = error instanceof TravelCompanion2.Application.GoalsHabitsValidationError ? error.message : "The habit could not be added. Please try again.";
-            if (!(error instanceof TravelCompanion2.Application.GoalsHabitsValidationError))
+            const message = error instanceof TravelCompanion6.Application.GoalsHabitsValidationError ? error.message : "The habit could not be added. Please try again.";
+            if (!(error instanceof TravelCompanion6.Application.GoalsHabitsValidationError))
               console.error("Habit creation failed.", error);
             this.setError(form, "[data-habit-add-error]", message);
           } finally {
@@ -8100,8 +7998,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             await this.refresh(container, tripId, { selector: `[data-goal-row="${id}"]`, kind: "state" }, false);
             UI2.Accessibility.announce("Goal updated.");
           } catch (error) {
-            const message = error instanceof TravelCompanion2.Application.GoalsHabitsValidationError ? error.message : "The goal could not be saved. Please try again.";
-            if (!(error instanceof TravelCompanion2.Application.GoalsHabitsValidationError))
+            const message = error instanceof TravelCompanion6.Application.GoalsHabitsValidationError ? error.message : "The goal could not be saved. Please try again.";
+            if (!(error instanceof TravelCompanion6.Application.GoalsHabitsValidationError))
               console.error("Goal update failed.", error);
             this.setError(form, "[data-goal-edit-error]", message);
           } finally {
@@ -8127,8 +8025,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             await this.refresh(container, tripId, { selector: `[data-habit-row="${id}"]`, kind: "state" });
             UI2.Accessibility.announce("Habit updated.");
           } catch (error) {
-            const message = error instanceof TravelCompanion2.Application.GoalsHabitsValidationError ? error.message : "The habit could not be saved. Please try again.";
-            if (!(error instanceof TravelCompanion2.Application.GoalsHabitsValidationError))
+            const message = error instanceof TravelCompanion6.Application.GoalsHabitsValidationError ? error.message : "The habit could not be saved. Please try again.";
+            if (!(error instanceof TravelCompanion6.Application.GoalsHabitsValidationError))
               console.error("Habit update failed.", error);
             this.setError(form, "[data-habit-edit-error]", message);
           } finally {
@@ -8216,10 +8114,10 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         }
       }
       UI2.GoalsHabitsController = GoalsHabitsController;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       class PlanController {
@@ -8286,10 +8184,10 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         }
       }
       UI2.PlanController = PlanController;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       class TravelController {
@@ -8563,7 +8461,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             return;
           input.disabled = true;
           try {
-            const tripDate = this.today ?? TravelCompanion2.Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? TravelCompanion2.Application.Temporal.systemTimeZone());
+            const tripDate = this.today ?? TravelCompanion6.Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? TravelCompanion6.Application.Temporal.systemTimeZone());
             await this.service.setHabitSatisfied(id, trip.id, tripDate, completed);
             await this.refresh(container);
             UI2.Accessibility.announce(completed ? "Habit completed." : "Habit reopened.");
@@ -8597,10 +8495,10 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         }
       }
       UI2.TravelController = TravelController;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       class ReturnController {
@@ -8823,10 +8721,10 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         }
       }
       UI2.ReturnController = ReturnController;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       class RememberController extends UI2.TripScopedController {
@@ -8835,7 +8733,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
           this.service = service;
         }
         render(catalog) {
-          this.timeZone = catalog.timeZone ?? TravelCompanion2.Application.Temporal.systemTimeZone();
+          this.timeZone = catalog.timeZone ?? TravelCompanion6.Application.Temporal.systemTimeZone();
           this.peopleOptions = catalog.peopleOptions ?? [];
           this.placeOptions = catalog.placeOptions ?? [];
           return `
@@ -9113,8 +9011,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             const result = await operation(new FormData(form));
             await this.refresh(container, feedbackFactory?.(result));
           } catch (error) {
-            const message = error instanceof TravelCompanion2.Application.RememberValidationError ? error.message : "This memory could not be saved.";
-            if (!(error instanceof TravelCompanion2.Application.RememberValidationError))
+            const message = error instanceof TravelCompanion6.Application.RememberValidationError ? error.message : "This memory could not be saved.";
+            if (!(error instanceof TravelCompanion6.Application.RememberValidationError))
               console.error("Remember save failed.", error);
             this.setError(form, message);
           } finally {
@@ -9242,10 +9140,10 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         }
       }
       UI2.RememberController = RememberController;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
       const FILTERS = [
@@ -9391,8 +9289,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
           const end = form.elements.namedItem("endDate");
           const kind = form.elements.namedItem("kind");
           const timeZone = form.elements.namedItem("timeZone");
-          const defaultTimeZone = TravelCompanion2.Application.Temporal.systemTimeZone();
-          const today = TravelCompanion2.Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip?.timeZone ?? defaultTimeZone);
+          const defaultTimeZone = TravelCompanion6.Application.Temporal.systemTimeZone();
+          const today = TravelCompanion6.Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip?.timeZone ?? defaultTimeZone);
           if (name)
             name.value = trip?.name ?? "";
           if (start)
@@ -9427,8 +9325,8 @@ This will replace ${current.recordCount} current user records with ${inspected.r
             this.editorDialog(container)?.close();
             await onSaved?.(saved);
           } catch (error) {
-            const message = error instanceof TravelCompanion2.Application.TripValidationError ? error.message : "The trip could not be saved. Please try again.";
-            if (!(error instanceof TravelCompanion2.Application.TripValidationError)) console.error("Trip save failed.", error);
+            const message = error instanceof TravelCompanion6.Application.TripValidationError ? error.message : "The trip could not be saved. Please try again.";
+            if (!(error instanceof TravelCompanion6.Application.TripValidationError)) console.error("Trip save failed.", error);
             this.setFormError(form, message);
           } finally {
             if (save) save.disabled = false;
@@ -9611,7 +9509,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
           return `<div class="screen" data-screen="error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Local data is unavailable</p><p>Ayana could not read its trip records in this browser.</p></section></div>`;
         }
       }
-      const lifecycleSections = () => TravelCompanion2.Application.RouteVocabulary.lifecycle.map((id) => ({ id, ...UI2.RoutePresentation.trip[id] }));
+      const lifecycleSections = () => TravelCompanion6.Application.RouteVocabulary.lifecycle.map((id) => ({ id, ...UI2.RoutePresentation.trip[id] }));
       class TripWorkspaceScreen {
         constructor(trips, preparation, tasks, packing, itinerary, goalsHabits, travel, returns, remember, money, readModels, router, management) {
           this.trips = trips;
@@ -9786,7 +9684,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
                 container.innerHTML = this.renderMissingTrip();
               return;
             }
-            this.moneyUI.useTrip(trip.id, trip.timeZone ?? TravelCompanion2.Application.Temporal.systemTimeZone());
+            this.moneyUI.useTrip(trip.id, trip.timeZone ?? TravelCompanion6.Application.Temporal.systemTimeZone());
             const { money, tripStatus } = await this.readModels.moneyWorkspace(trip);
             if (window.location.hash !== expectedHash)
               return;
@@ -9969,13 +9867,13 @@ ${this.renderTripInstruments(trip, tripStatus, money, true)}
       UI2.TripManagementController = TripManagementController;
       UI2.TripsListScreen = TripsListScreen;
       UI2.TripWorkspaceScreen = TripWorkspaceScreen;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     var UI;
     (function(UI2) {
-      const topLevelNavigation = () => TravelCompanion2.Application.RouteVocabulary.topLevel.map((route) => ({ route, ...UI2.RoutePresentation.topLevel[route] }));
+      const topLevelNavigation = () => TravelCompanion6.Application.RouteVocabulary.topLevel.map((route) => ({ route, ...UI2.RoutePresentation.topLevel[route] }));
       class AppShell {
         constructor(dependencies) {
           this.dependencies = dependencies;
@@ -10116,37 +10014,37 @@ ${this.renderTripInstruments(trip, tripStatus, money, true)}
         }
       }
       UI2.AppShell = AppShell;
-    })(UI = TravelCompanion2.UI || (TravelCompanion2.UI = {}));
-  })(TravelCompanion || (TravelCompanion = {}));
-  var TravelCompanion;
-  (function(TravelCompanion2) {
+    })(UI = TravelCompanion6.UI || (TravelCompanion6.UI = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
+  var TravelCompanion5;
+  (function(TravelCompanion6) {
     function bootstrap() {
-      const database = new TravelCompanion2.Data.AppDatabase();
-      const tripRepository = new TravelCompanion2.Data.TripRepository(database);
-      const tripAggregateRepository = new TravelCompanion2.Data.TripAggregateRepository(database);
-      const inboxRepository = new TravelCompanion2.Data.InboxRepository(database);
-      const workItemRepository = new TravelCompanion2.Data.WorkItemRepository(database);
-      const preparationRepository = new TravelCompanion2.Data.PreparationRepository(workItemRepository);
-      const taskRepository = new TravelCompanion2.Data.TaskRepository(workItemRepository);
-      const itemRepository = new TravelCompanion2.Data.ItemRepository(database);
-      const tripItemRepository = new TravelCompanion2.Data.TripItemRepository(database);
-      const itineraryRepository = new TravelCompanion2.Data.ItineraryRepository(database);
-      const goalRepository = new TravelCompanion2.Data.GoalRepository(workItemRepository);
-      const habitRepository = new TravelCompanion2.Data.HabitRepository(database);
-      const habitCheckInRepository = new TravelCompanion2.Data.HabitCheckInRepository(database);
-      const personRepository = new TravelCompanion2.Data.PersonRepository(database);
-      const encounterRepository = new TravelCompanion2.Data.EncounterRepository(database);
-      const placeRepository = new TravelCompanion2.Data.PlaceRepository(database);
-      const placeVisitRepository = new TravelCompanion2.Data.PlaceVisitRepository(database);
-      const journalRepository = new TravelCompanion2.Data.JournalRepository(database);
-      const documentRepository = new TravelCompanion2.Data.DocumentRepository(database);
-      const moneySettingsRepository = new TravelCompanion2.Data.TripMoneySettingsRepository(database);
-      const appSettingsRepository = new TravelCompanion2.Data.AppSettingsRepository(database);
-      const expenseCategoryRepository = new TravelCompanion2.Data.ExpenseCategoryRepository(database);
-      const categoryBudgetRepository = new TravelCompanion2.Data.CategoryBudgetRepository(database);
-      const expenseRepository = new TravelCompanion2.Data.ExpenseRepository(database);
-      const payableRepository = new TravelCompanion2.Data.PayableRepository(database);
-      const snapshotLoader = new TravelCompanion2.Application.TripSnapshotLoader({
+      const database = new TravelCompanion6.Data.AppDatabase();
+      const tripRepository = new TravelCompanion6.Data.TripRepository(database);
+      const tripAggregateRepository = new TravelCompanion6.Data.TripAggregateRepository(database);
+      const inboxRepository = new TravelCompanion6.Data.InboxRepository(database);
+      const workItemRepository = new TravelCompanion6.Data.WorkItemRepository(database);
+      const preparationRepository = new TravelCompanion6.Data.PreparationRepository(workItemRepository);
+      const taskRepository = new TravelCompanion6.Data.TaskRepository(workItemRepository);
+      const itemRepository = new TravelCompanion6.Data.ItemRepository(database);
+      const tripItemRepository = new TravelCompanion6.Data.TripItemRepository(database);
+      const itineraryRepository = new TravelCompanion6.Data.ItineraryRepository(database);
+      const goalRepository = new TravelCompanion6.Data.GoalRepository(workItemRepository);
+      const habitRepository = new TravelCompanion6.Data.HabitRepository(database);
+      const habitCheckInRepository = new TravelCompanion6.Data.HabitCheckInRepository(database);
+      const personRepository = new TravelCompanion6.Data.PersonRepository(database);
+      const encounterRepository = new TravelCompanion6.Data.EncounterRepository(database);
+      const placeRepository = new TravelCompanion6.Data.PlaceRepository(database);
+      const placeVisitRepository = new TravelCompanion6.Data.PlaceVisitRepository(database);
+      const journalRepository = new TravelCompanion6.Data.JournalRepository(database);
+      const documentRepository = new TravelCompanion6.Data.DocumentRepository(database);
+      const moneySettingsRepository = new TravelCompanion6.Data.TripMoneySettingsRepository(database);
+      const appSettingsRepository = new TravelCompanion6.Data.AppSettingsRepository(database);
+      const expenseCategoryRepository = new TravelCompanion6.Data.ExpenseCategoryRepository(database);
+      const categoryBudgetRepository = new TravelCompanion6.Data.CategoryBudgetRepository(database);
+      const expenseRepository = new TravelCompanion6.Data.ExpenseRepository(database);
+      const payableRepository = new TravelCompanion6.Data.PayableRepository(database);
+      const snapshotLoader = new TravelCompanion6.Application.TripSnapshotLoader({
         workItems: workItemRepository,
         preparation: preparationRepository,
         tasks: taskRepository,
@@ -10169,25 +10067,25 @@ ${this.renderTripInstruments(trip, tripStatus, money, true)}
         payables: payableRepository,
         appSettings: appSettingsRepository
       });
-      const readModels = new TravelCompanion2.Application.TripReadModelService(snapshotLoader);
-      const preparationService = new TravelCompanion2.Application.PreparationService(preparationRepository);
-      const taskService = new TravelCompanion2.Application.TaskService(taskRepository, tripRepository);
-      const packingService = new TravelCompanion2.Application.PackingService(itemRepository, tripItemRepository);
-      const goalsHabitsService = new TravelCompanion2.Application.GoalsHabitsService(goalRepository, habitRepository, habitCheckInRepository);
-      const moneyService = new TravelCompanion2.Application.MoneyService(moneySettingsRepository, expenseCategoryRepository, categoryBudgetRepository, expenseRepository, payableRepository, appSettingsRepository, itineraryRepository, tripRepository);
-      const documentService = new TravelCompanion2.Application.DocumentService(documentRepository, itineraryRepository, tripRepository);
-      const itineraryService = new TravelCompanion2.Application.ItineraryService(itineraryRepository, documentService, snapshotLoader, tripRepository);
-      const rememberService = new TravelCompanion2.Application.RememberService(journalRepository, personRepository, encounterRepository, placeRepository, placeVisitRepository, tripRepository);
-      const travelService = new TravelCompanion2.Application.TravelService(preparationService, taskService, packingService, goalsHabitsService, habitCheckInRepository, snapshotLoader);
-      const returnService = new TravelCompanion2.Application.ReturnService(taskService, packingService, snapshotLoader);
-      const tripService = new TravelCompanion2.Application.TripService(tripRepository, tripAggregateRepository);
-      const globalTodayService = new TravelCompanion2.Application.GlobalTodayService(tripService, readModels, travelService);
-      const itemLibraryService = new TravelCompanion2.Application.ItemLibraryService(itemRepository, tripItemRepository);
-      const peopleService = new TravelCompanion2.Application.PeopleService(personRepository, encounterRepository, itineraryRepository);
-      const settingsService = new TravelCompanion2.Application.SettingsService(appSettingsRepository);
-      const backupService = new TravelCompanion2.Application.BackupService(new TravelCompanion2.Data.BackupRepository(database), appSettingsRepository);
-      const storageStatusService = new TravelCompanion2.Application.StorageStatusService(new TravelCompanion2.Data.StorageInfoRepository(database), new TravelCompanion2.Application.StoragePersistenceService());
-      const inboxDestinations = new TravelCompanion2.Application.InboxDestinationHandlers({
+      const readModels = new TravelCompanion6.Application.TripReadModelService(snapshotLoader);
+      const preparationService = new TravelCompanion6.Application.PreparationService(preparationRepository);
+      const taskService = new TravelCompanion6.Application.TaskService(taskRepository, tripRepository);
+      const packingService = new TravelCompanion6.Application.PackingService(itemRepository, tripItemRepository);
+      const goalsHabitsService = new TravelCompanion6.Application.GoalsHabitsService(goalRepository, habitRepository, habitCheckInRepository);
+      const moneyService = new TravelCompanion6.Application.MoneyService(moneySettingsRepository, expenseCategoryRepository, categoryBudgetRepository, expenseRepository, payableRepository, appSettingsRepository, itineraryRepository, tripRepository);
+      const documentService = new TravelCompanion6.Application.DocumentService(documentRepository, itineraryRepository, tripRepository);
+      const itineraryService = new TravelCompanion6.Application.ItineraryService(itineraryRepository, documentService, snapshotLoader, tripRepository);
+      const rememberService = new TravelCompanion6.Application.RememberService(journalRepository, personRepository, encounterRepository, placeRepository, placeVisitRepository, tripRepository);
+      const travelService = new TravelCompanion6.Application.TravelService(preparationService, taskService, packingService, goalsHabitsService, habitCheckInRepository, snapshotLoader);
+      const returnService = new TravelCompanion6.Application.ReturnService(taskService, packingService, snapshotLoader);
+      const tripService = new TravelCompanion6.Application.TripService(tripRepository, tripAggregateRepository);
+      const globalTodayService = new TravelCompanion6.Application.GlobalTodayService(tripService, readModels, travelService);
+      const itemLibraryService = new TravelCompanion6.Application.ItemLibraryService(itemRepository, tripItemRepository);
+      const peopleService = new TravelCompanion6.Application.PeopleService(personRepository, encounterRepository, itineraryRepository);
+      const settingsService = new TravelCompanion6.Application.SettingsService(appSettingsRepository);
+      const backupService = new TravelCompanion6.Application.BackupService(new TravelCompanion6.Data.BackupRepository(database), appSettingsRepository);
+      const storageStatusService = new TravelCompanion6.Application.StorageStatusService(new TravelCompanion6.Data.StorageInfoRepository(database), new TravelCompanion6.Application.StoragePersistenceService());
+      const inboxDestinations = new TravelCompanion6.Application.InboxDestinationHandlers({
         preparation: preparationService,
         tasks: taskService,
         packing: packingService,
@@ -10197,9 +10095,9 @@ ${this.renderTripInstruments(trip, tripStatus, money, true)}
         money: moneyService,
         documents: documentService
       });
-      const inboxService = new TravelCompanion2.Application.InboxService(inboxRepository, tripService, inboxDestinations);
-      const shell = new TravelCompanion2.UI.AppShell({
-        router: new TravelCompanion2.Application.HashRouter(),
+      const inboxService = new TravelCompanion6.Application.InboxService(inboxRepository, tripService, inboxDestinations);
+      const shell = new TravelCompanion6.UI.AppShell({
+        router: new TravelCompanion6.Application.HashRouter(),
         storageStatus: storageStatusService,
         trips: tripService,
         preparation: preparationService,
@@ -10233,8 +10131,8 @@ ${this.renderTripInstruments(trip, tripStatus, money, true)}
         }
       }
     });
-  })(TravelCompanion || (TravelCompanion = {}));
+  })(TravelCompanion5 || (TravelCompanion5 = {}));
 
   // src/main.ts
-  globalThis.TravelCompanion = TravelCompanion;
+  globalThis.TravelCompanion = TravelCompanion5;
 })();
