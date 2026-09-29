@@ -1,13 +1,27 @@
-const PATHS: any = {
+import type { MoreSection, TopLevelRouteName, TripLifecycle } from "../application";
+
+const PATHS: Readonly<Record<TopLevelRouteName, string>> = {
     trips: '<path d="M4 7.5h16v11H4z"/><path d="M8 7.5V5.75A1.75 1.75 0 0 1 9.75 4h4.5A1.75 1.75 0 0 1 16 5.75V7.5"/><path d="M4 12h16"/>',
     today: '<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 9.5h16"/><path d="M8 13h3v3H8z"/>',
     inbox: '<path d="M4 5h16v14H4z"/><path d="m4 13 4-4h8l4 4"/><path d="M8 13h8"/>',
     more: '<circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>'
 };
-export function icon(name: any) {
+export function icon(name: TopLevelRouteName): string {
     return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
 }
-export const RoutePresentation: any = Object.freeze({
+export interface RoutePresentationContract {
+    readonly topLevel: Readonly<Record<TopLevelRouteName, { readonly label: string; readonly icon: TopLevelRouteName }>>;
+    readonly trip: Readonly<Record<TripLifecycle | "money", {
+        readonly label: string;
+        readonly eyebrow?: string;
+        readonly title?: string;
+        readonly description?: string;
+        readonly modules?: readonly string[];
+    }>>;
+    readonly more: Readonly<Record<MoreSection, { readonly label: string; readonly description: string }>>;
+}
+
+export const RoutePresentation: RoutePresentationContract = Object.freeze({
     topLevel: Object.freeze({
         trips: Object.freeze({ label: "Trips", icon: "trips" }),
         today: Object.freeze({ label: "Today", icon: "today" }),
