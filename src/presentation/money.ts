@@ -152,44 +152,44 @@ ${this.renderExpenseDialog(catalog)}
       </div>`;
     }
     handleClick(container: PresentationContainer, target: Element): boolean {
-        const edit = target.closest("[data-money-expense-edit]");
+        const edit = target.closest<HTMLElement>("[data-money-expense-edit]");
         if (edit?.dataset.moneyExpenseEdit) {
             void this.openExpenseEditor(container, edit.dataset.moneyExpenseEdit);
             return true;
         }
-        const remove = target.closest("[data-money-expense-delete]");
+        const remove = target.closest<HTMLElement>("[data-money-expense-delete]");
         if (remove?.dataset.moneyExpenseDelete) {
             void this.deleteExpense(container, remove.dataset.moneyExpenseDelete);
             return true;
         }
-        const deleteBudget = target.closest("[data-money-category-budget-delete]");
+        const deleteBudget = target.closest<HTMLElement>("[data-money-category-budget-delete]");
         if (deleteBudget?.dataset.moneyCategoryBudgetDelete) {
             void this.deleteCategoryBudget(container, deleteBudget.dataset.moneyCategoryBudgetDelete);
             return true;
         }
-        const payablePaid = target.closest("[data-money-payable-paid]");
+        const payablePaid = target.closest<HTMLElement>("[data-money-payable-paid]");
         if (payablePaid?.dataset.moneyPayablePaid) {
             void this.markPayablePaid(container, payablePaid.dataset.moneyPayablePaid, false, payablePaid);
             return true;
         }
-        const payablePaidExpense = target.closest("[data-money-payable-paid-expense]");
+        const payablePaidExpense = target.closest<HTMLElement>("[data-money-payable-paid-expense]");
         if (payablePaidExpense?.dataset.moneyPayablePaidExpense) {
             void this.markPayablePaid(container, payablePaidExpense.dataset.moneyPayablePaidExpense, true, payablePaidExpense);
             return true;
         }
-        const payableDelete = target.closest("[data-money-payable-delete]");
+        const payableDelete = target.closest<HTMLElement>("[data-money-payable-delete]");
         if (payableDelete?.dataset.moneyPayableDelete) {
             void this.deletePayable(container, payableDelete.dataset.moneyPayableDelete);
             return true;
         }
-        const categoryDelete = target.closest("[data-money-category-delete]");
+        const categoryDelete = target.closest<HTMLElement>("[data-money-category-delete]");
         if (categoryDelete?.dataset.moneyCategoryDelete) {
             void this.deleteCategory(container, categoryDelete.dataset.moneyCategoryDelete);
             return true;
         }
-        const close = target.closest("[data-money-expense-dialog-close]");
+        const close = target.closest<HTMLElement>("[data-money-expense-dialog-close]");
         if (close) {
-            container.querySelector("[data-money-expense-dialog]")?.close();
+            container.querySelector<HTMLDialogElement>("[data-money-expense-dialog]")?.close();
             return true;
         }
         return false;
