@@ -486,7 +486,7 @@ interface MoreController {
     handleChange?(event: Event): void;
     handleSubmit?(event: Event): void;
 }
-const moreSections = () => Application.RouteVocabulary.more.map((id: any) => ({ id, ...RoutePresentation.more[id] }));
+const moreSections = () => Application.ROUTE_VOCABULARY.more.map((id: any) => ({ id, ...RoutePresentation.more[id] }));
 export class MoreScreen {
     declare private readonly router: Application.HashRouter;
     declare private section: Application.MoreSection;
@@ -495,7 +495,7 @@ export class MoreScreen {
     declare private activeController: MoreController | null;
     constructor(services: import("./contracts").AppShellDependencies["more"], router: Application.HashRouter) {
         this.router = router;
-        this.section = Application.RouteVocabulary.more[0] as Application.MoreSection;
+        this.section = Application.ROUTE_VOCABULARY.more[0] as Application.MoreSection;
         this.container = null;
         const refresh = () => this.refresh();
         this.controllers = Object.freeze({
