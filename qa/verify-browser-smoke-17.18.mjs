@@ -302,8 +302,26 @@ try {
     // Browser shutdown below is authoritative.
   }
   socket.close();
+
+  const browserExited = new Promise((resolve) => {
+    if (browserProcess.exitCode !== null) {
+      resolve();
+      return;
+    }
+    browserProcess.once("exit", resolve);
+  });
   browserProcess.kill("SIGTERM");
-  fs.rmSync(profile, { recursive: true, force: true });
+  await Promise.race([browserExited, delay(3_000)]);
+
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 });
+      break;
+    } catch (error) {
+      if (attempt === 7) throw error;
+      await delay(150);
+    }
+  }
 }
 
 console.log(`PASS: ${checks} Phase 17.18 direct-file Chromium + IndexedDB smoke checks`);
