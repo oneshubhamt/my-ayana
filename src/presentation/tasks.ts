@@ -21,7 +21,7 @@ export class TaskController extends TripScopedController {
         if (action === "delete" && id) void this.deleteTask(container, id, button);
         return true;
     }
-    handleChange(container: HTMLElement, target: EventTarget | null): boolean {
+    handleChange(container: HTMLElement, target: HTMLInputElement): boolean {
         if (!target.matches("[data-task-toggle]")) return false;
         const id = target.dataset.taskId;
         if (id) void this.toggleTask(container, id, target.checked, target);
