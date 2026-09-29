@@ -132,7 +132,7 @@ export class PackingController extends TripScopedController {
             tripItem.acquiredDuringTrip ? "Acquired here" : null,
             tripItem.bag ? `Bag · ${tripItem.bag}` : null,
             tripItem.location ? `At · ${tripItem.location}` : null
-        ].filter((value: any) => Boolean(value));
+        ].filter((value): value is string => Boolean(value));
         return `
 <article class="packing-item" role="listitem" data-packing-item="${id}" data-packing-state="${tripItem.state}">
   <div class="packing-item__body">
