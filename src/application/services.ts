@@ -1053,7 +1053,7 @@ export class ItineraryService {
         if (override && !Temporal.isValidTimeZone(override))
             throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
         const effectiveTimeZone = override || tripTimeZone;
-        const startsAt = Dates.localDateTimeToIso(input.startsAtLocal, effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", (message: any) => new ItineraryValidationError(message));
+        const startsAt = Dates.localDateTimeToIso(input.startsAtLocal ?? "", effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", (message: any) => new ItineraryValidationError(message));
         const timeZone = override && override !== tripTimeZone ? override : undefined;
         const location = Text.optional(input.location, 180, "Keep the location under 180 characters.", (message: any) => new ItineraryValidationError(message));
         const notes = Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", (message: any) => new ItineraryValidationError(message));
