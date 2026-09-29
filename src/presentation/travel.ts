@@ -1,6 +1,5 @@
 import type { ISODate, Trip, TripId } from "../domain";
 import type { PresentationContainer, TripDataChangedHandler } from "./contracts";
-import type { PresentationContainer } from "./contracts";
 import * as Application from "../application";
 import { tripPresentationEmphasis } from "./emphasis";
 import { Format } from "./format";
@@ -11,7 +10,7 @@ export class TravelController {
     declare private readonly router: Application.HashRouter;
     declare private trip: Trip | null;
     declare private today: ISODate | null;
-    declare private tripDataChanged: ((container: PresentationContainer, tripId: TripId) => void | Promise<void>) | null;
+    declare private tripDataChanged: TripDataChangedHandler | null;
     constructor(service: Application.TravelService, router: Application.HashRouter) {
         this.service = service;
         this.router = router;
@@ -26,7 +25,7 @@ export class TravelController {
     setTripDataChangedHandler(handler: TripDataChangedHandler | null): void {
         this.tripDataChanged = handler;
     }
-    async notifyTripDataChanged(container: any, tripId: any) {
+    private async notifyTripDataChanged(container: PresentationContainer, tripId: TripId): Promise<void> {
         if (!tripId || !this.tripDataChanged)
             return;
         try { await this.tripDataChanged(container, tripId); }
