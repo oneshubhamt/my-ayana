@@ -24,8 +24,8 @@ jobs:
       - name: Install development toolchain
         run: npm install --ignore-scripts --no-audit --no-fund
 
-      - name: Build and run regression QA
-        run: npm test
+      - name: Build and run full regression QA
+        run: npm run test:full
 
       - name: Verify generated browser artifact is current
         run: git diff --exit-code -- app.js
