@@ -486,7 +486,7 @@ interface MoreController {
     handleChange?(event: Event): void;
     handleSubmit?(event: Event): void;
 }
-const moreSections = () => Application.ROUTE_VOCABULARY.more.map((id: any) => ({ id, ...RoutePresentation.more[id] }));
+const moreSections = () => Application.ROUTE_VOCABULARY.more.map((id) => ({ id, ...RoutePresentation.more[id] }));
 export class MoreScreen {
     declare private readonly router: Application.HashRouter;
     declare private section: Application.MoreSection;
