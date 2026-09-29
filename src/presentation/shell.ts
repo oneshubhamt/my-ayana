@@ -13,7 +13,16 @@ import {
 
 const topLevelNavigation = () => Application.RouteVocabulary.topLevel.map((route: any) => ({ route, ...RoutePresentation.topLevel[route] }));
 export class AppShell {
-    [key: string]: any;
+    declare private readonly dependencies: AppShellDependencies;
+    declare private root: HTMLElement;
+    declare private readonly tripsListScreen: TripsListScreen;
+    declare private readonly tripWorkspaceScreen: TripWorkspaceScreen;
+    declare private readonly todayScreen: GlobalTodayScreen;
+    declare private readonly inboxScreen: InboxScreen;
+    declare private readonly moreScreen: MoreScreen;
+    declare private renderSequence: number;
+    declare private currentRoute: PresentationRoute | null;
+
     constructor(dependencies: AppShellDependencies) {
         this.dependencies = dependencies;
         this.root = void 0;
@@ -35,7 +44,7 @@ export class AppShell {
         this.inboxScreen = new InboxScreen(dependencies.inbox, dependencies.router);
         this.moreScreen = new MoreScreen(dependencies.more, dependencies.router);
     }
-    mount() {
+    mount(): void {
         this.root.innerHTML = `
 <a class="skip-link" href="#main-content" data-skip-link>Skip to content</a>
 <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-app-announcer></div>
