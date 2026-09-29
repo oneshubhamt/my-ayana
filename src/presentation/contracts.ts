@@ -1,4 +1,4 @@
-import type { BackupDestination, ThemePreference } from "../domain";
+import type { BackupDestination, ThemePreference, TripId } from "../domain";
 import type {
   BackupService,
   DocumentService,
@@ -24,6 +24,10 @@ import type {
 } from "../application";
 
 export type PresentationContainer = HTMLElement;
+export type TripDataChangedHandler = (
+  container: PresentationContainer,
+  tripId: TripId,
+) => void | Promise<void>;
 
 export interface PresentationKernelContract {
   start(): void;
