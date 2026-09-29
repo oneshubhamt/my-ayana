@@ -1,7 +1,17 @@
+import * as Application from "../application";
 import type { AppShellDependencies, PresentationRoute } from "./contracts";
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import { GlobalTodayScreen } from "./today";
+import { InboxScreen } from "./inbox";
+import { MoreScreen } from "./more";
+import { RoutePresentation, icon } from "./navigation";
+import { Accessibility } from "./primitives";
+import {
+  TripManagementController,
+  TripsListScreen,
+  TripWorkspaceScreen,
+} from "./trips";
 
-const topLevelNavigation = () => TravelCompanion.Application.RouteVocabulary.topLevel.map((route: any) => ({ route, ...UI.RoutePresentation.topLevel[route] }));
+const topLevelNavigation = () => Application.RouteVocabulary.topLevel.map((route: any) => ({ route, ...RoutePresentation.topLevel[route] }));
 export class AppShell {
     [key: string]: any;
     constructor(dependencies: AppShellDependencies) {
@@ -18,12 +28,12 @@ export class AppShell {
         if (!root)
             throw new Error("App root element was not found.");
         this.root = root;
-        const tripManagement = new UI.TripManagementController(dependencies.trips);
-        this.tripsListScreen = new UI.TripsListScreen(dependencies.trips, dependencies.router, tripManagement);
-        this.tripWorkspaceScreen = new UI.TripWorkspaceScreen(dependencies.trips, dependencies.preparation, dependencies.tasks, dependencies.packing, dependencies.itinerary, dependencies.goalsHabits, dependencies.travel, dependencies.returns, dependencies.remember, dependencies.money, dependencies.readModels, dependencies.router, tripManagement);
-        this.todayScreen = new UI.GlobalTodayScreen(dependencies.today, dependencies.router);
-        this.inboxScreen = new UI.InboxScreen(dependencies.inbox, dependencies.router);
-        this.moreScreen = new UI.MoreScreen(dependencies.more, dependencies.router);
+        const tripManagement = new TripManagementController(dependencies.trips);
+        this.tripsListScreen = new TripsListScreen(dependencies.trips, dependencies.router, tripManagement);
+        this.tripWorkspaceScreen = new TripWorkspaceScreen(dependencies.trips, dependencies.preparation, dependencies.tasks, dependencies.packing, dependencies.itinerary, dependencies.goalsHabits, dependencies.travel, dependencies.returns, dependencies.remember, dependencies.money, dependencies.readModels, dependencies.router, tripManagement);
+        this.todayScreen = new GlobalTodayScreen(dependencies.today, dependencies.router);
+        this.inboxScreen = new InboxScreen(dependencies.inbox, dependencies.router);
+        this.moreScreen = new MoreScreen(dependencies.more, dependencies.router);
     }
     mount() {
         this.root.innerHTML = `
@@ -56,7 +66,7 @@ export class AppShell {
     renderNavigation() {
         return topLevelNavigation().map(({ route, label, icon: iconName }: any) => {
             const href = this.dependencies.router.routeFor(route).hash;
-            return `<a class="nav-item" href="${href}" data-nav="${route}">${UI.icon(iconName)}<span>${label}</span></a>`;
+            return `<a class="nav-item" href="${href}" data-nav="${route}">${icon(iconName)}<span>${label}</span></a>`;
         }).join("");
     }
     async renderRoute(route: PresentationRoute) {
@@ -65,7 +75,7 @@ export class AppShell {
         const main = this.root.querySelector("#main-content");
         if (!main)
             throw new Error("Main content container was not found.");
-        UI.Accessibility.setBusy(main, true);
+        Accessibility.setBusy(main, true);
         this.setActiveNavigation(route.kind === "trip" || route.kind === "trip-money" ? "trips" : route.name);
         try {
             if (route.kind === "trip") {
@@ -73,7 +83,7 @@ export class AppShell {
                 await this.tripWorkspaceScreen.mountWorkspace(main, route);
             }
             else if (route.kind === "trip-money") {
-                document.title = `${UI.RoutePresentation.trip.money.label} · Ayana`;
+                document.title = `${RoutePresentation.trip.money.label} · Ayana`;
                 await this.tripWorkspaceScreen.mountMoney(main, route);
             }
             else if (route.name === "trips") {
@@ -91,18 +101,18 @@ export class AppShell {
                 await this.inboxScreen.mount(main);
             }
             else if (route.kind === "more") {
-                const label = UI.RoutePresentation.more[route.section]?.label ?? "More";
+                const label = RoutePresentation.more[route.section]?.label ?? "More";
                 document.title = `${label} · Ayana`;
                 await this.moreScreen.mount(main, route);
             }
         }
         finally {
             if (sequence === this.renderSequence) {
-                UI.Accessibility.setBusy(main, false);
+                Accessibility.setBusy(main, false);
                 const sameTripLifecycle = previousRoute?.kind === "trip" && route.kind === "trip" && previousRoute.tripId === route.tripId;
                 if (previousRoute && !sameTripLifecycle)
-                    UI.Accessibility.focusMain(main);
-                UI.Accessibility.announce(document.title.replace(/ · Ayana$/, ""));
+                    Accessibility.focusMain(main);
+                Accessibility.announce(document.title.replace(/ · Ayana$/, ""));
                 this.currentRoute = route;
             }
         }
@@ -149,4 +159,3 @@ export class AppShell {
         }
     }
 }
-UI.AppShell = AppShell;

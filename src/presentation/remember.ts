@@ -1,13 +1,16 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import * as Application from "../application";
+import { Format } from "./format";
+import { TripScopedController } from "./money";
+import { Accessibility, Feedback, escapeHtml } from "./primitives";
 
-export class RememberController extends UI.TripScopedController {
+export class RememberController extends TripScopedController {
     [key: string]: any;
     constructor(service: any) {
         super();
         this.service = service;
     }
     render(catalog: any) {
-        this.timeZone = catalog.timeZone ?? TravelCompanion.Application.Temporal.systemTimeZone();
+        this.timeZone = catalog.timeZone ?? Application.Temporal.systemTimeZone();
         this.peopleOptions = catalog.peopleOptions ?? [];
         this.placeOptions = catalog.placeOptions ?? [];
         return `
@@ -54,7 +57,7 @@ export class RememberController extends UI.TripScopedController {
   <section class="remember-reflection tc-card" aria-labelledby="remember-reflection-title">
     <header class="remember-panel__header"><div><p class="kicker">Final reflection</p><h3 id="remember-reflection-title">Close the story</h3><p>An optional closing reflection for the trip.</p></div>${catalog.finalReflection ? `<span class="tc-chip tc-chip--accent">Saved</span>` : `<span class="tc-chip">Optional</span>`}</header>
     <form class="remember-reflection-form" data-remember-final-form novalidate>
-      <textarea class="tc-field remember-textarea remember-textarea--reflection" name="content" maxlength="6000" placeholder="What do you want to carry forward from this trip?">${UI.escapeHtml(catalog.finalReflection?.content ?? "")}</textarea>
+      <textarea class="tc-field remember-textarea remember-textarea--reflection" name="content" maxlength="6000" placeholder="What do you want to carry forward from this trip?">${escapeHtml(catalog.finalReflection?.content ?? "")}</textarea>
       <div class="remember-form-footer"><p class="form-error" data-remember-error role="alert" aria-live="assertive"></p><button class="tc-button tc-button--primary" type="submit">${catalog.finalReflection ? "Save reflection" : "Add final reflection"}</button></div>
     </form>
   </section>
@@ -131,7 +134,7 @@ export class RememberController extends UI.TripScopedController {
         return false;
     }
     metric(label: any, value: any, detail: any) {
-        return `<div class="remember-metric tc-metric"><span>${UI.escapeHtml(label)}</span><strong>${UI.escapeHtml(value)}</strong><small>${UI.escapeHtml(detail)}</small></div>`;
+        return `<div class="remember-metric tc-metric"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(detail)}</small></div>`;
     }
     renderJournalCapture() {
         return `
@@ -149,10 +152,10 @@ export class RememberController extends UI.TripScopedController {
     }
     renderJournalEntry(entry: any) {
         return `
-<article class="remember-journal-entry" role="listitem" data-object-kind="journal" data-remember-kind="journal" data-journal-type="${UI.escapeHtml(entry.type)}" data-remember-id="${UI.escapeHtml(entry.id)}">
-  <div class="remember-journal-entry__meta"><span class="tc-chip">${UI.escapeHtml(this.service.journalTypeLabel(entry.type))}</span>${entry.pinnedToToday ? `<span class="tc-chip tc-chip--accent">Today${entry.importantUntil ? ` · until ${UI.escapeHtml(UI.Format.date(entry.importantUntil, false))}` : ""}</span>` : ""}<time datetime="${UI.escapeHtml(entry.occurredAt)}">${UI.escapeHtml(UI.Format.dateTime(entry.occurredAt, this.timeZone))}</time></div>
-  <p>${UI.escapeHtml(entry.content).replace(/\n/g, "<br>")}</p>
-  <button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-journal" data-id="${UI.escapeHtml(entry.id)}">Edit</button>
+<article class="remember-journal-entry" role="listitem" data-object-kind="journal" data-remember-kind="journal" data-journal-type="${escapeHtml(entry.type)}" data-remember-id="${escapeHtml(entry.id)}">
+  <div class="remember-journal-entry__meta"><span class="tc-chip">${escapeHtml(this.service.journalTypeLabel(entry.type))}</span>${entry.pinnedToToday ? `<span class="tc-chip tc-chip--accent">Today${entry.importantUntil ? ` · until ${escapeHtml(Format.date(entry.importantUntil, false))}` : ""}</span>` : ""}<time datetime="${escapeHtml(entry.occurredAt)}">${escapeHtml(Format.dateTime(entry.occurredAt, this.timeZone))}</time></div>
+  <p>${escapeHtml(entry.content).replace(/\n/g, "<br>")}</p>
+  <button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-journal" data-id="${escapeHtml(entry.id)}">Edit</button>
 </article>`;
     }
     renderPersonCapture() {
@@ -178,12 +181,12 @@ export class RememberController extends UI.TripScopedController {
     }
     renderPersonPicker(selectedId: any = "") {
         const options = this.peopleOptions ?? [];
-        return `<label class="form-field remember-span-2"><span>Saved person</span><input class="tc-field" type="search" data-remember-person-search autocomplete="off" placeholder="Search saved people" /><select class="tc-field" name="personId" data-remember-person-select><option value="">Create new person</option>${options.map((person: any) => `<option value="${UI.escapeHtml(person.id)}"${person.id === selectedId ? " selected" : ""}>${UI.escapeHtml(UI.Format.personLabel(person))}</option>`).join("")}</select></label>`;
+        return `<label class="form-field remember-span-2"><span>Saved person</span><input class="tc-field" type="search" data-remember-person-search autocomplete="off" placeholder="Search saved people" /><select class="tc-field" name="personId" data-remember-person-select><option value="">Create new person</option>${options.map((person: any) => `<option value="${escapeHtml(person.id)}"${person.id === selectedId ? " selected" : ""}>${escapeHtml(Format.personLabel(person))}</option>`).join("")}</select></label>`;
     }
     renderEncounter(entry: any) {
-        const meta = [entry.encounter.occurredAt ? UI.Format.dateTime(entry.encounter.occurredAt, this.timeZone) : "", entry.encounter.place, entry.encounter.context].filter(Boolean);
+        const meta = [entry.encounter.occurredAt ? Format.dateTime(entry.encounter.occurredAt, this.timeZone) : "", entry.encounter.place, entry.encounter.context].filter(Boolean);
         const contact = [entry.person.phone, entry.person.email, entry.person.otherContact].filter(Boolean).join(" · ");
-        return `<article class="remember-compact-row" data-object-kind="person" data-remember-kind="person" data-remember-id="${UI.escapeHtml(entry.encounter.id)}"><div><strong>${UI.escapeHtml(entry.person.name)}</strong>${contact ? `<small>${UI.escapeHtml(contact)}</small>` : ""}${meta.length ? `<span>${meta.map((item: any) => UI.escapeHtml(String(item))).join(" · ")}</span>` : ""}${entry.encounter.notes ? `<p>${UI.escapeHtml(entry.encounter.notes)}</p>` : ""}${entry.encounter.followUpNote ? `<p><strong>Follow-up note:</strong> ${UI.escapeHtml(entry.encounter.followUpNote)}</p>` : ""}</div><button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-encounter" data-id="${UI.escapeHtml(entry.encounter.id)}">Edit</button></article>`;
+        return `<article class="remember-compact-row" data-object-kind="person" data-remember-kind="person" data-remember-id="${escapeHtml(entry.encounter.id)}"><div><strong>${escapeHtml(entry.person.name)}</strong>${contact ? `<small>${escapeHtml(contact)}</small>` : ""}${meta.length ? `<span>${meta.map((item: any) => escapeHtml(String(item))).join(" · ")}</span>` : ""}${entry.encounter.notes ? `<p>${escapeHtml(entry.encounter.notes)}</p>` : ""}${entry.encounter.followUpNote ? `<p><strong>Follow-up note:</strong> ${escapeHtml(entry.encounter.followUpNote)}</p>` : ""}</div><button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-encounter" data-id="${escapeHtml(entry.encounter.id)}">Edit</button></article>`;
     }
     renderPlaceCapture() {
         return `
@@ -201,13 +204,13 @@ export class RememberController extends UI.TripScopedController {
     }
     renderPlacePicker(selectedId: any = "") {
         const options = this.placeOptions ?? [];
-        return `<label class="form-field remember-span-2"><span>Saved place</span><input class="tc-field" type="search" data-remember-place-search autocomplete="off" placeholder="Search saved places" /><select class="tc-field" name="placeId" data-remember-place-select><option value="">Create new place</option>${options.map((place: any) => `<option value="${UI.escapeHtml(place.id)}"${place.id === selectedId ? " selected" : ""}>${UI.escapeHtml(`${place.name} · ID ${String(place.id).slice(-6)}`)}</option>`).join("")}</select></label>`;
+        return `<label class="form-field remember-span-2"><span>Saved place</span><input class="tc-field" type="search" data-remember-place-search autocomplete="off" placeholder="Search saved places" /><select class="tc-field" name="placeId" data-remember-place-select><option value="">Create new place</option>${options.map((place: any) => `<option value="${escapeHtml(place.id)}"${place.id === selectedId ? " selected" : ""}>${escapeHtml(`${place.name} · ID ${String(place.id).slice(-6)}`)}</option>`).join("")}</select></label>`;
     }
     renderPlace(entry: any) {
-        const meta = [entry.visit.occurredAt ? UI.Format.dateTime(entry.visit.occurredAt, this.timeZone) : "", entry.visit.context].filter(Boolean);
-        return `<article class="remember-compact-row" data-object-kind="place" data-remember-kind="place" data-remember-id="${UI.escapeHtml(entry.visit.id)}"><div><strong>${UI.escapeHtml(entry.place.name)}</strong>${meta.length ? `<span>${meta.map((item: any) => UI.escapeHtml(String(item))).join(" · ")}</span>` : ""}${entry.visit.notes ? `<p>${UI.escapeHtml(entry.visit.notes)}</p>` : ""}</div><button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-place" data-id="${UI.escapeHtml(entry.visit.id)}">Edit</button></article>`;
+        const meta = [entry.visit.occurredAt ? Format.dateTime(entry.visit.occurredAt, this.timeZone) : "", entry.visit.context].filter(Boolean);
+        return `<article class="remember-compact-row" data-object-kind="place" data-remember-kind="place" data-remember-id="${escapeHtml(entry.visit.id)}"><div><strong>${escapeHtml(entry.place.name)}</strong>${meta.length ? `<span>${meta.map((item: any) => escapeHtml(String(item))).join(" · ")}</span>` : ""}${entry.visit.notes ? `<p>${escapeHtml(entry.visit.notes)}</p>` : ""}</div><button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-place" data-id="${escapeHtml(entry.visit.id)}">Edit</button></article>`;
     }
-    empty(title: any, detail: any) { return `<div class="remember-empty"><p>${UI.escapeHtml(title)}</p><span>${UI.escapeHtml(detail)}</span></div>`; }
+    empty(title: any, detail: any) { return `<div class="remember-empty"><p>${escapeHtml(title)}</p><span>${escapeHtml(detail)}</span></div>`; }
     renderJournalDialog() {
         return `<dialog class="remember-dialog tc-dialog" data-remember-dialog="journal" aria-labelledby="remember-journal-edit-title"><form data-remember-journal-edit novalidate><header class="remember-dialog__header"><div><p class="kicker">Journal</p><h3 id="remember-journal-edit-title">Edit entry</h3></div><button class="dialog-close" type="button" data-remember-action="close-journal" aria-label="Close">×</button></header><div class="remember-dialog__body"><label class="form-field"><span>Type</span><select class="tc-field" name="type"><option value="journal">Journal</option><option value="note">Note</option><option value="decision">Decision</option><option value="reflection">Reflection</option></select></label><label class="form-field"><span>When</span><input class="tc-field" type="datetime-local" name="occurredAtLocal" /></label><label class="form-field"><span>Important until</span><input class="tc-field" type="date" name="importantUntil" /></label><label class="form-field"><span><input type="checkbox" name="pinnedToToday" /> Show in Today</span></label><label class="form-field"><span>Entry</span><textarea class="tc-field remember-textarea remember-textarea--dialog" name="content" maxlength="6000"></textarea></label><p class="form-error" data-remember-error role="alert"></p></div><footer class="remember-dialog__footer"><button class="tc-button tc-button--danger-quiet" type="button" data-remember-action="delete-journal">Delete</button><span></span><button class="tc-button" type="button" data-remember-action="close-journal">Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></footer></form></dialog>`;
     }
@@ -271,8 +274,8 @@ export class RememberController extends UI.TripScopedController {
             await this.refresh(container, feedbackFactory?.(result));
         }
         catch (error: any) {
-            const message = error instanceof TravelCompanion.Application.RememberValidationError ? error.message : "This memory could not be saved.";
-            if (!(error instanceof TravelCompanion.Application.RememberValidationError))
+            const message = error instanceof Application.RememberValidationError ? error.message : "This memory could not be saved.";
+            if (!(error instanceof Application.RememberValidationError))
                 console.error("Remember save failed.", error);
             this.setError(form, message);
         }
@@ -299,7 +302,7 @@ export class RememberController extends UI.TripScopedController {
         form.dataset.id = id;
         this.value(form, "type", entry.type);
         this.value(form, "content", entry.content);
-        this.value(form, "occurredAtLocal", UI.Format.localDateTimeInput(entry.occurredAt, this.timeZone));
+        this.value(form, "occurredAtLocal", Format.localDateTimeInput(entry.occurredAt, this.timeZone));
         this.value(form, "importantUntil", entry.importantUntil ?? "");
         const pinned = form.elements.namedItem("pinnedToToday");
         if (pinned instanceof HTMLInputElement)
@@ -308,7 +311,7 @@ export class RememberController extends UI.TripScopedController {
         if (del)
             del.dataset.id = id;
         this.setError(form, "");
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
     }
     async openEncounterEditor(container: any, id: any) {
         const [encounter, person] = await Promise.all([this.service.encounterEntry(id), this.service.personForEncounter(id)]);
@@ -324,7 +327,7 @@ export class RememberController extends UI.TripScopedController {
         this.value(form, "otherContact", person.otherContact ?? "");
         this.value(form, "socialLink", person.socialLink ?? "");
         this.value(form, "personNotes", person.notes ?? "");
-        this.value(form, "occurredAtLocal", UI.Format.localDateTimeInput(encounter.occurredAt, this.timeZone));
+        this.value(form, "occurredAtLocal", Format.localDateTimeInput(encounter.occurredAt, this.timeZone));
         this.value(form, "place", encounter.place ?? "");
         this.value(form, "context", encounter.context ?? "");
         this.value(form, "notes", encounter.notes ?? "");
@@ -333,7 +336,7 @@ export class RememberController extends UI.TripScopedController {
         if (del)
             del.dataset.id = id;
         this.setError(form, "");
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
     }
     async openPlaceEditor(container: any, id: any) {
         const [visit, place] = await Promise.all([this.service.placeVisit(id), this.service.placeForVisit(id)]);
@@ -344,14 +347,14 @@ export class RememberController extends UI.TripScopedController {
         form.dataset.id = id;
         this.value(form, "placeId", place.id);
         this.value(form, "name", place.name);
-        this.value(form, "occurredAtLocal", UI.Format.localDateTimeInput(visit.occurredAt, this.timeZone));
+        this.value(form, "occurredAtLocal", Format.localDateTimeInput(visit.occurredAt, this.timeZone));
         this.value(form, "context", visit.context ?? "");
         this.value(form, "notes", visit.notes ?? "");
         const del = form.querySelector('[data-remember-action="delete-place"]');
         if (del)
             del.dataset.id = id;
         this.setError(form, "");
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
     }
     async deleteJournal(container: any, id: any, button: any) { await this.runDelete(container, button, () => this.service.deleteJournalEntry(id), "Journal deletion failed.", `[data-remember-id="${id}"]`, "Journal entry deleted."); }
     async deleteEncounter(container: any, id: any, button: any) { await this.runDelete(container, button, () => this.service.deleteEncounter(id), "Encounter deletion failed.", `[data-remember-id="${id}"]`, "Encounter deleted."); }
@@ -362,10 +365,10 @@ export class RememberController extends UI.TripScopedController {
         button.disabled = true;
         const row = selector ? container.querySelector(selector) : null;
         try {
-            await UI.Feedback.leave(row);
+            await Feedback.leave(row);
             await operation();
             await this.refresh(container);
-            UI.Accessibility.announce(announcement);
+            Accessibility.announce(announcement);
         }
         catch (error: any) {
             row?.classList.remove("is-leaving");
@@ -379,7 +382,7 @@ export class RememberController extends UI.TripScopedController {
         if (!tripId || !region)
             return;
         region.outerHTML = this.render(await this.service.catalog(tripId));
-        UI.Feedback.reveal(container.querySelector("[data-remember-region]"), feedback);
+        Feedback.reveal(container.querySelector("[data-remember-region]"), feedback);
     }
     dialog(container: any, kind: any) { return container.querySelector(`[data-remember-dialog="${kind}"]`); }
     setError(form: any, message: any) { const el = form.querySelector("[data-remember-error]"); if (el)
@@ -387,4 +390,3 @@ export class RememberController extends UI.TripScopedController {
     value(form: any, name: any, value: any) { const field = form.elements.namedItem(name); if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)
         field.value = value; }
 }
-UI.RememberController = RememberController;

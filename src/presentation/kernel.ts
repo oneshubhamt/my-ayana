@@ -1,6 +1,5 @@
 import type { ThemePreference } from "../domain";
 import type { PresentationKernelContract } from "./contracts";
-import { Presentation } from "./namespace";
 
 const DEFAULT_THEME_PREFERENCE: ThemePreference = "system";
 const THEME_STORAGE_KEY = "travelCompanion.themePreference.v1";
@@ -68,5 +67,4 @@ export class PresentationKernel implements PresentationKernelContract {
         catch { }
     }
 }
-Presentation.kernel = new PresentationKernel();
-Presentation.kernel.start();
+export const kernel = new PresentationKernel();

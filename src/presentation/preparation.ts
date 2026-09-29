@@ -1,6 +1,8 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import * as Application from "../application";
+import { TripScopedController } from "./money";
+import { Accessibility, escapeHtml } from "./primitives";
 
-export class PreparationController extends UI.TripScopedController {
+export class PreparationController extends TripScopedController {
     [key: string]: any;
     constructor(preparation: any) {
         super();
@@ -58,7 +60,7 @@ export class PreparationController extends UI.TripScopedController {
       <p>Keep concrete pre-departure obligations here. Complete them once; other surfaces can derive their status later.</p>
     </div>
     <div class="preparation__summary" aria-live="polite">
-      <strong>${UI.escapeHtml(statusLabel)}</strong>
+      <strong>${escapeHtml(statusLabel)}</strong>
       <span>${summary.completed} of ${summary.total} complete</span>
     </div>
   </header>
@@ -85,8 +87,8 @@ export class PreparationController extends UI.TripScopedController {
 </section>`;
     }
     renderTask(task: any) {
-        const id = UI.escapeHtml(task.id);
-        const title = UI.escapeHtml(task.title);
+        const id = escapeHtml(task.id);
+        const title = escapeHtml(task.title);
         return `
 <div class="preparation-task${task.completed ? " is-complete" : ""}" role="listitem" data-preparation-task="${id}">
   <label class="preparation-task__check">
@@ -142,10 +144,10 @@ export class PreparationController extends UI.TripScopedController {
             container.querySelector('[data-preparation-add-form] input[name="title"]')?.focus();
         }
         catch (error: any) {
-            const message = error instanceof TravelCompanion.Application.PreparationValidationError
+            const message = error instanceof Application.PreparationValidationError
                 ? error.message
                 : "The preparation task could not be added. Please try again.";
-            if (!(error instanceof TravelCompanion.Application.PreparationValidationError)) {
+            if (!(error instanceof Application.PreparationValidationError)) {
                 console.error("Preparation task creation failed.", error);
             }
             this.setAddError(form, message);
@@ -166,7 +168,7 @@ export class PreparationController extends UI.TripScopedController {
                 return;
             await this.preparation.setCompleted(taskId, completed);
             await this.refresh(container, tripId);
-            UI.Accessibility.announce(completed ? "Preparation task completed." : "Preparation task reopened.");
+            Accessibility.announce(completed ? "Preparation task completed." : "Preparation task reopened.");
         }
         catch (error: any) {
             console.error("Preparation task update failed.", error);
@@ -190,7 +192,7 @@ export class PreparationController extends UI.TripScopedController {
                 title.value = task.title;
             if (remove)
                 remove.dataset.preparationId = task.id;
-            UI.Accessibility.openDialog(dialog);
+            Accessibility.openDialog(dialog);
             window.setTimeout(() => title?.focus(), 0);
         }
         catch (error: any) {
@@ -216,10 +218,10 @@ export class PreparationController extends UI.TripScopedController {
             await this.refresh(container, tripId);
         }
         catch (error: any) {
-            const message = error instanceof TravelCompanion.Application.PreparationValidationError
+            const message = error instanceof Application.PreparationValidationError
                 ? error.message
                 : "The preparation task could not be saved. Please try again.";
-            if (!(error instanceof TravelCompanion.Application.PreparationValidationError)) {
+            if (!(error instanceof Application.PreparationValidationError)) {
                 console.error("Preparation task edit failed.", error);
             }
             this.setEditError(form, message);
@@ -241,7 +243,7 @@ export class PreparationController extends UI.TripScopedController {
             await this.preparation.delete(taskId);
             this.editorDialog(container)?.close();
             await this.refresh(container, tripId);
-            UI.Accessibility.announce("Preparation task deleted.");
+            Accessibility.announce("Preparation task deleted.");
         }
         catch (error: any) {
             console.error("Preparation task deletion failed.", error);
@@ -274,4 +276,3 @@ export class PreparationController extends UI.TripScopedController {
         return container.querySelector("[data-preparation-editor]");
     }
 }
-UI.PreparationController = PreparationController;

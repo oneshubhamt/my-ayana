@@ -16,7 +16,6 @@ const integrity = read("src/data/integrity.ts");
 const repositories = read("src/data/repositories.ts");
 const backup = read("src/data/backup.ts");
 const index = read("src/data/index.ts");
-const legacy = read("src/legacy/app.ts");
 const packageJson = JSON.parse(read("package.json"));
 const bundle = read("app.js");
 
@@ -48,67 +47,27 @@ check(integrity.includes("money.canonicalSettings"), "Money canonical-settings i
 check(integrity.includes("documents.ownership"), "Document ownership integrity remains covered.");
 
 for (const repositoryName of [
-  "TripRepository",
-  "TripAggregateRepository",
-  "InboxRepository",
-  "WorkItemRepository",
-  "PreparationRepository",
-  "TaskRepository",
-  "GoalRepository",
-  "HabitRepository",
-  "HabitCheckInRepository",
-  "ItemRepository",
-  "TripItemRepository",
-  "PersonRepository",
-  "EncounterRepository",
-  "PlaceRepository",
-  "PlaceVisitRepository",
-  "JournalRepository",
-  "DocumentRepository",
-  "ItineraryRepository",
-  "TripMoneySettingsRepository",
-  "ExpenseCategoryRepository",
-  "CategoryBudgetRepository",
-  "ExpenseRepository",
-  "PayableRepository",
-  "AppSettingsRepository",
-  "StorageInfoRepository",
+  "TripRepository", "TripAggregateRepository", "InboxRepository", "WorkItemRepository",
+  "PreparationRepository", "TaskRepository", "GoalRepository", "HabitRepository",
+  "HabitCheckInRepository", "ItemRepository", "TripItemRepository", "PersonRepository",
+  "EncounterRepository", "PlaceRepository", "PlaceVisitRepository", "JournalRepository",
+  "DocumentRepository", "ItineraryRepository", "TripMoneySettingsRepository",
+  "ExpenseCategoryRepository", "CategoryBudgetRepository", "ExpenseRepository",
+  "PayableRepository", "AppSettingsRepository", "StorageInfoRepository",
 ]) {
-  check(
-    repositories.includes(`class ${repositoryName}`),
-    `${repositoryName} is extracted into strict Data code.`,
-  );
+  check(repositories.includes(`class ${repositoryName}`), `${repositoryName} remains in strict Data code.`);
 }
 
-check(backup.includes("class BackupRepository"), "Backup persistence is extracted.");
-check(backup.includes("validateBackup"), "Backup validation is extracted.");
+check(backup.includes("class BackupRepository"), "Backup persistence remains extracted.");
+check(backup.includes("validateBackup"), "Backup validation remains extracted.");
 check(backup.includes("analyzeIntegrity"), "Backup validation consumes canonical integrity analysis.");
-
-check(
-  legacy.startsWith("// @ts-nocheck") &&
-    legacy.includes('import { legacyDataNamespace } from "../data";'),
-  "Legacy Application/UI consumes the strict Data namespace adapter.",
-);
-check(!legacy.includes("class AppDatabase"), "AppDatabase no longer exists in the legacy monolith.");
-check(!legacy.includes("class EntityRepository"), "Repository base implementation is removed from the legacy monolith.");
-check(!legacy.includes("class BackupRepository"), "BackupRepository is removed from the legacy monolith.");
-check(
-  legacy.includes('import { legacyApplicationNamespace } from "../application";'),
-  "Legacy Presentation/Bootstrap consumes the extracted Application namespace adapter.",
-);
-check(!legacy.includes("class TripSnapshotLoader"), "Application snapshot logic is absent from the legacy runtime.");
-check(!legacy.includes("class TripService"), "Application services are absent from the legacy runtime.");
+check(!index.includes("legacyDataNamespace"), "Data no longer exports a compatibility namespace.");
+check(!fs.existsSync(new URL("src/legacy/app.ts", root)), "Data is no longer consumed through a legacy monolith.");
 
 const dataPhaseMinor = Number(packageJson.version.split(".")[1]);
-check(
-  packageJson.version.startsWith("17.") && dataPhaseMinor >= 14,
-  "Package version is Phase 17.14 or later.",
-);
-check(
-  packageJson.scripts.qa.includes("verify-data-conversion-17.14.mjs"),
-  "Phase 17.14 QA is part of the canonical QA command.",
-);
-check(bundle.includes("TravelCompanion"), "Generated browser bundle retains the runtime global.");
+check(packageJson.version.startsWith("17.") && dataPhaseMinor >= 14, "Package version is Phase 17.14 or later.");
+check(packageJson.scripts.qa.includes("verify-data-conversion-17.14.mjs"), "Phase 17.14 QA remains canonical.");
 check(bundle.includes("travel-companion"), "Generated browser bundle retains the database identity.");
+check(!bundle.includes("legacyDataNamespace"), "Generated runtime contains no Data compatibility adapter.");
 
 console.log(`PASS: ${checks} Phase 17.14 Data conversion checks`);

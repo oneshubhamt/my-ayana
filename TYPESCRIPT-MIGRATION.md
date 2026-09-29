@@ -4,27 +4,30 @@
 
 Ayana is fully converted only when the canonical application source is modular TypeScript, strict checking passes, generated JavaScript is not hand-edited, the recovered namespace/IIFE structure is gone, and Data/Application/Presentation/Bootstrap boundaries have explicit types.
 
-## Current stage: Phase 17.16
+## Current stage: Phase 17.17 — strict closure reached
 
-- `src/main.ts` is the canonical entry point.
+- `src/main.ts` is the minimal typed browser entry.
+- `src/bootstrap.ts` is the typed composition root.
 - `src/domain/` contains canonical domain primitives and records.
 - `src/data/` contains schema, IndexedDB, transactions, repositories, integrity and backup persistence.
 - `src/application/` contains application utilities, snapshots/selectors/read models, services/use cases and routing.
-- `src/presentation/` now contains presentation primitives, formatting, screens, forms/dialogs, lifecycle controllers, trip screens and AppShell.
-- `src/presentation/contracts.ts` defines typed kernel, AppShell dependency and route-facing boundaries.
-- `src/legacy/app.ts` now contains Bootstrap only and is the sole `@ts-nocheck` boundary.
-- TypeScript 7.0.2 performs authoritative checking with no emit; esbuild produces root `app.js`.
+- `src/presentation/` contains presentation primitives, formatting, screens, forms/dialogs, lifecycle controllers, trip screens and AppShell.
+- `src/legacy/app.ts` is removed.
+- Application and Presentation namespace adapter modules are removed.
+- The historical `TravelCompanion` global and recovered mutable namespace/IIFE registration pattern are removed from canonical source.
+- Every canonical TypeScript module participates in strict TypeScript 7.0.2 checking.
+- There are zero `@ts-nocheck` and broad `@ts-ignore` directives in `src/`.
+- esbuild produces root `app.js` for direct-file browser use and a Git-ignored QA-only module bundle for regression instrumentation.
 - Historical persisted-shape migration compatibility remains intentionally out of scope.
 
 ## Strictness contract
 
-New modules must compile under the repository's strict TypeScript configuration. No new `@ts-nocheck` or broad `@ts-ignore` boundary is permitted.
+New source must compile under the repository's strict TypeScript configuration. Suppression boundaries and compatibility globals may not be reintroduced.
 
-Phase 17.16 preserves recovered UI behavior while making every Presentation file compiler-visible. Explicit `any` remains at internal recovered seams; stable Presentation boundaries are typed. Final explicit-any, namespace and dead-code cleanup belongs to 17.17/17.18.
+Explicit `any` still exists at recovered internal seams. Those annotations remain visible to the compiler and are not equivalent to disabled checking. Tightening those types, removing residual dead code and simplifying dependencies is Phase 17.18 work.
 
-## Remaining passes
+## Remaining pass
 
-- 17.17 — Bootstrap + strict closure
-- 17.18 — Full regression/architecture cleanup
+- 17.18 — Full regression / architecture cleanup
 
-17.17 removes the final legacy Bootstrap file, wires composition directly through ES modules, removes the temporary TravelCompanion namespace adapters, and eliminates `@ts-nocheck`. 17.18 then performs explicit-any/dead-code/dependency cleanup and comprehensive QA.
+17.18 performs the final explicit-any reduction, dead-code/duplication cleanup, dependency review and comprehensive application QA over the now fully modular TypeScript architecture.

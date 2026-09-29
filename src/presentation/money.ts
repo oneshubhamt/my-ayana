@@ -1,4 +1,6 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import * as Application from "../application";
+import { Format } from "./format";
+import { Accessibility, Feedback, escapeHtml } from "./primitives";
 
 export class TripScopedController {
     [key: string]: any;
@@ -23,7 +25,7 @@ export class TripScopedController {
         }
     }
 }
-UI.TripScopedController = TripScopedController;
+TripScopedController = TripScopedController;
 export class MoneyController extends TripScopedController {
     [key: string]: any;
     constructor(money: any) {
@@ -35,30 +37,30 @@ export class MoneyController extends TripScopedController {
         super.useTrip(tripId);
         this.tripTimeZone = tripId ? tripTimeZone : null;
     }
-    render(catalog: any, tripTimeZone: any = TravelCompanion.Application.Temporal.systemTimeZone()) {
+    render(catalog: any, tripTimeZone: any = Application.Temporal.systemTimeZone()) {
         const currency = catalog.settings.currency;
         const budget = catalog.summary.planned;
         const remaining = catalog.summary.remaining;
         const actual = catalog.summary.actual;
-        const categoryOptions = catalog.categories.map((category: any) => `<option value="${UI.escapeHtml(category.name)}"></option>`).join("");
+        const categoryOptions = catalog.categories.map((category: any) => `<option value="${escapeHtml(category.name)}"></option>`).join("");
         const pendingLabel = catalog.summary.payableCount
-            ? `${catalog.summary.payableCount} pending${catalog.summary.payableAmount ? ` · ${UI.Format.currency(catalog.summary.payableAmount, currency)}` : ""}`
+            ? `${catalog.summary.payableCount} pending${catalog.summary.payableAmount ? ` · ${Format.currency(catalog.summary.payableAmount, currency)}` : ""}`
             : "No pending payments";
-        const anchorValue = remaining === undefined ? UI.Format.currency(actual, currency) : this.formatSignedMoney(remaining, currency);
+        const anchorValue = remaining === undefined ? Format.currency(actual, currency) : this.formatSignedMoney(remaining, currency);
         const anchorLabel = remaining === undefined ? "spent so far" : remaining < 0 ? "over budget" : "remaining";
         const budgetProgress = budget && budget > 0 ? Math.min(100, Math.max(0, (actual / budget) * 100)) : 0;
         return `<div class="money-workspace money-workspace--instrument" data-money-workspace>
 <section class="money-position" aria-labelledby="money-position-title">
   <div class="money-position__main">
-    <p class="kicker">Financial position · ${UI.escapeHtml(currency)}</p>
-    <h2 id="money-position-title">${UI.escapeHtml(anchorValue)}</h2>
-    <p class="money-position__label">${UI.escapeHtml(anchorLabel)}</p>
+    <p class="kicker">Financial position · ${escapeHtml(currency)}</p>
+    <h2 id="money-position-title">${escapeHtml(anchorValue)}</h2>
+    <p class="money-position__label">${escapeHtml(anchorLabel)}</p>
     ${budget !== undefined ? `<div class="money-position__track" aria-label="${Math.round(budgetProgress)}% of budget spent"><i style="width:${budgetProgress}%"></i></div>` : `<p class="money-position__hint">Set a trip budget when you want remaining money to become the primary signal.</p>`}
   </div>
   <div class="money-position__facts">
-    <div><span>Spent</span><strong>${UI.escapeHtml(UI.Format.currency(actual, currency))}</strong><small>${catalog.expenses.length} ${catalog.expenses.length === 1 ? "expense" : "expenses"}</small></div>
-    <div><span>Budget</span><strong>${budget === undefined ? "—" : UI.escapeHtml(UI.Format.currency(budget, currency))}</strong><small>${budget === undefined ? "Not set" : "Planned for trip"}</small></div>
-    <div><span>Today</span><strong>${UI.escapeHtml(UI.Format.currency(catalog.summary.spentToday, currency))}</strong><small>${UI.escapeHtml(pendingLabel)}</small></div>
+    <div><span>Spent</span><strong>${escapeHtml(Format.currency(actual, currency))}</strong><small>${catalog.expenses.length} ${catalog.expenses.length === 1 ? "expense" : "expenses"}</small></div>
+    <div><span>Budget</span><strong>${budget === undefined ? "—" : escapeHtml(Format.currency(budget, currency))}</strong><small>${budget === undefined ? "Not set" : "Planned for trip"}</small></div>
+    <div><span>Today</span><strong>${escapeHtml(Format.currency(catalog.summary.spentToday, currency))}</strong><small>${escapeHtml(pendingLabel)}</small></div>
   </div>
 </section>
 
@@ -76,7 +78,7 @@ export class MoneyController extends TripScopedController {
         <label class="form-field"><span>Category</span><input class="tc-field" type="text" name="categoryName" maxlength="80" list="money-category-list" placeholder="Optional" /></label>
         <button class="tc-button tc-button--primary" type="submit">Add expense</button>
         <details class="money-expense-more"><summary>More details</summary><div class="money-expense-more__grid">
-          <label class="form-field"><span>Date</span><input class="tc-field" type="date" name="occurredOn" value="${UI.escapeHtml(TravelCompanion.Application.Temporal.dateInTimeZone(new Date(), tripTimeZone))}" /></label>
+          <label class="form-field"><span>Date</span><input class="tc-field" type="date" name="occurredOn" value="${escapeHtml(Application.Temporal.dateInTimeZone(new Date(), tripTimeZone))}" /></label>
           <label class="form-field"><span>Place</span><input class="tc-field" type="text" name="place" maxlength="180" /></label>
           <label class="form-field"><span>Payment method</span><input class="tc-field" type="text" name="paymentMethod" maxlength="100" placeholder="Optional" /></label>
           <label class="form-field money-expense-note"><span>Note</span><textarea class="tc-field" name="note" rows="2" maxlength="1200"></textarea></label>
@@ -95,11 +97,11 @@ export class MoneyController extends TripScopedController {
   <div class="money-controls__heading"><p class="kicker">Planning layer</p><h3>Budget, obligations & allocation</h3><p>Budget and obligations stay here, away from everyday expense capture.</p></div>
 
   <details class="money-drawer" ${budget === undefined ? "open" : ""}>
-    <summary><span><b>Budget</b><small>${budget === undefined ? "Not set" : UI.escapeHtml(UI.Format.currency(budget, currency))}</small></span><span>Trip ceiling</span></summary>
+    <summary><span><b>Budget</b><small>${budget === undefined ? "Not set" : escapeHtml(Format.currency(budget, currency))}</small></span><span>Trip ceiling</span></summary>
     <div class="money-drawer__content">
       <form class="money-budget-form" data-money-settings-form novalidate>
-        <label class="form-field"><span>Budget</span><input class="tc-field" type="number" name="budgetAmount" min="0" step="0.01" inputmode="decimal" value="${budget === undefined ? "" : UI.escapeHtml(String(budget))}" placeholder="Optional" /></label>
-        <label class="form-field money-currency-field"><span>Currency</span><input class="tc-field" type="text" name="currency" minlength="3" maxlength="3" value="${UI.escapeHtml(currency)}" autocomplete="off" required ${catalog.currencyLocked ? 'readonly aria-readonly="true"' : ''} /><small>${catalog.currencyLocked ? "Locked while this trip has budget, expenses, category budgets or planned payments. Clear those Money records first to change currency." : "Three-letter currency using two decimal places, such as INR, USD or EUR."}</small></label>
+        <label class="form-field"><span>Budget</span><input class="tc-field" type="number" name="budgetAmount" min="0" step="0.01" inputmode="decimal" value="${budget === undefined ? "" : escapeHtml(String(budget))}" placeholder="Optional" /></label>
+        <label class="form-field money-currency-field"><span>Currency</span><input class="tc-field" type="text" name="currency" minlength="3" maxlength="3" value="${escapeHtml(currency)}" autocomplete="off" required ${catalog.currencyLocked ? 'readonly aria-readonly="true"' : ''} /><small>${catalog.currencyLocked ? "Locked while this trip has budget, expenses, category budgets or planned payments. Clear those Money records first to change currency." : "Three-letter currency using two decimal places, such as INR, USD or EUR."}</small></label>
         <button class="tc-button" type="submit">Save budget</button>
         <p class="form-message" data-money-settings-message role="status" aria-live="polite"></p>
       </form>
@@ -107,7 +109,7 @@ export class MoneyController extends TripScopedController {
   </details>
 
   <details class="money-drawer">
-    <summary><span><b>Planned payments</b><small>${UI.escapeHtml(pendingLabel)}</small></span><span>Future obligations</span></summary>
+    <summary><span><b>Planned payments</b><small>${escapeHtml(pendingLabel)}</small></span><span>Future obligations</span></summary>
     <div class="money-drawer__content money-payables">
       <form class="money-payable-form" data-money-payable-form novalidate>
         <label class="form-field"><span>What?</span><input class="tc-field" type="text" name="title" maxlength="180" required placeholder="e.g. Hotel balance" /></label>
@@ -218,7 +220,7 @@ ${this.renderExpenseDialog(catalog)}
     }
     renderCategoryManager(entry: any) {
         const usage = [entry.expenseCount ? `${entry.expenseCount} expense${entry.expenseCount === 1 ? "" : "s"}` : "", entry.budgetCount ? `${entry.budgetCount} budget${entry.budgetCount === 1 ? "" : "s"}` : "", entry.payableCount ? `${entry.payableCount} payment${entry.payableCount === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") || "Unused";
-        return `<form class="more-entity-row" data-money-category-rename-form novalidate><input type="hidden" name="categoryId" value="${UI.escapeHtml(entry.category.id)}" /><label class="form-field"><span>Category name</span><input class="tc-field" name="categoryName" maxlength="80" value="${UI.escapeHtml(entry.category.name)}" required /></label><span>${UI.escapeHtml(usage)}</span><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="submit">Rename</button><button class="tc-button tc-button--quiet" type="button" data-money-category-delete="${UI.escapeHtml(entry.category.id)}" ${entry.referenceCount ? `disabled aria-disabled="true" title="Remove or reassign ${entry.referenceCount} reference${entry.referenceCount === 1 ? "" : "s"} first"` : ""}>Delete</button></div></form>`;
+        return `<form class="more-entity-row" data-money-category-rename-form novalidate><input type="hidden" name="categoryId" value="${escapeHtml(entry.category.id)}" /><label class="form-field"><span>Category name</span><input class="tc-field" name="categoryName" maxlength="80" value="${escapeHtml(entry.category.name)}" required /></label><span>${escapeHtml(usage)}</span><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="submit">Rename</button><button class="tc-button tc-button--quiet" type="button" data-money-category-delete="${escapeHtml(entry.category.id)}" ${entry.referenceCount ? `disabled aria-disabled="true" title="Remove or reassign ${entry.referenceCount} reference${entry.referenceCount === 1 ? "" : "s"} first"` : ""}>Delete</button></div></form>`;
     }
     async renameCategory(container: any, form: any) {
         const id = form.elements.namedItem("categoryId");
@@ -227,7 +229,7 @@ ${this.renderExpenseDialog(catalog)}
         try {
             await this.money.renameCategory(id.value, name.value);
             await this.refresh(container);
-            UI.Accessibility.announce("Expense category renamed.");
+            Accessibility.announce("Expense category renamed.");
         }
         catch (error: any) {
             const message = container.querySelector("[data-money-category-manager-message]");
@@ -238,7 +240,7 @@ ${this.renderExpenseDialog(catalog)}
         try {
             await this.money.deleteCategory(id);
             await this.refresh(container);
-            UI.Accessibility.announce("Expense category deleted.");
+            Accessibility.announce("Expense category deleted.");
         }
         catch (error: any) {
             const message = container.querySelector("[data-money-category-manager-message]");
@@ -247,23 +249,23 @@ ${this.renderExpenseDialog(catalog)}
     }
     renderExpense(entry: any, currency: any) {
         const expense = entry.expense;
-        const meta = [entry.category?.name ?? "Uncategorised", UI.Format.date(expense.occurredOn, false), expense.place, expense.paymentMethod].filter(Boolean).join(" · ");
-        return `<article class="money-expense-row tc-list-row" data-object-kind="expense" data-expense-id="${UI.escapeHtml(expense.id)}"><div class="money-expense-row__main"><strong>${UI.escapeHtml(UI.Format.currency(expense.amount, currency))}</strong><span>${UI.escapeHtml(meta)}</span>${expense.note ? `<p>${UI.escapeHtml(expense.note)}</p>` : ""}</div><div class="money-expense-row__actions"><button class="tc-button tc-button--quiet" type="button" data-money-expense-edit="${UI.escapeHtml(expense.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-money-expense-delete="${UI.escapeHtml(expense.id)}">Delete</button></div></article>`;
+        const meta = [entry.category?.name ?? "Uncategorised", Format.date(expense.occurredOn, false), expense.place, expense.paymentMethod].filter(Boolean).join(" · ");
+        return `<article class="money-expense-row tc-list-row" data-object-kind="expense" data-expense-id="${escapeHtml(expense.id)}"><div class="money-expense-row__main"><strong>${escapeHtml(Format.currency(expense.amount, currency))}</strong><span>${escapeHtml(meta)}</span>${expense.note ? `<p>${escapeHtml(expense.note)}</p>` : ""}</div><div class="money-expense-row__actions"><button class="tc-button tc-button--quiet" type="button" data-money-expense-edit="${escapeHtml(expense.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-money-expense-delete="${escapeHtml(expense.id)}">Delete</button></div></article>`;
     }
     renderPayable(entry: any, currency: any) {
         const payable = entry.payable;
-        const meta = [entry.category?.name, payable.amount !== undefined ? UI.Format.currency(payable.amount, currency) : undefined, payable.dueDate ? `Due ${UI.Format.date(payable.dueDate, false)}` : undefined, payable.expenseId ? "Expense linked" : undefined].filter(Boolean).join(" · ");
-        return `<article class="money-expense-row${payable.paid ? " is-paid" : ""}" data-object-kind="payable" data-payable-state="${payable.paid ? "paid" : "pending"}" data-payable-id="${UI.escapeHtml(payable.id)}"><div class="money-expense-row__main"><strong>${UI.escapeHtml(payable.title)}</strong>${meta ? `<span>${UI.escapeHtml(meta)}</span>` : ""}${payable.notes ? `<p>${UI.escapeHtml(payable.notes)}</p>` : ""}</div><div class="money-expense-row__actions">${payable.paid ? `<span class="tc-chip tc-chip--accent">Paid</span>` : `<button class="tc-button tc-button--quiet" type="button" data-money-payable-paid="${UI.escapeHtml(payable.id)}">Mark paid</button>${payable.amount !== undefined ? `<button class="tc-button tc-button--quiet" type="button" data-money-payable-paid-expense="${UI.escapeHtml(payable.id)}">Paid + expense</button>` : ""}`}<button class="tc-button tc-button--quiet" type="button" data-money-payable-delete="${UI.escapeHtml(payable.id)}">Delete</button></div></article>`;
+        const meta = [entry.category?.name, payable.amount !== undefined ? Format.currency(payable.amount, currency) : undefined, payable.dueDate ? `Due ${Format.date(payable.dueDate, false)}` : undefined, payable.expenseId ? "Expense linked" : undefined].filter(Boolean).join(" · ");
+        return `<article class="money-expense-row${payable.paid ? " is-paid" : ""}" data-object-kind="payable" data-payable-state="${payable.paid ? "paid" : "pending"}" data-payable-id="${escapeHtml(payable.id)}"><div class="money-expense-row__main"><strong>${escapeHtml(payable.title)}</strong>${meta ? `<span>${escapeHtml(meta)}</span>` : ""}${payable.notes ? `<p>${escapeHtml(payable.notes)}</p>` : ""}</div><div class="money-expense-row__actions">${payable.paid ? `<span class="tc-chip tc-chip--accent">Paid</span>` : `<button class="tc-button tc-button--quiet" type="button" data-money-payable-paid="${escapeHtml(payable.id)}">Mark paid</button>${payable.amount !== undefined ? `<button class="tc-button tc-button--quiet" type="button" data-money-payable-paid-expense="${escapeHtml(payable.id)}">Paid + expense</button>` : ""}`}<button class="tc-button tc-button--quiet" type="button" data-money-payable-delete="${escapeHtml(payable.id)}">Delete</button></div></article>`;
     }
     renderCategoryComparison(catalog: any, currency: any) {
         if (!catalog.categorySummaries.length && catalog.uncategorizedActual === 0)
             return `<div class="money-category-empty"><p>No category activity yet.</p></div>`;
-        const rows = catalog.categorySummaries.map((entry: any) => `<div class="money-category-row"><div><strong>${UI.escapeHtml(entry.category.name)}</strong><small>${entry.budget ? "Category budget" : "Actual only"}</small></div><span>${entry.budget ? UI.escapeHtml(UI.Format.currency(entry.budget.amount, currency)) : "—"}</span><span>${UI.escapeHtml(UI.Format.currency(entry.actual, currency))}</span><span class="${entry.remaining !== undefined && entry.remaining < 0 ? "is-negative" : ""}">${entry.remaining === undefined ? "—" : UI.escapeHtml(this.formatSignedMoney(entry.remaining, currency))}</span>${entry.budget ? `<button class="money-category-remove" type="button" data-money-category-budget-delete="${UI.escapeHtml(entry.budget.id)}" aria-label="Remove ${UI.escapeHtml(entry.category.name)} budget">×</button>` : `<span></span>`}</div>`).join("");
-        const uncategorized = catalog.uncategorizedActual > 0 ? `<div class="money-category-row"><div><strong>Uncategorised</strong><small>Actual only</small></div><span>—</span><span>${UI.escapeHtml(UI.Format.currency(catalog.uncategorizedActual, currency))}</span><span>—</span><span></span></div>` : "";
+        const rows = catalog.categorySummaries.map((entry: any) => `<div class="money-category-row"><div><strong>${escapeHtml(entry.category.name)}</strong><small>${entry.budget ? "Category budget" : "Actual only"}</small></div><span>${entry.budget ? escapeHtml(Format.currency(entry.budget.amount, currency)) : "—"}</span><span>${escapeHtml(Format.currency(entry.actual, currency))}</span><span class="${entry.remaining !== undefined && entry.remaining < 0 ? "is-negative" : ""}">${entry.remaining === undefined ? "—" : escapeHtml(this.formatSignedMoney(entry.remaining, currency))}</span>${entry.budget ? `<button class="money-category-remove" type="button" data-money-category-budget-delete="${escapeHtml(entry.budget.id)}" aria-label="Remove ${escapeHtml(entry.category.name)} budget">×</button>` : `<span></span>`}</div>`).join("");
+        const uncategorized = catalog.uncategorizedActual > 0 ? `<div class="money-category-row"><div><strong>Uncategorised</strong><small>Actual only</small></div><span>—</span><span>${escapeHtml(Format.currency(catalog.uncategorizedActual, currency))}</span><span>—</span><span></span></div>` : "";
         return `<div class="money-category-table"><div class="money-category-head"><span>Category</span><span>Planned</span><span>Actual</span><span>Remaining</span><span></span></div>${rows}${uncategorized}</div>`;
     }
     renderExpenseDialog(catalog: any) {
-        const categoryOptions = catalog.categories.map((category: any) => `<option value="${UI.escapeHtml(category.name)}"></option>`).join("");
+        const categoryOptions = catalog.categories.map((category: any) => `<option value="${escapeHtml(category.name)}"></option>`).join("");
         return `<dialog class="money-dialog tc-dialog" data-money-expense-dialog aria-labelledby="money-expense-edit-title"><form class="money-dialog__body" data-money-expense-edit-form novalidate><input type="hidden" name="expenseId" /><header class="trip-dialog__header"><div><p class="kicker">Expense</p><h2 id="money-expense-edit-title">Edit expense</h2></div><button class="dialog-close" type="button" data-money-expense-dialog-close aria-label="Close">×</button></header><div class="money-dialog__fields"><div class="money-dialog__grid"><label class="form-field"><span>Amount</span><input class="tc-field" type="number" name="amount" min="0.01" step="0.01" required /></label><label class="form-field"><span>Category</span><input class="tc-field" type="text" name="categoryName" maxlength="80" list="money-edit-category-list" /></label><label class="form-field"><span>Date</span><input class="tc-field" type="date" name="occurredOn" required /></label><label class="form-field"><span>Place</span><input class="tc-field" type="text" name="place" maxlength="180" /></label><label class="form-field"><span>Payment method</span><input class="tc-field" type="text" name="paymentMethod" maxlength="100" /></label></div><label class="form-field"><span>Note</span><textarea class="tc-field" name="note" rows="3" maxlength="1200"></textarea></label><p class="form-message" data-money-edit-message role="status" aria-live="polite"></p></div><datalist id="money-edit-category-list">${categoryOptions}</datalist><footer class="trip-dialog__footer"><button class="tc-button" type="button" data-money-expense-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save changes</button></footer></form></dialog>`;
     }
     async createExpense(container: any, form: any) {
@@ -276,7 +278,7 @@ ${this.renderExpenseDialog(catalog)}
         try {
             const created = await this.money.createExpense(this.tripId, this.expenseInput(form));
             await this.refresh(container, { selector: `[data-expense-id="${created.id}"]`, kind: "enter" });
-            UI.Accessibility.announce("Expense added.");
+            Accessibility.announce("Expense added.");
             const next = container.querySelector("[data-money-expense-form]");
             if (next)
                 this.setFormMessage(next, "Expense added.", false);
@@ -319,7 +321,7 @@ ${this.renderExpenseDialog(catalog)}
         try {
             await this.money.setPayablePaid(id, true, createExpense);
             await this.refresh(container, { selector: `[data-payable-id="${id}"]`, kind: "state" });
-            UI.Accessibility.announce(createExpense ? "Payment marked paid and expense recorded." : "Payment marked paid.");
+            Accessibility.announce(createExpense ? "Payment marked paid and expense recorded." : "Payment marked paid.");
         }
         catch (error: any) {
             console.error("Payment update failed.", error);
@@ -332,7 +334,7 @@ ${this.renderExpenseDialog(catalog)}
         try {
             await this.money.deletePayable(id);
             await this.refresh(container);
-            UI.Accessibility.announce("Planned payment deleted.");
+            Accessibility.announce("Planned payment deleted.");
         }
         catch (error: any) {
             console.error("Payment deletion failed.", error);
@@ -390,7 +392,7 @@ ${this.renderExpenseDialog(catalog)}
         if (note instanceof HTMLTextAreaElement)
             note.value = expense.note ?? "";
         this.setFormMessage(form, "", false);
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
     }
     async updateExpense(container: any, form: any) {
         const id = form.elements.namedItem("expenseId");
@@ -400,7 +402,7 @@ ${this.renderExpenseDialog(catalog)}
             await this.money.updateExpense(id.value, this.expenseInput(form));
             form.closest("dialog")?.close();
             await this.refresh(container, { selector: `[data-expense-id="${id.value}"]`, kind: "state" });
-            UI.Accessibility.announce("Expense updated.");
+            Accessibility.announce("Expense updated.");
         }
         catch (error: any) {
             this.setFormMessage(form, this.errorMessage(error), true);
@@ -410,11 +412,11 @@ ${this.renderExpenseDialog(catalog)}
         if (!window.confirm("Delete this expense?"))
             return;
         const row = container.querySelector(`[data-expense-id="${id}"]`);
-        await UI.Feedback.leave(row);
+        await Feedback.leave(row);
         try {
             await this.money.deleteExpense(id);
             await this.refresh(container);
-            UI.Accessibility.announce("Expense deleted.");
+            Accessibility.announce("Expense deleted.");
         }
         catch (error: any) {
             row?.classList.remove("is-leaving");
@@ -426,7 +428,7 @@ ${this.renderExpenseDialog(catalog)}
             return;
         await this.money.deleteCategoryBudget(id);
         await this.refresh(container);
-        UI.Accessibility.announce("Category budget removed.");
+        Accessibility.announce("Category budget removed.");
     }
     expenseInput(form: any) {
         const amount = form.elements.namedItem("amount");
@@ -452,11 +454,11 @@ ${this.renderExpenseDialog(catalog)}
             return;
         const catalog = await this.money.catalog(this.tripId);
         const wrapper = document.createElement("div");
-        wrapper.innerHTML = this.render(catalog, this.tripTimeZone ?? TravelCompanion.Application.Temporal.systemTimeZone());
+        wrapper.innerHTML = this.render(catalog, this.tripTimeZone ?? Application.Temporal.systemTimeZone());
         const next = wrapper.firstElementChild;
         if (next) {
             host.replaceWith(next);
-            UI.Feedback.reveal(next, feedback);
+            Feedback.reveal(next, feedback);
         }
         await this.notifyTripDataChanged(container);
     }
@@ -474,7 +476,6 @@ ${this.renderExpenseDialog(catalog)}
     }
     errorMessage(error: any) { return error instanceof Error ? error.message : "That money action could not be completed."; }
     formatSignedMoney(amount: any, currency: any) {
-        return amount < 0 ? `−${UI.Format.currency(Math.abs(amount), currency)}` : UI.Format.currency(amount, currency);
+        return amount < 0 ? `−${Format.currency(Math.abs(amount), currency)}` : Format.currency(amount, currency);
     }
 }
-UI.MoneyController = MoneyController;

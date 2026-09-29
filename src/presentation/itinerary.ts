@@ -1,4 +1,7 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import * as Application from "../application";
+import { Format } from "./format";
+import { TripScopedController } from "./money";
+import { Accessibility, Feedback, escapeHtml } from "./primitives";
 
 const REMINDER_OPTIONS = [
     { value: "", label: "No reminder" },
@@ -9,7 +12,7 @@ const REMINDER_OPTIONS = [
     { value: "120", label: "2 hours before" },
     { value: "1440", label: "1 day before" }
 ];
-export class ItineraryController extends UI.TripScopedController {
+export class ItineraryController extends TripScopedController {
     [key: string]: any;
     constructor(itinerary: any) {
         super();
@@ -58,7 +61,7 @@ export class ItineraryController extends UI.TripScopedController {
         const status = summary.total === 0
             ? "No events yet"
             : summary.nextStartsAt
-                ? `Next · ${UI.Format.compactDateTime(summary.nextStartsAt, true, summary.nextTimeZone ?? catalog.timeZone)}`
+                ? `Next · ${Format.compactDateTime(summary.nextStartsAt, true, summary.nextTimeZone ?? catalog.timeZone)}`
                 : `${summary.total} ${summary.total === 1 ? "event" : "events"} recorded`;
         const groups = this.groupEntries(entries);
         return `
@@ -70,7 +73,7 @@ export class ItineraryController extends UI.TripScopedController {
       <p>Anchor the journey with what happens and when. Add context only when it is useful.</p>
     </div>
     <div class="itinerary__summary" aria-live="polite">
-      <strong>${UI.escapeHtml(status)}</strong>
+      <strong>${escapeHtml(status)}</strong>
       <span>${summary.upcoming} upcoming · ${summary.completed} completed · ${summary.past} past</span>
     </div>
   </header>
@@ -114,7 +117,7 @@ export class ItineraryController extends UI.TripScopedController {
 <div class="itinerary-more__fields">
   <label class="form-field itinerary-field--wide">
     <span>Where?</span>
-    <input class="tc-field" type="text" name="location" maxlength="180" autocomplete="off" placeholder="Optional location" value="${UI.escapeHtml(event?.location ?? "")}" />
+    <input class="tc-field" type="text" name="location" maxlength="180" autocomplete="off" placeholder="Optional location" value="${escapeHtml(event?.location ?? "")}" />
   </label>
   <label class="form-field">
     <span>Reminder</span>
@@ -124,26 +127,26 @@ export class ItineraryController extends UI.TripScopedController {
   </label>
   <label class="form-field">
     <span>Time zone override</span>
-    <input class="tc-field" type="text" name="timeZone" maxlength="64" autocomplete="off" placeholder="Trip default · ${UI.escapeHtml(this.currentCatalog?.timeZone ?? TravelCompanion.Application.Temporal.systemTimeZone())}" value="${UI.escapeHtml(event?.timeZone ?? "")}" />
+    <input class="tc-field" type="text" name="timeZone" maxlength="64" autocomplete="off" placeholder="Trip default · ${escapeHtml(this.currentCatalog?.timeZone ?? Application.Temporal.systemTimeZone())}" value="${escapeHtml(event?.timeZone ?? "")}" />
   </label>
-  ${peopleOptions.length ? `<fieldset class="form-field form-field--fieldset itinerary-field--wide"><legend>People</legend><div class="itinerary-expense-options">${peopleOptions.map((person: any) => `<label><input type="checkbox" name="personIds" value="${UI.escapeHtml(person.id)}"${selectedPersonIds.has(person.id) ? " checked" : ""} /><span>${UI.escapeHtml(UI.Format.personLabel(person))}</span></label>`).join("")}</div><small>People are linked by saved identity. Add a new permanent contact in Remember or More first.</small></fieldset>` : `<p class="itinerary-more__hint itinerary-field--wide">No saved people yet. Add a permanent contact in Remember or More before linking someone to the itinerary.</p>`}
+  ${peopleOptions.length ? `<fieldset class="form-field form-field--fieldset itinerary-field--wide"><legend>People</legend><div class="itinerary-expense-options">${peopleOptions.map((person: any) => `<label><input type="checkbox" name="personIds" value="${escapeHtml(person.id)}"${selectedPersonIds.has(person.id) ? " checked" : ""} /><span>${escapeHtml(Format.personLabel(person))}</span></label>`).join("")}</div><small>People are linked by saved identity. Add a new permanent contact in Remember or More first.</small></fieldset>` : `<p class="itinerary-more__hint itinerary-field--wide">No saved people yet. Add a permanent contact in Remember or More before linking someone to the itinerary.</p>`}
   <label class="form-field itinerary-field--wide">
     <span>Related documents</span>
-    <input class="tc-field" type="text" name="documents" maxlength="700" autocomplete="off" placeholder="e.g. Train ticket, hotel booking" value="${UI.escapeHtml(documents)}" />
+    <input class="tc-field" type="text" name="documents" maxlength="700" autocomplete="off" placeholder="e.g. Train ticket, hotel booking" value="${escapeHtml(documents)}" />
   </label>
-  ${expenseOptions.length ? `<fieldset class="form-field form-field--fieldset itinerary-field--wide"><legend>Related expenses</legend><div class="itinerary-expense-options">${expenseOptions.map(({ expense, category }: any) => `<label><input type="checkbox" name="expenseIds" value="${UI.escapeHtml(expense.id)}"${selectedExpenseIds.has(expense.id) ? " checked" : ""} /><span>${UI.escapeHtml(category?.name ?? "Expense")} · ${UI.escapeHtml(String(expense.amount))}${expense.note ? ` · ${UI.escapeHtml(this.preview(expense.note, 60))}` : ""}</span></label>`).join("")}</div></fieldset>` : ""}
+  ${expenseOptions.length ? `<fieldset class="form-field form-field--fieldset itinerary-field--wide"><legend>Related expenses</legend><div class="itinerary-expense-options">${expenseOptions.map(({ expense, category }: any) => `<label><input type="checkbox" name="expenseIds" value="${escapeHtml(expense.id)}"${selectedExpenseIds.has(expense.id) ? " checked" : ""} /><span>${escapeHtml(category?.name ?? "Expense")} · ${escapeHtml(String(expense.amount))}${expense.note ? ` · ${escapeHtml(this.preview(expense.note, 60))}` : ""}</span></label>`).join("")}</div></fieldset>` : ""}
   <label class="form-field itinerary-field--wide">
     <span>Notes</span>
-    <textarea class="tc-field itinerary-notes" name="notes" maxlength="1200" rows="3" placeholder="Optional">${UI.escapeHtml(event?.notes ?? "")}</textarea>
+    <textarea class="tc-field itinerary-notes" name="notes" maxlength="1200" rows="3" placeholder="Optional">${escapeHtml(event?.notes ?? "")}</textarea>
   </label>
   <p class="itinerary-more__hint itinerary-field--wide">People are reusable records. Related documents reuse a saved global or same-trip record when possible; a new name creates a trip-owned document. Linked expenses remain canonical in Money.</p>
 </div>`;
     }
     renderDay(dateKey: any, entries: any) {
         return `
-<section class="itinerary-day" data-itinerary-day="${UI.escapeHtml(dateKey)}">
+<section class="itinerary-day" data-itinerary-day="${escapeHtml(dateKey)}">
   <header class="itinerary-day__header">
-    <span>${UI.escapeHtml(UI.Format.timelineDate(dateKey))}</span>
+    <span>${escapeHtml(Format.timelineDate(dateKey))}</span>
     <small>${entries.length} ${entries.length === 1 ? "event" : "events"}</small>
   </header>
   <div class="itinerary-day__events" role="list">
@@ -153,7 +156,7 @@ export class ItineraryController extends UI.TripScopedController {
     }
     renderEvent(entry: any) {
         const { event, people, documents, expenses } = entry;
-        const id = UI.escapeHtml(event.id);
+        const id = escapeHtml(event.id);
         const metadata: any[] = [];
         if (event.location)
             metadata.push(event.location);
@@ -170,13 +173,13 @@ export class ItineraryController extends UI.TripScopedController {
             metadata.push(this.preview(event.notes, 140));
         return `
 <article class="itinerary-event${event.completed ? " is-complete" : ""}" role="listitem" data-object-kind="itinerary" data-event-state="${event.completed ? "complete" : "open"}" data-itinerary-event="${id}">
-  <label class="itinerary-event__check"><input type="checkbox" data-itinerary-toggle data-itinerary-id="${id}"${event.completed ? " checked" : ""} aria-label="${event.completed ? "Undo" : "Complete"} ${UI.escapeHtml(event.title)}"/><span aria-hidden="true"></span></label>
-  <time class="itinerary-event__time" datetime="${UI.escapeHtml(event.startsAt)}">${UI.escapeHtml(UI.Format.time(event.startsAt, true, entry.timeZone))}</time>
+  <label class="itinerary-event__check"><input type="checkbox" data-itinerary-toggle data-itinerary-id="${id}"${event.completed ? " checked" : ""} aria-label="${event.completed ? "Undo" : "Complete"} ${escapeHtml(event.title)}"/><span aria-hidden="true"></span></label>
+  <time class="itinerary-event__time" datetime="${escapeHtml(event.startsAt)}">${escapeHtml(Format.time(event.startsAt, true, entry.timeZone))}</time>
   <div class="itinerary-event__body">
-    <strong class="itinerary-event__title">${UI.escapeHtml(event.title)}</strong>
-    ${metadata.length > 0 ? `<div class="itinerary-event__meta">${metadata.map((value: any) => `<span>${UI.escapeHtml(value)}</span>`).join("")}</div>` : ""}
+    <strong class="itinerary-event__title">${escapeHtml(event.title)}</strong>
+    ${metadata.length > 0 ? `<div class="itinerary-event__meta">${metadata.map((value: any) => `<span>${escapeHtml(value)}</span>`).join("")}</div>` : ""}
   </div>
-  <button class="itinerary-event__edit" type="button" data-itinerary-action="edit" data-itinerary-id="${id}" aria-label="Edit ${UI.escapeHtml(event.title)}">Edit</button>
+  <button class="itinerary-event__edit" type="button" data-itinerary-action="edit" data-itinerary-id="${id}" aria-label="Edit ${escapeHtml(event.title)}">Edit</button>
 </article>`;
     }
     renderEditorDialog() {
@@ -230,10 +233,10 @@ export class ItineraryController extends UI.TripScopedController {
             container.querySelector('[data-itinerary-add-form] input[name="title"]')?.focus();
         }
         catch (error: any) {
-            const message = error instanceof TravelCompanion.Application.ItineraryValidationError
+            const message = error instanceof Application.ItineraryValidationError
                 ? error.message
                 : "The itinerary event could not be added. Please try again.";
-            if (!(error instanceof TravelCompanion.Application.ItineraryValidationError))
+            if (!(error instanceof Application.ItineraryValidationError))
                 console.error("Itinerary event creation failed.", error);
             this.setError(form, "[data-itinerary-add-error]", message);
         }
@@ -253,7 +256,7 @@ export class ItineraryController extends UI.TripScopedController {
                 return;
             await this.itinerary.setCompleted(eventId, completed);
             await this.refresh(container, tripId, { selector: `[data-itinerary-event="${eventId}"]`, kind: "state" });
-            UI.Accessibility.announce(completed ? "Itinerary item completed." : "Itinerary item reopened.");
+            Accessibility.announce(completed ? "Itinerary item completed." : "Itinerary item reopened.");
         }
         catch (error: any) {
             console.error("Itinerary completion update failed.", error);
@@ -275,7 +278,7 @@ export class ItineraryController extends UI.TripScopedController {
             if (title)
                 title.value = entry.event.title;
             if (startsAt)
-                startsAt.value = UI.Format.localDateTimeInput(entry.event.startsAt, entry.timeZone);
+                startsAt.value = Format.localDateTimeInput(entry.event.startsAt, entry.timeZone);
             const optional = form.querySelector("[data-itinerary-edit-optional]");
             if (optional)
                 optional.innerHTML = this.renderOptionalFields(entry, this.currentCatalog?.expenseOptions ?? []);
@@ -283,7 +286,7 @@ export class ItineraryController extends UI.TripScopedController {
             if (remove)
                 remove.dataset.itineraryId = eventId;
             this.setError(form, "[data-itinerary-edit-error]", "");
-            UI.Accessibility.openDialog(dialog);
+            Accessibility.openDialog(dialog);
             window.setTimeout(() => title?.focus(), 0);
         }
         catch (error: any) {
@@ -308,10 +311,10 @@ export class ItineraryController extends UI.TripScopedController {
             await this.refresh(container, tripId, { selector: `[data-itinerary-event="${eventId}"]`, kind: "state" });
         }
         catch (error: any) {
-            const message = error instanceof TravelCompanion.Application.ItineraryValidationError
+            const message = error instanceof Application.ItineraryValidationError
                 ? error.message
                 : "The itinerary event could not be saved. Please try again.";
-            if (!(error instanceof TravelCompanion.Application.ItineraryValidationError))
+            if (!(error instanceof Application.ItineraryValidationError))
                 console.error("Itinerary event update failed.", error);
             this.setError(form, "[data-itinerary-edit-error]", message);
         }
@@ -333,10 +336,10 @@ export class ItineraryController extends UI.TripScopedController {
                 return;
             }
             this.editorDialog(container)?.close();
-            await UI.Feedback.leave(row);
+            await Feedback.leave(row);
             await this.itinerary.delete(eventId);
             await this.refresh(container, tripId);
-            UI.Accessibility.announce("Itinerary event deleted.");
+            Accessibility.announce("Itinerary event deleted.");
         }
         catch (error: any) {
             row?.classList.remove("is-leaving");
@@ -369,13 +372,13 @@ export class ItineraryController extends UI.TripScopedController {
         if (this.tripId !== tripId || !region.isConnected)
             return;
         region.innerHTML = this.render(catalog);
-        UI.Feedback.reveal(region, feedback);
+        Feedback.reveal(region, feedback);
         await this.notifyTripDataChanged(container, tripId);
     }
     groupEntries(entries: any) {
         const groups: Map<any, any> = new Map();
         entries.forEach((entry: any) => {
-            const key = TravelCompanion.Application.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
+            const key = Application.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
             const group = groups.get(key) ?? [];
             group.push(entry);
             groups.set(key, group);
@@ -405,4 +408,3 @@ export class ItineraryController extends UI.TripScopedController {
             error.textContent = message;
     }
 }
-UI.ItineraryController = ItineraryController;

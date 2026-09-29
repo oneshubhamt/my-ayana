@@ -1,4 +1,10 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import { GoalsHabitsController } from "./goals-habits";
+import { tripPresentationEmphasis } from "./emphasis";
+import { ItineraryController } from "./itinerary";
+import { PackingController } from "./packing";
+import { PreparationController } from "./preparation";
+import { escapeHtml } from "./primitives";
+import { TaskController } from "./tasks";
 
 export class PlanController {
     [key: string]: any;
@@ -8,11 +14,11 @@ export class PlanController {
         this.packingUI = void 0;
         this.itineraryUI = void 0;
         this.goalsHabitsUI = void 0;
-        this.preparationUI = new UI.PreparationController(preparation);
-        this.tasksUI = new UI.TaskController(tasks);
-        this.packingUI = new UI.PackingController(packing);
-        this.itineraryUI = new UI.ItineraryController(itinerary);
-        this.goalsHabitsUI = new UI.GoalsHabitsController(goalsHabits);
+        this.preparationUI = new PreparationController(preparation);
+        this.tasksUI = new TaskController(tasks);
+        this.packingUI = new PackingController(packing);
+        this.itineraryUI = new ItineraryController(itinerary);
+        this.goalsHabitsUI = new GoalsHabitsController(goalsHabits);
     }
     useTrip(tripId: any) {
         this.preparationUI.useTrip(tripId);
@@ -29,7 +35,7 @@ export class PlanController {
         this.goalsHabitsUI.setTripDataChangedHandler(handler);
     }
     render(catalog: any, kind: any) {
-        const emphasis = UI.tripPresentationEmphasis(kind);
+        const emphasis = tripPresentationEmphasis(kind);
         const modules: any = {
             preparation: `<div data-plan-module="preparation" data-preparation-region>${this.preparationUI.render(catalog.preparation)}</div>`,
             tasks: `<div data-plan-module="tasks" data-task-region>${this.tasksUI.render(catalog.tasks)}</div>`,
@@ -40,9 +46,9 @@ export class PlanController {
         return `
 <div class="plan-workspace plan-workspace--${kind}" data-workspace-stage="plan" data-trip-emphasis="${kind}">
   <section class="plan-intro" aria-labelledby="workspace-stage-title">
-    <p class="kicker">${UI.escapeHtml(emphasis.plan.eyebrow)}</p>
-    <h2 id="workspace-stage-title">${UI.escapeHtml(emphasis.plan.title)}</h2>
-    <p>${UI.escapeHtml(emphasis.plan.description)}</p>
+    <p class="kicker">${escapeHtml(emphasis.plan.eyebrow)}</p>
+    <h2 id="workspace-stage-title">${escapeHtml(emphasis.plan.title)}</h2>
+    <p>${escapeHtml(emphasis.plan.description)}</p>
   </section>
 
   ${emphasis.plan.moduleOrder.map((module: any) => modules[module]).join("")}
@@ -72,4 +78,3 @@ export class PlanController {
             || this.goalsHabitsUI.handleSubmit(container, form);
     }
 }
-UI.PlanController = PlanController;

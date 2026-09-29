@@ -1,4 +1,6 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import * as Application from "../application";
+import { TripScopedController } from "./money";
+import { Accessibility, Feedback, escapeHtml } from "./primitives";
 
 const PACKING_STATE_UI: any = {
     need: { label: "Need", shortLabel: "Need", advanceLabel: "Mark ready" },
@@ -11,7 +13,7 @@ const PACKING_STATE_UI: any = {
 const PACKING_STATE_ORDER = [
     "need", "ready", "packed", "with-me", "return-packed", "home"
 ];
-export class PackingController extends UI.TripScopedController {
+export class PackingController extends TripScopedController {
     [key: string]: any;
     constructor(packing: any) {
         super();
@@ -28,7 +30,7 @@ export class PackingController extends UI.TripScopedController {
         const tripItemId = button.dataset.packingId;
         const itemId = button.dataset.itemId;
         if (action === "library")
-            (() => { const dialog = this.libraryDialog(container); if (dialog) UI.Accessibility.openDialog(dialog); })();
+            (() => { const dialog = this.libraryDialog(container); if (dialog) Accessibility.openDialog(dialog); })();
         if (action === "close-library")
             this.libraryDialog(container)?.close();
         if (action === "add-library" && itemId)
@@ -74,7 +76,7 @@ export class PackingController extends UI.TripScopedController {
       <p>Reuse permanent items across trips while this journey keeps its own quantity, lifecycle and optional location details.</p>
     </div>
     <div class="packing__summary" aria-live="polite">
-      <strong>${UI.escapeHtml(status)}</strong>
+      <strong>${escapeHtml(status)}</strong>
       <span>${summary.departureReady} of ${summary.total} packed or beyond</span>
     </div>
   </header>
@@ -98,8 +100,8 @@ export class PackingController extends UI.TripScopedController {
       <label class="form-field packing-add__quantity"><span>Qty</span><input class="tc-field" type="number" name="quantity" min="1" max="9999" step="1" inputmode="numeric" value="1" aria-label="Quantity" /></label>
       <button class="tc-button tc-button--primary" type="submit" data-packing-add-save>Add</button>
     </div>
-    <datalist id="packing-library-suggestions">${library.filter((entry: any) => !entry.onTrip).map((entry: any) => `<option value="${UI.escapeHtml(entry.item.name)}"></option>`).join("")}</datalist>
-    <datalist id="packing-category-suggestions">${catalog.categories.map((category: any) => `<option value="${UI.escapeHtml(category)}"></option>`).join("")}</datalist>
+    <datalist id="packing-library-suggestions">${library.filter((entry: any) => !entry.onTrip).map((entry: any) => `<option value="${escapeHtml(entry.item.name)}"></option>`).join("")}</datalist>
+    <datalist id="packing-category-suggestions">${catalog.categories.map((category: any) => `<option value="${escapeHtml(category)}"></option>`).join("")}</datalist>
     <div class="packing-add__secondary">
       <details class="packing-add__more">
         <summary>More</summary>
@@ -112,7 +114,7 @@ export class PackingController extends UI.TripScopedController {
 
   ${entries.length > 0 ? `
     <div class="packing-category-list" aria-label="Packing items by category">
-      ${this.groupEntriesByCategory(entries).map(({ category, entries }: any) => `<section class="packing-category"><header class="packing-category__header"><strong>${UI.escapeHtml(category)}</strong><span>${entries.length}</span></header><div class="packing-list" role="list">${entries.map((entry: any) => this.renderEntry(entry)).join("")}</div></section>`).join("")}
+      ${this.groupEntriesByCategory(entries).map(({ category, entries }: any) => `<section class="packing-category"><header class="packing-category__header"><strong>${escapeHtml(category)}</strong><span>${entries.length}</span></header><div class="packing-list" role="list">${entries.map((entry: any) => this.renderEntry(entry)).join("")}</div></section>`).join("")}
     </div>` : `
     <div class="packing-empty">
       <p>No trip items yet.</p>
@@ -122,8 +124,8 @@ export class PackingController extends UI.TripScopedController {
     }
     renderEntry(entry: any) {
         const { item, tripItem } = entry;
-        const id = UI.escapeHtml(tripItem.id);
-        const name = UI.escapeHtml(item.name);
+        const id = escapeHtml(tripItem.id);
+        const name = escapeHtml(item.name);
         const state = PACKING_STATE_UI[tripItem.state];
         const meta = [
             tripItem.quantity > 1 ? `Qty ${tripItem.quantity}` : null,
@@ -135,11 +137,11 @@ export class PackingController extends UI.TripScopedController {
 <article class="packing-item" role="listitem" data-packing-item="${id}" data-packing-state="${tripItem.state}">
   <div class="packing-item__body">
     <span class="packing-item__name">${name}</span>
-    <small>${meta.length > 0 ? meta.map(UI.escapeHtml).join(" · ") : "Quantity 1"}</small>
+    <small>${meta.length > 0 ? meta.map(escapeHtml).join(" · ") : "Quantity 1"}</small>
   </div>
   <div class="packing-item__controls">
-    <span class="packing-item__state tc-chip" data-packing-state-label>${UI.escapeHtml(state.label)}</span>
-    ${state.advanceLabel ? `<button class="packing-item__advance" type="button" data-packing-action="advance" data-packing-id="${id}">${UI.escapeHtml(state.advanceLabel)}</button>` : ""}
+    <span class="packing-item__state tc-chip" data-packing-state-label>${escapeHtml(state.label)}</span>
+    ${state.advanceLabel ? `<button class="packing-item__advance" type="button" data-packing-action="advance" data-packing-id="${id}">${escapeHtml(state.advanceLabel)}</button>` : ""}
     <button class="packing-item__edit" type="button" data-packing-action="edit" data-packing-id="${id}" aria-label="Edit ${name}">Edit</button>
   </div>
 </article>`;
@@ -164,7 +166,7 @@ export class PackingController extends UI.TripScopedController {
         <label class="form-field">
           <span>State</span>
           <select class="tc-field" name="state" required>
-            ${PACKING_STATE_ORDER.map((state: any) => `<option value="${state}">${UI.escapeHtml(PACKING_STATE_UI[state].label)}</option>`).join("")}
+            ${PACKING_STATE_ORDER.map((state: any) => `<option value="${state}">${escapeHtml(PACKING_STATE_UI[state].label)}</option>`).join("")}
           </select>
         </label>
       </div>
@@ -217,9 +219,9 @@ export class PackingController extends UI.TripScopedController {
     ${catalog.library.length > 0 ? `
       <div class="packing-library-list" role="list">
         ${catalog.library.map(({ item, onTrip }: any) => `
-          <div class="packing-library-row" role="listitem" data-library-item="${UI.escapeHtml(item.id)}">
-            <span><strong>${UI.escapeHtml(item.name)}</strong><small>${UI.escapeHtml(TravelCompanion.Application.ItemCategories.value(item))}</small></span>
-            <button class="tc-button" type="button" data-packing-action="add-library" data-item-id="${UI.escapeHtml(item.id)}"${onTrip ? " disabled" : ""}>${onTrip ? "Added" : "Add"}</button>
+          <div class="packing-library-row" role="listitem" data-library-item="${escapeHtml(item.id)}">
+            <span><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(Application.ItemCategories.value(item))}</small></span>
+            <button class="tc-button" type="button" data-packing-action="add-library" data-item-id="${escapeHtml(item.id)}"${onTrip ? " disabled" : ""}>${onTrip ? "Added" : "Add"}</button>
           </div>`).join("")}
       </div>` : `
       <div class="packing-library-empty">
@@ -249,10 +251,10 @@ export class PackingController extends UI.TripScopedController {
             container.querySelector('[data-packing-add-form] input[name="name"]')?.focus();
         }
         catch (error: any) {
-            const message = error instanceof TravelCompanion.Application.PackingValidationError
+            const message = error instanceof Application.PackingValidationError
                 ? error.message
                 : "The item could not be added. Please try again.";
-            if (!(error instanceof TravelCompanion.Application.PackingValidationError))
+            if (!(error instanceof Application.PackingValidationError))
                 console.error("Packing item creation failed.", error);
             this.setAddError(form, message);
         }
@@ -272,7 +274,7 @@ export class PackingController extends UI.TripScopedController {
             await this.refresh(container, tripId, { selector: `[data-packing-item="${created.tripItem.id}"]`, kind: "enter" });
         }
         catch (error: any) {
-            if (error instanceof TravelCompanion.Application.PackingValidationError) {
+            if (error instanceof Application.PackingValidationError) {
                 console.warn(error.message);
             }
             else {
@@ -292,7 +294,7 @@ export class PackingController extends UI.TripScopedController {
                 return;
             await this.packing.advance(tripItemId);
             await this.refresh(container, tripId, { selector: `[data-packing-item="${tripItemId}"]`, kind: "state" });
-            UI.Accessibility.announce("Packing item updated.");
+            Accessibility.announce("Packing item updated.");
         }
         catch (error: any) {
             console.error("Packing lifecycle update failed.", error);
@@ -337,7 +339,7 @@ export class PackingController extends UI.TripScopedController {
             if (remove)
                 remove.dataset.packingId = tripItem.id;
             this.setEditError(form, "");
-            UI.Accessibility.openDialog(dialog);
+            Accessibility.openDialog(dialog);
             window.setTimeout(() => quantity?.focus(), 0);
         }
         catch (error: any) {
@@ -370,10 +372,10 @@ export class PackingController extends UI.TripScopedController {
             await this.refresh(container, tripId, { selector: `[data-packing-item="${tripItemId}"]`, kind: "state" });
         }
         catch (error: any) {
-            const message = error instanceof TravelCompanion.Application.PackingValidationError
+            const message = error instanceof Application.PackingValidationError
                 ? error.message
                 : "The item could not be saved. Please try again.";
-            if (!(error instanceof TravelCompanion.Application.PackingValidationError))
+            if (!(error instanceof Application.PackingValidationError))
                 console.error("Packing item edit failed.", error);
             this.setEditError(form, message);
         }
@@ -395,10 +397,10 @@ export class PackingController extends UI.TripScopedController {
                 return;
             }
             this.editorDialog(container)?.close();
-            await UI.Feedback.leave(row);
+            await Feedback.leave(row);
             await this.packing.removeFromTrip(tripItemId);
             await this.refresh(container, tripId);
-            UI.Accessibility.announce("Packing item removed from trip.");
+            Accessibility.announce("Packing item removed from trip.");
         }
         catch (error: any) {
             row?.classList.remove("is-leaving");
@@ -409,12 +411,12 @@ export class PackingController extends UI.TripScopedController {
     groupEntriesByCategory(entries: any) {
         const groups: Map<any, any> = new Map();
         entries.forEach((entry: any) => {
-            const category = TravelCompanion.Application.ItemCategories.value(entry.item);
+            const category = Application.ItemCategories.value(entry.item);
             const group = groups.get(category) ?? [];
             group.push(entry);
             groups.set(category, group);
         });
-        const preferred = TravelCompanion.Application.ItemCategories.defaults;
+        const preferred = Application.ItemCategories.defaults;
         return Array.from(groups, ([category, groupEntries]: any) => ({ category, entries: groupEntries }))
             .sort((a: any, b: any) => {
             const ai = preferred.indexOf(a.category), bi = preferred.indexOf(b.category);
@@ -433,7 +435,7 @@ export class PackingController extends UI.TripScopedController {
         if (this.tripId !== tripId)
             return;
         region.innerHTML = this.render(catalog);
-        UI.Feedback.reveal(region, feedback);
+        Feedback.reveal(region, feedback);
         await this.notifyTripDataChanged(container, tripId);
     }
     setAddError(form: any, message: any) {
@@ -453,4 +455,3 @@ export class PackingController extends UI.TripScopedController {
         return container.querySelector("[data-packing-library-dialog]");
     }
 }
-UI.PackingController = PackingController;

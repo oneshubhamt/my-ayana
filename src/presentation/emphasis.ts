@@ -1,5 +1,3 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
-
 const SHORT_TRIP_EMPHASIS: any = {
     kind: "short",
     plan: {
@@ -35,4 +33,3 @@ const EXTENDED_STAY_EMPHASIS: any = {
 export function tripPresentationEmphasis(kind: any) {
     return kind === "extended" ? EXTENDED_STAY_EMPHASIS : SHORT_TRIP_EMPHASIS;
 }
-UI.tripPresentationEmphasis = tripPresentationEmphasis;

@@ -1,4 +1,5 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import { Format } from "./format";
+import { Accessibility, escapeHtml } from "./primitives";
 
 export class InboxScreen {
     [key: string]: any;
@@ -88,16 +89,16 @@ export class InboxScreen {
 </div>`;
     }
     renderItem(item: any) {
-        return `<article class="inbox-row" data-inbox-item-id="${UI.escapeHtml(item.id)}">
-<div class="inbox-row__content"><p>${UI.escapeHtml(item.content)}</p><small>Captured ${UI.escapeHtml(this.formatCapturedAt(item.createdAt))}</small></div>
-<div class="inbox-row__actions"><button class="tc-button tc-button--quiet" type="button" data-inbox-organize="${UI.escapeHtml(item.id)}">Organise</button><button class="tc-button tc-button--quiet" type="button" data-inbox-delete="${UI.escapeHtml(item.id)}">Delete</button></div>
+        return `<article class="inbox-row" data-inbox-item-id="${escapeHtml(item.id)}">
+<div class="inbox-row__content"><p>${escapeHtml(item.content)}</p><small>Captured ${escapeHtml(this.formatCapturedAt(item.createdAt))}</small></div>
+<div class="inbox-row__actions"><button class="tc-button tc-button--quiet" type="button" data-inbox-organize="${escapeHtml(item.id)}">Organise</button><button class="tc-button tc-button--quiet" type="button" data-inbox-delete="${escapeHtml(item.id)}">Delete</button></div>
       </article>`;
     }
     renderEmpty() {
         return `<div class="inbox-empty tc-card tc-empty-state"><p class="empty-state__label">Inbox clear</p><p>Capture something whenever organising it immediately would slow you down.</p></div>`;
     }
     renderOrganizeDialog(catalog: any) {
-        const tripOptions = catalog.trips.map((trip: any) => `<option value="${UI.escapeHtml(trip.id)}">${UI.escapeHtml(trip.name)}</option>`).join("");
+        const tripOptions = catalog.trips.map((trip: any) => `<option value="${escapeHtml(trip.id)}">${escapeHtml(trip.name)}</option>`).join("");
         const noTrips = catalog.trips.length === 0;
         const destinationOptions = noTrips
             ? `<optgroup label="Global"><option value="document">Document record</option></optgroup>`
@@ -162,7 +163,7 @@ export class InboxScreen {
             message.classList.remove("is-error");
         }
         this.syncOrganizeFields(form);
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
         window.setTimeout(() => content instanceof HTMLTextAreaElement && content.focus(), 0);
     }
     syncOrganizeFields(form: any) {
@@ -267,7 +268,7 @@ export class InboxScreen {
         try {
             await this.service.delete(id);
             await this.refresh();
-            UI.Accessibility.announce("Inbox item deleted.");
+            Accessibility.announce("Inbox item deleted.");
         }
         catch (error: any) {
             this.setMessage(this.errorMessage(error), true);
@@ -294,7 +295,6 @@ export class InboxScreen {
         const date = new Date(iso);
         const now = new Date();
         const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
-        return sameDay ? UI.Format.time(iso) : UI.Format.compactDateTime(iso);
+        return sameDay ? Format.time(iso) : Format.compactDateTime(iso);
     }
 }
-UI.InboxScreen = InboxScreen;

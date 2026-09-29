@@ -1,10 +1,7 @@
 import fs from 'node:fs';
-import vm from 'node:vm';
 import assert from 'node:assert/strict';
-import { webcrypto } from 'node:crypto';
 
 const root = new URL('../', import.meta.url);
-const code = fs.readFileSync(new URL('app.js', root), 'utf8');
 const applicationSource = [
   'src/application/foundation.ts',
   'src/application/snapshots.ts',
@@ -32,8 +29,7 @@ const presentationSource = [
   'src/presentation/trips.ts',
   'src/presentation/shell.ts'
 ].map((path) => fs.readFileSync(new URL(path, root), 'utf8')).join('\n');
-const legacySource = fs.readFileSync(new URL('src/legacy/app.ts', root), 'utf8');
-const source = `${applicationSource}\n${presentationSource}\n${legacySource}`;
+const source = `${applicationSource}\n${presentationSource}`;
 
 class FakeElement {
   constructor() {
@@ -56,49 +52,20 @@ class FakeSelect extends FakeHTMLElement {}
 class FakeForm extends FakeHTMLElement {}
 class FakeDialog extends FakeHTMLElement { close(){} }
 
-const documentElement = { dataset: {}, style: {} };
-const localStorage = { getItem(){ return null; }, setItem(){} };
-const document = {
-  documentElement,
-  querySelector(){ return null; },
-  createElement(){
-    const wrapper = new FakeHTMLElement();
-    Object.defineProperty(wrapper, 'innerHTML', {
-      set(value) {
-        const next = new FakeHTMLElement();
-        next.html = String(value);
-        wrapper.firstElementChild = next;
-      }
-    });
-    return wrapper;
-  }
-};
-const windowStub = {
-  addEventListener(){}, dispatchEvent(){}, matchMedia(){ return { matches:false, addEventListener(){} }; },
-  location:{ hash:'#/trips', replace(){} }, scrollX:0, scrollY:0, setTimeout,
-  scrollTo(){}
-};
-const context = {
-  console, Intl, Date, Math, URL, URLSearchParams, crypto:webcrypto,
-  setTimeout, clearTimeout, requestAnimationFrame:(fn)=>fn(),
-  window:windowStub, document, localStorage,
-  getComputedStyle(){ return { getPropertyValue(){ return ''; } }; },
-  CustomEvent: class { constructor(type, init){ this.type=type; this.detail=init?.detail; } },
-  navigator:{},
-  HTMLElement:FakeHTMLElement, Element:FakeElement, HTMLInputElement:FakeInput,
-  HTMLTextAreaElement:FakeTextArea, HTMLSelectElement:FakeSelect,
-  HTMLFormElement:FakeForm, HTMLDialogElement:FakeDialog,
-  FormData: class {},
-};
-vm.createContext(context);
-vm.runInContext(code, context);
-const { Application, UI } = context.TravelCompanion;
+const { Application, UI } = await import(new URL('../.build/qa-runtime.mjs', import.meta.url));
+
 let checks = 0;
 const check = (condition, message) => { assert.ok(condition, message); checks += 1; };
 
 // Static architecture checks across the canonical staged Application + Presentation sources.
 check(/itinerary:\s*\["itineraryEvents", "people", "documents", "moneySettings"/.test(source), 'Dedicated itinerary snapshot profile is present.');
-const itineraryBlock = source.slice(source.indexOf('class ItineraryService'), source.indexOf('Application.ItineraryService = ItineraryService'));
+const classBlock = (text, name) => {
+  const start = text.indexOf(`export class ${name}`);
+  assert.ok(start >= 0, `Missing class ${name}`);
+  const next = text.indexOf("\nexport class ", start + 1);
+  return text.slice(start, next >= 0 ? next : text.length);
+};
+const itineraryBlock = classBlock(applicationSource, 'ItineraryService');
 check(!itineraryBlock.includes('this.money'), 'ItineraryService no longer depends on MoneyService.');
 check(!itineraryBlock.includes('.money.catalog('), 'ItineraryService contains no nested Money catalog composition.');
 check(itineraryBlock.includes('this.snapshotLoader.load(tripId, "itinerary")'), 'Itinerary catalog/validation use the snapshot loader.');
@@ -119,9 +86,7 @@ for (const [name, marker] of [
   ['ReturnController','await this.notifyTripDataChanged(container, trip.id);'],
   ['MoneyController','await this.notifyTripDataChanged(container);']
 ]) {
-  const from = source.indexOf(`class ${name}`);
-  const to = source.indexOf(`UI.${name} = ${name}`, from);
-  check(source.slice(from, to).includes(marker), `${name} participates in shared derived invalidation.`);
+  check(classBlock(presentationSource, name).includes(marker), `${name} participates in shared derived invalidation.`);
 }
 
 // Real TripSnapshotLoader / TripReadModelService read-count instrumentation.
@@ -196,12 +161,12 @@ check(header.replacedWith.html.includes('Ready'), 'Refreshed header renders the 
 
 // Non-dependent Remember mutations are intentionally not wired to the shared summary.
 check(workspace.rememberUI.tripDataChanged !== null, 'Remember inherits the shared handler but does not invoke it from its focused refresh path.');
-const rememberBlock = source.slice(source.indexOf('class RememberController'), source.indexOf('UI.RememberController = RememberController'));
+const rememberBlock = classBlock(presentationSource, 'RememberController');
 const rememberRefresh = rememberBlock.slice(rememberBlock.indexOf('async refresh(container'), rememberBlock.indexOf('dialog(container', rememberBlock.indexOf('async refresh(container')));
 check(!rememberRefresh.includes('notifyTripDataChanged'), 'Remember refresh avoids unnecessary shared-summary reads.');
 
 // Money refresh retains Trip timezone after focused mutation refresh.
-const moneyBlock = source.slice(source.indexOf('class MoneyController'), source.indexOf('UI.MoneyController = MoneyController'));
+const moneyBlock = classBlock(presentationSource, 'MoneyController');
 check(moneyBlock.includes('this.tripTimeZone'), 'MoneyController retains current Trip timezone.');
 check(moneyBlock.includes('this.render(catalog, this.tripTimeZone'), 'Focused Money refresh renders with Trip timezone.');
 let renderedTimeZone = null;

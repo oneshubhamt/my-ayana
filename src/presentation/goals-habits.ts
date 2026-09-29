@@ -1,6 +1,9 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import * as Application from "../application";
+import { Format } from "./format";
+import { TripScopedController } from "./money";
+import { Accessibility, Feedback, escapeHtml } from "./primitives";
 
-export class GoalsHabitsController extends UI.TripScopedController {
+export class GoalsHabitsController extends TripScopedController {
     [key: string]: any;
     constructor(service: any) {
         super();
@@ -64,7 +67,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
     }
     renderPanel(catalog: any) {
         const { goals, habits, summary } = catalog;
-        const habitMarkers = habits.slice(0, 12).map((habit: any) => `<span data-cadence="${UI.escapeHtml(habit.cadence)}"></span>`).join("");
+        const habitMarkers = habits.slice(0, 12).map((habit: any) => `<span data-cadence="${escapeHtml(habit.cadence)}"></span>`).join("");
         const goalStatus = summary.goalsTotal === 0
             ? "No goals yet"
             : summary.goalsOutstanding === 0
@@ -82,8 +85,8 @@ export class GoalsHabitsController extends UI.TripScopedController {
       <p>Goals are finite outcomes. Habits are recurring routines. Keep both light enough that the trip remains a trip, not another bureaucracy.</p>
     </div>
     <div class="goals-habits__summary" aria-live="polite">
-      <strong>${UI.escapeHtml(goalStatus)}</strong>
-      <span>${UI.escapeHtml(habitStatus)}</span>
+      <strong>${escapeHtml(goalStatus)}</strong>
+      <span>${escapeHtml(habitStatus)}</span>
     </div>
   </header>
 
@@ -127,8 +130,8 @@ export class GoalsHabitsController extends UI.TripScopedController {
 </section>`;
     }
     renderGoal(goal: any) {
-        const id = UI.escapeHtml(goal.id);
-        const title = UI.escapeHtml(goal.title);
+        const id = escapeHtml(goal.id);
+        const title = escapeHtml(goal.title);
         return `
 <div class="goal-row${goal.completed ? " is-complete" : ""}" role="listitem" data-object-kind="goal" data-goal-state="${goal.completed ? "complete" : "open"}" data-goal-row="${id}">
   <label class="goal-row__check">
@@ -140,12 +143,12 @@ export class GoalsHabitsController extends UI.TripScopedController {
 </div>`;
     }
     renderHabit(habit: any) {
-        const id = UI.escapeHtml(habit.id);
-        const title = UI.escapeHtml(habit.title);
+        const id = escapeHtml(habit.id);
+        const title = escapeHtml(habit.title);
         return `
 <div class="habit-row" role="listitem" data-object-kind="habit" data-habit-row="${id}" data-habit-cadence="${habit.cadence}">
   <div class="habit-row__body"><span class="habit-row__title">${title}</span><small>Recurring routine</small></div>
-  <span class="tc-chip habit-row__cadence">${UI.escapeHtml(UI.Format.habitCadence(habit.cadence))}</span>
+  <span class="tc-chip habit-row__cadence">${escapeHtml(Format.habitCadence(habit.cadence))}</span>
   <button class="habit-row__edit" type="button" data-habit-action="edit" data-habit-id="${id}" aria-label="Edit ${title}">Edit</button>
 </div>`;
     }
@@ -188,8 +191,8 @@ export class GoalsHabitsController extends UI.TripScopedController {
             container.querySelector('[data-goal-add-form] input[name="title"]')?.focus();
         }
         catch (error: any) {
-            const message = error instanceof TravelCompanion.Application.GoalsHabitsValidationError ? error.message : "The goal could not be added. Please try again.";
-            if (!(error instanceof TravelCompanion.Application.GoalsHabitsValidationError))
+            const message = error instanceof Application.GoalsHabitsValidationError ? error.message : "The goal could not be added. Please try again.";
+            if (!(error instanceof Application.GoalsHabitsValidationError))
                 console.error("Goal creation failed.", error);
             this.setError(form, "[data-goal-add-error]", message);
         }
@@ -212,8 +215,8 @@ export class GoalsHabitsController extends UI.TripScopedController {
             container.querySelector('[data-habit-add-form] input[name="title"]')?.focus();
         }
         catch (error: any) {
-            const message = error instanceof TravelCompanion.Application.GoalsHabitsValidationError ? error.message : "The habit could not be added. Please try again.";
-            if (!(error instanceof TravelCompanion.Application.GoalsHabitsValidationError))
+            const message = error instanceof Application.GoalsHabitsValidationError ? error.message : "The habit could not be added. Please try again.";
+            if (!(error instanceof Application.GoalsHabitsValidationError))
                 console.error("Habit creation failed.", error);
             this.setError(form, "[data-habit-add-error]", message);
         }
@@ -233,7 +236,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
                 return;
             await this.service.setGoalCompleted(id, completed);
             await this.refresh(container, tripId, { selector: `[data-goal-row="${id}"]`, kind: "state" }, false);
-            UI.Accessibility.announce(completed ? "Goal completed." : "Goal reopened.");
+            Accessibility.announce(completed ? "Goal completed." : "Goal reopened.");
         }
         catch (error: any) {
             console.error("Goal update failed.", error);
@@ -257,7 +260,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
             if (remove)
                 remove.dataset.goalId = id;
             this.setError(form, "[data-goal-edit-error]", "");
-            UI.Accessibility.openDialog(dialog);
+            Accessibility.openDialog(dialog);
             window.setTimeout(() => title?.focus(), 0);
         }
         catch (error: any) {
@@ -283,7 +286,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
             if (remove)
                 remove.dataset.habitId = id;
             this.setError(form, "[data-habit-edit-error]", "");
-            UI.Accessibility.openDialog(dialog);
+            Accessibility.openDialog(dialog);
             window.setTimeout(() => title?.focus(), 0);
         }
         catch (error: any) {
@@ -307,11 +310,11 @@ export class GoalsHabitsController extends UI.TripScopedController {
             await this.service.updateGoal(id, { title: String(data.get("title") ?? "") });
             this.goalDialog(container)?.close();
             await this.refresh(container, tripId, { selector: `[data-goal-row="${id}"]`, kind: "state" }, false);
-            UI.Accessibility.announce("Goal updated.");
+            Accessibility.announce("Goal updated.");
         }
         catch (error: any) {
-            const message = error instanceof TravelCompanion.Application.GoalsHabitsValidationError ? error.message : "The goal could not be saved. Please try again.";
-            if (!(error instanceof TravelCompanion.Application.GoalsHabitsValidationError))
+            const message = error instanceof Application.GoalsHabitsValidationError ? error.message : "The goal could not be saved. Please try again.";
+            if (!(error instanceof Application.GoalsHabitsValidationError))
                 console.error("Goal update failed.", error);
             this.setError(form, "[data-goal-edit-error]", message);
         }
@@ -336,11 +339,11 @@ export class GoalsHabitsController extends UI.TripScopedController {
             await this.service.updateHabit(id, this.habitInput(form));
             this.habitDialog(container)?.close();
             await this.refresh(container, tripId, { selector: `[data-habit-row="${id}"]`, kind: "state" });
-            UI.Accessibility.announce("Habit updated.");
+            Accessibility.announce("Habit updated.");
         }
         catch (error: any) {
-            const message = error instanceof TravelCompanion.Application.GoalsHabitsValidationError ? error.message : "The habit could not be saved. Please try again.";
-            if (!(error instanceof TravelCompanion.Application.GoalsHabitsValidationError))
+            const message = error instanceof Application.GoalsHabitsValidationError ? error.message : "The habit could not be saved. Please try again.";
+            if (!(error instanceof Application.GoalsHabitsValidationError))
                 console.error("Habit update failed.", error);
             this.setError(form, "[data-habit-edit-error]", message);
         }
@@ -362,10 +365,10 @@ export class GoalsHabitsController extends UI.TripScopedController {
                 return;
             }
             this.goalDialog(container)?.close();
-            await UI.Feedback.leave(row);
+            await Feedback.leave(row);
             await this.service.deleteGoal(id);
             await this.refresh(container, tripId, undefined, false);
-            UI.Accessibility.announce("Goal deleted.");
+            Accessibility.announce("Goal deleted.");
         }
         catch (error: any) {
             row?.classList.remove("is-leaving");
@@ -386,10 +389,10 @@ export class GoalsHabitsController extends UI.TripScopedController {
                 return;
             }
             this.habitDialog(container)?.close();
-            await UI.Feedback.leave(row);
+            await Feedback.leave(row);
             await this.service.deleteHabit(id);
             await this.refresh(container, tripId);
-            UI.Accessibility.announce("Habit deleted.");
+            Accessibility.announce("Habit deleted.");
         }
         catch (error: any) {
             row?.classList.remove("is-leaving");
@@ -414,7 +417,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
         if (this.tripId !== tripId || !region.isConnected)
             return;
         region.innerHTML = this.render(catalog);
-        UI.Feedback.reveal(region, feedback);
+        Feedback.reveal(region, feedback);
         if (invalidateDerived)
             await this.notifyTripDataChanged(container, tripId);
     }
@@ -426,4 +429,3 @@ export class GoalsHabitsController extends UI.TripScopedController {
             element.textContent = message;
     }
 }
-UI.GoalsHabitsController = GoalsHabitsController;

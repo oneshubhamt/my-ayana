@@ -1,5 +1,3 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
-
 const PATHS: any = {
     trips: '<path d="M4 7.5h16v11H4z"/><path d="M8 7.5V5.75A1.75 1.75 0 0 1 9.75 4h4.5A1.75 1.75 0 0 1 16 5.75V7.5"/><path d="M4 12h16"/>',
     today: '<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 9.5h16"/><path d="M8 13h3v3H8z"/>',
@@ -9,8 +7,7 @@ const PATHS: any = {
 export function icon(name: any) {
     return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
 }
-UI.icon = icon;
-UI.RoutePresentation = Object.freeze({
+export const RoutePresentation: any = Object.freeze({
     topLevel: Object.freeze({
         trips: Object.freeze({ label: "Trips", icon: "trips" }),
         today: Object.freeze({ label: "Today", icon: "today" }),
