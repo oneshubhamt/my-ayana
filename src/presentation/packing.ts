@@ -45,7 +45,7 @@ export class PackingController extends TripScopedController {
             void this.removeFromTrip(container, tripItemId, button);
         return true;
     }
-    handleChange(_container: HTMLElement, _target: EventTarget | null): boolean {
+    handleChange(_container: HTMLElement, _target: HTMLInputElement): boolean {
         return false;
     }
     handleSubmit(container: HTMLElement, form: HTMLFormElement): boolean {
