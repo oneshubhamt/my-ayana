@@ -21,7 +21,7 @@ Close the TypeScript migration programme with a comprehensive cleanup and certif
 ### Dependency audit
 
 - Runtime npm dependency count remains zero.
-- Development dependencies remain exactly pinned to TypeScript and esbuild.
+- Development dependencies remain exactly pinned to TypeScript and esbuild; `package-lock.json` locks the complete development dependency graph and CI installs it with `npm ci`.
 - Browser distribution remains one generated classic `app.js`.
 - No framework, service worker, PWA manifest, backend or new state-management/runtime layer was introduced.
 
