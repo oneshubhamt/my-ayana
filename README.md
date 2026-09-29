@@ -21,7 +21,7 @@ This phase certifies the modular TypeScript architecture without changing produc
 - compiler dead-code checks (`noUnusedLocals` / `noUnusedParameters`) are enforced;
 - stale compatibility aliases and permissive class index signatures are removed;
 - stable Application/Presentation dependency, selector/read-model, router, formatting/navigation and screen boundaries are explicitly typed;
-- runtime dependencies remain zero and development dependencies remain only exactly pinned TypeScript + esbuild;
+- runtime dependencies remain zero; the exactly pinned TypeScript + esbuild development toolchain is lockfile-backed and CI installs it with `npm ci`;
 - current-schema reconciliation, backup validation and atomic persistence regressions are part of canonical QA;
 - direct-file Chromium QA exercises UI Trip CRUD, switching, short/extended behavior, packing lifecycle, derived Today, past-trip access, Inbox, export, responsive/mobile layout, keyboard/focus behavior, deletion/error recovery, all Trip lifecycle routes, Money, real IndexedDB v15 and persistence across reload;
 - a deterministic Application regression matrix covers the major CRUD/lifecycle service families;
@@ -56,7 +56,7 @@ Structured data lives in IndexedDB in the `travel-companion` database. The curre
 Normal browser use still has no runtime dependency or build step. Development uses Node.js 20+ and the pinned TypeScript 7.0.2 compiler.
 
 ```bash
-npm install
+npm ci
 npm test
 npm run test:full
 ```
