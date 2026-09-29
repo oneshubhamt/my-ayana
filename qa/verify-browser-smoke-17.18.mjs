@@ -63,7 +63,7 @@ try {
 
     check(result.status === 0, `Browser exits cleanly for ${route.hash}: ${result.stderr || "no stderr"}`);
     const dom = result.stdout;
-    const diagnostic = dom.match(/<div id="app"[\s\S]{0,1600}/)?.[0] ?? dom.slice(0, 1600);
+    const diagnostic = dom.match(/<main class="main"[\s\S]{0,2200}/)?.[0] ?? dom.match(/<div id="app"[\s\S]{0,2200}/)?.[0] ?? dom.slice(0, 2200);
     check(
       dom.includes(route.marker),
       `${route.hash} renders its expected screen marker. DOM excerpt: ${diagnostic}`,
