@@ -39,7 +39,7 @@ export class ItineraryController extends TripScopedController {
             void this.deleteEvent(container, eventId, button);
         return true;
     }
-    handleChange(container: HTMLElement, target: EventTarget | null): boolean {
+    handleChange(container: HTMLElement, target: HTMLInputElement): boolean {
         if (!(target instanceof HTMLInputElement) || !target.matches("[data-itinerary-toggle]"))
             return false;
         const eventId = target.dataset.itineraryId;
