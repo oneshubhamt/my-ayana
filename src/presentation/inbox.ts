@@ -34,7 +34,7 @@ export class InboxScreen {
             }
         }
     }
-    bind(container: any) {
+    private bind(container: any) {
         const captureForm = container.querySelector("[data-inbox-capture-form]");
         captureForm?.addEventListener("submit", (event: any) => {
             event.preventDefault();
@@ -67,7 +67,7 @@ export class InboxScreen {
         });
         dialog?.querySelector("[data-inbox-dialog-close]")?.addEventListener("click", () => dialog.close());
     }
-    render(catalog: any) {
+    private render(catalog: any) {
         const count = catalog.items.length;
         return `
 <div class="screen inbox-screen" data-screen="inbox" data-inbox-region>
@@ -94,16 +94,16 @@ export class InboxScreen {
   ${this.renderOrganizeDialog(catalog)}
 </div>`;
     }
-    renderItem(item: any) {
+    private renderItem(item: any) {
         return `<article class="inbox-row" data-inbox-item-id="${escapeHtml(item.id)}">
 <div class="inbox-row__content"><p>${escapeHtml(item.content)}</p><small>Captured ${escapeHtml(this.formatCapturedAt(item.createdAt))}</small></div>
 <div class="inbox-row__actions"><button class="tc-button tc-button--quiet" type="button" data-inbox-organize="${escapeHtml(item.id)}">Organise</button><button class="tc-button tc-button--quiet" type="button" data-inbox-delete="${escapeHtml(item.id)}">Delete</button></div>
       </article>`;
     }
-    renderEmpty() {
+    private renderEmpty() {
         return `<div class="inbox-empty tc-card tc-empty-state"><p class="empty-state__label">Inbox clear</p><p>Capture something whenever organising it immediately would slow you down.</p></div>`;
     }
-    renderOrganizeDialog(catalog: any) {
+    private renderOrganizeDialog(catalog: any) {
         const tripOptions = catalog.trips.map((trip: any) => `<option value="${escapeHtml(trip.id)}">${escapeHtml(trip.name)}</option>`).join("");
         const noTrips = catalog.trips.length === 0;
         const destinationOptions = noTrips
@@ -130,7 +130,7 @@ export class InboxScreen {
 </form>
       </dialog>`;
     }
-    async capture(form: any) {
+    private async capture(form: any) {
         const field = form.elements.namedItem("content");
         const button = form.querySelector("button[type='submit']");
         if (!(field instanceof HTMLTextAreaElement) || !button)
@@ -149,7 +149,7 @@ export class InboxScreen {
             button.disabled = false;
         }
     }
-    openOrganizeDialog(id: any) {
+    private openOrganizeDialog(id: any) {
         if (!this.container || !this.catalog)
             return;
         const item = this.catalog.items.find((candidate: any) => candidate.id === id);
@@ -172,7 +172,7 @@ export class InboxScreen {
         Accessibility.openDialog(dialog);
         window.setTimeout(() => content instanceof HTMLTextAreaElement && content.focus(), 0);
     }
-    syncOrganizeFields(form: any) {
+    private syncOrganizeFields(form: any) {
         const destination = form.elements.namedItem("destination");
         const value = destination instanceof HTMLSelectElement ? destination.value : "";
         const itinerary = form.querySelector("[data-inbox-itinerary-field]");
@@ -203,7 +203,7 @@ export class InboxScreen {
         if (amount instanceof HTMLInputElement)
             amount.required = value === "expense";
     }
-    async organize(form: any) {
+    private async organize(form: any) {
         const itemId = form.elements.namedItem("itemId");
         const content = form.elements.namedItem("content");
         const tripId = form.elements.namedItem("tripId");
@@ -278,7 +278,7 @@ export class InboxScreen {
             submit.disabled = false;
         }
     }
-    async remove(id: any) {
+    private async remove(id: any) {
         if (!window.confirm("Delete this Inbox item?"))
             return;
         try {
@@ -290,24 +290,24 @@ export class InboxScreen {
             this.setMessage(this.errorMessage(error), true);
         }
     }
-    async refresh() {
+    private async refresh() {
         if (!this.container)
             return;
         this.catalog = await this.service.catalog();
         this.container.innerHTML = this.render(this.catalog);
         this.bind(this.container);
     }
-    setMessage(text: any, error: any) {
+    private setMessage(text: any, error: any) {
         const message = this.container?.querySelector("[data-inbox-message]");
         if (!message)
             return;
         message.textContent = text;
         message.classList.toggle("is-error", error);
     }
-    errorMessage(error: any) {
+    private errorMessage(error: any) {
         return error instanceof Error ? error.message : "That Inbox action could not be completed.";
     }
-    formatCapturedAt(iso: any) {
+    private formatCapturedAt(iso: any) {
         const date = new Date(iso);
         const now = new Date();
         const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
