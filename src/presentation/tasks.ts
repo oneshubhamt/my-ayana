@@ -69,7 +69,7 @@ export class TaskController extends UI.TripScopedController {
             container.querySelector('[data-task-add-form] input[name="title"]')?.focus();
             UI.Accessibility.announce("Task added.");
             return created;
-        } catch (error) {
+        } catch (error: any) {
             this.setError(form, "[data-task-add-error]", error instanceof TravelCompanion.Application.TaskValidationError ? error.message : "The task could not be added. Please try again.");
             if (!(error instanceof TravelCompanion.Application.TaskValidationError)) console.error("Task creation failed.", error);
         } finally { if (save) save.disabled = false; }
@@ -84,7 +84,7 @@ export class TaskController extends UI.TripScopedController {
             await this.tasks.setCompleted(id, completed);
             await this.refresh(container, tripId);
             UI.Accessibility.announce(completed ? "Task completed." : "Task reopened.");
-        } catch (error) { console.error("Task update failed.", error); checkbox.checked = !completed; checkbox.disabled = false; }
+        } catch (error: any) { console.error("Task update failed.", error); checkbox.checked = !completed; checkbox.disabled = false; }
     }
     async openEditor(container: any, id: any) {
         const tripId = this.tripId;
@@ -116,7 +116,7 @@ export class TaskController extends UI.TripScopedController {
             await this.tasks.update(id, { title: String(data.get("title") ?? ""), dueAtLocal: String(data.get("dueAtLocal") ?? ""), priority: String(data.get("priority") ?? "normal"), note: String(data.get("note") ?? "") });
             this.editorDialog(container)?.close();
             await this.refresh(container, tripId);
-        } catch (error) {
+        } catch (error: any) {
             this.setError(form, "[data-task-edit-error]", error instanceof TravelCompanion.Application.TaskValidationError ? error.message : "The task could not be saved. Please try again.");
             if (!(error instanceof TravelCompanion.Application.TaskValidationError)) console.error("Task edit failed.", error);
         } finally { if (save) save.disabled = false; }
@@ -132,7 +132,7 @@ export class TaskController extends UI.TripScopedController {
             this.editorDialog(container)?.close();
             await this.refresh(container, tripId);
             UI.Accessibility.announce("Task deleted.");
-        } catch (error) { console.error("Task deletion failed.", error); button.disabled = false; }
+        } catch (error: any) { console.error("Task deletion failed.", error); button.disabled = false; }
     }
     async refresh(container: any, tripId: any) {
         if (this.tripId !== tripId) return;

@@ -229,7 +229,7 @@ export class ItineraryController extends UI.TripScopedController {
             await this.refresh(container, tripId, { selector: `[data-itinerary-event="${created.id}"]`, kind: "enter" });
             container.querySelector('[data-itinerary-add-form] input[name="title"]')?.focus();
         }
-        catch (error) {
+        catch (error: any) {
             const message = error instanceof TravelCompanion.Application.ItineraryValidationError
                 ? error.message
                 : "The itinerary event could not be added. Please try again.";
@@ -255,7 +255,7 @@ export class ItineraryController extends UI.TripScopedController {
             await this.refresh(container, tripId, { selector: `[data-itinerary-event="${eventId}"]`, kind: "state" });
             UI.Accessibility.announce(completed ? "Itinerary item completed." : "Itinerary item reopened.");
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Itinerary completion update failed.", error);
             checkbox.checked = !completed;
             checkbox.disabled = false;
@@ -286,7 +286,7 @@ export class ItineraryController extends UI.TripScopedController {
             UI.Accessibility.openDialog(dialog);
             window.setTimeout(() => title?.focus(), 0);
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Itinerary event could not be opened.", error);
         }
     }
@@ -307,7 +307,7 @@ export class ItineraryController extends UI.TripScopedController {
             this.editorDialog(container)?.close();
             await this.refresh(container, tripId, { selector: `[data-itinerary-event="${eventId}"]`, kind: "state" });
         }
-        catch (error) {
+        catch (error: any) {
             const message = error instanceof TravelCompanion.Application.ItineraryValidationError
                 ? error.message
                 : "The itinerary event could not be saved. Please try again.";
@@ -338,7 +338,7 @@ export class ItineraryController extends UI.TripScopedController {
             await this.refresh(container, tripId);
             UI.Accessibility.announce("Itinerary event deleted.");
         }
-        catch (error) {
+        catch (error: any) {
             row?.classList.remove("is-leaving");
             console.error("Itinerary event deletion failed.", error);
             button.disabled = false;
@@ -359,7 +359,7 @@ export class ItineraryController extends UI.TripScopedController {
             notes: String(data.get("notes") ?? "")
         };
     }
-    async refresh(container: any, tripId: any, feedback: any) {
+    async refresh(container: any, tripId: any, feedback: any = undefined) {
         if (this.tripId !== tripId)
             return;
         const region = container.querySelector("[data-itinerary-region]");

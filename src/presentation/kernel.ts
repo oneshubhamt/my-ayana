@@ -42,7 +42,7 @@ export class PresentationKernel implements PresentationKernelContract {
     }
     synchronizeMetadata() {
         const color = getComputedStyle(document.documentElement).getPropertyValue("--tc-meta-theme-color").trim();
-        const themeColor = document.querySelector('meta[name="theme-color"]');
+        const themeColor: any = document.querySelector('meta[name="theme-color"]');
         if (themeColor && color)
             themeColor.content = color;
     }

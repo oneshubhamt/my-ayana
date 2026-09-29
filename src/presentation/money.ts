@@ -18,7 +18,7 @@ export class TripScopedController {
         try {
             await this.tripDataChanged(container, tripId);
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Trip derived summary refresh failed.", error);
         }
     }
@@ -31,7 +31,7 @@ export class MoneyController extends TripScopedController {
         this.money = money;
         this.tripTimeZone = null;
     }
-    useTrip(tripId: any, tripTimeZone: any = null) {
+    override useTrip(tripId: any, tripTimeZone: any = null) {
         super.useTrip(tripId);
         this.tripTimeZone = tripId ? tripTimeZone : null;
     }
@@ -229,7 +229,7 @@ ${this.renderExpenseDialog(catalog)}
             await this.refresh(container);
             UI.Accessibility.announce("Expense category renamed.");
         }
-        catch (error) {
+        catch (error: any) {
             const message = container.querySelector("[data-money-category-manager-message]");
             if (message) { message.textContent = this.errorMessage(error); message.classList.add("is-error"); }
         }
@@ -240,7 +240,7 @@ ${this.renderExpenseDialog(catalog)}
             await this.refresh(container);
             UI.Accessibility.announce("Expense category deleted.");
         }
-        catch (error) {
+        catch (error: any) {
             const message = container.querySelector("[data-money-category-manager-message]");
             if (message) { message.textContent = this.errorMessage(error); message.classList.add("is-error"); }
         }
@@ -282,7 +282,7 @@ ${this.renderExpenseDialog(catalog)}
                 this.setFormMessage(next, "Expense added.", false);
             next?.querySelector("input[name='amount']")?.focus();
         }
-        catch (error) {
+        catch (error: any) {
             this.setFormMessage(form, this.errorMessage(error), true);
             if (button)
                 button.disabled = false;
@@ -308,7 +308,7 @@ ${this.renderExpenseDialog(catalog)}
             });
             await this.refresh(container);
         }
-        catch (error) {
+        catch (error: any) {
             this.setFormMessage(form, this.errorMessage(error), true);
         }
     }
@@ -321,7 +321,7 @@ ${this.renderExpenseDialog(catalog)}
             await this.refresh(container, { selector: `[data-payable-id="${id}"]`, kind: "state" });
             UI.Accessibility.announce(createExpense ? "Payment marked paid and expense recorded." : "Payment marked paid.");
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Payment update failed.", error);
             button.disabled = false;
         }
@@ -334,7 +334,7 @@ ${this.renderExpenseDialog(catalog)}
             await this.refresh(container);
             UI.Accessibility.announce("Planned payment deleted.");
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Payment deletion failed.", error);
         }
     }
@@ -352,7 +352,7 @@ ${this.renderExpenseDialog(catalog)}
             if (next)
                 this.setFormMessage(next, "Budget saved.", false);
         }
-        catch (error) {
+        catch (error: any) {
             this.setFormMessage(form, this.errorMessage(error), true);
         }
     }
@@ -370,7 +370,7 @@ ${this.renderExpenseDialog(catalog)}
             if (next)
                 this.setFormMessage(next, "Category budget saved.", false);
         }
-        catch (error) {
+        catch (error: any) {
             this.setFormMessage(form, this.errorMessage(error), true);
         }
     }
@@ -402,7 +402,7 @@ ${this.renderExpenseDialog(catalog)}
             await this.refresh(container, { selector: `[data-expense-id="${id.value}"]`, kind: "state" });
             UI.Accessibility.announce("Expense updated.");
         }
-        catch (error) {
+        catch (error: any) {
             this.setFormMessage(form, this.errorMessage(error), true);
         }
     }
@@ -416,7 +416,7 @@ ${this.renderExpenseDialog(catalog)}
             await this.refresh(container);
             UI.Accessibility.announce("Expense deleted.");
         }
-        catch (error) {
+        catch (error: any) {
             row?.classList.remove("is-leaving");
             throw error;
         }
@@ -444,7 +444,7 @@ ${this.renderExpenseDialog(catalog)}
             ...(payment instanceof HTMLInputElement && payment.value.trim() ? { paymentMethod: payment.value } : {})
         };
     }
-    async refresh(container: any, feedback: any) {
+    async refresh(container: any, feedback: any = undefined) {
         if (!this.tripId)
             return;
         const host = container.querySelector("[data-money-workspace]");
@@ -465,7 +465,7 @@ ${this.renderExpenseDialog(catalog)}
         if (input instanceof HTMLInputElement)
             input.value = value;
     }
-    setFormMessage(form: any, text: any, error: any) {
+    setFormMessage(form: any, text: any, error: any = false) {
         const message = form.querySelector(".form-message");
         if (!message)
             return;

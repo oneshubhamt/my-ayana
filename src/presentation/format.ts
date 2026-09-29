@@ -57,7 +57,7 @@ export let Format: any;
         const formatter = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
         if (startIso === endIso)
             return formatter.format(start);
-        const rangeFormatter = formatter;
+        const rangeFormatter: any = formatter;
         return typeof rangeFormatter.formatRange === "function"
             ? rangeFormatter.formatRange(start, end)
             : `${formatter.format(start)} – ${formatter.format(end)}`;
@@ -76,7 +76,7 @@ export let Format: any;
         const current = TravelCompanion.Application.Temporal.systemTimeZone();
         let zones = [current, "UTC"];
         try {
-            if (typeof Intl.supportedValuesOf === "function") zones = [current, ...Intl.supportedValuesOf("timeZone"), "UTC"];
+            if (typeof (Intl as any).supportedValuesOf === "function") zones = [current, ...(Intl as any).supportedValuesOf("timeZone"), "UTC"];
         }
         catch { /* Keep the compact fallback list. */ }
         return [...new Set(zones)].map((zone: any) => `<option value="${UI.escapeHtml(zone)}"></option>`).join("");

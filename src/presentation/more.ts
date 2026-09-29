@@ -30,7 +30,7 @@ export class MoreSectionController {
             await this.refresh();
             UI.Accessibility.announce(`${kind.charAt(0).toUpperCase() + kind.slice(1)} deleted.`);
         }
-        catch (error) { window.alert(this.errorMessage(error)); }
+        catch (error: any) { window.alert(this.errorMessage(error)); }
     }
 }
 export class MoreItemsController extends MoreSectionController {
@@ -85,7 +85,7 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
             await this.items.create(name.value, category.value);
             await this.refresh();
         }
-        catch (error) {
+        catch (error: any) {
             this.setMessage(form, this.errorMessage(error), true);
         }
     }
@@ -98,7 +98,7 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
             form.closest("dialog")?.close();
             await this.refresh();
         }
-        catch (error) {
+        catch (error: any) {
             this.setDialogMessage(form, this.errorMessage(error));
         }
     }
@@ -119,9 +119,9 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
     handleClick(event: any) {
         const target = event.target;
         if (!(target instanceof Element) || !this.container) return;
-        const edit = target.closest("[data-more-item-edit]");
+        const edit: any = target.closest("[data-more-item-edit]");
         if (edit?.dataset.moreItemEdit) { this.openItemDialog(edit.dataset.moreItemEdit); return; }
-        const remove = target.closest("[data-more-item-delete]");
+        const remove: any = target.closest("[data-more-item-delete]");
         if (remove?.dataset.moreItemDelete) { void this.deleteItem(remove.dataset.moreItemDelete); return; }
         if (target.closest("[data-more-dialog-close]")) target.closest("dialog")?.close();
     }
@@ -173,7 +173,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
             await this.people.create({ name: name.value, phone: phone.value, email: email.value, ...(otherContact instanceof HTMLInputElement ? { otherContact: otherContact.value } : {}), ...(socialLink instanceof HTMLInputElement ? { socialLink: socialLink.value } : {}), ...(notes instanceof HTMLTextAreaElement ? { notes: notes.value } : {}) });
             await this.refresh();
         }
-        catch (error) {
+        catch (error: any) {
             this.setMessage(form, this.errorMessage(error), true);
         }
     }
@@ -186,7 +186,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
             form.closest("dialog")?.close();
             await this.refresh();
         }
-        catch (error) {
+        catch (error: any) {
             this.setDialogMessage(form, this.errorMessage(error));
         }
     }
@@ -211,9 +211,9 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
     handleClick(event: any) {
         const target = event.target;
         if (!(target instanceof Element) || !this.container) return;
-        const edit = target.closest("[data-more-person-edit]");
+        const edit: any = target.closest("[data-more-person-edit]");
         if (edit?.dataset.morePersonEdit) { this.openPersonDialog(edit.dataset.morePersonEdit); return; }
-        const remove = target.closest("[data-more-person-delete]");
+        const remove: any = target.closest("[data-more-person-delete]");
         if (remove?.dataset.morePersonDelete) { void this.deletePerson(remove.dataset.morePersonDelete); return; }
         if (target.closest("[data-more-dialog-close]")) target.closest("dialog")?.close();
     }
@@ -274,7 +274,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
             await this.documents.create(this.documentInput(form));
             await this.refresh();
         }
-        catch (error) {
+        catch (error: any) {
             this.setMessage(form, this.errorMessage(error), true);
         }
     }
@@ -287,7 +287,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
             form.closest("dialog")?.close();
             await this.refresh();
         }
-        catch (error) {
+        catch (error: any) {
             this.setDialogMessage(form, this.errorMessage(error));
         }
     }
@@ -320,9 +320,9 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
     handleClick(event: any) {
         const target = event.target;
         if (!(target instanceof Element) || !this.container) return;
-        const edit = target.closest("[data-more-document-edit]");
+        const edit: any = target.closest("[data-more-document-edit]");
         if (edit?.dataset.moreDocumentEdit) { this.openDocumentDialog(edit.dataset.moreDocumentEdit); return; }
-        const remove = target.closest("[data-more-document-delete]");
+        const remove: any = target.closest("[data-more-document-delete]");
         if (remove?.dataset.moreDocumentDelete) { void this.deleteDocument(remove.dataset.moreDocumentDelete); return; }
         if (target.closest("[data-more-dialog-close]")) target.closest("dialog")?.close();
     }
@@ -371,7 +371,7 @@ export class MoreExportController extends MoreSectionController {
             setTimeout(() => URL.revokeObjectURL(url), 0);
             this.setStatus(`${backup.data.trips?.length ?? 0} trips exported · ${this.formatBytes(blob.size)}`);
         }
-        catch (error) {
+        catch (error: any) {
             this.setStatus(this.errorMessage(error), true);
         }
     }
@@ -389,7 +389,7 @@ export class MoreExportController extends MoreSectionController {
             this.setStatus(`${restored.tripCount} trips restored · ${restored.recordCount} records. Reloading…`);
             setTimeout(() => window.location.reload(), 50);
         }
-        catch (error) {
+        catch (error: any) {
             this.setStatus(this.errorMessage(error), true);
         }
     }
@@ -447,7 +447,7 @@ export class MoreSettingsController extends MoreSectionController {
                 message.classList.remove("is-error");
             }
         }
-        catch (error) {
+        catch (error: any) {
             if (message) {
                 message.textContent = this.errorMessage(error);
                 message.classList.add("is-error");
@@ -461,7 +461,7 @@ export class MoreSettingsController extends MoreSectionController {
     handleChange(event: any) {
         const target = event.target;
         if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
-        const form = target.closest("[data-more-settings-form]");
+        const form: any = target.closest("[data-more-settings-form]");
         if (!(form instanceof HTMLFormElement)) return;
         if (target.name === "themePreference" || target.name === "defaultCurrency") void this.saveSetting(form, target.name);
     }

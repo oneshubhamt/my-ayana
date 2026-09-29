@@ -141,7 +141,7 @@ export class PreparationController extends UI.TripScopedController {
             await this.refresh(container, tripId);
             container.querySelector('[data-preparation-add-form] input[name="title"]')?.focus();
         }
-        catch (error) {
+        catch (error: any) {
             const message = error instanceof TravelCompanion.Application.PreparationValidationError
                 ? error.message
                 : "The preparation task could not be added. Please try again.";
@@ -168,7 +168,7 @@ export class PreparationController extends UI.TripScopedController {
             await this.refresh(container, tripId);
             UI.Accessibility.announce(completed ? "Preparation task completed." : "Preparation task reopened.");
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Preparation task update failed.", error);
             checkbox.checked = !completed;
             checkbox.disabled = false;
@@ -193,7 +193,7 @@ export class PreparationController extends UI.TripScopedController {
             UI.Accessibility.openDialog(dialog);
             window.setTimeout(() => title?.focus(), 0);
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Preparation task could not be opened.", error);
         }
     }
@@ -215,7 +215,7 @@ export class PreparationController extends UI.TripScopedController {
             this.editorDialog(container)?.close();
             await this.refresh(container, tripId);
         }
-        catch (error) {
+        catch (error: any) {
             const message = error instanceof TravelCompanion.Application.PreparationValidationError
                 ? error.message
                 : "The preparation task could not be saved. Please try again.";
@@ -243,7 +243,7 @@ export class PreparationController extends UI.TripScopedController {
             await this.refresh(container, tripId);
             UI.Accessibility.announce("Preparation task deleted.");
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Preparation task deletion failed.", error);
             button.disabled = false;
         }

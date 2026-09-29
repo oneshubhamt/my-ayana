@@ -12,7 +12,7 @@ export class TripManagementController {
     constructor(trips: any) { this.trips = trips; }
     renderDialogs() { return `${this.renderEditorDialog()}${this.renderDeleteDialog()}`; }
     handleClick(container: any, target: any, callbacks: any = {}) {
-        const actionButton = target.closest("[data-trip-action]");
+        const actionButton: any = target.closest("[data-trip-action]");
         if (!actionButton) return false;
         const action = actionButton.dataset.tripAction;
         const tripId = actionButton.dataset.tripId;
@@ -174,7 +174,7 @@ export class TripManagementController {
             this.editorDialog(container)?.close();
             await onSaved?.(saved);
         }
-        catch (error) {
+        catch (error: any) {
             const message = error instanceof TravelCompanion.Application.TripValidationError ? error.message : "The trip could not be saved. Please try again.";
             if (!(error instanceof TravelCompanion.Application.TripValidationError)) console.error("Trip save failed.", error);
             this.setFormError(form, message);
@@ -203,7 +203,7 @@ export class TripManagementController {
             await onDeleted?.(tripId);
             UI.Accessibility.announce("Trip deleted.");
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Trip deletion failed.", error);
             button.disabled = false;
         }
@@ -237,7 +237,7 @@ export class TripsListScreen {
             container.innerHTML = this.renderTripLibrary(items, counts);
             this.bind(container);
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Trips could not be loaded.", error);
             if (window.location.hash === expectedHash) container.innerHTML = this.renderLoadError();
         }
@@ -246,13 +246,13 @@ export class TripsListScreen {
         container.onclick = (event: any) => {
             const target = event.target;
             if (!(target instanceof Element)) return;
-            const filterButton = target.closest("[data-trip-filter]");
+            const filterButton: any = target.closest("[data-trip-filter]");
             if (filterButton) {
                 const filter = filterButton.dataset.tripFilter;
                 if (filter && FILTERS.some((item: any) => item.id === filter)) { this.activeFilter = filter; void this.mount(container); }
                 return;
             }
-            const actionButton = target.closest("[data-trip-action]");
+            const actionButton: any = target.closest("[data-trip-action]");
             if (actionButton?.dataset.tripAction === "clear-filter") { this.activeFilter = "all"; void this.mount(container); return; }
             this.management.handleClick(container, target, { onSaved: async () => this.mount(container), onDeleted: async () => this.mount(container) });
         };
@@ -405,7 +405,7 @@ export class TripWorkspaceScreen {
             this.bind(container);
             document.title = `${trip.name} · ${this.lifecycleLabel(route.lifecycle)} · Ayana`;
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Trip workspace could not be loaded.", error);
             if (window.location.hash === expectedHash)
                 container.innerHTML = this.renderLoadError();
@@ -475,7 +475,7 @@ export class TripWorkspaceScreen {
                 window.setTimeout(() => stage.classList.remove("is-journey-entering"), 220);
             });
         }
-        catch (error) {
+        catch (error: any) {
             UI.Accessibility.setBusy(stage, false);
             console.error("Trip lifecycle transition failed.", error);
             if (window.location.hash === expectedHash && transition === this.workspaceTransitionSequence) {
@@ -542,7 +542,7 @@ export class TripWorkspaceScreen {
             this.bind(container);
             document.title = `${trip.name} · ${UI.RoutePresentation.trip.money.label} · Ayana`;
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Money workspace could not be loaded.", error);
             if (window.location.hash === expectedHash)
                 container.innerHTML = this.renderLoadError();

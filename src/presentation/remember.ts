@@ -259,7 +259,7 @@ export class RememberController extends UI.TripScopedController {
             return;
         await this.runForm(container, form, async (data: any) => { await this.service.updatePlaceVisit(id, this.placeInput(data)); this.dialog(container, "place")?.close(); }, () => ({ selector: `[data-remember-id="${id}"]`, kind: "state" }));
     }
-    async runForm(container: any, form: any, operation: any, feedbackFactory: any) {
+    async runForm(container: any, form: any, operation: any, feedbackFactory: any = undefined) {
         const button = form.querySelector('button[type="submit"]');
         if (button?.disabled)
             return;
@@ -270,7 +270,7 @@ export class RememberController extends UI.TripScopedController {
             const result = await operation(new FormData(form));
             await this.refresh(container, feedbackFactory?.(result));
         }
-        catch (error) {
+        catch (error: any) {
             const message = error instanceof TravelCompanion.Application.RememberValidationError ? error.message : "This memory could not be saved.";
             if (!(error instanceof TravelCompanion.Application.RememberValidationError))
                 console.error("Remember save failed.", error);
@@ -367,13 +367,13 @@ export class RememberController extends UI.TripScopedController {
             await this.refresh(container);
             UI.Accessibility.announce(announcement);
         }
-        catch (error) {
+        catch (error: any) {
             row?.classList.remove("is-leaving");
             console.error(label, error);
             button.disabled = false;
         }
     }
-    async refresh(container: any, feedback: any) {
+    async refresh(container: any, feedback: any = undefined) {
         const tripId = this.tripId;
         const region = container.querySelector("[data-remember-region]");
         if (!tripId || !region)

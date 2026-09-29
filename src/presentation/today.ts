@@ -18,7 +18,7 @@ export class GlobalTodayScreen {
             container.innerHTML = this.render(catalog);
             this.bind(container);
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Global Today failed to load.", error);
             if (window.location.hash === expectedHash) {
                 container.innerHTML = `<div class="screen" data-screen="today-error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Today is unavailable</p><p>Ayana could not derive the current operational view from local data.</p></section></div>`;
@@ -59,7 +59,7 @@ export class GlobalTodayScreen {
             const target = event.target;
             if (!(target instanceof Element))
                 return;
-            const button = target.closest("[data-today-item-action]");
+            const button: any = target.closest("[data-today-item-action]");
             const id = button?.dataset.tripItemId;
             if (button && id)
                 void this.advanceItem(container, id, button);
@@ -209,7 +209,7 @@ export class GlobalTodayScreen {
             await this.service.setPreparationCompleted(id, completed);
             await this.refresh(container);
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Today preparation update failed.", error);
             input.checked = !completed;
             input.disabled = false;
@@ -218,7 +218,7 @@ export class GlobalTodayScreen {
     async setTask(container: any, id: any, completed: any, input: any) {
         input.disabled = true;
         try { await this.service.setTaskCompleted(id, completed); await this.refresh(container); }
-        catch (error) { console.error("Today task update failed.", error); input.checked = !completed; input.disabled = false; }
+        catch (error: any) { console.error("Today task update failed.", error); input.checked = !completed; input.disabled = false; }
     }
     async setGoal(container: any, id: any, completed: any, input: any) {
         input.disabled = true;
@@ -226,7 +226,7 @@ export class GlobalTodayScreen {
             await this.service.setGoalCompleted(id, completed);
             await this.refresh(container);
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Today goal update failed.", error);
             input.checked = !completed;
             input.disabled = false;
@@ -239,7 +239,7 @@ export class GlobalTodayScreen {
             await this.refresh(container);
             UI.Accessibility.announce(completed ? "Habit completed." : "Habit reopened.");
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Today habit check-in failed.", error);
             input.checked = !completed;
             input.disabled = false;
@@ -253,7 +253,7 @@ export class GlobalTodayScreen {
             await this.service.advanceItem(id);
             await this.refresh(container);
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Today item update failed.", error);
             button.disabled = false;
         }

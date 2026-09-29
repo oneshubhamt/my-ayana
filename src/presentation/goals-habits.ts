@@ -187,7 +187,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
             await this.refresh(container, tripId, { selector: `[data-goal-row="${created.id}"]`, kind: "enter" }, false);
             container.querySelector('[data-goal-add-form] input[name="title"]')?.focus();
         }
-        catch (error) {
+        catch (error: any) {
             const message = error instanceof TravelCompanion.Application.GoalsHabitsValidationError ? error.message : "The goal could not be added. Please try again.";
             if (!(error instanceof TravelCompanion.Application.GoalsHabitsValidationError))
                 console.error("Goal creation failed.", error);
@@ -211,7 +211,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
             await this.refresh(container, tripId, { selector: `[data-habit-row="${created.id}"]`, kind: "enter" });
             container.querySelector('[data-habit-add-form] input[name="title"]')?.focus();
         }
-        catch (error) {
+        catch (error: any) {
             const message = error instanceof TravelCompanion.Application.GoalsHabitsValidationError ? error.message : "The habit could not be added. Please try again.";
             if (!(error instanceof TravelCompanion.Application.GoalsHabitsValidationError))
                 console.error("Habit creation failed.", error);
@@ -235,7 +235,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
             await this.refresh(container, tripId, { selector: `[data-goal-row="${id}"]`, kind: "state" }, false);
             UI.Accessibility.announce(completed ? "Goal completed." : "Goal reopened.");
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Goal update failed.", error);
             checkbox.checked = !completed;
             checkbox.disabled = false;
@@ -260,7 +260,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
             UI.Accessibility.openDialog(dialog);
             window.setTimeout(() => title?.focus(), 0);
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Goal could not be opened.", error);
         }
     }
@@ -286,7 +286,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
             UI.Accessibility.openDialog(dialog);
             window.setTimeout(() => title?.focus(), 0);
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Habit could not be opened.", error);
         }
     }
@@ -309,7 +309,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
             await this.refresh(container, tripId, { selector: `[data-goal-row="${id}"]`, kind: "state" }, false);
             UI.Accessibility.announce("Goal updated.");
         }
-        catch (error) {
+        catch (error: any) {
             const message = error instanceof TravelCompanion.Application.GoalsHabitsValidationError ? error.message : "The goal could not be saved. Please try again.";
             if (!(error instanceof TravelCompanion.Application.GoalsHabitsValidationError))
                 console.error("Goal update failed.", error);
@@ -338,7 +338,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
             await this.refresh(container, tripId, { selector: `[data-habit-row="${id}"]`, kind: "state" });
             UI.Accessibility.announce("Habit updated.");
         }
-        catch (error) {
+        catch (error: any) {
             const message = error instanceof TravelCompanion.Application.GoalsHabitsValidationError ? error.message : "The habit could not be saved. Please try again.";
             if (!(error instanceof TravelCompanion.Application.GoalsHabitsValidationError))
                 console.error("Habit update failed.", error);
@@ -367,7 +367,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
             await this.refresh(container, tripId, undefined, false);
             UI.Accessibility.announce("Goal deleted.");
         }
-        catch (error) {
+        catch (error: any) {
             row?.classList.remove("is-leaving");
             console.error("Goal deletion failed.", error);
             button.disabled = false;
@@ -391,7 +391,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
             await this.refresh(container, tripId);
             UI.Accessibility.announce("Habit deleted.");
         }
-        catch (error) {
+        catch (error: any) {
             row?.classList.remove("is-leaving");
             console.error("Habit deletion failed.", error);
             button.disabled = false;
@@ -404,7 +404,7 @@ export class GoalsHabitsController extends UI.TripScopedController {
             cadence: String(data.get("cadence") ?? "daily")
         };
     }
-    async refresh(container: any, tripId: any, feedback: any, invalidateDerived: any = true) {
+    async refresh(container: any, tripId: any, feedback: any = undefined, invalidateDerived: any = true) {
         if (this.tripId !== tripId)
             return;
         const region = container.querySelector("[data-goals-habits-region]");

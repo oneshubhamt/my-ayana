@@ -20,7 +20,7 @@ export class InboxScreen {
             container.innerHTML = this.render(catalog);
             this.bind(container);
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Inbox failed to load.", error);
             if (window.location.hash === expectedHash) {
                 container.innerHTML = `<div class="screen" data-screen="inbox-error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Inbox is unavailable</p><p>Ayana could not read your captured information from local storage.</p></section></div>`;
@@ -37,12 +37,12 @@ export class InboxScreen {
             const target = event.target;
             if (!(target instanceof Element))
                 return;
-            const organize = target.closest("[data-inbox-organize]");
+            const organize: any = target.closest("[data-inbox-organize]");
             if (organize?.dataset.inboxOrganize) {
                 this.openOrganizeDialog(organize.dataset.inboxOrganize);
                 return;
             }
-            const remove = target.closest("[data-inbox-delete]");
+            const remove: any = target.closest("[data-inbox-delete]");
             if (remove?.dataset.inboxDelete)
                 void this.remove(remove.dataset.inboxDelete);
         };
@@ -137,7 +137,7 @@ export class InboxScreen {
             this.setMessage("Captured.", false);
             this.container?.querySelector("[data-inbox-capture-form] textarea")?.focus();
         }
-        catch (error) {
+        catch (error: any) {
             this.setMessage(this.errorMessage(error), true);
             button.disabled = false;
         }
@@ -253,7 +253,7 @@ export class InboxScreen {
             await this.refresh();
             this.setMessage(`Moved to ${this.service.destinationLabel(input.destination)}.`, false);
         }
-        catch (error) {
+        catch (error: any) {
             if (message) {
                 message.textContent = this.errorMessage(error);
                 message.classList.add("is-error");
@@ -269,7 +269,7 @@ export class InboxScreen {
             await this.refresh();
             UI.Accessibility.announce("Inbox item deleted.");
         }
-        catch (error) {
+        catch (error: any) {
             this.setMessage(this.errorMessage(error), true);
         }
     }

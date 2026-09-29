@@ -248,7 +248,7 @@ export class PackingController extends UI.TripScopedController {
             await this.refresh(container, tripId, { selector: `[data-packing-item="${created.tripItem.id}"]`, kind: "enter" });
             container.querySelector('[data-packing-add-form] input[name="name"]')?.focus();
         }
-        catch (error) {
+        catch (error: any) {
             const message = error instanceof TravelCompanion.Application.PackingValidationError
                 ? error.message
                 : "The item could not be added. Please try again.";
@@ -271,7 +271,7 @@ export class PackingController extends UI.TripScopedController {
             this.libraryDialog(container)?.close();
             await this.refresh(container, tripId, { selector: `[data-packing-item="${created.tripItem.id}"]`, kind: "enter" });
         }
-        catch (error) {
+        catch (error: any) {
             if (error instanceof TravelCompanion.Application.PackingValidationError) {
                 console.warn(error.message);
             }
@@ -294,7 +294,7 @@ export class PackingController extends UI.TripScopedController {
             await this.refresh(container, tripId, { selector: `[data-packing-item="${tripItemId}"]`, kind: "state" });
             UI.Accessibility.announce("Packing item updated.");
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Packing lifecycle update failed.", error);
             button.disabled = false;
         }
@@ -340,7 +340,7 @@ export class PackingController extends UI.TripScopedController {
             UI.Accessibility.openDialog(dialog);
             window.setTimeout(() => quantity?.focus(), 0);
         }
-        catch (error) {
+        catch (error: any) {
             console.error("Packing item could not be opened.", error);
         }
     }
@@ -369,7 +369,7 @@ export class PackingController extends UI.TripScopedController {
             this.editorDialog(container)?.close();
             await this.refresh(container, tripId, { selector: `[data-packing-item="${tripItemId}"]`, kind: "state" });
         }
-        catch (error) {
+        catch (error: any) {
             const message = error instanceof TravelCompanion.Application.PackingValidationError
                 ? error.message
                 : "The item could not be saved. Please try again.";
@@ -400,7 +400,7 @@ export class PackingController extends UI.TripScopedController {
             await this.refresh(container, tripId);
             UI.Accessibility.announce("Packing item removed from trip.");
         }
-        catch (error) {
+        catch (error: any) {
             row?.classList.remove("is-leaving");
             console.error("Packing item could not be removed from trip.", error);
             button.disabled = false;
@@ -423,7 +423,7 @@ export class PackingController extends UI.TripScopedController {
             return a.category.localeCompare(b.category, undefined, { sensitivity: "base" });
         });
     }
-    async refresh(container: any, tripId: any, feedback: any) {
+    async refresh(container: any, tripId: any, feedback: any = undefined) {
         if (this.tripId !== tripId)
             return;
         const region = container.querySelector("[data-packing-region]");
