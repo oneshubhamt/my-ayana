@@ -1,3 +1,4 @@
+import * as Application from "../application";
 import { GoalsHabitsController } from "./goals-habits";
 import { tripPresentationEmphasis } from "./emphasis";
 import { ItineraryController } from "./itinerary";
@@ -19,11 +20,6 @@ export class PlanController {
         itinerary: Application.ItineraryService,
         goalsHabits: Application.GoalsHabitsService,
     ) {
-        this.preparationUI = void 0;
-        this.tasksUI = void 0;
-        this.packingUI = void 0;
-        this.itineraryUI = void 0;
-        this.goalsHabitsUI = void 0;
         this.preparationUI = new PreparationController(preparation);
         this.tasksUI = new TaskController(tasks);
         this.packingUI = new PackingController(packing);
