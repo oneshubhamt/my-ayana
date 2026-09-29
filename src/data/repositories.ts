@@ -14,6 +14,7 @@ import type {
   PlaceVisit,
   TripId,
   TripMoneySettings,
+  StorageHealthProvider,
   WorkItem,
   WorkItemId,
 } from "../domain";
@@ -521,7 +522,7 @@ export class AppSettingsRepository {
   }
 }
 
-export class StorageInfoRepository {
+export class StorageInfoRepository implements StorageHealthProvider {
   constructor(private readonly database: AppDatabase) {}
 
   healthCheck(): Promise<boolean> {
