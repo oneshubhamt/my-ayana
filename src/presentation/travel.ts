@@ -85,7 +85,7 @@ export class TravelController {
 </div>`;
     }
     handleClick(container: PresentationContainer, target: Element): boolean {
-        const button = target.closest("[data-travel-item-action]");
+        const button = target.closest<HTMLElement>("[data-travel-item-action]");
         if (!button)
             return false;
         const id = button.dataset.tripItemId;
