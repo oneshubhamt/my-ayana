@@ -1,5 +1,28 @@
 "use strict";
 (() => {
+  // src/data/connected.ts
+  var JsonBackupCodec = class {
+    encode(value) {
+      return JSON.stringify(value, null, 2);
+    }
+    decode(serialized) {
+      return JSON.parse(serialized);
+    }
+  };
+
+  // src/data/records.ts
+  var PersistedRecordAdapters = Object.freeze({
+    toDomain(_store, record) {
+      return record;
+    },
+    toPersisted(_store, record) {
+      return record;
+    },
+    listToDomain(store, records2) {
+      return records2.map((record) => this.toDomain(store, record));
+    }
+  });
+
   // src/data/schema.ts
   var DATABASE_NAME = "travel-companion";
   var DATABASE_VERSION = 15;
@@ -728,22 +751,32 @@
       this.database = database;
       this.store = store;
     }
-    list() {
-      return this.database.getAll(this.store);
+    async list() {
+      return PersistedRecordAdapters.listToDomain(
+        this.store,
+        await this.database.getAll(this.store)
+      );
     }
-    get(id) {
-      return this.database.getRecord(this.store, id);
+    async get(id) {
+      const record = await this.database.getRecord(this.store, id);
+      return record === void 0 ? void 0 : PersistedRecordAdapters.toDomain(this.store, record);
     }
     async save(entity) {
-      await this.database.putRecord(this.store, entity);
+      await this.database.putRecord(
+        this.store,
+        PersistedRecordAdapters.toPersisted(this.store, entity)
+      );
     }
     delete(id) {
       return this.database.deleteRecord(this.store, id);
     }
   };
   var TripScopedRepository = class extends EntityRepository {
-    listForTrip(tripId) {
-      return this.database.getAllFromIndex(this.store, "byTripId", tripId);
+    async listForTrip(tripId) {
+      return PersistedRecordAdapters.listToDomain(
+        this.store,
+        await this.database.getAllFromIndex(this.store, "byTripId", tripId)
+      );
     }
   };
   var TripRepository = class extends EntityRepository {
@@ -847,11 +880,14 @@
     constructor(database) {
       super(database, STORES.habitCheckIns);
     }
-    listForHabit(habitId) {
-      return this.database.getAllFromIndex(
+    async listForHabit(habitId) {
+      return PersistedRecordAdapters.listToDomain(
         STORES.habitCheckIns,
-        "byHabitId",
-        habitId
+        await this.database.getAllFromIndex(
+          STORES.habitCheckIns,
+          "byHabitId",
+          habitId
+        )
       );
     }
   };
@@ -876,8 +912,8 @@
     }
     saveWithNewPerson(person, encounter) {
       return this.database.writeAtomically([
-        { kind: "put", storeName: STORES.people, record: person },
-        { kind: "put", storeName: STORES.encounters, record: encounter }
+        persistedPut(STORES.people, person),
+        persistedPut(STORES.encounters, encounter)
       ]);
     }
   };
@@ -891,10 +927,16 @@
       super(database, STORES.placeVisits);
     }
     saveWithLifecycle(visit, newPlace, oldPlaceId) {
-      return this.database.savePlaceVisitLifecycle(visit, newPlace, oldPlaceId);
+      return this.database.savePlaceVisitLifecycle(
+        PersistedRecordAdapters.toPersisted(STORES.placeVisits, visit),
+        newPlace === void 0 ? void 0 : PersistedRecordAdapters.toPersisted(STORES.places, newPlace),
+        oldPlaceId
+      );
     }
     deleteWithLifecycle(visit) {
-      return this.database.deletePlaceVisitLifecycle(visit);
+      return this.database.deletePlaceVisitLifecycle(
+        PersistedRecordAdapters.toPersisted(STORES.placeVisits, visit)
+      );
     }
   };
   var JournalRepository = class extends TripScopedRepository {
@@ -912,33 +954,36 @@
       super(database, STORES.itineraryEvents);
     }
   };
+  function persistedPut(storeName, record) {
+    return {
+      kind: "put",
+      storeName,
+      record: PersistedRecordAdapters.toPersisted(storeName, record)
+    };
+  }
   var TripMoneySettingsRepository = class {
     constructor(database) {
       this.database = database;
     }
-    get(tripId) {
-      return this.database.getRecord(STORES.tripMoneySettings, tripId);
+    async get(tripId) {
+      const record = await this.database.getRecord(STORES.tripMoneySettings, tripId);
+      return record === void 0 ? void 0 : PersistedRecordAdapters.toDomain(STORES.tripMoneySettings, record);
     }
     async save(settings) {
-      await this.database.putRecord(STORES.tripMoneySettings, settings);
+      await this.database.putRecord(
+        STORES.tripMoneySettings,
+        PersistedRecordAdapters.toPersisted(STORES.tripMoneySettings, settings)
+      );
     }
     commitMoneyRecord(storeName, record, settings, category) {
       const operations = [];
       if (settings) {
-        operations.push({
-          kind: "put",
-          storeName: STORES.tripMoneySettings,
-          record: settings
-        });
+        operations.push(persistedPut(STORES.tripMoneySettings, settings));
       }
       if (category) {
-        operations.push({
-          kind: "put",
-          storeName: STORES.expenseCategories,
-          record: category
-        });
+        operations.push(persistedPut(STORES.expenseCategories, category));
       }
-      operations.push({ kind: "put", storeName, record });
+      operations.push(persistedPut(storeName, record));
       return this.database.writeAtomically(operations);
     }
     saveExpense(settings, category, expense) {
@@ -958,15 +1003,11 @@
     savePaidExpense(settings, payable, expense) {
       const operations = [];
       if (settings) {
-        operations.push({
-          kind: "put",
-          storeName: STORES.tripMoneySettings,
-          record: settings
-        });
+        operations.push(persistedPut(STORES.tripMoneySettings, settings));
       }
       operations.push(
-        { kind: "put", storeName: STORES.payables, record: payable },
-        { kind: "put", storeName: STORES.expenses, record: expense }
+        persistedPut(STORES.payables, payable),
+        persistedPut(STORES.expenses, expense)
       );
       return this.database.writeAtomically(operations);
     }
@@ -980,11 +1021,14 @@
     constructor(database) {
       super(database, STORES.categoryBudgets);
     }
-    listForCategory(categoryId) {
-      return this.database.getAllFromIndex(
+    async listForCategory(categoryId) {
+      return PersistedRecordAdapters.listToDomain(
         STORES.categoryBudgets,
-        "byCategoryId",
-        categoryId
+        await this.database.getAllFromIndex(
+          STORES.categoryBudgets,
+          "byCategoryId",
+          categoryId
+        )
       );
     }
   };
@@ -992,29 +1036,24 @@
     constructor(database) {
       super(database, STORES.expenses);
     }
-    listForCategory(categoryId) {
-      return this.database.getAllFromIndex(
+    async listForCategory(categoryId) {
+      return PersistedRecordAdapters.listToDomain(
         STORES.expenses,
-        "byCategoryId",
-        categoryId
+        await this.database.getAllFromIndex(
+          STORES.expenses,
+          "byCategoryId",
+          categoryId
+        )
       );
     }
     deleteWithReferenceUpdates(id, itineraryEvents, payables) {
       return this.database.writeAtomically([
         { kind: "delete", storeName: STORES.expenses, key: id },
         ...itineraryEvents.map(
-          (event) => ({
-            kind: "put",
-            storeName: STORES.itineraryEvents,
-            record: event
-          })
+          (event) => persistedPut(STORES.itineraryEvents, event)
         ),
         ...payables.map(
-          (payable) => ({
-            kind: "put",
-            storeName: STORES.payables,
-            record: payable
-          })
+          (payable) => persistedPut(STORES.payables, payable)
         )
       ]);
     }
@@ -1023,17 +1062,20 @@
     constructor(database) {
       super(database, STORES.payables);
     }
-    listForCategory(categoryId) {
-      return this.database.getAllFromIndex(
+    async listForCategory(categoryId) {
+      return PersistedRecordAdapters.listToDomain(
         STORES.payables,
-        "byCategoryId",
-        categoryId
+        await this.database.getAllFromIndex(
+          STORES.payables,
+          "byCategoryId",
+          categoryId
+        )
       );
     }
     savePaidWithExpense(payable, expense) {
       return this.database.writeAtomically([
-        { kind: "put", storeName: STORES.expenses, record: expense },
-        { kind: "put", storeName: STORES.payables, record: payable }
+        persistedPut(STORES.expenses, expense),
+        persistedPut(STORES.payables, payable)
       ]);
     }
   };
@@ -4169,9 +4211,10 @@
     silentCloudUploadAllowed: false
   });
   var BackupService = class {
-    constructor(backupRepository, settings) {
+    constructor(backupRepository, settings, codec) {
       this.backupRepository = backupRepository;
       this.settings = settings;
+      this.codec = codec;
     }
     summary() {
       return this.backupRepository.summary();
@@ -4186,10 +4229,13 @@
         data: await this.backupRepository.exportData()
       };
     }
+    encodeBackup(backup) {
+      return this.codec.encode(backup);
+    }
     parse(text) {
       let value;
       try {
-        value = JSON.parse(text);
+        value = this.codec.decode(text);
       } catch {
         throw new Error("Backup is not valid JSON.");
       }
@@ -4308,6 +4354,22 @@
         return;
       }
       this.listener?.(route);
+    }
+  };
+
+  // src/presentation/backup-destination.ts
+  var BrowserDownloadBackupDestination = class {
+    async write(artifact) {
+      const blob = new Blob([artifact.content], { type: artifact.mediaType });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = artifact.filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      return { bytes: blob.size };
     }
   };
 
@@ -6082,9 +6144,10 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry) => this.
     }
   };
   var MoreExportController = class extends MoreSectionController {
-    constructor(backup, refresh) {
+    constructor(backup, destination, refresh) {
       super(refresh);
       this.backup = backup;
+      this.destination = destination;
     }
     async render() {
       return this.renderExport(await this.backup.summary());
@@ -6112,17 +6175,13 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry) => this.
       if (!this.container) return;
       try {
         const backup = await this.backup.exportBackup(kernel.themePreference());
-        const text = JSON.stringify(backup, null, 2);
-        const blob = new Blob([text], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = `ayana-backup-${Temporal.localIsoDate()}.json`;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 0);
-        this.setStatus(`${backup.data.trips?.length ?? 0} trips exported · ${this.formatBytes(blob.size)}`);
+        const content = this.backup.encodeBackup(backup);
+        const receipt = await this.destination.write({
+          filename: `ayana-backup-${Temporal.localIsoDate()}.json`,
+          mediaType: "application/json",
+          content
+        });
+        this.setStatus(`${backup.data.trips?.length ?? 0} trips exported · ${this.formatBytes(receipt.bytes)}`);
       } catch (error) {
         this.setStatus(this.errorMessage(error), true);
       }
@@ -6248,7 +6307,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         items: new MoreItemsController(services.items, refresh),
         people: new MorePeopleController(services.people, refresh),
         documents: new MoreDocumentsController(services.documents, refresh),
-        export: new MoreExportController(services.backup, refresh),
+        export: new MoreExportController(services.backup, services.backupDestination, refresh),
         settings: new MoreSettingsController(services.settings, refresh)
       });
       this.activeController = null;
@@ -9937,7 +9996,8 @@ ${this.management.renderDialogs()}
     const settingsService = new SettingsService(appSettingsRepository);
     const backupService = new BackupService(
       new BackupRepository(database),
-      appSettingsRepository
+      appSettingsRepository,
+      new JsonBackupCodec()
     );
     const storageStatusService = new StorageStatusService(
       new StorageInfoRepository(database),
@@ -9979,6 +10039,7 @@ ${this.management.renderDialogs()}
         people: peopleService,
         documents: documentService,
         backup: backupService,
+        backupDestination: new BrowserDownloadBackupDestination(),
         settings: settingsService
       }
     });
