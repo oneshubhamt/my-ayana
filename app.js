@@ -1317,7 +1317,6 @@
     }
     return value;
   }
-  var BackupValidation = Object.freeze({ validate: validateBackup });
   var BackupRepository = class {
     constructor(database) {
       this.database = database;
@@ -3374,9 +3373,9 @@
   var InboxDestinationHandlers = class {
     constructor(services) {
       this.handlers = /* @__PURE__ */ new Map([
-        ["preparation", { label: "Preparation", tripRequired: true, move: (item, input, trip) => services.preparation.create(trip.id, { title: item.content }) }],
-        ["task", { label: "Task", tripRequired: true, move: (item, input, trip) => services.tasks.create(trip.id, { title: item.content }) }],
-        ["packing", { label: "Packing", tripRequired: true, move: (item, input, trip) => services.packing.add(trip.id, { name: item.content, quantity: 1, acquiredDuringTrip: false }) }],
+        ["preparation", { label: "Preparation", tripRequired: true, move: (item, _input, trip) => services.preparation.create(trip.id, { title: item.content }) }],
+        ["task", { label: "Task", tripRequired: true, move: (item, _input, trip) => services.tasks.create(trip.id, { title: item.content }) }],
+        ["packing", { label: "Packing", tripRequired: true, move: (item, _input, trip) => services.packing.add(trip.id, { name: item.content, quantity: 1, acquiredDuringTrip: false }) }],
         ["itinerary", {
           label: "Itinerary",
           tripRequired: true,
@@ -3386,11 +3385,11 @@
             return services.itinerary.create(trip.id, { title: item.content, startsAtLocal: input.startsAtLocal });
           }
         }],
-        ["goal", { label: "Goal", tripRequired: true, move: (item, input, trip) => services.goalsHabits.createGoal(trip.id, { title: item.content }) }],
+        ["goal", { label: "Goal", tripRequired: true, move: (item, _input, trip) => services.goalsHabits.createGoal(trip.id, { title: item.content }) }],
         ["habit", { label: "Habit", tripRequired: true, move: (item, input, trip) => services.goalsHabits.createHabit(trip.id, { title: item.content, cadence: input.cadence ?? "flexible" }) }],
-        ["note", { label: "Remember · Note", tripRequired: true, move: (item, input, trip) => services.remember.createJournalEntry(trip.id, { type: "note", content: item.content }) }],
-        ["person", { label: "Remember · Person", tripRequired: true, move: (item, input, trip) => services.remember.createEncounter(trip.id, { name: item.content }) }],
-        ["place", { label: "Remember · Place", tripRequired: true, move: (item, input, trip) => services.remember.createPlaceVisit(trip.id, { name: item.content }) }],
+        ["note", { label: "Remember · Note", tripRequired: true, move: (item, _input, trip) => services.remember.createJournalEntry(trip.id, { type: "note", content: item.content }) }],
+        ["person", { label: "Remember · Person", tripRequired: true, move: (item, _input, trip) => services.remember.createEncounter(trip.id, { name: item.content }) }],
+        ["place", { label: "Remember · Place", tripRequired: true, move: (item, _input, trip) => services.remember.createPlaceVisit(trip.id, { name: item.content }) }],
         ["expense", {
           label: "Money · Expense",
           tripRequired: true,
@@ -4231,7 +4230,14 @@
     more: freezeRouteList(["items", "people", "documents", "export", "settings"])
   });
   var RouteVocabulary = ROUTE_VOCABULARY;
-  var ROUTES = Object.freeze(Object.fromEntries(ROUTE_VOCABULARY.topLevel.map((name) => [name, Object.freeze({ kind: "top-level", name, hash: `#/${name}` })])));
+  var ROUTES = Object.freeze(
+    Object.fromEntries(
+      ROUTE_VOCABULARY.topLevel.map((name) => [
+        name,
+        Object.freeze({ kind: "top-level", name, hash: `#/${name}` })
+      ])
+    )
+  );
   var DEFAULT_MORE_SECTION = ROUTE_VOCABULARY.more[0];
   var MORE_ROUTE_PATTERN = new RegExp(`^#/more/(${ROUTE_VOCABULARY.more.join("|")})$`);
   var WORKSPACE_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/(${ROUTE_VOCABULARY.lifecycle.join("|")})$`);
@@ -5150,28 +5156,18 @@
         if (content.value !== current.content)
           await this.service.update(current.id, content.value);
         const input = {
-          destination: destination.value
+          destination: destination.value,
+          ...tripId instanceof HTMLSelectElement && tripId.value ? { tripId: tripId.value } : {},
+          ...when instanceof HTMLInputElement && when.value ? { startsAtLocal: when.value } : {},
+          ...cadence instanceof HTMLSelectElement ? { cadence: cadence.value } : {},
+          ...amount instanceof HTMLInputElement && amount.value ? { amount: Number(amount.value) } : {},
+          ...categoryName instanceof HTMLInputElement && categoryName.value.trim() ? { categoryName: categoryName.value } : {},
+          ...documentScope instanceof HTMLSelectElement ? { documentScope: documentScope.value } : {},
+          ...documentKind instanceof HTMLSelectElement ? { documentKind: documentKind.value } : {},
+          ...documentReference instanceof HTMLInputElement && documentReference.value.trim() ? { documentReference: documentReference.value } : {},
+          ...documentUrl instanceof HTMLInputElement && documentUrl.value.trim() ? { documentUrl: documentUrl.value } : {},
+          ...documentNotes instanceof HTMLTextAreaElement && documentNotes.value.trim() ? { documentNotes: documentNotes.value } : {}
         };
-        if (tripId instanceof HTMLSelectElement && tripId.value)
-          input.tripId = tripId.value;
-        if (when instanceof HTMLInputElement && when.value)
-          input.startsAtLocal = when.value;
-        if (cadence instanceof HTMLSelectElement)
-          input.cadence = cadence.value;
-        if (amount instanceof HTMLInputElement && amount.value)
-          input.amount = Number(amount.value);
-        if (categoryName instanceof HTMLInputElement && categoryName.value.trim())
-          input.categoryName = categoryName.value;
-        if (documentScope instanceof HTMLSelectElement)
-          input.documentScope = documentScope.value;
-        if (documentKind instanceof HTMLSelectElement)
-          input.documentKind = documentKind.value;
-        if (documentReference instanceof HTMLInputElement && documentReference.value.trim())
-          input.documentReference = documentReference.value;
-        if (documentUrl instanceof HTMLInputElement && documentUrl.value.trim())
-          input.documentUrl = documentUrl.value;
-        if (documentNotes instanceof HTMLTextAreaElement && documentNotes.value.trim())
-          input.documentNotes = documentNotes.value;
         await this.service.organize(itemId.value, input);
         form.closest("dialog")?.close();
         await this.refresh();
@@ -6619,11 +6615,10 @@ ${this.renderSectionNavigation(route.section)}
       this.setError(form, "[data-task-add-error]", "");
       try {
         const data = new FormData(form);
-        const created = await this.tasks.create(tripId, { title: String(data.get("title") ?? "") });
+        await this.tasks.create(tripId, { title: String(data.get("title") ?? "") });
         await this.refresh(container, tripId);
         container.querySelector('[data-task-add-form] input[name="title"]')?.focus();
         Accessibility.announce("Task added.");
-        return created;
       } catch (error) {
         this.setError(form, "[data-task-add-error]", error instanceof TaskValidationError ? error.message : "The task could not be added. Please try again.");
         if (!(error instanceof TaskValidationError)) console.error("Task creation failed.", error);
@@ -7968,11 +7963,6 @@ ${this.renderSectionNavigation(route.section)}
   // src/presentation/plan.ts
   var PlanController = class {
     constructor(preparation, tasks, packing, itinerary, goalsHabits) {
-      this.preparationUI = void 0;
-      this.tasksUI = void 0;
-      this.packingUI = void 0;
-      this.itineraryUI = void 0;
-      this.goalsHabitsUI = void 0;
       this.preparationUI = new PreparationController(preparation);
       this.tasksUI = new TaskController(tasks);
       this.packingUI = new PackingController(packing);
@@ -8281,6 +8271,17 @@ ${this.renderSectionNavigation(route.section)}
         await this.refresh(container);
       } catch (error) {
         console.error("Travel preparation update failed.", error);
+        input.checked = !completed;
+        input.disabled = false;
+      }
+    }
+    async setTask(container, id, completed, input) {
+      input.disabled = true;
+      try {
+        await this.service.setTaskCompleted(id, completed);
+        await this.refresh(container);
+      } catch (error) {
+        console.error("Travel task update failed.", error);
         input.checked = !completed;
         input.disabled = false;
       }
@@ -8646,7 +8647,7 @@ ${this.renderSectionNavigation(route.section)}
         void this.deletePlace(container, id, button);
       return true;
     }
-    handleInput(container, target) {
+    handleInput(_container, target) {
       if (!(target instanceof HTMLInputElement)) return false;
       const selector = target.matches("[data-remember-person-search]") ? "[data-remember-person-select]" : target.matches("[data-remember-place-search]") ? "[data-remember-place-select]" : null;
       if (!selector) return false;
@@ -9362,7 +9363,7 @@ ${this.renderSectionNavigation(route.section)}
     async mountWorkspace(container, route) {
       const existing = container.querySelector('[data-screen="trip"][data-trip-detail]');
       const existingTripId = existing instanceof HTMLElement ? existing.dataset.tripDetail : null;
-      if (existingTripId === route.tripId && this.currentWorkspaceRoute?.tripId === route.tripId && this.currentWorkspaceRoute.lifecycle !== route.lifecycle) {
+      if (existingTripId === route.tripId && this.currentWorkspaceRoute?.tripId === route.tripId && this.currentWorkspaceRoute?.lifecycle !== route.lifecycle) {
         await this.transitionWorkspaceLifecycle(container, route);
         return;
       }
@@ -9696,12 +9697,6 @@ ${this.management.renderDialogs()}
   var AppShell = class {
     constructor(dependencies) {
       this.dependencies = dependencies;
-      this.root = void 0;
-      this.tripsListScreen = void 0;
-      this.tripWorkspaceScreen = void 0;
-      this.todayScreen = void 0;
-      this.inboxScreen = void 0;
-      this.moreScreen = void 0;
       this.renderSequence = 0;
       this.currentRoute = null;
       const root = document.querySelector("#app");
