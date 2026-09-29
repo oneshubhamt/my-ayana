@@ -1,7 +1,6 @@
 import * as Application from "../application";
 import type {
     HabitCadence,
-    IanaTimeZone,
     ISODate,
     ISOInstant,
     Person,
@@ -15,7 +14,7 @@ export interface FormatApi {
     date(iso: ISODate | string, includeYear?: boolean): string;
     weekdayDate(iso: ISODate | string, includeYear?: boolean): string;
     timelineDate(iso: ISODate | string): string;
-    dateTime(iso: ISOInstant | string, timeZone?: string): string;
+    dateTime(iso: ISOInstant | string | null | undefined, timeZone?: string): string;
     currency(amount: number, currencyCode: string): string;
     dateRange(startIso: ISODate | string, endIso: ISODate | string): string;
     localDateTimeInput(iso: ISOInstant | string, timeZone?: string): string;
@@ -65,6 +64,7 @@ export const Format = {} as FormatApi;
     }
     Format.timelineDate = timelineDate;
     function dateTime(iso: any, timeZone: any) {
+        if (!iso) return "";
         return Application.Temporal.formatTripDateTime(iso, timeZone ?? Application.Temporal.systemTimeZone(), {
             day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit"
         });
