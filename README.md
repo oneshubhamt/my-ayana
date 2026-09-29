@@ -14,14 +14,14 @@ The app intentionally uses hash-based navigation so the browser-ready build work
 
 ## Current release
 
-**Phase 17.15 — Application conversion**
+**Phase 17.16 — Presentation conversion**
 
-This phase moves Ayana's Application layer into compiler-checked modular TypeScript without changing product behavior, routes, UI, IndexedDB v15, or data semantics.
+This phase moves Ayana's Presentation layer into compiler-checked modular TypeScript without changing product behavior, routes, IndexedDB v15, or data semantics.
 
-- `src/application/` now owns application utilities, temporal logic, snapshots, selectors, read models, services/use cases, and routing;
-- `src/application/contracts.ts` defines typed snapshot, repository-port, lifecycle and route boundaries;
-- `src/domain/` and `src/data/` remain the canonical domain/persistence contracts;
-- `src/legacy/app.ts` now contains only Presentation and Bootstrap;
+- `src/presentation/` now owns theme/presentation primitives, formatting, accessibility/dialog helpers, screens, forms and trip-workspace controllers;
+- `src/presentation/contracts.ts` defines typed kernel, AppShell dependency and route-facing boundaries;
+- `src/domain/`, `src/data/` and `src/application/` remain the canonical lower layers;
+- `src/legacy/app.ts` now contains Bootstrap only;
 - TypeScript 7.0.2 performs strict checking and esbuild generates the browser-ready root `app.js`.
 
 ## Product structure
@@ -78,6 +78,7 @@ my-ayana/
 │   ├── domain/          # strict shared/domain primitives
 │   ├── data/            # strict schema/IndexedDB/repositories/integrity/backup
 │   ├── application/     # services, snapshots/read models, routing, application contracts
+│   ├── presentation/    # screens/controllers/forms/dialogs/formatting/AppShell
 │   └── legacy/
 │       └── app.ts       # temporary recovered runtime boundary
 ├── index.html
@@ -107,4 +108,4 @@ When changes become substantial relative to the baseline, run full-system QA bef
 
 ## TypeScript development source
 
-Ayana's canonical entry is `src/main.ts`; `app.js` is generated. Domain, Data, and Application modules now participate in strict TypeScript checking. The remaining temporary `@ts-nocheck` boundary in `src/legacy/app.ts` contains Presentation/Bootstrap only. Historical persisted-shape migration compatibility is intentionally not carried forward. See [`TYPESCRIPT-MIGRATION.md`](TYPESCRIPT-MIGRATION.md) for the remaining staged conversion.
+Ayana's canonical entry is `src/main.ts`; `app.js` is generated. Domain, Data, Application, and Presentation modules now participate in strict TypeScript checking. The remaining temporary `@ts-nocheck` boundary in `src/legacy/app.ts` contains Bootstrap only. Historical persisted-shape migration compatibility is intentionally not carried forward. See [`TYPESCRIPT-MIGRATION.md`](TYPESCRIPT-MIGRATION.md) for the remaining staged conversion.

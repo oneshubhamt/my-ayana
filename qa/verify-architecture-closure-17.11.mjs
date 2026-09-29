@@ -11,8 +11,29 @@ const applicationSource = [
   'src/application/services.ts',
   'src/application/router.ts'
 ].map((path) => fs.readFileSync(new URL(path, root), 'utf8')).join('\n');
+const presentationSource = [
+  'src/presentation/navigation.ts',
+  'src/presentation/primitives.ts',
+  'src/presentation/format.ts',
+  'src/presentation/emphasis.ts',
+  'src/presentation/today.ts',
+  'src/presentation/inbox.ts',
+  'src/presentation/money.ts',
+  'src/presentation/more.ts',
+  'src/presentation/preparation.ts',
+  'src/presentation/tasks.ts',
+  'src/presentation/packing.ts',
+  'src/presentation/itinerary.ts',
+  'src/presentation/goals-habits.ts',
+  'src/presentation/plan.ts',
+  'src/presentation/travel.ts',
+  'src/presentation/return.ts',
+  'src/presentation/remember.ts',
+  'src/presentation/trips.ts',
+  'src/presentation/shell.ts'
+].map((path) => fs.readFileSync(new URL(path, root), 'utf8')).join('\n');
 const legacySource = fs.readFileSync(new URL('src/legacy/app.ts', root), 'utf8');
-const source = `${applicationSource}\n${legacySource}`;
+const source = `${applicationSource}\n${presentationSource}\n${legacySource}`;
 
 class FakeElement {
   constructor() {
