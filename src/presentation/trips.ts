@@ -44,7 +44,7 @@ export class TripManagementController {
     }
     handleChange(container: HTMLElement, target: Element): boolean {
         if (!(target instanceof HTMLInputElement) || target.name !== "startDate") return false;
-        const end = container.querySelector('input[name="endDate"]');
+        const end = container.querySelector<HTMLInputElement>('input[name="endDate"]');
         if (end) end.min = target.value;
         return true;
     }
