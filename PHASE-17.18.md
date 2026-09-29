@@ -12,7 +12,10 @@ Close the TypeScript migration programme with a comprehensive cleanup and certif
 - Removed compiler-detected stale imports/locals/parameters.
 - Removed unused compatibility aliases including `TripLike`, `WorkItemLike`, `InboxItemLike`, `ReferentialIntegrity` and `BackupValidation`.
 - Removed class-wide `[key: string]: any` escape hatches from Application and Presentation.
-- Tightened stable router, storage, snapshot, screen/controller and branded-ID boundaries where runtime shapes are known.
+- Tightened stable router, storage, snapshot, read-model, formatting/navigation, screen/controller and branded-ID boundaries where runtime shapes are known.
+- Added explicit exported contracts for foundation helpers, Trip selectors/read models, router results, navigation/formatting helpers and top-level screen mounts.
+- Removed the duplicate `RouteVocabulary` compatibility export; `ROUTE_VOCABULARY` is the single canonical route vocabulary.
+- Added a permanent programme-closure QA gate that rejects exported `any` helper/function boundaries, class-wide `any` index signatures, TypeScript suppression directives and reintroduced recovered namespace globals.
 - Kept remaining implementation-local `any` only at dynamic recovered selector/DOM/rendering seams rather than inventing speculative types.
 
 ### Dependency audit
@@ -47,11 +50,26 @@ The full suite launches real headless Chromium against the checked-in direct-fil
 Coverage includes:
 
 - Trips, Today, Inbox and all More sections;
+- fresh empty states and invalid-form error handling;
 - real IndexedDB v15 creation and critical index inspection;
-- creation of a real Trip record in IndexedDB;
+- Trip creation, editing and deletion through the actual UI;
+- browser Back/Forward and switching between multiple Trips;
+- short-trip and extended-stay presentation behavior;
 - Trip Plan, Travel, Return, Remember and Money routes;
-- route titles and error-state absence;
-- persisted Trip visibility after a full page reload.
+- real Preparation and Packing UI creation;
+- the full Packing lifecycle through `Need → Ready → Packed → With me → Return packed → Home`;
+- acquired-during-trip item behavior;
+- cross-trip Global Today aggregation and automatic derived-surface refresh after source mutation;
+- past-trip filtering and viewing;
+- Inbox capture/delete through the UI;
+- real JSON export invocation and filename/content checks;
+- phone-width responsive overflow checks;
+- native keyboard activation, dialog focus entry, Escape close and focus restoration;
+- deleted/missing Trip and invalid-route recovery;
+- route-settlement performance budgets;
+- persistence of UI-created data after a full page reload.
+
+A deterministic Application-layer CRUD/lifecycle matrix complements the browser regression and covers Trip, Preparation, Task, Packing, Goal, Habit, Itinerary, Journal, Encounter, PlaceVisit, Money, Item Library, People, Documents, Settings and Inbox create/read/update/delete or lifecycle transitions.
 
 The harness uses Node 20's built-in experimental WebSocket client and adds no package dependency.
 
@@ -72,8 +90,10 @@ Phase 17.18 is complete only when:
 1. strict typecheck and compiler dead-code checks pass;
 2. all cumulative Phase 17.11–17.17 regressions pass;
 3. Phase 17.18 architecture/dependency/persistence checks pass;
-4. direct-file Chromium/IndexedDB smoke QA passes;
-5. generated `app.js` is unchanged after the canonical build;
-6. documentation describes the actual current schema/migration and QA contract.
+4. exported TypeScript programme-boundary closure checks pass;
+5. deterministic Application CRUD/lifecycle regression passes;
+6. UI-driven direct-file Chromium/IndexedDB full regression passes;
+7. generated `app.js` is unchanged after the canonical build;
+8. documentation describes the actual current schema and QA contract.
 
 No further migration phase is implied by this pass.
