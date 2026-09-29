@@ -292,7 +292,7 @@ The repository previously retained only the generated browser runtime even thoug
 
 ```text
 src/app.ts
-   ↓ TypeScript 5.8.3
+   ↓ TypeScript 7.0.2
 app.js
    ↓
 browser
@@ -303,3 +303,8 @@ browser
 The recovered source is temporarily one `@ts-nocheck` TypeScript compilation unit because the original typed declarations/modules are not present in repository history. This is a migration boundary, not the desired end state. Future refactoring should split the canonical source along the existing Data → Application → Presentation → Bootstrap boundaries, introduce explicit types at those boundaries, and remove suppression incrementally. New substantial infrastructure should be authored as typed TypeScript rather than added to the generated-style monolith.
 
 No Study Director attachment/cloud donor code is incorporated in this phase.
+
+
+### TypeScript 7 build contract
+
+TypeScript 7 removes the legacy `module: "none"` and `outFile` modes. Ayana therefore compiles the current single canonical source with `module: "preserve"` into a temporary `.build/` directory, then promotes the single emitted file to root `app.js`. This preserves the existing direct-open runtime while keeping the compiler configuration compatible with TypeScript 7.

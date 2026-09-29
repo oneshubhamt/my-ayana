@@ -8,7 +8,7 @@ Ayana was intended to be developed in TypeScript, but the repository only retain
 
 - `src/app.ts` is the canonical application source.
 - `app.js` remains the browser-ready generated runtime so Ayana can still be opened directly from `index.html`.
-- TypeScript 5.8.3 is pinned as the development compiler.
+- TypeScript 7.0.2 is pinned as the development compiler.
 - CI builds from `src/app.ts` before running the existing regression suite.
 - IndexedDB remains database version 15; no schema or migration change is part of this pass.
 - No Study Director donor code is imported in this pass.
@@ -28,8 +28,23 @@ No new feature development should deepen the monolithic generated-source debt. N
 
 A pass is acceptable only if:
 
-- `npm run build` succeeds;
+- `npm run build` succeeds under TypeScript 7.0.2;
 - generated `app.js` parses;
 - the existing architecture regression suite passes;
 - the actual IndexedDB transaction suite passes;
 - direct-open `index.html` compatibility is retained.
+
+
+## TypeScript 7 build correction
+
+TypeScript 7 removes the legacy `module: "none"` and `outFile` build path used by the first canonicalization commit. Ayana therefore uses a modern single-source emit:
+
+```text
+src/app.ts
+   ↓ TypeScript 7.0.2
+.build/app.js
+   ↓ scripts/promote-build.mjs
+app.js
+```
+
+The temporary build directory is not committed. The promoted root `app.js` remains the browser-ready artifact for direct-file use. This changes build mechanics only; it does not change Ayana runtime behavior or persistence semantics.
