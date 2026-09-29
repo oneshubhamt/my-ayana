@@ -3,8 +3,8 @@ import { TripScopedController } from "./money";
 import { Accessibility, escapeHtml } from "./primitives";
 
 export class PreparationController extends TripScopedController {
-    [key: string]: any;
-    constructor(preparation: any) {
+    declare private readonly preparation: Application.PreparationService;
+    constructor(preparation: Application.PreparationService) {
         super();
         this.preparation = preparation;
     }
