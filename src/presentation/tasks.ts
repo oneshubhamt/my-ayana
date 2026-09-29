@@ -72,7 +72,6 @@ export class TaskController extends TripScopedController {
             await this.refresh(container, tripId);
             container.querySelector('[data-task-add-form] input[name="title"]')?.focus();
             Accessibility.announce("Task added.");
-            return created;
         } catch (error: any) {
             this.setError(form, "[data-task-add-error]", error instanceof Application.TaskValidationError ? error.message : "The task could not be added. Please try again.");
             if (!(error instanceof Application.TaskValidationError)) console.error("Task creation failed.", error);
