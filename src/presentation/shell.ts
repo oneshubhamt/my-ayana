@@ -57,7 +57,7 @@ export class AppShell {
 </div>`;
         const skip = this.root.querySelector("[data-skip-link]");
         const main = this.root.querySelector<HTMLElement>("#main-content");
-        skip?.addEventListener("click", (event: MouseEvent) => {
+        skip?.addEventListener("click", (event: Event) => {
             event.preventDefault();
             if (main instanceof HTMLElement) {
                 main.focus({ preventScroll: true });
