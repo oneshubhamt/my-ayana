@@ -4,8 +4,8 @@ import { TripScopedController } from "./money";
 import { Accessibility, Feedback, escapeHtml } from "./primitives";
 
 export class GoalsHabitsController extends TripScopedController {
-    [key: string]: any;
-    constructor(service: any) {
+    declare private readonly service: Application.GoalsHabitsService;
+    constructor(service: Application.GoalsHabitsService) {
         super();
         this.service = service;
     }
