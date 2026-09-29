@@ -1,12 +1,12 @@
 import type { ExpenseCategoryId, ExpenseId, IanaTimeZone, TripId } from "../domain";
-import type { PresentationContainer } from "./contracts";
+import type { PresentationContainer, TripDataChangedHandler } from "./contracts";
 import * as Application from "../application";
 import { Format } from "./format";
 import { Accessibility, Feedback, escapeHtml } from "./primitives";
 
 export class TripScopedController {
     declare protected tripId: TripId | null;
-    declare private tripDataChanged: ((container: PresentationContainer, tripId: TripId) => void | Promise<void>) | null;
+    declare private tripDataChanged: TripDataChangedHandler | null;
     constructor() {
         this.tripId = null;
         this.tripDataChanged = null;
@@ -14,10 +14,10 @@ export class TripScopedController {
     useTrip(tripId: TripId | null): void {
         this.tripId = tripId;
     }
-    setTripDataChangedHandler(handler: ((container: PresentationContainer, tripId: TripId) => void | Promise<void>) | null): void {
+    setTripDataChangedHandler(handler: TripDataChangedHandler | null): void {
         this.tripDataChanged = handler;
     }
-    async notifyTripDataChanged(container: PresentationContainer, tripId: TripId | null = this.tripId): Promise<void> {
+    protected async notifyTripDataChanged(container: PresentationContainer, tripId: TripId | null = this.tripId): Promise<void> {
         if (!tripId || !this.tripDataChanged)
             return;
         try {
@@ -36,11 +36,11 @@ export class MoneyController extends TripScopedController {
         this.money = money;
         this.tripTimeZone = null;
     }
-    override useTrip(tripId: any, tripTimeZone: any = null) {
+    override useTrip(tripId: TripId | null, tripTimeZone: IanaTimeZone | null = null): void {
         super.useTrip(tripId);
         this.tripTimeZone = tripId ? tripTimeZone : null;
     }
-    render(catalog: any, tripTimeZone: any = Application.Temporal.systemTimeZone()) {
+    render(catalog: Application.MoneyCatalog, tripTimeZone: IanaTimeZone = Application.Temporal.systemTimeZone()): string {
         const currency = catalog.settings.currency;
         const budget = catalog.summary.planned;
         const remaining = catalog.summary.remaining;
@@ -151,50 +151,50 @@ export class MoneyController extends TripScopedController {
 ${this.renderExpenseDialog(catalog)}
       </div>`;
     }
-    handleClick(container: any, target: any) {
-        const edit = target.closest("[data-money-expense-edit]");
+    handleClick(container: PresentationContainer, target: Element): boolean {
+        const edit = target.closest<HTMLElement>("[data-money-expense-edit]");
         if (edit?.dataset.moneyExpenseEdit) {
             void this.openExpenseEditor(container, edit.dataset.moneyExpenseEdit);
             return true;
         }
-        const remove = target.closest("[data-money-expense-delete]");
+        const remove = target.closest<HTMLElement>("[data-money-expense-delete]");
         if (remove?.dataset.moneyExpenseDelete) {
             void this.deleteExpense(container, remove.dataset.moneyExpenseDelete);
             return true;
         }
-        const deleteBudget = target.closest("[data-money-category-budget-delete]");
+        const deleteBudget = target.closest<HTMLElement>("[data-money-category-budget-delete]");
         if (deleteBudget?.dataset.moneyCategoryBudgetDelete) {
             void this.deleteCategoryBudget(container, deleteBudget.dataset.moneyCategoryBudgetDelete);
             return true;
         }
-        const payablePaid = target.closest("[data-money-payable-paid]");
+        const payablePaid = target.closest<HTMLElement>("[data-money-payable-paid]");
         if (payablePaid?.dataset.moneyPayablePaid) {
             void this.markPayablePaid(container, payablePaid.dataset.moneyPayablePaid, false, payablePaid);
             return true;
         }
-        const payablePaidExpense = target.closest("[data-money-payable-paid-expense]");
+        const payablePaidExpense = target.closest<HTMLElement>("[data-money-payable-paid-expense]");
         if (payablePaidExpense?.dataset.moneyPayablePaidExpense) {
             void this.markPayablePaid(container, payablePaidExpense.dataset.moneyPayablePaidExpense, true, payablePaidExpense);
             return true;
         }
-        const payableDelete = target.closest("[data-money-payable-delete]");
+        const payableDelete = target.closest<HTMLElement>("[data-money-payable-delete]");
         if (payableDelete?.dataset.moneyPayableDelete) {
             void this.deletePayable(container, payableDelete.dataset.moneyPayableDelete);
             return true;
         }
-        const categoryDelete = target.closest("[data-money-category-delete]");
+        const categoryDelete = target.closest<HTMLElement>("[data-money-category-delete]");
         if (categoryDelete?.dataset.moneyCategoryDelete) {
             void this.deleteCategory(container, categoryDelete.dataset.moneyCategoryDelete);
             return true;
         }
-        const close = target.closest("[data-money-expense-dialog-close]");
+        const close = target.closest<HTMLElement>("[data-money-expense-dialog-close]");
         if (close) {
-            container.querySelector("[data-money-expense-dialog]")?.close();
+            container.querySelector<HTMLDialogElement>("[data-money-expense-dialog]")?.close();
             return true;
         }
         return false;
     }
-    handleSubmit(container: any, form: any) {
+    handleSubmit(container: PresentationContainer, form: HTMLFormElement): boolean {
         if (form.matches("[data-money-expense-form]")) {
             void this.createExpense(container, form);
             return true;
@@ -221,11 +221,11 @@ ${this.renderExpenseDialog(catalog)}
         }
         return false;
     }
-    renderCategoryManager(entry: any) {
+    private renderCategoryManager(entry: any) {
         const usage = [entry.expenseCount ? `${entry.expenseCount} expense${entry.expenseCount === 1 ? "" : "s"}` : "", entry.budgetCount ? `${entry.budgetCount} budget${entry.budgetCount === 1 ? "" : "s"}` : "", entry.payableCount ? `${entry.payableCount} payment${entry.payableCount === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") || "Unused";
         return `<form class="more-entity-row" data-money-category-rename-form novalidate><input type="hidden" name="categoryId" value="${escapeHtml(entry.category.id)}" /><label class="form-field"><span>Category name</span><input class="tc-field" name="categoryName" maxlength="80" value="${escapeHtml(entry.category.name)}" required /></label><span>${escapeHtml(usage)}</span><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="submit">Rename</button><button class="tc-button tc-button--quiet" type="button" data-money-category-delete="${escapeHtml(entry.category.id)}" ${entry.referenceCount ? `disabled aria-disabled="true" title="Remove or reassign ${entry.referenceCount} reference${entry.referenceCount === 1 ? "" : "s"} first"` : ""}>Delete</button></div></form>`;
     }
-    async renameCategory(container: any, form: any) {
+    private async renameCategory(container: any, form: any) {
         const id = form.elements.namedItem("categoryId");
         const name = form.elements.namedItem("categoryName");
         if (!(id instanceof HTMLInputElement) || !(name instanceof HTMLInputElement)) return;
@@ -239,7 +239,7 @@ ${this.renderExpenseDialog(catalog)}
             if (message) { message.textContent = this.errorMessage(error); message.classList.add("is-error"); }
         }
     }
-    async deleteCategory(container: any, id: any) {
+    private async deleteCategory(container: any, id: any) {
         try {
             await this.money.deleteCategory(id);
             await this.refresh(container);
@@ -250,28 +250,28 @@ ${this.renderExpenseDialog(catalog)}
             if (message) { message.textContent = this.errorMessage(error); message.classList.add("is-error"); }
         }
     }
-    renderExpense(entry: any, currency: any) {
+    private renderExpense(entry: any, currency: any) {
         const expense = entry.expense;
         const meta = [entry.category?.name ?? "Uncategorised", Format.date(expense.occurredOn, false), expense.place, expense.paymentMethod].filter(Boolean).join(" · ");
         return `<article class="money-expense-row tc-list-row" data-object-kind="expense" data-expense-id="${escapeHtml(expense.id)}"><div class="money-expense-row__main"><strong>${escapeHtml(Format.currency(expense.amount, currency))}</strong><span>${escapeHtml(meta)}</span>${expense.note ? `<p>${escapeHtml(expense.note)}</p>` : ""}</div><div class="money-expense-row__actions"><button class="tc-button tc-button--quiet" type="button" data-money-expense-edit="${escapeHtml(expense.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-money-expense-delete="${escapeHtml(expense.id)}">Delete</button></div></article>`;
     }
-    renderPayable(entry: any, currency: any) {
+    private renderPayable(entry: any, currency: any) {
         const payable = entry.payable;
         const meta = [entry.category?.name, payable.amount !== undefined ? Format.currency(payable.amount, currency) : undefined, payable.dueDate ? `Due ${Format.date(payable.dueDate, false)}` : undefined, payable.expenseId ? "Expense linked" : undefined].filter(Boolean).join(" · ");
         return `<article class="money-expense-row${payable.paid ? " is-paid" : ""}" data-object-kind="payable" data-payable-state="${payable.paid ? "paid" : "pending"}" data-payable-id="${escapeHtml(payable.id)}"><div class="money-expense-row__main"><strong>${escapeHtml(payable.title)}</strong>${meta ? `<span>${escapeHtml(meta)}</span>` : ""}${payable.notes ? `<p>${escapeHtml(payable.notes)}</p>` : ""}</div><div class="money-expense-row__actions">${payable.paid ? `<span class="tc-chip tc-chip--accent">Paid</span>` : `<button class="tc-button tc-button--quiet" type="button" data-money-payable-paid="${escapeHtml(payable.id)}">Mark paid</button>${payable.amount !== undefined ? `<button class="tc-button tc-button--quiet" type="button" data-money-payable-paid-expense="${escapeHtml(payable.id)}">Paid + expense</button>` : ""}`}<button class="tc-button tc-button--quiet" type="button" data-money-payable-delete="${escapeHtml(payable.id)}">Delete</button></div></article>`;
     }
-    renderCategoryComparison(catalog: any, currency: any) {
+    private renderCategoryComparison(catalog: any, currency: any) {
         if (!catalog.categorySummaries.length && catalog.uncategorizedActual === 0)
             return `<div class="money-category-empty"><p>No category activity yet.</p></div>`;
         const rows = catalog.categorySummaries.map((entry: any) => `<div class="money-category-row"><div><strong>${escapeHtml(entry.category.name)}</strong><small>${entry.budget ? "Category budget" : "Actual only"}</small></div><span>${entry.budget ? escapeHtml(Format.currency(entry.budget.amount, currency)) : "—"}</span><span>${escapeHtml(Format.currency(entry.actual, currency))}</span><span class="${entry.remaining !== undefined && entry.remaining < 0 ? "is-negative" : ""}">${entry.remaining === undefined ? "—" : escapeHtml(this.formatSignedMoney(entry.remaining, currency))}</span>${entry.budget ? `<button class="money-category-remove" type="button" data-money-category-budget-delete="${escapeHtml(entry.budget.id)}" aria-label="Remove ${escapeHtml(entry.category.name)} budget">×</button>` : `<span></span>`}</div>`).join("");
         const uncategorized = catalog.uncategorizedActual > 0 ? `<div class="money-category-row"><div><strong>Uncategorised</strong><small>Actual only</small></div><span>—</span><span>${escapeHtml(Format.currency(catalog.uncategorizedActual, currency))}</span><span>—</span><span></span></div>` : "";
         return `<div class="money-category-table"><div class="money-category-head"><span>Category</span><span>Planned</span><span>Actual</span><span>Remaining</span><span></span></div>${rows}${uncategorized}</div>`;
     }
-    renderExpenseDialog(catalog: any) {
+    private renderExpenseDialog(catalog: any) {
         const categoryOptions = catalog.categories.map((category: any) => `<option value="${escapeHtml(category.name)}"></option>`).join("");
         return `<dialog class="money-dialog tc-dialog" data-money-expense-dialog aria-labelledby="money-expense-edit-title"><form class="money-dialog__body" data-money-expense-edit-form novalidate><input type="hidden" name="expenseId" /><header class="trip-dialog__header"><div><p class="kicker">Expense</p><h2 id="money-expense-edit-title">Edit expense</h2></div><button class="dialog-close" type="button" data-money-expense-dialog-close aria-label="Close">×</button></header><div class="money-dialog__fields"><div class="money-dialog__grid"><label class="form-field"><span>Amount</span><input class="tc-field" type="number" name="amount" min="0.01" step="0.01" required /></label><label class="form-field"><span>Category</span><input class="tc-field" type="text" name="categoryName" maxlength="80" list="money-edit-category-list" /></label><label class="form-field"><span>Date</span><input class="tc-field" type="date" name="occurredOn" required /></label><label class="form-field"><span>Place</span><input class="tc-field" type="text" name="place" maxlength="180" /></label><label class="form-field"><span>Payment method</span><input class="tc-field" type="text" name="paymentMethod" maxlength="100" /></label></div><label class="form-field"><span>Note</span><textarea class="tc-field" name="note" rows="3" maxlength="1200"></textarea></label><p class="form-message" data-money-edit-message role="status" aria-live="polite"></p></div><datalist id="money-edit-category-list">${categoryOptions}</datalist><footer class="trip-dialog__footer"><button class="tc-button" type="button" data-money-expense-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save changes</button></footer></form></dialog>`;
     }
-    async createExpense(container: any, form: any) {
+    private async createExpense(container: any, form: any) {
         if (!this.tripId)
             return;
         const button = form.querySelector("button[type='submit']");
@@ -293,7 +293,7 @@ ${this.renderExpenseDialog(catalog)}
                 button.disabled = false;
         }
     }
-    async createPayable(container: any, form: any) {
+    private async createPayable(container: any, form: any) {
         if (!this.tripId)
             return;
         const title = form.elements.namedItem("title");
@@ -317,7 +317,7 @@ ${this.renderExpenseDialog(catalog)}
             this.setFormMessage(form, this.errorMessage(error), true);
         }
     }
-    async markPayablePaid(container: any, id: any, createExpense: any, button: any) {
+    private async markPayablePaid(container: any, id: any, createExpense: any, button: any) {
         if (button.disabled)
             return;
         button.disabled = true;
@@ -331,7 +331,7 @@ ${this.renderExpenseDialog(catalog)}
             button.disabled = false;
         }
     }
-    async deletePayable(container: any, id: any) {
+    private async deletePayable(container: any, id: any) {
         if (!window.confirm("Delete this planned payment? Any linked expense will remain."))
             return;
         try {
@@ -343,7 +343,7 @@ ${this.renderExpenseDialog(catalog)}
             console.error("Payment deletion failed.", error);
         }
     }
-    async saveSettings(container: any, form: any) {
+    private async saveSettings(container: any, form: any) {
         if (!this.tripId)
             return;
         const budget = form.elements.namedItem("budgetAmount");
@@ -361,7 +361,7 @@ ${this.renderExpenseDialog(catalog)}
             this.setFormMessage(form, this.errorMessage(error), true);
         }
     }
-    async saveCategoryBudget(container: any, form: any) {
+    private async saveCategoryBudget(container: any, form: any) {
         if (!this.tripId)
             return;
         const category = form.elements.namedItem("categoryName");
@@ -379,7 +379,7 @@ ${this.renderExpenseDialog(catalog)}
             this.setFormMessage(form, this.errorMessage(error), true);
         }
     }
-    async openExpenseEditor(container: any, id: any) {
+    private async openExpenseEditor(container: any, id: any) {
         const [expense, category] = await Promise.all([this.money.expense(id), this.money.categoryForExpense(id)]);
         const dialog = container.querySelector("[data-money-expense-dialog]");
         const form = dialog?.querySelector("[data-money-expense-edit-form]");
@@ -397,7 +397,7 @@ ${this.renderExpenseDialog(catalog)}
         this.setFormMessage(form, "", false);
         Accessibility.openDialog(dialog);
     }
-    async updateExpense(container: any, form: any) {
+    private async updateExpense(container: any, form: any) {
         const id = form.elements.namedItem("expenseId");
         if (!(id instanceof HTMLInputElement))
             return;
@@ -411,7 +411,7 @@ ${this.renderExpenseDialog(catalog)}
             this.setFormMessage(form, this.errorMessage(error), true);
         }
     }
-    async deleteExpense(container: any, id: any) {
+    private async deleteExpense(container: any, id: any) {
         if (!window.confirm("Delete this expense?"))
             return;
         const row = container.querySelector(`[data-expense-id="${id}"]`);
@@ -426,14 +426,14 @@ ${this.renderExpenseDialog(catalog)}
             throw error;
         }
     }
-    async deleteCategoryBudget(container: any, id: any) {
+    private async deleteCategoryBudget(container: any, id: any) {
         if (!window.confirm("Remove this category budget? Expenses in the category will remain."))
             return;
         await this.money.deleteCategoryBudget(id);
         await this.refresh(container);
         Accessibility.announce("Category budget removed.");
     }
-    expenseInput(form: any) {
+    private expenseInput(form: any) {
         const amount = form.elements.namedItem("amount");
         const category = form.elements.namedItem("categoryName");
         const date = form.elements.namedItem("occurredOn");
@@ -449,7 +449,7 @@ ${this.renderExpenseDialog(catalog)}
             ...(payment instanceof HTMLInputElement && payment.value.trim() ? { paymentMethod: payment.value } : {})
         };
     }
-    async refresh(container: any, feedback: any = undefined) {
+    private async refresh(container: any, feedback: any = undefined) {
         if (!this.tripId)
             return;
         const host = container.querySelector("[data-money-workspace]");
@@ -465,20 +465,20 @@ ${this.renderExpenseDialog(catalog)}
         }
         await this.notifyTripDataChanged(container);
     }
-    setInput(form: any, name: any, value: any) {
+    private setInput(form: any, name: any, value: any) {
         const input = form.elements.namedItem(name);
         if (input instanceof HTMLInputElement)
             input.value = value;
     }
-    setFormMessage(form: any, text: any, error: any = false) {
+    private setFormMessage(form: any, text: any, error: any = false) {
         const message = form.querySelector(".form-message");
         if (!message)
             return;
         message.textContent = text;
         message.classList.toggle("is-error", error);
     }
-    errorMessage(error: any) { return error instanceof Error ? error.message : "That money action could not be completed."; }
-    formatSignedMoney(amount: any, currency: any) {
+    private errorMessage(error: any) { return error instanceof Error ? error.message : "That money action could not be completed."; }
+    private formatSignedMoney(amount: any, currency: any) {
         return amount < 0 ? `−${Format.currency(Math.abs(amount), currency)}` : Format.currency(amount, currency);
     }
 }

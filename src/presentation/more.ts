@@ -1,11 +1,12 @@
 import type { DocumentId, ItemId, PersonId } from "../domain";
 import * as Application from "../application";
+import type { BackupDestination } from "../domain";
 import { Format } from "./format";
 import { kernel } from "./kernel";
 import { RoutePresentation } from "./navigation";
 import { Accessibility, escapeHtml } from "./primitives";
 
-export class MoreSectionController {
+class MoreSectionController {
     declare protected container: HTMLElement | null;
     declare private readonly refreshSection: () => Promise<void>;
     constructor(refresh: () => Promise<void>) {
@@ -39,7 +40,7 @@ export class MoreSectionController {
         catch (error: any) { window.alert(this.errorMessage(error)); }
     }
 }
-export class MoreItemsController extends MoreSectionController {
+class MoreItemsController extends MoreSectionController {
     declare private readonly items: Application.ItemLibraryService;
     declare private itemEntries: Application.ItemLibraryCatalogEntry[];
     constructor(items: Application.ItemLibraryService, refresh: () => Promise<void>) {
@@ -140,7 +141,7 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
     }
     async deleteItem(id: any) { await this.deletePermanentRecord("item", id, this.items); }
 }
-export class MorePeopleController extends MoreSectionController {
+class MorePeopleController extends MoreSectionController {
     declare private readonly people: Application.PeopleService;
     declare private personEntries: Application.PeopleCatalogEntry[];
     constructor(people: Application.PeopleService, refresh: () => Promise<void>) {
@@ -233,7 +234,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
     }
     async deletePerson(id: any) { await this.deletePermanentRecord("person", id, this.people); }
 }
-export class MoreDocumentsController extends MoreSectionController {
+class MoreDocumentsController extends MoreSectionController {
     declare private readonly documents: Application.DocumentService;
     declare private documentEntries: Application.DocumentCatalogEntry[];
     constructor(documents: Application.DocumentService, refresh: () => Promise<void>) {
@@ -343,9 +344,18 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
     }
     async deleteDocument(id: any) { await this.deletePermanentRecord("document", id, this.documents); }
 }
-export class MoreExportController extends MoreSectionController {
+class MoreExportController extends MoreSectionController {
     declare private readonly backup: Application.BackupService;
-    constructor(backup: Application.BackupService, refresh: () => Promise<void>) { super(refresh); this.backup = backup; }
+    declare private readonly destination: BackupDestination;
+    constructor(
+        backup: Application.BackupService,
+        destination: BackupDestination,
+        refresh: () => Promise<void>,
+    ) {
+        super(refresh);
+        this.backup = backup;
+        this.destination = destination;
+    }
     async render() { return this.renderExport(await this.backup.summary()); }
     renderExport(summary: any) {
         const { recordCount, tripCount, databaseVersion } = summary;
@@ -368,17 +378,13 @@ export class MoreExportController extends MoreSectionController {
         if (!this.container) return;
         try {
             const backup = await this.backup.exportBackup(kernel.themePreference());
-            const text = JSON.stringify(backup, null, 2);
-            const blob = new Blob([text], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const anchor = document.createElement("a");
-            anchor.href = url;
-            anchor.download = `ayana-backup-${Application.Temporal.localIsoDate()}.json`;
-            document.body.appendChild(anchor);
-            anchor.click();
-            anchor.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 0);
-            this.setStatus(`${backup.data.trips?.length ?? 0} trips exported · ${this.formatBytes(blob.size)}`);
+            const content = this.backup.encodeBackup(backup);
+            const receipt = await this.destination.write({
+                filename: `ayana-backup-${Application.Temporal.localIsoDate()}.json`,
+                mediaType: "application/json",
+                content,
+            });
+            this.setStatus(`${backup.data.trips?.length ?? 0} trips exported · ${this.formatBytes(receipt.bytes)}`);
         }
         catch (error: any) {
             this.setStatus(this.errorMessage(error), true);
@@ -417,7 +423,7 @@ export class MoreExportController extends MoreSectionController {
         if (file) void this.restoreFile(file);
     }
 }
-export class MoreSettingsController extends MoreSectionController {
+class MoreSettingsController extends MoreSectionController {
     declare private readonly settings: Application.SettingsService;
     constructor(settings: Application.SettingsService, refresh: () => Promise<void>) { super(refresh); this.settings = settings; }
     async render() { return this.renderSettings(await this.settings.getDefaultCurrency()); }
@@ -502,7 +508,7 @@ export class MoreScreen {
             items: new MoreItemsController(services.items, refresh),
             people: new MorePeopleController(services.people, refresh),
             documents: new MoreDocumentsController(services.documents, refresh),
-            export: new MoreExportController(services.backup, refresh),
+            export: new MoreExportController(services.backup, services.backupDestination, refresh),
             settings: new MoreSettingsController(services.settings, refresh)
         });
         this.activeController = null;
@@ -526,14 +532,14 @@ export class MoreScreen {
 ${this.renderSectionNavigation(route.section)}
 <div class="more-body" data-more-body>${body}</div>
       </div>`;
-        container.onclick = (event: any) => this.activeController?.handleClick?.(event);
-        container.onchange = (event: any) => this.activeController?.handleChange?.(event);
-        container.onsubmit = (event: any) => this.activeController?.handleSubmit?.(event);
+        container.onclick = (event: MouseEvent) => this.activeController?.handleClick?.(event);
+        container.onchange = (event: Event) => this.activeController?.handleChange?.(event);
+        container.onsubmit = (event: SubmitEvent) => this.activeController?.handleSubmit?.(event);
     }
-    renderSectionNavigation(active: Application.MoreSection): string {
-        return `<nav class="more-nav tc-card tc-tabs" aria-label="More sections">${moreSections().map((section: any) => `<a class="more-nav__item tc-tab ${section.id === active ? "is-active" : ""}" href="${this.router.moreHash(section.id)}" ${section.id === active ? 'aria-current="page"' : ""}><strong>${escapeHtml(section.label)}</strong><small>${escapeHtml(section.description)}</small></a>`).join("")}</nav>`;
+    private renderSectionNavigation(active: Application.MoreSection): string {
+        return `<nav class="more-nav tc-card tc-tabs" aria-label="More sections">${moreSections().map((section) => `<a class="more-nav__item tc-tab ${section.id === active ? "is-active" : ""}" href="${this.router.moreHash(section.id)}" ${section.id === active ? 'aria-current="page"' : ""}><strong>${escapeHtml(section.label)}</strong><small>${escapeHtml(section.description)}</small></a>`).join("")}</nav>`;
     }
-    async refresh() {
+    private async refresh(): Promise<void> {
         if (!this.container) return;
         const hash = this.router.moreHash(this.section);
         await this.mount(this.container, { kind: "more", name: "more", section: this.section, hash });

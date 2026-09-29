@@ -65,6 +65,7 @@ import type {
   Task,
   TaskPriority,
   ThemePreference,
+  BackupCodec,
   Trip,
   TripId,
   TripItem,
@@ -2373,6 +2374,7 @@ export class BackupService {
     constructor(
         private readonly backupRepository: BackupRepository,
         private readonly settings: AppSettingsRepository,
+        private readonly codec: BackupCodec<import("../data").BackupEnvelope>,
     ) {}
     summary(): ReturnType<BackupRepository["summary"]> {
         return this.backupRepository.summary();
@@ -2387,9 +2389,12 @@ export class BackupService {
             data: await this.backupRepository.exportData()
         };
     }
+    encodeBackup(backup: import("../data").BackupEnvelope): string {
+        return this.codec.encode(backup);
+    }
     parse(text: string): import("../data").BackupEnvelope {
-        let value: any;
-        try { value = JSON.parse(text); }
+        let value: unknown;
+        try { value = this.codec.decode(text); }
         catch { throw new Error("Backup is not valid JSON."); }
         return this.backupRepository.validateBackup(value);
     }

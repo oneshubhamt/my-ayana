@@ -1,4 +1,4 @@
-import type { ThemePreference } from "../domain";
+import type { BackupDestination, ThemePreference, TripId } from "../domain";
 import type {
   BackupService,
   DocumentService,
@@ -24,6 +24,10 @@ import type {
 } from "../application";
 
 export type PresentationContainer = HTMLElement;
+export type TripDataChangedHandler = (
+  container: PresentationContainer,
+  tripId: TripId,
+) => void | Promise<void>;
 
 export interface PresentationKernelContract {
   start(): void;
@@ -53,6 +57,7 @@ export interface AppShellDependencies {
     readonly people: PeopleService;
     readonly documents: DocumentService;
     readonly backup: BackupService;
+    readonly backupDestination: BackupDestination;
     readonly settings: SettingsService;
   };
 }

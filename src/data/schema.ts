@@ -1,4 +1,4 @@
-import type { PersistedUserRecordMap } from "../domain";
+import type { PersistedUserRecordMap } from "./records";
 
 export const DATABASE_NAME = "travel-companion";
 export const DATABASE_VERSION = 15;

@@ -14,6 +14,7 @@ import {
   ItemRepository,
   ItineraryRepository,
   JournalRepository,
+  JsonBackupCodec,
   PayableRepository,
   PersonRepository,
   PlaceRepository,
@@ -26,6 +27,7 @@ import {
   TripMoneySettingsRepository,
   TripRepository,
   WorkItemRepository,
+  type BackupEnvelope,
 } from "./data";
 import {
   BackupService,
@@ -53,6 +55,7 @@ import {
   TripSnapshotLoader,
 } from "./application";
 import { AppShell, kernel } from "./presentation";
+import { BrowserDownloadBackupDestination } from "./presentation/backup-destination";
 
 export function composeAyana(): AppShell {
   const database = new AppDatabase();
@@ -161,6 +164,7 @@ export function composeAyana(): AppShell {
   const backupService = new BackupService(
     new BackupRepository(database),
     appSettingsRepository,
+    new JsonBackupCodec<BackupEnvelope>(),
   );
   const storageStatusService = new StorageStatusService(
     new StorageInfoRepository(database),
@@ -203,6 +207,7 @@ export function composeAyana(): AppShell {
       people: peopleService,
       documents: documentService,
       backup: backupService,
+      backupDestination: new BrowserDownloadBackupDestination(),
       settings: settingsService,
     },
   });

@@ -257,7 +257,7 @@ Canonical hash routes:
 #/trip/:id/money
 ```
 
-The obsolete bare `#/trip/:id` alias is not supported. `Application.RouteVocabulary` owns route identifiers; UI metadata decorates those identifiers with labels/descriptions.
+The obsolete bare `#/trip/:id` alias is not supported. `Application.ROUTE_VOCABULARY` owns route identifiers; UI metadata decorates those identifiers with labels/descriptions.
 
 ## UI composition
 
@@ -285,7 +285,9 @@ The de novo Programme 16 audit identified two residual architecture gaps: focuse
 
 Shared derived invalidation is owned by `TripWorkspaceScreen`; lifecycle transitions use one canonical workspace snapshot; focused Itinerary reads use a dedicated snapshot profile with no MoneyService dependency. The remaining higher-fan-in coordinators are deliberate composition boundaries rather than domain/service leakage. No rewrite, framework migration, global state framework, backend, migration registry or compatibility layer is warranted.
 
-Phase 17.18 closes the separate certification pass: cumulative architecture/transaction regressions, strict compiler dead-code checks, dependency constraints, current-schema reconciliation, backup validation and real direct-file Chromium/IndexedDB smoke coverage are now canonical QA.
+Phase 17.18 closes the comprehensive regression/certification pass. Phase 17.19 closes the remaining architecture contract: exported Presentation classes have small explicitly typed public surfaces; Data owns nominal persisted-record contracts with explicit adapters to Domain entities; Application snapshots/read models remain distinct; and Domain owns the Connected Data ports required before 18.x.
+
+Current Connected Data ports are `AttachmentStorage`, `BackupCodec`, `BackupDestination`, `BackupEncryption`, `CheckpointRepository` and `StorageHealthProvider`. Existing local JSON backup, browser-download and storage-health capabilities satisfy the relevant ports. No Drive, OPFS attachment store, encryption engine or checkpoint store is implemented by 17.19.
 
 
 ## Phase 17.12 TypeScript source foundation

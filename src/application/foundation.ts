@@ -1,4 +1,3 @@
-import type { StorageInfoRepository } from "../data";
 import type {
     CurrencyCode,
     IanaTimeZone,
@@ -6,6 +5,7 @@ import type {
     ISOInstant,
     Item,
     Trip,
+    StorageHealthProvider,
 } from "../domain";
 import type { StorageStatus } from "./contracts";
 
@@ -107,9 +107,9 @@ export class StoragePersistenceService {
 }
 
 export class StorageStatusService {
-    declare private readonly storageInfo: StorageInfoRepository;
+    declare private readonly storageInfo: StorageHealthProvider;
     declare private readonly persistence: StoragePersistenceService;
-    constructor(storageInfo: StorageInfoRepository, persistence: StoragePersistenceService) {
+    constructor(storageInfo: StorageHealthProvider, persistence: StoragePersistenceService) {
         this.storageInfo = storageInfo;
         this.persistence = persistence;
     }
@@ -145,7 +145,7 @@ export const Text = {} as TextApi;
             throw makeError(emptyMessage);
         if (normalized.length > maxLength)
             throw makeError(longMessage);
-        return normalized as IanaTimeZone;
+        return normalized;
     }
     Text.required = required;
     function optional(value: string | null | undefined, maxLength: number, longMessage: string, makeError: ErrorFactory, collapseWhitespace = true): string | undefined {
