@@ -1,3 +1,4 @@
+import * as Application from "../application";
 import { Format } from "./format";
 import { Accessibility, escapeHtml } from "./primitives";
 
@@ -139,7 +140,7 @@ export class InboxScreen {
             field.value = "";
             await this.refresh();
             this.setMessage("Captured.", false);
-            this.container?.querySelector("[data-inbox-capture-form] textarea")?.focus();
+            this.container?.querySelector<HTMLTextAreaElement>("[data-inbox-capture-form] textarea")?.focus();
         }
         catch (error: any) {
             this.setMessage(this.errorMessage(error), true);
@@ -150,8 +151,8 @@ export class InboxScreen {
         if (!this.container || !this.catalog)
             return;
         const item = this.catalog.items.find((candidate: any) => candidate.id === id);
-        const dialog = this.container.querySelector("[data-inbox-dialog]");
-        const form = dialog?.querySelector("[data-inbox-organize-form]");
+        const dialog = this.container.querySelector<HTMLDialogElement>("[data-inbox-dialog]");
+        const form = dialog?.querySelector<HTMLFormElement>("[data-inbox-organize-form]");
         if (!item || !dialog || !form)
             return;
         const idField = form.elements.namedItem("itemId");
