@@ -13,8 +13,9 @@ const REMINDER_OPTIONS = [
     { value: "1440", label: "1 day before" }
 ];
 export class ItineraryController extends TripScopedController {
-    [key: string]: any;
-    constructor(itinerary: any) {
+    declare private readonly itinerary: Application.ItineraryService;
+    declare private currentCatalog: Application.ItineraryCatalog | null;
+    constructor(itinerary: Application.ItineraryService) {
         super();
         this.itinerary = itinerary;
         this.currentCatalog = null;
