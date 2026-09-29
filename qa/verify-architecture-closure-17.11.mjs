@@ -52,6 +52,16 @@ class FakeSelect extends FakeHTMLElement {}
 class FakeForm extends FakeHTMLElement {}
 class FakeDialog extends FakeHTMLElement { close(){} }
 
+Object.assign(globalThis, {
+  Element: FakeElement,
+  HTMLElement: FakeHTMLElement,
+  HTMLInputElement: FakeInput,
+  HTMLTextAreaElement: FakeTextArea,
+  HTMLSelectElement: FakeSelect,
+  HTMLFormElement: FakeForm,
+  HTMLDialogElement: FakeDialog,
+});
+
 const { Application, UI } = await import(new URL('../.build/qa-runtime.mjs', import.meta.url));
 
 let checks = 0;
