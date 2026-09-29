@@ -89,10 +89,12 @@ export class TripSnapshotLoader {
     async loadTrip(tripId: Trip["id"], fields: ReadonlySet<TripSnapshotField>, shared: Partial<TripSnapshot>): Promise<TripSnapshot> {
         const snapshot: TripSnapshot = { ...this.empty(tripId), ...shared };
         const jobs: any[] = [];
-        const load = (field: any, job: any) => {
+        const load = (field: TripSnapshotField, job: () => unknown | Promise<unknown>) => {
             if (!fields.has(field) || TRIP_SNAPSHOT_SHARED_FIELDS.has(field))
                 return;
-            jobs.push(Promise.resolve(job()).then((value: any) => { snapshot[field] = value; }));
+            jobs.push(Promise.resolve(job()).then((value: unknown) => {
+                (snapshot as unknown as Record<TripSnapshotField, unknown>)[field] = value;
+            }));
         };
         const finiteWorkFields = ["preparationTasks", "tasks", "goals"].filter((field: any) => fields.has(field));
         if (finiteWorkFields.length) {
