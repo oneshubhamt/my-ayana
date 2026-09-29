@@ -490,7 +490,7 @@ export class TripWorkspaceScreen {
                             : this.renderLifecycleSection(lifecycleSections().find((item) => item.id === route.lifecycle) ?? lifecycleSections()[0]!);
             if (window.location.hash !== expectedHash || transition !== this.workspaceTransitionSequence)
                 return;
-            const section = lifecycleSections().find((item: any) => item.id === route.lifecycle) ?? lifecycleSections()[0];
+            const section = lifecycleSections().find((item) => item.id === route.lifecycle) ?? lifecycleSections()[0]!;
             screen.dataset.tripLifecycle = route.lifecycle;
             const journeyContext = screen.querySelector(".journey-frame__label small");
             if (journeyContext)
@@ -645,7 +645,7 @@ ${this.renderTripInstruments(trip, tripStatus, money, false)}
   <div class="journey-frame">
     <div class="journey-frame__label"><span>Journey</span><small>${escapeHtml(section.eyebrow)}</small></div>
     <nav class="workspace-nav tc-tabs" aria-label="Trip lifecycle navigation">
-      ${lifecycleSections().map((item: any) => this.renderLifecycleLink(trip.id, item.id, item.label, lifecycle)).join("")}
+      ${lifecycleSections().map((item) => this.renderLifecycleLink(trip.id, item.id, item.label, lifecycle)).join("")}
     </nav>
   </div>
 
