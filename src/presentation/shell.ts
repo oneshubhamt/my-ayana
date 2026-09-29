@@ -25,15 +25,9 @@ export class AppShell {
 
     constructor(dependencies: AppShellDependencies) {
         this.dependencies = dependencies;
-        this.root = void 0;
-        this.tripsListScreen = void 0;
-        this.tripWorkspaceScreen = void 0;
-        this.todayScreen = void 0;
-        this.inboxScreen = void 0;
-        this.moreScreen = void 0;
         this.renderSequence = 0;
         this.currentRoute = null;
-        const root = document.querySelector("#app");
+        const root = document.querySelector<HTMLElement>("#app");
         if (!root)
             throw new Error("App root element was not found.");
         this.root = root;
@@ -62,7 +56,7 @@ export class AppShell {
   <nav class="bottom-nav" aria-label="Primary navigation">${this.renderNavigation()}</nav>
 </div>`;
         const skip = this.root.querySelector("[data-skip-link]");
-        const main = this.root.querySelector("#main-content");
+        const main = this.root.querySelector<HTMLElement>("#main-content");
         skip?.addEventListener("click", (event: any) => {
             event.preventDefault();
             if (main instanceof HTMLElement) {
@@ -81,7 +75,7 @@ export class AppShell {
     async renderRoute(route: PresentationRoute) {
         const sequence = ++this.renderSequence;
         const previousRoute = this.currentRoute;
-        const main = this.root.querySelector("#main-content");
+        const main = this.root.querySelector<HTMLElement>("#main-content");
         if (!main)
             throw new Error("Main content container was not found.");
         Accessibility.setBusy(main, true);
@@ -130,7 +124,7 @@ export class AppShell {
         console.error("Route could not be rendered.", error);
         if (window.location.hash !== route.hash)
             return;
-        const main = this.root.querySelector("#main-content");
+        const main = this.root.querySelector<HTMLElement>("#main-content");
         if (!main)
             return;
         main.innerHTML = `<div class="screen" data-screen="route-error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">This view is unavailable</p><p>Ayana could not read the local data needed for this view.</p></section></div>`;
