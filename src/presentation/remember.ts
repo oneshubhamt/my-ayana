@@ -13,7 +13,7 @@ export class RememberController extends TripScopedController {
         super();
         this.service = service;
     }
-    render(catalog: any) {
+    render(catalog: Application.RememberCatalog): string {
         this.timeZone = catalog.timeZone ?? Application.Temporal.systemTimeZone();
         this.peopleOptions = catalog.peopleOptions ?? [];
         this.placeOptions = catalog.placeOptions ?? [];
@@ -70,7 +70,7 @@ export class RememberController extends TripScopedController {
   ${this.renderPlaceDialog()}
 </div>`;
     }
-    handleClick(container: any, target: any) {
+    handleClick(container: HTMLElement, target: Element): boolean {
         const button = target.closest("[data-remember-action]");
         if (!button)
             return false;
@@ -96,7 +96,7 @@ export class RememberController extends TripScopedController {
             void this.deletePlace(container, id, button);
         return true;
     }
-    handleInput(_container: any, target: any) {
+    handleInput(_container: HTMLElement, target: EventTarget | null): boolean {
         if (!(target instanceof HTMLInputElement)) return false;
         const selector = target.matches("[data-remember-person-search]") ? "[data-remember-person-select]" : target.matches("[data-remember-place-search]") ? "[data-remember-place-select]" : null;
         if (!selector) return false;
@@ -106,7 +106,7 @@ export class RememberController extends TripScopedController {
         [...select.options].forEach((option: any, index: any) => { if (index > 0) option.hidden = Boolean(query) && !option.textContent.toLocaleLowerCase().includes(query); });
         return true;
     }
-    handleSubmit(container: any, form: any) {
+    handleSubmit(container: HTMLElement, form: HTMLFormElement): boolean {
         if (form.matches("[data-remember-journal-add]")) {
             void this.saveJournalAdd(container, form);
             return true;
@@ -137,10 +137,10 @@ export class RememberController extends TripScopedController {
         }
         return false;
     }
-    metric(label: any, value: any, detail: any) {
+    private metric(label: any, value: any, detail: any) {
         return `<div class="remember-metric tc-metric"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(detail)}</small></div>`;
     }
-    renderJournalCapture() {
+    private renderJournalCapture() {
         return `
 <form class="remember-capture remember-capture--journal" data-remember-journal-add novalidate>
   <div class="remember-capture__main">
@@ -154,7 +154,7 @@ export class RememberController extends TripScopedController {
   <p class="form-error" data-remember-error role="alert" aria-live="assertive"></p>
 </form>`;
     }
-    renderJournalEntry(entry: any) {
+    private renderJournalEntry(entry: any) {
         return `
 <article class="remember-journal-entry" role="listitem" data-object-kind="journal" data-remember-kind="journal" data-journal-type="${escapeHtml(entry.type)}" data-remember-id="${escapeHtml(entry.id)}">
   <div class="remember-journal-entry__meta"><span class="tc-chip">${escapeHtml(this.service.journalTypeLabel(entry.type))}</span>${entry.pinnedToToday ? `<span class="tc-chip tc-chip--accent">Today${entry.importantUntil ? ` · until ${escapeHtml(Format.date(entry.importantUntil, false))}` : ""}</span>` : ""}<time datetime="${escapeHtml(entry.occurredAt)}">${escapeHtml(Format.dateTime(entry.occurredAt, this.timeZone))}</time></div>
@@ -162,7 +162,7 @@ export class RememberController extends TripScopedController {
   <button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-journal" data-id="${escapeHtml(entry.id)}">Edit</button>
 </article>`;
     }
-    renderPersonCapture() {
+    private renderPersonCapture() {
         return `
 <form class="remember-capture" data-remember-person-add novalidate>
   <div class="remember-inline-add"><input class="tc-field" name="name" maxlength="120" placeholder="New person's name" /><button class="tc-button" type="submit">Add</button></div>
@@ -183,16 +183,16 @@ export class RememberController extends TripScopedController {
   <p class="form-error" data-remember-error role="alert" aria-live="assertive"></p>
 </form>`;
     }
-    renderPersonPicker(selectedId: any = "") {
+    private renderPersonPicker(selectedId: any = "") {
         const options = this.peopleOptions ?? [];
         return `<label class="form-field remember-span-2"><span>Saved person</span><input class="tc-field" type="search" data-remember-person-search autocomplete="off" placeholder="Search saved people" /><select class="tc-field" name="personId" data-remember-person-select><option value="">Create new person</option>${options.map((person: any) => `<option value="${escapeHtml(person.id)}"${person.id === selectedId ? " selected" : ""}>${escapeHtml(Format.personLabel(person))}</option>`).join("")}</select></label>`;
     }
-    renderEncounter(entry: any) {
+    private renderEncounter(entry: any) {
         const meta = [entry.encounter.occurredAt ? Format.dateTime(entry.encounter.occurredAt, this.timeZone) : "", entry.encounter.place, entry.encounter.context].filter(Boolean);
         const contact = [entry.person.phone, entry.person.email, entry.person.otherContact].filter(Boolean).join(" · ");
         return `<article class="remember-compact-row" data-object-kind="person" data-remember-kind="person" data-remember-id="${escapeHtml(entry.encounter.id)}"><div><strong>${escapeHtml(entry.person.name)}</strong>${contact ? `<small>${escapeHtml(contact)}</small>` : ""}${meta.length ? `<span>${meta.map((item: any) => escapeHtml(String(item))).join(" · ")}</span>` : ""}${entry.encounter.notes ? `<p>${escapeHtml(entry.encounter.notes)}</p>` : ""}${entry.encounter.followUpNote ? `<p><strong>Follow-up note:</strong> ${escapeHtml(entry.encounter.followUpNote)}</p>` : ""}</div><button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-encounter" data-id="${escapeHtml(entry.encounter.id)}">Edit</button></article>`;
     }
-    renderPlaceCapture() {
+    private renderPlaceCapture() {
         return `
 <form class="remember-capture" data-remember-place-add novalidate>
   <div class="remember-inline-add"><input class="tc-field" name="name" maxlength="180" placeholder="New place name" /><button class="tc-button" type="submit">Add</button></div>
@@ -206,67 +206,67 @@ export class RememberController extends TripScopedController {
   <p class="form-error" data-remember-error role="alert" aria-live="assertive"></p>
 </form>`;
     }
-    renderPlacePicker(selectedId: any = "") {
+    private renderPlacePicker(selectedId: any = "") {
         const options = this.placeOptions ?? [];
         return `<label class="form-field remember-span-2"><span>Saved place</span><input class="tc-field" type="search" data-remember-place-search autocomplete="off" placeholder="Search saved places" /><select class="tc-field" name="placeId" data-remember-place-select><option value="">Create new place</option>${options.map((place: any) => `<option value="${escapeHtml(place.id)}"${place.id === selectedId ? " selected" : ""}>${escapeHtml(`${place.name} · ID ${String(place.id).slice(-6)}`)}</option>`).join("")}</select></label>`;
     }
-    renderPlace(entry: any) {
+    private renderPlace(entry: any) {
         const meta = [entry.visit.occurredAt ? Format.dateTime(entry.visit.occurredAt, this.timeZone) : "", entry.visit.context].filter(Boolean);
         return `<article class="remember-compact-row" data-object-kind="place" data-remember-kind="place" data-remember-id="${escapeHtml(entry.visit.id)}"><div><strong>${escapeHtml(entry.place.name)}</strong>${meta.length ? `<span>${meta.map((item: any) => escapeHtml(String(item))).join(" · ")}</span>` : ""}${entry.visit.notes ? `<p>${escapeHtml(entry.visit.notes)}</p>` : ""}</div><button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-place" data-id="${escapeHtml(entry.visit.id)}">Edit</button></article>`;
     }
-    empty(title: any, detail: any) { return `<div class="remember-empty"><p>${escapeHtml(title)}</p><span>${escapeHtml(detail)}</span></div>`; }
-    renderJournalDialog() {
+    private empty(title: any, detail: any) { return `<div class="remember-empty"><p>${escapeHtml(title)}</p><span>${escapeHtml(detail)}</span></div>`; }
+    private renderJournalDialog() {
         return `<dialog class="remember-dialog tc-dialog" data-remember-dialog="journal" aria-labelledby="remember-journal-edit-title"><form data-remember-journal-edit novalidate><header class="remember-dialog__header"><div><p class="kicker">Journal</p><h3 id="remember-journal-edit-title">Edit entry</h3></div><button class="dialog-close" type="button" data-remember-action="close-journal" aria-label="Close">×</button></header><div class="remember-dialog__body"><label class="form-field"><span>Type</span><select class="tc-field" name="type"><option value="journal">Journal</option><option value="note">Note</option><option value="decision">Decision</option><option value="reflection">Reflection</option></select></label><label class="form-field"><span>When</span><input class="tc-field" type="datetime-local" name="occurredAtLocal" /></label><label class="form-field"><span>Important until</span><input class="tc-field" type="date" name="importantUntil" /></label><label class="form-field"><span><input type="checkbox" name="pinnedToToday" /> Show in Today</span></label><label class="form-field"><span>Entry</span><textarea class="tc-field remember-textarea remember-textarea--dialog" name="content" maxlength="6000"></textarea></label><p class="form-error" data-remember-error role="alert"></p></div><footer class="remember-dialog__footer"><button class="tc-button tc-button--danger-quiet" type="button" data-remember-action="delete-journal">Delete</button><span></span><button class="tc-button" type="button" data-remember-action="close-journal">Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></footer></form></dialog>`;
     }
-    renderEncounterDialog() {
+    private renderEncounterDialog() {
         return `<dialog class="remember-dialog tc-dialog" data-remember-dialog="encounter" aria-labelledby="remember-encounter-edit-title"><form data-remember-encounter-edit novalidate><header class="remember-dialog__header"><div><p class="kicker">Person + encounter</p><h3 id="remember-encounter-edit-title">Edit person met</h3></div><button class="dialog-close" type="button" data-remember-action="close-encounter" aria-label="Close">×</button></header><div class="remember-dialog__body remember-more-grid">${this.renderPersonPicker()}<p class="itinerary-more__hint remember-span-2">Use the saved identity, or choose “Create new person” to make a separate person even with the same name.</p><label class="form-field"><span>Name for new person</span><input class="tc-field" name="name" maxlength="120" /></label><label class="form-field"><span>Phone</span><input class="tc-field" name="phone" maxlength="80" /></label><label class="form-field"><span>Email</span><input class="tc-field" type="email" name="email" maxlength="180" /></label><label class="form-field"><span>Other contact</span><input class="tc-field" name="otherContact" maxlength="240" /></label><label class="form-field"><span>Social link</span><input class="tc-field" type="url" name="socialLink" maxlength="500" /></label><label class="form-field remember-span-2"><span>Person notes</span><textarea class="tc-field remember-textarea" name="personNotes" maxlength="1500"></textarea></label><label class="form-field"><span>When met</span><input class="tc-field" type="datetime-local" name="occurredAtLocal" /></label><label class="form-field remember-span-2"><span>Where met</span><input class="tc-field" name="place" maxlength="180" /></label><label class="form-field remember-span-2"><span>Context</span><input class="tc-field" name="context" maxlength="500" /></label><label class="form-field remember-span-2"><span>Encounter notes</span><textarea class="tc-field remember-textarea" name="notes" maxlength="1500"></textarea></label><label class="form-field remember-span-2"><span>Follow-up note</span><input class="tc-field" name="followUpNote" maxlength="500" /><small>Context only. Create a Task for an action that must be completed.</small></label><p class="form-error remember-span-2" data-remember-error role="alert"></p></div><footer class="remember-dialog__footer"><button class="tc-button tc-button--danger-quiet" type="button" data-remember-action="delete-encounter">Delete encounter</button><span></span><button class="tc-button" type="button" data-remember-action="close-encounter">Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></footer></form></dialog>`;
     }
-    renderPlaceDialog() {
+    private renderPlaceDialog() {
         return `<dialog class="remember-dialog tc-dialog" data-remember-dialog="place" aria-labelledby="remember-place-edit-title"><form data-remember-place-edit novalidate><header class="remember-dialog__header"><div><p class="kicker">Place + visit</p><h3 id="remember-place-edit-title">Edit place remembered</h3></div><button class="dialog-close" type="button" data-remember-action="close-place" aria-label="Close">×</button></header><div class="remember-dialog__body remember-more-grid">${this.renderPlacePicker()}<p class="itinerary-more__hint remember-span-2">Use the saved identity, or choose “Create new place” to make a separate place even with the same name.</p><label class="form-field remember-span-2"><span>Name for new place</span><input class="tc-field" name="name" maxlength="180" /></label><label class="form-field"><span>When</span><input class="tc-field" type="datetime-local" name="occurredAtLocal" /></label><label class="form-field"><span>Context</span><input class="tc-field" name="context" maxlength="500" /></label><label class="form-field remember-span-2"><span>Notes</span><textarea class="tc-field remember-textarea" name="notes" maxlength="1500"></textarea></label><p class="form-error remember-span-2" data-remember-error role="alert"></p></div><footer class="remember-dialog__footer"><button class="tc-button tc-button--danger-quiet" type="button" data-remember-action="delete-place">Delete visit</button><span></span><button class="tc-button" type="button" data-remember-action="close-place">Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></footer></form></dialog>`;
     }
-    async saveJournalAdd(container: any, form: any) {
+    private async saveJournalAdd(container: any, form: any) {
         const tripId = this.tripId;
         if (!tripId)
             return;
         await this.runForm(container, form, async (data: any) => this.service.createJournalEntry(tripId, this.journalInput(data)), (entry: any) => ({ selector: `[data-remember-id="${entry.id}"]`, kind: "enter" }));
     }
-    async saveJournalEdit(container: any, form: any) {
+    private async saveJournalEdit(container: any, form: any) {
         const id = form.dataset.id;
         if (!id)
             return;
         await this.runForm(container, form, async (data: any) => { await this.service.updateJournalEntry(id, this.journalInput(data)); this.dialog(container, "journal")?.close(); }, () => ({ selector: `[data-remember-id="${id}"]`, kind: "state" }));
     }
-    async saveFinalReflection(container: any, form: any) {
+    private async saveFinalReflection(container: any, form: any) {
         const tripId = this.tripId;
         if (!tripId)
             return;
         await this.runForm(container, form, async (data: any) => { await this.service.saveFinalReflection(tripId, String(data.get("content") ?? "")); });
     }
-    async saveEncounterAdd(container: any, form: any) {
+    private async saveEncounterAdd(container: any, form: any) {
         const tripId = this.tripId;
         if (!tripId)
             return;
         await this.runForm(container, form, async (data: any) => this.service.createEncounter(tripId, this.encounterInput(data)), (entry: any) => ({ selector: `[data-remember-id="${entry.id}"]`, kind: "enter" }));
     }
-    async saveEncounterEdit(container: any, form: any) {
+    private async saveEncounterEdit(container: any, form: any) {
         const id = form.dataset.id;
         if (!id)
             return;
         await this.runForm(container, form, async (data: any) => { await this.service.updateEncounter(id, this.encounterInput(data)); this.dialog(container, "encounter")?.close(); }, () => ({ selector: `[data-remember-id="${id}"]`, kind: "state" }));
     }
-    async savePlaceAdd(container: any, form: any) {
+    private async savePlaceAdd(container: any, form: any) {
         const tripId = this.tripId;
         if (!tripId)
             return;
         await this.runForm(container, form, async (data: any) => this.service.createPlaceVisit(tripId, this.placeInput(data)), (entry: any) => ({ selector: `[data-remember-id="${entry.id}"]`, kind: "enter" }));
     }
-    async savePlaceEdit(container: any, form: any) {
+    private async savePlaceEdit(container: any, form: any) {
         const id = form.dataset.id;
         if (!id)
             return;
         await this.runForm(container, form, async (data: any) => { await this.service.updatePlaceVisit(id, this.placeInput(data)); this.dialog(container, "place")?.close(); }, () => ({ selector: `[data-remember-id="${id}"]`, kind: "state" }));
     }
-    async runForm(container: any, form: any, operation: any, feedbackFactory: any = undefined) {
+    private async runForm(container: any, form: any, operation: any, feedbackFactory: any = undefined) {
         const button = form.querySelector('button[type="submit"]');
         if (button?.disabled)
             return;
@@ -288,16 +288,16 @@ export class RememberController extends TripScopedController {
                 button.disabled = false;
         }
     }
-    journalInput(data: any) {
+    private journalInput(data: any) {
         return { type: String(data.get("type") ?? "journal"), content: String(data.get("content") ?? ""), occurredAtLocal: String(data.get("occurredAtLocal") ?? ""), pinnedToToday: data.has("pinnedToToday"), importantUntil: String(data.get("importantUntil") ?? "") };
     }
-    encounterInput(data: any) {
+    private encounterInput(data: any) {
         return { personId: String(data.get("personId") ?? ""), name: String(data.get("name") ?? ""), phone: String(data.get("phone") ?? ""), email: String(data.get("email") ?? ""), otherContact: String(data.get("otherContact") ?? ""), socialLink: String(data.get("socialLink") ?? ""), personNotes: String(data.get("personNotes") ?? ""), occurredAtLocal: String(data.get("occurredAtLocal") ?? ""), place: String(data.get("place") ?? ""), context: String(data.get("context") ?? ""), notes: String(data.get("notes") ?? ""), followUpNote: String(data.get("followUpNote") ?? "") };
     }
-    placeInput(data: any) {
+    private placeInput(data: any) {
         return { placeId: String(data.get("placeId") ?? ""), name: String(data.get("name") ?? ""), occurredAtLocal: String(data.get("occurredAtLocal") ?? ""), context: String(data.get("context") ?? ""), notes: String(data.get("notes") ?? "") };
     }
-    async openJournalEditor(container: any, id: any) {
+    private async openJournalEditor(container: any, id: any) {
         const entry = await this.service.journalEntry(id);
         const dialog = this.dialog(container, "journal");
         const form = dialog?.querySelector("[data-remember-journal-edit]");
@@ -317,7 +317,7 @@ export class RememberController extends TripScopedController {
         this.setError(form, "");
         Accessibility.openDialog(dialog);
     }
-    async openEncounterEditor(container: any, id: any) {
+    private async openEncounterEditor(container: any, id: any) {
         const [encounter, person] = await Promise.all([this.service.encounterEntry(id), this.service.personForEncounter(id)]);
         const dialog = this.dialog(container, "encounter");
         const form = dialog?.querySelector("[data-remember-encounter-edit]");
@@ -342,7 +342,7 @@ export class RememberController extends TripScopedController {
         this.setError(form, "");
         Accessibility.openDialog(dialog);
     }
-    async openPlaceEditor(container: any, id: any) {
+    private async openPlaceEditor(container: any, id: any) {
         const [visit, place] = await Promise.all([this.service.placeVisit(id), this.service.placeForVisit(id)]);
         const dialog = this.dialog(container, "place");
         const form = dialog?.querySelector("[data-remember-place-edit]");
@@ -360,10 +360,10 @@ export class RememberController extends TripScopedController {
         this.setError(form, "");
         Accessibility.openDialog(dialog);
     }
-    async deleteJournal(container: any, id: any, button: any) { await this.runDelete(container, button, () => this.service.deleteJournalEntry(id), "Journal deletion failed.", `[data-remember-id="${id}"]`, "Journal entry deleted."); }
-    async deleteEncounter(container: any, id: any, button: any) { await this.runDelete(container, button, () => this.service.deleteEncounter(id), "Encounter deletion failed.", `[data-remember-id="${id}"]`, "Encounter deleted."); }
-    async deletePlace(container: any, id: any, button: any) { await this.runDelete(container, button, () => this.service.deletePlaceVisit(id), "Place visit deletion failed.", `[data-remember-id="${id}"]`, "Place visit deleted."); }
-    async runDelete(container: any, button: any, operation: any, label: any, selector: any, announcement: any = "Record deleted.") {
+    private async deleteJournal(container: any, id: any, button: any) { await this.runDelete(container, button, () => this.service.deleteJournalEntry(id), "Journal deletion failed.", `[data-remember-id="${id}"]`, "Journal entry deleted."); }
+    private async deleteEncounter(container: any, id: any, button: any) { await this.runDelete(container, button, () => this.service.deleteEncounter(id), "Encounter deletion failed.", `[data-remember-id="${id}"]`, "Encounter deleted."); }
+    private async deletePlace(container: any, id: any, button: any) { await this.runDelete(container, button, () => this.service.deletePlaceVisit(id), "Place visit deletion failed.", `[data-remember-id="${id}"]`, "Place visit deleted."); }
+    private async runDelete(container: any, button: any, operation: any, label: any, selector: any, announcement: any = "Record deleted.") {
         if (button.disabled)
             return;
         button.disabled = true;
@@ -380,7 +380,7 @@ export class RememberController extends TripScopedController {
             button.disabled = false;
         }
     }
-    async refresh(container: any, feedback: any = undefined) {
+    private async refresh(container: any, feedback: any = undefined) {
         const tripId = this.tripId;
         const region = container.querySelector("[data-remember-region]");
         if (!tripId || !region)
@@ -388,9 +388,9 @@ export class RememberController extends TripScopedController {
         region.outerHTML = this.render(await this.service.catalog(tripId));
         Feedback.reveal(container.querySelector("[data-remember-region]"), feedback);
     }
-    dialog(container: any, kind: any) { return container.querySelector(`[data-remember-dialog="${kind}"]`); }
-    setError(form: any, message: any) { const el = form.querySelector("[data-remember-error]"); if (el)
+    private dialog(container: any, kind: any) { return container.querySelector(`[data-remember-dialog="${kind}"]`); }
+    private setError(form: any, message: any) { const el = form.querySelector("[data-remember-error]"); if (el)
         el.textContent = message; }
-    value(form: any, name: any, value: any) { const field = form.elements.namedItem(name); if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)
+    private value(form: any, name: any, value: any) { const field = form.elements.namedItem(name); if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)
         field.value = value; }
 }
