@@ -20,7 +20,7 @@ import type {
   WorkItem,
 } from "./records";
 
-export interface PersistedUserRecordMap {
+export interface DomainEntityMap {
   readonly trips: Trip;
   readonly inboxItems: InboxItem;
   readonly workItems: WorkItem;
@@ -42,5 +42,5 @@ export interface PersistedUserRecordMap {
   readonly payables: Payable;
 }
 
-export type PersistedUserStoreName = keyof PersistedUserRecordMap;
-export type PersistedUserRecord = PersistedUserRecordMap[PersistedUserStoreName];
+export type DomainEntityName = keyof DomainEntityMap;
+export type DomainEntity = DomainEntityMap[DomainEntityName];
