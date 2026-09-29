@@ -1,3 +1,5 @@
+import type { ISODate } from "../domain";
+import type { PresentationContainer } from "./contracts";
 import * as Application from "../application";
 import { Format } from "./format";
 import { Accessibility, escapeHtml } from "./primitives";
@@ -5,13 +7,13 @@ import { Accessibility, escapeHtml } from "./primitives";
 export class GlobalTodayScreen {
     declare private readonly service: Application.GlobalTodayService;
     declare private readonly router: Application.HashRouter;
-    declare private today: string;
+    declare private today: ISODate;
     constructor(service: Application.GlobalTodayService, router: Application.HashRouter) {
         this.service = service;
         this.router = router;
         this.today = Application.Temporal.localIsoDate();
     }
-    async mount(container: any) {
+    async mount(container: PresentationContainer): Promise<void> {
         const expectedHash = this.router.routeFor("today").hash;
         container.innerHTML = `<div class="screen" data-screen="today-loading"><div class="loading-state" role="status" aria-live="polite">Reading what matters today…</div></div>`;
         try {
