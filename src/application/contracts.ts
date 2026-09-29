@@ -7,7 +7,6 @@ import type {
   Goal,
   Habit,
   HabitCheckIn,
-  InboxItem,
   ItineraryEvent,
   Item,
   JournalEntry,
@@ -17,11 +16,9 @@ import type {
   PlaceVisit,
   Preparation,
   Task,
-  Trip,
   TripId,
   TripItem,
   TripMoneySettings,
-  WorkItem,
 } from "../domain";
 import type {
   AppSettingsRepository,
@@ -120,7 +117,3 @@ export interface StorageStatus {
   readonly databaseOk: boolean;
   readonly persistenceStatus: "unsupported" | "granted" | "not-granted";
 }
-
-export type TripLike = Trip;
-export type WorkItemLike = WorkItem;
-export type InboxItemLike = InboxItem;
