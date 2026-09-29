@@ -21,6 +21,7 @@ Close Ayana's staged TypeScript conversion by making Bootstrap a normal typed co
 - direct Data/Application/Presentation ES-module barrels;
 - acyclic Application dependency graph with `ItemCategories` moved into foundation;
 - Presentation direct imports replacing `UI.*` registration;
+- typed Application service constructor dependencies and externally callable method boundaries;
 - typed `composeAyana()` dependency composition root;
 - typed `installAyana()` startup;
 - removal of `src/legacy/app.ts`;
@@ -31,7 +32,7 @@ Close Ayana's staged TypeScript conversion by making Bootstrap a normal typed co
 
 ## Deliberate non-goal
 
-Recovered internal explicit `any` annotations are not all eliminated in this pass. They remain compiler-visible and are targeted by 17.18 cleanup.
+Recovered internal explicit `any` annotations are not all eliminated in this pass. Application service dependency/public-call boundaries are typed; remaining implementation-local annotations stay compiler-visible and are targeted by 17.18 cleanup.
 
 ## Verification
 
