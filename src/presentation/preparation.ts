@@ -8,10 +8,10 @@ export class PreparationController extends TripScopedController {
         super();
         this.preparation = preparation;
     }
-    render(catalog: any) {
+    render(catalog: Application.PreparationCatalog): string {
         return `${this.renderPanel(catalog)}${this.renderEditorDialog()}`;
     }
-    handleClick(container: any, target: any) {
+    handleClick(container: HTMLElement, target: Element): boolean {
         const button = target.closest("[data-preparation-action]");
         if (!button)
             return false;
@@ -25,7 +25,7 @@ export class PreparationController extends TripScopedController {
             void this.deleteTask(container, taskId, button);
         return true;
     }
-    handleChange(container: any, target: any) {
+    handleChange(container: HTMLElement, target: HTMLInputElement): boolean {
         if (!target.matches("[data-preparation-toggle]"))
             return false;
         const taskId = target.dataset.preparationId;
@@ -33,7 +33,7 @@ export class PreparationController extends TripScopedController {
             void this.toggleTask(container, taskId, target.checked, target);
         return true;
     }
-    handleSubmit(container: any, form: any) {
+    handleSubmit(container: HTMLElement, form: HTMLFormElement): boolean {
         if (form.matches("[data-preparation-add-form]")) {
             void this.addTask(container, form);
             return true;
@@ -44,7 +44,7 @@ export class PreparationController extends TripScopedController {
         }
         return false;
     }
-    renderPanel(catalog: any) {
+    private renderPanel(catalog: any) {
         const { items, summary } = catalog;
         const statusLabel = summary.total === 0
             ? "No tasks yet"
@@ -86,7 +86,7 @@ export class PreparationController extends TripScopedController {
     </div>`}
 </section>`;
     }
-    renderTask(task: any) {
+    private renderTask(task: any) {
         const id = escapeHtml(task.id);
         const title = escapeHtml(task.title);
         return `
@@ -102,7 +102,7 @@ export class PreparationController extends TripScopedController {
   <button class="preparation-task__edit" type="button" data-preparation-action="edit" data-preparation-id="${id}" aria-label="Edit ${title}">Edit</button>
 </div>`;
     }
-    renderEditorDialog() {
+    private renderEditorDialog() {
         return `
 <dialog class="preparation-dialog tc-dialog" data-preparation-editor aria-labelledby="preparation-editor-title">
   <form data-preparation-edit-form novalidate>
@@ -129,7 +129,7 @@ export class PreparationController extends TripScopedController {
   </form>
 </dialog>`;
     }
-    async addTask(container: any, form: any) {
+    private async addTask(container: any, form: any) {
         const tripId = this.tripId;
         const save = form.querySelector("[data-preparation-add-save]");
         if (!tripId || save?.disabled)
@@ -157,7 +157,7 @@ export class PreparationController extends TripScopedController {
                 save.disabled = false;
         }
     }
-    async toggleTask(container: any, taskId: any, completed: any, checkbox: any) {
+    private async toggleTask(container: any, taskId: any, completed: any, checkbox: any) {
         const tripId = this.tripId;
         if (!tripId || checkbox.disabled)
             return;
@@ -176,7 +176,7 @@ export class PreparationController extends TripScopedController {
             checkbox.disabled = false;
         }
     }
-    async openEditor(container: any, taskId: any) {
+    private async openEditor(container: any, taskId: any) {
         const tripId = this.tripId;
         try {
             const task = await this.preparation.get(taskId);
@@ -199,7 +199,7 @@ export class PreparationController extends TripScopedController {
             console.error("Preparation task could not be opened.", error);
         }
     }
-    async saveEdit(container: any, form: any) {
+    private async saveEdit(container: any, form: any) {
         const tripId = this.tripId;
         const taskId = form.dataset.preparationId;
         const save = form.querySelector("[data-preparation-edit-save]");
@@ -231,7 +231,7 @@ export class PreparationController extends TripScopedController {
                 save.disabled = false;
         }
     }
-    async deleteTask(container: any, taskId: any, button: any) {
+    private async deleteTask(container: any, taskId: any, button: any) {
         const tripId = this.tripId;
         if (!tripId || button.disabled)
             return;
@@ -250,7 +250,7 @@ export class PreparationController extends TripScopedController {
             button.disabled = false;
         }
     }
-    async refresh(container: any, tripId: any) {
+    private async refresh(container: any, tripId: any) {
         if (this.tripId !== tripId)
             return;
         const region = container.querySelector("[data-preparation-region]");
@@ -262,17 +262,17 @@ export class PreparationController extends TripScopedController {
         region.innerHTML = this.render(catalog);
         await this.notifyTripDataChanged(container, tripId);
     }
-    setAddError(form: any, message: any) {
+    private setAddError(form: any, message: any) {
         const error = form.querySelector("[data-preparation-add-error]");
         if (error)
             error.textContent = message;
     }
-    setEditError(form: any, message: any) {
+    private setEditError(form: any, message: any) {
         const error = form.querySelector("[data-preparation-edit-error]");
         if (error)
             error.textContent = message;
     }
-    editorDialog(container: any) {
+    private editorDialog(container: any) {
         return container.querySelector("[data-preparation-editor]");
     }
 }
