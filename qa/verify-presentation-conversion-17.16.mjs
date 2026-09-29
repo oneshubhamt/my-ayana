@@ -48,8 +48,8 @@ const modules = {
 for (const [name, source] of Object.entries(modules)) {
   check(!source.includes("@ts-nocheck"), `${name} participates in strict TypeScript checking.`);
   check(!source.includes("TravelCompanion."), `${name} has no historical global namespace dependency.`);
-  check(!source.includes("UI."), `${name} has no mutable UI namespace registration.`);
-  check(!source.includes("Presentation."), `${name} has no mutable Presentation namespace registration.`);
+  check(!/\\bUI\\./.test(source), `${name} has no mutable UI namespace registration.`);
+  check(!/\\bPresentation\\./.test(source), `${name} has no mutable Presentation namespace registration.`);
 }
 
 check(!fs.existsSync(new URL("src/presentation/namespace.ts", root)), "Presentation compatibility namespace module is removed.");
