@@ -362,7 +362,7 @@ export class TripsListScreen {
     renderLoading(label: any) { return `<div class="screen" data-screen="loading"><div class="loading-state" role="status" aria-live="polite">Loading ${escapeHtml(label.toLowerCase())}…</div></div>`; }
     renderLoadError() { return `<div class="screen" data-screen="error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Local data is unavailable</p><p>Ayana could not read its trip records in this browser.</p></section></div>`; }
 }
-const lifecycleSections = () => Application.RouteVocabulary.lifecycle.map((id: any) => ({ id, ...RoutePresentation.trip[id] }));
+const lifecycleSections = () => Application.ROUTE_VOCABULARY.lifecycle.map((id: any) => ({ id, ...RoutePresentation.trip[id] }));
 export class TripWorkspaceScreen {
     declare private readonly trips: Application.TripService;
     declare private readonly readModels: Application.TripReadModelService;
