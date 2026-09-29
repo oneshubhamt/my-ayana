@@ -21,11 +21,11 @@ export class ItineraryController extends TripScopedController {
         this.itinerary = itinerary;
         this.currentCatalog = null;
     }
-    render(catalog: any) {
+    render(catalog: Application.ItineraryCatalog): string {
         this.currentCatalog = catalog;
         return `${this.renderPanel(catalog)}${this.renderEditorDialog()}`;
     }
-    handleClick(container: any, target: any) {
+    handleClick(container: HTMLElement, target: Element): boolean {
         const button = target.closest("[data-itinerary-action]");
         if (!button)
             return false;
@@ -39,7 +39,7 @@ export class ItineraryController extends TripScopedController {
             void this.deleteEvent(container, eventId, button);
         return true;
     }
-    handleChange(container: any, target: any) {
+    handleChange(container: HTMLElement, target: Element): boolean {
         if (!(target instanceof HTMLInputElement) || !target.matches("[data-itinerary-toggle]"))
             return false;
         const eventId = target.dataset.itineraryId;
@@ -47,7 +47,7 @@ export class ItineraryController extends TripScopedController {
             void this.toggleCompleted(container, eventId, target.checked, target);
         return true;
     }
-    handleSubmit(container: any, form: any) {
+    handleSubmit(container: HTMLElement, form: HTMLFormElement): boolean {
         if (form.matches("[data-itinerary-add-form]")) {
             void this.addEvent(container, form);
             return true;
@@ -58,7 +58,7 @@ export class ItineraryController extends TripScopedController {
         }
         return false;
     }
-    renderPanel(catalog: any) {
+    private renderPanel(catalog: any) {
         const { entries, summary } = catalog;
         const status = summary.total === 0
             ? "No events yet"
@@ -109,7 +109,7 @@ export class ItineraryController extends TripScopedController {
     </div>`}
 </section>`;
     }
-    renderOptionalFields(entry: any, expenseOptions: any = []) {
+    private renderOptionalFields(entry: any, expenseOptions: any = []) {
         const event = entry?.event;
         const documents = entry?.documents.map((document: any) => document.title).join(", ") ?? "";
         const selectedPersonIds = new Set(entry?.event.personIds ?? []);
@@ -144,7 +144,7 @@ export class ItineraryController extends TripScopedController {
   <p class="itinerary-more__hint itinerary-field--wide">People are reusable records. Related documents reuse a saved global or same-trip record when possible; a new name creates a trip-owned document. Linked expenses remain canonical in Money.</p>
 </div>`;
     }
-    renderDay(dateKey: any, entries: any) {
+    private renderDay(dateKey: any, entries: any) {
         return `
 <section class="itinerary-day" data-itinerary-day="${escapeHtml(dateKey)}">
   <header class="itinerary-day__header">
@@ -156,7 +156,7 @@ export class ItineraryController extends TripScopedController {
   </div>
 </section>`;
     }
-    renderEvent(entry: any) {
+    private renderEvent(entry: any) {
         const { event, people, documents, expenses } = entry;
         const id = escapeHtml(event.id);
         const metadata: any[] = [];
@@ -184,7 +184,7 @@ export class ItineraryController extends TripScopedController {
   <button class="itinerary-event__edit" type="button" data-itinerary-action="edit" data-itinerary-id="${id}" aria-label="Edit ${escapeHtml(event.title)}">Edit</button>
 </article>`;
     }
-    renderEditorDialog() {
+    private renderEditorDialog() {
         return `
 <dialog class="itinerary-dialog tc-dialog" data-itinerary-editor aria-labelledby="itinerary-editor-title">
   <form data-itinerary-edit-form novalidate>
@@ -221,7 +221,7 @@ export class ItineraryController extends TripScopedController {
   </form>
 </dialog>`;
     }
-    async addEvent(container: any, form: any) {
+    private async addEvent(container: any, form: any) {
         const tripId = this.tripId;
         const save = form.querySelector("[data-itinerary-add-save]");
         if (!tripId || save?.disabled)
@@ -247,7 +247,7 @@ export class ItineraryController extends TripScopedController {
                 save.disabled = false;
         }
     }
-    async toggleCompleted(container: any, eventId: any, completed: any, checkbox: any) {
+    private async toggleCompleted(container: any, eventId: any, completed: any, checkbox: any) {
         const tripId = this.tripId;
         if (!tripId || checkbox.disabled)
             return;
@@ -266,7 +266,7 @@ export class ItineraryController extends TripScopedController {
             checkbox.disabled = false;
         }
     }
-    async openEditor(container: any, eventId: any) {
+    private async openEditor(container: any, eventId: any) {
         const tripId = this.tripId;
         try {
             const entry = await this.itinerary.entry(eventId);
@@ -295,7 +295,7 @@ export class ItineraryController extends TripScopedController {
             console.error("Itinerary event could not be opened.", error);
         }
     }
-    async saveEdit(container: any, form: any) {
+    private async saveEdit(container: any, form: any) {
         const tripId = this.tripId;
         const eventId = form.dataset.itineraryId;
         const save = form.querySelector("[data-itinerary-edit-save]");
@@ -325,7 +325,7 @@ export class ItineraryController extends TripScopedController {
                 save.disabled = false;
         }
     }
-    async deleteEvent(container: any, eventId: any, button: any) {
+    private async deleteEvent(container: any, eventId: any, button: any) {
         const tripId = this.tripId;
         if (!tripId || button.disabled)
             return;
@@ -349,7 +349,7 @@ export class ItineraryController extends TripScopedController {
             button.disabled = false;
         }
     }
-    formInput(form: any): Application.ItineraryInput {
+    private formInput(form: any): Application.ItineraryInput {
         const data = new FormData(form);
         const reminderRaw = String(data.get("reminderMinutesBefore") ?? "");
         return {
@@ -364,7 +364,7 @@ export class ItineraryController extends TripScopedController {
             notes: String(data.get("notes") ?? "")
         };
     }
-    async refresh(container: any, tripId: any, feedback: any = undefined) {
+    private async refresh(container: any, tripId: any, feedback: any = undefined) {
         if (this.tripId !== tripId)
             return;
         const region = container.querySelector("[data-itinerary-region]");
@@ -377,7 +377,7 @@ export class ItineraryController extends TripScopedController {
         Feedback.reveal(region, feedback);
         await this.notifyTripDataChanged(container, tripId);
     }
-    groupEntries(entries: any) {
+    private groupEntries(entries: any) {
         const groups: Map<any, any> = new Map();
         entries.forEach((entry: any) => {
             const key = Application.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
@@ -387,10 +387,10 @@ export class ItineraryController extends TripScopedController {
         });
         return Array.from(groups, ([dateKey, groupEntries]: any) => ({ dateKey, entries: groupEntries }));
     }
-    preview(value: any, maxLength: any) {
+    private preview(value: any, maxLength: any) {
         return value.length <= maxLength ? value : `${value.slice(0, maxLength - 1).trimEnd()}…`;
     }
-    reminderLabel(minutes: any) {
+    private reminderLabel(minutes: any) {
         if (minutes === 0)
             return "Reminder at event time";
         if (minutes === 60)
@@ -401,10 +401,10 @@ export class ItineraryController extends TripScopedController {
             return "Reminder 1 day before";
         return `Reminder ${minutes} minutes before`;
     }
-    editorDialog(container: any) {
+    private editorDialog(container: any) {
         return container.querySelector("[data-itinerary-editor]");
     }
-    setError(form: any, selector: any, message: any) {
+    private setError(form: any, selector: any, message: any) {
         const error = form.querySelector(selector);
         if (error)
             error.textContent = message;
