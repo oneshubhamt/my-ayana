@@ -51,14 +51,25 @@ export type TripLifecycleReadModel =
     | RememberCatalog
     | null;
 
+export type PreparationSelectorSnapshot = Pick<TripSnapshot, "preparationTasks">;
+export type TaskSelectorSnapshot = Pick<TripSnapshot, "tasks">;
+export type PackingSelectorSnapshot = Pick<TripSnapshot, "items" | "tripItems">;
+export type GoalsHabitsSelectorSnapshot = Pick<TripSnapshot, "goals" | "habits">;
+export type MoneySelectorSnapshot = Pick<
+    TripSnapshot,
+    "tripId" | "moneySettings" | "expenseCategories" | "categoryBudgets" | "expenses" | "payables" | "defaultCurrency"
+> & { readonly moneyCatalog?: MoneyCatalog };
+export type ItinerarySelectorSnapshot = MoneySelectorSnapshot & Pick<TripSnapshot, "itineraryEvents" | "people" | "documents">;
+export type RememberSelectorSnapshot = Pick<TripSnapshot, "journalEntries" | "encounters" | "people" | "placeVisits" | "places">;
+
 export interface TripSelectorsApi {
-    selectPreparation(snapshot: TripSnapshot): PreparationCatalog;
-    selectTasks(snapshot: TripSnapshot): TaskSelectorCatalog;
-    selectPacking(snapshot: TripSnapshot): PackingCatalog;
-    selectGoalsHabits(snapshot: TripSnapshot): GoalsHabitsCatalog;
-    selectMoneySummary(snapshot: TripSnapshot, now: Date, timeZone?: string): MoneyCatalog;
-    selectItinerary(snapshot: TripSnapshot, now: Date, trip: Trip): ItineraryCatalog;
-    selectRemember(snapshot: TripSnapshot, trip: Trip): RememberCatalog;
+    selectPreparation(snapshot: PreparationSelectorSnapshot): PreparationCatalog;
+    selectTasks(snapshot: TaskSelectorSnapshot): TaskSelectorCatalog;
+    selectPacking(snapshot: PackingSelectorSnapshot): PackingCatalog;
+    selectGoalsHabits(snapshot: GoalsHabitsSelectorSnapshot): GoalsHabitsCatalog;
+    selectMoneySummary(snapshot: MoneySelectorSnapshot, now: Date, timeZone?: string): MoneyCatalog;
+    selectItinerary(snapshot: ItinerarySelectorSnapshot, now: Date, trip: Pick<Trip, "timeZone">): ItineraryCatalog;
+    selectRemember(snapshot: RememberSelectorSnapshot, trip: Pick<Trip, "timeZone">): RememberCatalog;
     selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): TravelCatalog;
     selectReturn(snapshot: TripSnapshot, trip: Trip, now: Date): ReturnCatalog;
     selectTripHeader(snapshot: TripSnapshot, trip: Trip, now: Date): TripHeaderReadModel;
