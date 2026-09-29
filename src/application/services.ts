@@ -93,8 +93,6 @@ type GoalRecord = Omit<Goal, "kind">;
 type TripFilter = "all" | "active" | "upcoming" | "extended" | "past";
 type TripTemporalStatus = "active" | "upcoming" | "past";
 
-const nowIsoInstant = (): ISOInstant => nowIsoInstant() as ISOInstant;
-
 export interface PreparationInput { readonly title?: string; }
 export interface TaskInput {
     readonly title?: string;
@@ -247,7 +245,7 @@ export class PreparationService {
     }
     async create(tripId: TripId, input: PreparationInput): Promise<PreparationRecord> {
         const title = this.validateTitle(input.title);
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const task: any = {
             id: Records.createId("prep"),
             tripId,
@@ -264,7 +262,7 @@ export class PreparationService {
         const task: any = {
             ...existing,
             title: this.validateTitle(input.title),
-            updatedAt: nowIsoInstant()
+            updatedAt: new Date().toISOString() as ISOInstant
         };
         await this.repository.save(task);
         return task;
@@ -276,7 +274,7 @@ export class PreparationService {
         const task: any = {
             ...existing,
             completed,
-            updatedAt: nowIsoInstant()
+            updatedAt: new Date().toISOString() as ISOInstant
         };
         await this.repository.save(task);
         return task;
@@ -315,7 +313,7 @@ export class TaskService {
         return this.repository.get(id);
     }
     async create(tripId: TripId, input: TaskInput): Promise<TaskRecord> {
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const task: any = {
             id: Records.createId("task"),
             tripId,
@@ -337,7 +335,7 @@ export class TaskService {
             ...existing,
             title: this.validateTitle(input.title),
             priority: this.validatePriority(input.priority ?? "normal"),
-            updatedAt: nowIsoInstant()
+            updatedAt: new Date().toISOString() as ISOInstant
         };
         const dueAt = await this.normalizeDueAt(existing.tripId, input.dueAtLocal);
         if (dueAt) task.dueAt = dueAt; else delete task.dueAt;
@@ -348,7 +346,7 @@ export class TaskService {
     async setCompleted(id: WorkItemId, completed: boolean): Promise<TaskRecord> {
         const existing = await this.requireTask(id);
         if (existing.completed === completed) return existing;
-        const task: any = { ...existing, completed, updatedAt: nowIsoInstant() };
+        const task: any = { ...existing, completed, updatedAt: new Date().toISOString() as ISOInstant };
         await this.repository.save(task);
         return task;
     }
@@ -402,7 +400,7 @@ export class GoalsHabitsService {
         return this.habits.get(id);
     }
     async createGoal(tripId: TripId, input: GoalInput): Promise<GoalRecord> {
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const goal: any = {
             id: Records.createId("goal"),
             tripId,
@@ -419,7 +417,7 @@ export class GoalsHabitsService {
         const goal: any = {
             ...existing,
             title: this.validateTitle(input.title, "goal"),
-            updatedAt: nowIsoInstant()
+            updatedAt: new Date().toISOString() as ISOInstant
         };
         await this.goals.save(goal);
         return goal;
@@ -428,7 +426,7 @@ export class GoalsHabitsService {
         const existing = await this.requireGoal(id);
         if (existing.completed === completed)
             return existing;
-        const goal: any = { ...existing, completed, updatedAt: nowIsoInstant() };
+        const goal: any = { ...existing, completed, updatedAt: new Date().toISOString() as ISOInstant };
         await this.goals.save(goal);
         return goal;
     }
@@ -436,7 +434,7 @@ export class GoalsHabitsService {
         return this.goals.delete(id);
     }
     async createHabit(tripId: TripId, input: HabitInput): Promise<Habit> {
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const habit: any = {
             id: Records.createId("habit"),
             tripId,
@@ -454,7 +452,7 @@ export class GoalsHabitsService {
             ...existing,
             title: this.validateTitle(input.title, "habit"),
             cadence: this.validateCadence(input.cadence),
-            updatedAt: nowIsoInstant()
+            updatedAt: new Date().toISOString() as ISOInstant
         };
         await this.habits.save(habit);
         return habit;
@@ -516,7 +514,7 @@ export class PackingService {
         const existingItems = await this.itemRepository.list();
         const itemIndex = Reusable.indexByName(existingItems, (candidate: any) => candidate.name);
         const resolvedItem = await Reusable.resolveByName(name, itemIndex, () => {
-            const timestamp = nowIsoInstant();
+            const timestamp = new Date().toISOString() as ISOInstant;
             return { id: Records.createId("item"), name, category, createdAt: timestamp, updatedAt: timestamp };
         }, (item: any) => this.itemRepository.save(item));
         const item = resolvedItem.record;
@@ -555,7 +553,7 @@ export class PackingService {
             quantity: this.validateQuantity(input.quantity),
             state: this.validateState(input.state),
             acquiredDuringTrip: input.acquiredDuringTrip,
-            updatedAt: nowIsoInstant()
+            updatedAt: new Date().toISOString() as ISOInstant
         };
         this.applyOptional(next, "bag", input.bag, 100, "Keep the bag name under 100 characters.");
         this.applyOptional(next, "location", input.location, 120, "Keep the location under 120 characters.");
@@ -574,7 +572,7 @@ export class PackingService {
         const next: any = {
             ...existing,
             state,
-            updatedAt: nowIsoInstant()
+            updatedAt: new Date().toISOString() as ISOInstant
         };
         await this.tripItemRepository.save(next);
         return next;
@@ -583,7 +581,7 @@ export class PackingService {
         return this.tripItemRepository.delete(id);
     }
     private createTripItem(tripId: TripId, itemId: ItemId, quantity: number, acquiredDuringTrip: boolean): TripItem {
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         return {
             id: Records.createId("trip-item"),
             tripId,
@@ -656,7 +654,7 @@ export class ItineraryService {
     }
     async create(tripId: TripId, input: ItineraryInput): Promise<ItineraryEvent> {
         const normalized = await this.normalize(input, tripId);
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const event: any = {
             id: Records.createId("event"),
             tripId,
@@ -687,7 +685,7 @@ export class ItineraryService {
             personIds: normalized.personIds,
             documentIds: normalized.documentIds,
             expenseIds: normalized.expenseIds,
-            updatedAt: nowIsoInstant()
+            updatedAt: new Date().toISOString() as ISOInstant
         };
         Text.setOptional(next, "location", normalized.location);
         Text.setOptional(next, "timeZone", normalized.timeZone);
@@ -706,7 +704,7 @@ export class ItineraryService {
         const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
         if (Boolean(existing.completed) === completed)
             return existing;
-        const next: any = { ...existing, completed, updatedAt: nowIsoInstant() };
+        const next: any = { ...existing, completed, updatedAt: new Date().toISOString() as ISOInstant };
         await this.itineraryRepository.save(next);
         return next;
     }
@@ -802,7 +800,7 @@ export class TravelService {
         }
         if (matching.length > 0)
             return;
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         await this.habitCheckIns.save({
             id: Records.createId("habit-checkin"),
             tripId,
@@ -944,7 +942,7 @@ export class RememberService {
     }
     async createJournalEntry(tripId: TripId, input: JournalInput): Promise<JournalEntry> {
         const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const entry: any = {
             id: Records.createId("journal"), tripId, type: normalized.type, content: normalized.content,
             occurredAt: normalized.occurredAt, createdAt: timestamp, updatedAt: timestamp
@@ -962,7 +960,7 @@ export class RememberService {
         const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
         const entry: any = {
             ...existing, type: normalized.type, content: normalized.content, occurredAt: normalized.occurredAt,
-            updatedAt: nowIsoInstant()
+            updatedAt: new Date().toISOString() as ISOInstant
         };
         if (normalized.pinnedToToday)
             entry.pinnedToToday = true;
@@ -977,7 +975,7 @@ export class RememberService {
         const content = this.normalizeRequiredText(contentValue, 6000, "Write a final reflection before saving it.", "Keep the final reflection under 6,000 characters.", false);
         const entries = await this.journal.listForTrip(tripId);
         const existing = entries.find((entry: any) => entry.type === "final-reflection");
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const entry: JournalEntry = existing
             ? { ...existing, content, updatedAt: timestamp }
             : { id: Records.createId("reflection"), tripId, type: "final-reflection", content, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
@@ -989,7 +987,7 @@ export class RememberService {
         const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(tripId));
         const personState = await this.resolvePerson(normalized);
         const person = personState.record;
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const encounter: any = { id: Records.createId("encounter"), tripId, personId: person.id, createdAt: timestamp, updatedAt: timestamp };
         Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
         Text.setOptional(encounter, "place", normalized.place);
@@ -1007,7 +1005,7 @@ export class RememberService {
         const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
         const personState = await this.resolvePerson(normalized);
         const person = personState.record;
-        const encounter: any = { ...existing, personId: person.id, updatedAt: nowIsoInstant() };
+        const encounter: any = { ...existing, personId: person.id, updatedAt: new Date().toISOString() as ISOInstant };
         Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
         Text.setOptional(encounter, "place", normalized.place);
         Text.setOptional(encounter, "context", normalized.context);
@@ -1029,7 +1027,7 @@ export class RememberService {
         const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
         const placeState = await this.resolvePlace(normalized);
         const place = placeState.record;
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const visit: any = { id: Records.createId("visit"), tripId, placeId: place.id, createdAt: timestamp, updatedAt: timestamp };
         Text.setOptional(visit, "occurredAt", normalized.occurredAt);
         Text.setOptional(visit, "context", normalized.context);
@@ -1042,7 +1040,7 @@ export class RememberService {
         const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
         const placeState = await this.resolvePlace(normalized);
         const place = placeState.record;
-        const visit: any = { ...existing, placeId: place.id, updatedAt: nowIsoInstant() };
+        const visit: any = { ...existing, placeId: place.id, updatedAt: new Date().toISOString() as ISOInstant };
         Text.setOptional(visit, "occurredAt", normalized.occurredAt);
         Text.setOptional(visit, "context", normalized.context);
         Text.setOptional(visit, "notes", normalized.notes);
@@ -1070,15 +1068,14 @@ export class RememberService {
         return "Final reflection";
     }
     private normalizeJournal(input: JournalInput, timeZone: string) {
-        const type = input.type;
-        if (!type || !JOURNAL_TYPES.includes(type))
+        if (!JOURNAL_TYPES.includes(input.type as string))
             throw new RememberValidationError("Choose a valid journal entry type.");
         const content = this.normalizeRequiredText(input.content, 6000, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
-        const occurredAt = this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone) ?? nowIsoInstant();
+        const occurredAt = this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone) ?? new Date().toISOString() as ISOInstant;
         const importantUntil = input.importantUntil?.trim();
         if (importantUntil && !Dates.isIsoDate(importantUntil))
             throw new RememberValidationError("Choose a valid important-until date.");
-        return { type: type as Exclude<JournalEntryType, "final-reflection">, content, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), ...(importantUntil ? { importantUntil } : {}) };
+        return { type: input.type as Exclude<JournalEntryType, "final-reflection">, content, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), ...(importantUntil ? { importantUntil } : {}) };
     }
     private normalizeEncounter(input: EncounterInput, timeZone: string) {
         const result: any = {};
@@ -1124,7 +1121,7 @@ export class RememberService {
                 throw new RememberValidationError("Choose a valid saved person or create a new one.");
             return { record: person, created: false };
         }
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const person: any = { id: Records.createId("person"), name: input.name, createdAt: timestamp, updatedAt: timestamp };
         for (const [field, source] of [["phone", "phone"], ["email", "email"], ["otherContact", "otherContact"], ["socialLink", "socialLink"], ["notes", "personNotes"]])
             Text.setOptional(person, field, input[source!]);
@@ -1137,7 +1134,7 @@ export class RememberService {
                 throw new RememberValidationError("Choose a valid saved place or create a new one.");
             return { record: place, created: false };
         }
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         return { record: { id: Records.createId("place"), name: input.name, createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
     private normalizeOptionalDateTimeShared(value: any, timeZone: string) {
@@ -1179,7 +1176,7 @@ export class TripService {
     }
     async create(input: TripInput): Promise<Trip> {
         const normalized = this.validateAndNormalize(input);
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const trip: any = {
             id: Records.createId("trip"),
             ...normalized,
@@ -1195,7 +1192,7 @@ export class TripService {
         const trip: any = {
             ...existing,
             ...normalized,
-            updatedAt: nowIsoInstant()
+            updatedAt: new Date().toISOString() as ISOInstant
         };
         await this.repository.save(trip);
         return trip;
@@ -1252,16 +1249,14 @@ export class TripService {
         const name = Text.required(input.name, 120, "Give this trip a name.", "Keep the trip name under 120 characters.", (message: any) => new TripValidationError(message));
         if (input.kind !== "short" && input.kind !== "extended")
             throw new TripValidationError("Choose a valid trip type.");
-        const startDate = input.startDate?.trim();
-        const endDate = input.endDate?.trim();
-        if (!startDate || !endDate || !Dates.isIsoDate(startDate) || !Dates.isIsoDate(endDate))
+        if (!Dates.isIsoDate(input.startDate) || !Dates.isIsoDate(input.endDate))
             throw new TripValidationError("Choose valid start and end dates.");
-        if (endDate < startDate)
+        if ((input.endDate as string) < (input.startDate as string))
             throw new TripValidationError("End date cannot be before the start date.");
         const timeZone = input.timeZone?.trim() || Temporal.systemTimeZone();
         if (!Temporal.isValidTimeZone(timeZone))
             throw new TripValidationError("Choose a valid IANA time zone, such as Asia/Kolkata or Europe/London.");
-        return { name, kind: input.kind, startDate: startDate as ISODate, endDate: endDate as ISODate, timeZone };
+        return { name, kind: input.kind, startDate: input.startDate as ISODate, endDate: input.endDate as ISODate, timeZone };
     }
 }
 
@@ -1353,7 +1348,7 @@ export class InboxService {
         return this.repository.get(id);
     }
     async capture(contentValue: string): Promise<InboxItem> {
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const item: any = {
             id: Records.createId("inbox"),
             content: this.validateContent(contentValue),
@@ -1368,7 +1363,7 @@ export class InboxService {
         const item: any = {
             ...existing,
             content: this.validateContent(contentValue),
-            updatedAt: nowIsoInstant()
+            updatedAt: new Date().toISOString() as ISOInstant
         };
         await this.repository.save(item);
         return item;
@@ -1447,9 +1442,11 @@ export class MoneyService {
             return { settings: existing, created: false };
         }
         const currency = this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
-        const timestamp = nowIsoInstant();
-        const settings: TripMoneySettings = { tripId, currency, createdAt: timestamp, updatedAt: timestamp };
-        return { settings, created: true };
+        const timestamp = new Date().toISOString() as ISOInstant;
+        return {
+            settings: { tripId, currency, createdAt: timestamp, updatedAt: timestamp } as TripMoneySettings,
+            created: true
+        };
     }
     private hasMoneyData(settings: any, categoryBudgets: readonly CategoryBudget[], expenses: readonly Expense[], payables: readonly Payable[]): boolean {
         return settings?.budgetAmount !== undefined || categoryBudgets.length > 0 || expenses.length > 0 || payables.length > 0;
@@ -1481,7 +1478,7 @@ export class MoneyService {
                     throw new MoneyValidationError(`Trip currency is locked to ${canonicalCurrency} while Money records exist. Clear the trip budget, category budgets, expenses and planned payments before changing it.`);
             }
         }
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const next: any = {
             tripId,
             currency,
@@ -1503,7 +1500,7 @@ export class MoneyService {
         ]);
         const category = categoryState.record;
         const existing = budgets.find((budget: any) => budget.categoryId === category.id);
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const budget = existing
             ? { ...existing, amount, updatedAt: timestamp }
             : { id: Records.createId("category-budget"), tripId, categoryId: category.id, amount, createdAt: timestamp, updatedAt: timestamp };
@@ -1525,7 +1522,7 @@ export class MoneyService {
             this.ensureCanonicalSettingsForWrite(tripId)
         ]);
         const category = categoryState?.record;
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const expense: any = {
             id: Records.createId("expense"),
             tripId,
@@ -1554,7 +1551,7 @@ export class MoneyService {
             ...existing,
             amount: normalized.amount,
             occurredOn: normalized.occurredOn,
-            updatedAt: nowIsoInstant()
+            updatedAt: new Date().toISOString() as ISOInstant
         };
         if (category)
             expense.categoryId = category.id;
@@ -1575,7 +1572,7 @@ export class MoneyService {
         const expense = await this.expenseRepository.get(id);
         if (!expense)
             return;
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const [events, payables] = await Promise.all([
             this.itineraryRepository.listForTrip(expense.tripId),
             this.payableRepository.listForTrip(expense.tripId)
@@ -1605,7 +1602,7 @@ export class MoneyService {
             this.ensureCanonicalSettingsForWrite(tripId)
         ]);
         const category = categoryState?.record;
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const payable: any = {
             id: Records.createId("payable"), tripId, title: normalized.title, paid: false, createdAt: timestamp, updatedAt: timestamp
         };
@@ -1631,7 +1628,7 @@ export class MoneyService {
             throw new MoneyValidationError("This payment is linked to an expense. Remove that expense before marking it unpaid.");
         }
         const settingsState = await this.ensureCanonicalSettingsForWrite(existing.tripId);
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const next: any = { ...existing, paid, updatedAt: timestamp };
         if (paid && createExpense && !next.expenseId) {
             if (next.amount === undefined)
@@ -1701,7 +1698,7 @@ export class MoneyService {
             throw new MoneyValidationError(`A category named ${collision.name} already exists.`);
         if (existing.name === normalized)
             return existing;
-        const next: any = { ...existing, name: normalized, updatedAt: nowIsoInstant() };
+        const next: any = { ...existing, name: normalized, updatedAt: new Date().toISOString() as ISOInstant };
         await this.categoryRepository.save(next);
         return next;
     }
@@ -1725,7 +1722,7 @@ export class MoneyService {
         const index = Reusable.indexByName(await this.categoryRepository.list(), (category: any) => category.name);
         const existing = index.get(Text.key(name));
         if (existing) return { record: existing, created: false };
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         return { record: { id: Records.createId("expense-category"), name, createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
     private validateCategoryName(value: any) {
@@ -1800,7 +1797,7 @@ export class ItemLibraryService {
         const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
         const normalizedCategory = ItemCategories.normalize(category, (message: any) => new ResourceValidationError(message));
         ResourceValidation.unique((await this.items.list()).map((item: any) => ({ id: item.id, name: item.name })), normalized);
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const item: any = { id: Records.createId("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
         await this.items.save(item); return item;
     }
@@ -1809,7 +1806,7 @@ export class ItemLibraryService {
         const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
         const normalizedCategory = ItemCategories.normalize(category, (message: any) => new ResourceValidationError(message));
         ResourceValidation.unique((await this.items.list()).map((item: any) => ({ id: item.id, name: item.name })), normalized, id);
-        const item: any = { ...existing, name: normalized, category: normalizedCategory, updatedAt: nowIsoInstant() };
+        const item: any = { ...existing, name: normalized, category: normalizedCategory, updatedAt: new Date().toISOString() as ISOInstant };
         await this.items.save(item); return item;
     }
     async delete(id: ItemId): Promise<void> {
@@ -1851,7 +1848,7 @@ export class PeopleService {
     }
     async create(input: PersonInput): Promise<Person> {
         const normalized = this.normalize(input);
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const person: any = { id: Records.createId("person"), name: normalized.name, createdAt: timestamp, updatedAt: timestamp };
         for (const key of ["phone", "email", "otherContact", "socialLink", "notes"]) Text.setOptional(person, key, normalized[key]);
         await this.people.save(person); return person;
@@ -1859,7 +1856,7 @@ export class PeopleService {
     async update(id: PersonId, input: PersonInput): Promise<Person> {
         const existing = await Records.require(this.people.get(id), "Person not found.");
         const normalized = this.normalize(input);
-        const person: any = { ...existing, name: normalized.name, updatedAt: nowIsoInstant() };
+        const person: any = { ...existing, name: normalized.name, updatedAt: new Date().toISOString() as ISOInstant };
         for (const key of ["phone", "email", "otherContact", "socialLink", "notes"]) Text.setOptional(person, key, normalized[key]);
         await this.people.save(person); return person;
     }
@@ -1945,7 +1942,7 @@ export class DocumentService {
             this.documents.list()
         ]);
         ResourceValidation.unique(existing.filter((document: any) => this.sameScope(document, lifecycle)).map((document: any) => ({ id: document.id, name: document.title })), normalized.title);
-        const timestamp = nowIsoInstant();
+        const timestamp = new Date().toISOString() as ISOInstant;
         const document: any = {
             id: Records.createId("document"),
             title: normalized.title,
@@ -1970,7 +1967,7 @@ export class DocumentService {
         const normalized = this.normalize(input);
         const lifecycle: any = { reusable: existing.reusable !== false, ...(existing.reusable === false ? { tripId: existing.tripId } : {}) };
         ResourceValidation.unique((await this.documents.list()).filter((document: any) => this.sameScope(document, lifecycle)).map((document: any) => ({ id: document.id, name: document.title })), normalized.title, id);
-        const document: any = { ...existing, title: normalized.title, kind: normalized.kind, reusable: lifecycle.reusable, updatedAt: nowIsoInstant() };
+        const document: any = { ...existing, title: normalized.title, kind: normalized.kind, reusable: lifecycle.reusable, updatedAt: new Date().toISOString() as ISOInstant };
         if (lifecycle.reusable)
             delete document.tripId;
         else
@@ -2048,7 +2045,7 @@ export class BackupService {
             format: this.backupRepository.backupContract().format,
             formatVersion: this.backupRepository.backupContract().formatVersion,
             databaseSchemaVersion: this.backupRepository.databaseVersion(),
-            exportedAt: nowIsoInstant(),
+            exportedAt: new Date().toISOString() as ISOInstant,
             settings: { themePreference, defaultCurrency: await this.settings.getDefaultCurrency() },
             data: await this.backupRepository.exportData()
         };
