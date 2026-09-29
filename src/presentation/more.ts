@@ -523,8 +523,3 @@ ${this.renderSectionNavigation(route.section)}
         await this.mount(this.container, { kind: "more", name: "more", section: this.section, hash });
     }
 }
-MoreItemsController = MoreItemsController;
-MorePeopleController = MorePeopleController;
-MoreDocumentsController = MoreDocumentsController;
-MoreExportController = MoreExportController;
-MoreSettingsController = MoreSettingsController;

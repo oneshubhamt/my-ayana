@@ -25,7 +25,6 @@ export class TripScopedController {
         }
     }
 }
-TripScopedController = TripScopedController;
 export class MoneyController extends TripScopedController {
     [key: string]: any;
     constructor(money: any) {
