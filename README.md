@@ -14,13 +14,13 @@ The app intentionally uses hash-based navigation so the browser-ready build work
 
 ## Current release
 
-**Phase 17.13 — TypeScript build/module foundation**
+**Phase 17.14 — Data conversion**
 
-This phase establishes the modular TypeScript foundation without changing product behavior, routes, IndexedDB schema, UI, or data semantics.
+This phase moves Ayana's complete Data layer into strict modular TypeScript without changing the current v15 schema, product behavior, routes, UI, or data semantics.
 
-- `src/main.ts` is the canonical application entry.
-- strict domain contracts live under `src/domain/`;
-- the recovered runtime is isolated under `src/legacy/app.ts`;
+- `src/data/` now owns schema, IndexedDB, transactions, repositories, integrity and backup persistence;
+- `src/domain/` remains the canonical record/type contract;
+- `src/legacy/app.ts` now contains only the still-unconverted Application/UI/Bootstrap runtime;
 - TypeScript 7.0.2 performs strict type checking;
 - esbuild 0.28.2 generates the browser-ready root `app.js`.
 
@@ -76,6 +76,7 @@ my-ayana/
 ├── src/
 │   ├── main.ts
 │   ├── domain/          # strict shared/domain primitives
+│   ├── data/            # strict schema/IndexedDB/repositories/integrity/backup
 │   └── legacy/
 │       └── app.ts       # temporary recovered runtime boundary
 ├── index.html
@@ -105,4 +106,4 @@ When changes become substantial relative to the baseline, run full-system QA bef
 
 ## TypeScript development source
 
-Ayana's canonical entry is `src/main.ts`; `app.js` is generated. Strict domain modules live under `src/domain/`, while the recovered runtime is isolated under `src/legacy/app.ts` behind the only temporary `@ts-nocheck` boundary. See [`TYPESCRIPT-MIGRATION.md`](TYPESCRIPT-MIGRATION.md) for the remaining staged conversion.
+Ayana's canonical entry is `src/main.ts`; `app.js` is generated. Domain and Data modules are now strict TypeScript. The remaining temporary `@ts-nocheck` boundary in `src/legacy/app.ts` contains Application/UI/Bootstrap only. Historical persisted-shape migration compatibility is intentionally not carried forward. See [`TYPESCRIPT-MIGRATION.md`](TYPESCRIPT-MIGRATION.md) for the remaining staged conversion.
