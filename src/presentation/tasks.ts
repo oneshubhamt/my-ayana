@@ -5,6 +5,7 @@ import { Accessibility, escapeHtml } from "./primitives";
 
 export class TaskController extends TripScopedController {
     declare private readonly tasks: Application.TaskService;
+    declare private timeZone: string;
     constructor(tasks: Application.TaskService) {
         super();
         this.tasks = tasks;
