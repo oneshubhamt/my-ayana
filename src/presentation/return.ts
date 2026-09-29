@@ -1,9 +1,14 @@
+import type { Trip, TripId } from "../domain";
+import type { PresentationContainer } from "./contracts";
 import { Format } from "./format";
 import { escapeHtml } from "./primitives";
 
 export class ReturnController {
-    [key: string]: any;
-    constructor(service: any, router: any) {
+    declare private readonly service: Application.ReturnService;
+    declare private readonly router: Application.HashRouter;
+    declare private trip: Trip | null;
+    declare private tripDataChanged: ((container: PresentationContainer, tripId: TripId) => void | Promise<void>) | null;
+    constructor(service: Application.ReturnService, router: Application.HashRouter) {
         this.service = service;
         this.router = router;
         this.trip = null;
