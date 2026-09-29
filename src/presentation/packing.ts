@@ -19,10 +19,10 @@ export class PackingController extends TripScopedController {
         super();
         this.packing = packing;
     }
-    render(catalog: any) {
+    render(catalog: Application.PackingCatalog): string {
         return `${this.renderPanel(catalog)}${this.renderEditorDialog()}${this.renderLibraryDialog(catalog)}`;
     }
-    handleClick(container: any, target: any) {
+    handleClick(container: HTMLElement, target: Element): boolean {
         const button = target.closest("[data-packing-action]");
         if (!button)
             return false;
@@ -45,10 +45,10 @@ export class PackingController extends TripScopedController {
             void this.removeFromTrip(container, tripItemId, button);
         return true;
     }
-    handleChange(_container: any, _target: any) {
+    handleChange(_container: HTMLElement, _target: Element): boolean {
         return false;
     }
-    handleSubmit(container: any, form: any) {
+    handleSubmit(container: HTMLElement, form: HTMLFormElement): boolean {
         if (form.matches("[data-packing-add-form]")) {
             void this.addItem(container, form);
             return true;
@@ -59,7 +59,7 @@ export class PackingController extends TripScopedController {
         }
         return false;
     }
-    renderPanel(catalog: any) {
+    private renderPanel(catalog: any) {
         const { entries, library, summary } = catalog;
         const status = summary.total === 0
             ? "No items yet"
@@ -122,7 +122,7 @@ export class PackingController extends TripScopedController {
     </div>`}
 </section>`;
     }
-    renderEntry(entry: any) {
+    private renderEntry(entry: any) {
         const { item, tripItem } = entry;
         const id = escapeHtml(tripItem.id);
         const name = escapeHtml(item.name);
@@ -146,7 +146,7 @@ export class PackingController extends TripScopedController {
   </div>
 </article>`;
     }
-    renderEditorDialog() {
+    private renderEditorDialog() {
         return `
 <dialog class="packing-dialog tc-dialog" data-packing-editor aria-labelledby="packing-editor-title">
   <form data-packing-edit-form novalidate>
@@ -204,7 +204,7 @@ export class PackingController extends TripScopedController {
   </form>
 </dialog>`;
     }
-    renderLibraryDialog(catalog: any) {
+    private renderLibraryDialog(catalog: any) {
         return `
 <dialog class="packing-library-dialog tc-dialog" data-packing-library-dialog aria-labelledby="packing-library-title">
   <header class="trip-dialog__header">
@@ -231,7 +231,7 @@ export class PackingController extends TripScopedController {
   </div>
 </dialog>`;
     }
-    async addItem(container: any, form: any) {
+    private async addItem(container: any, form: any) {
         const tripId = this.tripId;
         const save = form.querySelector("[data-packing-add-save]");
         if (!tripId || save?.disabled)
@@ -263,7 +263,7 @@ export class PackingController extends TripScopedController {
                 save.disabled = false;
         }
     }
-    async addLibraryItem(container: any, itemId: any, button: any) {
+    private async addLibraryItem(container: any, itemId: any, button: any) {
         const tripId = this.tripId;
         if (!tripId || button.disabled)
             return;
@@ -283,7 +283,7 @@ export class PackingController extends TripScopedController {
             button.disabled = false;
         }
     }
-    async advance(container: any, tripItemId: any, button: any) {
+    private async advance(container: any, tripItemId: any, button: any) {
         const tripId = this.tripId;
         if (!tripId || button.disabled)
             return;
@@ -301,7 +301,7 @@ export class PackingController extends TripScopedController {
             button.disabled = false;
         }
     }
-    async openEditor(container: any, tripItemId: any) {
+    private async openEditor(container: any, tripItemId: any) {
         const tripId = this.tripId;
         try {
             const tripItem = await this.packing.getTripItem(tripItemId);
@@ -346,7 +346,7 @@ export class PackingController extends TripScopedController {
             console.error("Packing item could not be opened.", error);
         }
     }
-    async saveEdit(container: any, form: any) {
+    private async saveEdit(container: any, form: any) {
         const tripId = this.tripId;
         const tripItemId = form.dataset.packingId;
         const save = form.querySelector("[data-packing-edit-save]");
@@ -384,7 +384,7 @@ export class PackingController extends TripScopedController {
                 save.disabled = false;
         }
     }
-    async removeFromTrip(container: any, tripItemId: any, button: any) {
+    private async removeFromTrip(container: any, tripItemId: any, button: any) {
         const tripId = this.tripId;
         if (!tripId || button.disabled)
             return;
@@ -408,7 +408,7 @@ export class PackingController extends TripScopedController {
             button.disabled = false;
         }
     }
-    groupEntriesByCategory(entries: any) {
+    private groupEntriesByCategory(entries: any) {
         const groups: Map<any, any> = new Map();
         entries.forEach((entry: any) => {
             const category = Application.ItemCategories.value(entry.item);
@@ -425,7 +425,7 @@ export class PackingController extends TripScopedController {
             return a.category.localeCompare(b.category, undefined, { sensitivity: "base" });
         });
     }
-    async refresh(container: any, tripId: any, feedback: any = undefined) {
+    private async refresh(container: any, tripId: any, feedback: any = undefined) {
         if (this.tripId !== tripId)
             return;
         const region = container.querySelector("[data-packing-region]");
@@ -438,20 +438,20 @@ export class PackingController extends TripScopedController {
         Feedback.reveal(region, feedback);
         await this.notifyTripDataChanged(container, tripId);
     }
-    setAddError(form: any, message: any) {
+    private setAddError(form: any, message: any) {
         const error = form.querySelector("[data-packing-add-error]");
         if (error)
             error.textContent = message;
     }
-    setEditError(form: any, message: any) {
+    private setEditError(form: any, message: any) {
         const error = form.querySelector("[data-packing-edit-error]");
         if (error)
             error.textContent = message;
     }
-    editorDialog(container: any) {
+    private editorDialog(container: any) {
         return container.querySelector("[data-packing-editor]");
     }
-    libraryDialog(container: any) {
+    private libraryDialog(container: any) {
         return container.querySelector("[data-packing-library-dialog]");
     }
 }
