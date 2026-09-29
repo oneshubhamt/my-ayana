@@ -4891,11 +4891,6 @@ var TravelCompanion;
             async setTask(container, id, completed, input) {
                 input.disabled = true;
                 try { await this.service.setTaskCompleted(id, completed); await this.refresh(container); }
-                catch (error) { console.error("Travel task update failed.", error); input.checked = !completed; input.disabled = false; }
-            }
-            async setTask(container, id, completed, input) {
-                input.disabled = true;
-                try { await this.service.setTaskCompleted(id, completed); await this.refresh(container); }
                 catch (error) { console.error("Today task update failed.", error); input.checked = !completed; input.disabled = false; }
             }
             async setGoal(container, id, completed, input) {

@@ -5,6 +5,7 @@ import { webcrypto } from 'node:crypto';
 
 const root = new URL('../', import.meta.url);
 const code = fs.readFileSync(new URL('app.js', root), 'utf8');
+const source = fs.readFileSync(new URL('src/legacy/app.ts', root), 'utf8');
 
 class FakeElement {
   constructor() {
@@ -67,19 +68,19 @@ const { Application, UI } = context.TravelCompanion;
 let checks = 0;
 const check = (condition, message) => { assert.ok(condition, message); checks += 1; };
 
-// Static architecture checks from current source.
-check(/itinerary:\s*\["itineraryEvents", "people", "documents", "moneySettings"/.test(code), 'Dedicated itinerary snapshot profile is present.');
-const itineraryBlock = code.slice(code.indexOf('class ItineraryService'), code.indexOf('Application.ItineraryService = ItineraryService'));
+// Static architecture checks from the canonical legacy source during staged extraction.
+check(/itinerary:\s*\["itineraryEvents", "people", "documents", "moneySettings"/.test(source), 'Dedicated itinerary snapshot profile is present.');
+const itineraryBlock = source.slice(source.indexOf('class ItineraryService'), source.indexOf('Application.ItineraryService = ItineraryService'));
 check(!itineraryBlock.includes('this.money'), 'ItineraryService no longer depends on MoneyService.');
 check(!itineraryBlock.includes('.money.catalog('), 'ItineraryService contains no nested Money catalog composition.');
 check(itineraryBlock.includes('this.snapshotLoader.load(tripId, "itinerary")'), 'Itinerary catalog/validation use the snapshot loader.');
-const transitionStart = code.indexOf('async transitionWorkspaceLifecycle');
-const transitionEnd = code.indexOf('async refreshDerivedWorkspace', transitionStart);
-const transitionBlock = code.slice(transitionStart, transitionEnd);
+const transitionStart = source.indexOf('async transitionWorkspaceLifecycle');
+const transitionEnd = source.indexOf('async refreshDerivedWorkspace', transitionStart);
+const transitionBlock = source.slice(transitionStart, transitionEnd);
 check(transitionBlock.includes('this.readModels.workspace(trip, route.lifecycle)'), 'Lifecycle transition uses one workspace read model.');
 check(!transitionBlock.includes('refreshDerivedWorkspace(container'), 'Lifecycle transition does not issue a second derived-summary read.');
-check(code.includes('data-trip-summary-header'), 'Trip header has a stable derived-refresh target.');
-check(code.includes('data-trip-instruments'), 'Trip instruments have a stable derived-refresh target.');
+check(source.includes('data-trip-summary-header'), 'Trip header has a stable derived-refresh target.');
+check(source.includes('data-trip-instruments'), 'Trip instruments have a stable derived-refresh target.');
 for (const [name, marker] of [
   ['PreparationController','await this.notifyTripDataChanged(container, tripId);'],
   ['TaskController','await this.notifyTripDataChanged(container, tripId);'],
@@ -90,9 +91,9 @@ for (const [name, marker] of [
   ['ReturnController','await this.notifyTripDataChanged(container, trip.id);'],
   ['MoneyController','await this.notifyTripDataChanged(container);']
 ]) {
-  const from = code.indexOf(`class ${name}`);
-  const to = code.indexOf(`UI.${name} = ${name}`, from);
-  check(code.slice(from, to).includes(marker), `${name} participates in shared derived invalidation.`);
+  const from = source.indexOf(`class ${name}`);
+  const to = source.indexOf(`UI.${name} = ${name}`, from);
+  check(source.slice(from, to).includes(marker), `${name} participates in shared derived invalidation.`);
 }
 
 // Real TripSnapshotLoader / TripReadModelService read-count instrumentation.
@@ -167,12 +168,12 @@ check(header.replacedWith.html.includes('Ready'), 'Refreshed header renders the 
 
 // Non-dependent Remember mutations are intentionally not wired to the shared summary.
 check(workspace.rememberUI.tripDataChanged !== null, 'Remember inherits the shared handler but does not invoke it from its focused refresh path.');
-const rememberBlock = code.slice(code.indexOf('class RememberController'), code.indexOf('UI.RememberController = RememberController'));
+const rememberBlock = source.slice(source.indexOf('class RememberController'), source.indexOf('UI.RememberController = RememberController'));
 const rememberRefresh = rememberBlock.slice(rememberBlock.indexOf('async refresh(container'), rememberBlock.indexOf('dialog(container', rememberBlock.indexOf('async refresh(container')));
 check(!rememberRefresh.includes('notifyTripDataChanged'), 'Remember refresh avoids unnecessary shared-summary reads.');
 
 // Money refresh retains Trip timezone after focused mutation refresh.
-const moneyBlock = code.slice(code.indexOf('class MoneyController'), code.indexOf('UI.MoneyController = MoneyController'));
+const moneyBlock = source.slice(source.indexOf('class MoneyController'), source.indexOf('UI.MoneyController = MoneyController'));
 check(moneyBlock.includes('this.tripTimeZone'), 'MoneyController retains current Trip timezone.');
 check(moneyBlock.includes('this.render(catalog, this.tripTimeZone'), 'Focused Money refresh renders with Trip timezone.');
 let renderedTimeZone = null;
