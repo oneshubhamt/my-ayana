@@ -2232,7 +2232,7 @@ export class DocumentService {
             const reusable = document.reusable !== false;
             return {
                 document,
-                scope: reusable ? "global" : "trip",
+                scope: reusable ? ("global" as const) : ("trip" as const),
                 ownerTrip: !reusable && document.tripId ? tripById.get(document.tripId) : undefined,
                 tripCount: documentUsage?.trips.size ?? 0,
                 itineraryCount: documentUsage?.itinerary ?? 0
@@ -2381,7 +2381,7 @@ export class BackupService {
         return {
             format: this.backupRepository.backupContract().format,
             formatVersion: this.backupRepository.backupContract().formatVersion,
-            databaseSchemaVersion: this.backupRepository.databaseVersion(),
+            databaseSchemaVersion: this.backupRepository.databaseVersion() as import("../data").BackupEnvelope["databaseSchemaVersion"],
             exportedAt: new Date().toISOString() as ISOInstant,
             settings: { themePreference, defaultCurrency: await this.settings.getDefaultCurrency() },
             data: await this.backupRepository.exportData()
