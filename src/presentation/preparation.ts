@@ -12,7 +12,7 @@ export class PreparationController extends TripScopedController {
         return `${this.renderPanel(catalog)}${this.renderEditorDialog()}`;
     }
     handleClick(container: HTMLElement, target: Element): boolean {
-        const button = target.closest("[data-preparation-action]");
+        const button = target.closest<HTMLElement>("[data-preparation-action]");
         if (!button)
             return false;
         const action = button.dataset.preparationAction;
