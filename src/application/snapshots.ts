@@ -1,5 +1,17 @@
 import type { Trip } from "../domain";
 import type {
+    GoalsHabitsCatalog,
+    ItineraryCatalog,
+    MoneyCatalog,
+    PackingCatalog,
+    PreparationCatalog,
+    RememberCatalog,
+    ReturnCatalog,
+    TaskCatalog,
+    TravelCatalog,
+    TripStatusModel,
+} from "./services";
+import type {
   TripLifecycle,
   TripSnapshot,
   TripSnapshotField,
@@ -7,6 +19,51 @@ import type {
   TripSnapshotRepositories,
 } from "./contracts";
 import { Completion, ItemCategories, Temporal } from "./foundation";
+
+export type TaskSelectorCatalog = Omit<TaskCatalog, "timeZone">;
+
+export interface TripHeaderReadModel {
+    readonly tripStatus: TripStatusModel;
+    readonly money: MoneyCatalog;
+}
+
+export interface PlanReadModel {
+    readonly preparation: PreparationCatalog;
+    readonly tasks: TaskCatalog;
+    readonly packing: PackingCatalog;
+    readonly itinerary: ItineraryCatalog;
+    readonly goalsHabits: GoalsHabitsCatalog;
+}
+
+export interface TripWorkspaceReadModel {
+    readonly plan: PlanReadModel | null;
+    readonly travel: TravelCatalog | null;
+    readonly returns: ReturnCatalog | null;
+    readonly remember: RememberCatalog | null;
+    readonly tripStatus: TripStatusModel;
+    readonly money: MoneyCatalog;
+}
+
+export type TripLifecycleReadModel =
+    | PlanReadModel
+    | TravelCatalog
+    | ReturnCatalog
+    | RememberCatalog
+    | null;
+
+export interface TripSelectorsApi {
+    selectPreparation(snapshot: TripSnapshot): PreparationCatalog;
+    selectTasks(snapshot: TripSnapshot): TaskSelectorCatalog;
+    selectPacking(snapshot: TripSnapshot): PackingCatalog;
+    selectGoalsHabits(snapshot: TripSnapshot): GoalsHabitsCatalog;
+    selectMoneySummary(snapshot: TripSnapshot, now: Date, timeZone?: string): MoneyCatalog;
+    selectItinerary(snapshot: TripSnapshot, now: Date, trip: Trip): ItineraryCatalog;
+    selectRemember(snapshot: TripSnapshot, trip: Trip): RememberCatalog;
+    selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): TravelCatalog;
+    selectReturn(snapshot: TripSnapshot, trip: Trip, now: Date): ReturnCatalog;
+    selectTripHeader(snapshot: TripSnapshot, trip: Trip, now: Date): TripHeaderReadModel;
+    selectToday(snapshot: TripSnapshot, trip: Trip, now: Date): TravelCatalog;
+}
 
 const TRIP_SNAPSHOT_PROFILES: Readonly<Record<TripSnapshotProfile, readonly TripSnapshotField[]>> = Object.freeze({
     plan: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
@@ -121,7 +178,7 @@ export class TripSnapshotLoader {
     }
 }
 
-export const TripSelectors: any = {};
+export const TripSelectors = {} as TripSelectorsApi;
 {
     const PACKING_STATE_ORDER = ["need", "ready", "packed", "with-me", "return-packed", "home"];
     function selectPreparation(snapshot: any) {
@@ -599,7 +656,7 @@ export class TripReadModelService {
     constructor(loader: TripSnapshotLoader) {
         this.loader = loader;
     }
-    async workspace(trip: Trip, lifecycle: TripLifecycle, now: Date = new Date()) {
+    async workspace(trip: Trip, lifecycle: TripLifecycle, now: Date = new Date()): Promise<TripWorkspaceReadModel> {
         const snapshot = await this.loader.load(trip.id, lifecycle);
         const header = TripSelectors.selectTripHeader(snapshot, trip, now);
         return {
@@ -611,7 +668,7 @@ export class TripReadModelService {
             money: header.money
         };
     }
-    async lifecycle(trip: Trip, lifecycle: TripLifecycle, now: Date = new Date()) {
+    async lifecycle(trip: Trip, lifecycle: TripLifecycle, now: Date = new Date()): Promise<TripLifecycleReadModel> {
         const profile = lifecycle === "remember" ? "remember-content" : lifecycle;
         const snapshot = await this.loader.load(trip.id, profile);
         if (lifecycle === "plan")
@@ -624,17 +681,19 @@ export class TripReadModelService {
             return TripSelectors.selectRemember(snapshot, trip);
         return null;
     }
-    async moneyWorkspace(trip: Trip, now: Date = new Date()) {
+    async moneyWorkspace(trip: Trip, now: Date = new Date()): Promise<TripHeaderReadModel> {
         const snapshot = await this.loader.load(trip.id, "money");
         return TripSelectors.selectTripHeader(snapshot, trip, now);
     }
-    async todayTrips(trips: readonly Trip[], now: Date = new Date()) {
+    async todayTrips(trips: readonly Trip[], now: Date = new Date()): Promise<Map<Trip["id"], TravelCatalog>> {
         const snapshots = await this.loader.loadMany(trips.map((trip: any) => trip.id), "today");
-        return new Map(trips.map((trip: any) => [trip.id, TripSelectors.selectToday(snapshots.get(trip.id), trip, now)]));
+        return new Map(trips.map((trip) => [trip.id, TripSelectors.selectToday(snapshots.get(trip.id)!, trip, now)]));
     }
-    plan(snapshot: any, trip: any, now: any) {
-        const tasks = TripSelectors.selectTasks(snapshot);
-        tasks.timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    plan(snapshot: TripSnapshot, trip: Trip, now: Date): PlanReadModel {
+        const tasks: TaskCatalog = {
+            ...TripSelectors.selectTasks(snapshot),
+            timeZone: trip.timeZone ?? Temporal.systemTimeZone(),
+        };
         return {
             preparation: TripSelectors.selectPreparation(snapshot),
             tasks,
