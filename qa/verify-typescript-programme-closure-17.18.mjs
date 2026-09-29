@@ -92,6 +92,43 @@ for (const [file, signature] of Object.entries(screens)) {
   check(read(file).includes(signature), `${file} has a typed screen-mount boundary.`);
 }
 
+const presentationFiles = fs
+  .readdirSync(path.join(root, "src/presentation"), { recursive: true })
+  .filter((entry) => String(entry).endsWith(".ts"))
+  .map((entry) => path.join("src/presentation", String(entry)));
+
+const publicAnyMethods = [];
+const publicMethodsWithoutReturnContracts = [];
+for (const file of presentationFiles) {
+  const source = read(file);
+  const exportedClasses = [...source.matchAll(/^export class\s+(\w+)/gm)];
+  for (let index = 0; index < exportedClasses.length; index += 1) {
+    const current = exportedClasses[index];
+    const className = current[1];
+    const start = current.index;
+    const end = index + 1 < exportedClasses.length ? exportedClasses[index + 1].index : source.length;
+    const block = source.slice(start, end);
+    for (const method of block.matchAll(/^\s{4}(?!private\b|protected\b)(?:async\s+)?([A-Za-z0-9_]+)\(([^)]*)\)([^\n{]*)\{/gm)) {
+      const [, name, parameters, tail] = method;
+      if (/\bany\b/.test(`${parameters}${tail}`)) {
+        publicAnyMethods.push(`${file}: ${className}.${name}`);
+      }
+      if (name !== "constructor" && !/:\s*[^=]/.test(tail)) {
+        publicMethodsWithoutReturnContracts.push(`${file}: ${className}.${name}`);
+      }
+    }
+  }
+}
+
+check(
+  publicAnyMethods.length === 0,
+  `Exported Presentation class APIs expose no any-typed method boundaries: ${publicAnyMethods.join(", ")}`,
+);
+check(
+  publicMethodsWithoutReturnContracts.length === 0,
+  `Exported Presentation class APIs have explicit method result contracts: ${publicMethodsWithoutReturnContracts.join(", ")}`,
+);
+
 const allSource = fs
   .readdirSync(path.join(root, "src"), { recursive: true })
   .filter((entry) => String(entry).endsWith(".ts"))
