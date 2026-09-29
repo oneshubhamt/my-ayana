@@ -1,7 +1,96 @@
 import type { StorageInfoRepository } from "../data";
+import type {
+    CurrencyCode,
+    IanaTimeZone,
+    ISODate,
+    ISOInstant,
+    Item,
+    Trip,
+} from "../domain";
+import type { StorageStatus } from "./contracts";
+
+type ErrorFactory = (message: string) => Error;
+
+export interface RecordsApi {
+    createId<T extends string = string>(prefix: string): T;
+    require<T>(value: T | null | undefined | Promise<T | null | undefined>, message: string): Promise<T>;
+}
+
+export interface TextApi {
+    required(value: string, maxLength: number, emptyMessage: string, longMessage: string, makeError: ErrorFactory, collapseWhitespace?: boolean): string;
+    optional(value: string | null | undefined, maxLength: number, longMessage: string, makeError: ErrorFactory, collapseWhitespace?: boolean): string | undefined;
+    key(value: string): string;
+    assignOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void;
+    setOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void;
+}
+
+export interface ReusableApi {
+    indexByName<T>(records: readonly T[], nameOf: (record: T) => string): Map<string, T>;
+    resolveByName<T>(
+        name: string,
+        index: Map<string, T>,
+        create: () => T,
+        save: (record: T) => Promise<unknown>,
+    ): Promise<{ record: T; created: boolean }>;
+}
+
+export interface CompletionSummary {
+    readonly total: number;
+    readonly completed: number;
+    readonly outstanding: number;
+    readonly percent: number;
+    readonly complete: boolean;
+}
+
+export interface CompletionApi {
+    summarize<T extends { readonly completed: boolean }>(items: readonly T[]): CompletionSummary;
+}
+
+export interface DatesApi {
+    isIsoDate(value: unknown): value is ISODate;
+    localDateTimeToIso(value: string, timeZone: string, emptyMessage: string, invalidMessage: string, makeError: ErrorFactory): ISOInstant;
+    optionalLocalDateTimeToIso(value: string | null | undefined, timeZone: string, invalidMessage: string, makeError: ErrorFactory): ISOInstant | undefined;
+}
+
+export interface ZonedDateParts {
+    readonly year: number;
+    readonly month: number;
+    readonly day: number;
+    readonly hour: number;
+    readonly minute: number;
+    readonly second: number;
+}
+
+export interface TemporalApi {
+    localIsoDate(date?: Date): ISODate;
+    classifyTrip(trip: Pick<Trip, "startDate" | "endDate">, today?: string): "active" | "upcoming" | "past";
+    dayDistance(start: string, end: string): number;
+    isoDateAtNoon(value: string): Date;
+    addDays(value: string, days: number): ISODate;
+    startOfIsoWeek(value: string): ISODate;
+    systemTimeZone(): IanaTimeZone;
+    isValidTimeZone(value: unknown): value is IanaTimeZone;
+    normalizeTimeZone(value?: string | null, fallback?: string): IanaTimeZone;
+    zonedParts(date: Date, timeZone: string): ZonedDateParts;
+    dateInTimeZone(date?: Date, timeZone?: string): ISODate;
+    instantToTripLocal(instant: string | Date | null | undefined, timeZone?: string): string;
+    localDateTimeToInstant(value: string, timeZone?: string): ISOInstant;
+    resolveEventTimeZone(
+        event: { readonly timeZone?: string } | null | undefined,
+        trip: { readonly timeZone?: string } | null | undefined,
+    ): IanaTimeZone;
+    formatTripDateTime(instant: string | Date, timeZone: string, options: Intl.DateTimeFormatOptions): string;
+}
+
+export interface ItemCategoriesApi {
+    readonly defaults: readonly string[];
+    value(item: Pick<Item, "category"> | null | undefined): string;
+    normalize(value: unknown, errorFactory: ErrorFactory): string;
+    list(items: readonly Pick<Item, "category">[]): string[];
+}
 
 export class StoragePersistenceService {
-    async request() {
+    async request(): Promise<StorageStatus["persistenceStatus"]> {
         const storage = navigator.storage;
         if (!storage || typeof storage.persist !== "function")
             return "unsupported";
@@ -24,14 +113,14 @@ export class StorageStatusService {
         this.storageInfo = storageInfo;
         this.persistence = persistence;
     }
-    async check() {
+    async check(): Promise<StorageStatus> {
         const databaseOk = await this.storageInfo.healthCheck();
         const persistenceStatus = await this.persistence.request();
         return { databaseOk, persistenceStatus };
     }
 }
 
-export const Records: any = {};
+export const Records = {} as RecordsApi;
 {
     function createId(prefix: any) {
         if (typeof crypto.randomUUID === "function")
@@ -47,7 +136,7 @@ export const Records: any = {};
     }
     Records.require = require;
 }
-export const Text: any = {};
+export const Text = {} as TextApi;
 {
     function required(value: any, maxLength: any, emptyMessage: any, longMessage: any, makeError: any, collapseWhitespace: any = true) {
         const trimmed = value.trim();
@@ -84,7 +173,7 @@ export const Text: any = {};
     }
     Text.setOptional = setOptional;
 }
-export const Reusable: any = {};
+export const Reusable = {} as ReusableApi;
 {
     function indexByName(records: any, nameOf: any) {
         return new Map(records.map((record: any) => [Text.key(nameOf(record)), record]));
@@ -102,7 +191,7 @@ export const Reusable: any = {};
     }
     Reusable.resolveByName = resolveByName;
 }
-export const Completion: any = {};
+export const Completion = {} as CompletionApi;
 {
     function summarize(items: any) {
         const total = items.length;
@@ -118,7 +207,7 @@ export const Completion: any = {};
     }
     Completion.summarize = summarize;
 }
-export const Dates: any = {};
+export const Dates = {} as DatesApi;
 {
     function isIsoDate(value: any) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
@@ -157,12 +246,12 @@ export const Dates: any = {};
     Dates.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso;
 }
 
-export function normalizeCurrencyCode(value: any) {
+export function normalizeCurrencyCode(value: string): CurrencyCode | null {
     const normalized = value.trim().toUpperCase();
-    return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
+    return /^[A-Z]{3}$/.test(normalized) ? normalized as CurrencyCode : null;
 }
 
-export function normalizeTwoDecimalCurrencyCode(value: any) {
+export function normalizeTwoDecimalCurrencyCode(value: string): CurrencyCode | null {
     const currency = normalizeCurrencyCode(value);
     if (!currency)
         return null;
@@ -175,7 +264,7 @@ export function normalizeTwoDecimalCurrencyCode(value: any) {
     }
 }
 
-export const Temporal: any = {};
+export const Temporal = {} as TemporalApi;
 {
     function localIsoDate(date: any = new Date()) {
         const year = date.getFullYear();
@@ -304,7 +393,7 @@ const DEFAULT_ITEM_CATEGORIES = Object.freeze([
     "Books & documents",
     "Miscellaneous"
 ]);
-export const ItemCategories = Object.freeze({
+export const ItemCategories: ItemCategoriesApi = Object.freeze({
     defaults: DEFAULT_ITEM_CATEGORIES,
     value(item: any) {
         const value = typeof item?.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
