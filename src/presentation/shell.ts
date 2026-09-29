@@ -57,22 +57,22 @@ export class AppShell {
 </div>`;
         const skip = this.root.querySelector("[data-skip-link]");
         const main = this.root.querySelector<HTMLElement>("#main-content");
-        skip?.addEventListener("click", (event: any) => {
+        skip?.addEventListener("click", (event: MouseEvent) => {
             event.preventDefault();
             if (main instanceof HTMLElement) {
                 main.focus({ preventScroll: true });
                 main.scrollIntoView({ block: "start" });
             }
         });
-        this.dependencies.router.start((route: any) => { void this.renderRoute(route).catch((error: any) => this.renderRouteError(route, error)); });
+        this.dependencies.router.start((route) => { void this.renderRoute(route).catch((error: unknown) => this.renderRouteError(route, error)); });
     }
-    renderNavigation() {
+    private renderNavigation(): string {
         return topLevelNavigation().map(({ route, label, icon: iconName }: any) => {
             const href = this.dependencies.router.routeFor(route).hash;
             return `<a class="nav-item" href="${href}" data-nav="${route}">${icon(iconName)}<span>${label}</span></a>`;
         }).join("");
     }
-    async renderRoute(route: PresentationRoute) {
+    private async renderRoute(route: PresentationRoute): Promise<void> {
         const sequence = ++this.renderSequence;
         const previousRoute = this.currentRoute;
         const main = this.root.querySelector<HTMLElement>("#main-content");
@@ -120,7 +120,7 @@ export class AppShell {
             }
         }
     }
-    renderRouteError(route: PresentationRoute, error: unknown) {
+    private renderRouteError(route: PresentationRoute, error: unknown): void {
         console.error("Route could not be rendered.", error);
         if (window.location.hash !== route.hash)
             return;
@@ -129,7 +129,7 @@ export class AppShell {
             return;
         main.innerHTML = `<div class="screen" data-screen="route-error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">This view is unavailable</p><p>Ayana could not read the local data needed for this view.</p></section></div>`;
     }
-    setActiveNavigation(route: any) {
+    private setActiveNavigation(route: Application.TopLevelRouteName): void {
         this.root.querySelectorAll("[data-nav]").forEach((element: any) => {
             const active = element.dataset.nav === route;
             element.classList.toggle("is-active", active);
@@ -139,7 +139,7 @@ export class AppShell {
                 element.removeAttribute("aria-current");
         });
     }
-    async refreshStorageStatus() {
+    private async refreshStorageStatus(): Promise<void> {
         const chips = this.root.querySelectorAll("[data-db-status]");
         if (chips.length === 0)
             return;
