@@ -213,7 +213,7 @@ export const TripSelectors = {} as TripSelectorsApi;
             }
         };
     }
-    TripSelectors.selectPreparation = selectPreparation;
+    TripSelectors.selectPreparation = selectPreparation as TripSelectorsApi["selectPreparation"];
     function selectTasks(snapshot: any) {
         const tasks = [...(snapshot.tasks ?? [])].sort((a: any, b: any) => {
             if (a.completed !== b.completed) return a.completed ? 1 : -1;
@@ -239,7 +239,7 @@ export const TripSelectors = {} as TripSelectorsApi;
             }
         };
     }
-    TripSelectors.selectTasks = selectTasks;
+    TripSelectors.selectTasks = selectTasks as TripSelectorsApi["selectTasks"];
     function selectPacking(snapshot: any) {
         const itemsById = new Map(snapshot.items.map((item: any) => [item.id, item]));
         const rank = new Map(PACKING_STATE_ORDER.map((state: any, index: any) => [state, index]));
@@ -268,7 +268,7 @@ export const TripSelectors = {} as TripSelectorsApi;
             summary: { total, notPacked, departureReady, completionPercent: total === 0 ? 0 : Math.round((departureReady / total) * 100), counts }
         };
     }
-    TripSelectors.selectPacking = selectPacking;
+    TripSelectors.selectPacking = selectPacking as TripSelectorsApi["selectPacking"];
     function selectGoalsHabits(snapshot: any) {
         const goals = [...snapshot.goals].sort((a: any, b: any) => {
             if (a.completed !== b.completed)
@@ -300,7 +300,7 @@ export const TripSelectors = {} as TripSelectorsApi;
             }
         };
     }
-    TripSelectors.selectGoalsHabits = selectGoalsHabits;
+    TripSelectors.selectGoalsHabits = selectGoalsHabits as TripSelectorsApi["selectGoalsHabits"];
     function selectMoney(snapshot: any, now: any, timeZone: any = Temporal.systemTimeZone()) {
         if (snapshot.moneyCatalog)
             return snapshot.moneyCatalog;
@@ -389,7 +389,7 @@ export const TripSelectors = {} as TripSelectorsApi;
             summary
         };
     }
-    TripSelectors.selectMoneySummary = selectMoney;
+    TripSelectors.selectMoneySummary = selectMoney as TripSelectorsApi["selectMoneySummary"];
     function selectItinerary(snapshot: any, now: any, trip: any) {
         const timeZone = trip?.timeZone ?? Temporal.systemTimeZone();
         const money = selectMoney(snapshot, now, timeZone);
@@ -420,7 +420,7 @@ export const TripSelectors = {} as TripSelectorsApi;
         const peopleOptions = [...snapshot.people].sort((a: any, b: any) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id));
         return { entries, peopleOptions, expenseOptions: money.expenses, summary, timeZone };
     }
-    TripSelectors.selectItinerary = selectItinerary;
+    TripSelectors.selectItinerary = selectItinerary as TripSelectorsApi["selectItinerary"];
     function selectRemember(snapshot: any, trip: any) {
         const peopleById = new Map(snapshot.people.map((person: any) => [person.id, person]));
         const placesById = new Map(snapshot.places.map((place: any) => [place.id, place]));
@@ -449,7 +449,7 @@ export const TripSelectors = {} as TripSelectorsApi;
             catalog.finalReflection = finalReflection;
         return catalog;
     }
-    TripSelectors.selectRemember = selectRemember;
+    TripSelectors.selectRemember = selectRemember as TripSelectorsApi["selectRemember"];
     function selectImportantNotes(snapshot: any, today: any) {
         return snapshot.journalEntries
             .filter((entry: any) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today))
@@ -486,9 +486,9 @@ export const TripSelectors = {} as TripSelectorsApi;
         const returnItemOutstanding = packing.entries.filter(({ tripItem }: any) => tripItem.state === "with-me" || tripItem.state === "packed").length;
         const closureItemOutstanding = packing.entries.filter(({ tripItem }: any) => tripItem.state === "packed" || tripItem.state === "with-me" || tripItem.state === "return-packed").length;
         const openTasks = tasks.items.filter((task: any) => !task.completed);
-        const departureTaskOutstanding = openTasks.filter((task: any) => { const due = taskDueDate(task, timeZone); return Boolean(due) && due <= trip.startDate; }).length;
-        const activeTaskOutstanding = openTasks.filter((task: any) => { const due = taskDueDate(task, timeZone); return Boolean(due) && due <= today; }).length;
-        const returnTaskOutstanding = openTasks.filter((task: any) => { const due = taskDueDate(task, timeZone); return Boolean(due) && due <= trip.endDate; }).length;
+        const departureTaskOutstanding = openTasks.filter((task: any) => { const due = taskDueDate(task, timeZone); return due !== undefined && due <= trip.startDate; }).length;
+        const activeTaskOutstanding = openTasks.filter((task: any) => { const due = taskDueDate(task, timeZone); return due !== undefined && due <= today; }).length;
+        const returnTaskOutstanding = openTasks.filter((task: any) => { const due = taskDueDate(task, timeZone); return due !== undefined && due <= trip.endDate; }).length;
         const closureTaskOutstanding = openTasks.length;
         const payables = money.payables.map((entry: any) => entry.payable);
         const payablesOutstanding = payables.filter((payable: any) => !payable.paid).length;
@@ -507,7 +507,7 @@ export const TripSelectors = {} as TripSelectorsApi;
             if (departureTaskOutstanding) issues.push(`${departureTaskOutstanding} ${departureTaskOutstanding === 1 ? "task" : "tasks"} due by departure`);
             if (departurePayablesOutstanding) issues.push(`${departurePayablesOutstanding} ${departurePayablesOutstanding === 1 ? "payment" : "payments"} due by departure`);
             const relevantTotal = preparation.items.length + packing.entries.length
-                + tasks.items.filter((task: any) => { const due = taskDueDate(task, timeZone); return Boolean(due) && due <= trip.startDate; }).length
+                + tasks.items.filter((task: any) => { const due = taskDueDate(task, timeZone); return due !== undefined && due <= trip.startDate; }).length
                 + payables.filter((payable: any) => Boolean(payable.dueDate) && payable.dueDate <= trip.startDate).length;
             status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
         }
@@ -623,7 +623,7 @@ export const TripSelectors = {} as TripSelectorsApi;
         if (active) context.dayNumber = Temporal.dayDistance(trip.startDate, today) + 1;
         return { trip, context, summary, todayEvents, upcomingEvents, preparationOutstanding, preparationCompleted, tasksOutstanding, tasksCompleted, goalsOutstanding, goalsCompleted, habits, packingAttention, withMe, activeReminders, importantNotes, duePayables, money, tripStatus };
     }
-    TripSelectors.selectTravel = selectTravel;
+    TripSelectors.selectTravel = selectTravel as TripSelectorsApi["selectTravel"];
     function selectReturn(snapshot: any, trip: any, now: any) {
         const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
         const tasks = selectTasks(snapshot);
@@ -651,15 +651,15 @@ export const TripSelectors = {} as TripSelectorsApi;
             needsReturnPacking, returnPacked, home, needsStatus, notCarried, tasksOutstanding, tasksCompleted, outstandingPayables, duePayables, departureEvents, money
         };
     }
-    TripSelectors.selectReturn = selectReturn;
+    TripSelectors.selectReturn = selectReturn as TripSelectorsApi["selectReturn"];
     function selectTripHeader(snapshot: any, trip: any, now: any) {
         return { tripStatus: selectTripStatus(snapshot, trip, now), money: selectMoney(snapshot, now, trip.timeZone ?? Temporal.systemTimeZone()) };
     }
-    TripSelectors.selectTripHeader = selectTripHeader;
+    TripSelectors.selectTripHeader = selectTripHeader as TripSelectorsApi["selectTripHeader"];
     function selectToday(snapshot: any, trip: any, now: any) {
         return selectTravel(snapshot, trip, now);
     }
-    TripSelectors.selectToday = selectToday;
+    TripSelectors.selectToday = selectToday as TripSelectorsApi["selectToday"];
 }
 export class TripReadModelService {
     declare private readonly loader: TripSnapshotLoader;
