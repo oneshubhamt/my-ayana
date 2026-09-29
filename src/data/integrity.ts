@@ -361,4 +361,3 @@ export function analyzeIntegrity(data: IntegrityData = {}): IntegrityResult {
 }
 
 export const Integrity = Object.freeze({ analyze: analyzeIntegrity });
-export const ReferentialIntegrity = Integrity;

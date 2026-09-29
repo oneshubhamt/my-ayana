@@ -1,11 +1,15 @@
+import type { Person, Place } from "../domain";
 import * as Application from "../application";
 import { Format } from "./format";
 import { TripScopedController } from "./money";
 import { Accessibility, Feedback, escapeHtml } from "./primitives";
 
 export class RememberController extends TripScopedController {
-    [key: string]: any;
-    constructor(service: any) {
+    declare private readonly service: Application.RememberService;
+    declare private timeZone: string;
+    declare private peopleOptions: Person[];
+    declare private placeOptions: Place[];
+    constructor(service: Application.RememberService) {
         super();
         this.service = service;
     }
@@ -92,7 +96,7 @@ export class RememberController extends TripScopedController {
             void this.deletePlace(container, id, button);
         return true;
     }
-    handleInput(container: any, target: any) {
+    handleInput(_container: any, target: any) {
         if (!(target instanceof HTMLInputElement)) return false;
         const selector = target.matches("[data-remember-person-search]") ? "[data-remember-person-select]" : target.matches("[data-remember-place-search]") ? "[data-remember-place-select]" : null;
         if (!selector) return false;

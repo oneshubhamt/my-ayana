@@ -14,8 +14,8 @@ const PACKING_STATE_ORDER = [
     "need", "ready", "packed", "with-me", "return-packed", "home"
 ];
 export class PackingController extends TripScopedController {
-    [key: string]: any;
-    constructor(packing: any) {
+    declare private readonly packing: Application.PackingService;
+    constructor(packing: Application.PackingService) {
         super();
         this.packing = packing;
     }

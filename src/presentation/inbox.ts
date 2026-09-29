@@ -1,9 +1,14 @@
+import type { InboxItemId, TripId } from "../domain";
+import * as Application from "../application";
 import { Format } from "./format";
 import { Accessibility, escapeHtml } from "./primitives";
 
 export class InboxScreen {
-    [key: string]: any;
-    constructor(service: any, router: any) {
+    declare private readonly service: Application.InboxService;
+    declare private readonly router: Application.HashRouter;
+    declare private container: HTMLElement | null;
+    declare private catalog: Application.InboxCatalog | null;
+    constructor(service: Application.InboxService, router: Application.HashRouter) {
         this.service = service;
         this.router = router;
         this.container = null;
@@ -136,7 +141,7 @@ export class InboxScreen {
             field.value = "";
             await this.refresh();
             this.setMessage("Captured.", false);
-            this.container?.querySelector("[data-inbox-capture-form] textarea")?.focus();
+            this.container?.querySelector<HTMLTextAreaElement>("[data-inbox-capture-form] textarea")?.focus();
         }
         catch (error: any) {
             this.setMessage(this.errorMessage(error), true);
@@ -147,8 +152,8 @@ export class InboxScreen {
         if (!this.container || !this.catalog)
             return;
         const item = this.catalog.items.find((candidate: any) => candidate.id === id);
-        const dialog = this.container.querySelector("[data-inbox-dialog]");
-        const form = dialog?.querySelector("[data-inbox-organize-form]");
+        const dialog = this.container.querySelector<HTMLDialogElement>("[data-inbox-dialog]");
+        const form = dialog?.querySelector<HTMLFormElement>("[data-inbox-organize-form]");
         if (!item || !dialog || !form)
             return;
         const idField = form.elements.namedItem("itemId");
@@ -221,35 +226,45 @@ export class InboxScreen {
             message.classList.remove("is-error");
         }
         try {
-            const current = await this.service.get(itemId.value);
+            const current = await this.service.get(itemId.value as InboxItemId);
             if (!current)
                 throw new Error("Inbox item not found.");
             if (content.value !== current.content)
                 await this.service.update(current.id, content.value);
-            const input: any = {
-                destination: destination.value
+            const input: Application.InboxOrganizeInput = {
+                destination: destination.value as Application.InboxDestination,
+                ...(tripId instanceof HTMLSelectElement && tripId.value
+                    ? { tripId: tripId.value as TripId }
+                    : {}),
+                ...(when instanceof HTMLInputElement && when.value
+                    ? { startsAtLocal: when.value }
+                    : {}),
+                ...(cadence instanceof HTMLSelectElement
+                    ? { cadence: cadence.value }
+                    : {}),
+                ...(amount instanceof HTMLInputElement && amount.value
+                    ? { amount: Number(amount.value) }
+                    : {}),
+                ...(categoryName instanceof HTMLInputElement && categoryName.value.trim()
+                    ? { categoryName: categoryName.value }
+                    : {}),
+                ...(documentScope instanceof HTMLSelectElement
+                    ? { documentScope: documentScope.value as "global" | "trip" }
+                    : {}),
+                ...(documentKind instanceof HTMLSelectElement
+                    ? { documentKind: documentKind.value }
+                    : {}),
+                ...(documentReference instanceof HTMLInputElement && documentReference.value.trim()
+                    ? { documentReference: documentReference.value }
+                    : {}),
+                ...(documentUrl instanceof HTMLInputElement && documentUrl.value.trim()
+                    ? { documentUrl: documentUrl.value }
+                    : {}),
+                ...(documentNotes instanceof HTMLTextAreaElement && documentNotes.value.trim()
+                    ? { documentNotes: documentNotes.value }
+                    : {}),
             };
-            if (tripId instanceof HTMLSelectElement && tripId.value)
-                input.tripId = tripId.value;
-            if (when instanceof HTMLInputElement && when.value)
-                input.startsAtLocal = when.value;
-            if (cadence instanceof HTMLSelectElement)
-                input.cadence = cadence.value;
-            if (amount instanceof HTMLInputElement && amount.value)
-                input.amount = Number(amount.value);
-            if (categoryName instanceof HTMLInputElement && categoryName.value.trim())
-                input.categoryName = categoryName.value;
-            if (documentScope instanceof HTMLSelectElement)
-                input.documentScope = documentScope.value;
-            if (documentKind instanceof HTMLSelectElement)
-                input.documentKind = documentKind.value;
-            if (documentReference instanceof HTMLInputElement && documentReference.value.trim())
-                input.documentReference = documentReference.value;
-            if (documentUrl instanceof HTMLInputElement && documentUrl.value.trim())
-                input.documentUrl = documentUrl.value;
-            if (documentNotes instanceof HTMLTextAreaElement && documentNotes.value.trim())
-                input.documentNotes = documentNotes.value;
-            await this.service.organize(itemId.value, input);
+            await this.service.organize(itemId.value as InboxItemId, input);
             form.closest("dialog")?.close();
             await this.refresh();
             this.setMessage(`Moved to ${this.service.destinationLabel(input.destination)}.`, false);

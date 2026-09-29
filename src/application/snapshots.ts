@@ -20,7 +20,8 @@ const TRIP_SNAPSHOT_PROFILES: Readonly<Record<TripSnapshotProfile, readonly Trip
 });
 const TRIP_SNAPSHOT_SHARED_FIELDS = new Set<TripSnapshotField>(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);
 export class TripSnapshotLoader {
-    [key: string]: any;
+    declare private readonly repositories: TripSnapshotRepositories;
+
     constructor(repositories: TripSnapshotRepositories) {
         this.repositories = repositories;
     }
@@ -593,7 +594,8 @@ export const TripSelectors: any = {};
     TripSelectors.selectToday = selectToday;
 }
 export class TripReadModelService {
-    [key: string]: any;
+    declare private readonly loader: TripSnapshotLoader;
+
     constructor(loader: TripSnapshotLoader) {
         this.loader = loader;
     }

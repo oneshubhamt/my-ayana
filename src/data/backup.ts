@@ -385,8 +385,6 @@ export function validateBackup(value: unknown): BackupEnvelope {
   return value as unknown as BackupEnvelope;
 }
 
-export const BackupValidation = Object.freeze({ validate: validateBackup });
-
 export class BackupRepository {
   constructor(private readonly database: AppDatabase) {}
 

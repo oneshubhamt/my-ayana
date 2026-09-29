@@ -1,3 +1,4 @@
+import * as Application from "../application";
 import { GoalsHabitsController } from "./goals-habits";
 import { tripPresentationEmphasis } from "./emphasis";
 import { ItineraryController } from "./itinerary";
@@ -7,13 +8,18 @@ import { escapeHtml } from "./primitives";
 import { TaskController } from "./tasks";
 
 export class PlanController {
-    [key: string]: any;
-    constructor(preparation: any, tasks: any, packing: any, itinerary: any, goalsHabits: any) {
-        this.preparationUI = void 0;
-        this.tasksUI = void 0;
-        this.packingUI = void 0;
-        this.itineraryUI = void 0;
-        this.goalsHabitsUI = void 0;
+    declare readonly preparationUI: PreparationController;
+    declare readonly tasksUI: TaskController;
+    declare readonly packingUI: PackingController;
+    declare readonly itineraryUI: ItineraryController;
+    declare readonly goalsHabitsUI: GoalsHabitsController;
+    constructor(
+        preparation: Application.PreparationService,
+        tasks: Application.TaskService,
+        packing: Application.PackingService,
+        itinerary: Application.ItineraryService,
+        goalsHabits: Application.GoalsHabitsService,
+    ) {
         this.preparationUI = new PreparationController(preparation);
         this.tasksUI = new TaskController(tasks);
         this.packingUI = new PackingController(packing);

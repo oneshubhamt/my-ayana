@@ -1,20 +1,23 @@
+import type { ExpenseCategoryId, ExpenseId, IanaTimeZone, TripId } from "../domain";
+import type { PresentationContainer } from "./contracts";
 import * as Application from "../application";
 import { Format } from "./format";
 import { Accessibility, Feedback, escapeHtml } from "./primitives";
 
 export class TripScopedController {
-    [key: string]: any;
+    declare protected tripId: TripId | null;
+    declare private tripDataChanged: ((container: PresentationContainer, tripId: TripId) => void | Promise<void>) | null;
     constructor() {
         this.tripId = null;
         this.tripDataChanged = null;
     }
-    useTrip(tripId: any) {
+    useTrip(tripId: TripId | null): void {
         this.tripId = tripId;
     }
-    setTripDataChangedHandler(handler: any) {
+    setTripDataChangedHandler(handler: ((container: PresentationContainer, tripId: TripId) => void | Promise<void>) | null): void {
         this.tripDataChanged = handler;
     }
-    async notifyTripDataChanged(container: any, tripId: any = this.tripId) {
+    async notifyTripDataChanged(container: PresentationContainer, tripId: TripId | null = this.tripId): Promise<void> {
         if (!tripId || !this.tripDataChanged)
             return;
         try {
@@ -26,8 +29,9 @@ export class TripScopedController {
     }
 }
 export class MoneyController extends TripScopedController {
-    [key: string]: any;
-    constructor(money: any) {
+    declare private readonly money: Application.MoneyService;
+    declare private tripTimeZone: IanaTimeZone | null;
+    constructor(money: Application.MoneyService) {
         super();
         this.money = money;
         this.tripTimeZone = null;
@@ -226,7 +230,7 @@ ${this.renderExpenseDialog(catalog)}
         const name = form.elements.namedItem("categoryName");
         if (!(id instanceof HTMLInputElement) || !(name instanceof HTMLInputElement)) return;
         try {
-            await this.money.renameCategory(id.value, name.value);
+            await this.money.renameCategory(id.value as ExpenseCategoryId, name.value);
             await this.refresh(container);
             Accessibility.announce("Expense category renamed.");
         }
@@ -398,7 +402,7 @@ ${this.renderExpenseDialog(catalog)}
         if (!(id instanceof HTMLInputElement))
             return;
         try {
-            await this.money.updateExpense(id.value, this.expenseInput(form));
+            await this.money.updateExpense(id.value as ExpenseId, this.expenseInput(form));
             form.closest("dialog")?.close();
             await this.refresh(container, { selector: `[data-expense-id="${id.value}"]`, kind: "state" });
             Accessibility.announce("Expense updated.");

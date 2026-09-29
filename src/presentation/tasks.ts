@@ -4,8 +4,9 @@ import { TripScopedController } from "./money";
 import { Accessibility, escapeHtml } from "./primitives";
 
 export class TaskController extends TripScopedController {
-    [key: string]: any;
-    constructor(tasks: any) {
+    declare private readonly tasks: Application.TaskService;
+    declare private timeZone: string;
+    constructor(tasks: Application.TaskService) {
         super();
         this.tasks = tasks;
     }
@@ -67,11 +68,10 @@ export class TaskController extends TripScopedController {
         this.setError(form, "[data-task-add-error]", "");
         try {
             const data = new FormData(form);
-            const created = await this.tasks.create(tripId, { title: String(data.get("title") ?? "") });
+            await this.tasks.create(tripId, { title: String(data.get("title") ?? "") });
             await this.refresh(container, tripId);
             container.querySelector('[data-task-add-form] input[name="title"]')?.focus();
             Accessibility.announce("Task added.");
-            return created;
         } catch (error: any) {
             this.setError(form, "[data-task-add-error]", error instanceof Application.TaskValidationError ? error.message : "The task could not be added. Please try again.");
             if (!(error instanceof Application.TaskValidationError)) console.error("Task creation failed.", error);

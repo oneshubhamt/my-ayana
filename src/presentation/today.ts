@@ -3,8 +3,10 @@ import { Format } from "./format";
 import { Accessibility, escapeHtml } from "./primitives";
 
 export class GlobalTodayScreen {
-    [key: string]: any;
-    constructor(service: any, router: any) {
+    declare private readonly service: Application.GlobalTodayService;
+    declare private readonly router: Application.HashRouter;
+    declare private today: string;
+    constructor(service: Application.GlobalTodayService, router: Application.HashRouter) {
         this.service = service;
         this.router = router;
         this.today = Application.Temporal.localIsoDate();

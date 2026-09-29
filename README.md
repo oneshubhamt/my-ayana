@@ -14,15 +14,16 @@ The app intentionally uses hash-based navigation so the browser-ready build work
 
 ## Current release
 
-**Phase 17.17 — Bootstrap + strict closure**
+**Phase 17.18 — Full regression / architecture cleanup**
 
-This phase closes the staged TypeScript conversion without changing product behavior, routes, IndexedDB v15, or data semantics.
+This phase certifies the modular TypeScript architecture without changing product behavior, routes, IndexedDB v15, or data semantics.
 
-- `src/bootstrap.ts` is the typed composition root that wires Data → Application → Presentation;
-- `src/main.ts` is now a minimal typed startup entry;
-- the former `src/legacy/app.ts` runtime and Data/Application/Presentation compatibility namespace modules are removed;
-- the recovered mutable namespace/IIFE registration pattern is gone from canonical source;
-- every canonical TypeScript source file participates in strict checking with zero `@ts-nocheck`;
+- compiler dead-code checks (`noUnusedLocals` / `noUnusedParameters`) are enforced;
+- stale compatibility aliases and permissive class index signatures are removed;
+- stable Application/Presentation dependency and controller boundaries are explicitly typed;
+- runtime dependencies remain zero and development dependencies remain only exactly pinned TypeScript + esbuild;
+- current-schema reconciliation, backup validation and atomic persistence regressions are part of canonical QA;
+- direct-file Chromium QA exercises top-level routes, all Trip lifecycle routes, Money, real IndexedDB v15 creation and persistence across reload;
 - esbuild still generates one classic root `app.js` so direct-file use remains intact.
 
 ## Product structure
@@ -56,19 +57,21 @@ Normal browser use still has no runtime dependency or build step. Development us
 ```bash
 npm install
 npm test
+npm run test:full
 ```
 
 `npm test` strictly type-checks the canonical multi-module `src/` tree with TypeScript 7.0.2, bundles `src/main.ts` with esbuild, then runs syntax and regression checks against the generated root `app.js`.
 
-This runs JavaScript syntax checks plus the cumulative Phase 17.11–17.17 architecture, transaction, TypeScript-layer and strict-closure regression checks.
+`npm test` runs the cumulative Phase 17.11–17.18 syntax, architecture, transaction, TypeScript-layer, strict-closure and persistence regression checks. `npm run test:full` adds real headless-Chromium direct-file and IndexedDB QA; CI runs this full command.
 
-GitHub Actions runs the same QA automatically on pushes to `main` and on pull requests.
+GitHub Actions runs `npm run test:full` automatically on pushes to `main` and on pull requests.
 
 ## Architecture documentation
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — current product and engineering architecture.
-- [`DATA-ARCHITECTURE-17.11.md`](DATA-ARCHITECTURE-17.11.md) — current persistence/data contract.
+- [`DATA-ARCHITECTURE-17.11.md`](DATA-ARCHITECTURE-17.11.md) — persistence/data contract lineage.
 - [`PATCH-VERIFICATION-17.11.md`](PATCH-VERIFICATION-17.11.md) — Phase 17.11 verification record.
+- [`PHASE-17.18.md`](PHASE-17.18.md) — final cleanup scope and certification contract.
 
 ## Repository layout
 
@@ -87,10 +90,13 @@ my-ayana/
 ├── styles.css
 ├── qa/
 │   ├── verify-architecture-closure-17.11.mjs
-│   └── verify-transaction-patch-17.11.mjs
+│   ├── verify-transaction-patch-17.11.mjs
+│   ├── verify-system-regression-17.18.mjs
+│   └── verify-browser-smoke-17.18.mjs
 ├── ARCHITECTURE.md
 ├── DATA-ARCHITECTURE-17.11.md
 ├── PATCH-VERIFICATION-17.11.md
+├── PHASE-17.18.md
 ├── scripts/
 │   └── build.mjs
 ├── tsconfig.json

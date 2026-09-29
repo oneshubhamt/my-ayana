@@ -1,5 +1,6 @@
+import type { StorageInfoRepository } from "../data";
+
 export class StoragePersistenceService {
-    [key: string]: any;
     async request() {
         const storage = navigator.storage;
         if (!storage || typeof storage.persist !== "function")
@@ -17,8 +18,9 @@ export class StoragePersistenceService {
 }
 
 export class StorageStatusService {
-    [key: string]: any;
-    constructor(storageInfo: any, persistence: any) {
+    declare private readonly storageInfo: StorageInfoRepository;
+    declare private readonly persistence: StoragePersistenceService;
+    constructor(storageInfo: StorageInfoRepository, persistence: StoragePersistenceService) {
         this.storageInfo = storageInfo;
         this.persistence = persistence;
     }

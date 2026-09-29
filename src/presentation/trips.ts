@@ -1,3 +1,5 @@
+import type { TripId } from "../domain";
+import type { PresentationContainer } from "./contracts";
 import * as Application from "../application";
 import { Format } from "./format";
 import { MoneyController } from "./money";
@@ -8,6 +10,7 @@ import { RememberController } from "./remember";
 import { ReturnController } from "./return";
 import { TravelController } from "./travel";
 
+type TripFilter = "all" | "active" | "upcoming" | "extended" | "past";
 const FILTERS = [
     { id: "all", label: "All" },
     { id: "active", label: "Active" },
@@ -16,8 +19,8 @@ const FILTERS = [
     { id: "past", label: "Past" }
 ];
 export class TripManagementController {
-    [key: string]: any;
-    constructor(trips: any) { this.trips = trips; }
+    declare private readonly trips: Application.TripService;
+    constructor(trips: Application.TripService) { this.trips = trips; }
     renderDialogs() { return `${this.renderEditorDialog()}${this.renderDeleteDialog()}`; }
     handleClick(container: any, target: any, callbacks: any = {}) {
         const actionButton: any = target.closest("[data-trip-action]");
@@ -229,8 +232,11 @@ export class TripManagementController {
     }
 }
 export class TripsListScreen {
-    [key: string]: any;
-    constructor(trips: any, router: any, management: any) {
+    declare private readonly trips: Application.TripService;
+    declare private readonly router: Application.HashRouter;
+    declare private readonly management: TripManagementController;
+    declare private activeFilter: TripFilter;
+    constructor(trips: Application.TripService, router: Application.HashRouter, management: TripManagementController) {
         this.trips = trips;
         this.router = router;
         this.management = management;
@@ -358,8 +364,36 @@ export class TripsListScreen {
 }
 const lifecycleSections = () => Application.RouteVocabulary.lifecycle.map((id: any) => ({ id, ...RoutePresentation.trip[id] }));
 export class TripWorkspaceScreen {
-    [key: string]: any;
-    constructor(trips: any, preparation: any, tasks: any, packing: any, itinerary: any, goalsHabits: any, travel: any, returns: any, remember: any, money: any, readModels: any, router: any, management: any) {
+    declare private readonly trips: Application.TripService;
+    declare private readonly readModels: Application.TripReadModelService;
+    declare private readonly router: Application.HashRouter;
+    declare private readonly management: TripManagementController;
+    declare private currentTripId: TripId | null;
+    declare private currentWorkspaceRoute: Extract<Application.ResolvedRoute, { kind: "trip" }> | null;
+    declare private currentMoneyRoute: Extract<Application.ResolvedRoute, { kind: "trip-money" }> | null;
+    declare private workspaceTransitionSequence: number;
+    declare private derivedRefreshSequence: number;
+    declare private readonly planUI: PlanController;
+    declare private readonly travelUI: TravelController;
+    declare private readonly returnUI: ReturnController;
+    declare private readonly rememberUI: RememberController;
+    declare private readonly moneyUI: MoneyController;
+
+    constructor(
+        trips: Application.TripService,
+        preparation: Application.PreparationService,
+        tasks: Application.TaskService,
+        packing: Application.PackingService,
+        itinerary: Application.ItineraryService,
+        goalsHabits: Application.GoalsHabitsService,
+        travel: Application.TravelService,
+        returns: Application.ReturnService,
+        remember: Application.RememberService,
+        money: Application.MoneyService,
+        readModels: Application.TripReadModelService,
+        router: Application.HashRouter,
+        management: TripManagementController,
+    ) {
         this.trips = trips;
         this.readModels = readModels;
         this.router = router;
@@ -374,7 +408,7 @@ export class TripWorkspaceScreen {
         this.returnUI = new ReturnController(returns, router);
         this.rememberUI = new RememberController(remember);
         this.moneyUI = new MoneyController(money);
-        const refreshDerived = async (container: any, tripId: any) => this.refreshDerivedWorkspace(container, tripId);
+        const refreshDerived = async (container: PresentationContainer, tripId: TripId) => this.refreshDerivedWorkspace(container, tripId);
         this.planUI.setTripDataChangedHandler(refreshDerived);
         this.travelUI.setTripDataChangedHandler(refreshDerived);
         this.returnUI.setTripDataChangedHandler(refreshDerived);
@@ -384,7 +418,7 @@ export class TripWorkspaceScreen {
     async mountWorkspace(container: any, route: any) {
         const existing = container.querySelector('[data-screen="trip"][data-trip-detail]');
         const existingTripId = existing instanceof HTMLElement ? existing.dataset.tripDetail : null;
-        if (existingTripId === route.tripId && this.currentWorkspaceRoute?.tripId === route.tripId && this.currentWorkspaceRoute.lifecycle !== route.lifecycle) {
+        if (existingTripId === route.tripId && this.currentWorkspaceRoute?.tripId === route.tripId && this.currentWorkspaceRoute?.lifecycle !== route.lifecycle) {
             await this.transitionWorkspaceLifecycle(container, route);
             return;
         }

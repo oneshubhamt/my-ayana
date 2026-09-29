@@ -1,11 +1,17 @@
+import type { Trip, TripId } from "../domain";
+import type { PresentationContainer } from "./contracts";
 import * as Application from "../application";
 import { tripPresentationEmphasis } from "./emphasis";
 import { Format } from "./format";
 import { Accessibility, escapeHtml } from "./primitives";
 
 export class TravelController {
-    [key: string]: any;
-    constructor(service: any, router: any) {
+    declare private readonly service: Application.TravelService;
+    declare private readonly router: Application.HashRouter;
+    declare private trip: Trip | null;
+    declare private today: string | null;
+    declare private tripDataChanged: ((container: PresentationContainer, tripId: TripId) => void | Promise<void>) | null;
+    constructor(service: Application.TravelService, router: Application.HashRouter) {
         this.service = service;
         this.router = router;
         this.trip = null;
@@ -254,6 +260,18 @@ export class TravelController {
         }
         catch (error) {
             console.error("Travel preparation update failed.", error);
+            input.checked = !completed;
+            input.disabled = false;
+        }
+    }
+    async setTask(container: any, id: any, completed: any, input: any) {
+        input.disabled = true;
+        try {
+            await this.service.setTaskCompleted(id, completed);
+            await this.refresh(container);
+        }
+        catch (error) {
+            console.error("Travel task update failed.", error);
             input.checked = !completed;
             input.disabled = false;
         }
