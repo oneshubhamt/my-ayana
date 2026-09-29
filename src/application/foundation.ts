@@ -18,8 +18,9 @@ export class StoragePersistenceService {
 }
 
 export class StorageStatusService {
-    [key: string]: any;
-    constructor(storageInfo: any, persistence: any) {
+    declare private readonly storageInfo: StorageInfoRepository;
+    declare private readonly persistence: StoragePersistenceService;
+    constructor(storageInfo: StorageInfoRepository, persistence: StoragePersistenceService) {
         this.storageInfo = storageInfo;
         this.persistence = persistence;
     }
