@@ -1409,7 +1409,7 @@
   var Text = {};
   {
     let required2 = function(value, maxLength, emptyMessage, longMessage, makeError, collapseWhitespace = true) {
-      const trimmed = value.trim();
+      const trimmed = value?.trim() ?? "";
       const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
       if (!normalized)
         throw makeError(emptyMessage);
@@ -1486,7 +1486,7 @@
   var Dates = {};
   {
     let isIsoDate2 = function(value) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
         return false;
       const [yearText, monthText, dayText] = value.split("-");
       const year = Number(yearText);
@@ -1522,7 +1522,7 @@
   var localDateTimeToIso;
   var optionalLocalDateTimeToIso;
   function normalizeCurrencyCode(value) {
-    const normalized = value.trim().toUpperCase();
+    const normalized = value?.trim().toUpperCase() ?? "";
     return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
   }
   function normalizeTwoDecimalCurrencyCode(value) {
@@ -2074,15 +2074,15 @@
       const openTasks = tasks.items.filter((task) => !task.completed);
       const departureTaskOutstanding = openTasks.filter((task) => {
         const due = taskDueDate2(task, timeZone);
-        return Boolean(due) && due <= trip.startDate;
+        return due !== void 0 && due <= trip.startDate;
       }).length;
       const activeTaskOutstanding = openTasks.filter((task) => {
         const due = taskDueDate2(task, timeZone);
-        return Boolean(due) && due <= today;
+        return due !== void 0 && due <= today;
       }).length;
       const returnTaskOutstanding = openTasks.filter((task) => {
         const due = taskDueDate2(task, timeZone);
-        return Boolean(due) && due <= trip.endDate;
+        return due !== void 0 && due <= trip.endDate;
       }).length;
       const closureTaskOutstanding = openTasks.length;
       const payables = money.payables.map((entry) => entry.payable);
@@ -2103,7 +2103,7 @@
         if (departurePayablesOutstanding) issues.push(`${departurePayablesOutstanding} ${departurePayablesOutstanding === 1 ? "payment" : "payments"} due by departure`);
         const relevantTotal = preparation.items.length + packing.entries.length + tasks.items.filter((task) => {
           const due = taskDueDate2(task, timeZone);
-          return Boolean(due) && due <= trip.startDate;
+          return due !== void 0 && due <= trip.startDate;
         }).length + payables.filter((payable) => Boolean(payable.dueDate) && payable.dueDate <= trip.startDate).length;
         status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
       } else if (phase === "active") {
@@ -2321,8 +2321,10 @@
       return new Map(trips.map((trip) => [trip.id, TripSelectors.selectToday(snapshots.get(trip.id), trip, now)]));
     }
     plan(snapshot, trip, now) {
-      const tasks = TripSelectors.selectTasks(snapshot);
-      tasks.timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+      const tasks = {
+        ...TripSelectors.selectTasks(snapshot),
+        timeZone: trip.timeZone ?? Temporal.systemTimeZone()
+      };
       return {
         preparation: TripSelectors.selectPreparation(snapshot),
         tasks,
@@ -2410,9 +2412,10 @@
     }
     async catalog(tripId) {
       const [tasks, trip] = await Promise.all([this.repository.listForTrip(tripId), this.tripRepository.get(tripId)]);
-      const catalog = TripSelectors.selectTasks({ tasks });
-      catalog.timeZone = trip?.timeZone ?? Temporal.systemTimeZone();
-      return catalog;
+      return {
+        ...TripSelectors.selectTasks({ tasks }),
+        timeZone: trip?.timeZone ?? Temporal.systemTimeZone()
+      };
     }
     get(id) {
       return this.repository.get(id);
@@ -2815,7 +2818,7 @@
       if (override && !Temporal.isValidTimeZone(override))
         throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
       const effectiveTimeZone = override || tripTimeZone;
-      const startsAt = Dates.localDateTimeToIso(input.startsAtLocal, effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", (message) => new ItineraryValidationError(message));
+      const startsAt = Dates.localDateTimeToIso(input.startsAtLocal ?? "", effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", (message) => new ItineraryValidationError(message));
       const timeZone = override && override !== tripTimeZone ? override : void 0;
       const location = Text.optional(input.location, 180, "Keep the location under 180 characters.", (message) => new ItineraryValidationError(message));
       const notes = Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", (message) => new ItineraryValidationError(message));
@@ -4229,7 +4232,6 @@
     money: MONEY_ROUTE,
     more: freezeRouteList(["items", "people", "documents", "export", "settings"])
   });
-  var RouteVocabulary = ROUTE_VOCABULARY;
   var ROUTES = Object.freeze(
     Object.fromEntries(
       ROUTE_VOCABULARY.topLevel.map((name) => [
@@ -4456,7 +4458,7 @@
           region.textContent = message;
       }, 20);
     },
-    openDialog(dialog, initialSelector = void 0) {
+    openDialog(dialog, initialSelector) {
       if (!(dialog instanceof HTMLDialogElement) || dialog.open)
         return;
       const active = document.activeElement;
@@ -4541,6 +4543,7 @@
     }, timelineDate2 = function(iso) {
       return new Intl.DateTimeFormat(void 0, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(isoDate2(iso));
     }, dateTime2 = function(iso, timeZone) {
+      if (!iso) return "";
       return Temporal.formatTripDateTime(iso, timeZone ?? Temporal.systemTimeZone(), {
         day: "numeric",
         month: "short",
@@ -4563,6 +4566,7 @@
       const rangeFormatter = formatter;
       return typeof rangeFormatter.formatRange === "function" ? rangeFormatter.formatRange(start, end) : `${formatter.format(start)} – ${formatter.format(end)}`;
     }, localDateTimeInput2 = function(iso, timeZone) {
+      if (!iso) return "";
       return Temporal.instantToTripLocal(iso, timeZone ?? Temporal.systemTimeZone());
     }, personLabel2 = function(person) {
       const detail = person.email || person.phone || person.otherContact || person.socialLink || `ID ${String(person.id).slice(-6)}`;
@@ -6233,11 +6237,11 @@ This will replace ${current.recordCount} current user records with ${inspected.r
       }
     }
   };
-  var moreSections = () => RouteVocabulary.more.map((id) => ({ id, ...RoutePresentation.more[id] }));
+  var moreSections = () => ROUTE_VOCABULARY.more.map((id) => ({ id, ...RoutePresentation.more[id] }));
   var MoreScreen = class {
     constructor(services, router) {
       this.router = router;
-      this.section = RouteVocabulary.more[0];
+      this.section = ROUTE_VOCABULARY.more[0];
       this.container = null;
       const refresh = () => this.refresh();
       this.controllers = Object.freeze({
@@ -9336,7 +9340,7 @@ ${this.renderSectionNavigation(route.section)}
       return `<div class="screen" data-screen="error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Local data is unavailable</p><p>Ayana could not read its trip records in this browser.</p></section></div>`;
     }
   };
-  var lifecycleSections = () => RouteVocabulary.lifecycle.map((id) => ({ id, ...RoutePresentation.trip[id] }));
+  var lifecycleSections = () => ROUTE_VOCABULARY.lifecycle.map((id) => ({ id, ...RoutePresentation.trip[id] }));
   var TripWorkspaceScreen = class {
     constructor(trips, preparation, tasks, packing, itinerary, goalsHabits, travel, returns, remember, money, readModels, router, management) {
       this.trips = trips;
@@ -9693,7 +9697,7 @@ ${this.management.renderDialogs()}
   };
 
   // src/presentation/shell.ts
-  var topLevelNavigation = () => RouteVocabulary.topLevel.map((route) => ({ route, ...RoutePresentation.topLevel[route] }));
+  var topLevelNavigation = () => ROUTE_VOCABULARY.topLevel.map((route) => ({ route, ...RoutePresentation.topLevel[route] }));
   var AppShell = class {
     constructor(dependencies) {
       this.dependencies = dependencies;
