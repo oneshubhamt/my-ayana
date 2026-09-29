@@ -242,7 +242,7 @@ export class TripsListScreen {
         this.management = management;
         this.activeFilter = "all";
     }
-    async mount(container: any) {
+    async mount(container: PresentationContainer): Promise<void> {
         const expectedHash = this.router.routeFor("trips").hash;
         container.innerHTML = this.renderLoading("Trips");
         try {
