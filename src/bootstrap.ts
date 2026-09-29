@@ -54,7 +54,8 @@ import {
   TripService,
   TripSnapshotLoader,
 } from "./application";
-import { AppShell, BrowserDownloadBackupDestination, kernel } from "./presentation";
+import { AppShell, kernel } from "./presentation";
+import { BrowserDownloadBackupDestination } from "./presentation/backup-destination";
 
 export function composeAyana(): AppShell {
   const database = new AppDatabase();
