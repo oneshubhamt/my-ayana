@@ -484,6 +484,11 @@ try {
   );
 
   await waitForRoute("#/trips", '[data-screen="trips"]', "Trips · Ayana");
+  await click('[data-trip-filter="all"]');
+  await waitFor(
+    `Boolean(document.querySelector('[data-trip-id="${shortId}"]'))`,
+    "All Trips filter restores the active short Trip after Past-filter QA.",
+  );
   await evaluateFor(sessionId, `document.querySelector('[data-trip-id="${shortId}"] [data-trip-action="edit"]')?.click()`);
   await waitFor('document.querySelector("[data-trip-editor]")?.open === true', "Trip editor opens for update.");
   await evaluateFor(
