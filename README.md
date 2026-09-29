@@ -14,14 +14,16 @@ The app intentionally uses hash-based navigation so the browser-ready build work
 
 ## Current release
 
-**Phase 17.18 — Full regression / architecture cleanup**
+**Phase 17.19 — Architectural completion**
 
-This phase certifies the modular TypeScript architecture without changing product behavior, routes, IndexedDB v15, or data semantics.
+This phase closes the remaining architectural TypeScript boundaries without changing product behavior, routes, IndexedDB v15, or data semantics.
 
 - compiler dead-code checks (`noUnusedLocals` / `noUnusedParameters`) are enforced;
 - stale compatibility aliases and permissive class index signatures are removed;
-- stable Application/Presentation dependency, selector/read-model, router, formatting/navigation and screen boundaries are explicitly typed;
+- every exported Presentation controller/screen boundary is explicitly typed and implementation-only helpers are private or file-internal;
 - runtime dependencies remain zero; the exactly pinned TypeScript + esbuild development toolchain is lockfile-backed and CI installs it with `npm ci`;
+- Data owns nominal persisted-record contracts and explicit persisted↔Domain adapters; snapshots/read models remain Application contracts;
+- Ayana-facing Connected Data ports exist for attachment storage, backup codec/destination/encryption, checkpoints and storage health, while Drive/OPFS features remain deferred to 18.x;
 - current-schema reconciliation, backup validation and atomic persistence regressions are part of canonical QA;
 - direct-file Chromium QA exercises UI Trip CRUD, switching, short/extended behavior, packing lifecycle, derived Today, past-trip access, Inbox, export, responsive/mobile layout, keyboard/focus behavior, deletion/error recovery, all Trip lifecycle routes, Money, real IndexedDB v15 and persistence across reload;
 - a deterministic Application regression matrix covers the major CRUD/lifecycle service families;
@@ -59,20 +61,20 @@ Normal browser use still has no runtime dependency or build step. Development us
 npm ci
 npm test
 npm run test:full
+npm run test:programme
 ```
 
 `npm test` strictly type-checks the canonical multi-module `src/` tree with TypeScript 7.0.2, bundles `src/main.ts` with esbuild, then runs syntax and regression checks against the generated root `app.js`.
 
-`npm test` runs the cumulative Phase 17.11–17.18 syntax, architecture, transaction, TypeScript-layer, strict-closure and persistence regression checks. `npm run test:full` adds real headless-Chromium direct-file and IndexedDB QA; CI runs this full command.
-
-GitHub Actions runs `npm run test:full` automatically on pushes to `main` and on pull requests.
+`npm test` runs the cumulative Phase 17.11–17.18 syntax, architecture, transaction, TypeScript-layer, strict-closure and persistence regression checks. `npm run test:full` adds real headless-Chromium direct-file and IndexedDB QA. `npm run test:programme` runs that unchanged full suite and then the Phase 17.19 architectural-completion checks; CI runs the programme command.
 
 ## Architecture documentation
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — current product and engineering architecture.
 - [`DATA-ARCHITECTURE-17.11.md`](DATA-ARCHITECTURE-17.11.md) — persistence/data contract lineage.
 - [`PATCH-VERIFICATION-17.11.md`](PATCH-VERIFICATION-17.11.md) — Phase 17.11 verification record.
-- [`PHASE-17.18.md`](PHASE-17.18.md) — final cleanup scope and certification contract.
+- [`PHASE-17.18.md`](PHASE-17.18.md) — regression/cleanup certification record.
+- [`PHASE-17.19.md`](PHASE-17.19.md) — architectural completion and pre-18.x port contract.
 
 ## Repository layout
 
@@ -95,11 +97,13 @@ my-ayana/
 │   ├── verify-system-regression-17.18.mjs
 │   ├── verify-typescript-programme-closure-17.18.mjs
 │   ├── verify-application-crud-17.18.mjs
-│   └── verify-browser-smoke-17.18.mjs
+│   ├── verify-browser-smoke-17.18.mjs
+│   └── verify-architectural-completion-17.19.mjs
 ├── ARCHITECTURE.md
 ├── DATA-ARCHITECTURE-17.11.md
 ├── PATCH-VERIFICATION-17.11.md
 ├── PHASE-17.18.md
+├── PHASE-17.19.md
 ├── scripts/
 │   └── build.mjs
 ├── tsconfig.json
