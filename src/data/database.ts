@@ -1,4 +1,5 @@
-import type { Place, PlaceVisit, TripId } from "../domain";
+import type { Place, TripId } from "../domain";
+import type { PersistedUserRecordMap } from "./records";
 import {
   DATABASE_NAME,
   DATABASE_VERSION,
@@ -280,8 +281,8 @@ export class AppDatabase {
   }
 
   async savePlaceVisitLifecycle(
-    visit: PlaceVisit,
-    newPlace?: Place,
+    visit: PersistedUserRecordMap[typeof STORES.placeVisits],
+    newPlace?: PersistedUserRecordMap[typeof STORES.places],
     oldPlaceId?: Place["id"],
   ): Promise<void> {
     const database = await this.open();
@@ -324,7 +325,9 @@ export class AppDatabase {
     }
   }
 
-  async deletePlaceVisitLifecycle(visit: PlaceVisit): Promise<void> {
+  async deletePlaceVisitLifecycle(
+    visit: PersistedUserRecordMap[typeof STORES.placeVisits],
+  ): Promise<void> {
     const database = await this.open();
     const transaction = database.transaction(
       [STORES.places, STORES.placeVisits],
