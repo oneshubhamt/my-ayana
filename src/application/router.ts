@@ -3,7 +3,7 @@ import { Application, TravelCompanion } from "./namespace";
 const freezeRouteList = (values: any) => Object.freeze([...values]);
 const LIFECYCLE_ROUTES = freezeRouteList(["plan", "travel", "return", "remember"]);
 const MONEY_ROUTE = "money";
-const ROUTE_VOCABULARY: any = Object.freeze({
+export const ROUTE_VOCABULARY: any = Object.freeze({
     topLevel: freezeRouteList(["trips", "today", "inbox", "more"]),
     lifecycle: LIFECYCLE_ROUTES,
     money: MONEY_ROUTE,
@@ -15,7 +15,7 @@ const DEFAULT_MORE_SECTION = ROUTE_VOCABULARY.more[0];
 const MORE_ROUTE_PATTERN = new RegExp(`^#/more/(${ROUTE_VOCABULARY.more.join("|")})$`);
 const WORKSPACE_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/(${ROUTE_VOCABULARY.lifecycle.join("|")})$`);
 const MONEY_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/${MONEY_ROUTE}$`);
-class HashRouter {
+export class HashRouter {
     [key: string]: any;
     constructor() {
         this.listener = null;

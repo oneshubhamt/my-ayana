@@ -1,6 +1,14 @@
+import type { Trip } from "../domain";
+import type {
+  TripLifecycle,
+  TripSnapshot,
+  TripSnapshotField,
+  TripSnapshotProfile,
+  TripSnapshotRepositories,
+} from "./contracts";
 import { Application, TravelCompanion } from "./namespace";
 
-const TRIP_SNAPSHOT_PROFILES: any = Object.freeze({
+const TRIP_SNAPSHOT_PROFILES: Readonly<Record<TripSnapshotProfile, readonly TripSnapshotField[]>> = Object.freeze({
     plan: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     itinerary: ["itineraryEvents", "people", "documents", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
@@ -10,18 +18,18 @@ const TRIP_SNAPSHOT_PROFILES: any = Object.freeze({
     money: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     today: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
 });
-const TRIP_SNAPSHOT_SHARED_FIELDS = new Set(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);
-class TripSnapshotLoader {
+const TRIP_SNAPSHOT_SHARED_FIELDS = new Set<TripSnapshotField>(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);
+export class TripSnapshotLoader {
     [key: string]: any;
-    constructor(repositories: any) {
+    constructor(repositories: TripSnapshotRepositories) {
         this.repositories = repositories;
     }
-    async load(tripId: any, profile: any) {
+    async load(tripId: Trip["id"], profile: TripSnapshotProfile): Promise<TripSnapshot> {
         const fields = this.fields(profile);
         const shared = await this.loadShared(fields);
         return this.loadTrip(tripId, fields, shared);
     }
-    async loadMany(tripIds: any, profile: any) {
+    async loadMany(tripIds: readonly Trip["id"][], profile: TripSnapshotProfile): Promise<Map<Trip["id"], TripSnapshot>> {
         const uniqueTripIds = [...new Set(tripIds)];
         if (uniqueTripIds.length === 0)
             return new Map();
@@ -30,13 +38,13 @@ class TripSnapshotLoader {
         const snapshots = await Promise.all(uniqueTripIds.map((tripId: any) => this.loadTrip(tripId, fields, shared)));
         return new Map(snapshots.map((snapshot: any) => [snapshot.tripId, snapshot]));
     }
-    fields(profile: any) {
+    fields(profile: TripSnapshotProfile): Set<TripSnapshotField> {
         const configured = TRIP_SNAPSHOT_PROFILES[profile];
         if (!configured)
             throw new Error(`Unknown trip snapshot profile: ${profile}`);
         return new Set(configured);
     }
-    empty(tripId: any) {
+    empty(tripId: Trip["id"]): TripSnapshot {
         return {
             tripId,
             preparationTasks: [],
@@ -61,7 +69,7 @@ class TripSnapshotLoader {
             defaultCurrency: "INR"
         };
     }
-    async loadShared(fields: any) {
+    async loadShared(fields: ReadonlySet<TripSnapshotField>): Promise<Partial<TripSnapshot>> {
         const shared: any = {};
         const jobs: any[] = [];
         const load = (field: any, job: any) => {
@@ -78,8 +86,8 @@ class TripSnapshotLoader {
         await Promise.all(jobs);
         return shared;
     }
-    async loadTrip(tripId: any, fields: any, shared: any) {
-        const snapshot: any = { ...this.empty(tripId), ...shared };
+    async loadTrip(tripId: Trip["id"], fields: ReadonlySet<TripSnapshotField>, shared: Partial<TripSnapshot>): Promise<TripSnapshot> {
+        const snapshot: TripSnapshot = { ...this.empty(tripId), ...shared };
         const jobs: any[] = [];
         const load = (field: any, job: any) => {
             if (!fields.has(field) || TRIP_SNAPSHOT_SHARED_FIELDS.has(field))
@@ -110,7 +118,7 @@ class TripSnapshotLoader {
     }
 }
 Application.TripSnapshotLoader = TripSnapshotLoader;
-let TripSelectors: any;
+export let TripSelectors: any;
 (function (TripSelectors) {
     const PACKING_STATE_ORDER = ["need", "ready", "packed", "with-me", "return-packed", "home"];
     function selectPreparation(snapshot: any) {
@@ -582,12 +590,12 @@ let TripSelectors: any;
     }
     TripSelectors.selectToday = selectToday;
 })(TripSelectors = Application.TripSelectors || (Application.TripSelectors = {}));
-class TripReadModelService {
+export class TripReadModelService {
     [key: string]: any;
-    constructor(loader: any) {
+    constructor(loader: TripSnapshotLoader) {
         this.loader = loader;
     }
-    async workspace(trip: any, lifecycle: any, now: any = new Date()) {
+    async workspace(trip: Trip, lifecycle: TripLifecycle, now: Date = new Date()) {
         const snapshot = await this.loader.load(trip.id, lifecycle);
         const header = Application.TripSelectors.selectTripHeader(snapshot, trip, now);
         return {
@@ -599,7 +607,7 @@ class TripReadModelService {
             money: header.money
         };
     }
-    async lifecycle(trip: any, lifecycle: any, now: any = new Date()) {
+    async lifecycle(trip: Trip, lifecycle: TripLifecycle, now: Date = new Date()) {
         const profile = lifecycle === "remember" ? "remember-content" : lifecycle;
         const snapshot = await this.loader.load(trip.id, profile);
         if (lifecycle === "plan")
@@ -612,11 +620,11 @@ class TripReadModelService {
             return Application.TripSelectors.selectRemember(snapshot, trip);
         return null;
     }
-    async moneyWorkspace(trip: any, now: any = new Date()) {
+    async moneyWorkspace(trip: Trip, now: Date = new Date()) {
         const snapshot = await this.loader.load(trip.id, "money");
         return Application.TripSelectors.selectTripHeader(snapshot, trip, now);
     }
-    async todayTrips(trips: any, now: any = new Date()) {
+    async todayTrips(trips: readonly Trip[], now: Date = new Date()) {
         const snapshots = await this.loader.loadMany(trips.map((trip: any) => trip.id), "today");
         return new Map(trips.map((trip: any) => [trip.id, Application.TripSelectors.selectToday(snapshots.get(trip.id), trip, now)]));
     }

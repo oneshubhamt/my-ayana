@@ -1,6 +1,6 @@
 import { Application, TravelCompanion } from "./namespace";
 
-class PreparationValidationError extends Error {
+export class PreparationValidationError extends Error {
     [key: string]: any;
     constructor(message: any) {
         super(message);
@@ -8,7 +8,7 @@ class PreparationValidationError extends Error {
     }
 }
 Application.PreparationValidationError = PreparationValidationError;
-class PreparationService {
+export class PreparationService {
     [key: string]: any;
     constructor(repository: any) {
         this.repository = repository;
@@ -68,7 +68,7 @@ class PreparationService {
 Application.PreparationService = PreparationService;
 
 const TASK_PRIORITIES = ["normal", "important"];
-class TaskValidationError extends Error {
+export class TaskValidationError extends Error {
     [key: string]: any;
     constructor(message: any) {
         super(message);
@@ -76,7 +76,7 @@ class TaskValidationError extends Error {
     }
 }
 Application.TaskValidationError = TaskValidationError;
-class TaskService {
+export class TaskService {
     [key: string]: any;
     constructor(repository: any, tripRepository: any) {
         this.repository = repository;
@@ -156,7 +156,7 @@ class TaskService {
 Application.TaskService = TaskService;
 
 const HABIT_CADENCES = ["daily", "weekly", "flexible"];
-class GoalsHabitsValidationError extends Error {
+export class GoalsHabitsValidationError extends Error {
     [key: string]: any;
     constructor(message: any) {
         super(message);
@@ -164,7 +164,7 @@ class GoalsHabitsValidationError extends Error {
     }
 }
 Application.GoalsHabitsValidationError = GoalsHabitsValidationError;
-class GoalsHabitsService {
+export class GoalsHabitsService {
     [key: string]: any;
     constructor(goals: any, habits: any, habitCheckIns: any) {
         this.goals = goals;
@@ -302,7 +302,7 @@ const PACKING_STATES = [
     "return-packed",
     "home"
 ];
-class PackingValidationError extends Error {
+export class PackingValidationError extends Error {
     [key: string]: any;
     constructor(message: any) {
         super(message);
@@ -310,7 +310,7 @@ class PackingValidationError extends Error {
     }
 }
 Application.PackingValidationError = PackingValidationError;
-class PackingService {
+export class PackingService {
     [key: string]: any;
     constructor(itemRepository: any, tripItemRepository: any) {
         this.itemRepository = itemRepository;
@@ -436,7 +436,7 @@ class PackingService {
 Application.PackingService = PackingService;
 
 const REMINDER_VALUES = [0, 15, 30, 60, 120, 1440];
-class ItineraryValidationError extends Error {
+export class ItineraryValidationError extends Error {
     [key: string]: any;
     constructor(message: any) {
         super(message);
@@ -444,7 +444,7 @@ class ItineraryValidationError extends Error {
     }
 }
 Application.ItineraryValidationError = ItineraryValidationError;
-class ItineraryService {
+export class ItineraryService {
     [key: string]: any;
     constructor(itineraryRepository: any, documents: any, snapshotLoader: any, tripRepository: any) {
         this.itineraryRepository = itineraryRepository;
@@ -586,7 +586,7 @@ class ItineraryService {
 }
 Application.ItineraryService = ItineraryService;
 
-class TravelService {
+export class TravelService {
     [key: string]: any;
     constructor(preparation: any, tasks: any, packing: any, goalsHabits: any, habitCheckIns: any, snapshotLoader: any) {
         this.preparation = preparation;
@@ -643,7 +643,7 @@ class TravelService {
 }
 Application.TravelService = TravelService;
 
-class GlobalTodayService {
+export class GlobalTodayService {
     [key: string]: any;
     constructor(trips: any, readModels: any, travel: any) {
         this.trips = trips;
@@ -718,7 +718,7 @@ class GlobalTodayService {
 }
 Application.GlobalTodayService = GlobalTodayService;
 
-class ReturnService {
+export class ReturnService {
     [key: string]: any;
     constructor(tasks: any, packing: any, snapshotLoader: any) {
         this.tasks = tasks;
@@ -739,7 +739,7 @@ class ReturnService {
 Application.ReturnService = ReturnService;
 
 const JOURNAL_TYPES = ["journal", "note", "decision", "reflection"];
-class RememberValidationError extends Error {
+export class RememberValidationError extends Error {
     [key: string]: any;
     constructor(message: any) {
         super(message);
@@ -747,7 +747,7 @@ class RememberValidationError extends Error {
     }
 }
 Application.RememberValidationError = RememberValidationError;
-class RememberService {
+export class RememberService {
     [key: string]: any;
     constructor(journal: any, people: any, encounters: any, places: any, placeVisits: any, tripRepository: any) {
         this.journal = journal;
@@ -984,7 +984,7 @@ class RememberService {
             }
 Application.RememberService = RememberService;
 
-class TripValidationError extends Error {
+export class TripValidationError extends Error {
     [key: string]: any;
     constructor(message: any) {
         super(message);
@@ -992,7 +992,7 @@ class TripValidationError extends Error {
     }
 }
 Application.TripValidationError = TripValidationError;
-class TripService {
+export class TripService {
     [key: string]: any;
     constructor(repository: any, aggregateRepository: any) {
         this.repository = repository;
@@ -1095,7 +1095,7 @@ class TripService {
 }
 Application.TripService = TripService;
 
-class InboxValidationError extends Error {
+export class InboxValidationError extends Error {
     [key: string]: any;
     constructor(message: any) {
         super(message);
@@ -1103,7 +1103,7 @@ class InboxValidationError extends Error {
     }
 }
 Application.InboxValidationError = InboxValidationError;
-class InboxDestinationHandlers {
+export class InboxDestinationHandlers {
     [key: string]: any;
     constructor(services: any) {
         this.handlers = new Map([
@@ -1166,7 +1166,7 @@ class InboxDestinationHandlers {
     }
 }
 Application.InboxDestinationHandlers = InboxDestinationHandlers;
-class InboxService {
+export class InboxService {
     [key: string]: any;
     constructor(repository: any, trips: any, destinations: any) {
         this.repository = repository;
@@ -1239,7 +1239,7 @@ class InboxService {
 }
 Application.InboxService = InboxService;
 
-class MoneyValidationError extends Error {
+export class MoneyValidationError extends Error {
     [key: string]: any;
     constructor(message: any) {
         super(message);
@@ -1247,7 +1247,7 @@ class MoneyValidationError extends Error {
     }
 }
 Application.MoneyValidationError = MoneyValidationError;
-class MoneyService {
+export class MoneyService {
     [key: string]: any;
     constructor(settingsRepository: any, categoryRepository: any, categoryBudgetRepository: any, expenseRepository: any, payableRepository: any, appSettingsRepository: any, itineraryRepository: any, tripRepository: any) {
         this.settingsRepository = settingsRepository;
@@ -1596,7 +1596,7 @@ class MoneyService {
 }
 Application.MoneyService = MoneyService;
 
-class ResourceValidationError extends Error {
+export class ResourceValidationError extends Error {
     [key: string]: any;
     constructor(message: any) {
         super(message);
@@ -1617,7 +1617,7 @@ const ResourceValidation: any = {
         return Application.Text.optional(value, max, longMessage, (message: any) => new ResourceValidationError(message), collapseWhitespace);
     }
 };
-class ItemLibraryService {
+export class ItemLibraryService {
     [key: string]: any;
     constructor(items: any, tripItems: any) { this.items = items; this.tripItems = tripItems; }
     async catalog() {
@@ -1655,7 +1655,7 @@ class ItemLibraryService {
     }
 }
 Application.ItemLibraryService = ItemLibraryService;
-class PeopleService {
+export class PeopleService {
     [key: string]: any;
     constructor(people: any, encounters: any, itinerary: any) { this.people = people; this.encounters = encounters; this.itinerary = itinerary; }
     async catalog() {
@@ -1704,7 +1704,7 @@ class PeopleService {
     }
 }
 Application.PeopleService = PeopleService;
-class DocumentService {
+export class DocumentService {
     [key: string]: any;
     constructor(documents: any, itinerary: any, trips: any) {
         this.documents = documents;
@@ -1853,7 +1853,7 @@ class DocumentService {
     }
 }
 Application.DocumentService = DocumentService;
-class SettingsService {
+export class SettingsService {
     [key: string]: any;
     constructor(settings: any) { this.settings = settings; }
     getDefaultCurrency() { return this.settings.getDefaultCurrency(); }
@@ -1870,7 +1870,7 @@ Application.BackupPrivacyContract = Object.freeze({
     localDatabaseEncryptionRequired: false,
     silentCloudUploadAllowed: false
 });
-class BackupService {
+export class BackupService {
     [key: string]: any;
     constructor(backupRepository: any, settings: any) { this.backupRepository = backupRepository; this.settings = settings; }
     summary() {

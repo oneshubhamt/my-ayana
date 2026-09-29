@@ -1,6 +1,6 @@
 import { Application, TravelCompanion } from "./namespace";
 
-class StoragePersistenceService {
+export class StoragePersistenceService {
     [key: string]: any;
     async request() {
         const storage = navigator.storage;
@@ -18,7 +18,7 @@ class StoragePersistenceService {
     }
 }
 Application.StoragePersistenceService = StoragePersistenceService;
-class StorageStatusService {
+export class StorageStatusService {
     [key: string]: any;
     constructor(storageInfo: any, persistence: any) {
         this.storageInfo = storageInfo;
@@ -32,7 +32,7 @@ class StorageStatusService {
 }
 Application.StorageStatusService = StorageStatusService;
 
-let Records: any;
+export let Records: any;
 (function (Records) {
     function createId(prefix: any) {
         if (typeof crypto.randomUUID === "function")
@@ -48,7 +48,7 @@ let Records: any;
     }
     Records.require = require;
 })(Records = Application.Records || (Application.Records = {}));
-let Text: any;
+export let Text: any;
 (function (Text) {
     function required(value: any, maxLength: any, emptyMessage: any, longMessage: any, makeError: any, collapseWhitespace: any = true) {
         const trimmed = value.trim();
@@ -85,7 +85,7 @@ let Text: any;
     }
     Text.setOptional = setOptional;
 })(Text = Application.Text || (Application.Text = {}));
-let Reusable: any;
+export let Reusable: any;
 (function (Reusable) {
     function indexByName(records: any, nameOf: any) {
         return new Map(records.map((record: any) => [Text.key(nameOf(record)), record]));
@@ -103,7 +103,7 @@ let Reusable: any;
     }
     Reusable.resolveByName = resolveByName;
 })(Reusable = Application.Reusable || (Application.Reusable = {}));
-let Completion: any;
+export let Completion: any;
 (function (Completion) {
     function summarize(items: any) {
         const total = items.length;
@@ -119,7 +119,7 @@ let Completion: any;
     }
     Completion.summarize = summarize;
 })(Completion = Application.Completion || (Application.Completion = {}));
-let Dates: any;
+export let Dates: any;
 (function (Dates) {
     function isIsoDate(value: any) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
@@ -158,12 +158,12 @@ let Dates: any;
     Dates.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso;
 })(Dates = Application.Dates || (Application.Dates = {}));
 
-function normalizeCurrencyCode(value: any) {
+export function normalizeCurrencyCode(value: any) {
     const normalized = value.trim().toUpperCase();
     return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
 }
 Application.normalizeCurrencyCode = normalizeCurrencyCode;
-function normalizeTwoDecimalCurrencyCode(value: any) {
+export function normalizeTwoDecimalCurrencyCode(value: any) {
     const currency = normalizeCurrencyCode(value);
     if (!currency)
         return null;
@@ -177,7 +177,7 @@ function normalizeTwoDecimalCurrencyCode(value: any) {
 }
 Application.normalizeTwoDecimalCurrencyCode = normalizeTwoDecimalCurrencyCode;
 
-let Temporal: any;
+export let Temporal: any;
 (function (Temporal) {
     function localIsoDate(date: any = new Date()) {
         const year = date.getFullYear();
