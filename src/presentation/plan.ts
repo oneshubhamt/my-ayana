@@ -1,4 +1,6 @@
 import * as Application from "../application";
+import type { TripId, TripKind } from "../domain";
+import type { TripDataChangedHandler } from "./contracts";
 import { GoalsHabitsController } from "./goals-habits";
 import { tripPresentationEmphasis } from "./emphasis";
 import { ItineraryController } from "./itinerary";
@@ -26,23 +28,23 @@ export class PlanController {
         this.itineraryUI = new ItineraryController(itinerary);
         this.goalsHabitsUI = new GoalsHabitsController(goalsHabits);
     }
-    useTrip(tripId: any) {
+    useTrip(tripId: TripId | null): void {
         this.preparationUI.useTrip(tripId);
         this.tasksUI.useTrip(tripId);
         this.packingUI.useTrip(tripId);
         this.itineraryUI.useTrip(tripId);
         this.goalsHabitsUI.useTrip(tripId);
     }
-    setTripDataChangedHandler(handler: any) {
+    setTripDataChangedHandler(handler: TripDataChangedHandler | null): void {
         this.preparationUI.setTripDataChangedHandler(handler);
         this.tasksUI.setTripDataChangedHandler(handler);
         this.packingUI.setTripDataChangedHandler(handler);
         this.itineraryUI.setTripDataChangedHandler(handler);
         this.goalsHabitsUI.setTripDataChangedHandler(handler);
     }
-    render(catalog: any, kind: any) {
+    render(catalog: Application.PlanReadModel, kind: TripKind): string {
         const emphasis = tripPresentationEmphasis(kind);
-        const modules: any = {
+        const modules: Readonly<Record<string, string>> = {
             preparation: `<div data-plan-module="preparation" data-preparation-region>${this.preparationUI.render(catalog.preparation)}</div>`,
             tasks: `<div data-plan-module="tasks" data-task-region>${this.tasksUI.render(catalog.tasks)}</div>`,
             packing: `<div data-plan-module="packing" data-packing-region>${this.packingUI.render(catalog.packing)}</div>`,
@@ -60,14 +62,14 @@ export class PlanController {
   ${emphasis.plan.moduleOrder.map((module: any) => modules[module]).join("")}
 </div>`;
     }
-    handleClick(container: any, target: any) {
+    handleClick(container: HTMLElement, target: Element): boolean {
         return this.preparationUI.handleClick(container, target)
             || this.tasksUI.handleClick(container, target)
             || this.packingUI.handleClick(container, target)
             || this.itineraryUI.handleClick(container, target)
             || this.goalsHabitsUI.handleClick(container, target);
     }
-    handleChange(container: any, target: any) {
+    handleChange(container: HTMLElement, target: Element): boolean {
         if (target instanceof HTMLInputElement && this.preparationUI.handleChange(container, target)) return true;
         if (target instanceof HTMLInputElement && this.tasksUI.handleChange(container, target)) return true;
         if (this.packingUI.handleChange(container, target))
@@ -76,7 +78,7 @@ export class PlanController {
             return true;
         return this.goalsHabitsUI.handleChange(container, target);
     }
-    handleSubmit(container: any, form: any) {
+    handleSubmit(container: HTMLElement, form: HTMLFormElement): boolean {
         return this.preparationUI.handleSubmit(container, form)
             || this.tasksUI.handleSubmit(container, form)
             || this.packingUI.handleSubmit(container, form)
