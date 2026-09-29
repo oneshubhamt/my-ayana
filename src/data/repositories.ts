@@ -21,6 +21,7 @@ import { AppDatabase, type AtomicWrite } from "./database";
 import { PersistedRecordAdapters } from "./records";
 import {
   STORES,
+  type DatabaseRecordMap,
   type UserStoreName,
 } from "./schema";
 
@@ -32,6 +33,7 @@ export class EntityRepository<K extends UserStoreName> {
 
   async list(): Promise<DomainEntityMap[K][]> {
     return PersistedRecordAdapters.listToDomain(
+      this.store,
       await this.database.getAll(this.store),
     );
   }
@@ -40,13 +42,13 @@ export class EntityRepository<K extends UserStoreName> {
     const record = await this.database.getRecord(this.store, id);
     return record === undefined
       ? undefined
-      : PersistedRecordAdapters.toDomain(record);
+      : PersistedRecordAdapters.toDomain(this.store, record);
   }
 
   async save(entity: DomainEntityMap[K]): Promise<void> {
     await this.database.putRecord(
       this.store,
-      PersistedRecordAdapters.toPersisted(entity),
+      PersistedRecordAdapters.toPersisted(this.store, entity) as DatabaseRecordMap[K],
     );
   }
 
@@ -60,6 +62,7 @@ export class TripScopedRepository<
 > extends EntityRepository<K> {
   async listForTrip(tripId: TripId): Promise<DomainEntityMap[K][]> {
     return PersistedRecordAdapters.listToDomain(
+      this.store,
       await this.database.getAllFromIndex(this.store, "byTripId", tripId),
     );
   }
@@ -210,6 +213,7 @@ export class HabitCheckInRepository extends TripScopedRepository<
 
   async listForHabit(habitId: HabitId): Promise<HabitCheckIn[]> {
     return PersistedRecordAdapters.listToDomain(
+      STORES.habitCheckIns,
       await this.database.getAllFromIndex(
         STORES.habitCheckIns,
         "byHabitId",
@@ -276,10 +280,10 @@ export class PlaceVisitRepository extends TripScopedRepository<
     oldPlaceId?: Place["id"],
   ): Promise<void> {
     return this.database.savePlaceVisitLifecycle(
-      PersistedRecordAdapters.toPersisted(visit),
+      PersistedRecordAdapters.toPersisted(STORES.placeVisits, visit),
       newPlace === undefined
         ? undefined
-        : PersistedRecordAdapters.toPersisted(newPlace),
+        : PersistedRecordAdapters.toPersisted(STORES.places, newPlace),
       oldPlaceId,
     );
   }
@@ -328,7 +332,7 @@ function persistedPut<K extends UserStoreName>(
   return {
     kind: "put",
     storeName,
-    record: PersistedRecordAdapters.toPersisted(record),
+    record: PersistedRecordAdapters.toPersisted(storeName, record),
   };
 }
 
@@ -339,13 +343,13 @@ export class TripMoneySettingsRepository {
     const record = await this.database.getRecord(STORES.tripMoneySettings, tripId);
     return record === undefined
       ? undefined
-      : PersistedRecordAdapters.toDomain(record);
+      : PersistedRecordAdapters.toDomain(STORES.tripMoneySettings, record);
   }
 
   async save(settings: TripMoneySettings): Promise<void> {
     await this.database.putRecord(
       STORES.tripMoneySettings,
-      PersistedRecordAdapters.toPersisted(settings),
+      PersistedRecordAdapters.toPersisted(STORES.tripMoneySettings, settings),
     );
   }
 
@@ -429,6 +433,7 @@ export class CategoryBudgetRepository extends TripScopedRepository<
 
   async listForCategory(categoryId: ExpenseCategoryId): Promise<CategoryBudget[]> {
     return PersistedRecordAdapters.listToDomain(
+      STORES.categoryBudgets,
       await this.database.getAllFromIndex(
         STORES.categoryBudgets,
         "byCategoryId",
@@ -447,6 +452,7 @@ export class ExpenseRepository extends TripScopedRepository<
 
   async listForCategory(categoryId: ExpenseCategoryId): Promise<Expense[]> {
     return PersistedRecordAdapters.listToDomain(
+      STORES.expenses,
       await this.database.getAllFromIndex(
         STORES.expenses,
         "byCategoryId",
@@ -481,6 +487,7 @@ export class PayableRepository extends TripScopedRepository<
 
   async listForCategory(categoryId: ExpenseCategoryId): Promise<Payable[]> {
     return PersistedRecordAdapters.listToDomain(
+      STORES.payables,
       await this.database.getAllFromIndex(
         STORES.payables,
         "byCategoryId",
