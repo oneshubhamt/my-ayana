@@ -5,13 +5,14 @@ import { RoutePresentation } from "./navigation";
 import { Accessibility, escapeHtml } from "./primitives";
 
 export class MoreSectionController {
-    [key: string]: any;
-    constructor(refresh: any) {
+    declare protected container: HTMLElement | null;
+    declare private readonly refreshSection: () => Promise<void>;
+    constructor(refresh: () => Promise<void>) {
         this.refreshSection = refresh;
         this.container = null;
     }
     useContainer(container: any) { this.container = container; }
-    async refresh() { await this.refreshSection(); }
+    async refresh(): Promise<void> { await this.refreshSection(); }
     setInput(form: any, name: any, value: any) { const input = form.elements.namedItem(name); if (input instanceof HTMLInputElement)
         input.value = value; }
     setTextarea(form: any, name: any, value: any) { const input = form.elements.namedItem(name); if (input instanceof HTMLTextAreaElement)
@@ -38,8 +39,9 @@ export class MoreSectionController {
     }
 }
 export class MoreItemsController extends MoreSectionController {
-    [key: string]: any;
-    constructor(items: any, refresh: any) {
+    declare private readonly items: Application.ItemLibraryService;
+    declare private itemEntries: Application.ItemLibraryCatalogEntry[];
+    constructor(items: Application.ItemLibraryService, refresh: () => Promise<void>) {
         super(refresh);
         this.items = items;
         this.itemEntries = [];
@@ -138,8 +140,9 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
     async deleteItem(id: any) { await this.deletePermanentRecord("item", id, this.items); }
 }
 export class MorePeopleController extends MoreSectionController {
-    [key: string]: any;
-    constructor(people: any, refresh: any) {
+    declare private readonly people: Application.PeopleService;
+    declare private personEntries: Application.PeopleCatalogEntry[];
+    constructor(people: Application.PeopleService, refresh: () => Promise<void>) {
         super(refresh);
         this.people = people;
         this.personEntries = [];
@@ -230,8 +233,9 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
     async deletePerson(id: any) { await this.deletePermanentRecord("person", id, this.people); }
 }
 export class MoreDocumentsController extends MoreSectionController {
-    [key: string]: any;
-    constructor(documents: any, refresh: any) {
+    declare private readonly documents: Application.DocumentService;
+    declare private documentEntries: Application.DocumentCatalogEntry[];
+    constructor(documents: Application.DocumentService, refresh: () => Promise<void>) {
         super(refresh);
         this.documents = documents;
         this.documentEntries = [];
@@ -339,8 +343,8 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
     async deleteDocument(id: any) { await this.deletePermanentRecord("document", id, this.documents); }
 }
 export class MoreExportController extends MoreSectionController {
-    [key: string]: any;
-    constructor(backup: any, refresh: any) { super(refresh); this.backup = backup; }
+    declare private readonly backup: Application.BackupService;
+    constructor(backup: Application.BackupService, refresh: () => Promise<void>) { super(refresh); this.backup = backup; }
     async render() { return this.renderExport(await this.backup.summary()); }
     renderExport(summary: any) {
         const { recordCount, tripCount, databaseVersion } = summary;
@@ -413,8 +417,8 @@ export class MoreExportController extends MoreSectionController {
     }
 }
 export class MoreSettingsController extends MoreSectionController {
-    [key: string]: any;
-    constructor(settings: any, refresh: any) { super(refresh); this.settings = settings; }
+    declare private readonly settings: Application.SettingsService;
+    constructor(settings: Application.SettingsService, refresh: () => Promise<void>) { super(refresh); this.settings = settings; }
     async render() { return this.renderSettings(await this.settings.getDefaultCurrency()); }
     renderSettings(defaultCurrency: any) {
         const themePreference = kernel.themePreference();
@@ -474,10 +478,21 @@ export class MoreSettingsController extends MoreSectionController {
         if (form instanceof HTMLFormElement && form.matches("[data-more-settings-form]")) { event.preventDefault(); void this.saveSettings(form); }
     }
 }
+interface MoreController {
+    useContainer(container: HTMLElement): void;
+    render(): string | Promise<string>;
+    handleClick?(event: Event): void;
+    handleChange?(event: Event): void;
+    handleSubmit?(event: Event): void;
+}
 const moreSections = () => Application.RouteVocabulary.more.map((id: any) => ({ id, ...RoutePresentation.more[id] }));
 export class MoreScreen {
-    [key: string]: any;
-    constructor(services: any, router: any) {
+    declare private readonly router: Application.HashRouter;
+    declare private section: Application.MoreSection;
+    declare private container: HTMLElement | null;
+    declare private readonly controllers: Readonly<Record<Application.MoreSection, MoreController>>;
+    declare private activeController: MoreController | null;
+    constructor(services: import("./contracts").AppShellDependencies["more"], router: Application.HashRouter) {
         this.router = router;
         this.section = Application.RouteVocabulary.more[0];
         this.container = null;
@@ -491,7 +506,7 @@ export class MoreScreen {
         });
         this.activeController = null;
     }
-    async mount(container: any, route: any) {
+    async mount(container: HTMLElement, route: Extract<Application.ResolvedRoute, { kind: "more" }>): Promise<void> {
         const expectedHash = route.hash;
         this.container = container;
         this.section = route.section;
@@ -514,7 +529,7 @@ ${this.renderSectionNavigation(route.section)}
         container.onchange = (event: any) => this.activeController?.handleChange?.(event);
         container.onsubmit = (event: any) => this.activeController?.handleSubmit?.(event);
     }
-    renderSectionNavigation(active: any) {
+    renderSectionNavigation(active: Application.MoreSection): string {
         return `<nav class="more-nav tc-card tc-tabs" aria-label="More sections">${moreSections().map((section: any) => `<a class="more-nav__item tc-tab ${section.id === active ? "is-active" : ""}" href="${this.router.moreHash(section.id)}" ${section.id === active ? 'aria-current="page"' : ""}><strong>${escapeHtml(section.label)}</strong><small>${escapeHtml(section.description)}</small></a>`).join("")}</nav>`;
     }
     async refresh() {
