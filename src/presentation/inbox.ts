@@ -2,8 +2,11 @@ import { Format } from "./format";
 import { Accessibility, escapeHtml } from "./primitives";
 
 export class InboxScreen {
-    [key: string]: any;
-    constructor(service: any, router: any) {
+    declare private readonly service: Application.InboxService;
+    declare private readonly router: Application.HashRouter;
+    declare private container: HTMLElement | null;
+    declare private catalog: Application.InboxCatalog | null;
+    constructor(service: Application.InboxService, router: Application.HashRouter) {
         this.service = service;
         this.router = router;
         this.container = null;
