@@ -83,7 +83,7 @@ my-ayana/
 │   ├── bootstrap.ts
 │   ├── main.ts
 │   └── qa-exports.ts
-├── qa/                  # regression and browser QA harness
+├── qa/                  # unit, behaviour, architecture and browser tests
 ├── scripts/             # build tooling
 ├── index.html
 ├── app.js               # generated browser bundle

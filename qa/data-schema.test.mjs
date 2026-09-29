@@ -1,15 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-
-const rootPath = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const read = (relativePath) => fs.readFileSync(path.join(rootPath, relativePath), "utf8");
-const walk = (directory, predicate) =>
-  fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const absolute = path.join(directory, entry.name);
-    if (entry.isDirectory()) return walk(absolute, predicate);
-    return entry.isFile() && predicate(absolute) ? [absolute] : [];
-  });
 
 const { Data } = await import(new URL("../.build/qa-runtime.mjs", import.meta.url));
 
@@ -18,39 +7,6 @@ const check = (condition, message) => {
   assert.ok(condition, message);
   checks += 1;
 };
-
-const packageJson = JSON.parse(read("package.json"));
-const tsconfig = JSON.parse(read("tsconfig.json"));
-const indexHtml = read("index.html");
-const buildScript = read("scripts/build.mjs");
-const sourceFiles = walk(path.join(rootPath, "src"), (absolute) => absolute.endsWith(".ts"));
-const source = sourceFiles.map((absolute) => fs.readFileSync(absolute, "utf8")).join("\n");
-const applicationPresentation = sourceFiles
-  .filter((absolute) => /[\\/]src[\\/](application|presentation)[\\/]/.test(absolute))
-  .map((absolute) => fs.readFileSync(absolute, "utf8"))
-  .join("\n");
-
-// Dependency/runtime architecture audit.
-check(!packageJson.dependencies || Object.keys(packageJson.dependencies).length === 0, "No runtime npm dependencies are introduced.");
-check(
-  JSON.stringify(Object.keys(packageJson.devDependencies ?? {}).sort()) === JSON.stringify(["esbuild", "typescript"]),
-  "Development dependencies remain limited to esbuild and TypeScript.",
-);
-for (const [name, version] of Object.entries(packageJson.devDependencies ?? {})) {
-  check(/^\d+\.\d+\.\d+$/.test(String(version)), `${name} is exactly pinned.`);
-}
-check(buildScript.includes('platform: "browser"') && buildScript.includes('format: "iife"'), "Browser build remains a direct-file classic bundle.");
-check(indexHtml.includes('<script src="app.js" defer></script>'), "index.html loads only the generated local app bundle.");
-check(!/<link[^>]+rel=["']manifest["']/i.test(indexHtml), "No PWA manifest is introduced.");
-check(!source.includes("serviceWorker") && !source.includes("navigator.serviceWorker"), "No service-worker/PWA runtime is introduced.");
-
-// Dead-code/type architecture enforcement.
-check(tsconfig.compilerOptions.noUnusedLocals === true, "noUnusedLocals is enforced.");
-check(tsconfig.compilerOptions.noUnusedParameters === true, "noUnusedParameters is enforced.");
-check(!applicationPresentation.includes("[key: string]: any"), "Application and Presentation contain no permissive class index signatures.");
-for (const stale of ["TripLike", "WorkItemLike", "InboxItemLike", "ReferentialIntegrity", "BackupValidation"]) {
-  check(!new RegExp(`\\b${stale}\\b`).test(source), `Stale compatibility symbol ${stale} is removed.`);
-}
 
 // Current-schema creation and reconciliation/migration behavior.
 class FakeNameList {
@@ -160,4 +116,4 @@ danglingBackup.data.habits.push({
 assert.throws(() => Data.validateBackup(danglingBackup), Data.BackupValidationError);
 checks += 1;
 
-console.log(`PASS: ${checks} Phase 17.18 architecture/dependency/persistence checks across ${sourceFiles.length} TypeScript modules`);
+console.log(`PASS: ${checks} schema and backup-validation checks`);

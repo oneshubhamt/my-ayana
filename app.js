@@ -1436,8 +1436,17 @@
       if (typeof crypto.randomUUID === "function")
         return crypto.randomUUID();
       return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    }, patch2 = function(base, changes) {
+      const next = { ...base };
+      for (const [key2, value] of Object.entries(changes)) {
+        if (value === void 0)
+          delete next[key2];
+        else
+          next[key2] = value;
+      }
+      return next;
     };
-    createId = createId2;
+    createId = createId2, patch = patch2;
     Records.createId = createId2;
     async function require2(value, message) {
       const record = await value;
@@ -1446,8 +1455,11 @@
       return record;
     }
     Records.require = require2;
+    Records.patch = patch2;
+    Records.now = () => (/* @__PURE__ */ new Date()).toISOString();
   }
   var createId;
+  var patch;
   var Text = {};
   {
     let required2 = function(value, maxLength, emptyMessage, longMessage, makeError, collapseWhitespace = true) {
@@ -1656,7 +1668,7 @@
     }, parseLocalDateTime2 = function(value) {
       const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
       if (!match) throw new RangeError("Invalid local date-time.");
-      const [year, month, day, hour, minute] = match.slice(1, 6).map(Number);
+      const [year = 0, month = 1, day = 1, hour = 0, minute = 0] = match.slice(1, 6).map(Number);
       const second = Number(match[6] ?? "0");
       const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
       if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second)
@@ -1747,6 +1759,478 @@
     }
   });
 
+  // src/application/selectors.ts
+  var PACKING_STATE_ORDER = ["need", "ready", "packed", "with-me", "return-packed", "home"];
+  var FAR_FUTURE_INSTANT = "9999-12-31T23:59:59.999Z";
+  var FAR_FUTURE_DATE = "9999-12-31";
+  var byText = (a, b) => a.localeCompare(b, void 0, { sensitivity: "base" });
+  var openFirst = (a, b) => a.completed === b.completed ? 0 : a.completed ? 1 : -1;
+  var byName = (a, b) => byText(a.name, b.name) || a.id.localeCompare(b.id);
+  var plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  var inStates = (...states) => (entry) => states.includes(entry.tripItem.state);
+  var sum = (values) => values.reduce((total, value) => total + value, 0);
+  function indexById(records2) {
+    return new Map(records2.map((record) => [record.id, record]));
+  }
+  function present(value) {
+    return value !== void 0 && value !== null;
+  }
+  function selectPreparation(snapshot) {
+    const items = [...snapshot.preparationTasks].sort((a, b) => openFirst(a, b) || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
+    const base = Completion.summarize(items);
+    return {
+      items,
+      summary: { total: base.total, completed: base.completed, outstanding: base.outstanding, completionPercent: base.percent, complete: base.complete }
+    };
+  }
+  function selectTasks(snapshot) {
+    const important = (task) => task.priority === "important";
+    const items = [...snapshot.tasks].sort((a, b) => openFirst(a, b) || (important(a) === important(b) ? 0 : important(a) ? -1 : 1) || (a.dueAt ?? FAR_FUTURE_INSTANT).localeCompare(b.dueAt ?? FAR_FUTURE_INSTANT) || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
+    const base = Completion.summarize(items);
+    return {
+      items,
+      summary: {
+        total: base.total,
+        completed: base.completed,
+        outstanding: base.outstanding,
+        completionPercent: base.percent,
+        importantOutstanding: items.filter((task) => !task.completed && important(task)).length,
+        scheduledOutstanding: items.filter((task) => !task.completed && Boolean(task.dueAt)).length,
+        complete: base.complete
+      }
+    };
+  }
+  function emptyPackingCounts() {
+    return { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
+  }
+  function selectPacking(snapshot) {
+    const itemsById = indexById(snapshot.items);
+    const rank = new Map(PACKING_STATE_ORDER.map((state, index) => [state, index]));
+    const entries = snapshot.tripItems.map((tripItem) => {
+      const item = itemsById.get(tripItem.itemId);
+      return item ? { item, tripItem } : void 0;
+    }).filter(present).sort((a, b) => (rank.get(a.tripItem.state) ?? 99) - (rank.get(b.tripItem.state) ?? 99) || byText(a.item.name, b.item.name));
+    const onTripIds = new Set(entries.map((entry) => entry.item.id));
+    const counts = emptyPackingCounts();
+    entries.forEach(({ tripItem }) => {
+      counts[tripItem.state] += 1;
+    });
+    const total = entries.length;
+    const notPacked = counts.need + counts.ready;
+    const departureReady = total - notPacked;
+    return {
+      entries,
+      library: [...snapshot.items].sort((a, b) => byText(ItemCategories.value(a), ItemCategories.value(b)) || byText(a.name, b.name)).map((item) => ({ item, onTrip: onTripIds.has(item.id) })),
+      categories: ItemCategories.list(snapshot.items),
+      summary: { total, notPacked, departureReady, completionPercent: total === 0 ? 0 : Math.round(departureReady / total * 100), counts }
+    };
+  }
+  var CADENCE_RANK = { daily: 0, weekly: 1, flexible: 2 };
+  function selectGoalsHabits(snapshot) {
+    const goals = [...snapshot.goals].sort((a, b) => openFirst(a, b) || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
+    const habits = [...snapshot.habits].sort((a, b) => CADENCE_RANK[a.cadence] - CADENCE_RANK[b.cadence] || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
+    const goalSummary = Completion.summarize(goals);
+    return {
+      goals,
+      habits,
+      summary: {
+        goalsTotal: goalSummary.total,
+        goalsCompleted: goalSummary.completed,
+        goalsOutstanding: goalSummary.outstanding,
+        goalCompletionPercent: goalSummary.percent,
+        habitsTotal: habits.length,
+        dailyHabits: habits.filter((habit) => habit.cadence === "daily").length,
+        weeklyHabits: habits.filter((habit) => habit.cadence === "weekly").length,
+        flexibleHabits: habits.filter((habit) => habit.cadence === "flexible").length
+      }
+    };
+  }
+  function selectMoneySummary(snapshot, now, timeZone = Temporal.systemTimeZone()) {
+    if (snapshot.moneyCatalog)
+      return snapshot.moneyCatalog;
+    const settings = snapshot.moneySettings ?? {
+      tripId: snapshot.tripId,
+      currency: snapshot.defaultCurrency || "INR",
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString()
+    };
+    const categoryById = indexById(snapshot.expenseCategories);
+    const expenseById = indexById(snapshot.expenses);
+    const expenses = snapshot.expenses.map((expense) => {
+      const category = expense.categoryId ? categoryById.get(expense.categoryId) : void 0;
+      return category ? { expense, category } : { expense };
+    }).sort((a, b) => b.expense.occurredOn.localeCompare(a.expense.occurredOn) || b.expense.createdAt.localeCompare(a.expense.createdAt));
+    const payables = snapshot.payables.map((payable) => {
+      const category = payable.categoryId ? categoryById.get(payable.categoryId) : void 0;
+      const linkedExpense = payable.expenseId ? expenseById.get(payable.expenseId) : void 0;
+      return { payable, ...category ? { category } : {}, ...linkedExpense ? { linkedExpense } : {} };
+    }).sort((a, b) => Number(a.payable.paid) - Number(b.payable.paid) || (a.payable.dueDate ?? FAR_FUTURE_DATE).localeCompare(b.payable.dueDate ?? FAR_FUTURE_DATE) || a.payable.title.localeCompare(b.payable.title));
+    const actualByCategory = /* @__PURE__ */ new Map();
+    let uncategorizedActual = 0;
+    snapshot.expenses.forEach((expense) => {
+      if (!expense.categoryId)
+        uncategorizedActual += expense.amount;
+      else
+        actualByCategory.set(expense.categoryId, (actualByCategory.get(expense.categoryId) ?? 0) + expense.amount);
+    });
+    const budgetByCategory = new Map(snapshot.categoryBudgets.map((budget) => [budget.categoryId, budget]));
+    const relevantCategoryIds = /* @__PURE__ */ new Set([
+      ...snapshot.categoryBudgets.map((budget) => budget.categoryId),
+      ...snapshot.expenses.flatMap((expense) => expense.categoryId ? [expense.categoryId] : [])
+    ]);
+    const categorySummaries = [...relevantCategoryIds].map((categoryId) => {
+      const category = categoryById.get(categoryId);
+      if (!category)
+        return void 0;
+      const budget = budgetByCategory.get(categoryId);
+      const actual2 = actualByCategory.get(categoryId) ?? 0;
+      return { category, actual: actual2, ...budget ? { budget, remaining: budget.amount - actual2 } : {} };
+    }).filter(present).sort((a, b) => byText(a.category.name, b.category.name));
+    const categoryManagement = snapshot.expenseCategories.map((category) => {
+      const budgetCount = snapshot.categoryBudgets.filter((budget) => budget.categoryId === category.id).length;
+      const expenseCount = snapshot.expenses.filter((expense) => expense.categoryId === category.id).length;
+      const payableCount = snapshot.payables.filter((payable) => payable.categoryId === category.id).length;
+      return { category, budgetCount, expenseCount, payableCount, referenceCount: budgetCount + expenseCount + payableCount };
+    }).sort((a, b) => byText(a.category.name, b.category.name));
+    const actual = sum(snapshot.expenses.map((expense) => expense.amount));
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
+    return {
+      tripId: snapshot.tripId,
+      settings,
+      expenses,
+      payables,
+      categories: [...snapshot.expenseCategories].sort((a, b) => byText(a.name, b.name)),
+      categorySummaries,
+      categoryManagement,
+      uncategorizedActual,
+      currencyLocked: settings.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0,
+      summary: {
+        actual,
+        allocated: sum(snapshot.categoryBudgets.map((budget) => budget.amount)),
+        spentToday: sum(snapshot.expenses.filter((expense) => expense.occurredOn === today).map((expense) => expense.amount)),
+        payableCount: outstandingPayables.length,
+        payableAmount: sum(outstandingPayables.map((payable) => payable.amount ?? 0)),
+        ...settings.budgetAmount !== void 0 ? { planned: settings.budgetAmount, remaining: settings.budgetAmount - actual } : {}
+      }
+    };
+  }
+  function selectItinerary(snapshot, now, trip) {
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const money = selectMoneySummary(snapshot, now, timeZone);
+    const peopleById = indexById(snapshot.people);
+    const documentsById = indexById(snapshot.documents);
+    const expensesById = new Map(money.expenses.map((entry) => [entry.expense.id, entry]));
+    const events = [...snapshot.itineraryEvents].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    const entries = events.map((event) => ({
+      event,
+      timeZone: Temporal.resolveEventTimeZone(event, trip),
+      people: event.personIds.map((id) => peopleById.get(id)).filter(present),
+      documents: event.documentIds.map((id) => documentsById.get(id)).filter(present),
+      expenses: (event.expenseIds ?? []).map((id) => expensesById.get(id)).filter(present)
+    }));
+    const nowIso = now.toISOString();
+    const upcoming = events.filter((event) => !event.completed && event.startsAt >= nowIso);
+    const next = upcoming[0];
+    return {
+      entries,
+      peopleOptions: [...snapshot.people].sort(byName),
+      expenseOptions: money.expenses,
+      summary: {
+        total: events.length,
+        completed: events.filter((event) => Boolean(event.completed)).length,
+        upcoming: upcoming.length,
+        past: events.filter((event) => event.startsAt < nowIso).length,
+        ...next ? { nextStartsAt: next.startsAt, nextTimeZone: Temporal.resolveEventTimeZone(next, trip) } : {}
+      },
+      timeZone
+    };
+  }
+  function selectRemember(snapshot, trip) {
+    const peopleById = indexById(snapshot.people);
+    const placesById = indexById(snapshot.places);
+    const journal = [...snapshot.journalEntries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+    const finalReflection = journal.find((entry) => entry.type === "final-reflection");
+    const journalEntries = journal.filter((entry) => entry.type !== "final-reflection");
+    const newestFirst = (a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt);
+    const encounters = snapshot.encounters.map((encounter) => {
+      const person = peopleById.get(encounter.personId);
+      return person ? { encounter, person } : void 0;
+    }).filter(present).sort((a, b) => newestFirst(a.encounter, b.encounter));
+    const places = snapshot.placeVisits.map((visit) => {
+      const place = placesById.get(visit.placeId);
+      return place ? { visit, place } : void 0;
+    }).filter(present).sort((a, b) => newestFirst(a.visit, b.visit));
+    return {
+      timeZone: trip.timeZone ?? Temporal.systemTimeZone(),
+      journalEntries,
+      encounters,
+      places,
+      peopleOptions: [...snapshot.people].sort(byName),
+      placeOptions: [...snapshot.places].sort(byName),
+      summary: { journalEntries: journalEntries.length, peopleMet: encounters.length, placesVisited: places.length, hasFinalReflection: Boolean(finalReflection) },
+      ...finalReflection ? { finalReflection } : {}
+    };
+  }
+  function selectImportantNotes(journalEntries, today) {
+    return journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  function taskDueDate(task, timeZone) {
+    return task.dueAt ? Temporal.dateInTimeZone(new Date(task.dueAt), timeZone) : void 0;
+  }
+  var dueBy = (task, timeZone, cutoff) => {
+    const due = taskDueDate(task, timeZone);
+    return due !== void 0 && due <= cutoff;
+  };
+  function reminderWindow(event) {
+    const startMs = new Date(event.startsAt).getTime();
+    const minutes = event.reminderMinutesBefore ?? 0;
+    return { startMs, triggerMs: startMs - minutes * 6e4, visibleUntilMs: minutes === 0 ? startMs + 15 * 6e4 : startMs };
+  }
+  function reminderIsActive(event, now) {
+    if (event.completed || event.reminderMinutesBefore === void 0) return false;
+    const window2 = reminderWindow(event);
+    return now.getTime() >= window2.triggerMs && now.getTime() <= window2.visibleUntilMs;
+  }
+  function inHabitPeriod(checkInDate, referenceDate, cadence) {
+    if (cadence === "daily" || cadence === "flexible")
+      return checkInDate === referenceDate;
+    const start = Temporal.startOfIsoWeek(referenceDate);
+    const end = Temporal.addDays(start, 6);
+    return checkInDate >= start && checkInDate <= end;
+  }
+  function habitStatuses(habits, checkIns, today, active) {
+    return [...habits].sort((a, b) => CADENCE_RANK[a.cadence] - CADENCE_RANK[b.cadence] || byText(a.title, b.title)).map((habit) => ({
+      habit,
+      satisfied: checkIns.some((checkIn) => checkIn.habitId === habit.id && inHabitPeriod(checkIn.date, today, habit.cadence)),
+      due: active && habit.cadence !== "flexible",
+      periodLabel: habit.cadence === "daily" ? "Today" : habit.cadence === "weekly" ? "This week" : "Optional today"
+    }));
+  }
+  function selectTripStatus(snapshot, trip, reference = /* @__PURE__ */ new Date()) {
+    const now = reference instanceof Date ? reference : Temporal.isoDateAtNoon(reference);
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const temporal = Temporal.classifyTrip(trip, today);
+    const phase = temporal === "upcoming" ? "departure" : temporal === "past" ? "closure" : today === trip.endDate ? "return" : "active";
+    const preparation = selectPreparation(snapshot);
+    const tasks = selectTasks(snapshot);
+    const packing = selectPacking(snapshot);
+    const money = selectMoneySummary(snapshot, now, timeZone);
+    const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
+    const packingOutstandingByPhase = {
+      departure: packing.entries.filter(inStates("need", "ready")).length,
+      active: packing.entries.filter(inStates("need", "ready", "packed")).length,
+      return: packing.entries.filter(inStates("with-me", "packed")).length,
+      closure: packing.entries.filter(inStates("packed", "with-me", "return-packed")).length
+    };
+    const openTasks = tasks.items.filter((task) => !task.completed);
+    const tasksOutstandingByPhase = {
+      departure: openTasks.filter((task) => dueBy(task, timeZone, trip.startDate)).length,
+      active: openTasks.filter((task) => dueBy(task, timeZone, today)).length,
+      return: openTasks.filter((task) => dueBy(task, timeZone, trip.endDate)).length,
+      closure: openTasks.length
+    };
+    const payables = money.payables.map((entry) => entry.payable);
+    const unpaidDueBy = (cutoff) => payables.filter((payable) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= cutoff).length;
+    const payablesOutstandingByPhase = {
+      departure: unpaidDueBy(trip.startDate),
+      active: unpaidDueBy(today),
+      return: payables.filter((payable) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate)).length,
+      closure: payables.filter((payable) => !payable.paid).length
+    };
+    const habitsOutstanding = phase === "active" ? habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, true).filter((habit) => habit.due && !habit.satisfied).length : 0;
+    const remindersOutstanding = phase === "active" ? snapshot.itineraryEvents.filter((event) => reminderIsActive(event, now)).length : 0;
+    const overBudget = phase === "active" && money.summary.remaining !== void 0 && money.summary.remaining < 0;
+    const packingOutstanding = packingOutstandingByPhase[phase];
+    const tasksOutstanding = tasksOutstandingByPhase[phase];
+    const payablesOutstanding = payablesOutstandingByPhase[phase];
+    const issues = [];
+    let status;
+    if (phase === "departure") {
+      if (preparationOutstanding) issues.push(`${plural(preparationOutstanding, "preparation task", "preparation tasks")}`);
+      if (packingOutstanding) issues.push(`${plural(packingOutstanding, "item", "items")} not departure-ready`);
+      if (tasksOutstanding) issues.push(`${plural(tasksOutstanding, "task", "tasks")} due by departure`);
+      if (payablesOutstanding) issues.push(`${plural(payablesOutstanding, "payment", "payments")} due by departure`);
+      const relevantTotal = preparation.items.length + packing.entries.length + tasks.items.filter((task) => dueBy(task, timeZone, trip.startDate)).length + payables.filter((payable) => Boolean(payable.dueDate) && (payable.dueDate ?? "") <= trip.startDate).length;
+      status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
+    } else if (phase === "active") {
+      if (preparationOutstanding) issues.push(`${preparationOutstanding} unresolved preparation ${preparationOutstanding === 1 ? "item" : "items"}`);
+      if (tasksOutstanding) issues.push(`${tasksOutstanding} due ${tasksOutstanding === 1 ? "task" : "tasks"}`);
+      if (habitsOutstanding) issues.push(`${habitsOutstanding} due ${habitsOutstanding === 1 ? "habit" : "habits"}`);
+      if (packingOutstanding) issues.push(`${packingOutstanding} ${packingOutstanding === 1 ? "item needs" : "items need"} attention`);
+      if (remindersOutstanding) issues.push(`${remindersOutstanding} active ${remindersOutstanding === 1 ? "reminder" : "reminders"}`);
+      if (payablesOutstanding) issues.push(`${payablesOutstanding} due ${payablesOutstanding === 1 ? "payment" : "payments"}`);
+      if (overBudget) issues.push("trip budget exceeded");
+      status = issues.length ? "needs-attention" : "in-progress";
+    } else if (phase === "return") {
+      if (packingOutstanding) issues.push(`${plural(packingOutstanding, "item", "items")} still need return action`);
+      if (tasksOutstanding) issues.push(`${plural(tasksOutstanding, "task", "tasks")} due by return`);
+      if (payablesOutstanding) issues.push(`${plural(payablesOutstanding, "payment", "payments")} due by return`);
+      status = issues.length ? "needs-attention" : "ready";
+    } else {
+      if (packingOutstanding) issues.push(`${packingOutstanding} carried ${packingOutstanding === 1 ? "item is" : "items are"} not confirmed home`);
+      if (tasksOutstanding) issues.push(`${tasksOutstanding} open ${tasksOutstanding === 1 ? "task" : "tasks"}`);
+      if (payablesOutstanding) issues.push(`${payablesOutstanding} outstanding ${payablesOutstanding === 1 ? "payment" : "payments"}`);
+      status = issues.length ? "needs-attention" : "complete";
+    }
+    return {
+      status,
+      phase,
+      issues,
+      preparationTotal: preparation.items.length,
+      preparationOutstanding,
+      packingTotal: packing.entries.length,
+      packingOutstanding,
+      tasksTotal: tasks.items.length,
+      tasksOutstanding,
+      habitsOutstanding,
+      remindersOutstanding,
+      payablesTotal: payables.length,
+      payablesOutstanding,
+      spentToday: money.summary.spentToday,
+      ...money.summary.remaining !== void 0 ? { remainingBudget: money.summary.remaining } : {}
+    };
+  }
+  function selectTravel(snapshot, trip, now) {
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const preparation = selectPreparation(snapshot);
+    const tasks = selectTasks(snapshot);
+    const packing = selectPacking(snapshot);
+    const itinerary = selectItinerary(snapshot, now, trip);
+    const goalsHabits = selectGoalsHabits(snapshot);
+    const money = selectMoneySummary(snapshot, now, timeZone);
+    const tripStatus2 = selectTripStatus(snapshot, trip, now);
+    const importantNotes = selectImportantNotes(snapshot.journalEntries, today);
+    const status = Temporal.classifyTrip(trip, today);
+    const active = status === "active";
+    const eventDate = (entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
+    const todayEvents = itinerary.entries.filter((entry) => eventDate(entry) === today);
+    const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && new Date(entry.event.startsAt).getTime() >= now.getTime());
+    const upcomingEvents = upcoming.filter((entry) => eventDate(entry) !== today).slice(0, 4);
+    const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active);
+    const packingAttention = packing.entries.filter(inStates("need", "ready", "packed"));
+    const withMe = packing.entries.filter(inStates("with-me"));
+    const activeReminders = itinerary.entries.filter((entry) => reminderIsActive(entry.event, now)).map((entry) => {
+      const window2 = reminderWindow(entry.event);
+      return {
+        entry,
+        triggerAt: new Date(window2.triggerMs).toISOString(),
+        minutesUntilStart: Math.max(0, Math.ceil((window2.startMs - now.getTime()) / 6e4))
+      };
+    }).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
+    const duePayables = money.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= today);
+    const dueHabits = habits.filter((habit) => habit.due);
+    const preparationOutstanding = preparation.items.filter((task) => !task.completed);
+    const tasksOutstanding = tasks.items.filter((task) => !task.completed);
+    const goalsOutstanding = goalsHabits.goals.filter((goal) => !goal.completed);
+    const nextEvent = upcoming[0];
+    return {
+      trip,
+      context: {
+        status,
+        today,
+        dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1,
+        ...active ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {}
+      },
+      summary: {
+        taskCount: tasksOutstanding.length,
+        goalCount: goalsOutstanding.length,
+        preparationAttentionCount: preparationOutstanding.length,
+        habitsDue: dueHabits.length,
+        habitsSatisfied: dueHabits.filter((habit) => habit.satisfied).length,
+        itemAttentionCount: packingAttention.length,
+        withMeCount: withMe.length,
+        reminderCount: activeReminders.length,
+        importantNoteCount: importantNotes.length,
+        spentToday: money.summary.spentToday,
+        payableDueCount: duePayables.length,
+        ...money.summary.remaining !== void 0 ? { remainingBudget: money.summary.remaining } : {},
+        ...nextEvent ? { nextEvent } : {}
+      },
+      todayEvents,
+      upcomingEvents,
+      preparationOutstanding,
+      preparationCompleted: preparation.items.filter((task) => task.completed),
+      tasksOutstanding,
+      tasksCompleted: tasks.items.filter((task) => task.completed),
+      goalsOutstanding,
+      goalsCompleted: goalsHabits.goals.filter((goal) => goal.completed),
+      habits,
+      packingAttention,
+      withMe,
+      activeReminders,
+      importantNotes,
+      duePayables,
+      money,
+      tripStatus: tripStatus2
+    };
+  }
+  function selectReturn(snapshot, trip, now) {
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const tasks = selectTasks(snapshot);
+    const packing = selectPacking(snapshot);
+    const itinerary = selectItinerary(snapshot, now, trip);
+    const money = selectMoneySummary(snapshot, now, timeZone);
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const needsReturnPacking = packing.entries.filter(inStates("with-me"));
+    const returnPacked = packing.entries.filter(inStates("return-packed"));
+    const home = packing.entries.filter(inStates("home"));
+    const needsStatus = packing.entries.filter(inStates("packed"));
+    const notCarried = packing.entries.filter(inStates("need", "ready"));
+    const tasksOutstanding = tasks.items.filter((task) => !task.completed);
+    const outstandingPayables = money.payables.filter(({ payable }) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate));
+    const duePayables = outstandingPayables.filter(({ payable }) => Boolean(payable.dueDate) && (payable.dueDate ?? "") <= trip.endDate);
+    const departureEvents = itinerary.entries.filter((entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === trip.endDate);
+    const trackedItems = needsStatus.length + needsReturnPacking.length + returnPacked.length + home.length;
+    const obligations = tasksOutstanding.length + outstandingPayables.length;
+    const attention = needsStatus.length + needsReturnPacking.length + returnPacked.length + obligations;
+    return {
+      trip,
+      context: { status: Temporal.classifyTrip(trip, today), today, dayOffset: Temporal.dayDistance(today, trip.endDate) },
+      summary: {
+        toPack: needsReturnPacking.length,
+        returnPacked: returnPacked.length,
+        home: home.length,
+        trackedItems,
+        needsStatus: needsStatus.length,
+        obligations,
+        paymentCount: outstandingPayables.length,
+        reconciliationPercent: trackedItems === 0 ? 100 : Math.round(home.length / trackedItems * 100),
+        clear: attention === 0
+      },
+      needsReturnPacking,
+      returnPacked,
+      home,
+      needsStatus,
+      notCarried,
+      tasksOutstanding,
+      tasksCompleted: tasks.items.filter((task) => task.completed),
+      outstandingPayables,
+      duePayables,
+      departureEvents,
+      money
+    };
+  }
+  function selectTripHeader(snapshot, trip, now) {
+    return { tripStatus: selectTripStatus(snapshot, trip, now), money: selectMoneySummary(snapshot, now, trip.timeZone ?? Temporal.systemTimeZone()) };
+  }
+  var TripSelectors = Object.freeze({
+    selectPreparation,
+    selectTasks,
+    selectPacking,
+    selectGoalsHabits,
+    selectMoneySummary,
+    selectItinerary,
+    selectRemember,
+    selectTripStatus,
+    selectTravel,
+    selectReturn,
+    selectTripHeader,
+    selectToday: selectTravel
+  });
+
   // src/application/snapshots.ts
   var TRIP_SNAPSHOT_PROFILES = Object.freeze({
     plan: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
@@ -1812,11 +2296,10 @@
       const shared = {};
       const jobs = [];
       const load = (field, job) => {
-        if (!fields.has(field))
-          return;
-        jobs.push(Promise.resolve(job()).then((value) => {
-          shared[field] = value;
-        }));
+        if (fields.has(field))
+          jobs.push(job().then((value) => {
+            shared[field] = value;
+          }));
       };
       load("items", () => this.repositories.items.list());
       load("people", () => this.repositories.people.list());
@@ -1831,18 +2314,19 @@
       const snapshot = { ...this.empty(tripId), ...shared };
       const jobs = [];
       const load = (field, job) => {
-        if (!fields.has(field) || TRIP_SNAPSHOT_SHARED_FIELDS.has(field))
-          return;
-        jobs.push(Promise.resolve(job()).then((value) => {
-          snapshot[field] = value;
-        }));
+        if (fields.has(field) && !TRIP_SNAPSHOT_SHARED_FIELDS.has(field))
+          jobs.push(job().then((value) => {
+            snapshot[field] = value;
+          }));
       };
-      const finiteWorkFields = ["preparationTasks", "tasks", "goals"].filter((field) => fields.has(field));
-      if (finiteWorkFields.length) {
-        jobs.push(Promise.resolve(this.repositories.workItems.listForTrip(tripId)).then((workItems) => {
-          if (fields.has("preparationTasks")) snapshot.preparationTasks = workItems.filter((item) => item.kind === "preparation").map(({ kind: _kind, ...item }) => item);
-          if (fields.has("tasks")) snapshot.tasks = workItems.filter((item) => item.kind === "task").map(({ kind: _kind, ...item }) => item);
-          if (fields.has("goals")) snapshot.goals = workItems.filter((item) => item.kind === "goal").map(({ kind: _kind, ...item }) => item);
+      if (fields.has("preparationTasks") || fields.has("tasks") || fields.has("goals")) {
+        jobs.push(this.repositories.workItems.listForTrip(tripId).then((workItems) => {
+          for (const workItem of workItems) {
+            const { kind, ...item } = workItem;
+            if (kind === "preparation" && fields.has("preparationTasks")) snapshot.preparationTasks.push(item);
+            else if (kind === "task" && fields.has("tasks")) snapshot.tasks.push(item);
+            else if (kind === "goal" && fields.has("goals")) snapshot.goals.push(item);
+          }
         }));
       }
       load("tripItems", () => this.repositories.tripItems.listForTrip(tripId));
@@ -1860,471 +2344,6 @@
       return snapshot;
     }
   };
-  var TripSelectors = {};
-  {
-    let selectPreparation2 = function(snapshot) {
-      const items = [...snapshot.preparationTasks].sort((a, b) => {
-        if (a.completed !== b.completed)
-          return a.completed ? 1 : -1;
-        const byCreated = a.createdAt.localeCompare(b.createdAt);
-        if (byCreated !== 0)
-          return byCreated;
-        return a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
-      });
-      const base = Completion.summarize(items);
-      return {
-        items,
-        summary: {
-          total: base.total,
-          completed: base.completed,
-          outstanding: base.outstanding,
-          completionPercent: base.percent,
-          complete: base.complete
-        }
-      };
-    }, selectTasks2 = function(snapshot) {
-      const tasks = [...snapshot.tasks ?? []].sort((a, b) => {
-        if (a.completed !== b.completed) return a.completed ? 1 : -1;
-        if (a.priority === "important" !== (b.priority === "important")) return a.priority === "important" ? -1 : 1;
-        const dueA = a.dueAt ?? "9999-12-31T23:59:59.999Z";
-        const dueB = b.dueAt ?? "9999-12-31T23:59:59.999Z";
-        const byDue = dueA.localeCompare(dueB);
-        if (byDue !== 0) return byDue;
-        const byCreated = a.createdAt.localeCompare(b.createdAt);
-        return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
-      });
-      const base = Completion.summarize(tasks);
-      return {
-        items: tasks,
-        summary: {
-          total: base.total,
-          completed: base.completed,
-          outstanding: base.outstanding,
-          completionPercent: base.percent,
-          importantOutstanding: tasks.filter((task) => !task.completed && task.priority === "important").length,
-          scheduledOutstanding: tasks.filter((task) => !task.completed && Boolean(task.dueAt)).length,
-          complete: base.complete
-        }
-      };
-    }, selectPacking2 = function(snapshot) {
-      const itemsById = new Map(snapshot.items.map((item) => [item.id, item]));
-      const rank = new Map(PACKING_STATE_ORDER2.map((state, index) => [state, index]));
-      const entries = snapshot.tripItems.map((tripItem) => {
-        const item = itemsById.get(tripItem.itemId);
-        return item ? { item, tripItem } : null;
-      }).filter((entry) => entry !== null).sort((a, b) => {
-        const stateDifference = (rank.get(a.tripItem.state) ?? 99) - (rank.get(b.tripItem.state) ?? 99);
-        return stateDifference || a.item.name.localeCompare(b.item.name, void 0, { sensitivity: "base" });
-      });
-      const onTripIds = new Set(entries.map((entry) => entry.item.id));
-      const counts = { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
-      entries.forEach(({ tripItem }) => {
-        counts[tripItem.state] += 1;
-      });
-      const total = entries.length;
-      const notPacked = counts.need + counts.ready;
-      const departureReady = total - notPacked;
-      return {
-        entries,
-        library: [...snapshot.items].sort((a, b) => ItemCategories.value(a).localeCompare(ItemCategories.value(b), void 0, { sensitivity: "base" }) || a.name.localeCompare(b.name, void 0, { sensitivity: "base" })).map((item) => ({ item, onTrip: onTripIds.has(item.id) })),
-        categories: ItemCategories.list(snapshot.items),
-        summary: { total, notPacked, departureReady, completionPercent: total === 0 ? 0 : Math.round(departureReady / total * 100), counts }
-      };
-    }, selectGoalsHabits2 = function(snapshot) {
-      const goals = [...snapshot.goals].sort((a, b) => {
-        if (a.completed !== b.completed)
-          return a.completed ? 1 : -1;
-        const byCreated = a.createdAt.localeCompare(b.createdAt);
-        return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
-      });
-      const cadenceRank = { daily: 0, weekly: 1, flexible: 2 };
-      const habits = [...snapshot.habits].sort((a, b) => {
-        const cadence = cadenceRank[a.cadence] - cadenceRank[b.cadence];
-        if (cadence !== 0)
-          return cadence;
-        const byCreated = a.createdAt.localeCompare(b.createdAt);
-        return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
-      });
-      const goalSummary = Completion.summarize(goals);
-      return {
-        goals,
-        habits,
-        summary: {
-          goalsTotal: goalSummary.total,
-          goalsCompleted: goalSummary.completed,
-          goalsOutstanding: goalSummary.outstanding,
-          goalCompletionPercent: goalSummary.percent,
-          habitsTotal: habits.length,
-          dailyHabits: habits.filter((habit) => habit.cadence === "daily").length,
-          weeklyHabits: habits.filter((habit) => habit.cadence === "weekly").length,
-          flexibleHabits: habits.filter((habit) => habit.cadence === "flexible").length
-        }
-      };
-    }, selectMoney2 = function(snapshot, now, timeZone = Temporal.systemTimeZone()) {
-      if (snapshot.moneyCatalog)
-        return snapshot.moneyCatalog;
-      const settings = snapshot.moneySettings ?? {
-        tripId: snapshot.tripId,
-        currency: snapshot.defaultCurrency || "INR",
-        createdAt: now.toISOString(),
-        updatedAt: now.toISOString()
-      };
-      const categoryById = new Map(snapshot.expenseCategories.map((category) => [category.id, category]));
-      const expenseEntries = snapshot.expenses.map((expense) => {
-        const category = expense.categoryId ? categoryById.get(expense.categoryId) : void 0;
-        return category ? { expense, category } : { expense };
-      }).sort((a, b) => b.expense.occurredOn.localeCompare(a.expense.occurredOn) || b.expense.createdAt.localeCompare(a.expense.createdAt));
-      const expenseById = new Map(snapshot.expenses.map((expense) => [expense.id, expense]));
-      const payableEntries = snapshot.payables.map((payable) => {
-        const category = payable.categoryId ? categoryById.get(payable.categoryId) : void 0;
-        const linkedExpense = payable.expenseId ? expenseById.get(payable.expenseId) : void 0;
-        return { payable, ...category ? { category } : {}, ...linkedExpense ? { linkedExpense } : {} };
-      }).sort((a, b) => Number(a.payable.paid) - Number(b.payable.paid) || (a.payable.dueDate ?? "9999-12-31").localeCompare(b.payable.dueDate ?? "9999-12-31") || a.payable.title.localeCompare(b.payable.title));
-      const actualByCategory = /* @__PURE__ */ new Map();
-      let uncategorizedActual = 0;
-      snapshot.expenses.forEach((expense) => {
-        if (!expense.categoryId) {
-          uncategorizedActual += expense.amount;
-          return;
-        }
-        actualByCategory.set(expense.categoryId, (actualByCategory.get(expense.categoryId) ?? 0) + expense.amount);
-      });
-      const budgetByCategory = new Map(snapshot.categoryBudgets.map((budget) => [budget.categoryId, budget]));
-      const relevantCategoryIds = /* @__PURE__ */ new Set([
-        ...snapshot.categoryBudgets.map((budget) => budget.categoryId),
-        ...snapshot.expenses.flatMap((expense) => expense.categoryId ? [expense.categoryId] : [])
-      ]);
-      const categorySummaries = [...relevantCategoryIds].map((categoryId) => {
-        const category = categoryById.get(categoryId);
-        if (!category)
-          return null;
-        const budget = budgetByCategory.get(categoryId);
-        const actual2 = actualByCategory.get(categoryId) ?? 0;
-        return { category, ...budget ? { budget } : {}, actual: actual2, ...budget ? { remaining: budget.amount - actual2 } : {} };
-      }).filter((entry) => entry !== null).sort((a, b) => a.category.name.localeCompare(b.category.name, void 0, { sensitivity: "base" }));
-      const categoryManagement = snapshot.expenseCategories.map((category) => {
-        const budgetCount = snapshot.categoryBudgets.filter((budget) => budget.categoryId === category.id).length;
-        const expenseCount = snapshot.expenses.filter((expense) => expense.categoryId === category.id).length;
-        const payableCount = snapshot.payables.filter((payable) => payable.categoryId === category.id).length;
-        return { category, budgetCount, expenseCount, payableCount, referenceCount: budgetCount + expenseCount + payableCount };
-      }).sort((a, b) => a.category.name.localeCompare(b.category.name, void 0, { sensitivity: "base" }));
-      const actual = snapshot.expenses.reduce((sum, expense) => sum + expense.amount, 0);
-      const allocated = snapshot.categoryBudgets.reduce((sum, budget) => sum + budget.amount, 0);
-      const spentToday = snapshot.expenses.filter((expense) => expense.occurredOn === Temporal.dateInTimeZone(now, timeZone)).reduce((sum, expense) => sum + expense.amount, 0);
-      const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
-      const currencyLocked = settings.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0;
-      const summary = {
-        actual,
-        allocated,
-        spentToday,
-        payableCount: outstandingPayables.length,
-        payableAmount: outstandingPayables.reduce((sum, payable) => sum + (payable.amount ?? 0), 0)
-      };
-      if (settings.budgetAmount !== void 0) {
-        summary.planned = settings.budgetAmount;
-        summary.remaining = settings.budgetAmount - actual;
-      }
-      return {
-        tripId: snapshot.tripId,
-        settings,
-        expenses: expenseEntries,
-        payables: payableEntries,
-        categories: [...snapshot.expenseCategories].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" })),
-        categorySummaries,
-        categoryManagement,
-        uncategorizedActual,
-        currencyLocked,
-        summary
-      };
-    }, selectItinerary2 = function(snapshot, now, trip) {
-      const timeZone = trip?.timeZone ?? Temporal.systemTimeZone();
-      const money = selectMoney2(snapshot, now, timeZone);
-      const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
-      const documentsById = new Map(snapshot.documents.map((document2) => [document2.id, document2]));
-      const expensesById = new Map(money.expenses.map((entry) => [entry.expense.id, entry]));
-      const events = [...snapshot.itineraryEvents];
-      const entries = events.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((event) => ({
-        event,
-        timeZone: Temporal.resolveEventTimeZone(event, trip),
-        people: event.personIds.map((id) => peopleById.get(id)).filter((item) => Boolean(item)),
-        documents: event.documentIds.map((id) => documentsById.get(id)).filter((item) => Boolean(item)),
-        expenses: (event.expenseIds ?? []).map((id) => expensesById.get(id)).filter((item) => Boolean(item))
-      }));
-      const upcoming = events.filter((event) => !event.completed && event.startsAt >= now.toISOString());
-      const summary = {
-        total: events.length,
-        completed: events.filter((event) => Boolean(event.completed)).length,
-        upcoming: upcoming.length,
-        past: events.filter((event) => event.startsAt < now.toISOString()).length
-      };
-      if (upcoming[0]) {
-        summary.nextStartsAt = upcoming[0].startsAt;
-        summary.nextTimeZone = Temporal.resolveEventTimeZone(upcoming[0], trip);
-      }
-      const peopleOptions = [...snapshot.people].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id));
-      return { entries, peopleOptions, expenseOptions: money.expenses, summary, timeZone };
-    }, selectRemember2 = function(snapshot, trip) {
-      const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
-      const placesById = new Map(snapshot.places.map((place) => [place.id, place]));
-      const sortedJournal = [...snapshot.journalEntries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
-      const finalReflection = sortedJournal.find((entry) => entry.type === "final-reflection");
-      const regularJournal = sortedJournal.filter((entry) => entry.type !== "final-reflection");
-      const dateDesc = (aDate, aCreated, bDate, bCreated) => (bDate ?? bCreated).localeCompare(aDate ?? aCreated);
-      const encounterEntries = snapshot.encounters.map((encounter) => ({ encounter, person: peopleById.get(encounter.personId) })).filter((entry) => Boolean(entry.person)).sort((a, b) => dateDesc(a.encounter.occurredAt, a.encounter.createdAt, b.encounter.occurredAt, b.encounter.createdAt));
-      const placeEntries = snapshot.placeVisits.map((visit) => ({ visit, place: placesById.get(visit.placeId) })).filter((entry) => Boolean(entry.place)).sort((a, b) => dateDesc(a.visit.occurredAt, a.visit.createdAt, b.visit.occurredAt, b.visit.createdAt));
-      const catalog = {
-        timeZone: trip?.timeZone ?? Temporal.systemTimeZone(),
-        journalEntries: regularJournal,
-        encounters: encounterEntries,
-        places: placeEntries,
-        peopleOptions: [...snapshot.people].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id)),
-        placeOptions: [...snapshot.places].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id)),
-        summary: { journalEntries: regularJournal.length, peopleMet: encounterEntries.length, placesVisited: placeEntries.length, hasFinalReflection: Boolean(finalReflection) }
-      };
-      if (finalReflection)
-        catalog.finalReflection = finalReflection;
-      return catalog;
-    }, selectImportantNotes2 = function(snapshot, today) {
-      return snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    }, taskDueDate2 = function(task, timeZone) {
-      return task.dueAt ? Temporal.dateInTimeZone(new Date(task.dueAt), timeZone) : void 0;
-    }, payableDueBy2 = function(payable, cutoff) {
-      return !payable.paid && Boolean(payable.dueDate) && payable.dueDate <= cutoff;
-    }, activeReminderCount2 = function(snapshot, now) {
-      return (snapshot.itineraryEvents ?? []).filter((event) => {
-        if (event.completed || event.reminderMinutesBefore === void 0) return false;
-        const start = new Date(event.startsAt).getTime();
-        const trigger = start - (event.reminderMinutesBefore ?? 0) * 6e4;
-        const visibleUntil = (event.reminderMinutesBefore ?? 0) === 0 ? start + 15 * 6e4 : start;
-        return now.getTime() >= trigger && now.getTime() <= visibleUntil;
-      }).length;
-    }, selectTripStatus2 = function(snapshot, trip, reference = /* @__PURE__ */ new Date()) {
-      const now = reference instanceof Date ? reference : Temporal.isoDateAtNoon(reference);
-      const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-      const today = Temporal.dateInTimeZone(now, timeZone);
-      const temporal = Temporal.classifyTrip(trip, today);
-      const phase = temporal === "upcoming" ? "departure" : temporal === "past" ? "closure" : today === trip.endDate ? "return" : "active";
-      const preparation = selectPreparation2(snapshot);
-      const tasks = selectTasks2(snapshot);
-      const packing = selectPacking2(snapshot);
-      const money = selectMoney2(snapshot, now, timeZone);
-      const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
-      const packingDepartureOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready").length;
-      const packingActiveAttention = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready" || tripItem.state === "packed").length;
-      const returnItemOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me" || tripItem.state === "packed").length;
-      const closureItemOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "packed" || tripItem.state === "with-me" || tripItem.state === "return-packed").length;
-      const openTasks = tasks.items.filter((task) => !task.completed);
-      const departureTaskOutstanding = openTasks.filter((task) => {
-        const due = taskDueDate2(task, timeZone);
-        return due !== void 0 && due <= trip.startDate;
-      }).length;
-      const activeTaskOutstanding = openTasks.filter((task) => {
-        const due = taskDueDate2(task, timeZone);
-        return due !== void 0 && due <= today;
-      }).length;
-      const returnTaskOutstanding = openTasks.filter((task) => {
-        const due = taskDueDate2(task, timeZone);
-        return due !== void 0 && due <= trip.endDate;
-      }).length;
-      const closureTaskOutstanding = openTasks.length;
-      const payables = money.payables.map((entry) => entry.payable);
-      const payablesOutstanding = payables.filter((payable) => !payable.paid).length;
-      const departurePayablesOutstanding = payables.filter((payable) => payableDueBy2(payable, trip.startDate)).length;
-      const activePayablesOutstanding = payables.filter((payable) => payableDueBy2(payable, today)).length;
-      const returnPayablesOutstanding = payables.filter((payable) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate)).length;
-      const dueHabits = phase === "active" ? habitStatuses2(snapshot.habits ?? [], snapshot.habitCheckIns ?? [], today, true) : [];
-      const habitsOutstanding = dueHabits.filter((habit) => habit.due && !habit.satisfied).length;
-      const remindersOutstanding = phase === "active" ? activeReminderCount2(snapshot, now) : 0;
-      const overBudget = phase === "active" && money.summary.remaining !== void 0 && money.summary.remaining < 0;
-      const issues = [];
-      let status = "in-progress";
-      if (phase === "departure") {
-        if (preparationOutstanding) issues.push(`${preparationOutstanding} preparation ${preparationOutstanding === 1 ? "task" : "tasks"}`);
-        if (packingDepartureOutstanding) issues.push(`${packingDepartureOutstanding} ${packingDepartureOutstanding === 1 ? "item" : "items"} not departure-ready`);
-        if (departureTaskOutstanding) issues.push(`${departureTaskOutstanding} ${departureTaskOutstanding === 1 ? "task" : "tasks"} due by departure`);
-        if (departurePayablesOutstanding) issues.push(`${departurePayablesOutstanding} ${departurePayablesOutstanding === 1 ? "payment" : "payments"} due by departure`);
-        const relevantTotal = preparation.items.length + packing.entries.length + tasks.items.filter((task) => {
-          const due = taskDueDate2(task, timeZone);
-          return due !== void 0 && due <= trip.startDate;
-        }).length + payables.filter((payable) => Boolean(payable.dueDate) && payable.dueDate <= trip.startDate).length;
-        status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
-      } else if (phase === "active") {
-        if (preparationOutstanding) issues.push(`${preparationOutstanding} unresolved preparation ${preparationOutstanding === 1 ? "item" : "items"}`);
-        if (activeTaskOutstanding) issues.push(`${activeTaskOutstanding} due ${activeTaskOutstanding === 1 ? "task" : "tasks"}`);
-        if (habitsOutstanding) issues.push(`${habitsOutstanding} due ${habitsOutstanding === 1 ? "habit" : "habits"}`);
-        if (packingActiveAttention) issues.push(`${packingActiveAttention} ${packingActiveAttention === 1 ? "item needs" : "items need"} attention`);
-        if (remindersOutstanding) issues.push(`${remindersOutstanding} active ${remindersOutstanding === 1 ? "reminder" : "reminders"}`);
-        if (activePayablesOutstanding) issues.push(`${activePayablesOutstanding} due ${activePayablesOutstanding === 1 ? "payment" : "payments"}`);
-        if (overBudget) issues.push("trip budget exceeded");
-        status = issues.length ? "needs-attention" : "in-progress";
-      } else if (phase === "return") {
-        if (returnItemOutstanding) issues.push(`${returnItemOutstanding} ${returnItemOutstanding === 1 ? "item" : "items"} still need return action`);
-        if (returnTaskOutstanding) issues.push(`${returnTaskOutstanding} ${returnTaskOutstanding === 1 ? "task" : "tasks"} due by return`);
-        if (returnPayablesOutstanding) issues.push(`${returnPayablesOutstanding} ${returnPayablesOutstanding === 1 ? "payment" : "payments"} due by return`);
-        status = issues.length ? "needs-attention" : "ready";
-      } else {
-        if (closureItemOutstanding) issues.push(`${closureItemOutstanding} carried ${closureItemOutstanding === 1 ? "item is" : "items are"} not confirmed home`);
-        if (closureTaskOutstanding) issues.push(`${closureTaskOutstanding} open ${closureTaskOutstanding === 1 ? "task" : "tasks"}`);
-        if (payablesOutstanding) issues.push(`${payablesOutstanding} outstanding ${payablesOutstanding === 1 ? "payment" : "payments"}`);
-        status = issues.length ? "needs-attention" : "complete";
-      }
-      return {
-        status,
-        phase,
-        issues,
-        preparationTotal: preparation.items.length,
-        preparationOutstanding,
-        packingTotal: packing.entries.length,
-        packingOutstanding: phase === "departure" ? packingDepartureOutstanding : phase === "active" ? packingActiveAttention : phase === "return" ? returnItemOutstanding : closureItemOutstanding,
-        tasksTotal: tasks.items.length,
-        tasksOutstanding: phase === "departure" ? departureTaskOutstanding : phase === "active" ? activeTaskOutstanding : phase === "return" ? returnTaskOutstanding : closureTaskOutstanding,
-        habitsOutstanding,
-        remindersOutstanding,
-        payablesTotal: payables.length,
-        payablesOutstanding: phase === "departure" ? departurePayablesOutstanding : phase === "active" ? activePayablesOutstanding : phase === "return" ? returnPayablesOutstanding : payablesOutstanding,
-        spentToday: money.summary.spentToday,
-        remainingBudget: money.summary.remaining
-      };
-    }, inHabitPeriod2 = function(checkInDate, referenceDate, cadence) {
-      if (cadence === "daily" || cadence === "flexible")
-        return checkInDate === referenceDate;
-      const start = Temporal.startOfIsoWeek(referenceDate);
-      const end = Temporal.addDays(start, 6);
-      return checkInDate >= start && checkInDate <= end;
-    }, habitStatuses2 = function(habits, checkIns, today, active) {
-      const rank = { daily: 0, weekly: 1, flexible: 2 };
-      return [...habits].sort((a, b) => rank[a.cadence] - rank[b.cadence] || a.title.localeCompare(b.title, void 0, { sensitivity: "base" })).map((habit) => ({
-        habit,
-        satisfied: checkIns.some((checkIn) => checkIn.habitId === habit.id && inHabitPeriod2(checkIn.date, today, habit.cadence)),
-        due: active && habit.cadence !== "flexible",
-        periodLabel: habit.cadence === "daily" ? "Today" : habit.cadence === "weekly" ? "This week" : "Optional today"
-      }));
-    }, selectTravel2 = function(snapshot, trip, now) {
-      const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-      const today = Temporal.dateInTimeZone(now, timeZone);
-      const preparation = selectPreparation2(snapshot);
-      const tasks = selectTasks2(snapshot);
-      const packing = selectPacking2(snapshot);
-      const itinerary = selectItinerary2(snapshot, now, trip);
-      const goalsHabits = selectGoalsHabits2(snapshot);
-      const money = selectMoney2(snapshot, now, timeZone);
-      const tripStatus2 = selectTripStatus2(snapshot, trip, now);
-      const importantNotes = selectImportantNotes2(snapshot, today);
-      const status = Temporal.classifyTrip(trip, today);
-      const active = status === "active";
-      const todayEvents = itinerary.entries.filter((entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === today);
-      const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && new Date(entry.event.startsAt).getTime() >= now.getTime());
-      const upcomingEvents = upcoming.filter((entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) !== today).slice(0, 4);
-      const preparationOutstanding = preparation.items.filter((task) => !task.completed);
-      const preparationCompleted = preparation.items.filter((task) => task.completed);
-      const tasksOutstanding = tasks.items.filter((task) => !task.completed);
-      const tasksCompleted = tasks.items.filter((task) => task.completed);
-      const goalsOutstanding = goalsHabits.goals.filter((goal) => !goal.completed);
-      const goalsCompleted = goalsHabits.goals.filter((goal) => goal.completed);
-      const habits = habitStatuses2(goalsHabits.habits, snapshot.habitCheckIns, today, active);
-      const packingAttention = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready" || tripItem.state === "packed");
-      const withMe = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me");
-      const activeReminders = itinerary.entries.filter((entry) => !entry.event.completed && entry.event.reminderMinutesBefore !== void 0).map((entry) => {
-        const start = new Date(entry.event.startsAt).getTime();
-        const reminderMinutes = entry.event.reminderMinutesBefore ?? 0;
-        const trigger = start - reminderMinutes * 6e4;
-        const visibleUntil = reminderMinutes === 0 ? start + 15 * 6e4 : start;
-        if (now.getTime() < trigger || now.getTime() > visibleUntil) return null;
-        return { entry, triggerAt: new Date(trigger).toISOString(), minutesUntilStart: Math.max(0, Math.ceil((start - now.getTime()) / 6e4)) };
-      }).filter((item) => item !== null).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
-      const duePayables = money.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && payable.dueDate <= today);
-      const dueHabits = habits.filter((habit) => habit.due);
-      const summary = {
-        taskCount: tasksOutstanding.length,
-        goalCount: goalsOutstanding.length,
-        preparationAttentionCount: preparationOutstanding.length,
-        habitsDue: dueHabits.length,
-        habitsSatisfied: dueHabits.filter((habit) => habit.satisfied).length,
-        itemAttentionCount: packingAttention.length,
-        withMeCount: withMe.length,
-        reminderCount: activeReminders.length,
-        importantNoteCount: importantNotes.length,
-        spentToday: money.summary.spentToday,
-        payableDueCount: duePayables.length
-      };
-      if (money.summary.remaining !== void 0) summary.remainingBudget = money.summary.remaining;
-      if (upcoming[0]) summary.nextEvent = upcoming[0];
-      const context = { status, today, dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1 };
-      if (active) context.dayNumber = Temporal.dayDistance(trip.startDate, today) + 1;
-      return { trip, context, summary, todayEvents, upcomingEvents, preparationOutstanding, preparationCompleted, tasksOutstanding, tasksCompleted, goalsOutstanding, goalsCompleted, habits, packingAttention, withMe, activeReminders, importantNotes, duePayables, money, tripStatus: tripStatus2 };
-    }, selectReturn2 = function(snapshot, trip, now) {
-      const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-      const tasks = selectTasks2(snapshot);
-      const packing = selectPacking2(snapshot);
-      const itinerary = selectItinerary2(snapshot, now, trip);
-      const money = selectMoney2(snapshot, now, timeZone);
-      const today = Temporal.dateInTimeZone(now, timeZone);
-      const needsReturnPacking = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me");
-      const returnPacked = packing.entries.filter(({ tripItem }) => tripItem.state === "return-packed");
-      const home = packing.entries.filter(({ tripItem }) => tripItem.state === "home");
-      const needsStatus = packing.entries.filter(({ tripItem }) => tripItem.state === "packed");
-      const notCarried = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready");
-      const tasksOutstanding = tasks.items.filter((task) => !task.completed);
-      const tasksCompleted = tasks.items.filter((task) => task.completed);
-      const outstandingPayables = money.payables.filter(({ payable }) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate));
-      const duePayables = outstandingPayables.filter(({ payable }) => Boolean(payable.dueDate) && payable.dueDate <= trip.endDate);
-      const departureEvents = itinerary.entries.filter((entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === trip.endDate);
-      const trackedItems = needsStatus.length + needsReturnPacking.length + returnPacked.length + home.length;
-      const obligations = tasksOutstanding.length + outstandingPayables.length;
-      const attention = needsStatus.length + needsReturnPacking.length + returnPacked.length + tasksOutstanding.length + outstandingPayables.length;
-      return {
-        trip,
-        context: { status: Temporal.classifyTrip(trip, today), today, dayOffset: Temporal.dayDistance(today, trip.endDate) },
-        summary: { toPack: needsReturnPacking.length, returnPacked: returnPacked.length, home: home.length, trackedItems, needsStatus: needsStatus.length, obligations, paymentCount: outstandingPayables.length, reconciliationPercent: trackedItems === 0 ? 100 : Math.round(home.length / trackedItems * 100), clear: attention === 0 },
-        needsReturnPacking,
-        returnPacked,
-        home,
-        needsStatus,
-        notCarried,
-        tasksOutstanding,
-        tasksCompleted,
-        outstandingPayables,
-        duePayables,
-        departureEvents,
-        money
-      };
-    }, selectTripHeader2 = function(snapshot, trip, now) {
-      return { tripStatus: selectTripStatus2(snapshot, trip, now), money: selectMoney2(snapshot, now, trip.timeZone ?? Temporal.systemTimeZone()) };
-    }, selectToday2 = function(snapshot, trip, now) {
-      return selectTravel2(snapshot, trip, now);
-    };
-    selectPreparation = selectPreparation2, selectTasks = selectTasks2, selectPacking = selectPacking2, selectGoalsHabits = selectGoalsHabits2, selectMoney = selectMoney2, selectItinerary = selectItinerary2, selectRemember = selectRemember2, selectImportantNotes = selectImportantNotes2, taskDueDate = taskDueDate2, payableDueBy = payableDueBy2, activeReminderCount = activeReminderCount2, selectTripStatus = selectTripStatus2, inHabitPeriod = inHabitPeriod2, habitStatuses = habitStatuses2, selectTravel = selectTravel2, selectReturn = selectReturn2, selectTripHeader = selectTripHeader2, selectToday = selectToday2;
-    const PACKING_STATE_ORDER2 = ["need", "ready", "packed", "with-me", "return-packed", "home"];
-    TripSelectors.selectPreparation = selectPreparation2;
-    TripSelectors.selectTasks = selectTasks2;
-    TripSelectors.selectPacking = selectPacking2;
-    TripSelectors.selectGoalsHabits = selectGoalsHabits2;
-    TripSelectors.selectMoneySummary = selectMoney2;
-    TripSelectors.selectItinerary = selectItinerary2;
-    TripSelectors.selectRemember = selectRemember2;
-    TripSelectors.selectTravel = selectTravel2;
-    TripSelectors.selectReturn = selectReturn2;
-    TripSelectors.selectTripHeader = selectTripHeader2;
-    TripSelectors.selectToday = selectToday2;
-  }
-  var selectPreparation;
-  var selectTasks;
-  var selectPacking;
-  var selectGoalsHabits;
-  var selectMoney;
-  var selectItinerary;
-  var selectRemember;
-  var selectImportantNotes;
-  var taskDueDate;
-  var payableDueBy;
-  var activeReminderCount;
-  var selectTripStatus;
-  var inHabitPeriod;
-  var habitStatuses;
-  var selectTravel;
-  var selectReturn;
-  var selectTripHeader;
-  var selectToday;
   var TripReadModelService = class {
     constructor(loader) {
       this.loader = loader;
@@ -2377,7 +2396,33 @@
     }
   };
 
-  // src/application/services.ts
+  // src/application/services/validation.ts
+  var ResourceValidationError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "ResourceValidationError";
+    }
+  };
+  var ResourceValidation = Object.freeze({
+    unique(entries, name, exceptId) {
+      const key2 = Text.key(name);
+      if (entries.some((entry) => entry.id !== exceptId && Text.key(entry.name) === key2))
+        throw new ResourceValidationError("A permanent record with this name already exists.");
+    },
+    requiredName(value, max, emptyMessage) {
+      return Text.required(value, max, emptyMessage, `Keep this under ${max} characters.`, (message) => new ResourceValidationError(message));
+    },
+    optionalText(value, max, longMessage, collapseWhitespace = true) {
+      return Text.optional(value, max, longMessage, (message) => new ResourceValidationError(message), collapseWhitespace);
+    }
+  });
+  function oneOf(value, allowed, fail) {
+    if (!allowed.includes(value))
+      throw fail();
+    return value;
+  }
+
+  // src/application/services/work-items.ts
   var PreparationValidationError = class extends Error {
     constructor(message) {
       super(message);
@@ -2395,12 +2440,11 @@
       return this.repository.get(id);
     }
     async create(tripId, input) {
-      const title = this.validateTitle(input.title);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const task = {
         id: Records.createId("prep"),
         tripId,
-        title,
+        title: this.validateTitle(input.title),
         completed: false,
         createdAt: timestamp,
         updatedAt: timestamp
@@ -2410,11 +2454,7 @@
     }
     async update(id, input) {
       const existing = await this.requireTask(id);
-      const task = {
-        ...existing,
-        title: this.validateTitle(input.title),
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+      const task = Records.patch(existing, { title: this.validateTitle(input.title), updatedAt: Records.now() });
       await this.repository.save(task);
       return task;
     }
@@ -2422,11 +2462,7 @@
       const existing = await this.requireTask(id);
       if (existing.completed === completed)
         return existing;
-      const task = {
-        ...existing,
-        completed,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+      const task = Records.patch(existing, { completed, updatedAt: Records.now() });
       await this.repository.save(task);
       return task;
     }
@@ -2436,11 +2472,12 @@
     validateTitle(value) {
       return Text.required(value, 180, "Add something that needs to be done.", "Keep the preparation task under 180 characters.", (message) => new PreparationValidationError(message));
     }
-    async requireTask(id) {
+    requireTask(id) {
       return Records.require(this.repository.get(id), "Preparation task not found.");
     }
   };
   var TASK_PRIORITIES = ["normal", "important"];
+  var isTaskPriority = (value) => TASK_PRIORITIES.includes(value);
   var TaskValidationError = class extends Error {
     constructor(message) {
       super(message);
@@ -2463,8 +2500,8 @@
       return this.repository.get(id);
     }
     async create(tripId, input) {
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const task = {
+      const timestamp = Records.now();
+      const base = {
         id: Records.createId("task"),
         tripId,
         title: this.validateTitle(input.title),
@@ -2473,31 +2510,29 @@
         createdAt: timestamp,
         updatedAt: timestamp
       };
-      const dueAt = await this.normalizeDueAt(tripId, input.dueAtLocal);
-      if (dueAt) task.dueAt = dueAt;
-      Text.setOptional(task, "note", this.validateNote(input.note));
+      const task = Records.patch(base, {
+        dueAt: await this.normalizeDueAt(tripId, input.dueAtLocal),
+        note: this.validateNote(input.note)
+      });
       await this.repository.save(task);
       return task;
     }
     async update(id, input) {
       const existing = await this.requireTask(id);
-      const task = {
-        ...existing,
+      const task = Records.patch(existing, {
         title: this.validateTitle(input.title),
         priority: this.validatePriority(input.priority ?? "normal"),
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      const dueAt = await this.normalizeDueAt(existing.tripId, input.dueAtLocal);
-      if (dueAt) task.dueAt = dueAt;
-      else delete task.dueAt;
-      Text.setOptional(task, "note", this.validateNote(input.note));
+        dueAt: await this.normalizeDueAt(existing.tripId, input.dueAtLocal),
+        note: this.validateNote(input.note),
+        updatedAt: Records.now()
+      });
       await this.repository.save(task);
       return task;
     }
     async setCompleted(id, completed) {
       const existing = await this.requireTask(id);
       if (existing.completed === completed) return existing;
-      const task = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      const task = Records.patch(existing, { completed, updatedAt: Records.now() });
       await this.repository.save(task);
       return task;
     }
@@ -2508,24 +2543,25 @@
       return Text.required(value, 180, "Add a task to do.", "Keep the task under 180 characters.", (message) => new TaskValidationError(message));
     }
     validatePriority(value) {
-      if (!TASK_PRIORITIES.includes(value)) throw new TaskValidationError("Choose a valid task priority.");
+      if (!isTaskPriority(value)) throw new TaskValidationError("Choose a valid task priority.");
       return value;
     }
     validateNote(value) {
       const normalized = value?.replace(/\r\n?/g, "\n").trim();
       if (normalized && normalized.length > 1200) throw new TaskValidationError("Keep the task note under 1,200 characters.");
-      return normalized;
+      return normalized || void 0;
     }
     async normalizeDueAt(tripId, value) {
       if (!value?.trim()) return void 0;
       const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
       return Dates.optionalLocalDateTimeToIso(value, trip.timeZone ?? Temporal.systemTimeZone(), "Choose a valid task date and time.", (message) => new TaskValidationError(message));
     }
-    async requireTask(id) {
+    requireTask(id) {
       return Records.require(this.repository.get(id), "Task not found.");
     }
   };
   var HABIT_CADENCES = ["daily", "weekly", "flexible"];
+  var isHabitCadence = (value) => HABIT_CADENCES.includes(value);
   var GoalsHabitsValidationError = class extends Error {
     constructor(message) {
       super(message);
@@ -2549,7 +2585,7 @@
       return this.habits.get(id);
     }
     async createGoal(tripId, input) {
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const goal = {
         id: Records.createId("goal"),
         tripId,
@@ -2563,11 +2599,7 @@
     }
     async updateGoal(id, input) {
       const existing = await this.requireGoal(id);
-      const goal = {
-        ...existing,
-        title: this.validateTitle(input.title, "goal"),
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+      const goal = Records.patch(existing, { title: this.validateTitle(input.title, "goal"), updatedAt: Records.now() });
       await this.goals.save(goal);
       return goal;
     }
@@ -2575,7 +2607,7 @@
       const existing = await this.requireGoal(id);
       if (existing.completed === completed)
         return existing;
-      const goal = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      const goal = Records.patch(existing, { completed, updatedAt: Records.now() });
       await this.goals.save(goal);
       return goal;
     }
@@ -2583,7 +2615,7 @@
       return this.goals.delete(id);
     }
     async createHabit(tripId, input) {
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const habit = {
         id: Records.createId("habit"),
         tripId,
@@ -2597,12 +2629,11 @@
     }
     async updateHabit(id, input) {
       const existing = await this.requireHabit(id);
-      const habit = {
-        ...existing,
+      const habit = Records.patch(existing, {
         title: this.validateTitle(input.title, "habit"),
         cadence: this.validateCadence(input.cadence),
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+        updatedAt: Records.now()
+      });
       await this.habits.save(habit);
       return habit;
     }
@@ -2614,25 +2645,21 @@
       return Text.required(value, 180, kind === "goal" ? "Add a goal to accomplish." : "Add a habit to maintain.", `Keep the ${kind} under 180 characters.`, (message) => new GoalsHabitsValidationError(message));
     }
     validateCadence(value) {
-      if (!HABIT_CADENCES.includes(value))
+      if (!isHabitCadence(value))
         throw new GoalsHabitsValidationError("Choose a valid habit cadence.");
       return value;
     }
-    async requireGoal(id) {
+    requireGoal(id) {
       return Records.require(this.goals.get(id), "Goal not found.");
     }
-    async requireHabit(id) {
+    requireHabit(id) {
       return Records.require(this.habits.get(id), "Habit not found.");
     }
   };
-  var PACKING_STATES = [
-    "need",
-    "ready",
-    "packed",
-    "with-me",
-    "return-packed",
-    "home"
-  ];
+
+  // src/application/services/packing.ts
+  var PACKING_STATES = ["need", "ready", "packed", "with-me", "return-packed", "home"];
+  var isTripItemState = (value) => PACKING_STATES.includes(value);
   var PackingValidationError = class extends Error {
     constructor(message) {
       super(message);
@@ -2658,17 +2685,15 @@
       const name = this.validateName(input.name);
       const quantity = this.validateQuantity(input.quantity);
       const category = ItemCategories.normalize(input.category, (message) => new PackingValidationError(message));
-      const existingItems = await this.itemRepository.list();
-      const itemIndex = Reusable.indexByName(existingItems, (candidate) => candidate.name);
-      const resolvedItem = await Reusable.resolveByName(name, itemIndex, () => {
-        const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const itemIndex = Reusable.indexByName(await this.itemRepository.list(), (candidate) => candidate.name);
+      const resolved = await Reusable.resolveByName(name, itemIndex, () => {
+        const timestamp = Records.now();
         return { id: Records.createId("item"), name, category, createdAt: timestamp, updatedAt: timestamp };
       }, (item2) => this.itemRepository.save(item2));
-      const item = resolvedItem.record;
-      const createdItem = resolvedItem.created;
+      const item = resolved.record;
       const tripItems = await this.tripItemRepository.listForTrip(tripId);
       if (tripItems.some((candidate) => candidate.itemId === item.id)) {
-        if (createdItem)
+        if (resolved.created)
           await this.itemRepository.delete(item.id);
         throw new PackingValidationError("That item is already on this trip.");
       }
@@ -2676,7 +2701,7 @@
       try {
         await this.tripItemRepository.save(tripItem);
       } catch (error) {
-        if (createdItem)
+        if (resolved.created)
           await this.itemRepository.delete(item.id);
         throw error;
       }
@@ -2694,32 +2719,25 @@
     }
     async updateTripItem(id, input) {
       const existing = await this.requireTripItem(id);
-      const next = {
-        ...existing,
+      const next = Records.patch(existing, {
         quantity: this.validateQuantity(input.quantity),
         state: this.validateState(input.state),
         acquiredDuringTrip: input.acquiredDuringTrip,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      this.applyOptional(next, "bag", input.bag, 100, "Keep the bag name under 100 characters.");
-      this.applyOptional(next, "location", input.location, 120, "Keep the location under 120 characters.");
-      this.applyOptional(next, "notes", input.notes, 600, "Keep notes under 600 characters.");
+        bag: this.optional(input.bag, 100, "Keep the bag name under 100 characters."),
+        location: this.optional(input.location, 120, "Keep the location under 120 characters."),
+        notes: this.optional(input.notes, 600, "Keep notes under 600 characters."),
+        updatedAt: Records.now()
+      });
       await this.tripItemRepository.save(next);
       return next;
     }
     async advance(id) {
       const existing = await this.requireTripItem(id);
       const currentIndex = PACKING_STATES.indexOf(existing.state);
-      if (currentIndex < 0 || currentIndex === PACKING_STATES.length - 1)
-        return existing;
-      const state = PACKING_STATES[currentIndex + 1];
+      const state = currentIndex < 0 ? void 0 : PACKING_STATES[currentIndex + 1];
       if (!state)
         return existing;
-      const next = {
-        ...existing,
-        state,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+      const next = Records.patch(existing, { state, updatedAt: Records.now() });
       await this.tripItemRepository.save(next);
       return next;
     }
@@ -2727,7 +2745,7 @@
       return this.tripItemRepository.delete(id);
     }
     createTripItem(tripId, itemId, quantity, acquiredDuringTrip) {
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       return {
         id: Records.createId("trip-item"),
         tripId,
@@ -2739,27 +2757,72 @@
         updatedAt: timestamp
       };
     }
-    async requireTripItem(id) {
+    requireTripItem(id) {
       return Records.require(this.tripItemRepository.get(id), "Trip item not found.");
     }
     validateName(value) {
-      return Text.required(value, 120, "Add an item name.", "Keep the item name under 120 characters.", (message) => new PackingValidationError(message));
+      return Text.required(value, 140, "Add an item name.", "Keep the item name under 140 characters.", (message) => new PackingValidationError(message));
     }
     validateQuantity(value) {
-      if (!Number.isInteger(value) || value < 1 || value > DATA_LIMITS.tripItemQuantity) {
+      if (value === void 0 || !Number.isInteger(value) || value < 1 || value > DATA_LIMITS.tripItemQuantity) {
         throw new PackingValidationError("Quantity must be a whole number from 1 to 9,999.");
       }
       return value;
     }
     validateState(value) {
-      if (!PACKING_STATES.includes(value))
+      if (!isTripItemState(value))
         throw new PackingValidationError("Choose a valid item state.");
       return value;
     }
-    applyOptional(target, key2, value, maxLength, message) {
-      Text.setOptional(target, key2, Text.optional(value, maxLength, message, (error) => new PackingValidationError(error)));
+    optional(value, maxLength, message) {
+      return Text.optional(value, maxLength, message, (error) => new PackingValidationError(error));
     }
   };
+  var ItemLibraryService = class {
+    constructor(items, tripItems) {
+      this.items = items;
+      this.tripItems = tripItems;
+    }
+    async catalog() {
+      const [items, tripItems] = await Promise.all([this.items.list(), this.tripItems.list()]);
+      const usage = /* @__PURE__ */ new Map();
+      tripItems.forEach((entry) => {
+        const current = usage.get(entry.itemId) ?? { trips: /* @__PURE__ */ new Set(), references: 0 };
+        current.trips.add(entry.tripId);
+        current.references += 1;
+        usage.set(entry.itemId, current);
+      });
+      return items.map((item) => {
+        const itemUsage = usage.get(item.id);
+        return { item, tripCount: itemUsage?.trips.size ?? 0, referenceCount: itemUsage?.references ?? 0 };
+      }).sort((a, b) => a.item.name.localeCompare(b.item.name, void 0, { sensitivity: "base" }));
+    }
+    async create(name, category) {
+      const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
+      const normalizedCategory = ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
+      ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized);
+      const timestamp = Records.now();
+      const item = { id: Records.createId("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
+      await this.items.save(item);
+      return item;
+    }
+    async update(id, name, category) {
+      const existing = await Records.require(this.items.get(id), "Item not found.");
+      const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
+      const normalizedCategory = ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
+      ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized, id);
+      const item = Records.patch(existing, { name: normalized, category: normalizedCategory, updatedAt: Records.now() });
+      await this.items.save(item);
+      return item;
+    }
+    async delete(id) {
+      if ((await this.tripItems.list()).some((entry) => entry.itemId === id))
+        throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
+      await this.items.delete(id);
+    }
+  };
+
+  // src/application/services/itinerary.ts
   var REMINDER_VALUES = [0, 15, 30, 60, 120, 1440];
   var ItineraryValidationError = class extends Error {
     constructor(message) {
@@ -2775,12 +2838,11 @@
       this.tripRepository = tripRepository;
     }
     async catalog(tripId) {
-      const now = /* @__PURE__ */ new Date();
       const [snapshot, trip] = await Promise.all([
         this.snapshotLoader.load(tripId, "itinerary"),
         this.tripRepository.get(tripId)
       ]);
-      return TripSelectors.selectItinerary(snapshot, now, trip ?? { timeZone: Temporal.systemTimeZone() });
+      return TripSelectors.selectItinerary(snapshot, /* @__PURE__ */ new Date(), trip ?? { timeZone: Temporal.systemTimeZone() });
     }
     get(id) {
       return this.itineraryRepository.get(id);
@@ -2789,55 +2851,31 @@
       const event = await this.itineraryRepository.get(id);
       if (!event)
         return void 0;
-      const [snapshot, trip] = await Promise.all([
-        this.snapshotLoader.load(event.tripId, "itinerary"),
-        this.tripRepository.get(event.tripId)
-      ]);
-      const catalog = TripSelectors.selectItinerary(snapshot, /* @__PURE__ */ new Date(), trip ?? { timeZone: Temporal.systemTimeZone() });
+      const catalog = await this.catalog(event.tripId);
       return catalog.entries.find((entry) => entry.event.id === id);
     }
     async create(tripId, input) {
-      const normalized = await this.normalize(input, tripId);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const event = {
+      const { title, startsAt, personIds, documentIds, expenseIds, ...optional2 } = await this.normalize(input, tripId);
+      const timestamp = Records.now();
+      const event = Records.patch({
         id: Records.createId("event"),
         tripId,
-        title: normalized.title,
-        startsAt: normalized.startsAt,
-        personIds: normalized.personIds,
-        documentIds: normalized.documentIds,
-        expenseIds: normalized.expenseIds,
+        title,
+        startsAt,
+        personIds,
+        documentIds,
+        expenseIds,
         completed: false,
         createdAt: timestamp,
         updatedAt: timestamp
-      };
-      Text.setOptional(event, "location", normalized.location);
-      Text.setOptional(event, "timeZone", normalized.timeZone);
-      if (normalized.reminderMinutesBefore !== void 0)
-        event.reminderMinutesBefore = normalized.reminderMinutesBefore;
-      Text.setOptional(event, "notes", normalized.notes);
+      }, optional2);
       await this.itineraryRepository.save(event);
       return event;
     }
     async update(id, input) {
       const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
       const normalized = await this.normalize(input, existing.tripId);
-      const next = {
-        ...existing,
-        title: normalized.title,
-        startsAt: normalized.startsAt,
-        personIds: normalized.personIds,
-        documentIds: normalized.documentIds,
-        expenseIds: normalized.expenseIds,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      Text.setOptional(next, "location", normalized.location);
-      Text.setOptional(next, "timeZone", normalized.timeZone);
-      if (normalized.reminderMinutesBefore === void 0)
-        delete next.reminderMinutesBefore;
-      else
-        next.reminderMinutesBefore = normalized.reminderMinutesBefore;
-      Text.setOptional(next, "notes", normalized.notes);
+      const next = Records.patch(existing, { ...normalized, updatedAt: Records.now() });
       await this.itineraryRepository.save(next);
       return next;
     }
@@ -2848,24 +2886,23 @@
       const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
       if (Boolean(existing.completed) === completed)
         return existing;
-      const next = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      const next = Records.patch(existing, { completed, updatedAt: Records.now() });
       await this.itineraryRepository.save(next);
       return next;
     }
     async normalize(input, tripId) {
-      const title = Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", (message) => new ItineraryValidationError(message));
+      const fail = (message) => new ItineraryValidationError(message);
+      const title = Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", fail);
       const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
       const tripTimeZone = trip.timeZone ?? Temporal.systemTimeZone();
       const override = input.timeZone?.trim();
       if (override && !Temporal.isValidTimeZone(override))
         throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
       const effectiveTimeZone = override || tripTimeZone;
-      const startsAt = Dates.localDateTimeToIso(input.startsAtLocal ?? "", effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", (message) => new ItineraryValidationError(message));
+      const startsAt = Dates.localDateTimeToIso(input.startsAtLocal ?? "", effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", fail);
       const timeZone = override && override !== tripTimeZone ? override : void 0;
-      const location = Text.optional(input.location, 180, "Keep the location under 180 characters.", (message) => new ItineraryValidationError(message));
-      const notes = Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", (message) => new ItineraryValidationError(message));
-      const reminderMinutesBefore = this.normalizeReminder(input.reminderMinutesBefore);
       const personIds = [...new Set(input.personIds ?? [])];
+      const expenseIds = [...new Set(input.expenseIds ?? [])];
       const documentTitles = this.parseRelationshipNames(input.documents ?? "", 180, "document");
       const [snapshot, documentIds] = await Promise.all([
         this.snapshotLoader.load(tripId, "itinerary"),
@@ -2875,17 +2912,25 @@
       if (personIds.some((id) => !validPersonIds.has(id)))
         throw new ItineraryValidationError("Choose saved people for this event.");
       const validExpenseIds = new Set(snapshot.expenses.map((expense) => expense.id));
-      const expenseIds = [...new Set(input.expenseIds ?? [])];
       if (expenseIds.some((id) => !validExpenseIds.has(id)))
         throw new ItineraryValidationError("Choose expenses from this trip.");
-      return { title, startsAt, timeZone, location, reminderMinutesBefore, personIds, documentIds, expenseIds, notes };
+      return {
+        title,
+        startsAt,
+        personIds,
+        documentIds,
+        expenseIds,
+        timeZone,
+        location: Text.optional(input.location, 180, "Keep the location under 180 characters.", fail),
+        reminderMinutesBefore: this.normalizeReminder(input.reminderMinutesBefore),
+        notes: Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", fail)
+      };
     }
     normalizeReminder(value) {
       if (value === null || value === void 0 || Number.isNaN(value))
         return void 0;
-      if (!REMINDER_VALUES.includes(value)) {
+      if (!REMINDER_VALUES.includes(value))
         throw new ItineraryValidationError("Choose a valid reminder time.");
-      }
       return value;
     }
     parseRelationshipNames(raw, maxLength, label) {
@@ -2906,6 +2951,8 @@
       return values;
     }
   };
+
+  // src/application/services/travel.ts
   var TravelService = class {
     constructor(preparation, tasks, packing, goalsHabits, habitCheckIns, snapshotLoader) {
       this.preparation = preparation;
@@ -2936,30 +2983,30 @@
       if (!habit || habit.tripId !== tripId)
         throw new Error("Habit not found for this trip.");
       const existing = await this.habitCheckIns.listForHabit(habitId);
-      const matching = existing.filter((checkIn) => this.inHabitPeriod(checkIn.date, date2, habit.cadence));
+      const matching = existing.filter((checkIn) => inHabitPeriod2(checkIn.date, date2, habit.cadence));
       if (!satisfied) {
         await Promise.all(matching.map((checkIn) => this.habitCheckIns.delete(checkIn.id)));
         return;
       }
       if (matching.length > 0)
         return;
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       await this.habitCheckIns.save({
         id: Records.createId("habit-checkin"),
         tripId,
         habitId,
         date: date2,
-        createdAt: timestamp
+        createdAt: Records.now()
       });
     }
-    inHabitPeriod(checkInDate, referenceDate, cadence) {
-      if (cadence === "daily" || cadence === "flexible")
-        return checkInDate === referenceDate;
-      const start = Temporal.startOfIsoWeek(referenceDate);
-      const end = Temporal.addDays(start, 6);
-      return checkInDate >= start && checkInDate <= end;
-    }
   };
+  function inHabitPeriod2(checkInDate, referenceDate, cadence) {
+    if (cadence === "daily" || cadence === "flexible")
+      return checkInDate === referenceDate;
+    const start = Temporal.startOfIsoWeek(referenceDate);
+    const end = Temporal.addDays(start, 6);
+    return checkInDate >= start && checkInDate <= end;
+  }
+  var byEventStart = (a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt);
   var GlobalTodayService = class {
     constructor(trips, readModels, travel) {
       this.trips = trips;
@@ -2971,41 +3018,63 @@
       const tripCatalog = await this.trips.catalog("all");
       const activeTrips = tripCatalog.items.filter((trip) => this.trips.classify(trip, now) === "active");
       const nextUpcoming = tripCatalog.items.filter((trip) => this.trips.classify(trip, now) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate) || a.name.localeCompare(b.name, void 0, { sensitivity: "base" }))[0];
-      const focusSources = [...activeTrips.map((trip) => ({ trip, scope: "active" }))];
+      const focusSources = activeTrips.map((trip) => ({ trip, scope: "active" }));
       if (nextUpcoming) focusSources.push({ trip: nextUpcoming, scope: "next" });
       const catalogs = await this.readModels.todayTrips(focusSources.map((focus) => focus.trip), now);
-      const focusTrips = focusSources.map(({ trip, scope }) => ({ trip, scope, catalog: catalogs.get(trip.id) }));
+      const focusTrips = focusSources.flatMap(({ trip, scope }) => {
+        const catalog = catalogs.get(trip.id);
+        return catalog ? [{ trip, scope, catalog }] : [];
+      });
       const activeFocus = focusTrips.filter((focus) => focus.scope === "active");
       const nextFocus = focusTrips.find((focus) => focus.scope === "next");
-      const todayEvents = activeFocus.flatMap((focus) => focus.catalog.todayEvents.map((entry) => ({ trip: focus.trip, entry, timing: "today" }))).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
-      const upcomingEvents = focusTrips.flatMap((focus) => focus.catalog.upcomingEvents.map((entry) => ({ trip: focus.trip, entry, timing: "upcoming" }))).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt)).slice(0, 8);
-      const tasks = focusTrips.flatMap((focus) => focus.catalog.tasksOutstanding.map((task) => ({ trip: focus.trip, task, completed: false })));
-      const completedTasks = focusTrips.flatMap((focus) => focus.catalog.tasksCompleted.map((task) => ({ trip: focus.trip, task, completed: true })));
-      const goals = focusTrips.flatMap((focus) => focus.catalog.goalsOutstanding.map((goal) => ({ trip: focus.trip, goal, completed: false })));
-      const completedGoals = focusTrips.flatMap((focus) => focus.catalog.goalsCompleted.map((goal) => ({ trip: focus.trip, goal, completed: true })));
-      const preparationAttention = focusTrips.flatMap((focus) => focus.catalog.preparationOutstanding.map((task) => ({ trip: focus.trip, task })));
+      const each = (sources, pick) => sources.flatMap((focus) => pick(focus).map((value) => ({ trip: focus.trip, value })));
+      const todayEvents = each(activeFocus, (focus) => focus.catalog.todayEvents).map(({ trip, value }) => ({ trip, entry: value, timing: "today" })).sort(byEventStart);
+      const upcomingEvents = each(focusTrips, (focus) => focus.catalog.upcomingEvents).map(({ trip, value }) => ({ trip, entry: value, timing: "upcoming" })).sort(byEventStart).slice(0, 8);
+      const tasks = each(focusTrips, (focus) => focus.catalog.tasksOutstanding).map(({ trip, value }) => ({ trip, task: value, completed: false }));
+      const completedTasks = each(focusTrips, (focus) => focus.catalog.tasksCompleted).map(({ trip, value }) => ({ trip, task: value, completed: true }));
+      const goals = each(focusTrips, (focus) => focus.catalog.goalsOutstanding).map(({ trip, value }) => ({ trip, goal: value, completed: false }));
+      const completedGoals = each(focusTrips, (focus) => focus.catalog.goalsCompleted).map(({ trip, value }) => ({ trip, goal: value, completed: true }));
+      const preparationAttention = each(focusTrips, (focus) => focus.catalog.preparationOutstanding).map(({ trip, value }) => ({ trip, task: value }));
       const habits = activeFocus.flatMap((focus) => focus.catalog.habits.map((status) => ({ trip: focus.trip, status, date: focus.catalog.context.today })));
-      const packingAttention = focusTrips.flatMap((focus) => focus.catalog.packingAttention.map((entry) => ({ trip: focus.trip, entry })));
-      const withMe = activeFocus.flatMap((focus) => focus.catalog.withMe.map((entry) => ({ trip: focus.trip, entry })));
-      const reminders = focusTrips.flatMap((focus) => focus.catalog.activeReminders.map((reminder) => ({ trip: focus.trip, reminder })));
-      const importantNotes = focusTrips.flatMap((focus) => focus.catalog.importantNotes.map((entry) => ({ trip: focus.trip, entry })));
+      const packingAttention = each(focusTrips, (focus) => focus.catalog.packingAttention).map(({ trip, value }) => ({ trip, entry: value }));
+      const withMe = each(activeFocus, (focus) => focus.catalog.withMe).map(({ trip, value }) => ({ trip, entry: value }));
+      const reminders = each(focusTrips, (focus) => focus.catalog.activeReminders).map(({ trip, value }) => ({ trip, reminder: value }));
+      const importantNotes = each(focusTrips, (focus) => focus.catalog.importantNotes).map(({ trip, value }) => ({ trip, entry: value }));
       const moneySignals = focusTrips.map((focus) => ({ trip: focus.trip, money: focus.catalog.money, duePayables: focus.catalog.duePayables })).filter(({ money, duePayables }) => money.summary.actual > 0 || money.summary.planned !== void 0 || money.summary.payableCount > 0 || duePayables.length > 0);
       const dueHabits = habits.filter(({ status }) => status.due);
       const nextEvent = this.nextEvent(focusTrips, now);
-      const summary = {
-        taskCount: tasks.length,
-        goalCount: goals.length,
-        preparationAttentionCount: preparationAttention.length,
-        habitsDue: dueHabits.length,
-        habitsSatisfied: dueHabits.filter(({ status }) => status.satisfied).length,
-        itemAttentionCount: packingAttention.length,
-        withMeCount: withMe.length,
-        reminderCount: reminders.length,
-        importantNoteCount: importantNotes.length,
-        paymentDueCount: moneySignals.reduce((sum, signal) => sum + signal.duePayables.length, 0)
+      return {
+        today,
+        activeTrips: activeFocus,
+        ...nextFocus ? { nextTrip: nextFocus } : {},
+        focusTrips,
+        summary: {
+          taskCount: tasks.length,
+          goalCount: goals.length,
+          preparationAttentionCount: preparationAttention.length,
+          habitsDue: dueHabits.length,
+          habitsSatisfied: dueHabits.filter(({ status }) => status.satisfied).length,
+          itemAttentionCount: packingAttention.length,
+          withMeCount: withMe.length,
+          reminderCount: reminders.length,
+          importantNoteCount: importantNotes.length,
+          paymentDueCount: moneySignals.reduce((sum2, signal) => sum2 + signal.duePayables.length, 0),
+          ...nextEvent ? { nextEvent } : {}
+        },
+        todayEvents,
+        upcomingEvents,
+        tasks,
+        completedTasks,
+        goals,
+        completedGoals,
+        preparationAttention,
+        habits,
+        packingAttention,
+        withMe,
+        reminders,
+        importantNotes,
+        moneySignals
       };
-      if (nextEvent) summary.nextEvent = nextEvent;
-      return { today, activeTrips: activeFocus, ...nextFocus ? { nextTrip: nextFocus } : {}, focusTrips, summary, todayEvents, upcomingEvents, tasks, completedTasks, goals, completedGoals, preparationAttention, habits, packingAttention, withMe, reminders, importantNotes, moneySignals };
     }
     setPreparationCompleted(id, completed) {
       return this.travel.setPreparationCompleted(id, completed);
@@ -3023,8 +3092,7 @@
       return this.travel.advanceItem(id);
     }
     nextEvent(focusTrips, now) {
-      const candidates = focusTrips.flatMap((focus) => focus.catalog.summary.nextEvent ? [{ trip: focus.trip, entry: focus.catalog.summary.nextEvent }] : []).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
-      const candidate = candidates[0];
+      const candidate = focusTrips.flatMap((focus) => focus.catalog.summary.nextEvent ? [{ trip: focus.trip, entry: focus.catalog.summary.nextEvent }] : []).sort(byEventStart)[0];
       if (!candidate) return void 0;
       const timeZone = candidate.entry.timeZone ?? Temporal.resolveEventTimeZone(candidate.entry.event, candidate.trip);
       const eventDate = Temporal.dateInTimeZone(new Date(candidate.entry.event.startsAt), timeZone);
@@ -3049,6 +3117,8 @@
       return this.packing.advance(id);
     }
   };
+
+  // src/application/services/remember.ts
   var JOURNAL_TYPES = ["journal", "note", "decision", "reflection"];
   var RememberValidationError = class extends Error {
     constructor(message) {
@@ -3080,20 +3150,12 @@
       return this.journal.get(id);
     }
     async createJournalEntry(tripId, input) {
-      const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const entry = {
-        id: Records.createId("journal"),
-        tripId,
-        type: normalized.type,
-        content: normalized.content,
-        occurredAt: normalized.occurredAt,
-        createdAt: timestamp,
-        updatedAt: timestamp
-      };
-      if (normalized.pinnedToToday)
-        entry.pinnedToToday = true;
-      Text.setOptional(entry, "importantUntil", normalized.importantUntil);
+      const { pinnedToToday, importantUntil, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
+      const timestamp = Records.now();
+      const entry = Records.patch(
+        { id: Records.createId("journal"), tripId, ...normalized, createdAt: timestamp, updatedAt: timestamp },
+        { pinnedToToday: pinnedToToday || void 0, importantUntil }
+      );
       await this.journal.save(entry);
       return entry;
     }
@@ -3101,19 +3163,8 @@
       const existing = await Records.require(this.journal.get(id), "Journal entry not found.");
       if (existing.type === "final-reflection")
         throw new RememberValidationError("Edit the final reflection in its dedicated field.");
-      const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
-      const entry = {
-        ...existing,
-        type: normalized.type,
-        content: normalized.content,
-        occurredAt: normalized.occurredAt,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      if (normalized.pinnedToToday)
-        entry.pinnedToToday = true;
-      else
-        delete entry.pinnedToToday;
-      Text.setOptional(entry, "importantUntil", normalized.importantUntil);
+      const { pinnedToToday, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
+      const entry = Records.patch(existing, { ...normalized, pinnedToToday: pinnedToToday || void 0, updatedAt: Records.now() });
       await this.journal.save(entry);
       return entry;
     }
@@ -3121,10 +3172,10 @@
       return this.journal.delete(id);
     }
     async saveFinalReflection(tripId, contentValue) {
-      const content = this.normalizeRequiredText(contentValue, 6e3, "Write a final reflection before saving it.", "Keep the final reflection under 6,000 characters.", false);
+      const content = this.requiredText(contentValue, 6e3, "Write a final reflection before saving it.", "Keep the final reflection under 6,000 characters.", false);
       const entries = await this.journal.listForTrip(tripId);
       const existing = entries.find((entry2) => entry2.type === "final-reflection");
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const entry = existing ? { ...existing, content, updatedAt: timestamp } : { id: Records.createId("reflection"), tripId, type: "final-reflection", content, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
       await this.journal.save(entry);
       return entry;
@@ -3133,37 +3184,22 @@
       return this.encounters.get(id);
     }
     async createEncounter(tripId, input) {
-      const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(tripId));
-      const personState = await this.resolvePerson(normalized);
-      const person = personState.record;
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const encounter = { id: Records.createId("encounter"), tripId, personId: person.id, createdAt: timestamp, updatedAt: timestamp };
-      Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
-      Text.setOptional(encounter, "place", normalized.place);
-      Text.setOptional(encounter, "context", normalized.context);
-      Text.setOptional(encounter, "notes", normalized.notes);
-      Text.setOptional(encounter, "followUpNote", normalized.followUpNote);
-      if (personState.created)
-        await this.encounters.saveWithNewPerson(person, encounter);
-      else
-        await this.encounters.save(encounter);
+      const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(tripId));
+      const personState = await this.resolvePerson(personInput);
+      const timestamp = Records.now();
+      const encounter = Records.patch(
+        { id: Records.createId("encounter"), tripId, personId: personState.record.id, createdAt: timestamp, updatedAt: timestamp },
+        details
+      );
+      await this.saveEncounter(encounter, personState);
       return encounter;
     }
     async updateEncounter(id, input) {
       const existing = await Records.require(this.encounters.get(id), "Encounter not found.");
-      const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
-      const personState = await this.resolvePerson(normalized);
-      const person = personState.record;
-      const encounter = { ...existing, personId: person.id, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
-      Text.setOptional(encounter, "place", normalized.place);
-      Text.setOptional(encounter, "context", normalized.context);
-      Text.setOptional(encounter, "notes", normalized.notes);
-      Text.setOptional(encounter, "followUpNote", normalized.followUpNote);
-      if (personState.created)
-        await this.encounters.saveWithNewPerson(person, encounter);
-      else
-        await this.encounters.save(encounter);
+      const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
+      const personState = await this.resolvePerson(personInput);
+      const encounter = Records.patch(existing, { personId: personState.record.id, ...details, updatedAt: Records.now() });
+      await this.saveEncounter(encounter, personState);
       return encounter;
     }
     deleteEncounter(id) {
@@ -3177,27 +3213,22 @@
       return this.placeVisits.get(id);
     }
     async createPlaceVisit(tripId, input) {
-      const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
-      const placeState = await this.resolvePlace(normalized);
-      const place = placeState.record;
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const visit = { id: Records.createId("visit"), tripId, placeId: place.id, createdAt: timestamp, updatedAt: timestamp };
-      Text.setOptional(visit, "occurredAt", normalized.occurredAt);
-      Text.setOptional(visit, "context", normalized.context);
-      Text.setOptional(visit, "notes", normalized.notes);
-      await this.placeVisits.saveWithLifecycle(visit, placeState.created ? place : void 0);
+      const { placeId, name, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
+      const placeState = await this.resolvePlace(placeId, name);
+      const timestamp = Records.now();
+      const visit = Records.patch(
+        { id: Records.createId("visit"), tripId, placeId: placeState.record.id, createdAt: timestamp, updatedAt: timestamp },
+        details
+      );
+      await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : void 0);
       return visit;
     }
     async updatePlaceVisit(id, input) {
       const existing = await Records.require(this.placeVisits.get(id), "Place visit not found.");
-      const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
-      const placeState = await this.resolvePlace(normalized);
-      const place = placeState.record;
-      const visit = { ...existing, placeId: place.id, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      Text.setOptional(visit, "occurredAt", normalized.occurredAt);
-      Text.setOptional(visit, "context", normalized.context);
-      Text.setOptional(visit, "notes", normalized.notes);
-      await this.placeVisits.saveWithLifecycle(visit, placeState.created ? place : void 0, existing.placeId);
+      const { placeId, name, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
+      const placeState = await this.resolvePlace(placeId, name);
+      const visit = Records.patch(existing, { placeId: placeState.record.id, ...details, updatedAt: Records.now() });
+      await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : void 0, existing.placeId);
       return visit;
     }
     async deletePlaceVisit(id) {
@@ -3210,106 +3241,110 @@
       return visit ? this.places.get(visit.placeId) : void 0;
     }
     journalTypeLabel(type) {
-      if (type === "journal")
-        return "Journal";
-      if (type === "note")
-        return "Note";
-      if (type === "decision")
-        return "Decision";
-      if (type === "reflection")
-        return "Reflection";
+      if (type === "journal") return "Journal";
+      if (type === "note") return "Note";
+      if (type === "decision") return "Decision";
+      if (type === "reflection") return "Reflection";
       return "Final reflection";
     }
+    async saveEncounter(encounter, personState) {
+      if (personState.created)
+        await this.encounters.saveWithNewPerson(personState.record, encounter);
+      else
+        await this.encounters.save(encounter);
+    }
     normalizeJournal(input, timeZone) {
-      if (!JOURNAL_TYPES.includes(input.type))
-        throw new RememberValidationError("Choose a valid journal entry type.");
-      const content = this.normalizeRequiredText(input.content, 6e3, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
-      const occurredAt = this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone) ?? (/* @__PURE__ */ new Date()).toISOString();
-      const importantUntil = input.importantUntil?.trim();
-      if (importantUntil && !Dates.isIsoDate(importantUntil))
-        throw new RememberValidationError("Choose a valid important-until date.");
-      return { type: input.type, content, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), ...importantUntil ? { importantUntil } : {} };
+      const type = oneOf(input.type, JOURNAL_TYPES, () => new RememberValidationError("Choose a valid journal entry type."));
+      const content = this.requiredText(input.content, 6e3, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
+      const occurredAt = this.optionalDateTime(input.occurredAtLocal, timeZone) ?? Records.now();
+      const rawImportantUntil = input.importantUntil?.trim();
+      let importantUntil;
+      if (rawImportantUntil) {
+        if (!Dates.isIsoDate(rawImportantUntil))
+          throw new RememberValidationError("Choose a valid important-until date.");
+        importantUntil = rawImportantUntil;
+      }
+      return { type, content, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), importantUntil };
     }
     normalizeEncounter(input, timeZone) {
-      const result = {};
       const personId = input.personId?.trim();
-      if (personId)
-        result.personId = personId;
-      else
-        result.name = this.normalizeRequiredText(input.name, 120, "Add the person's name or choose a saved person.", "Keep the name under 120 characters.", true);
-      Text.assignOptional(result, "phone", this.normalizeOptionalTextShared(input.phone, 80, "Keep the phone number under 80 characters."));
-      const email = this.normalizeOptionalTextShared(input.email, 180, "Keep the email under 180 characters.");
+      const email = this.optionalText(input.email, 180, "Keep the email under 180 characters.");
       if (email && !/^\S+@\S+\.\S+$/.test(email))
         throw new RememberValidationError("Enter a valid email address or leave it blank.");
-      Text.assignOptional(result, "email", email);
-      Text.assignOptional(result, "otherContact", this.normalizeOptionalTextShared(input.otherContact, 240, "Keep other contact details under 240 characters."));
-      const socialLink = this.normalizeOptionalTextShared(input.socialLink, 500, "Keep the social link under 500 characters.", false);
+      const socialLink = this.optionalText(input.socialLink, 500, "Keep the social link under 500 characters.", false);
       if (socialLink && !/^https?:\/\//i.test(socialLink))
         throw new RememberValidationError("Social links must start with http:// or https://.");
-      Text.assignOptional(result, "socialLink", socialLink);
-      Text.assignOptional(result, "personNotes", this.normalizeOptionalTextShared(input.personNotes, 1500, "Keep person notes under 1,500 characters.", false));
-      Text.assignOptional(result, "occurredAt", this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone));
-      Text.assignOptional(result, "place", this.normalizeOptionalTextShared(input.place, 180, "Keep where you met under 180 characters."));
-      Text.assignOptional(result, "context", this.normalizeOptionalTextShared(input.context, 500, "Keep the context under 500 characters."));
-      Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep encounter notes under 1,500 characters.", false));
-      Text.assignOptional(result, "followUpNote", this.normalizeOptionalTextShared(input.followUpNote, 500, "Keep the follow-up note under 500 characters.", false));
-      return result;
+      const person = {
+        ...personId ? { personId } : { name: this.requiredText(input.name, 120, "Add the person's name or choose a saved person.", "Keep the name under 120 characters.", true) },
+        phone: this.optionalText(input.phone, 80, "Keep the phone number under 80 characters."),
+        email,
+        otherContact: this.optionalText(input.otherContact, 240, "Keep other contact details under 240 characters."),
+        socialLink,
+        notes: this.optionalText(input.personNotes, 1500, "Keep person notes under 1,500 characters.", false)
+      };
+      return {
+        person,
+        occurredAt: this.optionalDateTime(input.occurredAtLocal, timeZone),
+        place: this.optionalText(input.place, 180, "Keep where you met under 180 characters."),
+        context: this.optionalText(input.context, 500, "Keep the context under 500 characters."),
+        notes: this.optionalText(input.notes, 1500, "Keep encounter notes under 1,500 characters.", false),
+        followUpNote: this.optionalText(input.followUpNote, 500, "Keep the follow-up note under 500 characters.", false)
+      };
     }
     normalizePlaceVisit(input, timeZone) {
-      const result = {};
       const placeId = input.placeId?.trim();
-      if (placeId)
-        result.placeId = placeId;
-      else
-        result.name = this.normalizeRequiredText(input.name, 180, "Add the place name or choose a saved place.", "Keep the place name under 180 characters.", true);
-      Text.assignOptional(result, "occurredAt", this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone));
-      Text.assignOptional(result, "context", this.normalizeOptionalTextShared(input.context, 500, "Keep the context under 500 characters."));
-      Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep place notes under 1,500 characters.", false));
-      return result;
+      return {
+        ...placeId ? { placeId } : { name: this.requiredText(input.name, 180, "Add the place name or choose a saved place.", "Keep the place name under 180 characters.", true) },
+        occurredAt: this.optionalDateTime(input.occurredAtLocal, timeZone),
+        context: this.optionalText(input.context, 500, "Keep the context under 500 characters."),
+        notes: this.optionalText(input.notes, 1500, "Keep place notes under 1,500 characters.", false)
+      };
     }
     async resolvePerson(input) {
-      if (input.personId) {
-        const person2 = await this.people.get(input.personId);
+      const { personId, name, ...details } = input;
+      if (personId) {
+        const person2 = await this.people.get(personId);
         if (!person2)
           throw new RememberValidationError("Choose a valid saved person or create a new one.");
         return { record: person2, created: false };
       }
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const person = { id: Records.createId("person"), name: input.name, createdAt: timestamp, updatedAt: timestamp };
-      for (const [field, source] of [["phone", "phone"], ["email", "email"], ["otherContact", "otherContact"], ["socialLink", "socialLink"], ["notes", "personNotes"]])
-        Text.setOptional(person, field, input[source]);
+      const timestamp = Records.now();
+      const person = Records.patch({ id: Records.createId("person"), name: name ?? "", createdAt: timestamp, updatedAt: timestamp }, details);
       return { record: person, created: true };
     }
-    async resolvePlace(input) {
-      if (input.placeId) {
-        const place = await this.places.get(input.placeId);
+    async resolvePlace(placeId, name) {
+      if (placeId) {
+        const place = await this.places.get(placeId);
         if (!place)
           throw new RememberValidationError("Choose a valid saved place or create a new one.");
         return { record: place, created: false };
       }
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      return { record: { id: Records.createId("place"), name: input.name, createdAt: timestamp, updatedAt: timestamp }, created: true };
+      const timestamp = Records.now();
+      return { record: { id: Records.createId("place"), name: name ?? "", createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
-    normalizeOptionalDateTimeShared(value, timeZone) {
+    optionalDateTime(value, timeZone) {
       return Dates.optionalLocalDateTimeToIso(value, timeZone, "Choose a valid date and time for this trip's time zone.", (message) => new RememberValidationError(message));
     }
     async timeZoneForTrip(tripId) {
       const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
       return trip.timeZone ?? Temporal.systemTimeZone();
     }
-    normalizeRequiredText(value, max, emptyMessage, longMessage, collapseWhitespace) {
+    requiredText(value, max, emptyMessage, longMessage, collapseWhitespace) {
       return Text.required(value, max, emptyMessage, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
     }
-    normalizeOptionalTextShared(value, max, longMessage, collapseWhitespace = true) {
+    optionalText(value, max, longMessage, collapseWhitespace = true) {
       return Text.optional(value, max, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
     }
   };
+
+  // src/application/services/trips.ts
   var TripValidationError = class extends Error {
     constructor(message) {
       super(message);
       this.name = "TripValidationError";
     }
   };
+  var STATUS_RANK = { active: 0, upcoming: 1, past: 2 };
   var TripService = class {
     constructor(repository, aggregateRepository) {
       this.repository = repository;
@@ -3326,11 +3361,10 @@
       return this.repository.get(id);
     }
     async create(input) {
-      const normalized = this.validateAndNormalize(input);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const trip = {
         id: Records.createId("trip"),
-        ...normalized,
+        ...this.validateAndNormalize(input),
         createdAt: timestamp,
         updatedAt: timestamp
       };
@@ -3339,12 +3373,7 @@
     }
     async update(id, input) {
       const existing = await Records.require(this.repository.get(id), "Trip not found.");
-      const normalized = this.validateAndNormalize(input);
-      const trip = {
-        ...existing,
-        ...normalized,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+      const trip = Records.patch(existing, { ...this.validateAndNormalize(input), updatedAt: Records.now() });
       await this.repository.save(trip);
       return trip;
     }
@@ -3372,82 +3401,76 @@
       return this.classify(trip) === filter;
     }
     sortTrips(trips) {
-      const statusRank = {
-        active: 0,
-        upcoming: 1,
-        past: 2
-      };
       return [...trips].sort((a, b) => {
         const aStatus = this.classify(a);
         const bStatus = this.classify(b);
-        const rankDifference = statusRank[aStatus] - statusRank[bStatus];
+        const rankDifference = STATUS_RANK[aStatus] - STATUS_RANK[bStatus];
         if (rankDifference !== 0)
           return rankDifference;
-        if (aStatus === "past" && bStatus === "past") {
-          const byEnd = b.endDate.localeCompare(a.endDate);
-          if (byEnd !== 0)
-            return byEnd;
-        } else {
-          const byStart = a.startDate.localeCompare(b.startDate);
-          if (byStart !== 0)
-            return byStart;
-        }
-        return a.name.localeCompare(b.name, void 0, { sensitivity: "base" });
+        const byDate = aStatus === "past" && bStatus === "past" ? b.endDate.localeCompare(a.endDate) : a.startDate.localeCompare(b.startDate);
+        return byDate || a.name.localeCompare(b.name, void 0, { sensitivity: "base" });
       });
     }
     validateAndNormalize(input) {
       const name = Text.required(input.name, 120, "Give this trip a name.", "Keep the trip name under 120 characters.", (message) => new TripValidationError(message));
       if (input.kind !== "short" && input.kind !== "extended")
         throw new TripValidationError("Choose a valid trip type.");
+      const kind = input.kind;
       if (!Dates.isIsoDate(input.startDate) || !Dates.isIsoDate(input.endDate))
         throw new TripValidationError("Choose valid start and end dates.");
-      if (input.endDate < input.startDate)
+      const startDate = input.startDate;
+      const endDate = input.endDate;
+      if (endDate < startDate)
         throw new TripValidationError("End date cannot be before the start date.");
       const timeZone = input.timeZone?.trim() || Temporal.systemTimeZone();
       if (!Temporal.isValidTimeZone(timeZone))
         throw new TripValidationError("Choose a valid IANA time zone, such as Asia/Kolkata or Europe/London.");
-      return { name, kind: input.kind, startDate: input.startDate, endDate: input.endDate, timeZone };
+      return { name, kind, startDate, endDate, timeZone };
     }
   };
+
+  // src/application/services/inbox.ts
   var InboxValidationError = class extends Error {
     constructor(message) {
       super(message);
       this.name = "InboxValidationError";
     }
   };
+  function requireTrip(trip) {
+    if (!trip)
+      throw new InboxValidationError("Choose a trip for this destination.");
+    return trip;
+  }
   var InboxDestinationHandlers = class {
     constructor(services) {
+      const tripHandler = (label, move) => ({
+        label,
+        tripRequired: true,
+        move: (item, input, trip) => move(item, input, requireTrip(trip))
+      });
       this.handlers = /* @__PURE__ */ new Map([
-        ["preparation", { label: "Preparation", tripRequired: true, move: (item, _input, trip) => services.preparation.create(trip.id, { title: item.content }) }],
-        ["task", { label: "Task", tripRequired: true, move: (item, _input, trip) => services.tasks.create(trip.id, { title: item.content }) }],
-        ["packing", { label: "Packing", tripRequired: true, move: (item, _input, trip) => services.packing.add(trip.id, { name: item.content, quantity: 1, acquiredDuringTrip: false }) }],
-        ["itinerary", {
-          label: "Itinerary",
-          tripRequired: true,
-          move: (item, input, trip) => {
-            if (!input.startsAtLocal?.trim())
-              throw new InboxValidationError("Add when this event happens.");
-            return services.itinerary.create(trip.id, { title: item.content, startsAtLocal: input.startsAtLocal });
-          }
-        }],
-        ["goal", { label: "Goal", tripRequired: true, move: (item, _input, trip) => services.goalsHabits.createGoal(trip.id, { title: item.content }) }],
-        ["habit", { label: "Habit", tripRequired: true, move: (item, input, trip) => services.goalsHabits.createHabit(trip.id, { title: item.content, cadence: input.cadence ?? "flexible" }) }],
-        ["note", { label: "Remember · Note", tripRequired: true, move: (item, _input, trip) => services.remember.createJournalEntry(trip.id, { type: "note", content: item.content }) }],
-        ["person", { label: "Remember · Person", tripRequired: true, move: (item, _input, trip) => services.remember.createEncounter(trip.id, { name: item.content }) }],
-        ["place", { label: "Remember · Place", tripRequired: true, move: (item, _input, trip) => services.remember.createPlaceVisit(trip.id, { name: item.content }) }],
-        ["expense", {
-          label: "Money · Expense",
-          tripRequired: true,
-          move: (item, input, trip) => {
-            if (input.amount === void 0)
-              throw new InboxValidationError("Add the expense amount.");
-            return services.money.createExpense(trip.id, {
-              amount: input.amount,
-              ...input.categoryName?.trim() ? { categoryName: input.categoryName } : {},
-              note: item.content
-            });
-          }
-        }],
+        ["preparation", tripHandler("Preparation", (item, _input, trip) => services.preparation.create(trip.id, { title: item.content }))],
+        ["task", tripHandler("Task", (item, _input, trip) => services.tasks.create(trip.id, { title: item.content }))],
+        ["packing", tripHandler("Packing", (item, _input, trip) => services.packing.add(trip.id, { name: item.content, quantity: 1, acquiredDuringTrip: false }))],
+        ["itinerary", tripHandler("Itinerary", async (item, input, trip) => {
+          if (!input.startsAtLocal?.trim())
+            throw new InboxValidationError("Add when this event happens.");
+          return services.itinerary.create(trip.id, { title: item.content, startsAtLocal: input.startsAtLocal });
+        })],
+        ["goal", tripHandler("Goal", (item, _input, trip) => services.goalsHabits.createGoal(trip.id, { title: item.content }))],
+        ["habit", tripHandler("Habit", (item, input, trip) => services.goalsHabits.createHabit(trip.id, { title: item.content, cadence: input.cadence ?? "flexible" }))],
+        ["note", tripHandler("Remember · Note", (item, _input, trip) => services.remember.createJournalEntry(trip.id, { type: "note", content: item.content }))],
+        ["person", tripHandler("Remember · Person", (item, _input, trip) => services.remember.createEncounter(trip.id, { name: item.content }))],
+        ["place", tripHandler("Remember · Place", (item, _input, trip) => services.remember.createPlaceVisit(trip.id, { name: item.content }))],
+        ["expense", tripHandler("Money · Expense", async (item, input, trip) => {
+          if (input.amount === void 0)
+            throw new InboxValidationError("Add the expense amount.");
+          return services.money.createExpense(trip.id, {
+            amount: input.amount,
+            ...input.categoryName?.trim() ? { categoryName: input.categoryName } : {},
+            note: item.content
+          });
+        })],
         ["document", {
           label: "Document",
           tripRequired: false,
@@ -3455,7 +3478,7 @@
             title: item.content,
             kind: input.documentKind ?? "other",
             reusable: input.documentScope !== "trip",
-            ...input.documentScope === "trip" ? { tripId: input.tripId } : {},
+            ...input.documentScope === "trip" && input.tripId ? { tripId: input.tripId } : {},
             ...input.documentReference?.trim() ? { referenceNumber: input.documentReference } : {},
             ...input.documentUrl?.trim() ? { externalUrl: input.documentUrl } : {},
             ...input.documentNotes?.trim() ? { notes: input.documentNotes } : {}
@@ -3499,7 +3522,7 @@
       return this.repository.get(id);
     }
     async capture(contentValue) {
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const item = {
         id: Records.createId("inbox"),
         content: this.validateContent(contentValue),
@@ -3511,11 +3534,7 @@
     }
     async update(id, contentValue) {
       const existing = await this.requireItem(id);
-      const item = {
-        ...existing,
-        content: this.validateContent(contentValue),
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+      const item = Records.patch(existing, { content: this.validateContent(contentValue), updatedAt: Records.now() });
       await this.repository.save(item);
       return item;
     }
@@ -3548,10 +3567,12 @@
         throw new InboxValidationError("Keep an Inbox item under 1,200 characters.");
       return content;
     }
-    async requireItem(id) {
+    requireItem(id) {
       return Records.require(this.repository.get(id), "Inbox item not found.");
     }
   };
+
+  // src/application/services/money.ts
   var MoneyValidationError = class extends Error {
     constructor(message) {
       super(message);
@@ -3589,23 +3610,6 @@
         defaultCurrency
       }, now, trip?.timeZone ?? Temporal.systemTimeZone());
     }
-    async ensureCanonicalSettingsForWrite(tripId) {
-      const existing = await this.settingsRepository.get(tripId);
-      if (existing) {
-        if (!normalizeTwoDecimalCurrencyCode(existing.currency))
-          throw new MoneyValidationError(`This trip uses legacy currency ${existing.currency}. Historical Money is preserved read-only; clear its Money records, then choose a supported two-decimal currency before adding or editing Money.`);
-        return { settings: existing, created: false };
-      }
-      const currency2 = this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      return {
-        settings: { tripId, currency: currency2, createdAt: timestamp, updatedAt: timestamp },
-        created: true
-      };
-    }
-    hasMoneyData(settings, categoryBudgets, expenses, payables) {
-      return settings?.budgetAmount !== void 0 || categoryBudgets.length > 0 || expenses.length > 0 || payables.length > 0;
-    }
     async saveSettings(tripId, input) {
       const [existing, categoryBudgets, expenses, payables] = await Promise.all([
         this.settingsRepository.get(tripId),
@@ -3613,13 +3617,12 @@
         this.expenseRepository.listForTrip(tripId),
         this.payableRepository.listForTrip(tripId)
       ]);
-      const hasMoneyData = this.hasMoneyData(existing, categoryBudgets, expenses, payables);
+      const hasMoneyData = existing?.budgetAmount !== void 0 || categoryBudgets.length > 0 || expenses.length > 0 || payables.length > 0;
       const existingCurrency = existing ? normalizeCurrencyCode(existing.currency) : null;
       const legacyCurrency = existingCurrency && !normalizeTwoDecimalCurrencyCode(existingCurrency) ? existingCurrency : null;
       let currency2;
       if (legacyCurrency && hasMoneyData) {
-        const requestedCurrency = normalizeCurrencyCode(input.currency);
-        if (requestedCurrency !== legacyCurrency)
+        if (normalizeCurrencyCode(input.currency) !== legacyCurrency)
           throw new MoneyValidationError(`Trip currency is locked to legacy ${legacyCurrency} while Money records exist. Clear those records first, then choose a supported two-decimal currency.`);
         if (input.budgetAmount !== void 0 && input.budgetAmount !== existing?.budgetAmount)
           throw new MoneyValidationError(`Historical ${legacyCurrency} Money is read-only. Clear the existing trip budget before changing monetary values.`);
@@ -3632,15 +3635,11 @@
             throw new MoneyValidationError(`Trip currency is locked to ${canonicalCurrency} while Money records exist. Clear the trip budget, category budgets, expenses and planned payments before changing it.`);
         }
       }
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const next = {
-        tripId,
-        currency: currency2,
-        createdAt: existing?.createdAt ?? timestamp,
-        updatedAt: timestamp
-      };
-      if (input.budgetAmount !== void 0)
-        next.budgetAmount = this.validateNonNegativeAmount(input.budgetAmount, "Trip budget");
+      const timestamp = Records.now();
+      const next = Records.patch(
+        { tripId, currency: currency2, createdAt: existing?.createdAt ?? timestamp, updatedAt: timestamp },
+        { budgetAmount: input.budgetAmount === void 0 ? void 0 : this.validateNonNegativeAmount(input.budgetAmount, "Trip budget") }
+      );
       await this.settingsRepository.save(next);
       return next;
     }
@@ -3654,9 +3653,9 @@
       ]);
       const category = categoryState.record;
       const existing = budgets.find((budget2) => budget2.categoryId === category.id);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const budget = existing ? { ...existing, amount, updatedAt: timestamp } : { id: Records.createId("category-budget"), tripId, categoryId: category.id, amount, createdAt: timestamp, updatedAt: timestamp };
-      await this.settingsRepository.saveCategoryBudget(settingsState.created ? settingsState.settings : void 0, categoryState.created ? category : void 0, budget);
+      await this.settingsRepository.saveCategoryBudget(this.createdOnly(settingsState), this.createdOnly(categoryState), budget);
       return budget;
     }
     async deleteCategoryBudget(id) {
@@ -3667,52 +3666,28 @@
     }
     async createExpense(tripId, input) {
       const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
-      const defaultOccurredOn = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? Temporal.systemTimeZone());
-      const normalized = this.normalizeExpense(input, defaultOccurredOn);
+      const { categoryName, amount, occurredOn, ...details } = this.normalizeExpense(input, Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? Temporal.systemTimeZone()));
       const [categoryState, settingsState] = await Promise.all([
-        normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
+        categoryName ? this.prepareCategory(categoryName) : Promise.resolve(void 0),
         this.ensureCanonicalSettingsForWrite(tripId)
       ]);
-      const category = categoryState?.record;
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const expense = {
-        id: Records.createId("expense"),
-        tripId,
-        amount: normalized.amount,
-        occurredOn: normalized.occurredOn,
-        createdAt: timestamp,
-        updatedAt: timestamp
-      };
-      if (category)
-        expense.categoryId = category.id;
-      Text.setOptional(expense, "place", normalized.place);
-      Text.setOptional(expense, "note", normalized.note);
-      Text.setOptional(expense, "paymentMethod", normalized.paymentMethod);
-      await this.settingsRepository.saveExpense(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, expense);
+      const timestamp = Records.now();
+      const expense = Records.patch(
+        { id: Records.createId("expense"), tripId, amount, occurredOn, createdAt: timestamp, updatedAt: timestamp },
+        { categoryId: categoryState?.record.id, ...details }
+      );
+      await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense);
       return expense;
     }
     async updateExpense(id, input) {
       const existing = await Records.require(this.expenseRepository.get(id), "Expense not found.");
-      const normalized = this.normalizeExpense(input, existing.occurredOn);
+      const { categoryName, ...fields } = this.normalizeExpense(input, existing.occurredOn);
       const [categoryState, settingsState] = await Promise.all([
-        normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
+        categoryName ? this.prepareCategory(categoryName) : Promise.resolve(void 0),
         this.ensureCanonicalSettingsForWrite(existing.tripId)
       ]);
-      const category = categoryState?.record;
-      const expense = {
-        ...existing,
-        amount: normalized.amount,
-        occurredOn: normalized.occurredOn,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      if (category)
-        expense.categoryId = category.id;
-      else
-        delete expense.categoryId;
-      Text.setOptional(expense, "place", normalized.place);
-      Text.setOptional(expense, "note", normalized.note);
-      Text.setOptional(expense, "paymentMethod", normalized.paymentMethod);
-      await this.settingsRepository.saveExpense(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, expense);
+      const expense = Records.patch(existing, { ...fields, categoryId: categoryState?.record.id, updatedAt: Records.now() });
+      await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense);
       if (existing.categoryId && existing.categoryId !== expense.categoryId)
         await this.cleanupCategoryIfUnused(existing.categoryId);
       return expense;
@@ -3724,17 +3699,13 @@
       const expense = await this.expenseRepository.get(id);
       if (!expense)
         return;
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const [events, payables] = await Promise.all([
         this.itineraryRepository.listForTrip(expense.tripId),
         this.payableRepository.listForTrip(expense.tripId)
       ]);
-      const changedEvents = events.filter((event) => (event.expenseIds ?? []).includes(id)).map((event) => ({ ...event, expenseIds: (event.expenseIds ?? []).filter((expenseId) => expenseId !== id), updatedAt: timestamp }));
-      const changedPayables = payables.filter((payable) => payable.expenseId === id).map((payable) => {
-        const next = { ...payable, updatedAt: timestamp };
-        delete next.expenseId;
-        return next;
-      });
+      const changedEvents = events.filter((event) => (event.expenseIds ?? []).includes(id)).map((event) => Records.patch(event, { expenseIds: (event.expenseIds ?? []).filter((expenseId) => expenseId !== id), updatedAt: timestamp }));
+      const changedPayables = payables.filter((payable) => payable.expenseId === id).map((payable) => Records.patch(payable, { expenseId: void 0, updatedAt: timestamp }));
       await this.expenseRepository.deleteWithReferenceUpdates(id, changedEvents, changedPayables);
       if (expense.categoryId)
         await this.cleanupCategoryIfUnused(expense.categoryId);
@@ -3744,28 +3715,17 @@
       return expense?.categoryId ? this.categoryRepository.get(expense.categoryId) : void 0;
     }
     async createPayable(tripId, input) {
-      const normalized = this.normalizePayable(input);
+      const { categoryName, title, ...details } = this.normalizePayable(input);
       const [categoryState, settingsState] = await Promise.all([
-        normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
+        categoryName ? this.prepareCategory(categoryName) : Promise.resolve(void 0),
         this.ensureCanonicalSettingsForWrite(tripId)
       ]);
-      const category = categoryState?.record;
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const payable = {
-        id: Records.createId("payable"),
-        tripId,
-        title: normalized.title,
-        paid: false,
-        createdAt: timestamp,
-        updatedAt: timestamp
-      };
-      if (normalized.amount !== void 0)
-        payable.amount = normalized.amount;
-      if (category)
-        payable.categoryId = category.id;
-      Text.setOptional(payable, "dueDate", normalized.dueDate);
-      Text.setOptional(payable, "notes", normalized.notes);
-      await this.settingsRepository.savePayable(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, payable);
+      const timestamp = Records.now();
+      const payable = Records.patch(
+        { id: Records.createId("payable"), tripId, title, paid: false, createdAt: timestamp, updatedAt: timestamp },
+        { categoryId: categoryState?.record.id, ...details }
+      );
+      await this.settingsRepository.savePayable(this.createdOnly(settingsState), this.createdOnly(categoryState), payable);
       return payable;
     }
     async deletePayable(id) {
@@ -3781,13 +3741,13 @@
         throw new MoneyValidationError("This payment is linked to an expense. Remove that expense before marking it unpaid.");
       }
       const settingsState = await this.ensureCanonicalSettingsForWrite(existing.tripId);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const next = { ...existing, paid, updatedAt: timestamp };
+      const timestamp = Records.now();
+      const next = Records.patch(existing, { paid, updatedAt: timestamp });
       if (paid && createExpense && !next.expenseId) {
         if (next.amount === void 0)
           throw new MoneyValidationError("Add an amount before recording this payment as an expense.");
         const trip = await this.tripRepository.get(next.tripId);
-        const expense = {
+        const expense = Records.patch({
           id: Records.createId("expense"),
           tripId: next.tripId,
           amount: next.amount,
@@ -3795,57 +3755,19 @@
           note: `Paid: ${next.title}`,
           createdAt: timestamp,
           updatedAt: timestamp
-        };
-        if (next.categoryId)
-          expense.categoryId = next.categoryId;
-        next.expenseId = expense.id;
+        }, { categoryId: next.categoryId });
+        const linked = Records.patch(next, { expenseId: expense.id });
         if (settingsState.created)
-          await this.settingsRepository.savePaidExpense(settingsState.settings, next, expense);
+          await this.settingsRepository.savePaidExpense(settingsState.record, linked, expense);
         else
-          await this.payableRepository.savePaidWithExpense(next, expense);
-        return next;
+          await this.payableRepository.savePaidWithExpense(linked, expense);
+        return linked;
       }
       if (settingsState.created)
-        await this.settingsRepository.savePayable(settingsState.settings, void 0, next);
+        await this.settingsRepository.savePayable(settingsState.record, void 0, next);
       else
         await this.payableRepository.save(next);
       return next;
-    }
-    normalizePayable(input) {
-      const result = {
-        title: Text.required(input.title, 180, "Add what needs to be paid.", "Keep the payment title under 180 characters.", (message) => new MoneyValidationError(message))
-      };
-      if (input.amount !== void 0)
-        result.amount = this.validatePositiveAmount(input.amount, "Payment amount");
-      const categoryName = input.categoryName?.trim();
-      if (categoryName)
-        result.categoryName = this.validateCategoryName(categoryName);
-      if (input.dueDate?.trim())
-        result.dueDate = this.validateDate(input.dueDate);
-      Text.assignOptional(result, "notes", this.normalizeOptionalText(input.notes, 1200, "Keep payment notes under 1,200 characters.", false));
-      return result;
-    }
-    normalizeExpense(input, defaultOccurredOn) {
-      const result = {
-        amount: this.validatePositiveAmount(input.amount, "Expense amount"),
-        occurredOn: this.validateDate(input.occurredOn ?? defaultOccurredOn)
-      };
-      const categoryName = input.categoryName?.trim();
-      if (categoryName)
-        result.categoryName = this.validateCategoryName(categoryName);
-      Text.assignOptional(result, "place", this.normalizeOptionalText(input.place, 180, "Keep the place under 180 characters."));
-      Text.assignOptional(result, "note", this.normalizeOptionalText(input.note, 1200, "Keep the expense note under 1,200 characters.", false));
-      Text.assignOptional(result, "paymentMethod", this.normalizeOptionalText(input.paymentMethod, 100, "Keep the payment method under 100 characters."));
-      return result;
-    }
-    async categoryUsage(categoryId) {
-      const category = await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
-      const [budgets, expenses, payables] = await Promise.all([
-        this.categoryBudgetRepository.listForCategory(categoryId),
-        this.expenseRepository.listForCategory(categoryId),
-        this.payableRepository.listForCategory(categoryId)
-      ]);
-      return { category, budgetCount: budgets.length, expenseCount: expenses.length, payableCount: payables.length, referenceCount: budgets.length + expenses.length + payables.length };
     }
     async renameCategory(categoryId, name) {
       const existing = await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
@@ -3856,31 +3778,71 @@
         throw new MoneyValidationError(`A category named ${collision.name} already exists.`);
       if (existing.name === normalized)
         return existing;
-      const next = { ...existing, name: normalized, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      const next = Records.patch(existing, { name: normalized, updatedAt: Records.now() });
       await this.categoryRepository.save(next);
       return next;
     }
     async deleteCategory(categoryId) {
-      const usage = await this.categoryUsage(categoryId);
-      if (usage.referenceCount > 0)
-        throw new MoneyValidationError(`This category is still used by ${usage.referenceCount} Money record${usage.referenceCount === 1 ? "" : "s"}. Remove or reassign those references first.`);
+      await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
+      const referenceCount = await this.categoryReferenceCount(categoryId);
+      if (referenceCount > 0)
+        throw new MoneyValidationError(`This category is still used by ${referenceCount} Money record${referenceCount === 1 ? "" : "s"}. Remove or reassign those references first.`);
       await this.categoryRepository.delete(categoryId);
     }
-    async cleanupCategoryIfUnused(categoryId) {
-      if (!categoryId) return;
+    async ensureCanonicalSettingsForWrite(tripId) {
+      const existing = await this.settingsRepository.get(tripId);
+      if (existing) {
+        if (!normalizeTwoDecimalCurrencyCode(existing.currency))
+          throw new MoneyValidationError(`This trip uses legacy currency ${existing.currency}. Historical Money is preserved read-only; clear its Money records, then choose a supported two-decimal currency before adding or editing Money.`);
+        return { record: existing, created: false };
+      }
+      const currency2 = this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
+      const timestamp = Records.now();
+      return { record: { tripId, currency: currency2, createdAt: timestamp, updatedAt: timestamp }, created: true };
+    }
+    /** The record to write alongside the main one: only when it was created for this write. */
+    createdOnly(state) {
+      return state?.created ? state.record : void 0;
+    }
+    normalizePayable(input) {
+      const categoryName = input.categoryName?.trim();
+      return {
+        title: Text.required(input.title, 180, "Add what needs to be paid.", "Keep the payment title under 180 characters.", (message) => new MoneyValidationError(message)),
+        amount: input.amount === void 0 ? void 0 : this.validatePositiveAmount(input.amount, "Payment amount"),
+        categoryName: categoryName ? this.validateCategoryName(categoryName) : void 0,
+        dueDate: input.dueDate?.trim() ? this.validateDate(input.dueDate) : void 0,
+        notes: this.optionalText(input.notes, 1200, "Keep payment notes under 1,200 characters.", false)
+      };
+    }
+    normalizeExpense(input, defaultOccurredOn) {
+      const categoryName = input.categoryName?.trim();
+      return {
+        amount: this.validatePositiveAmount(input.amount, "Expense amount"),
+        occurredOn: this.validateDate(input.occurredOn ?? defaultOccurredOn),
+        categoryName: categoryName ? this.validateCategoryName(categoryName) : void 0,
+        place: this.optionalText(input.place, 180, "Keep the place under 180 characters."),
+        note: this.optionalText(input.note, 1200, "Keep the expense note under 1,200 characters.", false),
+        paymentMethod: this.optionalText(input.paymentMethod, 100, "Keep the payment method under 100 characters.")
+      };
+    }
+    async categoryReferenceCount(categoryId) {
       const [budgets, expenses, payables] = await Promise.all([
         this.categoryBudgetRepository.listForCategory(categoryId),
         this.expenseRepository.listForCategory(categoryId),
         this.payableRepository.listForCategory(categoryId)
       ]);
-      if (budgets.length === 0 && expenses.length === 0 && payables.length === 0)
+      return budgets.length + expenses.length + payables.length;
+    }
+    async cleanupCategoryIfUnused(categoryId) {
+      if (!categoryId) return;
+      if (await this.categoryReferenceCount(categoryId) === 0)
         await this.categoryRepository.delete(categoryId);
     }
     async prepareCategory(name) {
       const index = Reusable.indexByName(await this.categoryRepository.list(), (category) => category.name);
       const existing = index.get(Text.key(name));
       if (existing) return { record: existing, created: false };
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       return { record: { id: Records.createId("expense-category"), name, createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
     validateCategoryName(value) {
@@ -3893,15 +3855,13 @@
       return normalized;
     }
     validatePositiveAmount(value, label) {
-      if (!Number.isFinite(value) || value <= 0 || value > DATA_LIMITS.moneyAmount) {
+      if (value === void 0 || !Number.isFinite(value) || value <= 0 || value > DATA_LIMITS.moneyAmount)
         throw new MoneyValidationError(`${label} must be greater than zero.`);
-      }
       return Math.round(value * 100) / 100;
     }
     validateNonNegativeAmount(value, label) {
-      if (!Number.isFinite(value) || value < 0 || value > DATA_LIMITS.moneyAmount) {
+      if (!Number.isFinite(value) || value < 0 || value > DATA_LIMITS.moneyAmount)
         throw new MoneyValidationError(`${label} must be zero or greater.`);
-      }
       return Math.round(value * 100) / 100;
     }
     validateDate(value) {
@@ -3909,72 +3869,12 @@
         throw new MoneyValidationError("Choose a valid expense date.");
       return value;
     }
-    normalizeOptionalText(value, max, message, collapseWhitespace = true) {
+    optionalText(value, max, message, collapseWhitespace = true) {
       return Text.optional(value, max, message, (error) => new MoneyValidationError(error), collapseWhitespace);
     }
   };
-  var ResourceValidationError = class extends Error {
-    constructor(message) {
-      super(message);
-      this.name = "ResourceValidationError";
-    }
-  };
-  var ResourceValidation = {
-    unique(entries, name, exceptId = void 0) {
-      const key2 = Text.key(name);
-      if (entries.some((entry) => entry.id !== exceptId && Text.key(entry.name) === key2))
-        throw new ResourceValidationError("A permanent record with this name already exists.");
-    },
-    requiredName(value, max, emptyMessage) {
-      return Text.required(value, max, emptyMessage, `Keep this under ${max} characters.`, (message) => new ResourceValidationError(message));
-    },
-    optionalText(value, max, longMessage, collapseWhitespace = true) {
-      return Text.optional(value, max, longMessage, (message) => new ResourceValidationError(message), collapseWhitespace);
-    }
-  };
-  var ItemLibraryService = class {
-    constructor(items, tripItems) {
-      this.items = items;
-      this.tripItems = tripItems;
-    }
-    async catalog() {
-      const [items, tripItems] = await Promise.all([this.items.list(), this.tripItems.list()]);
-      const usage = /* @__PURE__ */ new Map();
-      tripItems.forEach((entry) => {
-        const current = usage.get(entry.itemId) ?? { trips: /* @__PURE__ */ new Set(), references: 0 };
-        current.trips.add(entry.tripId);
-        current.references += 1;
-        usage.set(entry.itemId, current);
-      });
-      return items.map((item) => {
-        const itemUsage = usage.get(item.id);
-        return { item, tripCount: itemUsage?.trips.size ?? 0, referenceCount: itemUsage?.references ?? 0 };
-      }).sort((a, b) => a.item.name.localeCompare(b.item.name, void 0, { sensitivity: "base" }));
-    }
-    async create(name, category) {
-      const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
-      const normalizedCategory = ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
-      ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const item = { id: Records.createId("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
-      await this.items.save(item);
-      return item;
-    }
-    async update(id, name, category) {
-      const existing = await Records.require(this.items.get(id), "Item not found.");
-      const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
-      const normalizedCategory = ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
-      ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized, id);
-      const item = { ...existing, name: normalized, category: normalizedCategory, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      await this.items.save(item);
-      return item;
-    }
-    async delete(id) {
-      if ((await this.tripItems.list()).some((entry) => entry.itemId === id))
-        throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
-      await this.items.delete(id);
-    }
-  };
+
+  // src/application/services/resources.ts
   var PeopleService = class {
     constructor(people, encounters, itinerary) {
       this.people = people;
@@ -4004,32 +3904,17 @@
         return { person, tripCount: personUsage?.trips.size ?? 0, encounterCount: personUsage?.encounters ?? 0, itineraryCount: personUsage?.itinerary ?? 0 };
       }).sort((a, b) => a.person.name.localeCompare(b.person.name, void 0, { sensitivity: "base" }));
     }
-    normalize(input) {
-      const result = { name: ResourceValidation.requiredName(input.name, 120, "Add the person's name.") };
-      Text.assignOptional(result, "phone", ResourceValidation.optionalText(input.phone, 80, "Keep the phone number under 80 characters."));
-      const email = ResourceValidation.optionalText(input.email, 180, "Keep the email under 180 characters.");
-      if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new ResourceValidationError("Enter a valid email address or leave it blank.");
-      Text.assignOptional(result, "email", email);
-      Text.assignOptional(result, "otherContact", ResourceValidation.optionalText(input.otherContact, 240, "Keep other contact details under 240 characters."));
-      const socialLink = ResourceValidation.optionalText(input.socialLink, 500, "Keep the social link under 500 characters.", false);
-      if (socialLink && !/^https?:\/\//i.test(socialLink)) throw new ResourceValidationError("Social links must start with http:// or https://.");
-      Text.assignOptional(result, "socialLink", socialLink);
-      Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep person notes under 1,500 characters.", false));
-      return result;
-    }
     async create(input) {
-      const normalized = this.normalize(input);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const person = { id: Records.createId("person"), name: normalized.name, createdAt: timestamp, updatedAt: timestamp };
-      for (const key2 of ["phone", "email", "otherContact", "socialLink", "notes"]) Text.setOptional(person, key2, normalized[key2]);
+      const { name, details } = this.normalize(input);
+      const timestamp = Records.now();
+      const person = Records.patch({ id: Records.createId("person"), name, createdAt: timestamp, updatedAt: timestamp }, details);
       await this.people.save(person);
       return person;
     }
     async update(id, input) {
       const existing = await Records.require(this.people.get(id), "Person not found.");
-      const normalized = this.normalize(input);
-      const person = { ...existing, name: normalized.name, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      for (const key2 of ["phone", "email", "otherContact", "socialLink", "notes"]) Text.setOptional(person, key2, normalized[key2]);
+      const { name, details } = this.normalize(input);
+      const person = Records.patch(existing, { name, ...details, updatedAt: Records.now() });
       await this.people.save(person);
       return person;
     }
@@ -4039,7 +3924,25 @@
         throw new ResourceValidationError("This person is still referenced by a trip. Remove those trip relationships before deleting the permanent contact.");
       await this.people.delete(id);
     }
+    normalize(input) {
+      const name = ResourceValidation.requiredName(input.name, 120, "Add the person's name.");
+      const email = ResourceValidation.optionalText(input.email, 180, "Keep the email under 180 characters.");
+      if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new ResourceValidationError("Enter a valid email address or leave it blank.");
+      const socialLink = ResourceValidation.optionalText(input.socialLink, 500, "Keep the social link under 500 characters.", false);
+      if (socialLink && !/^https?:\/\//i.test(socialLink)) throw new ResourceValidationError("Social links must start with http:// or https://.");
+      return {
+        name,
+        details: {
+          phone: ResourceValidation.optionalText(input.phone, 80, "Keep the phone number under 80 characters."),
+          email,
+          otherContact: ResourceValidation.optionalText(input.otherContact, 240, "Keep other contact details under 240 characters."),
+          socialLink,
+          notes: ResourceValidation.optionalText(input.notes, 1500, "Keep person notes under 1,500 characters.", false)
+        }
+      };
+    }
   };
+  var DOCUMENT_KINDS = ["passport", "ticket", "booking", "insurance", "permit", "other"];
   var DocumentService = class {
     constructor(documents, itinerary, trips) {
       this.documents = documents;
@@ -4064,51 +3967,15 @@
       const tripById = new Map(trips.map((trip) => [trip.id, trip]));
       return documents.map((document2) => {
         const documentUsage = usage.get(document2.id);
-        const reusable = document2.reusable !== false;
+        const ownerTrip = document2.reusable === false ? tripById.get(document2.tripId) : void 0;
         return {
           document: document2,
-          scope: reusable ? "global" : "trip",
-          ownerTrip: !reusable && document2.tripId ? tripById.get(document2.tripId) : void 0,
+          scope: document2.reusable === false ? "trip" : "global",
+          ...ownerTrip ? { ownerTrip } : {},
           tripCount: documentUsage?.trips.size ?? 0,
           itineraryCount: documentUsage?.itinerary ?? 0
         };
       }).sort((a, b) => a.document.title.localeCompare(b.document.title, void 0, { sensitivity: "base" }));
-    }
-    normalize(input) {
-      const kinds = ["passport", "ticket", "booking", "insurance", "permit", "other"];
-      const kind = input.kind ?? "other";
-      if (!kinds.includes(kind)) throw new ResourceValidationError("Choose a valid document type.");
-      const result = { title: ResourceValidation.requiredName(input.title, 180, "Add a document title."), kind };
-      Text.assignOptional(result, "referenceNumber", ResourceValidation.optionalText(input.referenceNumber, 180, "Keep the reference under 180 characters."));
-      const externalUrl = ResourceValidation.optionalText(input.externalUrl, 1e3, "Keep the link under 1,000 characters.", false);
-      if (externalUrl) {
-        let url;
-        try {
-          url = new URL(externalUrl);
-        } catch {
-          throw new ResourceValidationError("Enter a valid http or https link.");
-        }
-        if (url.protocol !== "http:" && url.protocol !== "https:") throw new ResourceValidationError("Document links must use http or https.");
-        result.externalUrl = url.toString();
-      }
-      Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep document notes under 1,500 characters.", false));
-      return result;
-    }
-    async normalizeLifecycle(input) {
-      const reusable = input.reusable !== false;
-      if (reusable)
-        return { reusable: true };
-      const tripId = String(input.tripId ?? "").trim();
-      if (!tripId)
-        throw new ResourceValidationError("Choose a trip for a trip-specific document.");
-      if (!await this.trips.get(tripId))
-        throw new ResourceValidationError("Choose a valid trip for this document.");
-      return { reusable: false, tripId };
-    }
-    sameScope(document2, lifecycle) {
-      if (lifecycle.reusable)
-        return document2.reusable !== false;
-      return document2.reusable === false && document2.tripId === lifecycle.tripId;
     }
     async create(input) {
       const [normalized, lifecycle, existing] = await Promise.all([
@@ -4116,21 +3983,11 @@
         this.normalizeLifecycle(input),
         this.documents.list()
       ]);
-      ResourceValidation.unique(existing.filter((document3) => this.sameScope(document3, lifecycle)).map((document3) => ({ id: document3.id, name: document3.title })), normalized.title);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const document2 = {
-        id: Records.createId("document"),
-        title: normalized.title,
-        kind: normalized.kind,
-        reusable: lifecycle.reusable,
-        createdAt: timestamp,
-        updatedAt: timestamp
-      };
-      if (!lifecycle.reusable)
-        document2.tripId = lifecycle.tripId;
-      Text.setOptional(document2, "referenceNumber", normalized.referenceNumber);
-      Text.setOptional(document2, "externalUrl", normalized.externalUrl);
-      Text.setOptional(document2, "notes", normalized.notes);
+      this.assertUnique(existing, lifecycle, normalized.title);
+      const timestamp = Records.now();
+      const id = Records.createId("document");
+      const base = lifecycle.reusable ? { id, title: normalized.title, kind: normalized.kind, reusable: true, createdAt: timestamp, updatedAt: timestamp } : { id, title: normalized.title, kind: normalized.kind, reusable: false, tripId: lifecycle.tripId, createdAt: timestamp, updatedAt: timestamp };
+      const document2 = Records.patch(base, normalized.details);
       await this.documents.save(document2);
       return document2;
     }
@@ -4140,16 +3997,9 @@
     async update(id, input) {
       const existing = await Records.require(this.documents.get(id), "Document not found.");
       const normalized = this.normalize(input);
-      const lifecycle = { reusable: existing.reusable !== false, ...existing.reusable === false ? { tripId: existing.tripId } : {} };
-      ResourceValidation.unique((await this.documents.list()).filter((document3) => this.sameScope(document3, lifecycle)).map((document3) => ({ id: document3.id, name: document3.title })), normalized.title, id);
-      const document2 = { ...existing, title: normalized.title, kind: normalized.kind, reusable: lifecycle.reusable, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      if (lifecycle.reusable)
-        delete document2.tripId;
-      else
-        document2.tripId = lifecycle.tripId;
-      Text.setOptional(document2, "referenceNumber", normalized.referenceNumber);
-      Text.setOptional(document2, "externalUrl", normalized.externalUrl);
-      Text.setOptional(document2, "notes", normalized.notes);
+      const lifecycle = existing.reusable === false ? { reusable: false, tripId: existing.tripId } : { reusable: true };
+      this.assertUnique(await this.documents.list(), lifecycle, normalized.title, id);
+      const document2 = Records.patch(existing, { title: normalized.title, kind: normalized.kind, ...normalized.details, updatedAt: Records.now() });
       await this.documents.save(document2);
       return document2;
     }
@@ -4189,6 +4039,53 @@
       if (kind === "permit") return "Permit";
       return "Reference";
     }
+    normalize(input) {
+      const kind = oneOf(input.kind ?? "other", DOCUMENT_KINDS, () => new ResourceValidationError("Choose a valid document type."));
+      const title = ResourceValidation.requiredName(input.title, 180, "Add a document title.");
+      const rawUrl = ResourceValidation.optionalText(input.externalUrl, 1e3, "Keep the link under 1,000 characters.", false);
+      let externalUrl;
+      if (rawUrl) {
+        let url;
+        try {
+          url = new URL(rawUrl);
+        } catch {
+          throw new ResourceValidationError("Enter a valid http or https link.");
+        }
+        if (url.protocol !== "http:" && url.protocol !== "https:") throw new ResourceValidationError("Document links must use http or https.");
+        externalUrl = url.toString();
+      }
+      return {
+        title,
+        kind,
+        details: {
+          referenceNumber: ResourceValidation.optionalText(input.referenceNumber, 180, "Keep the reference under 180 characters."),
+          externalUrl,
+          notes: ResourceValidation.optionalText(input.notes, 1500, "Keep document notes under 1,500 characters.", false)
+        }
+      };
+    }
+    async normalizeLifecycle(input) {
+      if (input.reusable !== false)
+        return { reusable: true };
+      const tripId = String(input.tripId ?? "").trim();
+      if (!tripId)
+        throw new ResourceValidationError("Choose a trip for a trip-specific document.");
+      if (!await this.trips.get(tripId))
+        throw new ResourceValidationError("Choose a valid trip for this document.");
+      return { reusable: false, tripId };
+    }
+    sameScope(document2, lifecycle) {
+      if (lifecycle.reusable)
+        return document2.reusable !== false;
+      return document2.reusable === false && document2.tripId === lifecycle.tripId;
+    }
+    assertUnique(documents, lifecycle, title, exceptId) {
+      ResourceValidation.unique(
+        documents.filter((document2) => this.sameScope(document2, lifecycle)).map((document2) => ({ id: document2.id, name: document2.title })),
+        title,
+        exceptId
+      );
+    }
   };
   var SettingsService = class {
     constructor(settings) {
@@ -4204,6 +4101,8 @@
       return currency2;
     }
   };
+
+  // src/application/services/backup.ts
   var BackupPrivacyContract = Object.freeze({
     manualExport: "plaintext-user-initiated",
     automaticCloudBackup: "encrypted-or-explicit-plaintext-opt-in",
@@ -4220,11 +4119,12 @@
       return this.backupRepository.summary();
     }
     async exportBackup(themePreference) {
+      const contract = this.backupRepository.backupContract();
       return {
-        format: this.backupRepository.backupContract().format,
-        formatVersion: this.backupRepository.backupContract().formatVersion,
+        format: contract.format,
+        formatVersion: contract.formatVersion,
         databaseSchemaVersion: this.backupRepository.databaseVersion(),
-        exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        exportedAt: Records.now(),
         settings: { themePreference, defaultCurrency: await this.settings.getDefaultCurrency() },
         data: await this.backupRepository.exportData()
       };
@@ -4256,15 +4156,9 @@
       };
     }
     async restoreBackup(text) {
-      const inspected = this.inspectBackup(text);
-      await this.backupRepository.restoreData(inspected.backup.data, inspected.defaultCurrency);
-      return {
-        recordCount: inspected.recordCount,
-        tripCount: inspected.tripCount,
-        exportedAt: inspected.exportedAt,
-        defaultCurrency: inspected.defaultCurrency,
-        themePreference: inspected.themePreference
-      };
+      const { backup, ...result } = this.inspectBackup(text);
+      await this.backupRepository.restoreData(backup.data, result.defaultCurrency);
+      return result;
     }
   };
 
@@ -6785,7 +6679,7 @@ ${this.renderSectionNavigation(route.section)}
     "return-packed": { label: "Return packed", shortLabel: "Return", advanceLabel: "Home" },
     home: { label: "Home", shortLabel: "Home", advanceLabel: null }
   };
-  var PACKING_STATE_ORDER = [
+  var PACKING_STATE_ORDER2 = [
     "need",
     "ready",
     "packed",
@@ -6864,7 +6758,7 @@ ${this.renderSectionNavigation(route.section)}
   </div>
 
   <div class="packing-states" aria-label="Item lifecycle summary">
-    ${PACKING_STATE_ORDER.map((state) => `
+    ${PACKING_STATE_ORDER2.map((state) => `
       <div class="packing-state-summary" data-packing-state-summary="${state}" data-count="${summary.counts[state]}">
         <strong>${summary.counts[state]}</strong>
         <span>${PACKING_STATE_UI[state].shortLabel}</span>
@@ -6944,7 +6838,7 @@ ${this.renderSectionNavigation(route.section)}
         <label class="form-field">
           <span>State</span>
           <select class="tc-field" name="state" required>
-            ${PACKING_STATE_ORDER.map((state) => `<option value="${state}">${escapeHtml(PACKING_STATE_UI[state].label)}</option>`).join("")}
+            ${PACKING_STATE_ORDER2.map((state) => `<option value="${state}">${escapeHtml(PACKING_STATE_UI[state].label)}</option>`).join("")}
           </select>
         </label>
       </div>

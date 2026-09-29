@@ -103,6 +103,14 @@ src/application/ owns:
 
 Transient snapshots and read models are Application contracts; they are not persisted entities.
 
+Layout:
+
+- `selectors.ts` — pure functions that derive every calculated value (packing progress, trip status, return reconciliation, money, reminders) from a snapshot;
+- `snapshots.ts` — the snapshot loader and read-model composition;
+- `services/` — one module per feature (`packing.ts`, `money.ts`, `itinerary.ts`, `remember.ts`, `trips.ts`, `travel.ts`, `inbox.ts`, `work-items.ts`, `resources.ts`, `backup.ts`), with shared contracts in `services/models.ts`.
+
+Records are updated with `Records.patch`, which sets fields and removes those given as `undefined`, so services never need untyped objects.
+
 ### Presentation
 
 src/presentation/ owns:
@@ -338,7 +346,15 @@ The canonical development sequence is:
 
 audit → objectives → implementation → objective verification → targeted QA
 
-For substantial changes, run the full suite:
+Tests live in `qa/`:
+
+- `selectors.test.mjs` — unit tests for derived values, including trip-local dates;
+- `application-services.test.mjs` — service behaviour against in-memory repositories;
+- `data-transactions.test.mjs` and `data-schema.test.mjs` — atomic writes, rollback, schema reconciliation and backup validation;
+- `architecture.test.mjs` — layer boundaries, strictness and the direct-file contract;
+- `browser-smoke.mjs` — the real app in headless Chromium over the file:// URL.
+
+`npm test` builds and runs every `*.test.mjs`. For substantial changes, run the full suite:
 
 ~~~bash
 npm run test:full

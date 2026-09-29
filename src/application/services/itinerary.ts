@@ -1,0 +1,141 @@
+import type { ItineraryRepository, TripRepository } from "../../data";
+import type { IanaTimeZone, ItineraryEvent, ItineraryEventId, ReminderMinutesBefore, TripId } from "../../domain";
+import { Dates, Records, Temporal, Text } from "../foundation";
+import { TripSelectors } from "../selectors";
+import type { TripSnapshotLoader } from "../snapshots";
+import type { ItineraryCatalog, ItineraryEntry, ItineraryInput } from "./models";
+import type { DocumentService } from "./resources";
+
+const REMINDER_VALUES: readonly ReminderMinutesBefore[] = [0, 15, 30, 60, 120, 1440];
+
+export class ItineraryValidationError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "ItineraryValidationError";
+    }
+}
+
+type NormalizedItinerary = Pick<ItineraryEvent, "title" | "startsAt" | "personIds" | "documentIds" | "expenseIds">
+    & { readonly [K in "location" | "timeZone" | "reminderMinutesBefore" | "notes"]: ItineraryEvent[K] | undefined };
+
+export class ItineraryService {
+    constructor(
+        private readonly itineraryRepository: ItineraryRepository,
+        private readonly documents: DocumentService,
+        private readonly snapshotLoader: TripSnapshotLoader,
+        private readonly tripRepository: TripRepository,
+    ) {}
+    async catalog(tripId: TripId): Promise<ItineraryCatalog> {
+        const [snapshot, trip] = await Promise.all([
+            this.snapshotLoader.load(tripId, "itinerary"),
+            this.tripRepository.get(tripId),
+        ]);
+        return TripSelectors.selectItinerary(snapshot, new Date(), trip ?? { timeZone: Temporal.systemTimeZone() });
+    }
+    get(id: ItineraryEventId): Promise<ItineraryEvent | undefined> {
+        return this.itineraryRepository.get(id);
+    }
+    async entry(id: ItineraryEventId): Promise<ItineraryEntry | undefined> {
+        const event = await this.itineraryRepository.get(id);
+        if (!event)
+            return undefined;
+        const catalog = await this.catalog(event.tripId);
+        return catalog.entries.find((entry) => entry.event.id === id);
+    }
+    async create(tripId: TripId, input: ItineraryInput): Promise<ItineraryEvent> {
+        const { title, startsAt, personIds, documentIds, expenseIds, ...optional } = await this.normalize(input, tripId);
+        const timestamp = Records.now();
+        const event = Records.patch<ItineraryEvent>({
+            id: Records.createId<ItineraryEventId>("event"),
+            tripId,
+            title,
+            startsAt,
+            personIds,
+            documentIds,
+            expenseIds,
+            completed: false,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+        }, optional);
+        await this.itineraryRepository.save(event);
+        return event;
+    }
+    async update(id: ItineraryEventId, input: ItineraryInput): Promise<ItineraryEvent> {
+        const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
+        const normalized = await this.normalize(input, existing.tripId);
+        const next = Records.patch(existing, { ...normalized, updatedAt: Records.now() });
+        await this.itineraryRepository.save(next);
+        return next;
+    }
+    delete(id: ItineraryEventId): Promise<void> {
+        return this.itineraryRepository.delete(id);
+    }
+    async setCompleted(id: ItineraryEventId, completed: boolean): Promise<ItineraryEvent> {
+        const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
+        if (Boolean(existing.completed) === completed)
+            return existing;
+        const next = Records.patch(existing, { completed, updatedAt: Records.now() });
+        await this.itineraryRepository.save(next);
+        return next;
+    }
+    private async normalize(input: ItineraryInput, tripId: TripId): Promise<NormalizedItinerary> {
+        const fail = (message: string) => new ItineraryValidationError(message);
+        const title = Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", fail);
+        const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
+        const tripTimeZone = trip.timeZone ?? Temporal.systemTimeZone();
+        const override = input.timeZone?.trim();
+        if (override && !Temporal.isValidTimeZone(override))
+            throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
+        const effectiveTimeZone = override || tripTimeZone;
+        const startsAt = Dates.localDateTimeToIso(input.startsAtLocal ?? "", effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", fail);
+        const timeZone = override && override !== tripTimeZone ? override as IanaTimeZone : undefined;
+        const personIds = [...new Set(input.personIds ?? [])];
+        const expenseIds = [...new Set(input.expenseIds ?? [])];
+        const documentTitles = this.parseRelationshipNames(input.documents ?? "", 180, "document");
+        const [snapshot, documentIds] = await Promise.all([
+            this.snapshotLoader.load(tripId, "itinerary"),
+            this.documents.resolveForItinerary(tripId, documentTitles),
+        ]);
+        const validPersonIds = new Set(snapshot.people.map((person) => person.id));
+        if (personIds.some((id) => !validPersonIds.has(id)))
+            throw new ItineraryValidationError("Choose saved people for this event.");
+        const validExpenseIds = new Set(snapshot.expenses.map((expense) => expense.id));
+        if (expenseIds.some((id) => !validExpenseIds.has(id)))
+            throw new ItineraryValidationError("Choose expenses from this trip.");
+        return {
+            title,
+            startsAt,
+            personIds,
+            documentIds,
+            expenseIds,
+            timeZone,
+            location: Text.optional(input.location, 180, "Keep the location under 180 characters.", fail),
+            reminderMinutesBefore: this.normalizeReminder(input.reminderMinutesBefore),
+            notes: Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", fail),
+        };
+    }
+    private normalizeReminder(value: number | null | undefined): ReminderMinutesBefore | undefined {
+        if (value === null || value === undefined || Number.isNaN(value))
+            return undefined;
+        if (!REMINDER_VALUES.includes(value as ReminderMinutesBefore))
+            throw new ItineraryValidationError("Choose a valid reminder time.");
+        return value as ReminderMinutesBefore;
+    }
+    private parseRelationshipNames(raw: string, maxLength: number, label: string): string[] {
+        const seen = new Set<string>();
+        const values: string[] = [];
+        for (const part of raw.split(",")) {
+            const value = part.trim().replace(/\s+/g, " ");
+            if (!value)
+                continue;
+            if (value.length > maxLength)
+                throw new ItineraryValidationError(`Keep each ${label} name under ${maxLength} characters.`);
+            const key = Text.key(value);
+            if (!seen.has(key)) {
+                seen.add(key);
+                values.push(value);
+            }
+        }
+        return values;
+    }
+}

@@ -53,7 +53,7 @@ export class HashRouter {
         if (moreMatch?.[1]) {
             return { kind: "more", name: "more", section: moreMatch[1] as MoreSection, hash };
         }
-        const topLevel = Object.values(ROUTES).find((route: any) => route.hash === hash);
+        const topLevel = Object.values(ROUTES).find((route) => route.hash === hash);
         if (topLevel)
             return topLevel;
         const workspaceMatch = WORKSPACE_ROUTE_PATTERN.exec(hash);

@@ -269,4 +269,4 @@ check((await inbox.get(capture.id)) === undefined, "Inbox delete succeeds.");
 await trips.delete(short.id);
 check((await trips.get(short.id)) === undefined, "Trip delete succeeds.");
 
-console.log(`PASS: ${checks} application CRUD/lifecycle regression checks`);
+console.log(`PASS: ${checks} application service checks`);

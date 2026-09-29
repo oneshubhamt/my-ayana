@@ -20,7 +20,7 @@ const findBrowser = () => {
     const probe = spawnSync(candidate, ["--version"], { encoding: "utf8" });
     if (probe.status === 0) return candidate;
   }
-  throw new Error("A Chromium/Chrome executable is required for Phase 17.18 browser QA.");
+  throw new Error("A Chromium/Chrome executable is required for browser QA.");
 };
 
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -679,4 +679,4 @@ try {
   }
 }
 
-console.log(`PASS: ${checks} Phase 17.18 direct-file Chromium + IndexedDB smoke checks`);
+console.log(`PASS: ${checks} direct-file Chromium + IndexedDB smoke checks`);
