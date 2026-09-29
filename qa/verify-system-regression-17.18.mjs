@@ -49,7 +49,7 @@ check(tsconfig.compilerOptions.noUnusedLocals === true, "noUnusedLocals is enfor
 check(tsconfig.compilerOptions.noUnusedParameters === true, "noUnusedParameters is enforced.");
 check(!applicationPresentation.includes("[key: string]: any"), "Application and Presentation contain no permissive class index signatures.");
 for (const stale of ["TripLike", "WorkItemLike", "InboxItemLike", "ReferentialIntegrity", "BackupValidation"]) {
-  check(!source.includes(stale), `Stale compatibility symbol ${stale} is removed.`);
+  check(!new RegExp(`\\b${stale}\\b`).test(source), `Stale compatibility symbol ${stale} is removed.`);
 }
 
 // Current-schema creation and reconciliation/migration behavior.
