@@ -1,6 +1,10 @@
 import type { PersistedUserRecordMap } from "./records";
 
-export const DATABASE_NAME = "travel-companion";
+/**
+ * The redesign branch keeps its own database so it can never touch data created
+ * by the main app in the same browser. Move data across with a JSON backup.
+ */
+export const DATABASE_NAME = "ayana";
 export const DATABASE_VERSION = 15;
 
 export const DATA_LIMITS = Object.freeze({

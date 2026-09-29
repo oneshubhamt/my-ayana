@@ -168,8 +168,9 @@ Build and QA scripts use Node .mjs tooling. They are not application source.
 
 Canonical structured persistence is IndexedDB:
 
-- database: travel-companion
+- database: ayana (the redesign keeps its own database so it never touches data from the main app in the same browser; move data across with a JSON backup)
 - current schema version: 15
+- automatic snapshots: a separate `ayana-checkpoints` database holds up to 12 recent snapshots, written only when data changed (see `SafetyNetService`)
 
 The Data layer reconciles the current physical schema during upgrade. The current architecture does not maintain a historical migration registry or legacy persisted-shape compatibility layer.
 
@@ -275,6 +276,8 @@ Restore is replace-all, not merge:
 5. abort without changing existing data if validation or persistence fails.
 
 Backups are plaintext and user-initiated. Ayana does not silently upload local data.
+
+Automatic snapshots stay on the device. Restoring one first snapshots the present, so a restore can be undone. The app suggests saving a file copy when data has never been exported, or has changed and the last export is more than two weeks old.
 
 Future automatic cloud backup must introduce an explicit privacy/encryption contract rather than silently syncing raw travel data.
 

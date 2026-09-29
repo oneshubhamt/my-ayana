@@ -1,0 +1,193 @@
+// Behaviour of the belongings lifecycle: filling a trip with taps instead of typing,
+// moving many things at once, undoing a tap, and the automatic safety net.
+import assert from "node:assert/strict";
+import test, { describe } from "node:test";
+
+const { Application } = await import(new URL("../.build/qa-runtime.mjs", import.meta.url));
+
+class MemoryRepo {
+  constructor() { this.records = new Map(); }
+  async get(id) { return this.records.get(id); }
+  async list() { return [...this.records.values()]; }
+  async listForTrip(tripId) { return (await this.list()).filter((record) => record.tripId === tripId); }
+  async save(record) { this.records.set(record.id, structuredClone(record)); }
+  async delete(id) { this.records.delete(id); }
+}
+
+function setup() {
+  const items = new MemoryRepo();
+  const tripItems = new MemoryRepo();
+  tripItems.saveBatch = async (newItems, newTripItems) => {
+    for (const item of newItems) await items.save(item);
+    for (const tripItem of newTripItems) await tripItems.save(tripItem);
+  };
+  return {
+    items,
+    tripItems,
+    packing: new Application.PackingService(items, tripItems),
+    library: new Application.ItemLibraryService(items, tripItems),
+  };
+}
+
+describe("item knowledge", () => {
+  test("files common belongings without asking", () => {
+    assert.equal(Application.guessItemCategory("Phone charger"), "Electronics");
+    assert.equal(Application.guessItemCategory("toothbrush"), "Personal care");
+    assert.equal(Application.guessItemCategory("Rain jacket"), "Clothing");
+    assert.equal(Application.guessItemCategory("Passport"), "Books & documents");
+    assert.equal(Application.guessItemCategory("headache tablets"), "Medicines");
+    assert.equal(Application.guessItemCategory("Lucky stone"), undefined);
+  });
+
+  test("adding by name alone picks a sensible category", async () => {
+    const { packing } = setup();
+    const { item } = await packing.add("t1", { name: "USB cable", quantity: 1, acquiredDuringTrip: false });
+    assert.equal(item.category, "Electronics");
+  });
+});
+
+describe("filling a trip", () => {
+  test("the starter set creates a library once, with essentials marked", async () => {
+    const { library, items } = setup();
+    const added = await library.addStarterItems();
+    assert.ok(added > 10);
+    assert.equal(await library.addStarterItems(), 0, "running it again adds nothing");
+    const passport = (await items.list()).find((item) => item.name === "Passport");
+    assert.equal(passport.essential, true);
+  });
+
+  test("essentials land on a new trip in one step, with default quantities", async () => {
+    const { library, packing } = setup();
+    const socks = await library.create({ name: "Socks", essential: true, defaultQuantity: 4 });
+    await library.create({ name: "Kite" });
+    assert.equal(await packing.addEssentials("t1"), 1);
+    const catalog = await packing.catalog("t1");
+    assert.deepEqual(catalog.entries.map((entry) => [entry.item.id, entry.tripItem.quantity, entry.tripItem.state]), [[socks.id, 4, "need"]]);
+    assert.equal(await packing.addEssentials("t1"), 0, "nothing is added twice");
+  });
+
+  test("copying a previous trip brings quantities but not things bought there", async () => {
+    const { packing } = setup();
+    const charger = await packing.add("old", { name: "Charger", quantity: 2, acquiredDuringTrip: false });
+    await packing.add("old", { name: "Souvenir mug", quantity: 1, acquiredDuringTrip: true });
+    await packing.advance(charger.tripItem.id);
+    assert.equal(await packing.copyFromTrip("new", "old"), 1);
+    const [entry] = (await packing.catalog("new")).entries;
+    assert.equal(entry.item.name, "Charger");
+    assert.equal(entry.tripItem.quantity, 2);
+    assert.equal(entry.tripItem.state, "need", "copied items start fresh");
+  });
+});
+
+describe("moving things", () => {
+  test("several items can be packed at once, only within the trip", async () => {
+    const { packing } = setup();
+    const a = await packing.add("t1", { name: "A", quantity: 1, acquiredDuringTrip: false });
+    const b = await packing.add("t1", { name: "B", quantity: 1, acquiredDuringTrip: false });
+    const other = await packing.add("t2", { name: "C", quantity: 1, acquiredDuringTrip: false });
+    const moved = await packing.setStates("t1", [a.tripItem.id, b.tripItem.id, other.tripItem.id], "packed");
+    assert.equal(moved, 2);
+    assert.equal((await packing.getTripItem(other.tripItem.id)).state, "need");
+  });
+
+  test("retreat undoes one step and stops at the start", async () => {
+    const { packing } = setup();
+    const { tripItem } = await packing.add("t1", { name: "Hat", quantity: 1, acquiredDuringTrip: false });
+    await packing.advance(tripItem.id);
+    assert.equal((await packing.retreat(tripItem.id)).state, "need");
+    assert.equal((await packing.retreat(tripItem.id)).state, "need");
+  });
+
+  test("an item can jump straight to a state", async () => {
+    const { packing } = setup();
+    const { tripItem } = await packing.add("t1", { name: "Hat", quantity: 1, acquiredDuringTrip: false });
+    assert.equal((await packing.setState(tripItem.id, "with-me")).state, "with-me");
+    await assert.rejects(packing.setState(tripItem.id, "lost"));
+  });
+
+  test("essential flag can be toggled and cleared", async () => {
+    const { library } = setup();
+    const item = await library.create({ name: "Glasses" });
+    assert.equal((await library.setEssential(item.id, true)).essential, true);
+    assert.equal("essential" in (await library.setEssential(item.id, false)), false);
+  });
+});
+
+describe("safety net", () => {
+  function safetyNet(initial) {
+    let data = structuredClone(initial);
+    const checkpoints = new MemoryRepo();
+    checkpoints.latest = async () => (await checkpoints.list())[0];
+    checkpoints.list = async () => [...checkpoints.records.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    let restored = null;
+    let lastExportedAt;
+    const backups = {
+      async exportBackup() { return { format: "x", data: structuredClone(data) }; },
+      encodeBackup: (envelope) => JSON.stringify(envelope),
+      async restoreBackup(text) { restored = JSON.parse(text); return { recordCount: 0 }; },
+      async summary() { return { recordCount: Object.values(data).reduce((sum, list) => sum + list.length, 0) }; },
+    };
+    const settings = {
+      async getLastExportedAt() { return lastExportedAt; },
+      async setLastExportedAt(value) { lastExportedAt = value; },
+    };
+    const service = new Application.SafetyNetService(backups, checkpoints, settings, () => "system");
+    return { service, checkpoints, setData: (next) => { data = structuredClone(next); }, restored: () => restored };
+  }
+  const oneTrip = { trips: [{ id: "t1" }], items: [] };
+  const hour = 60 * 60 * 1000;
+
+  test("does nothing for an empty app and skips unchanged data", async () => {
+    const empty = safetyNet({ trips: [], items: [] });
+    assert.equal(await empty.service.capture(), "empty");
+    const net = safetyNet(oneTrip);
+    const start = new Date("2026-10-01T10:00:00Z");
+    assert.equal(await net.service.capture(start), "saved");
+    assert.equal(await net.service.capture(new Date(start.getTime() + 3 * hour)), "unchanged");
+  });
+
+  test("changes within an hour refresh the newest snapshot instead of piling up", async () => {
+    const net = safetyNet(oneTrip);
+    const start = new Date("2026-10-01T10:00:00Z");
+    await net.service.capture(start);
+    net.setData({ trips: [{ id: "t1" }, { id: "t2" }], items: [] });
+    await net.service.capture(new Date(start.getTime() + 10 * 60 * 1000));
+    assert.equal((await net.service.list()).length, 1);
+    net.setData({ trips: [{ id: "t1" }], items: [{ id: "i" }] });
+    await net.service.capture(new Date(start.getTime() + 2 * hour));
+    assert.equal((await net.service.list()).length, 2);
+  });
+
+  test("keeps a bounded history", async () => {
+    const net = safetyNet(oneTrip);
+    for (let index = 0; index < Application.CHECKPOINT_LIMIT + 5; index += 1) {
+      net.setData({ trips: [{ id: `t${index}` }], items: [] });
+      await net.service.capture(new Date(Date.UTC(2026, 9, 1) + index * 2 * hour));
+    }
+    assert.equal((await net.service.list()).length, Application.CHECKPOINT_LIMIT);
+  });
+
+  test("restoring saves the present first, so it can be undone", async () => {
+    const net = safetyNet(oneTrip);
+    const start = new Date("2026-10-01T10:00:00Z");
+    await net.service.capture(start);
+    const [first] = await net.service.list();
+    net.setData({ trips: [{ id: "t1" }, { id: "t2" }], items: [] });
+    await net.service.restore(first.id, new Date(start.getTime() + 2 * hour));
+    assert.deepEqual(net.restored().data, oneTrip);
+    assert.equal((await net.service.list()).length, 2);
+  });
+
+  test("suggests a file backup until one is made, then again after two weeks of changes", async () => {
+    const net = safetyNet(oneTrip);
+    const start = new Date("2026-10-01T10:00:00Z");
+    await net.service.capture(start);
+    assert.equal((await net.service.status(start)).suggestExport, true);
+    await net.service.markExported(new Date(start.getTime() + hour));
+    assert.equal((await net.service.status(new Date(start.getTime() + 2 * hour))).suggestExport, false);
+    net.setData({ trips: [{ id: "t1" }, { id: "t2" }], items: [] });
+    const later = new Date(start.getTime() + 15 * 24 * hour);
+    await net.service.capture(later);
+    assert.equal((await net.service.status(later)).suggestExport, true);
+  });
+});

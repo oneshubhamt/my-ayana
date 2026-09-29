@@ -5,3 +5,4 @@ export * from "./database";
 export * from "./integrity";
 export * from "./repositories";
 export * from "./backup";
+export * from "./checkpoints";

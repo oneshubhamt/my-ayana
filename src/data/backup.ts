@@ -46,7 +46,7 @@ const BACKUP_RECORD_SCHEMAS: Readonly<Record<UserStoreName, RecordSchema>> =
     [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note"] },
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
-    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: [] },
+    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity"] },
     [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes"] },
     [STORES.people]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: ["phone", "email", "otherContact", "socialLink", "notes"] },
     [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote"] },
@@ -188,10 +188,10 @@ function fieldIsValid(
   if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt"].includes(field)) return isInstant(value);
   if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
   if (field === "timeZone") return isTimeZone(value);
-  if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday"].includes(field)) return typeof value === "boolean";
+  if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential"].includes(field)) return typeof value === "boolean";
   if (field === "budgetAmount") return isNonNegativeNumber(value);
   if (field === "amount") return isPositiveNumber(value);
-  if (field === "quantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
+  if (field === "quantity" || field === "defaultQuantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
   if (field === "reminderMinutesBefore") return [0, 15, 30, 60, 120, 1440].includes(Number(value));
   if (["personIds", "documentIds", "expenseIds"].includes(field)) return isIdArray(value);
   if (field === "currency") return isCurrencyCode(value);

@@ -390,6 +390,12 @@ export interface PackingAddInput {
     readonly category?: string;
     readonly acquiredDuringTrip: boolean;
 }
+export interface ItemInput {
+    readonly name?: string;
+    readonly category?: string;
+    readonly essential?: boolean;
+    readonly defaultQuantity?: number | undefined;
+}
 export interface TripItemUpdateInput {
     readonly quantity?: number;
     readonly state?: TripItemState | string;

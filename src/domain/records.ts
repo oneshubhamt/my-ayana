@@ -94,6 +94,10 @@ export interface Item extends TimestampedRecord {
   readonly id: ItemId;
   readonly name: string;
   readonly category: string;
+  /** Always brought: new trips start with these items. */
+  readonly essential?: boolean;
+  /** Quantity used when the item is added to a trip. */
+  readonly defaultQuantity?: number;
 }
 
 export interface TripItem extends TimestampedRecord {

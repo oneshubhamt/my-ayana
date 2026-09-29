@@ -2,8 +2,9 @@ import { DATA_LIMITS } from "../../data";
 import type { ItemRepository, TripItemRepository } from "../../data";
 import type { Item, ItemId, TripId, TripItem, TripItemId, TripItemState } from "../../domain";
 import { ItemCategories, Records, Reusable, Text } from "../foundation";
+import { STARTER_ITEMS, guessItemCategory } from "../item-knowledge";
 import { TripSelectors } from "../selectors";
-import type { ItemLibraryCatalogEntry, PackingAddInput, PackingCatalog, TripItemUpdateInput } from "./models";
+import type { ItemInput, ItemLibraryCatalogEntry, PackingAddInput, PackingCatalog, TripItemUpdateInput } from "./models";
 import { ResourceValidation, ResourceValidationError } from "./validation";
 
 export const PACKING_STATES: readonly TripItemState[] = ["need", "ready", "packed", "with-me", "return-packed", "home"];
@@ -34,7 +35,7 @@ export class PackingService {
     async add(tripId: TripId, input: PackingAddInput): Promise<{ item: Item; tripItem: TripItem }> {
         const name = this.validateName(input.name);
         const quantity = this.validateQuantity(input.quantity);
-        const category = ItemCategories.normalize(input.category, (message) => new PackingValidationError(message));
+        const category = ItemCategories.normalize(input.category?.trim() || guessItemCategory(name), (message) => new PackingValidationError(message));
         const itemIndex = Reusable.indexByName(await this.itemRepository.list(), (candidate) => candidate.name);
         const resolved = await Reusable.resolveByName<Item>(name, itemIndex, () => {
             const timestamp = Records.now();
@@ -64,9 +65,71 @@ export class PackingService {
         if (tripItems.some((candidate) => candidate.itemId === item.id)) {
             throw new PackingValidationError("That item is already on this trip.");
         }
-        const tripItem = this.createTripItem(tripId, item.id, 1, false);
+        const tripItem = this.createTripItem(tripId, item.id, item.defaultQuantity ?? 1, false);
         await this.tripItemRepository.save(tripItem);
         return { item, tripItem };
+    }
+    /** Adds library items that are not on the trip yet, in one atomic write. Returns how many were added. */
+    async addItems(tripId: TripId, itemIds: readonly ItemId[]): Promise<number> {
+        const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
+        const byId = new Map(items.map((item) => [item.id, item]));
+        const onTrip = new Set(tripItems.map((tripItem) => tripItem.itemId));
+        const additions = [...new Set(itemIds)]
+            .map((id) => byId.get(id))
+            .filter((item): item is Item => item !== undefined && !onTrip.has(item.id))
+            .map((item) => this.createTripItem(tripId, item.id, item.defaultQuantity ?? 1, false));
+        await this.tripItemRepository.saveBatch([], additions);
+        return additions.length;
+    }
+    /** Puts every "always bring" item on the trip. */
+    async addEssentials(tripId: TripId): Promise<number> {
+        const items = await this.itemRepository.list();
+        return this.addItems(tripId, items.filter((item) => item.essential).map((item) => item.id));
+    }
+    /** Brings over everything from another trip, with its quantities, as fresh "to pack" items. */
+    async copyFromTrip(tripId: TripId, sourceTripId: TripId): Promise<number> {
+        if (tripId === sourceTripId) return 0;
+        const [source, current] = await Promise.all([this.tripItemRepository.listForTrip(sourceTripId), this.tripItemRepository.listForTrip(tripId)]);
+        const onTrip = new Set(current.map((tripItem) => tripItem.itemId));
+        const additions = source
+            .filter((tripItem) => !tripItem.acquiredDuringTrip && !onTrip.has(tripItem.itemId))
+            .map((tripItem) => this.createTripItem(tripId, tripItem.itemId, tripItem.quantity, false));
+        await this.tripItemRepository.saveBatch([], additions);
+        return additions.length;
+    }
+    /** Moves several items of one trip to the same state at once. */
+    async setStates(tripId: TripId, ids: readonly TripItemId[], state: TripItemState): Promise<number> {
+        const validState = this.validateState(state);
+        const wanted = new Set(ids);
+        const timestamp = Records.now();
+        const changed = (await this.tripItemRepository.listForTrip(tripId))
+            .filter((tripItem) => wanted.has(tripItem.id) && tripItem.state !== validState)
+            .map((tripItem) => Records.patch(tripItem, { state: validState, updatedAt: timestamp }));
+        await this.tripItemRepository.saveBatch([], changed);
+        return changed.length;
+    }
+    async setState(id: TripItemId, state: TripItemState): Promise<TripItem> {
+        const existing = await this.requireTripItem(id);
+        const validState = this.validateState(state);
+        if (existing.state === validState) return existing;
+        const next = Records.patch(existing, { state: validState, updatedAt: Records.now() });
+        await this.tripItemRepository.save(next);
+        return next;
+    }
+    /** One step back: the undo for an accidental tap. */
+    async retreat(id: TripItemId): Promise<TripItem> {
+        const existing = await this.requireTripItem(id);
+        const previous = PACKING_STATES[PACKING_STATES.indexOf(existing.state) - 1];
+        if (!previous) return existing;
+        const next = Records.patch(existing, { state: previous, updatedAt: Records.now() });
+        await this.tripItemRepository.save(next);
+        return next;
+    }
+    async setQuantity(id: TripItemId, quantity: number): Promise<TripItem> {
+        const existing = await this.requireTripItem(id);
+        const next = Records.patch(existing, { quantity: this.validateQuantity(quantity), updatedAt: Records.now() });
+        await this.tripItemRepository.save(next);
+        return next;
     }
     async updateTripItem(id: TripItemId, input: TripItemUpdateInput): Promise<TripItem> {
         const existing = await this.requireTripItem(id);
@@ -149,27 +212,54 @@ export class ItemLibraryService {
             return { item, tripCount: itemUsage?.trips.size ?? 0, referenceCount: itemUsage?.references ?? 0 };
         }).sort((a, b) => a.item.name.localeCompare(b.item.name, undefined, { sensitivity: "base" }));
     }
-    async create(name: string, category?: string): Promise<Item> {
-        const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
-        const normalizedCategory = ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
-        ResourceValidation.unique((await this.items.list()).map((item) => ({ id: item.id, name: item.name })), normalized);
+    async create(input: ItemInput): Promise<Item> {
+        const normalized = await this.normalize(input);
         const timestamp = Records.now();
-        const item: Item = { id: Records.createId<ItemId>("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
+        const item = Records.patch<Item>(
+            { id: Records.createId<ItemId>("item"), name: normalized.name, category: normalized.category, createdAt: timestamp, updatedAt: timestamp },
+            { essential: normalized.essential, defaultQuantity: normalized.defaultQuantity },
+        );
         await this.items.save(item);
         return item;
     }
-    async update(id: ItemId, name: string, category?: string): Promise<Item> {
+    async update(id: ItemId, input: ItemInput): Promise<Item> {
         const existing = await Records.require(this.items.get(id), "Item not found.");
-        const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
-        const normalizedCategory = ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
-        ResourceValidation.unique((await this.items.list()).map((item) => ({ id: item.id, name: item.name })), normalized, id);
-        const item = Records.patch(existing, { name: normalized, category: normalizedCategory, updatedAt: Records.now() });
+        const normalized = await this.normalize({ essential: existing.essential ?? false, defaultQuantity: existing.defaultQuantity, ...input }, id);
+        const item = Records.patch(existing, { ...normalized, updatedAt: Records.now() });
         await this.items.save(item);
         return item;
+    }
+    async setEssential(id: ItemId, essential: boolean): Promise<Item> {
+        const existing = await Records.require(this.items.get(id), "Item not found.");
+        const item = Records.patch(existing, { essential: essential || undefined, updatedAt: Records.now() });
+        await this.items.save(item);
+        return item;
+    }
+    /** Fills an empty library with common belongings in one step. Skips names that already exist. */
+    async addStarterItems(): Promise<number> {
+        const existing = new Set((await this.items.list()).map((item) => Text.key(item.name)));
+        const timestamp = Records.now();
+        const additions = STARTER_ITEMS
+            .filter((starter) => !existing.has(Text.key(starter.name)))
+            .map((starter): Item => Records.patch<Item>(
+                { id: Records.createId<ItemId>("item"), name: starter.name, category: starter.category, createdAt: timestamp, updatedAt: timestamp },
+                { essential: starter.essential || undefined },
+            ));
+        await this.tripItems.saveBatch(additions, []);
+        return additions.length;
     }
     async delete(id: ItemId): Promise<void> {
         if ((await this.tripItems.list()).some((entry) => entry.itemId === id))
             throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
         await this.items.delete(id);
+    }
+    private async normalize(input: ItemInput, exceptId?: ItemId): Promise<Pick<Item, "name" | "category"> & { essential: true | undefined; defaultQuantity: number | undefined }> {
+        const name = ResourceValidation.requiredName(input.name, 140, "Add an item name.");
+        const category = ItemCategories.normalize(input.category?.trim() || guessItemCategory(name), (message) => new ResourceValidationError(message));
+        ResourceValidation.unique((await this.items.list()).map((item) => ({ id: item.id, name: item.name })), name, exceptId);
+        const quantity = input.defaultQuantity;
+        if (quantity !== undefined && (!Number.isInteger(quantity) || quantity < 1 || quantity > DATA_LIMITS.tripItemQuantity))
+            throw new ResourceValidationError("Quantity must be a whole number from 1 to 9,999.");
+        return { name, category, essential: input.essential ? true : undefined, defaultQuantity: quantity === 1 ? undefined : quantity };
     }
 }

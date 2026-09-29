@@ -37,6 +37,9 @@ export interface Checkpoint<T = unknown> {
 export interface CheckpointRepository<T = unknown> {
   save(checkpoint: Checkpoint<T>): Promise<void>;
   latest(): Promise<Checkpoint<T> | undefined>;
+  /** Newest first. */
+  list(): Promise<Checkpoint<T>[]>;
+  get(id: string): Promise<Checkpoint<T> | undefined>;
   delete(id: string): Promise<void>;
 }
 

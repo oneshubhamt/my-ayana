@@ -15,6 +15,8 @@ import type {
   TripId,
   TripMoneySettings,
   StorageHealthProvider,
+  Item,
+  TripItem,
   WorkItem,
   WorkItemId,
 } from "../domain";
@@ -235,6 +237,15 @@ export class TripItemRepository extends TripScopedRepository<
 > {
   constructor(database: AppDatabase) {
     super(database, STORES.tripItems);
+  }
+
+  /** Saves new permanent items and trip items together: all or nothing. */
+  saveBatch(items: readonly Item[], tripItems: readonly TripItem[]): Promise<void> {
+    if (items.length === 0 && tripItems.length === 0) return Promise.resolve();
+    return this.database.writeAtomically([
+      ...items.map((item) => persistedPut(STORES.items, item)),
+      ...tripItems.map((tripItem) => persistedPut(STORES.tripItems, tripItem)),
+    ]);
   }
 }
 
@@ -506,6 +517,7 @@ export class PayableRepository extends TripScopedRepository<
 }
 
 export const DEFAULT_CURRENCY_KEY = "settings.defaultCurrency";
+export const LAST_EXPORT_KEY = "backup.lastExportedAt";
 
 export class AppSettingsRepository {
   constructor(private readonly database: AppDatabase) {}
@@ -519,6 +531,15 @@ export class AppSettingsRepository {
 
   setDefaultCurrency(currency: string): Promise<void> {
     return this.database.setMeta(DEFAULT_CURRENCY_KEY, currency);
+  }
+
+  async getLastExportedAt(): Promise<string | undefined> {
+    const value = await this.database.getMeta(LAST_EXPORT_KEY);
+    return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : undefined;
+  }
+
+  setLastExportedAt(instant: string): Promise<void> {
+    return this.database.setMeta(LAST_EXPORT_KEY, instant);
   }
 }
 

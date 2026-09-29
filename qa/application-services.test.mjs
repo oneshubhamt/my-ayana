@@ -227,9 +227,9 @@ await money.deletePayable(payable.id);
 check((await payableRepo.get(payable.id)) === undefined, "Payable delete succeeds.");
 
 const itemLibrary = new Application.ItemLibraryService(itemRepo, tripItemRepo);
-const libraryItem = await itemLibrary.create("Umbrella", "Miscellaneous");
+const libraryItem = await itemLibrary.create({ name: "Umbrella", category: "Miscellaneous" });
 check(libraryItem.name === "Umbrella", "Item Library create succeeds.");
-check((await itemLibrary.update(libraryItem.id, "Travel umbrella", "Miscellaneous")).name === "Travel umbrella", "Item Library update succeeds.");
+check((await itemLibrary.update(libraryItem.id, { name: "Travel umbrella", category: "Miscellaneous" })).name === "Travel umbrella", "Item Library update succeeds.");
 await itemLibrary.delete(libraryItem.id);
 check((await itemRepo.get(libraryItem.id)) === undefined, "Item Library delete succeeds.");
 

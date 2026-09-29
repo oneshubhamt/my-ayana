@@ -90,7 +90,7 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
         if (!(name instanceof HTMLInputElement) || !(category instanceof HTMLInputElement))
             return;
         try {
-            await this.items.create(name.value, category.value);
+            await this.items.create({ name: name.value, category: category.value });
             await this.refresh();
         }
         catch (error: any) {
@@ -102,7 +102,7 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
         if (!(id instanceof HTMLInputElement) || !(name instanceof HTMLInputElement) || !(category instanceof HTMLInputElement))
             return;
         try {
-            await this.items.update(id.value as ItemId, name.value, category.value);
+            await this.items.update(id.value as ItemId, { name: name.value, category: category.value });
             form.closest("dialog")?.close();
             await this.refresh();
         }

@@ -24,7 +24,7 @@
   });
 
   // src/data/schema.ts
-  var DATABASE_NAME = "travel-companion";
+  var DATABASE_NAME = "ayana";
   var DATABASE_VERSION = 15;
   var DATA_LIMITS = Object.freeze({
     moneyAmount: 1e12,
@@ -900,6 +900,14 @@
     constructor(database) {
       super(database, STORES.tripItems);
     }
+    /** Saves new permanent items and trip items together: all or nothing. */
+    saveBatch(items, tripItems) {
+      if (items.length === 0 && tripItems.length === 0) return Promise.resolve();
+      return this.database.writeAtomically([
+        ...items.map((item) => persistedPut(STORES.items, item)),
+        ...tripItems.map((tripItem) => persistedPut(STORES.tripItems, tripItem))
+      ]);
+    }
   };
   var PersonRepository = class extends EntityRepository {
     constructor(database) {
@@ -1080,6 +1088,7 @@
     }
   };
   var DEFAULT_CURRENCY_KEY = "settings.defaultCurrency";
+  var LAST_EXPORT_KEY = "backup.lastExportedAt";
   var AppSettingsRepository = class {
     constructor(database) {
       this.database = database;
@@ -1090,6 +1099,13 @@
     }
     setDefaultCurrency(currency2) {
       return this.database.setMeta(DEFAULT_CURRENCY_KEY, currency2);
+    }
+    async getLastExportedAt() {
+      const value = await this.database.getMeta(LAST_EXPORT_KEY);
+      return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : void 0;
+    }
+    setLastExportedAt(instant) {
+      return this.database.setMeta(LAST_EXPORT_KEY, instant);
     }
   };
   var StorageInfoRepository = class {
@@ -1114,7 +1130,7 @@
     [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note"] },
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
-    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: [] },
+    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity"] },
     [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes"] },
     [STORES.people]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: ["phone", "email", "otherContact", "socialLink", "notes"] },
     [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote"] },
@@ -1205,10 +1221,10 @@
     if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt"].includes(field)) return isInstant(value);
     if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
     if (field === "timeZone") return isTimeZone(value);
-    if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday"].includes(field)) return typeof value === "boolean";
+    if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential"].includes(field)) return typeof value === "boolean";
     if (field === "budgetAmount") return isNonNegativeNumber(value);
     if (field === "amount") return isPositiveNumber(value);
-    if (field === "quantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
+    if (field === "quantity" || field === "defaultQuantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
     if (field === "reminderMinutesBefore") return [0, 15, 30, 60, 120, 1440].includes(Number(value));
     if (["personIds", "documentIds", "expenseIds"].includes(field)) return isIdArray(value);
     if (field === "currency") return isCurrencyCode(value);
@@ -2231,6 +2247,52 @@
     selectToday: selectTravel
   });
 
+  // src/application/item-knowledge.ts
+  var CATEGORY_KEYWORDS = [
+    ["Electronics", ["charger", "cable", "adapter", "adaptor", "phone", "laptop", "tablet", "ipad", "kindle", "headphone", "earphone", "earbuds", "airpods", "power bank", "powerbank", "camera", "battery", "batteries", "usb", "plug", "watch", "speaker", "hard drive", "sd card", "tripod", "mouse", "keyboard"]],
+    ["Clothing", ["shirt", "t-shirt", "tee", "trouser", "pants", "jeans", "shorts", "dress", "skirt", "sock", "underwear", "jacket", "coat", "sweater", "hoodie", "scarf", "hat", "cap", "shoe", "sandal", "slipper", "boots", "swimsuit", "swimwear", "belt", "gloves", "kurta", "saree", "pyjama", "pajama", "raincoat", "sneakers"]],
+    ["Personal care", ["toothbrush", "toothpaste", "floss", "shampoo", "conditioner", "soap", "body wash", "deodorant", "razor", "shaver", "comb", "brush", "moisturiser", "moisturizer", "lotion", "sunscreen", "sunblock", "lip balm", "perfume", "cologne", "towel", "makeup", "cleanser", "hair tie", "nail clipper", "tissues", "wipes", "sanitizer", "sanitiser"]],
+    ["Medicines", ["medicine", "tablet", "pills", "paracetamol", "ibuprofen", "aspirin", "antacid", "antihistamine", "inhaler", "insulin", "vitamins", "bandage", "band-aid", "plaster", "first aid", "ors", "prescription", "eye drops", "mosquito", "repellent"]],
+    ["Books & documents", ["passport", "visa", "ticket", "boarding pass", "id card", "licence", "license", "insurance", "book", "notebook", "journal", "pen", "wallet", "cards", "cash", "itinerary", "aadhaar", "pan card", "forex"]]
+  ];
+  var ESCAPE = /[.*+?^${}()|[\]\\]/g;
+  var MATCHERS = CATEGORY_KEYWORDS.map(([category, keywords]) => ({
+    category,
+    pattern: new RegExp(`\\b(${keywords.map((keyword) => keyword.replace(ESCAPE, "\\$&")).join("|")})s?\\b`, "i")
+  }));
+  function guessItemCategory(name) {
+    const normalized = name.trim();
+    if (!normalized) return void 0;
+    if (/\b(pain|headache|fever|allergy)\b/i.test(normalized)) return "Medicines";
+    return MATCHERS.find(({ pattern }) => pattern.test(normalized))?.category;
+  }
+  var STARTER_ITEMS = [
+    { name: "Passport", category: "Books & documents", essential: true },
+    { name: "Wallet", category: "Books & documents", essential: true },
+    { name: "Phone", category: "Electronics", essential: true },
+    { name: "Phone charger", category: "Electronics", essential: true },
+    { name: "Power bank", category: "Electronics", essential: false },
+    { name: "Travel adapter", category: "Electronics", essential: false },
+    { name: "Earphones", category: "Electronics", essential: true },
+    { name: "Laptop", category: "Electronics", essential: false },
+    { name: "Laptop charger", category: "Electronics", essential: false },
+    { name: "Toothbrush", category: "Personal care", essential: true },
+    { name: "Toothpaste", category: "Personal care", essential: true },
+    { name: "Deodorant", category: "Personal care", essential: true },
+    { name: "Sunscreen", category: "Personal care", essential: false },
+    { name: "Razor", category: "Personal care", essential: false },
+    { name: "Glasses", category: "Personal care", essential: false },
+    { name: "Medicines", category: "Medicines", essential: true },
+    { name: "T-shirts", category: "Clothing", essential: true },
+    { name: "Underwear", category: "Clothing", essential: true },
+    { name: "Socks", category: "Clothing", essential: true },
+    { name: "Sleepwear", category: "Clothing", essential: false },
+    { name: "Jacket", category: "Clothing", essential: false },
+    { name: "Comfortable shoes", category: "Clothing", essential: false },
+    { name: "Water bottle", category: "Miscellaneous", essential: false },
+    { name: "House keys", category: "Miscellaneous", essential: true }
+  ];
+
   // src/application/snapshots.ts
   var TRIP_SNAPSHOT_PROFILES = Object.freeze({
     plan: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
@@ -2684,7 +2746,7 @@
     async add(tripId, input) {
       const name = this.validateName(input.name);
       const quantity = this.validateQuantity(input.quantity);
-      const category = ItemCategories.normalize(input.category, (message) => new PackingValidationError(message));
+      const category = ItemCategories.normalize(input.category?.trim() || guessItemCategory(name), (message) => new PackingValidationError(message));
       const itemIndex = Reusable.indexByName(await this.itemRepository.list(), (candidate) => candidate.name);
       const resolved = await Reusable.resolveByName(name, itemIndex, () => {
         const timestamp = Records.now();
@@ -2713,9 +2775,64 @@
       if (tripItems.some((candidate) => candidate.itemId === item.id)) {
         throw new PackingValidationError("That item is already on this trip.");
       }
-      const tripItem = this.createTripItem(tripId, item.id, 1, false);
+      const tripItem = this.createTripItem(tripId, item.id, item.defaultQuantity ?? 1, false);
       await this.tripItemRepository.save(tripItem);
       return { item, tripItem };
+    }
+    /** Adds library items that are not on the trip yet, in one atomic write. Returns how many were added. */
+    async addItems(tripId, itemIds) {
+      const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
+      const byId = new Map(items.map((item) => [item.id, item]));
+      const onTrip = new Set(tripItems.map((tripItem) => tripItem.itemId));
+      const additions = [...new Set(itemIds)].map((id) => byId.get(id)).filter((item) => item !== void 0 && !onTrip.has(item.id)).map((item) => this.createTripItem(tripId, item.id, item.defaultQuantity ?? 1, false));
+      await this.tripItemRepository.saveBatch([], additions);
+      return additions.length;
+    }
+    /** Puts every "always bring" item on the trip. */
+    async addEssentials(tripId) {
+      const items = await this.itemRepository.list();
+      return this.addItems(tripId, items.filter((item) => item.essential).map((item) => item.id));
+    }
+    /** Brings over everything from another trip, with its quantities, as fresh "to pack" items. */
+    async copyFromTrip(tripId, sourceTripId) {
+      if (tripId === sourceTripId) return 0;
+      const [source, current] = await Promise.all([this.tripItemRepository.listForTrip(sourceTripId), this.tripItemRepository.listForTrip(tripId)]);
+      const onTrip = new Set(current.map((tripItem) => tripItem.itemId));
+      const additions = source.filter((tripItem) => !tripItem.acquiredDuringTrip && !onTrip.has(tripItem.itemId)).map((tripItem) => this.createTripItem(tripId, tripItem.itemId, tripItem.quantity, false));
+      await this.tripItemRepository.saveBatch([], additions);
+      return additions.length;
+    }
+    /** Moves several items of one trip to the same state at once. */
+    async setStates(tripId, ids, state) {
+      const validState = this.validateState(state);
+      const wanted = new Set(ids);
+      const timestamp = Records.now();
+      const changed = (await this.tripItemRepository.listForTrip(tripId)).filter((tripItem) => wanted.has(tripItem.id) && tripItem.state !== validState).map((tripItem) => Records.patch(tripItem, { state: validState, updatedAt: timestamp }));
+      await this.tripItemRepository.saveBatch([], changed);
+      return changed.length;
+    }
+    async setState(id, state) {
+      const existing = await this.requireTripItem(id);
+      const validState = this.validateState(state);
+      if (existing.state === validState) return existing;
+      const next = Records.patch(existing, { state: validState, updatedAt: Records.now() });
+      await this.tripItemRepository.save(next);
+      return next;
+    }
+    /** One step back: the undo for an accidental tap. */
+    async retreat(id) {
+      const existing = await this.requireTripItem(id);
+      const previous = PACKING_STATES[PACKING_STATES.indexOf(existing.state) - 1];
+      if (!previous) return existing;
+      const next = Records.patch(existing, { state: previous, updatedAt: Records.now() });
+      await this.tripItemRepository.save(next);
+      return next;
+    }
+    async setQuantity(id, quantity) {
+      const existing = await this.requireTripItem(id);
+      const next = Records.patch(existing, { quantity: this.validateQuantity(quantity), updatedAt: Records.now() });
+      await this.tripItemRepository.save(next);
+      return next;
     }
     async updateTripItem(id, input) {
       const existing = await this.requireTripItem(id);
@@ -2797,28 +2914,53 @@
         return { item, tripCount: itemUsage?.trips.size ?? 0, referenceCount: itemUsage?.references ?? 0 };
       }).sort((a, b) => a.item.name.localeCompare(b.item.name, void 0, { sensitivity: "base" }));
     }
-    async create(name, category) {
-      const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
-      const normalizedCategory = ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
-      ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized);
+    async create(input) {
+      const normalized = await this.normalize(input);
       const timestamp = Records.now();
-      const item = { id: Records.createId("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
+      const item = Records.patch(
+        { id: Records.createId("item"), name: normalized.name, category: normalized.category, createdAt: timestamp, updatedAt: timestamp },
+        { essential: normalized.essential, defaultQuantity: normalized.defaultQuantity }
+      );
       await this.items.save(item);
       return item;
     }
-    async update(id, name, category) {
+    async update(id, input) {
       const existing = await Records.require(this.items.get(id), "Item not found.");
-      const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
-      const normalizedCategory = ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
-      ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized, id);
-      const item = Records.patch(existing, { name: normalized, category: normalizedCategory, updatedAt: Records.now() });
+      const normalized = await this.normalize({ essential: existing.essential ?? false, defaultQuantity: existing.defaultQuantity, ...input }, id);
+      const item = Records.patch(existing, { ...normalized, updatedAt: Records.now() });
       await this.items.save(item);
       return item;
+    }
+    async setEssential(id, essential) {
+      const existing = await Records.require(this.items.get(id), "Item not found.");
+      const item = Records.patch(existing, { essential: essential || void 0, updatedAt: Records.now() });
+      await this.items.save(item);
+      return item;
+    }
+    /** Fills an empty library with common belongings in one step. Skips names that already exist. */
+    async addStarterItems() {
+      const existing = new Set((await this.items.list()).map((item) => Text.key(item.name)));
+      const timestamp = Records.now();
+      const additions = STARTER_ITEMS.filter((starter) => !existing.has(Text.key(starter.name))).map((starter) => Records.patch(
+        { id: Records.createId("item"), name: starter.name, category: starter.category, createdAt: timestamp, updatedAt: timestamp },
+        { essential: starter.essential || void 0 }
+      ));
+      await this.tripItems.saveBatch(additions, []);
+      return additions.length;
     }
     async delete(id) {
       if ((await this.tripItems.list()).some((entry) => entry.itemId === id))
         throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
       await this.items.delete(id);
+    }
+    async normalize(input, exceptId) {
+      const name = ResourceValidation.requiredName(input.name, 140, "Add an item name.");
+      const category = ItemCategories.normalize(input.category?.trim() || guessItemCategory(name), (message) => new ResourceValidationError(message));
+      ResourceValidation.unique((await this.items.list()).map((item) => ({ id: item.id, name: item.name })), name, exceptId);
+      const quantity = input.defaultQuantity;
+      if (quantity !== void 0 && (!Number.isInteger(quantity) || quantity < 1 || quantity > DATA_LIMITS.tripItemQuantity))
+        throw new ResourceValidationError("Quantity must be a whole number from 1 to 9,999.");
+      return { name, category, essential: input.essential ? true : void 0, defaultQuantity: quantity === 1 ? void 0 : quantity };
     }
   };
 
@@ -4161,6 +4303,10 @@
       return result;
     }
   };
+
+  // src/application/services/safety-net.ts
+  var CHECKPOINT_MERGE_MS = 60 * 60 * 1e3;
+  var DAY_MS = 24 * 60 * 60 * 1e3;
 
   // src/application/router.ts
   var freezeRouteList = (values) => Object.freeze([...values]);
@@ -5752,7 +5898,7 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
       if (!(name instanceof HTMLInputElement) || !(category instanceof HTMLInputElement))
         return;
       try {
-        await this.items.create(name.value, category.value);
+        await this.items.create({ name: name.value, category: category.value });
         await this.refresh();
       } catch (error) {
         this.setMessage(form, this.errorMessage(error), true);
@@ -5763,7 +5909,7 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
       if (!(id instanceof HTMLInputElement) || !(name instanceof HTMLInputElement) || !(category instanceof HTMLInputElement))
         return;
       try {
-        await this.items.update(id.value, name.value, category.value);
+        await this.items.update(id.value, { name: name.value, category: category.value });
         form.closest("dialog")?.close();
         await this.refresh();
       } catch (error) {

@@ -104,6 +104,14 @@ assert.throws(
 );
 checks += 1;
 
+const itemBackup = structuredClone(validBackup);
+itemBackup.data.items.push({ id: "item-1", name: "Socks", category: "Clothing", essential: true, defaultQuantity: 3, createdAt: "2026-09-29T00:00:00.000Z", updatedAt: "2026-09-29T00:00:00.000Z" });
+check(Data.validateBackup(itemBackup).data.items[0].essential === true, "Items with essential/defaultQuantity validate.");
+const badItemBackup = structuredClone(itemBackup);
+badItemBackup.data.items[0].defaultQuantity = 0;
+assert.throws(() => Data.validateBackup(badItemBackup), Data.BackupValidationError);
+checks += 1;
+
 const danglingBackup = structuredClone(validBackup);
 danglingBackup.data.habits.push({
   id: "habit-1",
