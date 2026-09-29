@@ -68,6 +68,12 @@ export class HomeScreen implements Screen {
         return html`
             <h1 class="visually-hidden" tabindex="-1" data-focus-target>${journey.trip.name}</h1>
             ${hero(journey, { size: "card", href: Routes.trip(journey.trip.id) })}
+            ${journey.reminders.map((entry) => html`<a class="reminder" href="${Routes.trip(journey.trip.id)}" data-key="reminder-${entry.id}">
+                <span class="reminder__pulse" aria-hidden="true"></span>
+                <span class="reminder__text"><small>${entry.at ? until(entry.at) || "now" : ""}${entry.location ? ` · ${entry.location}` : ""}</small><strong>${entry.title}</strong></span>
+                <span class="reminder__time">${entry.at && entry.timeZone ? clock(entry.at, entry.timeZone) : ""}</span>
+            </a>`)}
+            ${journey.pinned.slice(0, 2).map((note) => html`<blockquote class="pinned" data-key="pinned-${note.id}">${icon("sparkle", "icon icon--xs")}<p>${note.content}</p></blockquote>`)}
             ${this.moment(journey)}
             ${journey.next ? this.next(journey, now) : ""}
             ${this.moneyLine(journey)}`;

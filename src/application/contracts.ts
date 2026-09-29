@@ -49,7 +49,8 @@ export type TripSnapshotProfile =
   | "remember"
   | "remember-content"
   | "money"
-  | "today";
+  | "today"
+  | "journey";
 
 export type TripLifecycle = "plan" | "travel" | "return" | "remember";
 
@@ -111,7 +112,13 @@ export type ResolvedRoute =
   | { readonly name: "things"; readonly hash: string }
   | { readonly name: "settings"; readonly hash: string }
   | { readonly name: "inbox"; readonly hash: string }
-  | { readonly name: "trip"; readonly tripId: TripId; readonly hash: string };
+  | { readonly name: "people"; readonly hash: string }
+  | { readonly name: "documents"; readonly hash: string }
+  | { readonly name: "trip"; readonly tripId: TripId; readonly hash: string }
+  | { readonly name: "trip-section"; readonly tripId: TripId; readonly section: TripSection; readonly hash: string };
+
+/** The quieter layers of a journey. */
+export type TripSection = "journal" | "rhythm" | "people";
 
 export type RouteName = ResolvedRoute["name"];
 

@@ -3,7 +3,11 @@ import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./co
 import { closestAction, errorMessage, haptic, html, morph, transition, type SafeHtml } from "./dom";
 import { dayName, localClock } from "./format";
 import { icon, type IconName } from "./icons";
+import { DocumentsScreen, PeopleDirectoryScreen } from "./screens/directory";
 import { HomeScreen } from "./screens/home";
+import { JournalScreen } from "./screens/journal";
+import { PeopleScreen } from "./screens/people";
+import { RhythmScreen } from "./screens/rhythm";
 import { InboxScreen } from "./screens/inbox";
 import { JourneysScreen } from "./screens/journeys";
 import { SettingsScreen } from "./screens/settings";
@@ -99,19 +103,22 @@ export class AppShell {
         const next = document.createElement("div");
         next.className = "screen";
         next.dataset.screen = route.name;
-        const forward = previous?.name === "home" || (previous?.name !== "trip" && route.name === "trip");
+        const depth = (name: ResolvedRoute["name"] | undefined) => name === "home" ? 0 : name === "trip" ? 1 : name === "trip-section" ? 2 : 1;
+        const forward = depth(route.name) >= depth(previous?.name);
         document.documentElement.dataset.nav = forward ? "forward" : "back";
         try {
             await transition(async () => {
                 await screen.mount(next);
                 this.stage.replaceChildren(next);
+                // Current as soon as it is on stage, not when the animation ends.
+                this.screen = screen;
             });
         }
         catch (error) {
             this.stage.replaceChildren(next);
+            this.screen = screen;
             morph(next, html`<div class="page"><div class="empty"><p class="empty__title">Something went wrong</p><p class="empty__body">${errorMessage(error)}</p><a class="btn btn--soft" href="#/">Go home</a></div></div>`);
         }
-        this.screen = screen;
         this.dock.querySelectorAll<HTMLElement>("[data-nav]").forEach((link) => {
             if (link.dataset.nav === route.name) link.setAttribute("aria-current", "page");
             else link.removeAttribute("aria-current");
@@ -129,6 +136,12 @@ export class AppShell {
             case "settings": return new SettingsScreen(this.context);
             case "inbox": return new InboxScreen(this.context);
             case "trip": return new TripScreen(this.context, route.tripId);
+            case "trip-section":
+                return route.section === "journal" ? new JournalScreen(this.context, route.tripId)
+                    : route.section === "rhythm" ? new RhythmScreen(this.context, route.tripId)
+                    : new PeopleScreen(this.context, route.tripId);
+            case "people": return new PeopleDirectoryScreen(this.context);
+            case "documents": return new DocumentsScreen(this.context);
         }
     }
 
@@ -162,6 +175,10 @@ export class AppShell {
                 }
                 return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
             case "expense":
+                if (intent.planned) {
+                    const today = Temporal.dateInTimeZone(new Date(), zone);
+                    return html`<strong>${intent.text}</strong>${intent.amount !== undefined ? html`<small>${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(intent.amount)}</small>` : ""}${intent.when ? html`<small>by ${dayName(intent.when.slice(0, 10), today)}</small>` : ""}`;
+                }
                 return html`<strong>${intent.amount !== undefined ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(intent.amount) : "?"}</strong> ${intent.text}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
             case "event":
             case "task": {
@@ -196,7 +213,11 @@ export class AppShell {
                 ${this.target || this.trips.length ? html`<button class="capture-hint__to" type="button" data-act="target">${icon("route", "icon icon--xs")} ${this.destination(undefined)}</button>` : ""}`);
             return;
         }
-        const kind = KIND_WORDS[intent.kind];
+        const base = KIND_WORDS[intent.kind];
+        const kind = intent.planned ? { ...base, label: "To pay" }
+            : intent.beforeTrip ? { ...base, label: "Before you go" }
+            : intent.acquired ? { ...base, label: "Bought here" }
+            : base;
         morph(this.hint, html`
             <div class="capture-hint__guess" data-kind="${intent.kind}">
                 <span class="capture-hint__icon">${icon(kind.icon)}</span>

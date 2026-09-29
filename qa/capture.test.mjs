@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
 const { Application } = await import(new URL("../.build/qa-runtime.mjs", import.meta.url));
-const { parseCapture, captureAs } = Application;
+const { parseCapture, captureAs, splitDetail, parseHabit } = Application;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC).
 const context = { now: new Date("2026-09-30T09:00:00Z"), timeZone: "Europe/Lisbon" };
@@ -69,9 +69,47 @@ describe("capture: plans and tasks", () => {
   });
 });
 
+describe("capture: before, paying, bought", () => {
+  test("'before we leave' makes preparation, not a group heading", () => {
+    assert.deepEqual(parse("before we leave: lock the cycle"), { kind: "task", text: "Lock the cycle", beforeTrip: true });
+    assert.equal(parse("before I go - renew insurance").beforeTrip, true);
+  });
+  test("'pay' and 'owe' are money still to pay, with a due day", () => {
+    assert.deepEqual(parse("pay homestay ₹3200 by friday"), { kind: "expense", planned: true, text: "Homestay", amount: 3200, when: "2026-10-02" });
+    assert.equal(parse("owe Ana €20").planned, true);
+  });
+  test("bought or picked up means it came from the trip", () => {
+    assert.deepEqual(parse("bought a scarf"), { kind: "thing", text: "Scarf", category: "Clothing", acquired: true });
+    assert.equal(parse("got 2 postcards").quantity, 2);
+    assert.equal(parse("picked up a sim card").acquired, true);
+  });
+  test("'rs' inside a word is not rupees", () => {
+    assert.equal(parse("covers").kind, "thing");
+    assert.equal(parse("gingers").kind, "thing");
+  });
+});
+
+describe("small lines on the quieter pages", () => {
+  test("a name and a detail", () => {
+    assert.deepEqual(splitDetail("Ana - guide at the fort"), { name: "Ana", detail: "guide at the fort" });
+    assert.deepEqual(splitDetail("Passport: Z123"), { name: "Passport", detail: "Z123" });
+    assert.deepEqual(splitDetail("  Ravi "), { name: "Ravi" });
+    assert.deepEqual(splitDetail("Well-known"), { name: "Well-known" }, "a hyphen inside a word is not a separator");
+  });
+  test("a habit's cadence is read from its end", () => {
+    assert.deepEqual(parseHabit("Meditate daily"), { title: "Meditate", cadence: "daily" });
+    assert.deepEqual(parseHabit("call home, every week"), { title: "call home", cadence: "weekly" });
+    assert.deepEqual(parseHabit("sketch"), { title: "sketch", cadence: "flexible" });
+  });
+});
+
 describe("capture: notes and corrections", () => {
   test("a longer sentence is a note", () => {
     assert.equal(parse("The tram up to the castle was the best part of the whole day").kind, "note");
+  });
+  test("a sentence with a comma is still a note, not a list", () => {
+    assert.equal(parse("The old tram line closes early on Sundays, worth knowing next time").kind, "note");
+    assert.equal(parse("Electronics - laptop + charger, phone charger (the long braided one), power bank").items.length, 3);
   });
   test("explicit prefixes win", () => {
     assert.equal(parse("note: charger").kind, "note");

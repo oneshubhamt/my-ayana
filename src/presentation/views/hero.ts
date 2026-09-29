@@ -18,7 +18,8 @@ export function eyebrow(journey: JourneyModel): string {
 
 const STARS = trusted(Array.from({ length: 18 }, (_, index) => {
     const x = (index * 53) % 100;
-    const y = (index * 29) % 55;
+    // Keep the upper left clear: that is where the title and dates sit.
+    const y = x < 62 ? 34 + ((index * 29) % 24) : (index * 29) % 55;
     const size = index % 3 === 0 ? 2 : 1.2;
     return `<i style="left:${x}%;top:${y}%;width:${size}px;height:${size}px;animation-delay:${(index % 6) * 0.7}s"></i>`;
 }).join(""));

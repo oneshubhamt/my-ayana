@@ -1,6 +1,10 @@
 import type {
   BackupService,
   CaptureService,
+  DocumentService,
+  GoalsHabitsService,
+  PeopleService,
+  TravelService,
   HashRouter,
   InboxService,
   ItemLibraryService,
@@ -36,6 +40,11 @@ export interface AppDependencies {
     readonly safety: SafetyNetService;
     readonly settings: SettingsService;
     readonly storage: StorageStatusService;
+    readonly people: PeopleService;
+    readonly documents: DocumentService;
+    readonly goalsHabits: GoalsHabitsService;
+    /** Habit check-ins. */
+    readonly travel: TravelService;
 }
 
 /** What the "+" bar adds to: the trip on screen, if any. */

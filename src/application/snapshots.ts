@@ -53,6 +53,7 @@ const TRIP_SNAPSHOT_PROFILES: Readonly<Record<TripSnapshotProfile, readonly Trip
     remember: ["journalEntries", "encounters", "people", "placeVisits", "places", "preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     "remember-content": ["journalEntries", "encounters", "people", "placeVisits", "places"],
     money: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
+    journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     today: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
 });
 const TRIP_SNAPSHOT_SHARED_FIELDS = new Set<TripSnapshotField>(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);

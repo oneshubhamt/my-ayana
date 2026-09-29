@@ -43,7 +43,9 @@ import {
   JourneyService,
   MoneyService,
   PackingService,
+  PeopleService,
   PreparationService,
+  TravelService,
   RememberService,
   SafetyNetService,
   SettingsService,
@@ -143,6 +145,15 @@ export function composeAyana(): AppShell {
     tripRepository,
   );
   const tripService = new TripService(tripRepository, tripAggregateRepository);
+  const peopleService = new PeopleService(personRepository, encounterRepository, itineraryRepository);
+  const travelService = new TravelService(
+    preparationService,
+    taskService,
+    packingService,
+    goalsHabitsService,
+    habitCheckInRepository,
+    snapshotLoader,
+  );
   const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository);
   const settingsService = new SettingsService(appSettingsRepository);
   const backupService = new BackupService(
@@ -190,6 +201,7 @@ export function composeAyana(): AppShell {
     moneyService,
     itineraryService,
     taskService,
+    preparationService,
     rememberService,
     inboxService,
   );
@@ -212,6 +224,10 @@ export function composeAyana(): AppShell {
     safety: backupSafety,
     settings: settingsService,
     storage: storageStatusService,
+    people: peopleService,
+    documents: documentService,
+    goalsHabits: goalsHabitsService,
+    travel: travelService,
   });
 }
 

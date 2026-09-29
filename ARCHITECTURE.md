@@ -12,13 +12,15 @@ Screens:
 - Journey — one scrolling page: belongings, plan (itinerary, tasks, preparation as one timeline), money, notes
 - Your things — the permanent belongings library; starred ("always bring") items seed every new journey
 - Settings — look, default currency, backups and snapshots
-- Inbox — captures that had no journey to go to
+- Inbox — captures that had no journey to go to; each can be moved to any destination
+- Journey sections — Journal, Rhythm (goals and habits), People & places: the quieter layer, reached from the journey page
+- People and Documents — the cross-journey directories
 
 Belongings keep the six stored states (need, ready, packed, with-me, return-packed, home), but the interface speaks in four moments — Pack, Away, Return, Home — each with one meaningful tap (see `THINGS_MODES` in `src/application/journey.ts`). The moment follows the calendar unless nothing has left home yet.
 
-The + bar parses short phrases locally (`src/application/capture.ts`) into a thing, task, plan, expense or note, shows the guess, and saves it to the journey on screen.
+Belongings are shown in groups (the item category), in the order they were written. Written order is kept with strictly increasing timestamps. A trip item may be a *maybe*: visible, but excluded from counts, progress and sweeps until settled.
 
-Journal, goals, habits, people, places and documents remain in the data model and application services; their redesigned screens are the next step.
+The + bar parses short phrases locally (`src/application/capture.ts`) into a thing (or a whole group line of things), task, before-trip preparation, plan, expense, payment still to make, or note; shows the guess; and saves it to the journey on screen. A sentence stays a note even when it has a comma in it: list parts must be short names.
 
 ## 2. Domain rules
 
@@ -273,6 +275,11 @@ Canonical hash routes:
 #/                home
 #/journeys        all journeys
 #/trip/:id        one journey
+#/trip/:id/journal   journal and reflection
+#/trip/:id/rhythm    goals and habits
+#/trip/:id/people    people and places met
+#/people          everyone, across journeys
+#/documents       documents
 #/things          your things
 #/settings        settings, backups, snapshots
 #/inbox           inbox
@@ -286,8 +293,8 @@ Presentation is plain TypeScript with no framework:
 
 - `dom.ts` — the `html` tagged template escapes every interpolated value unless it is trusted markup built in code, so user text can never become HTML; `morph` updates the page in place, keeping unchanged elements and focus, and animates keyed (`data-key`) elements to their new positions;
 - `shell.ts` — routing, screen transitions (View Transitions where supported), the + bar and toasts;
-- `screens/` — home, journey, things, journeys, settings, inbox;
-- `views/` — the sky hero, sheets for a belonging, money and journey editing, and the sweep;
+- `screens/` — home, journey, things, journeys, settings, inbox, the journey sections (journal, rhythm, people) and the people and documents directories;
+- `views/` — the sky hero, sheets for a belonging, plans, tasks, preparation, payments, money, the library and journey editing, and the sweep;
 - `sky.ts` — time-of-day skies and each journey's hue, which tints the whole app while it is on screen.
 
 `styles.css` holds every design token (paper and ink colours, per-journey accents via `--hue`, radii, shadows, motion), dark theme, reduced motion and forced-colours support. Fonts (Fraunces, Instrument Sans; SIL OFL) are bundled in `fonts/` so the app looks the same offline.
@@ -321,7 +328,8 @@ Tests live in `qa/`:
 - `application-services.test.mjs` — service behaviour against in-memory repositories;
 - `data-transactions.test.mjs` and `data-schema.test.mjs` — atomic writes, rollback, schema reconciliation and backup validation;
 - `architecture.test.mjs` — layer boundaries, strictness and the direct-file contract;
-- `browser-smoke.mjs` — the real app in headless Chromium over the file:// URL.
+- `packing.test.mjs` and `capture.test.mjs` — belongings, groups, maybes and written order; what the + bar understands;
+- `browser-smoke.mjs` — the real app in headless Chromium over the file:// URL, including a no-sideways-scroll check on every sheet it opens.
 
 `npm test` builds and runs every `*.test.mjs`. For substantial changes, run the full suite:
 

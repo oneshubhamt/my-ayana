@@ -183,6 +183,28 @@ const noHorizontalScroll = async (label) => {
   const width = await evaluateFor(sessionId, "document.documentElement.scrollWidth");
   check(width <= 391, `${label} fits a 390px phone without sideways scrolling (scrollWidth ${width}).`);
 };
+const sheetFits = async (label) => {
+  const overflow = await evaluateFor(sessionId, `(() => {
+    const sheet = document.querySelector("dialog.sheet[open]");
+    return sheet ? sheet.scrollWidth - sheet.clientWidth : -1;
+  })()`);
+  check(overflow === 0, `${label} fits the phone without sideways scrolling (overflow ${overflow}).`);
+};
+const closeSheet = async () => {
+  await click('dialog.sheet[open] [data-act="sheet-close"]');
+  await waitFor(`!document.querySelector("dialog.sheet[open]")`, "The sheet closes.");
+};
+const addLine = async (form, text) => {
+  await waitFor(`Boolean(document.querySelector(${js(`[data-form="${form}"]`)}))`, `The ${form} line is ready.`);
+  return evaluateFor(sessionId, `(() => {
+  const form = document.querySelector(${js(`[data-form="${form}"]`)});
+  const field = form.querySelector("input, textarea");
+  field.value = ${js(text)};
+  form.requestSubmit();
+  return true;
+})()`);
+};
+const has = (selector, text) => `[...document.querySelectorAll(${js(selector)})].some((node) => node.textContent.includes(${js(text)}))`;
 const day = (offset) => {
   const date = new Date();
   date.setDate(date.getDate() + offset);
@@ -282,6 +304,52 @@ try {
   await click('[data-act="set-off"]');
   await waitFor(`document.querySelector('.segmented__item.is-on')?.textContent.includes("Away")`, "Setting off switches to the Away moment.");
   await waitFor(`document.querySelector(".card__sub")?.textContent.includes("2 of 2 with you")`, "Packed things are now with you.");
+
+  // Plans open as a sheet with reminders, and money still to pay is kept apart.
+  await evaluateFor(sessionId, `[...document.querySelectorAll('[data-act="open-moment"]')].find((node) => node.textContent.includes("Dinner")).click() ?? true`);
+  await waitFor(`document.querySelector("dialog.sheet[open]")?.textContent.includes("Remind me")`, "A plan opens with its reminder choices.");
+  await sheetFits("The plan sheet");
+  await closeSheet();
+  await capture("pay homestay ₹3200 by friday");
+  await waitFor(`document.querySelector('.capture-hint__guess[data-kind="expense"]')?.textContent.includes("To pay")`, "“pay …” is understood as money still to pay.");
+  await submitCapture();
+  await waitFor(has(".moment__title", "Homestay"), "The payment waits in the timeline.");
+  await click('[data-act="money"]');
+  await waitFor(`document.querySelector("dialog.sheet[open]")?.textContent.includes("To pay") && document.querySelector("dialog.sheet[open]")?.textContent.includes("Homestay")`, "The money sheet lists what's still to pay.");
+  await sheetFits("The money sheet");
+  await closeSheet();
+
+  // The quieter pages: journal, rhythm, people and places.
+  const tripId = await evaluateFor(sessionId, `location.hash.split("/")[2]`);
+  await go(`#/trip/${tripId}/journal`, "trip-section");
+  await addLine("entry", "The tram up to the castle was the best part of the day.");
+  await waitFor(has(".memory", "tram up to the castle"), "A journal entry is kept.");
+  await go(`#/trip/${tripId}/rhythm`, "trip-section");
+  await addLine("goal", "See the sunset at the miradouro");
+  await waitFor(has(".moment__title", "miradouro"), "A goal is added in one line.");
+  await addLine("habit", "Walk 5 km daily");
+  await waitFor(`${has(".moment__title", "Walk 5 km")} && ${has(".moment__time", "Daily")}`, "A habit reads its cadence from the words.");
+  await go(`#/trip/${tripId}/people`, "trip-section");
+  await addLine("person", "Ana - guide at the castle");
+  await waitFor(has(".person-row", "guide at the castle"), "Someone you met is added with how you met.");
+  await noHorizontalScroll("People & places");
+  await go("#/people", "people");
+  await waitFor(has(".person-row", "Ana"), "People you meet join your People.");
+  await go("#/documents", "documents");
+  await addLine("document", "Passport - Z1234567");
+  await waitFor(has(".person-row", "Z1234567"), "A document is added with its number.");
+
+  // Inbox: something with no journey can be moved where it belongs.
+  await go("#/inbox", "inbox");
+  await capture("The old tram line closes early on Sundays, worth knowing next time");
+  await submitCapture();
+  await waitFor(`document.querySelectorAll(".inbox__row").length === 1`, "With no journey in view, a note waits in the inbox.");
+  await click('[data-act="sort"]');
+  await waitFor(`document.querySelector("dialog.sheet[open]")?.textContent.includes("What is it")`, "The inbox offers somewhere to move it.");
+  await sheetFits("The move sheet");
+  await evaluateFor(sessionId, `document.querySelector("dialog.sheet[open] form").requestSubmit() ?? true`);
+  await waitFor(`document.querySelectorAll(".inbox__row").length === 0`, "Moving it clears the inbox.");
+  await go(`#/trip/${tripId}`, "trip");
 
   // Data survives a full reload of the file.
   await send("Page.reload", { ignoreCache: true }, sessionId);

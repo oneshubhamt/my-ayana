@@ -1,8 +1,8 @@
 import type { ISODate, ISOInstant, Item, JournalEntry, Trip, TripId, TripItem, TripItemState } from "../domain";
 import type { TripSnapshot } from "./contracts";
 import { Temporal } from "./foundation";
-import { selectMoneySummary, selectPacking, selectTripStatus } from "./selectors";
-import type { MoneyCatalog, PackingCatalog, PackingEntry, TripStatusModel, TripTemporalStatus } from "./services/models";
+import { habitStatuses, reminderWindow, selectMoneySummary, selectPacking, selectTripStatus } from "./selectors";
+import type { HabitStatus, MoneyCatalog, PackingCatalog, PackingEntry, TripStatusModel, TripTemporalStatus } from "./services/models";
 
 /** Where the traveller is in the journey. */
 export type JourneyPhase = "before" | "away" | "return" | "after";
@@ -69,7 +69,7 @@ export interface ThingsView {
 }
 
 export interface TimelineEntry {
-    readonly kind: "event" | "task" | "prep";
+    readonly kind: "event" | "task" | "prep" | "payment";
     readonly id: string;
     readonly title: string;
     readonly done: boolean;
@@ -79,6 +79,8 @@ export interface TimelineEntry {
     readonly location?: string;
     /** A task due on a day rather than at a time (stored at local midnight). */
     readonly allDay?: boolean;
+    /** Planned payments carry their amount. */
+    readonly amount?: number;
 }
 
 export interface TimelineGroup {
@@ -113,8 +115,16 @@ export interface JourneyModel {
     readonly next?: TimelineEntry;
     readonly money: MoneyCatalog;
     readonly notes: JournalEntry[];
+    /** Notes pinned to stay in view, until their "important until" date. */
+    readonly pinned: JournalEntry[];
+    /** Plans whose reminder is showing right now. */
+    readonly reminders: TimelineEntry[];
     readonly status: TripStatusModel;
     readonly suggestions: ItemSuggestion[];
+    /** Habits and whether each is done for today (or this week). */
+    readonly habits: HabitStatus[];
+    /** Sizes of the quieter layers, for their doorways. */
+    readonly more: { readonly journal: number; readonly goals: number; readonly habits: number; readonly people: number; readonly places: number; readonly reflection: boolean };
 }
 
 export function journeyPhase(trip: Pick<Trip, "startDate" | "endDate">, today: ISODate): JourneyPhase {
@@ -169,7 +179,7 @@ export function toggledState(state: TripItemState, mode: ThingsMode): TripItemSt
     return undefined;
 }
 
-export function selectTimeline(snapshot: Pick<TripSnapshot, "itineraryEvents" | "tasks" | "preparationTasks">, trip: Trip, now: Date, phase: JourneyPhase): TimelineGroup[] {
+export function selectTimeline(snapshot: Pick<TripSnapshot, "itineraryEvents" | "tasks" | "preparationTasks" | "payables">, trip: Trip, now: Date, phase: JourneyPhase): TimelineGroup[] {
     const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
     const today = Temporal.dateInTimeZone(now, timeZone);
     const byDate = new Map<ISODate, TimelineEntry[]>();
@@ -202,7 +212,17 @@ export function selectTimeline(snapshot: Pick<TripSnapshot, "itineraryEvents" | 
         if (date < today && !task.completed) overdue.push(entry);
         else if (date >= today) push(date, entry);
     }
-    const before = phase === "before"
+    for (const payable of snapshot.payables ?? []) {
+        if (payable.paid && !recentlyDone(payable.updatedAt)) continue;
+        const entry: TimelineEntry = {
+            kind: "payment", id: payable.id, title: payable.title, done: payable.paid,
+            ...(payable.amount !== undefined ? { amount: payable.amount } : {}),
+        };
+        if (!payable.dueDate) anytime.push(entry);
+        else if (payable.dueDate < today) { if (!payable.paid) overdue.push(entry); }
+        else push(payable.dueDate, entry);
+    }
+    const before = phase === "before" || phase === "away"
         ? snapshot.preparationTasks
             .filter((prep) => !prep.completed || recentlyDone(prep.updatedAt))
             .map((prep): TimelineEntry => ({ kind: "prep", id: prep.id, title: prep.title, done: prep.completed }))
@@ -279,8 +299,28 @@ export function selectJourney(
             .filter((entry) => entry.type !== "final-reflection")
             .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
             .slice(0, 5),
+        pinned: snapshot.journalEntries
+            .filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today))
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+        reminders: snapshot.itineraryEvents
+            .filter((event) => {
+                if (event.completed || event.reminderMinutesBefore === undefined) return false;
+                const window = reminderWindow(event);
+                return now.getTime() >= window.triggerMs && now.getTime() <= window.visibleUntilMs;
+            })
+            .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+            .map((event): TimelineEntry => ({ kind: "event", id: event.id, title: event.title, done: false, at: event.startsAt, timeZone: Temporal.resolveEventTimeZone(event, trip), ...(event.location ? { location: event.location } : {}) })),
         status: selectTripStatus(snapshot, trip, now),
         suggestions: selectSuggestions(snapshot.items, context.allTripItems, trip.id),
+        habits: habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active"),
+        more: {
+            journal: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection").length,
+            goals: snapshot.goals.length,
+            habits: snapshot.habits.length,
+            people: snapshot.encounters.length,
+            places: snapshot.placeVisits.length,
+            reflection: snapshot.journalEntries.some((entry) => entry.type === "final-reflection"),
+        },
     };
 }
 

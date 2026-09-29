@@ -1,5 +1,7 @@
 import {
+  Routes,
   THINGS_MODES,
+  Temporal,
   captureAs,
   parseThingsLine,
   toggleThing,
@@ -12,16 +14,18 @@ import {
   type TimelineEntry,
   type TimelineGroup,
 } from "../../application";
-import type { ItemId, ItineraryEventId, TripId, TripItemId, WorkItemId } from "../../domain";
+import type { HabitId, ItemId, ItineraryEventId, PayableId, TripId, TripItemId, WorkItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, errorMessage, formValue, haptic, html, morph, type SafeHtml } from "../dom";
-import { clock, dayName, money, plural } from "../format";
-import { icon } from "../icons";
+import { clock, dayName, money, plural, until } from "../format";
+import { icon, type IconName } from "../icons";
 import { tripHue } from "../sky";
 import { emptyNote, openSheet, progressRing, toast } from "../ui";
 import { hero } from "../views/hero";
 import { openItemSheet } from "../views/item-sheet";
+import { openLibrarySheet } from "../views/library-sheet";
 import { openMoneySheet } from "../views/money-sheet";
+import { openEventSheet, openPayableSheet, openPrepSheet, openTaskSheet } from "../views/plan-sheets";
 import { openSweep } from "../views/sweep";
 import { openTripEditor } from "../views/trip-editor";
 
@@ -104,10 +108,12 @@ export class TripScreen implements Screen {
             <div class="page trip" style="--hue:${tripHue(journey.trip.id)}">
                 ${this.topBar()}
                 ${hero(journey, { size: "full" })}
+                ${this.attention(journey)}
                 ${this.thingsCard(journey)}
                 ${this.planCard(journey)}
                 ${this.moneyCard(journey)}
                 ${this.notesCard(journey)}
+                ${this.doorways(journey)}
             </div>`);
         if (this.adding !== undefined) {
             const input = this.root.querySelector<HTMLInputElement>("[data-add-line] input");
@@ -225,7 +231,7 @@ export class TripScreen implements Screen {
                     ${this.draftGroup && !things.groups.some((group) => group.name.toLowerCase() === this.draftGroup?.toLowerCase()) ? this.groupBlock({ name: this.draftGroup, entries: [], done: 0, total: 0, complete: false }, things.mode) : ""}
                 </div>
                 ${things.mode === "pack" ? this.newGroupLine() : ""}
-                ${things.mode === "pack" && journey.suggestions.length && hasAny ? this.suggestions(journey) : ""}
+                ${things.mode === "pack" && hasAny ? this.suggestions(journey) : ""}
                 ${things.aside.length ? html`
                     <details class="fold fold--quiet" data-keep-open>
                         <summary>${things.mode === "pack" ? "Already on the way" : "Stayed at home"} <span class="fold__count">${things.aside.length}</span></summary>
@@ -308,9 +314,10 @@ export class TripScreen implements Screen {
 
     private suggestions(journey: JourneyModel): SafeHtml {
         return html`<div class="suggest">
-            <p class="suggest__label">Usually with you</p>
+            ${journey.suggestions.length ? html`<p class="suggest__label">Usually with you</p>
             <div class="suggest__chips">${journey.suggestions.slice(0, 8).map((suggestion) => html`
-                <button class="chip chip--add" type="button" data-act="suggest" data-id="${suggestion.item.id}" data-key="suggest-${suggestion.item.id}">${icon("plus", "icon icon--xs")}${suggestion.item.name}</button>`)}</div>
+                <button class="chip chip--add" type="button" data-act="suggest" data-id="${suggestion.item.id}" data-key="suggest-${suggestion.item.id}">${icon("plus", "icon icon--xs")}${suggestion.item.name}</button>`)}</div>` : ""}
+            <button class="link link--quiet" type="button" data-act="library">Browse all your things</button>
         </div>`;
     }
 
@@ -324,7 +331,7 @@ export class TripScreen implements Screen {
                     ${packedCount && (journey.phase === "before" || journey.phase === "away") ? html`<button class="btn btn--primary" type="button" data-act="set-off">${icon("leave")} Set off with ${plural(packedCount, "thing")}</button>` : ""}
                 </div>`;
             case "away":
-                return html`<div class="card__actions"><button class="btn btn--primary" type="button" data-act="sweep" data-mode="away">${icon("leave")} Leaving somewhere? Check everything</button></div>`;
+                return html`<div class="card__actions"><button class="btn btn--primary" type="button" data-act="sweep" data-mode="away">${icon("leave")} Leaving? Check everything</button></div>`;
             case "return":
                 return things.pending.length ? html`<div class="card__actions"><button class="btn btn--primary" type="button" data-act="sweep" data-mode="return">${icon("suitcase")} Pack for home, one by one</button></div>` : html``;
             case "home":
@@ -356,20 +363,41 @@ export class TripScreen implements Screen {
             : dayName(group.date ?? journey.today, journey.today);
         return html`<div class="timeline" data-key="group-${group.key}-${group.date ?? ""}">
             <p class="timeline__day ${group.key === "overdue" ? "is-overdue" : ""}">${label}</p>
-            <ul class="timeline__list" role="list">${group.entries.map((entry) => this.timelineRow(entry))}</ul>
+            <ul class="timeline__list" role="list">${group.entries.map((entry) => this.timelineRow(entry, journey.money.settings.currency))}</ul>
         </div>`;
     }
 
-    private timelineRow(entry: TimelineEntry): SafeHtml {
-        const time = entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
+    private timelineRow(entry: TimelineEntry, currency: string): SafeHtml {
+        const time = entry.kind === "payment"
+            ? (entry.amount !== undefined ? money(entry.amount, currency) : "")
+            : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
+        const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
         return html`<li class="moment moment--${entry.kind} ${entry.done ? "is-done" : ""}" data-key="${entry.kind}-${entry.id}">
-            <button class="moment__toggle" type="button" data-act="complete" data-kind="${entry.kind}" data-id="${entry.id}" data-done="${entry.done ? "1" : "0"}" aria-pressed="${entry.done ? "true" : "false"}">
+            <button class="moment__tick" type="button" data-act="complete" data-kind="${entry.kind}" data-id="${entry.id}" data-done="${entry.done ? "1" : "0"}" aria-pressed="${entry.done ? "true" : "false"}" aria-label="${entry.done ? "Mark not done" : entry.kind === "payment" ? "Mark paid" : "Mark done"}: ${entry.title}">
                 <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>
-                <span class="moment__time">${time || (entry.kind === "event" ? "" : icon(entry.important ? "sparkle" : "task", "icon icon--xs"))}</span>
+            </button>
+            <button class="moment__body" type="button" data-act="open-moment" data-kind="${entry.kind}" data-id="${entry.id}">
+                <span class="moment__time">${time || glyph}</span>
                 <span class="moment__title">${entry.title}</span>
                 ${entry.location ? html`<span class="moment__where">${icon("pin", "icon icon--xs")}${entry.location}</span>` : ""}
             </button>
         </li>`;
+    }
+
+    /** What needs noticing right now: reminders that are due, pinned notes, anything else the trip flags. */
+    private attention(journey: JourneyModel): SafeHtml {
+        // Belongings, habits and reminders already have their own place on this page.
+        const otherIssues = journey.status.issues.filter((issue) => !/item|habit|reminder/.test(issue));
+        if (!journey.reminders.length && !journey.pinned.length && !otherIssues.length) return html``;
+        return html`<div class="attention">
+            ${journey.reminders.map((entry) => html`<button class="reminder" type="button" data-act="open-moment" data-kind="event" data-id="${entry.id}" data-key="reminder-${entry.id}">
+                <span class="reminder__pulse" aria-hidden="true"></span>
+                <span class="reminder__text"><small>${entry.at ? until(entry.at) || "now" : ""}${entry.location ? ` · ${entry.location}` : ""}</small><strong>${entry.title}</strong></span>
+                <span class="reminder__time">${entry.at && entry.timeZone ? clock(entry.at, entry.timeZone) : ""}</span>
+            </button>`)}
+            ${journey.pinned.map((note) => html`<blockquote class="pinned" data-key="pinned-${note.id}">${icon("sparkle", "icon icon--xs")}<p>${note.content}</p></blockquote>`)}
+            ${otherIssues.length ? html`<p class="notice notice--quiet">${otherIssues.join(" · ")}</p>` : ""}
+        </div>`;
     }
 
     // ------------------------------------------------------------ money & notes
@@ -391,11 +419,30 @@ export class TripScreen implements Screen {
         </section>`;
     }
 
+    /** The quieter layers of the journey, one tap away. */
+    private doorways(journey: JourneyModel): SafeHtml {
+        const more = journey.more;
+        const active = journey.temporal === "active";
+        const door = (section: "journal" | "rhythm" | "people", name: IconName, title: string, detail: string) =>
+            html`<a class="doorway" href="${Routes.tripSection(journey.trip.id, section)}">${icon(name)}<span><strong>${title}</strong><small>${detail}</small></span></a>`;
+        return html`<section class="more-of" aria-label="More of this journey">
+            ${active && journey.habits.length ? html`<div class="habit-strip" aria-label="Habits today">
+                ${journey.habits.map((status) => html`<button class="habit-chip ${status.satisfied ? "is-on" : ""}" type="button" data-act="habit" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" aria-pressed="${status.satisfied ? "true" : "false"}" data-key="habit-${status.habit.id}">
+                    <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>${status.habit.title}<small>${status.periodLabel}</small></button>`)}
+            </div>` : ""}
+            <div class="doorways">
+                ${door("journal", "note", "Journal", more.journal ? plural(more.journal, "entry", "entries") : journey.phase === "after" && !more.reflection ? "Look back" : "Write a line")}
+                ${door("rhythm", "sparkle", "Rhythm", more.goals || more.habits ? [more.goals ? plural(more.goals, "goal") : "", more.habits ? plural(more.habits, "habit") : ""].filter(Boolean).join(" · ") : "Goals & habits")}
+                ${door("people", "pin", "People & places", more.people || more.places ? [more.people ? plural(more.people, "person", "people") : "", more.places ? plural(more.places, "place") : ""].filter(Boolean).join(" · ") : "Who & where")}
+            </div>
+        </section>`;
+    }
+
     private notesCard(journey: JourneyModel): SafeHtml {
         if (!journey.notes.length) return html``;
         return html`<section class="card notes" aria-labelledby="notes-title">
             <h2 class="card__title" id="notes-title">Notes</h2>
-            <ul class="notes__list" role="list">${journey.notes.map((note) => html`<li data-key="${note.id}"><p>${note.content}</p><time>${dayName(note.occurredAt.slice(0, 10), journey.today)}</time></li>`)}</ul>
+            <ul class="notes__list" role="list">${journey.notes.map((note) => html`<li data-key="${note.id}"><p>${note.content}</p><time>${dayName(Temporal.instantToTripLocal(note.occurredAt, journey.trip.timeZone).slice(0, 10), journey.today)}</time></li>`)}</ul>
         </section>`;
     }
 
@@ -507,10 +554,27 @@ export class TripScreen implements Screen {
                     const done = action.dataset.done !== "1";
                     const id = action.dataset.id ?? "";
                     if (action.dataset.kind === "event") await deps.itinerary.setCompleted(id as ItineraryEventId, done);
+                    else if (action.dataset.kind === "payment") await deps.money.setPayablePaid(id as PayableId, done);
                     else if (action.dataset.kind === "prep") await deps.preparation.setCompleted(id as WorkItemId, done);
                     else await deps.tasks.setCompleted(id as WorkItemId, done);
                     break;
                 }
+                case "open-moment": {
+                    const id = action.dataset.id ?? "";
+                    const refresh = () => this.refresh();
+                    if (action.dataset.kind === "event") await openEventSheet(this.context, journey.trip, id as ItineraryEventId, refresh);
+                    else if (action.dataset.kind === "task") await openTaskSheet(this.context, journey.trip, id as WorkItemId, refresh);
+                    else if (action.dataset.kind === "prep") await openPrepSheet(this.context, id as WorkItemId, refresh);
+                    else if (action.dataset.kind === "payment") await openPayableSheet(this.context, journey.trip, id as PayableId, refresh);
+                    return;
+                }
+                case "habit":
+                    haptic();
+                    await deps.travel.setHabitSatisfied(action.dataset.id as HabitId, tripId, journey.today, action.dataset.done !== "1");
+                    break;
+                case "library":
+                    await openLibrarySheet(this.context, journey.trip.id, new Set(journey.packing.entries.map((entry) => entry.item.id)), () => this.refresh());
+                    return;
                 case "money":
                     openMoneySheet(this.context, journey.trip, journey.today, () => this.refresh());
                     return;

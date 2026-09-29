@@ -16,8 +16,11 @@ Hash-based navigation, bundled fonts and the checked-in browser bundle keep dire
 
 - **Home** shows the journey that matters now under a sky that follows the destination's clock, the one thing to do next, and a shelf of other journeys.
 - **A journey** is one scrolling page: belongings, plan, money and notes. Belongings follow the moment (Pack, Away, Return, Home) and one tap does the right thing for that moment; tapping again undoes it.
+- **Groups, the way you write lists.** Type a whole line like “Toiletries: toothbrush, paste, razor?” and it becomes a group, in the order you wrote it. A “?” marks a maybe (shown softly, never counted until you decide), “x3” or “3 towels” sets a quantity, and “(the long one)” keeps a note. Tick a whole group at once, fold it away, rename it by long-pressing its name, or add to it from its own line.
+- **Plans, to-dos and money to pay** share one timeline. Tap a plan to add a reminder, people, linked documents or what it cost; “pay homestay ₹3200 by friday” waits there until it's paid.
+- **Quieter pages** open from the bottom of a journey: a journal with pinned notes and a closing reflection, goals and habits (“walk 5 km daily”), and the people and places you met. People and documents also have their own pages under Settings.
 - **Your things** is the permanent list of belongings. Starred things join every new journey automatically; a new journey can also start as a copy of a past one.
-- **The + bar** takes plain phrases and works out what you meant, locally: “charger”, “3 t-shirts”, “₹450 taxi”, “dinner 8pm tomorrow”, “call the bank friday”. The guess is shown before saving and can be changed with one tap.
+- **The + bar** takes plain phrases and works out what you meant, locally: “charger”, “3 t-shirts”, “₹450 taxi”, “dinner 8pm tomorrow”, “call the bank friday”, “before I go: renew insurance”, “pay the guide ₹800”, “bought a scarf”. The guess is shown before saving and can be changed with one tap.
 - **The sweep** goes through belongings one at a time, for packing, leaving a place, packing for home and unpacking. Anything missing can become a reminder.
 - **Safety net**: automatic snapshots in the browser, one-tap restore, and a gentle nudge to save a backup file.
 

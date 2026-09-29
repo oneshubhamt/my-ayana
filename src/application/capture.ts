@@ -10,6 +10,7 @@
  *
  * The guess is always shown before saving and can be changed with one tap.
  */
+import type { HabitCadence } from "../domain";
 import { Temporal } from "./foundation";
 import { guessItemCategory } from "./item-knowledge";
 
@@ -41,6 +42,12 @@ export interface CaptureIntent {
     /** A whole written line: several things, optionally under a group heading. */
     readonly items?: readonly ThingLine[];
     readonly group?: string;
+    /** A thing bought or picked up during the trip. */
+    readonly acquired?: boolean;
+    /** A to-do that belongs before leaving ("before I go: …"). */
+    readonly beforeTrip?: boolean;
+    /** Money still to pay ("pay the hotel ₹5000 by friday"), rather than spent. */
+    readonly planned?: boolean;
     readonly amount?: number;
     readonly category?: string;
     /** Local wall-clock "YYYY-MM-DDTHH:mm" in the trip's time zone. */
@@ -227,11 +234,35 @@ function asThings(line: { readonly group?: string; readonly items: ThingLine[] }
     return { kind: "thing", text, items: line.items, ...(line.group ? { group: line.group } : {}) };
 }
 
+const BEFORE_TRIP = /^before\s+(?:i|we)\s+(?:go|leave)\s*[:,-]?\s*(.+)$|^(.+?)\s+before\s+(?:i|we)\s+(?:go|leave)$/i;
+
+function asPlannedPayment(text: string, context: CaptureContext): CaptureIntent {
+    const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
+    const found = findWhen(body, context);
+    const rest = found?.rest ?? body;
+    const money = findMoney(rest) ?? (() => {
+        const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(rest);
+        return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(rest.replace(match[0], "").replace(CURRENCY_WORD, "")) } : undefined;
+    })();
+    const title = sentence((money?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
+    return {
+        kind: "expense",
+        planned: true,
+        text: title || sentence(body),
+        ...(money ? { amount: money.amount } : {}),
+        ...(found ? { when: found.date } : {}),
+    };
+}
+
 function looksLikeList(text: string, context: CaptureContext): boolean {
     if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
     if (CURRENCY_WORD.test(text)) return false;
     const when = findWhen(text, context);
-    return !when?.hasTime;
+    if (when?.hasTime) return false;
+    // A list is short names; a sentence with a comma in it is prose.
+    const body = GROUP_HEADING.exec(text)?.[2] ?? text;
+    const parts = body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS);
+    return parts.every((part) => part.trim().split(/\s+/).length <= 5);
 }
 
 function asExpense(amount: number, text: string): CaptureIntent {
@@ -280,10 +311,21 @@ export function parseCapture(input: string, context: CaptureContext): CaptureInt
         if (text) return captureAs(text, forced, context);
     }
 
+    const before = BEFORE_TRIP.exec(text);
+    if (before) {
+        const task = tidy((before[1] ?? "") || (before[2] ?? ""));
+        if (task) return { ...withWhen("task", task, context), beforeTrip: true };
+    }
+
     if (looksLikeList(text, context) && !TASK_PATTERN.test(text)) {
         const line = parseThingsLine(text);
         if (line) return asThings(line);
     }
+
+    if (/^(?:pay|owe)\b/i.test(text)) return asPlannedPayment(text, context);
+
+    const bought = /^(?:bought|got|picked up)\s+(?:a\s+|an\s+|some\s+)?(.+)$/i.exec(text);
+    if (bought?.[1] && !findMoney(text)) return { ...asThing(bought[1]), acquired: true };
 
     const money = findMoney(text);
     if (money && money.amount > 0) return asExpense(money.amount, money.rest);
@@ -316,4 +358,20 @@ export function captureAs(input: string, kind: CaptureKind, context: CaptureCont
             return money ? asExpense(money.amount, money.rest || text) : { kind, text: sentence(text) };
         }
     }
+}
+
+/** "Ana - guide at the fort" → a name and a detail. */
+export function splitDetail(text: string): { name: string; detail?: string } {
+    const match = /^(.+?)\s*(?:\s[-–—]\s|:|,)\s*(.+)$/.exec(text.trim());
+    return match?.[1] && match[2] ? { name: match[1].trim(), detail: match[2].trim() } : { name: text.trim() };
+}
+
+/** "Meditate daily" → a daily habit called "Meditate". */
+export function parseHabit(text: string): { title: string; cadence: HabitCadence } {
+    const daily = /\s*(?:,\s*)?(?:daily|every ?day|each day)\s*$/i;
+    const weekly = /\s*(?:,\s*)?(?:weekly|every ?week|once a week)\s*$/i;
+    const title = text.trim();
+    if (daily.test(title)) return { title: title.replace(daily, ""), cadence: "daily" };
+    if (weekly.test(title)) return { title: title.replace(weekly, ""), cadence: "weekly" };
+    return { title, cadence: "flexible" };
 }

@@ -10,7 +10,7 @@ import type { MoneyService } from "./money";
 import type { PackingService } from "./packing";
 import type { RememberService } from "./remember";
 import type { TripService } from "./trips";
-import type { TaskService } from "./work-items";
+import type { PreparationService, TaskService } from "./work-items";
 
 export interface ShelfTrip {
     readonly trip: Trip;
@@ -40,7 +40,7 @@ export class JourneyService {
     async journey(tripId: TripId, now: Date = new Date(), mode?: ThingsMode): Promise<JourneyModel | undefined> {
         const trip = await this.trips.get(tripId);
         if (!trip) return undefined;
-        const [snapshot, allTripItems] = await Promise.all([this.loader.load(trip.id, "today"), this.tripItems.list()]);
+        const [snapshot, allTripItems] = await Promise.all([this.loader.load(trip.id, "journey"), this.tripItems.list()]);
         return selectJourney(snapshot, trip, now, { allTripItems, ...(mode ? { mode } : {}) });
     }
 
@@ -77,7 +77,7 @@ export class JourneyService {
     }
 
     private async journeyFor(trip: Trip, now: Date, allTripItems: readonly TripItem[]): Promise<JourneyModel> {
-        const snapshot = await this.loader.load(trip.id, "today");
+        const snapshot = await this.loader.load(trip.id, "journey");
         return selectJourney(snapshot, trip, now, { allTripItems });
     }
 }
@@ -103,6 +103,7 @@ export class CaptureService {
         private readonly money: MoneyService,
         private readonly itinerary: ItineraryService,
         private readonly tasks: TaskService,
+        private readonly preparation: PreparationService,
         private readonly remember: RememberService,
         private readonly inbox: InboxService,
     ) {}
@@ -133,6 +134,7 @@ export class CaptureService {
             case "thing": {
                 const drafts = intent.items ?? [{
                     name: intent.text,
+                    ...(intent.acquired ? { acquired: true } : {}),
                     ...(intent.quantity ? { quantity: intent.quantity } : {}),
                     ...(intent.maybe ? { maybe: true } : {}),
                     ...(intent.note ? { note: intent.note } : {}),
@@ -146,6 +148,14 @@ export class CaptureService {
                 return { kind: "thing", label: `${parts}${where}`, tripId: trip.id };
             }
             case "expense":
+                if (intent.planned) {
+                    await this.money.createPayable(trip.id, {
+                        title: intent.text,
+                        ...(intent.amount ? { amount: intent.amount } : {}),
+                        ...(intent.when ? { dueDate: intent.when.slice(0, 10) } : {}),
+                    });
+                    return { kind: "expense", label: `To pay · ${intent.text}`, tripId: trip.id };
+                }
                 await this.money.createExpense(trip.id, {
                     amount: intent.amount ?? 0, note: intent.text,
                     ...(intent.category ? { categoryName: intent.category } : {}),
@@ -155,6 +165,10 @@ export class CaptureService {
                 await this.itinerary.create(trip.id, { title: intent.text, startsAtLocal: intent.when ?? defaultWhen(trip, new Date()) });
                 return { kind: "event", label: `Planned · ${intent.text}`, tripId: trip.id };
             case "task":
+                if (intent.beforeTrip) {
+                    await this.preparation.create(trip.id, { title: intent.text });
+                    return { kind: "task", label: `Before you go · ${intent.text}`, tripId: trip.id };
+                }
                 await this.tasks.create(trip.id, { title: intent.text, ...(intent.when ? { dueAtLocal: intent.when } : {}) });
                 return { kind: "task", label: `To do · ${intent.text}`, tripId: trip.id };
             case "note":

@@ -81,6 +81,14 @@ export class SettingsScreen implements Screen {
                 </details>` : ""}
             </section>
 
+            <nav class="card card--list" aria-label="Libraries">
+                <a class="list-link" href="#/things">${icon("bag")}<span>Your things</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/people">${icon("pin")}<span>People</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/documents">${icon("passport")}<span>Documents</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/inbox">${icon("inbox")}<span>Inbox</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/journeys">${icon("route")}<span>All journeys</span>${icon("arrow", "icon icon--sm")}</a>
+            </nav>
+
             <p class="colophon">Ayana · local-first, on this device</p>
         </div>`);
     }

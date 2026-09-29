@@ -2457,7 +2457,21 @@
       if (date < today && !task.completed) overdue.push(entry);
       else if (date >= today) push(date, entry);
     }
-    const before = phase === "before" ? snapshot.preparationTasks.filter((prep) => !prep.completed || recentlyDone(prep.updatedAt)).map((prep) => ({ kind: "prep", id: prep.id, title: prep.title, done: prep.completed })) : [];
+    for (const payable of snapshot.payables ?? []) {
+      if (payable.paid && !recentlyDone(payable.updatedAt)) continue;
+      const entry = {
+        kind: "payment",
+        id: payable.id,
+        title: payable.title,
+        done: payable.paid,
+        ...payable.amount !== void 0 ? { amount: payable.amount } : {}
+      };
+      if (!payable.dueDate) anytime.push(entry);
+      else if (payable.dueDate < today) {
+        if (!payable.paid) overdue.push(entry);
+      } else push(payable.dueDate, entry);
+    }
+    const before = phase === "before" || phase === "away" ? snapshot.preparationTasks.filter((prep) => !prep.completed || recentlyDone(prep.updatedAt)).map((prep) => ({ kind: "prep", id: prep.id, title: prep.title, done: prep.completed })) : [];
     const byTime = (a, b) => (a.at ?? "").localeCompare(b.at ?? "") || a.title.localeCompare(b.title);
     const openFirst2 = (a, b) => Number(a.done) - Number(b.done);
     const groups = [];
@@ -2510,8 +2524,23 @@
       ...next ? { next } : {},
       money: selectMoneySummary(snapshot, now, timeZone),
       notes: [...snapshot.journalEntries].filter((entry) => entry.type !== "final-reflection").sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 5),
+      pinned: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      reminders: snapshot.itineraryEvents.filter((event) => {
+        if (event.completed || event.reminderMinutesBefore === void 0) return false;
+        const window2 = reminderWindow(event);
+        return now.getTime() >= window2.triggerMs && now.getTime() <= window2.visibleUntilMs;
+      }).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((event) => ({ kind: "event", id: event.id, title: event.title, done: false, at: event.startsAt, timeZone: Temporal.resolveEventTimeZone(event, trip), ...event.location ? { location: event.location } : {} })),
       status: selectTripStatus(snapshot, trip, now),
-      suggestions: selectSuggestions(snapshot.items, context.allTripItems, trip.id)
+      suggestions: selectSuggestions(snapshot.items, context.allTripItems, trip.id),
+      habits: habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active"),
+      more: {
+        journal: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection").length,
+        goals: snapshot.goals.length,
+        habits: snapshot.habits.length,
+        people: snapshot.encounters.length,
+        places: snapshot.placeVisits.length,
+        reflection: snapshot.journalEntries.some((entry) => entry.type === "final-reflection")
+      }
     };
   }
   function selectFocusTrip(trips, now, unsettled) {
@@ -2722,11 +2751,32 @@
     const text = line.items.map((item) => item.name).join(", ");
     return { kind: "thing", text, items: line.items, ...line.group ? { group: line.group } : {} };
   }
+  var BEFORE_TRIP = /^before\s+(?:i|we)\s+(?:go|leave)\s*[:,-]?\s*(.+)$|^(.+?)\s+before\s+(?:i|we)\s+(?:go|leave)$/i;
+  function asPlannedPayment(text, context) {
+    const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
+    const found = findWhen(body, context);
+    const rest = found?.rest ?? body;
+    const money2 = findMoney(rest) ?? (() => {
+      const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(rest);
+      return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(rest.replace(match[0], "").replace(CURRENCY_WORD, "")) } : void 0;
+    })();
+    const title = sentence((money2?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
+    return {
+      kind: "expense",
+      planned: true,
+      text: title || sentence(body),
+      ...money2 ? { amount: money2.amount } : {},
+      ...found ? { when: found.date } : {}
+    };
+  }
   function looksLikeList(text, context) {
     if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
     if (CURRENCY_WORD.test(text)) return false;
     const when = findWhen(text, context);
-    return !when?.hasTime;
+    if (when?.hasTime) return false;
+    const body = GROUP_HEADING.exec(text)?.[2] ?? text;
+    const parts = body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS);
+    return parts.every((part) => part.trim().split(/\s+/).length <= 5);
   }
   function asExpense(amount, text) {
     const note = sentence(text);
@@ -2766,10 +2816,18 @@
       const forced = { note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense" }[prefix[1]?.toLowerCase()];
       if (text) return captureAs(text, forced, context);
     }
+    const before = BEFORE_TRIP.exec(text);
+    if (before) {
+      const task = tidy((before[1] ?? "") || (before[2] ?? ""));
+      if (task) return { ...withWhen("task", task, context), beforeTrip: true };
+    }
     if (looksLikeList(text, context) && !TASK_PATTERN.test(text)) {
       const line = parseThingsLine(text);
       if (line) return asThings(line);
     }
+    if (/^(?:pay|owe)\b/i.test(text)) return asPlannedPayment(text, context);
+    const bought = /^(?:bought|got|picked up)\s+(?:a\s+|an\s+|some\s+)?(.+)$/i.exec(text);
+    if (bought?.[1] && !findMoney(text)) return { ...asThing(bought[1]), acquired: true };
     const money2 = findMoney(text);
     if (money2 && money2.amount > 0) return asExpense(money2.amount, money2.rest);
     const words = text.split(/\s+/).length;
@@ -2802,6 +2860,18 @@
       }
     }
   }
+  function splitDetail(text) {
+    const match = /^(.+?)\s*(?:\s[-–—]\s|:|,)\s*(.+)$/.exec(text.trim());
+    return match?.[1] && match[2] ? { name: match[1].trim(), detail: match[2].trim() } : { name: text.trim() };
+  }
+  function parseHabit(text) {
+    const daily = /\s*(?:,\s*)?(?:daily|every ?day|each day)\s*$/i;
+    const weekly = /\s*(?:,\s*)?(?:weekly|every ?week|once a week)\s*$/i;
+    const title = text.trim();
+    if (daily.test(title)) return { title: title.replace(daily, ""), cadence: "daily" };
+    if (weekly.test(title)) return { title: title.replace(weekly, ""), cadence: "weekly" };
+    return { title, cadence: "flexible" };
+  }
 
   // src/application/snapshots.ts
   var TRIP_SNAPSHOT_PROFILES = Object.freeze({
@@ -2812,6 +2882,7 @@
     remember: ["journalEntries", "encounters", "people", "placeVisits", "places", "preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     "remember-content": ["journalEntries", "encounters", "people", "placeVisits", "places"],
     money: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
+    journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     today: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"]
   });
   var TRIP_SNAPSHOT_SHARED_FIELDS = /* @__PURE__ */ new Set(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);
@@ -3654,6 +3725,61 @@
     }
   };
 
+  // src/application/services/travel.ts
+  var TravelService = class {
+    constructor(preparation, tasks, packing, goalsHabits, habitCheckIns, snapshotLoader) {
+      this.preparation = preparation;
+      this.tasks = tasks;
+      this.packing = packing;
+      this.goalsHabits = goalsHabits;
+      this.habitCheckIns = habitCheckIns;
+      this.snapshotLoader = snapshotLoader;
+    }
+    async catalog(trip, now = /* @__PURE__ */ new Date()) {
+      const snapshot = await this.snapshotLoader.load(trip.id, "travel");
+      return TripSelectors.selectTravel(snapshot, trip, now);
+    }
+    setPreparationCompleted(id, completed) {
+      return this.preparation.setCompleted(id, completed);
+    }
+    setTaskCompleted(id, completed) {
+      return this.tasks.setCompleted(id, completed);
+    }
+    setGoalCompleted(id, completed) {
+      return this.goalsHabits.setGoalCompleted(id, completed);
+    }
+    advanceItem(id) {
+      return this.packing.advance(id);
+    }
+    async setHabitSatisfied(habitId, tripId, date, satisfied) {
+      const habit = await this.goalsHabits.habit(habitId);
+      if (!habit || habit.tripId !== tripId)
+        throw new Error("Habit not found for this trip.");
+      const existing = await this.habitCheckIns.listForHabit(habitId);
+      const matching = existing.filter((checkIn) => inHabitPeriod2(checkIn.date, date, habit.cadence));
+      if (!satisfied) {
+        await Promise.all(matching.map((checkIn) => this.habitCheckIns.delete(checkIn.id)));
+        return;
+      }
+      if (matching.length > 0)
+        return;
+      await this.habitCheckIns.save({
+        id: Records.createId("habit-checkin"),
+        tripId,
+        habitId,
+        date,
+        createdAt: Records.now()
+      });
+    }
+  };
+  function inHabitPeriod2(checkInDate, referenceDate, cadence) {
+    if (cadence === "daily" || cadence === "flexible")
+      return checkInDate === referenceDate;
+    const start = Temporal.startOfIsoWeek(referenceDate);
+    const end = Temporal.addDays(start, 6);
+    return checkInDate >= start && checkInDate <= end;
+  }
+
   // src/application/services/remember.ts
   var JOURNAL_TYPES = ["journal", "note", "decision", "reflection"];
   var RememberValidationError = class extends Error {
@@ -4411,6 +4537,73 @@
   };
 
   // src/application/services/resources.ts
+  var PeopleService = class {
+    constructor(people, encounters, itinerary) {
+      this.people = people;
+      this.encounters = encounters;
+      this.itinerary = itinerary;
+    }
+    async catalog() {
+      const [people, encounters, itinerary] = await Promise.all([this.people.list(), this.encounters.list(), this.itinerary.list()]);
+      const usage = /* @__PURE__ */ new Map();
+      const entryFor = (personId) => {
+        const entry = usage.get(personId) ?? { trips: /* @__PURE__ */ new Set(), encounters: 0, itinerary: 0 };
+        usage.set(personId, entry);
+        return entry;
+      };
+      encounters.forEach((encounter) => {
+        const entry = entryFor(encounter.personId);
+        entry.trips.add(encounter.tripId);
+        entry.encounters += 1;
+      });
+      itinerary.forEach((event) => event.personIds.forEach((personId) => {
+        const entry = entryFor(personId);
+        entry.trips.add(event.tripId);
+        entry.itinerary += 1;
+      }));
+      return people.map((person) => {
+        const personUsage = usage.get(person.id);
+        return { person, tripCount: personUsage?.trips.size ?? 0, encounterCount: personUsage?.encounters ?? 0, itineraryCount: personUsage?.itinerary ?? 0 };
+      }).sort((a, b) => a.person.name.localeCompare(b.person.name, void 0, { sensitivity: "base" }));
+    }
+    async create(input) {
+      const { name, details } = this.normalize(input);
+      const timestamp = Records.now();
+      const person = Records.patch({ id: Records.createId("person"), name, createdAt: timestamp, updatedAt: timestamp }, details);
+      await this.people.save(person);
+      return person;
+    }
+    async update(id, input) {
+      const existing = await Records.require(this.people.get(id), "Person not found.");
+      const { name, details } = this.normalize(input);
+      const person = Records.patch(existing, { name, ...details, updatedAt: Records.now() });
+      await this.people.save(person);
+      return person;
+    }
+    async delete(id) {
+      const [encounters, itinerary] = await Promise.all([this.encounters.list(), this.itinerary.list()]);
+      if (encounters.some((entry) => entry.personId === id) || itinerary.some((event) => event.personIds.includes(id)))
+        throw new ResourceValidationError("This person is still referenced by a trip. Remove those trip relationships before deleting the permanent contact.");
+      await this.people.delete(id);
+    }
+    normalize(input) {
+      const name = ResourceValidation.requiredName(input.name, 120, "Add the person's name.");
+      const email = ResourceValidation.optionalText(input.email, 180, "Keep the email under 180 characters.");
+      if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new ResourceValidationError("Enter a valid email address or leave it blank.");
+      const socialLink = ResourceValidation.optionalText(input.socialLink, 500, "Keep the social link under 500 characters.", false);
+      if (socialLink && !/^https?:\/\//i.test(socialLink)) throw new ResourceValidationError("Social links must start with http:// or https://.");
+      return {
+        name,
+        details: {
+          phone: ResourceValidation.optionalText(input.phone, 80, "Keep the phone number under 80 characters."),
+          email,
+          otherContact: ResourceValidation.optionalText(input.otherContact, 240, "Keep other contact details under 240 characters."),
+          socialLink,
+          notes: ResourceValidation.optionalText(input.notes, 1500, "Keep person notes under 1,500 characters.", false)
+        }
+      };
+    }
+  };
   var DOCUMENT_KINDS = ["passport", "ticket", "booking", "insurance", "permit", "other"];
   var DocumentService = class {
     constructor(documents, itinerary, trips) {
@@ -4729,7 +4922,7 @@
     async journey(tripId, now = /* @__PURE__ */ new Date(), mode) {
       const trip = await this.trips.get(tripId);
       if (!trip) return void 0;
-      const [snapshot, allTripItems] = await Promise.all([this.loader.load(trip.id, "today"), this.tripItems.list()]);
+      const [snapshot, allTripItems] = await Promise.all([this.loader.load(trip.id, "journey"), this.tripItems.list()]);
       return selectJourney(snapshot, trip, now, { allTripItems, ...mode ? { mode } : {} });
     }
     async home(now = /* @__PURE__ */ new Date()) {
@@ -4757,7 +4950,7 @@
       return catalog.items.filter((trip) => trip.id !== tripId && (counts.get(trip.id) ?? 0) > 0).sort((a, b) => b.startDate.localeCompare(a.startDate)).slice(0, 4).map((trip) => ({ trip, status: this.trips.classify(trip), itemCount: counts.get(trip.id) ?? 0 }));
     }
     async journeyFor(trip, now, allTripItems) {
-      const snapshot = await this.loader.load(trip.id, "today");
+      const snapshot = await this.loader.load(trip.id, "journey");
       return selectJourney(snapshot, trip, now, { allTripItems });
     }
   };
@@ -4767,13 +4960,14 @@
     return counts;
   }
   var CaptureService = class {
-    constructor(trips, packing, library, money2, itinerary, tasks, remember, inbox) {
+    constructor(trips, packing, library, money2, itinerary, tasks, preparation, remember, inbox) {
       this.trips = trips;
       this.packing = packing;
       this.library = library;
       this.money = money2;
       this.itinerary = itinerary;
       this.tasks = tasks;
+      this.preparation = preparation;
       this.remember = remember;
       this.inbox = inbox;
     }
@@ -4804,6 +4998,7 @@
         case "thing": {
           const drafts = intent.items ?? [{
             name: intent.text,
+            ...intent.acquired ? { acquired: true } : {},
             ...intent.quantity ? { quantity: intent.quantity } : {},
             ...intent.maybe ? { maybe: true } : {},
             ...intent.note ? { note: intent.note } : {},
@@ -4817,6 +5012,14 @@
           return { kind: "thing", label: `${parts}${where}`, tripId: trip.id };
         }
         case "expense":
+          if (intent.planned) {
+            await this.money.createPayable(trip.id, {
+              title: intent.text,
+              ...intent.amount ? { amount: intent.amount } : {},
+              ...intent.when ? { dueDate: intent.when.slice(0, 10) } : {}
+            });
+            return { kind: "expense", label: `To pay · ${intent.text}`, tripId: trip.id };
+          }
           await this.money.createExpense(trip.id, {
             amount: intent.amount ?? 0,
             note: intent.text,
@@ -4827,6 +5030,10 @@
           await this.itinerary.create(trip.id, { title: intent.text, startsAtLocal: intent.when ?? defaultWhen(trip, /* @__PURE__ */ new Date()) });
           return { kind: "event", label: `Planned · ${intent.text}`, tripId: trip.id };
         case "task":
+          if (intent.beforeTrip) {
+            await this.preparation.create(trip.id, { title: intent.text });
+            return { kind: "task", label: `Before you go · ${intent.text}`, tripId: trip.id };
+          }
           await this.tasks.create(trip.id, { title: intent.text, ...intent.when ? { dueAtLocal: intent.when } : {} });
           return { kind: "task", label: `To do · ${intent.text}`, tripId: trip.id };
         case "note":
@@ -4853,22 +5060,36 @@
     "#/journeys": "journeys",
     "#/things": "things",
     "#/settings": "settings",
-    "#/inbox": "inbox"
+    "#/inbox": "inbox",
+    "#/people": "people",
+    "#/documents": "documents"
   });
   var TRIP_ROUTE = /^#\/trip\/([^/?#]+)$/;
+  var TRIP_SECTION_ROUTE = /^#\/trip\/([^/?#]+)\/(journal|rhythm|people)$/;
   var Routes = Object.freeze({
     home: "#/",
     journeys: "#/journeys",
     things: "#/things",
     settings: "#/settings",
     inbox: "#/inbox",
-    trip: (id) => `#/trip/${encodeURIComponent(id)}`
+    trip: (id) => `#/trip/${encodeURIComponent(id)}`,
+    tripSection: (id, section) => `#/trip/${encodeURIComponent(id)}/${section}`,
+    people: "#/people",
+    documents: "#/documents"
   });
   function resolveRoute(hash) {
     const normalized = hash === "" || hash === "#" ? "#/" : hash;
     if (normalized in SIMPLE_ROUTES) {
       const name = SIMPLE_ROUTES[normalized];
       return { name, hash: normalized };
+    }
+    const section = TRIP_SECTION_ROUTE.exec(normalized);
+    if (section?.[1] && section[2]) {
+      try {
+        return { name: "trip-section", tripId: decodeURIComponent(section[1]), section: section[2], hash: normalized };
+      } catch {
+        return null;
+      }
     }
     const trip = TRIP_ROUTE.exec(normalized);
     if (trip?.[1]) {
@@ -5170,38 +5391,6 @@
     return trusted(`<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name]}</svg>`);
   }
 
-  // src/presentation/sky.ts
-  function skyFor(hour) {
-    if (hour < 5 || hour >= 21) return "night";
-    if (hour < 7) return "dawn";
-    if (hour < 10) return "morning";
-    if (hour < 16) return "day";
-    if (hour < 19) return "golden";
-    return "dusk";
-  }
-  var HUES = [168, 18, 206, 284, 38, 142, 348, 228, 8, 190, 262, 96];
-  function tripHue(seed) {
-    let hash = 2166136261;
-    for (let index = 0; index < seed.length; index += 1) {
-      hash ^= seed.charCodeAt(index);
-      hash = Math.imul(hash, 16777619);
-    }
-    return HUES[(hash >>> 0) % HUES.length] ?? 168;
-  }
-  function journeyProgress(dayNumber, dayCount, phase, hour) {
-    if (phase === "before") return 0;
-    if (phase === "after") return 1;
-    const withinDay = Math.min(1, Math.max(0, hour / 24));
-    const elapsed = ((dayNumber ?? 1) - 1 + withinDay) / Math.max(1, dayCount);
-    return Math.min(0.97, Math.max(0.03, elapsed));
-  }
-  function arcPoint(progress) {
-    const t = Math.min(1, Math.max(0, progress));
-    const x = (1 - t) * (1 - t) * 16 + 2 * (1 - t) * t * 160 + t * t * 304;
-    const y = (1 - t) * (1 - t) * 104 + 2 * (1 - t) * t * -28 + t * t * 104;
-    return { x, y };
-  }
-
   // src/presentation/ui.ts
   var toastHost = null;
   function setToastHost(host) {
@@ -5240,20 +5429,20 @@
     const dialog = document.createElement("dialog");
     dialog.className = `sheet ${options.className ?? ""}`;
     dialog.setAttribute("aria-label", options.title);
-    const frame = (body) => html`
+    const frame2 = (body) => html`
         <div class="sheet__grip" aria-hidden="true"></div>
         <header class="sheet__head">
             <h2 class="sheet__title">${options.title}</h2>
             <button class="icon-btn" type="button" data-act="sheet-close" aria-label="Close">${icon("close")}</button>
         </header>
         <div class="sheet__body">${body}</div>`;
-    morph(dialog, frame(options.body));
+    morph(dialog, frame2(options.body));
     document.body.append(dialog);
     let closed = false;
     const handle = {
       element: dialog,
       update(body) {
-        morph(dialog, frame(body));
+        morph(dialog, frame2(body));
       },
       close() {
         if (closed) return;
@@ -5329,6 +5518,285 @@
     return html`<div class="empty"><p class="empty__title">${title}</p><p class="empty__body">${body}</p></div>`;
   }
 
+  // src/presentation/sky.ts
+  function skyFor(hour) {
+    if (hour < 5 || hour >= 21) return "night";
+    if (hour < 7) return "dawn";
+    if (hour < 10) return "morning";
+    if (hour < 16) return "day";
+    if (hour < 19) return "golden";
+    return "dusk";
+  }
+  var HUES = [168, 18, 206, 284, 38, 142, 348, 228, 8, 190, 262, 96];
+  function tripHue(seed) {
+    let hash = 2166136261;
+    for (let index = 0; index < seed.length; index += 1) {
+      hash ^= seed.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return HUES[(hash >>> 0) % HUES.length] ?? 168;
+  }
+  function journeyProgress(dayNumber, dayCount, phase, hour) {
+    if (phase === "before") return 0;
+    if (phase === "after") return 1;
+    const withinDay = Math.min(1, Math.max(0, hour / 24));
+    const elapsed = ((dayNumber ?? 1) - 1 + withinDay) / Math.max(1, dayCount);
+    return Math.min(0.97, Math.max(0.03, elapsed));
+  }
+  function arcPoint(progress) {
+    const t = Math.min(1, Math.max(0, progress));
+    const x = (1 - t) * (1 - t) * 16 + 2 * (1 - t) * t * 160 + t * t * 304;
+    const y = (1 - t) * (1 - t) * 104 + 2 * (1 - t) * t * -28 + t * t * 104;
+    return { x, y };
+  }
+
+  // src/presentation/screens/section.ts
+  function sectionFrame(trip, title, lead, content) {
+    return html`<div class="page section-page" style="--hue:${tripHue(trip.id)}">
+        <nav class="topbar"><a class="topbar__back" href="${Routes.trip(trip.id)}">${icon("back")}<span>${trip.name}</span></a></nav>
+        <header class="page-head">
+            <p class="page-head__eyebrow">${trip.name} · ${dateRange(trip.startDate, trip.endDate)}</p>
+            <h1 class="page-head__title" tabindex="-1" data-focus-target>${title}</h1>
+            <p class="page-head__lead">${lead}</p>
+        </header>
+        ${content}
+    </div>`;
+  }
+  function adder(name, placeholder, label) {
+    return html`<form class="add-thing add-thing--flush" data-form="${name}" autocomplete="off">
+        <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
+        <input name="line" maxlength="600" placeholder="${placeholder}" aria-label="${label}" enterkeyhint="done">
+    </form>`;
+  }
+
+  // src/presentation/screens/directory.ts
+  function frame(title, lead, content) {
+    return html`<div class="page">
+        <nav class="topbar"><a class="topbar__back" href="#/settings">${icon("back")}<span>Settings</span></a></nav>
+        <header class="page-head">
+            <h1 class="page-head__title" tabindex="-1" data-focus-target>${title}</h1>
+            <p class="page-head__lead">${lead}</p>
+        </header>
+        ${content}
+    </div>`;
+  }
+  var PeopleDirectoryScreen = class {
+    constructor(context) {
+      this.context = context;
+      this.root = null;
+      this.entries = [];
+    }
+    async mount(root) {
+      this.root = root;
+      this.context.setCaptureTarget(void 0);
+      root.addEventListener("click", (event) => {
+        const action = closestAction(event);
+        if (!action || action.closest("dialog")) return;
+        const entry = this.entries.find((candidate) => candidate.person.id === action.dataset.id);
+        if (entry) this.open(entry);
+      });
+      root.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        const { name, detail } = splitDetail(formValue(form, "line"));
+        if (!name) return;
+        try {
+          await this.context.deps.people.create({ name, ...detail ? { notes: detail } : {} });
+          haptic(6);
+          this.context.changed();
+          await this.refresh();
+        } catch (error) {
+          toast(errorMessage(error), void 0, "bad");
+        }
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.entries = await this.context.deps.people.catalog();
+      if (!this.root) return;
+      morph(this.root, frame("People", "Everyone from your journeys, in one place.", html`
+            <section class="card">
+                ${this.entries.length ? html`<ul class="cards-list" role="list">${this.entries.map((entry) => html`<li data-key="${entry.person.id}">
+                    <button class="person-row" type="button" data-act="person" data-id="${entry.person.id}">
+                        <span class="avatar" aria-hidden="true">${entry.person.name.charAt(0).toLocaleUpperCase()}</span>
+                        <span class="person-row__text"><strong>${entry.person.name}</strong><small>${[entry.person.phone, entry.person.email, entry.tripCount ? `met on ${plural2(entry.tripCount, "journey")}` : ""].filter(Boolean).join(" · ")}</small></span>
+                    </button>
+                </li>`)}</ul>` : html`<p class="muted">People you add on a journey appear here.</p>`}
+                ${adder("person", "Name - a note", "Add a person")}
+            </section>`));
+    }
+    open(entry) {
+      const person = entry.person;
+      const body = (message = "") => html`<form class="form">
+            <label class="field field--hero"><span class="field__label">Name</span><input name="name" maxlength="120" required value="${person.name}"></label>
+            <div class="field-row">
+                <label class="field"><span class="field__label">Phone</span><input name="phone" type="tel" maxlength="80" value="${person.phone ?? ""}"></label>
+                <label class="field"><span class="field__label">Email</span><input name="email" type="email" maxlength="180" value="${person.email ?? ""}"></label>
+            </div>
+            <label class="field"><span class="field__label">Other contact</span><input name="other" maxlength="240" placeholder="WhatsApp, address…" value="${person.otherContact ?? ""}"></label>
+            <label class="field"><span class="field__label">Link</span><input name="social" type="url" maxlength="500" placeholder="https://" value="${person.socialLink ?? ""}"></label>
+            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${person.notes ?? ""}</textarea></label>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: person.name,
+        body: body(),
+        onSubmit: async (form, sheet) => {
+          try {
+            await this.context.deps.people.update(person.id, {
+              name: formValue(form, "name"),
+              phone: formValue(form, "phone"),
+              email: formValue(form, "email"),
+              otherContact: formValue(form, "other"),
+              socialLink: formValue(form, "social"),
+              notes: formValue(form, "notes")
+            });
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        },
+        onAction: async (action, sheet) => {
+          if (action.dataset.act !== "delete" || !await confirmSheet(`Delete ${person.name}?`, "They'll be removed from your People.", "Delete", true)) return false;
+          try {
+            await this.context.deps.people.delete(person.id);
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        }
+      });
+    }
+  };
+  var KINDS = [
+    { kind: "passport", label: "Passport" },
+    { kind: "ticket", label: "Ticket" },
+    { kind: "booking", label: "Booking" },
+    { kind: "insurance", label: "Insurance" },
+    { kind: "permit", label: "Permit" },
+    { kind: "other", label: "Other" }
+  ];
+  var DocumentsScreen = class {
+    constructor(context) {
+      this.context = context;
+      this.root = null;
+      this.entries = [];
+    }
+    async mount(root) {
+      this.root = root;
+      this.context.setCaptureTarget(void 0);
+      root.addEventListener("click", (event) => {
+        const action = closestAction(event);
+        if (!action || action.closest("dialog")) return;
+        const entry = this.entries.find((candidate) => candidate.document.id === action.dataset.id);
+        if (entry) this.open(entry);
+      });
+      root.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        const { name, detail } = splitDetail(formValue(form, "line"));
+        if (!name) return;
+        const kind = KINDS.find((option) => name.toLocaleLowerCase().includes(option.label.toLocaleLowerCase()))?.kind ?? "other";
+        try {
+          await this.context.deps.documents.create({ title: name, kind, reusable: true, ...detail ? { referenceNumber: detail } : {} });
+          haptic(6);
+          this.context.changed();
+          await this.refresh();
+        } catch (error) {
+          toast(errorMessage(error), void 0, "bad");
+        }
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.entries = await this.context.deps.documents.catalog();
+      if (!this.root) return;
+      morph(this.root, frame("Documents", "Numbers and references you might need on the road. Plans can link to them.", html`
+            <section class="card">
+                ${this.entries.length ? html`<ul class="cards-list" role="list">${this.entries.map((entry) => html`<li data-key="${entry.document.id}">
+                    <button class="person-row" type="button" data-id="${entry.document.id}" data-act="document">
+                        <span class="avatar avatar--place" aria-hidden="true">${icon(entry.document.kind === "passport" ? "passport" : "note", "icon icon--sm")}</span>
+                        <span class="person-row__text"><strong>${entry.document.title}</strong><small>${[KINDS.find((option) => option.kind === entry.document.kind)?.label, entry.document.referenceNumber, entry.ownerTrip ? entry.ownerTrip.name : ""].filter(Boolean).join(" · ")}</small></span>
+                    </button>
+                </li>`)}</ul>` : html`<p class="muted">For example <em>Passport - Z1234567</em>.</p>`}
+                ${adder("document", "Passport - number", "Add a document")}
+            </section>`));
+    }
+    open(entry) {
+      const document2 = entry.document;
+      let kind = document2.kind;
+      const body = (message = "") => html`<form class="form">
+            <label class="field field--hero"><span class="field__label">Title</span><input name="title" maxlength="180" required value="${document2.title}"></label>
+            <fieldset class="choices"><legend class="field__label">Kind</legend>${KINDS.map((option) => html`<button class="chip ${kind === option.kind ? "is-on" : ""}" type="button" data-act="kind" data-kind="${option.kind}">${option.label}</button>`)}</fieldset>
+            <label class="field"><span class="field__label">Number or reference</span><input name="reference" maxlength="180" value="${document2.referenceNumber ?? ""}"></label>
+            <label class="field"><span class="field__label">Link</span><input name="url" type="url" maxlength="1000" placeholder="https://" value="${document2.externalUrl ?? ""}"></label>
+            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${document2.notes ?? ""}</textarea></label>
+            ${entry.itineraryCount ? html`<p class="muted small">Linked to ${plural2(entry.itineraryCount, "plan")}.</p>` : ""}
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: document2.title,
+        body: body(),
+        onSubmit: async (form, sheet) => {
+          try {
+            await this.context.deps.documents.update(document2.id, {
+              title: formValue(form, "title"),
+              kind,
+              referenceNumber: formValue(form, "reference"),
+              externalUrl: formValue(form, "url"),
+              notes: formValue(form, "notes")
+            });
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        },
+        onAction: async (action, sheet) => {
+          if (action.dataset.act === "kind") {
+            kind = action.dataset.kind;
+            const values = Object.fromEntries(["title", "reference", "url", "notes"].map((name) => [name, formValue(sheet.element.querySelector("form"), name)]));
+            sheet.update(body());
+            const next = sheet.element.querySelector("form");
+            if (next) for (const [name, value] of Object.entries(values)) {
+              const field = next.elements.namedItem(name);
+              if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.value = value;
+            }
+            return false;
+          }
+          if (action.dataset.act !== "delete" || !await confirmSheet(`Delete ${document2.title}?`, "It will be removed from your documents.", "Delete", true)) return false;
+          try {
+            await this.context.deps.documents.delete(document2.id);
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        }
+      });
+    }
+  };
+
   // src/presentation/views/hero.ts
   function eyebrow(journey) {
     switch (journey.phase) {
@@ -5344,7 +5812,7 @@
   }
   var STARS = trusted(Array.from({ length: 18 }, (_, index) => {
     const x = index * 53 % 100;
-    const y = index * 29 % 55;
+    const y = x < 62 ? 34 + index * 29 % 24 : index * 29 % 55;
     const size = index % 3 === 0 ? 2 : 1.2;
     return `<i style="left:${x}%;top:${y}%;width:${size}px;height:${size}px;animation-delay:${index % 6 * 0.7}s"></i>`;
   }).join(""));
@@ -5711,6 +6179,12 @@
       return html`
             <h1 class="visually-hidden" tabindex="-1" data-focus-target>${journey.trip.name}</h1>
             ${hero(journey, { size: "card", href: Routes.trip(journey.trip.id) })}
+            ${journey.reminders.map((entry) => html`<a class="reminder" href="${Routes.trip(journey.trip.id)}" data-key="reminder-${entry.id}">
+                <span class="reminder__pulse" aria-hidden="true"></span>
+                <span class="reminder__text"><small>${entry.at ? until(entry.at) || "now" : ""}${entry.location ? ` · ${entry.location}` : ""}</small><strong>${entry.title}</strong></span>
+                <span class="reminder__time">${entry.at && entry.timeZone ? clock(entry.at, entry.timeZone) : ""}</span>
+            </a>`)}
+            ${journey.pinned.slice(0, 2).map((note) => html`<blockquote class="pinned" data-key="pinned-${note.id}">${icon("sparkle", "icon icon--xs")}<p>${note.content}</p></blockquote>`)}
             ${this.moment(journey)}
             ${journey.next ? this.next(journey, now) : ""}
             ${this.moneyLine(journey)}`;
@@ -5821,7 +6295,548 @@
     }
   };
 
+  // src/presentation/screens/journal.ts
+  var TYPES = [
+    { type: "journal", label: "Journal" },
+    { type: "note", label: "Note" },
+    { type: "decision", label: "Decision" },
+    { type: "reflection", label: "Reflection" }
+  ];
+  var JournalScreen = class {
+    constructor(context, tripId) {
+      this.context = context;
+      this.tripId = tripId;
+      this.root = null;
+      this.type = "journal";
+      this.pin = false;
+    }
+    async mount(root) {
+      this.root = root;
+      root.addEventListener("click", (event) => {
+        void this.onClick(event);
+      });
+      root.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (event.target instanceof HTMLFormElement) void this.onSubmit(event.target);
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.trip = await this.context.deps.trips.get(this.tripId);
+      if (!this.trip) {
+        this.context.setCaptureTarget(void 0);
+        if (this.root) morph(this.root, html`<div class="page">${emptyNote("This journey isn't here", "It may have been deleted.")}</div>`);
+        return;
+      }
+      this.context.setCaptureTarget(this.trip);
+      this.catalog = await this.context.deps.remember.catalog(this.tripId);
+      this.paint();
+    }
+    paint() {
+      if (!this.root || !this.trip || !this.catalog) return;
+      const trip = this.trip;
+      const catalog = this.catalog;
+      const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone);
+      const past = trip.endDate < today;
+      morph(this.root, sectionFrame(trip, "Journal", "What happened, what you decided, what stayed with you.", html`
+            ${past ? this.reflection(catalog.finalReflection) : ""}
+            <form class="card composer" data-form="entry">
+                <textarea name="content" rows="3" maxlength="6000" placeholder="What stayed with you today?" aria-label="Write an entry"></textarea>
+                <div class="composer__row">
+                    <div class="composer__types" role="radiogroup" aria-label="Kind">
+                        ${TYPES.map(({ type, label }) => html`<button class="chip ${this.type === type ? "is-on" : ""}" type="button" role="radio" aria-checked="${this.type === type ? "true" : "false"}" data-act="type" data-type="${type}">${label}</button>`)}
+                    </div>
+                </div>
+                <div class="composer__row">
+                    <button class="chip ${this.pin ? "is-on" : ""}" type="button" data-act="pin" aria-pressed="${this.pin ? "true" : "false"}">${icon("sparkle", "icon icon--xs")} Keep in view</button>
+                    <button class="btn btn--primary btn--small" type="submit">Keep it</button>
+                </div>
+            </form>
+            ${catalog.journalEntries.length ? html`<div class="memories">${catalog.journalEntries.map((entry) => this.memory(entry, today))}</div>` : html`<p class="muted">Nothing written yet. A line a day is plenty.</p>`}
+            ${past ? "" : this.reflection(catalog.finalReflection)}
+        `));
+    }
+    memory(entry, today) {
+      const local = Temporal.instantToTripLocal(entry.occurredAt, this.trip?.timeZone);
+      const type = TYPES.find((candidate) => candidate.type === entry.type)?.label ?? "Entry";
+      return html`<button class="memory ${entry.pinnedToToday ? "is-pinned" : ""}" type="button" data-act="edit" data-id="${entry.id}" data-key="${entry.id}">
+            <span class="memory__meta">${type} · ${dayName(local.slice(0, 10), today)}${entry.pinnedToToday ? html` · ${icon("sparkle", "icon icon--xs")} in view` : ""}</span>
+            <span class="memory__text">${entry.content}</span>
+        </button>`;
+    }
+    reflection(entry) {
+      return html`<form class="card reflection" data-form="reflection">
+            <h2 class="card__title">Looking back</h2>
+            <p class="card__sub">What was this journey, in a few lines? Worth writing once you're home.</p>
+            <textarea name="content" rows="4" maxlength="6000" placeholder="It was…" aria-label="Final reflection">${entry?.content ?? ""}</textarea>
+            <div class="card__actions"><button class="btn btn--soft" type="submit">${entry ? "Update" : "Save"}</button></div>
+        </form>`;
+    }
+    async onSubmit(form) {
+      const content = formValue(form, "content");
+      try {
+        if (form.dataset.form === "reflection") {
+          await this.context.deps.remember.saveFinalReflection(this.tripId, content);
+          toast("Kept", void 0, "good");
+        } else {
+          await this.context.deps.remember.createJournalEntry(this.tripId, { type: this.type, content, pinnedToToday: this.pin });
+          form.reset();
+          this.pin = false;
+          haptic(6);
+        }
+        this.context.changed();
+        await this.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    openEntry(entry) {
+      const zone = this.trip?.timeZone;
+      let type = entry.type === "final-reflection" ? "journal" : entry.type;
+      const body = (message = "") => html`<form class="form">
+            <textarea class="composer__edit" name="content" rows="6" maxlength="6000" required>${entry.content}</textarea>
+            <fieldset class="choices"><legend class="field__label">Kind</legend>
+                ${TYPES.map((option) => html`<button class="chip ${type === option.type ? "is-on" : ""}" type="button" data-act="type" data-type="${option.type}">${option.label}</button>`)}
+            </fieldset>
+            <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(entry.occurredAt, zone)}"></label>
+            <label class="toggle"><input type="checkbox" name="pinned" ${entry.pinnedToToday ? "checked" : ""}><span>Keep in view on the journey and home</span></label>
+            <label class="field"><span class="field__label">Until (optional)</span><input type="date" name="until" value="${entry.importantUntil ?? ""}"></label>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: "Entry",
+        body: body(),
+        onSubmit: async (form, sheet) => {
+          try {
+            await this.context.deps.remember.updateJournalEntry(entry.id, {
+              type,
+              content: formValue(form, "content"),
+              occurredAtLocal: formValue(form, "when"),
+              pinnedToToday: formChecked(form, "pinned"),
+              importantUntil: formValue(form, "until")
+            });
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        },
+        onAction: async (action, sheet) => {
+          if (action.dataset.act === "type") {
+            type = action.dataset.type;
+            const text = sheet.element.querySelector("textarea")?.value;
+            sheet.update(body());
+            const area = sheet.element.querySelector("textarea");
+            if (area && text !== void 0) area.value = text;
+            return false;
+          }
+          if (action.dataset.act !== "delete") return false;
+          if (!await confirmSheet("Delete this entry?", "It will be removed from the journal.", "Delete", true)) return false;
+          await this.context.deps.remember.deleteJournalEntry(entry.id);
+          this.context.changed();
+          await this.refresh();
+          return true;
+        }
+      });
+    }
+    async onClick(event) {
+      const action = closestAction(event);
+      if (!action || action.closest("dialog")) return;
+      switch (action.dataset.act) {
+        case "type":
+          this.type = action.dataset.type;
+          haptic(4);
+          this.keepTyping(() => this.paint());
+          return;
+        case "pin":
+          this.pin = !this.pin;
+          haptic(4);
+          this.keepTyping(() => this.paint());
+          return;
+        case "edit": {
+          const entry = this.catalog?.journalEntries.find((candidate) => candidate.id === action.dataset.id);
+          if (entry) this.openEntry(entry);
+          return;
+        }
+      }
+    }
+    /** Repaint without losing what is being written in the composer. */
+    keepTyping(repaint) {
+      const area = this.root?.querySelector('[data-form="entry"] textarea');
+      const text = area?.value ?? "";
+      repaint();
+      const next = this.root?.querySelector('[data-form="entry"] textarea');
+      if (next) next.value = text;
+    }
+  };
+
+  // src/presentation/screens/people.ts
+  var PeopleScreen = class {
+    constructor(context, tripId) {
+      this.context = context;
+      this.tripId = tripId;
+      this.root = null;
+    }
+    async mount(root) {
+      this.root = root;
+      root.addEventListener("click", (event) => {
+        void this.onClick(event);
+      });
+      root.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (event.target instanceof HTMLFormElement) void this.onSubmit(event.target);
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.trip = await this.context.deps.trips.get(this.tripId);
+      if (!this.trip) {
+        this.context.setCaptureTarget(void 0);
+        if (this.root) morph(this.root, html`<div class="page">${emptyNote("This journey isn't here", "It may have been deleted.")}</div>`);
+        return;
+      }
+      this.context.setCaptureTarget(this.trip);
+      this.catalog = await this.context.deps.remember.catalog(this.tripId);
+      this.paint();
+    }
+    paint() {
+      if (!this.root || !this.trip || !this.catalog) return;
+      const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), this.trip.timeZone);
+      const when = (instant) => instant ? dayName(Temporal.instantToTripLocal(instant, this.trip?.timeZone).slice(0, 10), today) : "";
+      morph(this.root, sectionFrame(this.trip, "People & places", "Who you met and where you went, so they're easy to find again.", html`
+            <section class="card">
+                <h2 class="card__title">People</h2>
+                ${this.catalog.encounters.length ? html`<ul class="cards-list" role="list">${this.catalog.encounters.map(({ encounter, person }) => html`<li data-key="${encounter.id}">
+                    <button class="person-row" type="button" data-act="encounter" data-id="${encounter.id}">
+                        <span class="avatar" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
+                        <span class="person-row__text"><strong>${person.name}</strong><small>${[encounter.context, encounter.place, when(encounter.occurredAt)].filter(Boolean).join(" · ")}</small>
+                            ${encounter.followUpNote ? html`<em>${icon("arrow", "icon icon--xs")} ${encounter.followUpNote}</em>` : ""}</span>
+                    </button>
+                </li>`)}</ul>` : html`<p class="muted">A name and a detail is enough: <em>Ana - guide at the fort</em>.</p>`}
+                ${adder("person", "Name - how you met", "Add someone you met")}
+            </section>
+            <section class="card">
+                <h2 class="card__title">Places</h2>
+                ${this.catalog.places.length ? html`<ul class="cards-list" role="list">${this.catalog.places.map(({ visit, place }) => html`<li data-key="${visit.id}">
+                    <button class="person-row" type="button" data-act="visit" data-id="${visit.id}">
+                        <span class="avatar avatar--place" aria-hidden="true">${icon("pin", "icon icon--sm")}</span>
+                        <span class="person-row__text"><strong>${place.name}</strong><small>${[visit.context, when(visit.occurredAt)].filter(Boolean).join(" · ")}</small></span>
+                    </button>
+                </li>`)}</ul>` : html`<p class="muted">Cafés, viewpoints, the guesthouse you'd go back to.</p>`}
+                ${adder("place", "Place - why it mattered", "Add a place")}
+            </section>
+        `));
+    }
+    async onSubmit(form) {
+      const text = formValue(form, "line").trim();
+      if (!text) return;
+      const { name, detail } = splitDetail(text);
+      try {
+        const existingPerson = this.catalog?.peopleOptions.find((person) => person.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+        const existingPlace = this.catalog?.placeOptions.find((place) => place.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+        if (form.dataset.form === "person") {
+          await this.context.deps.remember.createEncounter(this.tripId, { ...existingPerson ? { personId: existingPerson.id } : { name }, ...detail ? { context: detail } : {} });
+        } else {
+          await this.context.deps.remember.createPlaceVisit(this.tripId, { ...existingPlace ? { placeId: existingPlace.id } : { name }, ...detail ? { context: detail } : {} });
+        }
+        haptic(6);
+        this.context.changed();
+        await this.refresh();
+        this.root?.querySelector(`[data-form="${form.dataset.form}"] input`)?.focus();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    openEncounter(encounter, person) {
+      const zone = this.trip?.timeZone;
+      const body = (message = "") => html`<form class="form">
+            <p class="sheet__lead">${person.phone || person.email ? [person.phone, person.email].filter(Boolean).join(" · ") : "Contact details live in People."}</p>
+            <div class="field-row">
+                <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(encounter.occurredAt, zone)}"></label>
+                <label class="field"><span class="field__label">Where</span><input name="place" maxlength="180" value="${encounter.place ?? ""}"></label>
+            </div>
+            <label class="field"><span class="field__label">How you met</span><input name="context" maxlength="500" value="${encounter.context ?? ""}"></label>
+            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${encounter.notes ?? ""}</textarea></label>
+            <label class="field"><span class="field__label">Follow up</span><input name="followUp" maxlength="500" placeholder="Send the photos" value="${encounter.followUpNote ?? ""}"></label>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Remove</button>
+                <a class="btn btn--quiet" href="#/people">Contact details</a>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: person.name,
+        body: body(),
+        onSubmit: async (form, sheet) => {
+          try {
+            await this.context.deps.remember.updateEncounter(encounter.id, {
+              personId: person.id,
+              occurredAtLocal: formValue(form, "when"),
+              place: formValue(form, "place"),
+              context: formValue(form, "context"),
+              notes: formValue(form, "notes"),
+              followUpNote: formValue(form, "followUp")
+            });
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        },
+        onAction: async (action) => {
+          if (action.dataset.act !== "delete" || !await confirmSheet(`Remove ${person.name} from this journey?`, "They stay in your People.", "Remove", true)) return false;
+          await this.context.deps.remember.deleteEncounter(encounter.id);
+          this.context.changed();
+          await this.refresh();
+          return true;
+        }
+      });
+    }
+    openVisit(visit, place) {
+      const zone = this.trip?.timeZone;
+      const body = (message = "") => html`<form class="form">
+            <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(visit.occurredAt, zone)}"></label>
+            <label class="field"><span class="field__label">Why it mattered</span><input name="context" maxlength="500" value="${visit.context ?? ""}"></label>
+            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${visit.notes ?? ""}</textarea></label>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Remove</button>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: place.name,
+        body: body(),
+        onSubmit: async (form, sheet) => {
+          try {
+            await this.context.deps.remember.updatePlaceVisit(visit.id, {
+              placeId: place.id,
+              occurredAtLocal: formValue(form, "when"),
+              context: formValue(form, "context"),
+              notes: formValue(form, "notes")
+            });
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        },
+        onAction: async (action) => {
+          if (action.dataset.act !== "delete" || !await confirmSheet(`Remove ${place.name}?`, "It will be removed from this journey.", "Remove", true)) return false;
+          await this.context.deps.remember.deletePlaceVisit(visit.id);
+          this.context.changed();
+          await this.refresh();
+          return true;
+        }
+      });
+    }
+    onClick(event) {
+      const action = closestAction(event);
+      if (!action || action.closest("dialog") || !this.catalog) return;
+      if (action.dataset.act === "encounter") {
+        const entry = this.catalog.encounters.find((candidate) => candidate.encounter.id === action.dataset.id);
+        if (entry) this.openEncounter(entry.encounter, entry.person);
+      }
+      if (action.dataset.act === "visit") {
+        const entry = this.catalog.places.find((candidate) => candidate.visit.id === action.dataset.id);
+        if (entry) this.openVisit(entry.visit, entry.place);
+      }
+    }
+  };
+
+  // src/presentation/screens/rhythm.ts
+  var CADENCES = [
+    { cadence: "daily", label: "Daily" },
+    { cadence: "weekly", label: "Weekly" },
+    { cadence: "flexible", label: "When it fits" }
+  ];
+  var RhythmScreen = class {
+    constructor(context, tripId) {
+      this.context = context;
+      this.tripId = tripId;
+      this.root = null;
+      this.statuses = [];
+      this.today = "";
+    }
+    async mount(root) {
+      this.root = root;
+      root.addEventListener("click", (event) => {
+        void this.onClick(event);
+      });
+      root.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (event.target instanceof HTMLFormElement) void this.onSubmit(event.target);
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.trip = await this.context.deps.trips.get(this.tripId);
+      if (!this.trip) {
+        this.context.setCaptureTarget(void 0);
+        if (this.root) morph(this.root, html`<div class="page">${emptyNote("This journey isn't here", "It may have been deleted.")}</div>`);
+        return;
+      }
+      this.context.setCaptureTarget(this.trip);
+      const [catalog, travel] = await Promise.all([
+        this.context.deps.goalsHabits.catalog(this.tripId),
+        this.context.deps.travel.catalog(this.trip)
+      ]);
+      this.catalog = catalog;
+      this.statuses = travel.habits;
+      this.today = travel.context.today;
+      this.paint();
+    }
+    paint() {
+      if (!this.root || !this.trip || !this.catalog) return;
+      const trip = this.trip;
+      const active = Temporal.classifyTrip(trip, this.today) === "active";
+      morph(this.root, sectionFrame(trip, "Rhythm", "A few goals to reach and habits to keep while you're away.", html`
+            <section class="card">
+                <h2 class="card__title">Goals</h2>
+                ${this.catalog.goals.length ? html`<ul class="timeline__list" role="list">${this.catalog.goals.map((goal) => html`<li class="moment ${goal.completed ? "is-done" : ""}" data-key="${goal.id}">
+                    <button class="moment__tick" type="button" data-act="goal-done" data-id="${goal.id}" data-done="${goal.completed ? "1" : "0"}" aria-pressed="${goal.completed ? "true" : "false"}" aria-label="${goal.completed ? "Reopen" : "Done"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+                    <button class="moment__body" type="button" data-act="goal" data-id="${goal.id}"><span></span><span class="moment__title">${goal.title}</span></button>
+                </li>`)}</ul>` : html`<p class="muted">Something to do or see before you're back.</p>`}
+                ${adder("goal", "See the sunrise at the ghat", "Add a goal")}
+            </section>
+            <section class="card">
+                <h2 class="card__title">Habits</h2>
+                ${this.statuses.length ? html`<ul class="timeline__list" role="list">${this.statuses.map((status) => html`<li class="moment ${status.satisfied ? "is-done" : ""}" data-key="${status.habit.id}">
+                    <button class="moment__tick" type="button" data-act="check" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" ${active ? "" : "disabled"} aria-pressed="${status.satisfied ? "true" : "false"}" aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+                    <button class="moment__body" type="button" data-act="habit" data-id="${status.habit.id}"><span class="moment__time">${CADENCES.find((option) => option.cadence === status.habit.cadence)?.label}</span><span class="moment__title">${status.habit.title}</span></button>
+                </li>`)}</ul>${active ? "" : html`<p class="muted small">Check-ins open once the journey starts.</p>`}` : html`<p class="muted">Write the cadence at the end: <em>meditate daily</em>, <em>call home weekly</em>.</p>`}
+                ${adder("habit", "Walk 5 km daily", "Add a habit")}
+            </section>
+        `));
+    }
+    async onSubmit(form) {
+      const text = formValue(form, "line").trim();
+      if (!text) return;
+      try {
+        if (form.dataset.form === "goal") await this.context.deps.goalsHabits.createGoal(this.tripId, { title: text });
+        else await this.context.deps.goalsHabits.createHabit(this.tripId, parseHabit(text));
+        haptic(6);
+        this.context.changed();
+        await this.refresh();
+        this.root?.querySelector(`[data-form="${form.dataset.form}"] input`)?.focus();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    openGoal(id) {
+      const goal = this.catalog?.goals.find((candidate) => candidate.id === id);
+      if (!goal) return;
+      openSheet({
+        title: "Goal",
+        className: "sheet--compact",
+        body: html`<form class="form"><label class="field field--hero"><span class="field__label">Goal</span><input name="title" maxlength="180" required value="${goal.title}"></label>
+                <div class="sheet__actions"><button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button><button class="btn btn--primary" type="submit">Save</button></div></form>`,
+        onSubmit: async (form) => {
+          await this.context.deps.goalsHabits.updateGoal(id, { title: formValue(form, "title") });
+          this.context.changed();
+          await this.refresh();
+          return true;
+        },
+        onAction: async (action) => {
+          if (action.dataset.act !== "delete" || !await confirmSheet("Delete this goal?", goal.title, "Delete", true)) return false;
+          await this.context.deps.goalsHabits.deleteGoal(id);
+          this.context.changed();
+          await this.refresh();
+          return true;
+        }
+      });
+    }
+    openHabit(habit) {
+      let cadence = habit.cadence;
+      const body = () => html`<form class="form"><label class="field field--hero"><span class="field__label">Habit</span><input name="title" maxlength="180" required value="${habit.title}"></label>
+            <fieldset class="choices"><legend class="field__label">How often</legend>
+                ${CADENCES.map((option) => html`<button class="chip ${cadence === option.cadence ? "is-on" : ""}" type="button" data-act="cadence" data-cadence="${option.cadence}">${option.label}</button>`)}
+            </fieldset>
+            <div class="sheet__actions"><button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button><button class="btn btn--primary" type="submit">Save</button></div></form>`;
+      openSheet({
+        title: "Habit",
+        body: body(),
+        onSubmit: async (form) => {
+          await this.context.deps.goalsHabits.updateHabit(habit.id, { title: formValue(form, "title"), cadence });
+          this.context.changed();
+          await this.refresh();
+          return true;
+        },
+        onAction: async (action, sheet) => {
+          if (action.dataset.act === "cadence") {
+            const title = sheet.element.querySelector("input")?.value;
+            cadence = action.dataset.cadence;
+            sheet.update(body());
+            const input = sheet.element.querySelector("input");
+            if (input && title !== void 0) input.value = title;
+            return false;
+          }
+          if (action.dataset.act !== "delete" || !await confirmSheet("Delete this habit?", "Its check-ins go with it.", "Delete", true)) return false;
+          await this.context.deps.goalsHabits.deleteHabit(habit.id);
+          this.context.changed();
+          await this.refresh();
+          return true;
+        }
+      });
+    }
+    async onClick(event) {
+      const action = closestAction(event);
+      if (!action || action.closest("dialog") || !this.trip) return;
+      const id = action.dataset.id ?? "";
+      try {
+        switch (action.dataset.act) {
+          case "goal-done":
+            haptic();
+            await this.context.deps.goalsHabits.setGoalCompleted(id, action.dataset.done !== "1");
+            break;
+          case "check":
+            haptic();
+            await this.context.deps.travel.setHabitSatisfied(id, this.tripId, this.today, action.dataset.done !== "1");
+            break;
+          case "goal":
+            this.openGoal(id);
+            return;
+          case "habit": {
+            const habit = this.catalog?.habits.find((candidate) => candidate.id === id);
+            if (habit) this.openHabit(habit);
+            return;
+          }
+          default:
+            return;
+        }
+        this.context.changed();
+        await this.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+  };
+
   // src/presentation/screens/inbox.ts
+  var DESTINATIONS = [
+    { value: "packing", label: "Pack" },
+    { value: "task", label: "To do" },
+    { value: "preparation", label: "Before you go" },
+    { value: "itinerary", label: "Plan" },
+    { value: "expense", label: "Spend" },
+    { value: "note", label: "Note" },
+    { value: "goal", label: "Goal" },
+    { value: "habit", label: "Habit" },
+    { value: "person", label: "Person" },
+    { value: "place", label: "Place" },
+    { value: "document", label: "Document" }
+  ];
   var InboxScreen = class {
     constructor(context) {
       this.context = context;
@@ -5846,18 +6861,75 @@
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
             <header class="page-head">
                 <h1 class="page-head__title" tabindex="-1" data-focus-target>Inbox</h1>
-                <p class="page-head__lead">Things you noted with no journey to put them in. Open a journey, then tap one to move it there.</p>
+                <p class="page-head__lead">Things you noted with no journey to put them in. Move each one where it belongs.</p>
             </header>
             ${items.length === 0 ? emptyNote("Inbox clear", "Nothing waiting.") : html`<ul class="inbox" role="list">${items.map((item) => html`
                 <li class="inbox__row" data-key="${item.id}">
                     <p>${item.content}</p>
                     <small>${ago(item.createdAt)}</small>
                     <div class="inbox__actions">
-                        ${this.catalog?.trips.length ? html`<button class="btn btn--soft btn--small" type="button" data-act="sort" data-id="${item.id}">Move to a journey</button>` : ""}
+                        <button class="btn btn--soft btn--small" type="button" data-act="sort" data-id="${item.id}">Move to…</button>
                         <button class="icon-btn icon-btn--sm" type="button" data-act="delete" data-id="${item.id}" aria-label="Delete">${icon("trash")}</button>
                     </div>
                 </li>`)}</ul>`}
         </div>`);
+    }
+    /** Send an inbox note where it belongs, with a sensible first guess. */
+    organize(id, content) {
+      const trips = this.catalog?.trips ?? [];
+      let tripId = trips[0]?.id;
+      const guess = parseCapture(content, { now: /* @__PURE__ */ new Date(), timeZone: trips[0]?.timeZone ?? Temporal.systemTimeZone() });
+      const fromKind = { thing: "packing", task: "task", event: "itinerary", expense: "expense", note: "note" };
+      let destination = guess?.beforeTrip ? "preparation" : fromKind[guess?.kind ?? "note"] ?? "note";
+      let cadence = "flexible";
+      const body = (message = "") => html`<form class="form">
+            <p class="sheet__lead">${content}</p>
+            <fieldset class="choices"><legend class="field__label">What is it</legend>
+                ${DESTINATIONS.map((option) => html`<button class="chip ${destination === option.value ? "is-on" : ""}" type="button" data-act="dest" data-value="${option.value}">${option.label}</button>`)}
+            </fieldset>
+            ${destination === "document" ? "" : html`<fieldset class="choices choices--scroll"><legend class="field__label">Journey</legend>
+                ${trips.map((trip) => html`<button class="chip ${tripId === trip.id ? "is-on" : ""}" type="button" data-act="trip" data-value="${trip.id}">${trip.name}</button>`)}
+            </fieldset>`}
+            ${destination === "itinerary" ? html`<label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" required value="${guess?.when ?? ""}"></label>` : ""}
+            ${destination === "expense" ? html`<div class="field-row"><label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" required value="${guess?.amount ?? ""}"></label>
+                <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" value="${guess?.category ?? ""}"></label></div>` : ""}
+            ${destination === "habit" ? html`<fieldset class="choices"><legend class="field__label">How often</legend>${["daily", "weekly", "flexible"].map((value) => html`<button class="chip ${cadence === value ? "is-on" : ""}" type="button" data-act="cadence" data-value="${value}">${value === "flexible" ? "When it fits" : value === "daily" ? "Daily" : "Weekly"}</button>`)}</fieldset>` : ""}
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions"><button class="btn btn--primary" type="submit">Move it</button></div>
+        </form>`;
+      openSheet({
+        title: "Move to…",
+        body: body(),
+        onAction: (action, sheet) => {
+          const value = action.dataset.value ?? "";
+          if (action.dataset.act === "dest") destination = value;
+          else if (action.dataset.act === "trip") tripId = value;
+          else if (action.dataset.act === "cadence") cadence = value;
+          else return false;
+          haptic(4);
+          sheet.update(body());
+          return false;
+        },
+        onSubmit: async (form, sheet) => {
+          const amount = Number(formValue(form, "amount").replace(/[^\d.]/g, ""));
+          try {
+            await this.context.deps.inbox.organize(id, {
+              destination,
+              ...tripId && destination !== "document" ? { tripId } : {},
+              ...destination === "itinerary" ? { startsAtLocal: formValue(form, "when") } : {},
+              ...destination === "expense" && amount ? { amount, categoryName: formValue(form, "category") } : {},
+              ...destination === "habit" ? { cadence } : {}
+            });
+            this.context.changed();
+            await this.refresh();
+            toast(`Moved to ${this.context.deps.inbox.destinationLabel(destination)}`, void 0, "good");
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        }
+      });
     }
     async onClick(event) {
       const action = closestAction(event);
@@ -5872,15 +6944,7 @@
           } });
           await this.refresh();
         }
-        if (action.dataset.act === "sort") {
-          const trip = this.catalog?.trips[0];
-          if (!trip) return;
-          this.context.setCaptureTarget(trip);
-          this.context.prefillCapture(item.content, async () => {
-            await this.context.deps.inbox.delete(item.id);
-            await this.refresh();
-          });
-        }
+        if (action.dataset.act === "sort") this.organize(item.id, item.content);
       } catch (error) {
         toast(errorMessage(error), void 0, "bad");
       }
@@ -6082,6 +7146,14 @@
                     </li>`)}</ul>
                 </details>` : ""}
             </section>
+
+            <nav class="card card--list" aria-label="Libraries">
+                <a class="list-link" href="#/things">${icon("bag")}<span>Your things</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/people">${icon("pin")}<span>People</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/documents">${icon("passport")}<span>Documents</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/inbox">${icon("inbox")}<span>Inbox</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/journeys">${icon("route")}<span>All journeys</span>${icon("arrow", "icon icon--sm")}</a>
+            </nav>
 
             <p class="colophon">Ayana · local-first, on this device</p>
         </div>`);
@@ -6502,79 +7574,525 @@
     });
   }
 
+  // src/presentation/views/library-sheet.ts
+  async function openLibrarySheet(context, tripId, onTrip, onChange) {
+    const entries = await context.deps.library.catalog();
+    const added = new Set(onTrip);
+    let filter = "";
+    const body = () => {
+      const key2 = filter.trim().toLocaleLowerCase();
+      const visible = key2 ? entries.filter((entry) => entry.item.name.toLocaleLowerCase().includes(key2)) : entries;
+      const groups = ItemCategories.list(visible.map((entry) => entry.item)).map((name) => ({ name, entries: visible.filter((entry) => ItemCategories.value(entry.item) === name) })).filter((group) => group.entries.length);
+      const chip = (entry) => {
+        const on = added.has(entry.item.id);
+        return html`<button class="chip ${on ? "is-on" : ""}" type="button" data-act="add" data-id="${entry.item.id}" ${on ? "disabled" : ""} data-key="lib-${entry.item.id}">
+                ${icon(on ? "check" : "plus", "icon icon--xs")}${entry.item.name}</button>`;
+      };
+      return html`<div class="library-sheet">
+            ${entries.length > 12 ? html`<input class="filter" type="search" name="filter" placeholder="Find…" aria-label="Find a thing" value="${filter}">` : ""}
+            ${entries.length === 0 ? html`<p class="muted">Your things are empty. Add some from the Your things page, or type into the + bar.</p>` : ""}
+            ${groups.map((group) => html`<section class="library-sheet__group" data-key="libgroup-${group.name}">
+                <h3 class="section-label">${group.name}</h3>
+                <div class="suggest__chips">${group.entries.map(chip)}</div>
+            </section>`)}
+        </div>`;
+    };
+    const sheet = openSheet({
+      title: "Your things",
+      body: body(),
+      async onAction(action) {
+        if (action.dataset.act !== "add" || !action.dataset.id) return false;
+        const id = action.dataset.id;
+        haptic(4);
+        added.add(id);
+        sheet.update(body());
+        await context.deps.packing.addItems(tripId, [id]);
+        context.changed();
+        await onChange();
+        return false;
+      }
+    });
+    sheet.element.addEventListener("input", (event) => {
+      if (event.target instanceof HTMLInputElement && event.target.name === "filter") {
+        filter = event.target.value;
+        sheet.update(body());
+      }
+    });
+  }
+
+  // src/presentation/views/plan-sheets.ts
+  var REMINDERS = [
+    { value: "", label: "None" },
+    { value: 0, label: "At the time" },
+    { value: 15, label: "15 min" },
+    { value: 30, label: "30 min" },
+    { value: 60, label: "1 hour" },
+    { value: 120, label: "2 hours" },
+    { value: 1440, label: "A day" }
+  ];
+  function splitLocal(local) {
+    const [date = "", time = ""] = local.split("T");
+    return { date, time: time.slice(0, 5) };
+  }
+  async function removeWithUndo(label, remove, context, done) {
+    const sure = await confirmSheet(`Delete ${label}?`, "This can't be undone, though a snapshot is kept for a while.", "Delete", true);
+    if (!sure) return false;
+    await remove();
+    context.changed();
+    await done();
+    toast("Deleted");
+    return true;
+  }
+  async function openTaskSheet(context, trip, id, done) {
+    const task = await context.deps.tasks.get(id);
+    if (!task) return;
+    const due = task.dueAt ? splitLocal(Temporal.instantToTripLocal(task.dueAt, trip.timeZone)) : { date: "", time: "" };
+    const allDay = due.time === "00:00";
+    const body = (message = "") => html`<form class="form">
+        <label class="field field--hero"><span class="field__label">To do</span><input name="title" maxlength="180" required value="${task.title}"></label>
+        <div class="field-row">
+            <label class="field"><span class="field__label">Due</span><input type="date" name="date" value="${due.date}"></label>
+            <label class="field"><span class="field__label">Time (optional)</span><input type="time" name="time" value="${allDay ? "" : due.time}"></label>
+        </div>
+        <label class="toggle"><input type="checkbox" name="important" ${task.priority === "important" ? "checked" : ""}><span>Important</span></label>
+        <label class="field"><span class="field__label">Note</span><textarea name="note" rows="3" maxlength="1200" placeholder="Anything to remember">${task.note ?? ""}</textarea></label>
+        <p class="form__error" role="alert">${message}</p>
+        <div class="sheet__actions">
+            <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+            <button class="btn btn--primary" type="submit">Save</button>
+        </div>
+    </form>`;
+    openSheet({
+      title: "To do",
+      body: body(),
+      async onSubmit(form, sheet) {
+        const date = formValue(form, "date");
+        const time = formValue(form, "time");
+        try {
+          await context.deps.tasks.update(id, {
+            title: formValue(form, "title"),
+            priority: formChecked(form, "important") ? "important" : "normal",
+            note: formValue(form, "note"),
+            ...date ? { dueAtLocal: `${date}T${time || "00:00"}` } : {}
+          });
+          context.changed();
+          await done();
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      },
+      onAction: (action) => action.dataset.act === "delete" ? removeWithUndo("this to-do", () => context.deps.tasks.delete(id), context, done) : false
+    });
+  }
+  async function openPrepSheet(context, id, done) {
+    const prep = await context.deps.preparation.get(id);
+    if (!prep) return;
+    const body = (message = "") => html`<form class="form">
+        <label class="field field--hero"><span class="field__label">Before you go</span><input name="title" maxlength="180" required value="${prep.title}"></label>
+        <p class="form__error" role="alert">${message}</p>
+        <div class="sheet__actions">
+            <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+            <button class="btn btn--primary" type="submit">Save</button>
+        </div>
+    </form>`;
+    openSheet({
+      title: "Before you go",
+      className: "sheet--compact",
+      body: body(),
+      async onSubmit(form, sheet) {
+        try {
+          await context.deps.preparation.update(id, { title: formValue(form, "title") });
+          context.changed();
+          await done();
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      },
+      onAction: (action) => action.dataset.act === "delete" ? removeWithUndo("this", () => context.deps.preparation.delete(id), context, done) : false
+    });
+  }
+  async function openEventSheet(context, trip, id, done) {
+    const [event, people, documents, moneyCatalog] = await Promise.all([
+      context.deps.itinerary.get(id),
+      context.deps.people.catalog(),
+      context.deps.documents.list(),
+      context.deps.money.catalog(trip.id)
+    ]);
+    if (!event) return;
+    const zone = event.timeZone ?? trip.timeZone;
+    const when = splitLocal(Temporal.instantToTripLocal(event.startsAt, zone));
+    let reminder = event.reminderMinutesBefore ?? "";
+    const chosenPeople = new Set(event.personIds);
+    const chosenExpenses = new Set(event.expenseIds);
+    const documentNames = documents.filter((document2) => event.documentIds.includes(document2.id)).map((document2) => document2.title).join(", ");
+    const currency = moneyCatalog.settings.currency;
+    const body = (message = "") => html`<form class="form">
+        <label class="field field--hero"><span class="field__label">What</span><input name="title" maxlength="180" required value="${event.title}"></label>
+        <div class="field-row">
+            <label class="field"><span class="field__label">Day</span><input type="date" name="date" required value="${when.date}"></label>
+            <label class="field"><span class="field__label">Time</span><input type="time" name="time" required value="${when.time}"></label>
+        </div>
+        <label class="field"><span class="field__label">Where</span><input name="location" maxlength="180" placeholder="Optional" value="${event.location ?? ""}"></label>
+        <fieldset class="choices choices--scroll">
+            <legend class="field__label">Remind me</legend>
+            ${REMINDERS.map((option) => html`<button class="chip ${option.value === reminder ? "is-on" : ""}" type="button" data-act="reminder" data-value="${option.value}">${option.label}</button>`)}
+        </fieldset>
+        <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1200" placeholder="Booking number, what to bring…">${event.notes ?? ""}</textarea></label>
+        <details class="disclosure" data-keep-open ${chosenPeople.size || chosenExpenses.size || documentNames ? "open" : ""}>
+            <summary>People, documents and spending</summary>
+            ${people.length ? html`<fieldset class="choices"><legend class="field__label">With</legend>
+                ${people.map(({ person }) => html`<button class="chip ${chosenPeople.has(person.id) ? "is-on" : ""}" type="button" data-act="person" data-id="${person.id}">${person.name}</button>`)}
+            </fieldset>` : ""}
+            <label class="field"><span class="field__label">Documents</span><input name="documents" maxlength="700" placeholder="Train ticket, hotel booking" value="${documentNames}"></label>
+            ${moneyCatalog.expenses.length ? html`<fieldset class="choices"><legend class="field__label">Spending for this</legend>
+                ${moneyCatalog.expenses.slice(0, 20).map(({ expense }) => html`<button class="chip ${chosenExpenses.has(expense.id) ? "is-on" : ""}" type="button" data-act="expense" data-id="${expense.id}">${expense.note ?? "Expense"} · ${money(expense.amount, currency)}</button>`)}
+            </fieldset>` : ""}
+        </details>
+        <p class="form__error" role="alert">${message}</p>
+        <div class="sheet__actions">
+            <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+            <button class="btn btn--primary" type="submit">Save</button>
+        </div>
+    </form>`;
+    openSheet({
+      title: "Plan",
+      body: body(),
+      async onSubmit(form, sheet) {
+        try {
+          await context.deps.itinerary.update(id, {
+            title: formValue(form, "title"),
+            startsAtLocal: `${formValue(form, "date")}T${formValue(form, "time")}`,
+            ...event.timeZone ? { timeZone: event.timeZone } : {},
+            location: formValue(form, "location"),
+            notes: formValue(form, "notes"),
+            reminderMinutesBefore: reminder === "" ? null : reminder,
+            personIds: [...chosenPeople],
+            documents: formValue(form, "documents"),
+            expenseIds: [...chosenExpenses]
+          });
+          context.changed();
+          await done();
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      },
+      onAction(action, sheet) {
+        const toggle = (set, value) => {
+          if (set.has(value)) set.delete(value);
+          else set.add(value);
+        };
+        switch (action.dataset.act) {
+          case "reminder":
+            reminder = action.dataset.value === "" ? "" : Number(action.dataset.value);
+            break;
+          case "person":
+            toggle(chosenPeople, action.dataset.id);
+            break;
+          case "expense":
+            toggle(chosenExpenses, action.dataset.id);
+            break;
+          case "delete":
+            return removeWithUndo("this plan", () => context.deps.itinerary.delete(id), context, done);
+          default:
+            return false;
+        }
+        haptic(4);
+        const form = sheet.element.querySelector("form");
+        const values = form ? Object.fromEntries(["title", "date", "time", "location", "notes", "documents"].map((name) => [name, formValue(form, name)])) : {};
+        sheet.update(body());
+        const next = sheet.element.querySelector("form");
+        if (next) for (const [name, value] of Object.entries(values)) {
+          const field = next.elements.namedItem(name);
+          if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.value = value;
+        }
+        return false;
+      }
+    });
+  }
+  async function openPayableSheet(context, trip, id, done) {
+    const catalog = await context.deps.money.catalog(trip.id);
+    const entry = catalog.payables.find((candidate) => candidate.payable.id === id);
+    if (!entry) return;
+    const { payable } = entry;
+    const currency = catalog.settings.currency;
+    openSheet({
+      title: payable.title,
+      className: "sheet--compact",
+      body: html`<div class="form">
+            <p class="sheet__lead">${payable.amount !== void 0 ? money(payable.amount, currency) : "No amount yet"}${payable.dueDate ? ` · due ${payable.dueDate}` : ""}${payable.paid ? " · paid" : ""}</p>
+            ${payable.notes ? html`<p class="muted">${payable.notes}</p>` : ""}
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+                ${payable.paid ? html`<button class="btn btn--quiet" type="button" data-act="unpaid">Mark unpaid</button>` : html`${payable.amount !== void 0 ? html`<button class="btn btn--soft" type="button" data-act="paid-log">${icon("wallet", "icon icon--sm")} Paid, log it</button>` : ""}
+                        <button class="btn btn--primary" type="button" data-act="paid">Paid</button>`}
+            </div>
+        </div>`,
+      async onAction(action) {
+        try {
+          switch (action.dataset.act) {
+            case "paid":
+              await context.deps.money.setPayablePaid(id, true);
+              break;
+            case "paid-log":
+              await context.deps.money.setPayablePaid(id, true, true);
+              break;
+            case "unpaid":
+              await context.deps.money.setPayablePaid(id, false);
+              break;
+            case "delete":
+              return removeWithUndo("this payment", () => context.deps.money.deletePayable(id), context, done);
+            default:
+              return false;
+          }
+          haptic();
+          context.changed();
+          await done();
+          return true;
+        } catch (error) {
+          toast(errorMessage(error), void 0, "bad");
+          return false;
+        }
+      }
+    });
+  }
+
   // src/presentation/views/money-sheet.ts
+  var amountOf = (raw) => {
+    const cleaned = raw.replace(/[^\d.]/g, "");
+    return cleaned ? Number(cleaned) : void 0;
+  };
   function openMoneySheet(context, trip, today, onChange) {
     const load = () => context.deps.money.catalog(trip.id);
+    let latest;
+    let sheet;
+    const refresh = async (message = "") => {
+      latest = await load();
+      sheet?.update(body(latest, message));
+      context.changed();
+      await onChange();
+    };
     const body = (catalog, message = "") => {
       const currency = catalog.settings.currency;
       const summary = catalog.summary;
       const byDay = /* @__PURE__ */ new Map();
-      for (const entry of catalog.expenses) {
-        const list = byDay.get(entry.expense.occurredOn) ?? [];
-        list.push(entry);
-        byDay.set(entry.expense.occurredOn, list);
-      }
+      for (const entry of catalog.expenses) byDay.set(entry.expense.occurredOn, [...byDay.get(entry.expense.occurredOn) ?? [], entry]);
       const spentPercent = summary.planned ? Math.min(100, Math.round(summary.actual / summary.planned * 100)) : 0;
+      const unpaid = catalog.payables.filter((entry) => !entry.payable.paid);
+      const paid = catalog.payables.filter((entry) => entry.payable.paid);
       return html`
             <div class="money-sheet">
                 <div class="money-sheet__figure">
-                    <p class="figure">${money(summary.remaining ?? summary.actual, currency)}</p>
-                    <p class="figure__label">${summary.remaining !== void 0 ? summary.remaining < 0 ? "over budget" : "left to spend" : "spent so far"}</p>
+                    <p class="figure">${money(Math.abs(summary.remaining ?? summary.actual), currency)}</p>
+                    <p class="figure__label">${summary.remaining !== void 0 ? summary.remaining < 0 ? "over budget" : "left to spend" : "spent so far"}${summary.payableAmount ? ` · ${money(summary.payableAmount, currency)} still to pay` : ""}</p>
                 </div>
                 ${summary.planned !== void 0 ? html`<div class="meter ${summary.remaining !== void 0 && summary.remaining < 0 ? "is-over" : ""}"><span style="width:${spentPercent}%"></span></div>
                     <p class="muted">${money(summary.actual, currency)} of ${money(summary.planned, currency)} · ${money(summary.spentToday, currency)} today</p>` : ""}
-                <form class="form form--inline" data-budget-form>
+                <form class="form form--inline" data-form="budget">
                     <label class="field"><span class="field__label">Budget</span><input name="budget" inputmode="decimal" placeholder="No budget" value="${summary.planned ?? ""}"></label>
-                    <label class="field field--narrow"><span class="field__label">Currency</span><input name="currency" maxlength="3" value="${currency}" ${catalog.currencyLocked ? "readonly" : ""} aria-describedby="currency-note"></label>
+                    <label class="field field--narrow"><span class="field__label">Currency</span><input name="currency" maxlength="3" value="${currency}" ${catalog.currencyLocked ? "readonly" : ""}></label>
                     <button class="btn btn--quiet" type="submit">Save</button>
                 </form>
-                ${catalog.currencyLocked ? html`<p class="muted small" id="currency-note">Currency is fixed once spending is recorded.</p>` : ""}
+                ${catalog.currencyLocked ? html`<p class="muted small">Currency is fixed once money is recorded.</p>` : ""}
                 <p class="form__error" role="alert">${message}</p>
-                <h3 class="section-label">Spending</h3>
-                ${catalog.expenses.length === 0 ? html`<p class="muted">Nothing yet. Type something like <em>“₹450 taxi”</em> into the + bar.</p>` : [...byDay.entries()].map(([day, entries]) => html`
-                        <div class="ledger-day">
-                            <p class="ledger-day__label">${dayName(day, today)}<span>${money(entries.reduce((sum2, entry) => sum2 + entry.expense.amount, 0), currency)}</span></p>
-                            <ul class="ledger">
-                                ${entries.map((entry) => html`<li class="ledger__row" data-key="${entry.expense.id}">
-                                    <span class="ledger__what">${entry.expense.note ?? entry.category?.name ?? "Expense"}${entry.category ? html`<small>${entry.category.name}</small>` : ""}</span>
+
+                <section class="money-block">
+                    <h3 class="section-label">To pay</h3>
+                    ${unpaid.length ? html`<ul class="ledger">${unpaid.map(({ payable, category }) => html`<li class="ledger__row" data-key="${payable.id}">
+                        <button class="moment__tick" type="button" data-act="pay" data-id="${payable.id}" aria-label="Mark ${payable.title} paid"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+                        <button class="ledger__what" type="button" data-act="payable" data-id="${payable.id}">${payable.title}<small>${[payable.dueDate ? `due ${dayName(payable.dueDate, today)}` : "", category?.name ?? ""].filter(Boolean).join(" · ")}</small></button>
+                        <span class="ledger__amount">${payable.amount !== void 0 ? money(payable.amount, currency) : ""}</span>
+                    </li>`)}</ul>` : ""}
+                    <form class="add-thing add-thing--flush" data-form="payable" autocomplete="off">
+                        <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
+                        <input name="line" maxlength="200" placeholder="Hotel balance 5000 by friday" aria-label="Add something to pay">
+                    </form>
+                    ${paid.length ? html`<p class="muted small">${paid.length} paid</p>` : ""}
+                </section>
+
+                <section class="money-block">
+                    <h3 class="section-label">Spending</h3>
+                    ${catalog.expenses.length === 0 ? html`<p class="muted">Nothing yet. Type something like <em>“₹450 taxi”</em> into the + bar.</p>` : [...byDay.entries()].map(([day, entries]) => html`
+                            <div class="ledger-day" data-key="day-${day}">
+                                <p class="ledger-day__label">${dayName(day, today)}<span>${money(entries.reduce((sum2, entry) => sum2 + entry.expense.amount, 0), currency)}</span></p>
+                                <ul class="ledger">${entries.map((entry) => html`<li class="ledger__row" data-key="${entry.expense.id}">
+                                    <button class="ledger__what" type="button" data-act="expense" data-id="${entry.expense.id}">${entry.expense.note ?? entry.category?.name ?? "Expense"}<small>${[entry.category?.name, entry.expense.place, entry.expense.paymentMethod].filter(Boolean).join(" · ")}</small></button>
                                     <span class="ledger__amount">${money(entry.expense.amount, currency)}</span>
-                                    <button class="icon-btn icon-btn--sm" type="button" data-act="delete-expense" data-id="${entry.expense.id}" aria-label="Delete ${entry.expense.note ?? "expense"}">${icon("trash")}</button>
-                                </li>`)}
-                            </ul>
-                        </div>`)}
+                                </li>`)}</ul>
+                            </div>`)}
+                </section>
+
+                ${catalog.categoryManagement.length ? html`<details class="fold" data-keep-open>
+                    <summary>Categories <span class="fold__count">${catalog.categoryManagement.length}</span></summary>
+                    <ul class="ledger">${catalog.categoryManagement.map(({ category, referenceCount }) => {
+        const summaryRow = catalog.categorySummaries.find((row) => row.category.id === category.id);
+        return html`<li class="ledger__row" data-key="cat-${category.id}">
+                            <button class="ledger__what" type="button" data-act="category" data-id="${category.id}">${category.name}<small>${summaryRow ? `${money(summaryRow.actual, currency)} spent${summaryRow.budget ? ` of ${money(summaryRow.budget.amount, currency)}` : ""}` : referenceCount ? "" : "unused"}</small></button>
+                            ${summaryRow?.remaining !== void 0 ? html`<span class="ledger__amount ${summaryRow.remaining < 0 ? "is-over" : ""}">${money(summaryRow.remaining, currency)} left</span>` : ""}
+                        </li>`;
+      })}</ul>
+                </details>` : ""}
             </div>`;
     };
-    void load().then((catalog) => {
-      let latest = catalog;
+    const openExpense = (id) => {
+      const entry = latest?.expenses.find((candidate) => candidate.expense.id === id);
+      if (!entry || !latest) return;
+      const { expense } = entry;
+      const categories = latest.categories.map((category) => category.name);
+      const form = (message = "") => html`<form class="form">
+            <div class="field-row">
+                <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" required value="${expense.amount}"></label>
+                <label class="field"><span class="field__label">Day</span><input type="date" name="date" required value="${expense.occurredOn}"></label>
+            </div>
+            <label class="field"><span class="field__label">What for</span><input name="note" maxlength="1200" value="${expense.note ?? ""}"></label>
+            <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="money-categories" value="${entry.category?.name ?? ""}" placeholder="Food, Transport…"></label>
+            <datalist id="money-categories">${categories.map((name) => html`<option value="${name}"></option>`)}</datalist>
+            <div class="field-row">
+                <label class="field"><span class="field__label">Where</span><input name="place" maxlength="180" value="${expense.place ?? ""}"></label>
+                <label class="field"><span class="field__label">Paid with</span><input name="method" maxlength="100" value="${expense.paymentMethod ?? ""}" placeholder="Card, cash…"></label>
+            </div>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
       openSheet({
+        title: "Spending",
+        body: form(),
+        async onSubmit(element, inner) {
+          try {
+            const amount = amountOf(formValue(element, "amount"));
+            await context.deps.money.updateExpense(id, {
+              ...amount !== void 0 ? { amount } : {},
+              occurredOn: formValue(element, "date"),
+              note: formValue(element, "note"),
+              categoryName: formValue(element, "category"),
+              place: formValue(element, "place"),
+              paymentMethod: formValue(element, "method")
+            });
+            await refresh();
+            return true;
+          } catch (error) {
+            inner.update(form(errorMessage(error)));
+            return false;
+          }
+        },
+        async onAction(action) {
+          if (action.dataset.act !== "delete") return false;
+          if (!await confirmSheet("Delete this expense?", "It will be removed from the trip's spending.", "Delete", true)) return false;
+          await context.deps.money.deleteExpense(id);
+          await refresh();
+          toast("Expense deleted");
+          return true;
+        }
+      });
+    };
+    const openCategory = (id) => {
+      const row = latest?.categoryManagement.find((candidate) => candidate.category.id === id);
+      if (!row || !latest) return;
+      const budget = latest.categorySummaries.find((candidate) => candidate.category.id === id)?.budget;
+      const form = (message = "") => html`<form class="form">
+            <label class="field"><span class="field__label">Name</span><input name="name" maxlength="80" required value="${row.category.name}"></label>
+            <label class="field"><span class="field__label">Budget on this trip</span><input name="budget" inputmode="decimal" placeholder="None" value="${budget?.amount ?? ""}"></label>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                ${row.referenceCount === 0 ? html`<button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>` : ""}
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: row.category.name,
+        className: "sheet--compact",
+        body: form(),
+        async onSubmit(element, inner) {
+          try {
+            const name = formValue(element, "name").trim();
+            if (name && name !== row.category.name) await context.deps.money.renameCategory(id, name);
+            const amount = amountOf(formValue(element, "budget"));
+            if (amount) await context.deps.money.saveCategoryBudget(trip.id, { categoryName: name || row.category.name, amount });
+            else if (budget) await context.deps.money.deleteCategoryBudget(budget.id);
+            await refresh();
+            return true;
+          } catch (error) {
+            inner.update(form(errorMessage(error)));
+            return false;
+          }
+        },
+        async onAction(action) {
+          if (action.dataset.act !== "delete") return false;
+          await context.deps.money.deleteCategory(id);
+          await refresh();
+          return true;
+        }
+      });
+    };
+    void load().then((catalog) => {
+      latest = catalog;
+      sheet = openSheet({
         title: `Money · ${trip.name}`,
         body: body(catalog),
-        async onSubmit(form, sheet) {
-          const raw = formValue(form, "budget").replace(/[^\d.]/g, "");
+        async onSubmit(form) {
           try {
+            if (form.dataset.form === "payable") {
+              const input = form.querySelector("input");
+              const text = input?.value.trim() ?? "";
+              if (!text) return false;
+              const intent = await context.deps.capture.understand(`pay ${text}`, trip.id);
+              if (intent?.kind === "expense") {
+                await context.deps.money.createPayable(trip.id, {
+                  title: intent.text,
+                  ...intent.amount ? { amount: intent.amount } : {},
+                  ...intent.when ? { dueDate: intent.when.slice(0, 10) } : {}
+                });
+              }
+              haptic(6);
+              await refresh();
+              sheet?.element.querySelector('[data-form="payable"] input')?.focus();
+              return false;
+            }
+            const raw = amountOf(formValue(form, "budget"));
             await context.deps.money.saveSettings(trip.id, {
               currency: formValue(form, "currency").toUpperCase(),
-              ...raw ? { budgetAmount: Number(raw) } : {}
+              ...raw !== void 0 ? { budgetAmount: raw } : {}
             });
-            latest = await load();
-            sheet.update(body(latest));
-            context.changed();
-            await onChange();
+            await refresh();
             toast("Budget saved", void 0, "good");
           } catch (error) {
-            sheet.update(body(latest, errorMessage(error)));
+            if (latest) sheet?.update(body(latest, errorMessage(error)));
           }
           return false;
         },
-        async onAction(action, sheet) {
-          if (action.dataset.act !== "delete-expense" || !action.dataset.id) return false;
-          const id = action.dataset.id;
-          await context.deps.money.deleteExpense(id);
-          latest = await load();
-          sheet.update(body(latest));
-          context.changed();
-          await onChange();
-          toast("Expense deleted");
+        async onAction(action) {
+          const id = action.dataset.id ?? "";
+          switch (action.dataset.act) {
+            case "expense":
+              openExpense(id);
+              break;
+            case "category":
+              openCategory(id);
+              break;
+            case "payable":
+              await openPayableSheet(context, trip, id, () => refresh());
+              break;
+            case "pay":
+              haptic();
+              await context.deps.money.setPayablePaid(id, true);
+              await refresh();
+              toast("Marked paid", {
+                label: "Undo",
+                run: async () => {
+                  await context.deps.money.setPayablePaid(id, false);
+                  await refresh();
+                }
+              });
+              break;
+          }
           return false;
         }
       });
@@ -6658,10 +8176,12 @@
             <div class="page trip" style="--hue:${tripHue(journey.trip.id)}">
                 ${this.topBar()}
                 ${hero(journey, { size: "full" })}
+                ${this.attention(journey)}
                 ${this.thingsCard(journey)}
                 ${this.planCard(journey)}
                 ${this.moneyCard(journey)}
                 ${this.notesCard(journey)}
+                ${this.doorways(journey)}
             </div>`);
       if (this.adding !== void 0) {
         const input = this.root.querySelector("[data-add-line] input");
@@ -6770,7 +8290,7 @@
                     ${this.draftGroup && !things.groups.some((group) => group.name.toLowerCase() === this.draftGroup?.toLowerCase()) ? this.groupBlock({ name: this.draftGroup, entries: [], done: 0, total: 0, complete: false }, things.mode) : ""}
                 </div>
                 ${things.mode === "pack" ? this.newGroupLine() : ""}
-                ${things.mode === "pack" && journey.suggestions.length && hasAny ? this.suggestions(journey) : ""}
+                ${things.mode === "pack" && hasAny ? this.suggestions(journey) : ""}
                 ${things.aside.length ? html`
                     <details class="fold fold--quiet" data-keep-open>
                         <summary>${things.mode === "pack" ? "Already on the way" : "Stayed at home"} <span class="fold__count">${things.aside.length}</span></summary>
@@ -6845,9 +8365,10 @@
     }
     suggestions(journey) {
       return html`<div class="suggest">
-            <p class="suggest__label">Usually with you</p>
+            ${journey.suggestions.length ? html`<p class="suggest__label">Usually with you</p>
             <div class="suggest__chips">${journey.suggestions.slice(0, 8).map((suggestion) => html`
-                <button class="chip chip--add" type="button" data-act="suggest" data-id="${suggestion.item.id}" data-key="suggest-${suggestion.item.id}">${icon("plus", "icon icon--xs")}${suggestion.item.name}</button>`)}</div>
+                <button class="chip chip--add" type="button" data-act="suggest" data-id="${suggestion.item.id}" data-key="suggest-${suggestion.item.id}">${icon("plus", "icon icon--xs")}${suggestion.item.name}</button>`)}</div>` : ""}
+            <button class="link link--quiet" type="button" data-act="library">Browse all your things</button>
         </div>`;
     }
     thingsActions(journey) {
@@ -6860,7 +8381,7 @@
                     ${packedCount && (journey.phase === "before" || journey.phase === "away") ? html`<button class="btn btn--primary" type="button" data-act="set-off">${icon("leave")} Set off with ${plural2(packedCount, "thing")}</button>` : ""}
                 </div>`;
         case "away":
-          return html`<div class="card__actions"><button class="btn btn--primary" type="button" data-act="sweep" data-mode="away">${icon("leave")} Leaving somewhere? Check everything</button></div>`;
+          return html`<div class="card__actions"><button class="btn btn--primary" type="button" data-act="sweep" data-mode="away">${icon("leave")} Leaving? Check everything</button></div>`;
         case "return":
           return things.pending.length ? html`<div class="card__actions"><button class="btn btn--primary" type="button" data-act="sweep" data-mode="return">${icon("suitcase")} Pack for home, one by one</button></div>` : html``;
         case "home":
@@ -6884,19 +8405,36 @@
       const label = group.key === "overdue" ? "Overdue" : group.key === "before" ? "Before you go" : group.key === "anytime" ? "Anytime" : dayName(group.date ?? journey.today, journey.today);
       return html`<div class="timeline" data-key="group-${group.key}-${group.date ?? ""}">
             <p class="timeline__day ${group.key === "overdue" ? "is-overdue" : ""}">${label}</p>
-            <ul class="timeline__list" role="list">${group.entries.map((entry) => this.timelineRow(entry))}</ul>
+            <ul class="timeline__list" role="list">${group.entries.map((entry) => this.timelineRow(entry, journey.money.settings.currency))}</ul>
         </div>`;
     }
-    timelineRow(entry) {
-      const time = entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
+    timelineRow(entry, currency) {
+      const time = entry.kind === "payment" ? entry.amount !== void 0 ? money(entry.amount, currency) : "" : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
+      const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
       return html`<li class="moment moment--${entry.kind} ${entry.done ? "is-done" : ""}" data-key="${entry.kind}-${entry.id}">
-            <button class="moment__toggle" type="button" data-act="complete" data-kind="${entry.kind}" data-id="${entry.id}" data-done="${entry.done ? "1" : "0"}" aria-pressed="${entry.done ? "true" : "false"}">
+            <button class="moment__tick" type="button" data-act="complete" data-kind="${entry.kind}" data-id="${entry.id}" data-done="${entry.done ? "1" : "0"}" aria-pressed="${entry.done ? "true" : "false"}" aria-label="${entry.done ? "Mark not done" : entry.kind === "payment" ? "Mark paid" : "Mark done"}: ${entry.title}">
                 <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>
-                <span class="moment__time">${time || (entry.kind === "event" ? "" : icon(entry.important ? "sparkle" : "task", "icon icon--xs"))}</span>
+            </button>
+            <button class="moment__body" type="button" data-act="open-moment" data-kind="${entry.kind}" data-id="${entry.id}">
+                <span class="moment__time">${time || glyph}</span>
                 <span class="moment__title">${entry.title}</span>
                 ${entry.location ? html`<span class="moment__where">${icon("pin", "icon icon--xs")}${entry.location}</span>` : ""}
             </button>
         </li>`;
+    }
+    /** What needs noticing right now: reminders that are due, pinned notes, anything else the trip flags. */
+    attention(journey) {
+      const otherIssues = journey.status.issues.filter((issue) => !/item|habit|reminder/.test(issue));
+      if (!journey.reminders.length && !journey.pinned.length && !otherIssues.length) return html``;
+      return html`<div class="attention">
+            ${journey.reminders.map((entry) => html`<button class="reminder" type="button" data-act="open-moment" data-kind="event" data-id="${entry.id}" data-key="reminder-${entry.id}">
+                <span class="reminder__pulse" aria-hidden="true"></span>
+                <span class="reminder__text"><small>${entry.at ? until(entry.at) || "now" : ""}${entry.location ? ` · ${entry.location}` : ""}</small><strong>${entry.title}</strong></span>
+                <span class="reminder__time">${entry.at && entry.timeZone ? clock(entry.at, entry.timeZone) : ""}</span>
+            </button>`)}
+            ${journey.pinned.map((note) => html`<blockquote class="pinned" data-key="pinned-${note.id}">${icon("sparkle", "icon icon--xs")}<p>${note.content}</p></blockquote>`)}
+            ${otherIssues.length ? html`<p class="notice notice--quiet">${otherIssues.join(" · ")}</p>` : ""}
+        </div>`;
     }
     // ------------------------------------------------------------ money & notes
     moneyCard(journey) {
@@ -6914,11 +8452,28 @@
             </button>
         </section>`;
     }
+    /** The quieter layers of the journey, one tap away. */
+    doorways(journey) {
+      const more = journey.more;
+      const active = journey.temporal === "active";
+      const door = (section, name, title, detail) => html`<a class="doorway" href="${Routes.tripSection(journey.trip.id, section)}">${icon(name)}<span><strong>${title}</strong><small>${detail}</small></span></a>`;
+      return html`<section class="more-of" aria-label="More of this journey">
+            ${active && journey.habits.length ? html`<div class="habit-strip" aria-label="Habits today">
+                ${journey.habits.map((status) => html`<button class="habit-chip ${status.satisfied ? "is-on" : ""}" type="button" data-act="habit" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" aria-pressed="${status.satisfied ? "true" : "false"}" data-key="habit-${status.habit.id}">
+                    <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>${status.habit.title}<small>${status.periodLabel}</small></button>`)}
+            </div>` : ""}
+            <div class="doorways">
+                ${door("journal", "note", "Journal", more.journal ? plural2(more.journal, "entry", "entries") : journey.phase === "after" && !more.reflection ? "Look back" : "Write a line")}
+                ${door("rhythm", "sparkle", "Rhythm", more.goals || more.habits ? [more.goals ? plural2(more.goals, "goal") : "", more.habits ? plural2(more.habits, "habit") : ""].filter(Boolean).join(" · ") : "Goals & habits")}
+                ${door("people", "pin", "People & places", more.people || more.places ? [more.people ? plural2(more.people, "person", "people") : "", more.places ? plural2(more.places, "place") : ""].filter(Boolean).join(" · ") : "Who & where")}
+            </div>
+        </section>`;
+    }
     notesCard(journey) {
       if (!journey.notes.length) return html``;
       return html`<section class="card notes" aria-labelledby="notes-title">
             <h2 class="card__title" id="notes-title">Notes</h2>
-            <ul class="notes__list" role="list">${journey.notes.map((note) => html`<li data-key="${note.id}"><p>${note.content}</p><time>${dayName(note.occurredAt.slice(0, 10), journey.today)}</time></li>`)}</ul>
+            <ul class="notes__list" role="list">${journey.notes.map((note) => html`<li data-key="${note.id}"><p>${note.content}</p><time>${dayName(Temporal.instantToTripLocal(note.occurredAt, journey.trip.timeZone).slice(0, 10), journey.today)}</time></li>`)}</ul>
         </section>`;
     }
     // ------------------------------------------------------------ actions
@@ -7032,10 +8587,27 @@
             const done = action.dataset.done !== "1";
             const id = action.dataset.id ?? "";
             if (action.dataset.kind === "event") await deps.itinerary.setCompleted(id, done);
+            else if (action.dataset.kind === "payment") await deps.money.setPayablePaid(id, done);
             else if (action.dataset.kind === "prep") await deps.preparation.setCompleted(id, done);
             else await deps.tasks.setCompleted(id, done);
             break;
           }
+          case "open-moment": {
+            const id = action.dataset.id ?? "";
+            const refresh = () => this.refresh();
+            if (action.dataset.kind === "event") await openEventSheet(this.context, journey.trip, id, refresh);
+            else if (action.dataset.kind === "task") await openTaskSheet(this.context, journey.trip, id, refresh);
+            else if (action.dataset.kind === "prep") await openPrepSheet(this.context, id, refresh);
+            else if (action.dataset.kind === "payment") await openPayableSheet(this.context, journey.trip, id, refresh);
+            return;
+          }
+          case "habit":
+            haptic();
+            await deps.travel.setHabitSatisfied(action.dataset.id, tripId, journey.today, action.dataset.done !== "1");
+            break;
+          case "library":
+            await openLibrarySheet(this.context, journey.trip.id, new Set(journey.packing.entries.map((entry) => entry.item.id)), () => this.refresh());
+            return;
           case "money":
             openMoneySheet(this.context, journey.trip, journey.today, () => this.refresh());
             return;
@@ -7135,18 +8707,20 @@
       const next = document.createElement("div");
       next.className = "screen";
       next.dataset.screen = route.name;
-      const forward = previous?.name === "home" || previous?.name !== "trip" && route.name === "trip";
+      const depth = (name) => name === "home" ? 0 : name === "trip" ? 1 : name === "trip-section" ? 2 : 1;
+      const forward = depth(route.name) >= depth(previous?.name);
       document.documentElement.dataset.nav = forward ? "forward" : "back";
       try {
         await transition(async () => {
           await screen.mount(next);
           this.stage.replaceChildren(next);
+          this.screen = screen;
         });
       } catch (error) {
         this.stage.replaceChildren(next);
+        this.screen = screen;
         morph(next, html`<div class="page"><div class="empty"><p class="empty__title">Something went wrong</p><p class="empty__body">${errorMessage(error)}</p><a class="btn btn--soft" href="#/">Go home</a></div></div>`);
       }
-      this.screen = screen;
       this.dock.querySelectorAll("[data-nav]").forEach((link) => {
         if (link.dataset.nav === route.name) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
@@ -7169,6 +8743,12 @@
           return new InboxScreen(this.context);
         case "trip":
           return new TripScreen(this.context, route.tripId);
+        case "trip-section":
+          return route.section === "journal" ? new JournalScreen(this.context, route.tripId) : route.section === "rhythm" ? new RhythmScreen(this.context, route.tripId) : new PeopleScreen(this.context, route.tripId);
+        case "people":
+          return new PeopleDirectoryScreen(this.context);
+        case "documents":
+          return new DocumentsScreen(this.context);
       }
     }
     titleFor(route, root) {
@@ -7197,6 +8777,10 @@
           }
           return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
         case "expense":
+          if (intent.planned) {
+            const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
+            return html`<strong>${intent.text}</strong>${intent.amount !== void 0 ? html`<small>${new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount)}</small>` : ""}${intent.when ? html`<small>by ${dayName(intent.when.slice(0, 10), today)}</small>` : ""}`;
+          }
           return html`<strong>${intent.amount !== void 0 ? new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount) : "?"}</strong> ${intent.text}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
         case "event":
         case "task": {
@@ -7229,7 +8813,8 @@
                 ${this.target || this.trips.length ? html`<button class="capture-hint__to" type="button" data-act="target">${icon("route", "icon icon--xs")} ${this.destination(void 0)}</button>` : ""}`);
         return;
       }
-      const kind = KIND_WORDS[intent.kind];
+      const base = KIND_WORDS[intent.kind];
+      const kind = intent.planned ? { ...base, label: "To pay" } : intent.beforeTrip ? { ...base, label: "Before you go" } : intent.acquired ? { ...base, label: "Bought here" } : base;
       morph(this.hint, html`
             <div class="capture-hint__guess" data-kind="${intent.kind}">
                 <span class="capture-hint__icon">${icon(kind.icon)}</span>
@@ -7430,6 +9015,15 @@
       tripRepository
     );
     const tripService = new TripService(tripRepository, tripAggregateRepository);
+    const peopleService = new PeopleService(personRepository, encounterRepository, itineraryRepository);
+    const travelService = new TravelService(
+      preparationService,
+      taskService,
+      packingService,
+      goalsHabitsService,
+      habitCheckInRepository,
+      snapshotLoader
+    );
     const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository);
     const settingsService = new SettingsService(appSettingsRepository);
     const backupService = new BackupService(
@@ -7476,6 +9070,7 @@
       moneyService,
       itineraryService,
       taskService,
+      preparationService,
       rememberService,
       inboxService
     );
@@ -7496,7 +9091,11 @@
       backupDestination: new BrowserDownloadBackupDestination(),
       safety: backupSafety,
       settings: settingsService,
-      storage: storageStatusService
+      storage: storageStatusService,
+      people: peopleService,
+      documents: documentService,
+      goalsHabits: goalsHabitsService,
+      travel: travelService
     });
   }
   function renderFatalStartupError(error) {
