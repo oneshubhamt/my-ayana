@@ -61,7 +61,7 @@ const packing = new Application.PackingService(itemRepo, tripItemRepo);
 const packed = await packing.add(short.id, { name: "Charger", category: "Electronics", quantity: 1, acquiredDuringTrip: false });
 check((await packing.getItem(packed.item.id))?.name === "Charger", "Packing creates/reads the permanent Item.");
 check((await packing.getTripItem(packed.tripItem.id))?.state === "need", "Packing creates the TripItem.");
-const packedEdited = await packing.updateTripItem(packed.tripItem.id, { quantity: 2, bag: "Cabin" });
+const packedEdited = await packing.updateTripItem(packed.tripItem.id, { quantity: 2, state: "need", acquiredDuringTrip: false, bag: "Cabin" });
 check(packedEdited.quantity === 2 && packedEdited.bag === "Cabin", "Packing TripItem update succeeds.");
 let lifecycle = packedEdited;
 for (const expected of ["ready", "packed", "with-me", "return-packed", "home"]) {
