@@ -4,8 +4,8 @@ import { TripScopedController } from "./money";
 import { Accessibility, escapeHtml } from "./primitives";
 
 export class TaskController extends TripScopedController {
-    [key: string]: any;
-    constructor(tasks: any) {
+    declare private readonly tasks: Application.TaskService;
+    constructor(tasks: Application.TaskService) {
         super();
         this.tasks = tasks;
     }
