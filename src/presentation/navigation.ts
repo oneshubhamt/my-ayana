@@ -9,15 +9,20 @@ const PATHS: Readonly<Record<TopLevelRouteName, string>> = {
 export function icon(name: TopLevelRouteName): string {
     return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
 }
+export interface TripLifecyclePresentation {
+    readonly label: string;
+    readonly eyebrow: string;
+    readonly title: string;
+    readonly description: string;
+    readonly modules: readonly string[];
+}
+
 export interface RoutePresentationContract {
     readonly topLevel: Readonly<Record<TopLevelRouteName, { readonly label: string; readonly icon: TopLevelRouteName }>>;
-    readonly trip: Readonly<Record<TripLifecycle | "money", {
-        readonly label: string;
-        readonly eyebrow?: string;
-        readonly title?: string;
-        readonly description?: string;
-        readonly modules?: readonly string[];
-    }>>;
+    readonly trip: Readonly<
+        Record<TripLifecycle, TripLifecyclePresentation>
+        & { readonly money: { readonly label: string } }
+    >;
     readonly more: Readonly<Record<MoreSection, { readonly label: string; readonly description: string }>>;
 }
 
