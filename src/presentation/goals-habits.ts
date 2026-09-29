@@ -9,10 +9,10 @@ export class GoalsHabitsController extends TripScopedController {
         super();
         this.service = service;
     }
-    render(catalog: any) {
+    render(catalog: Application.GoalsHabitsCatalog): string {
         return `${this.renderPanel(catalog)}${this.renderGoalDialog()}${this.renderHabitDialog()}`;
     }
-    handleClick(container: any, target: any) {
+    handleClick(container: HTMLElement, target: Element): boolean {
         const goalButton = target.closest("[data-goal-action]");
         if (goalButton) {
             const action = goalButton.dataset.goalAction;
@@ -38,7 +38,7 @@ export class GoalsHabitsController extends TripScopedController {
             void this.deleteHabit(container, id, habitButton);
         return true;
     }
-    handleChange(container: any, target: any) {
+    handleChange(container: HTMLElement, target: EventTarget | null): boolean {
         if (!(target instanceof HTMLInputElement) || !target.matches("[data-goal-toggle]"))
             return false;
         const id = target.dataset.goalId;
@@ -46,7 +46,7 @@ export class GoalsHabitsController extends TripScopedController {
             void this.toggleGoal(container, id, target.checked, target);
         return true;
     }
-    handleSubmit(container: any, form: any) {
+    handleSubmit(container: HTMLElement, form: HTMLFormElement): boolean {
         if (form.matches("[data-goal-add-form]")) {
             void this.addGoal(container, form);
             return true;
@@ -65,7 +65,7 @@ export class GoalsHabitsController extends TripScopedController {
         }
         return false;
     }
-    renderPanel(catalog: any) {
+    private renderPanel(catalog: any) {
         const { goals, habits, summary } = catalog;
         const habitMarkers = habits.slice(0, 12).map((habit: any) => `<span data-cadence="${escapeHtml(habit.cadence)}"></span>`).join("");
         const goalStatus = summary.goalsTotal === 0
@@ -129,7 +129,7 @@ export class GoalsHabitsController extends TripScopedController {
   </div>
 </section>`;
     }
-    renderGoal(goal: any) {
+    private renderGoal(goal: any) {
         const id = escapeHtml(goal.id);
         const title = escapeHtml(goal.title);
         return `
@@ -142,7 +142,7 @@ export class GoalsHabitsController extends TripScopedController {
   <button class="goal-row__edit" type="button" data-goal-action="edit" data-goal-id="${id}" aria-label="Edit ${title}">Edit</button>
 </div>`;
     }
-    renderHabit(habit: any) {
+    private renderHabit(habit: any) {
         const id = escapeHtml(habit.id);
         const title = escapeHtml(habit.title);
         return `
@@ -152,7 +152,7 @@ export class GoalsHabitsController extends TripScopedController {
   <button class="habit-row__edit" type="button" data-habit-action="edit" data-habit-id="${id}" aria-label="Edit ${title}">Edit</button>
 </div>`;
     }
-    renderGoalDialog() {
+    private renderGoalDialog() {
         return `
 <dialog class="goal-dialog tc-dialog" data-goal-editor aria-labelledby="goal-editor-title">
   <form data-goal-edit-form novalidate>
@@ -162,7 +162,7 @@ export class GoalsHabitsController extends TripScopedController {
   </form>
 </dialog>`;
     }
-    renderHabitDialog() {
+    private renderHabitDialog() {
         return `
 <dialog class="habit-dialog tc-dialog" data-habit-editor aria-labelledby="habit-editor-title">
   <form data-habit-edit-form novalidate>
@@ -176,7 +176,7 @@ export class GoalsHabitsController extends TripScopedController {
   </form>
 </dialog>`;
     }
-    async addGoal(container: any, form: any) {
+    private async addGoal(container: any, form: any) {
         const tripId = this.tripId;
         const save = form.querySelector("[data-goal-add-save]");
         if (!tripId || save?.disabled)
@@ -201,7 +201,7 @@ export class GoalsHabitsController extends TripScopedController {
                 save.disabled = false;
         }
     }
-    async addHabit(container: any, form: any) {
+    private async addHabit(container: any, form: any) {
         const tripId = this.tripId;
         const save = form.querySelector("[data-habit-add-save]");
         if (!tripId || save?.disabled)
@@ -225,7 +225,7 @@ export class GoalsHabitsController extends TripScopedController {
                 save.disabled = false;
         }
     }
-    async toggleGoal(container: any, id: any, completed: any, checkbox: any) {
+    private async toggleGoal(container: any, id: any, completed: any, checkbox: any) {
         const tripId = this.tripId;
         if (!tripId || checkbox.disabled)
             return;
@@ -244,7 +244,7 @@ export class GoalsHabitsController extends TripScopedController {
             checkbox.disabled = false;
         }
     }
-    async openGoalEditor(container: any, id: any) {
+    private async openGoalEditor(container: any, id: any) {
         const tripId = this.tripId;
         try {
             const goal = await this.service.goal(id);
@@ -267,7 +267,7 @@ export class GoalsHabitsController extends TripScopedController {
             console.error("Goal could not be opened.", error);
         }
     }
-    async openHabitEditor(container: any, id: any) {
+    private async openHabitEditor(container: any, id: any) {
         const tripId = this.tripId;
         try {
             const habit = await this.service.habit(id);
@@ -293,7 +293,7 @@ export class GoalsHabitsController extends TripScopedController {
             console.error("Habit could not be opened.", error);
         }
     }
-    async saveGoal(container: any, form: any) {
+    private async saveGoal(container: any, form: any) {
         const tripId = this.tripId;
         const id = form.dataset.goalId;
         const save = form.querySelector("[data-goal-edit-save]");
@@ -323,7 +323,7 @@ export class GoalsHabitsController extends TripScopedController {
                 save.disabled = false;
         }
     }
-    async saveHabit(container: any, form: any) {
+    private async saveHabit(container: any, form: any) {
         const tripId = this.tripId;
         const id = form.dataset.habitId;
         const save = form.querySelector("[data-habit-edit-save]");
@@ -352,7 +352,7 @@ export class GoalsHabitsController extends TripScopedController {
                 save.disabled = false;
         }
     }
-    async deleteGoal(container: any, id: any, button: any) {
+    private async deleteGoal(container: any, id: any, button: any) {
         const tripId = this.tripId;
         if (!tripId || button.disabled)
             return;
@@ -376,7 +376,7 @@ export class GoalsHabitsController extends TripScopedController {
             button.disabled = false;
         }
     }
-    async deleteHabit(container: any, id: any, button: any) {
+    private async deleteHabit(container: any, id: any, button: any) {
         const tripId = this.tripId;
         if (!tripId || button.disabled)
             return;
@@ -400,14 +400,14 @@ export class GoalsHabitsController extends TripScopedController {
             button.disabled = false;
         }
     }
-    habitInput(form: any) {
+    private habitInput(form: any) {
         const data = new FormData(form);
         return {
             title: String(data.get("title") ?? ""),
             cadence: String(data.get("cadence") ?? "daily")
         };
     }
-    async refresh(container: any, tripId: any, feedback: any = undefined, invalidateDerived: any = true) {
+    private async refresh(container: any, tripId: any, feedback: any = undefined, invalidateDerived: any = true) {
         if (this.tripId !== tripId)
             return;
         const region = container.querySelector("[data-goals-habits-region]");
@@ -421,9 +421,9 @@ export class GoalsHabitsController extends TripScopedController {
         if (invalidateDerived)
             await this.notifyTripDataChanged(container, tripId);
     }
-    goalDialog(container: any) { return container.querySelector("[data-goal-editor]"); }
-    habitDialog(container: any) { return container.querySelector("[data-habit-editor]"); }
-    setError(form: any, selector: any, message: any) {
+    private goalDialog(container: any) { return container.querySelector("[data-goal-editor]"); }
+    private habitDialog(container: any) { return container.querySelector("[data-habit-editor]"); }
+    private setError(form: any, selector: any, message: any) {
         const element = form.querySelector(selector);
         if (element)
             element.textContent = message;
