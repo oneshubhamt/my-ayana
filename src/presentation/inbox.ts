@@ -1,4 +1,5 @@
 import type { InboxItemId, TripId } from "../domain";
+import type { PresentationContainer } from "./contracts";
 import * as Application from "../application";
 import { Format } from "./format";
 import { Accessibility, escapeHtml } from "./primitives";
@@ -14,7 +15,7 @@ export class InboxScreen {
         this.container = null;
         this.catalog = null;
     }
-    async mount(container: any) {
+    async mount(container: PresentationContainer): Promise<void> {
         const expectedHash = this.router.routeFor("inbox").hash;
         this.container = container;
         container.innerHTML = `<div class="screen" data-screen="inbox-loading"><div class="loading-state" role="status" aria-live="polite">Opening Inbox…</div></div>`;
