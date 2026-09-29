@@ -51,14 +51,14 @@ Structured data lives in IndexedDB in the `travel-companion` database. The curre
 
 ## QA
 
-Normal browser use still has no runtime dependency or build step. Development uses Node.js 20+ and the pinned TypeScript compiler.
+Normal browser use still has no runtime dependency or build step. Development uses Node.js 20+ and the pinned TypeScript 7.0.2 compiler.
 
 ```bash
 npm install
 npm test
 ```
 
-`npm test` first compiles the canonical `src/app.ts` source to the browser-ready `app.js`, then runs syntax and regression checks.
+`npm test` compiles the canonical `src/app.ts` source with TypeScript 7.0.2, promotes the emitted browser artifact to root `app.js`, then runs syntax and regression checks.
 
 This runs JavaScript syntax checks plus the Phase 17.11 architecture and transaction regression checks.
 
@@ -85,6 +85,8 @@ my-ayana/
 ├── ARCHITECTURE.md
 ├── DATA-ARCHITECTURE-17.11.md
 ├── PATCH-VERIFICATION-17.11.md
+├── scripts/
+│   └── promote-build.mjs
 ├── tsconfig.json
 ├── TYPESCRIPT-MIGRATION.md
 ├── package.json
