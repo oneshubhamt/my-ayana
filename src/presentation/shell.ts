@@ -11,7 +11,7 @@ import {
   TripWorkspaceScreen,
 } from "./trips";
 
-const topLevelNavigation = () => Application.RouteVocabulary.topLevel.map((route: any) => ({ route, ...RoutePresentation.topLevel[route] }));
+const topLevelNavigation = () => Application.ROUTE_VOCABULARY.topLevel.map((route: any) => ({ route, ...RoutePresentation.topLevel[route] }));
 export class AppShell {
     declare private readonly dependencies: AppShellDependencies;
     declare private root: HTMLElement;
