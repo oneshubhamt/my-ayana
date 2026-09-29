@@ -101,6 +101,7 @@ for (const className of exportedApplicationServices) {
   for (const method of publicMethods) {
     const signature = `${method[2]}${method[3]}`;
     check(!/\bany\b/.test(signature), `${className}.${method[1]} has no public any boundary.`);
+    check(method[3].includes(":"), `${className}.${method[1]} has an explicit result contract.`);
   }
 }
 
