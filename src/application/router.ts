@@ -1,7 +1,16 @@
-const freezeRouteList = (values: any) => Object.freeze([...values]);
+import type { TripId } from "../domain";
+import type {
+  MoreSection,
+  ResolvedRoute,
+  TopLevelRouteName,
+  TripLifecycle,
+} from "./contracts";
+
+const freezeRouteList = <const T extends readonly string[]>(values: T): readonly T[number][] =>
+    Object.freeze([...values]) as readonly T[number][];
 const LIFECYCLE_ROUTES = freezeRouteList(["plan", "travel", "return", "remember"]);
 const MONEY_ROUTE = "money";
-export const ROUTE_VOCABULARY: any = Object.freeze({
+export const ROUTE_VOCABULARY = Object.freeze({
     topLevel: freezeRouteList(["trips", "today", "inbox", "more"]),
     lifecycle: LIFECYCLE_ROUTES,
     money: MONEY_ROUTE,
@@ -14,12 +23,14 @@ const MORE_ROUTE_PATTERN = new RegExp(`^#/more/(${ROUTE_VOCABULARY.more.join("|"
 const WORKSPACE_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/(${ROUTE_VOCABULARY.lifecycle.join("|")})$`);
 const MONEY_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/${MONEY_ROUTE}$`);
 export class HashRouter {
-    [key: string]: any;
+    declare private listener: ((route: ResolvedRoute) => void) | null;
+    declare private readonly onHashChange: () => void;
+
     constructor() {
         this.listener = null;
         this.onHashChange = () => this.emit();
     }
-    start(listener: any) {
+    start(listener: (route: ResolvedRoute) => void): void {
         this.listener = listener;
         window.addEventListener("hashchange", this.onHashChange);
         if (!this.resolve(window.location.hash)) {
@@ -28,7 +39,7 @@ export class HashRouter {
         }
         this.emit();
     }
-    resolve(hash: any) {
+    resolve(hash: string): ResolvedRoute | null {
         if (hash === ROUTES.more.hash)
             return { kind: "more", name: "more", section: DEFAULT_MORE_SECTION, hash };
         const moreMatch = MORE_ROUTE_PATTERN.exec(hash);
@@ -41,8 +52,8 @@ export class HashRouter {
         const workspaceMatch = WORKSPACE_ROUTE_PATTERN.exec(hash);
         if (workspaceMatch?.[1] && workspaceMatch[2]) {
             try {
-                const tripId = decodeURIComponent(workspaceMatch[1]);
-                const lifecycle = workspaceMatch[2];
+                const tripId = decodeURIComponent(workspaceMatch[1]) as TripId;
+                const lifecycle = workspaceMatch[2] as TripLifecycle;
                 return { kind: "trip", name: "trip", tripId, lifecycle, hash };
             }
             catch {
@@ -52,7 +63,7 @@ export class HashRouter {
         const moneyMatch = MONEY_ROUTE_PATTERN.exec(hash);
         if (moneyMatch?.[1]) {
             try {
-                const tripId = decodeURIComponent(moneyMatch[1]);
+                const tripId = decodeURIComponent(moneyMatch[1]) as TripId;
                 return { kind: "trip-money", name: MONEY_ROUTE, tripId, hash };
             }
             catch {
@@ -61,19 +72,19 @@ export class HashRouter {
         }
         return null;
     }
-    routeFor(name: any) {
+    routeFor(name: TopLevelRouteName) {
         return ROUTES[name];
     }
-    tripWorkspaceHash(id: any, lifecycle: any) {
+    tripWorkspaceHash(id: TripId | string, lifecycle: TripLifecycle) {
         return `#/trip/${encodeURIComponent(id)}/${lifecycle}`;
     }
-    tripMoneyHash(id: any) {
+    tripMoneyHash(id: TripId | string) {
         return `#/trip/${encodeURIComponent(id)}/${MONEY_ROUTE}`;
     }
-    moreHash(section: any) {
+    moreHash(section: MoreSection) {
         return `#/more/${section}`;
     }
-    emit() {
+    private emit(): void {
         const route = this.resolve(window.location.hash);
         if (!route) {
             window.location.replace(ROUTES.trips.hash);
