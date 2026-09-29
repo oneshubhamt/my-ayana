@@ -25,6 +25,7 @@ const packageJson = JSON.parse(read("package.json"));
 const tsconfig = JSON.parse(read("tsconfig.json"));
 const main = read("src/main.ts");
 const bootstrap = read("src/bootstrap.ts");
+const applicationServices = read("src/application/services.ts");
 const dataIndex = read("src/data/index.ts");
 const applicationIndex = read("src/application/index.ts");
 const presentationIndex = read("src/presentation/index.ts");
@@ -58,6 +59,50 @@ check(!bootstrap.includes("globalThis"), "Bootstrap creates no compatibility glo
 check(!dataIndex.includes("legacyDataNamespace"), "Data barrel contains no compatibility adapter.");
 check(!applicationIndex.includes("namespace"), "Application barrel contains no compatibility namespace export.");
 check(!presentationIndex.includes("namespace"), "Presentation barrel contains no compatibility namespace export.");
+
+
+const exportedApplicationServices = [
+  "PreparationService",
+  "TaskService",
+  "GoalsHabitsService",
+  "PackingService",
+  "ItineraryService",
+  "TravelService",
+  "GlobalTodayService",
+  "ReturnService",
+  "RememberService",
+  "TripService",
+  "InboxDestinationHandlers",
+  "InboxService",
+  "MoneyService",
+  "ItemLibraryService",
+  "PeopleService",
+  "DocumentService",
+  "SettingsService",
+  "BackupService",
+];
+
+const classBlock = (source, className) => {
+  const start = source.indexOf(`export class ${className}`);
+  check(start >= 0, `${className} is exported.`);
+  const next = source.indexOf("\nexport class ", start + 1);
+  return source.slice(start, next >= 0 ? next : source.length);
+};
+
+check(!applicationServices.includes("[key: string]: any;"), "Exported Application services contain no permissive class index signatures.");
+for (const className of exportedApplicationServices) {
+  const block = classBlock(applicationServices, className);
+  const constructor = block.match(/constructor\(([\s\S]*?)\)\s*\{/);
+  if (constructor) {
+    check(!/\bany\b/.test(constructor[1]), `${className} constructor dependencies are explicitly typed.`);
+  }
+
+  const publicMethods = block.matchAll(/^\s{4}(?!private\b)(?:async\s+)?([A-Za-z0-9_]+)\(([^)]*)\)([^\n{]*)\{/gm);
+  for (const method of publicMethods) {
+    const signature = `${method[2]}${method[3]}`;
+    check(!/\bany\b/.test(signature), `${className}.${method[1]} has no public any boundary.`);
+  }
+}
 
 check(tsconfig.compilerOptions.strict === true, "Strict TypeScript remains enabled.");
 check(tsconfig.compilerOptions.noUncheckedIndexedAccess === true, "noUncheckedIndexedAccess remains enabled.");
