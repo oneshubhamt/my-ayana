@@ -22,13 +22,7 @@ jobs:
           node-version: 20
 
       - name: Install development toolchain
-        run: npm install --ignore-scripts --no-audit --no-fund
-
-      - name: Emit generated lockfile
-        run: |
-          echo "===AYANA_PACKAGE_LOCK_BEGIN==="
-          cat package-lock.json
-          echo "===AYANA_PACKAGE_LOCK_END==="
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Build and run full regression QA
         run: npm run test:full
