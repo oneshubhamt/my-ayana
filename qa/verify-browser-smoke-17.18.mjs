@@ -174,6 +174,64 @@ const waitForRoute = async (hash, selector, expectedTitle) => {
   check(state?.routeError === false, `${hash} avoids route-error state.`);
   check(state?.fatalError === false, `${hash} avoids fatal startup state.`);
   check(state?.title === expectedTitle, `${hash} sets title "${expectedTitle}", got "${state?.title}".`);
+  check(Date.now() - deadline + 15_000 < 8_000, `${hash} settles within the 8-second regression budget.`);
+};
+
+const waitFor = async (expression, message, timeout = 12_000) => {
+  const deadline = Date.now() + timeout;
+  let value;
+  while (Date.now() < deadline) {
+    value = await evaluateFor(sessionId, expression);
+    if (value) break;
+    await delay(80);
+  }
+  check(Boolean(value), message);
+  return value;
+};
+
+const click = (selector) => evaluateFor(
+  sessionId,
+  `(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    if (!(element instanceof HTMLElement)) return false;
+    element.click();
+    return true;
+  })()`,
+);
+
+const createTripViaUi = async ({ name, kind, startDate, endDate }) => {
+  await waitForRoute("#/trips", '[data-screen="trips"]', "Trips · Ayana");
+  await click('[data-trip-action="new"]');
+  await waitFor('document.querySelector("[data-trip-editor]")?.open === true', `Trip editor opens for ${name}.`);
+
+  await evaluateFor(
+    sessionId,
+    `(() => {
+      const form = document.querySelector("[data-trip-form]");
+      if (!(form instanceof HTMLFormElement)) return false;
+      const set = (fieldName, value) => {
+        const field = form.elements.namedItem(fieldName);
+        if (field instanceof HTMLInputElement) field.value = value;
+      };
+      set("name", ${JSON.stringify(name)});
+      set("startDate", ${JSON.stringify(startDate)});
+      set("endDate", ${JSON.stringify(endDate)});
+      set("timeZone", "Asia/Kolkata");
+      const kindInput = Array.from(form.querySelectorAll('input[name="kind"]')).find((input) => input.value === ${JSON.stringify(kind)});
+      if (kindInput instanceof HTMLInputElement) kindInput.checked = true;
+      form.requestSubmit();
+      return true;
+    })()`,
+  );
+
+  await waitFor(
+    `Array.from(document.querySelectorAll("[data-trip-id]")).some((row) => row.textContent?.includes(${JSON.stringify(name)}))`,
+    `Trip ${name} is created through the UI.`,
+  );
+  return evaluateFor(
+    sessionId,
+    `Array.from(document.querySelectorAll("[data-trip-id]")).find((row) => row.textContent?.includes(${JSON.stringify(name)}))?.getAttribute("data-trip-id") ?? null`,
+  );
 };
 
 const topLevelRoutes = [
