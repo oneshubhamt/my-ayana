@@ -70,7 +70,7 @@ export class ReturnController {
         }
         return false;
     }
-    handleChange(container: PresentationContainer, target: EventTarget | null): boolean {
+    handleChange(container: PresentationContainer, target: HTMLInputElement): boolean {
         if (target.matches("[data-return-task-toggle]")) {
             const id = target.dataset.taskId;
             if (id) void this.setTask(container, id, target.checked, target);
