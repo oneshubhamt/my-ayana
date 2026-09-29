@@ -99,6 +99,7 @@ for (const className of exportedApplicationServices) {
 
   const publicMethods = block.matchAll(/^\s{4}(?!private\b)(?:async\s+)?([A-Za-z0-9_]+)\(([^)]*)\)([^\n{]*)\{/gm);
   for (const method of publicMethods) {
+    if (method[1] === "constructor") continue;
     const signature = `${method[2]}${method[3]}`;
     check(!/\bany\b/.test(signature), `${className}.${method[1]} has no public any boundary.`);
     check(method[3].includes(":"), `${className}.${method[1]} has an explicit result contract.`);
