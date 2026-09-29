@@ -1,4 +1,4 @@
-import type { TripId } from "../domain";
+import type { Trip, TripId } from "../domain";
 import type { PresentationContainer } from "./contracts";
 import * as Application from "../application";
 import { Format } from "./format";
@@ -11,6 +11,11 @@ import { ReturnController } from "./return";
 import { TravelController } from "./travel";
 
 type TripFilter = "all" | "active" | "upcoming" | "extended" | "past";
+interface TripManagementCallbacks {
+    readonly onSaved?: (trip: Trip) => void | Promise<void>;
+    readonly onDeleted?: (tripId: TripId) => void | Promise<void>;
+}
+
 const FILTERS = [
     { id: "all", label: "All" },
     { id: "active", label: "Active" },
@@ -21,8 +26,8 @@ const FILTERS = [
 export class TripManagementController {
     declare private readonly trips: Application.TripService;
     constructor(trips: Application.TripService) { this.trips = trips; }
-    renderDialogs() { return `${this.renderEditorDialog()}${this.renderDeleteDialog()}`; }
-    handleClick(container: any, target: any, callbacks: any = {}) {
+    renderDialogs(): string { return `${this.renderEditorDialog()}${this.renderDeleteDialog()}`; }
+    handleClick(container: HTMLElement, target: Element, callbacks: TripManagementCallbacks = {}): boolean {
         const actionButton: any = target.closest("[data-trip-action]");
         if (!actionButton) return false;
         const action = actionButton.dataset.tripAction;
@@ -37,18 +42,18 @@ export class TripManagementController {
         else return false;
         return true;
     }
-    handleChange(container: any, target: any) {
+    handleChange(container: HTMLElement, target: Element): boolean {
         if (!(target instanceof HTMLInputElement) || target.name !== "startDate") return false;
         const end = container.querySelector('input[name="endDate"]');
         if (end) end.min = target.value;
         return true;
     }
-    handleSubmit(container: any, form: any, onSaved: any) {
+    handleSubmit(container: HTMLElement, form: HTMLFormElement, onSaved?: (trip: Trip) => void | Promise<void>): boolean {
         if (!form.matches("[data-trip-form]")) return false;
         void this.saveTrip(container, form, onSaved);
         return true;
     }
-    renderEditorDialog() {
+    private renderEditorDialog() {
         return `
 <dialog class="trip-dialog tc-dialog" data-trip-editor aria-labelledby="trip-editor-title">
   <form class="trip-form" data-trip-form novalidate>
@@ -103,7 +108,7 @@ export class TripManagementController {
   </form>
 </dialog>`;
     }
-    renderDeleteDialog() {
+    private renderDeleteDialog() {
         return `
 <dialog class="delete-dialog tc-dialog" data-trip-delete-dialog aria-labelledby="delete-trip-title">
   <div class="delete-dialog__body">
@@ -117,12 +122,12 @@ export class TripManagementController {
   </div>
 </dialog>`;
     }
-    async openEditorForId(container: any, tripId: any) {
+    private async openEditorForId(container: any, tripId: any) {
         const trip = await this.trips.get(tripId);
         if (trip)
             this.openEditor(container, trip);
     }
-    openEditor(container: any, trip: any = undefined) {
+    private openEditor(container: any, trip: any = undefined) {
         const dialog = this.editorDialog(container);
         const form = dialog?.querySelector("[data-trip-form]");
         if (!dialog || !form)
@@ -166,7 +171,7 @@ export class TripManagementController {
         Accessibility.openDialog(dialog);
         window.setTimeout(() => name?.focus(), 0);
     }
-    async saveTrip(container: any, form: any, onSaved: any) {
+    private async saveTrip(container: any, form: any, onSaved: any) {
         const save = form.querySelector("[data-trip-save]");
         if (save?.disabled) return;
         if (save) save.disabled = true;
@@ -192,7 +197,7 @@ export class TripManagementController {
         }
         finally { if (save) save.disabled = false; }
     }
-    async openDeleteForId(container: any, tripId: any) {
+    private async openDeleteForId(container: any, tripId: any) {
         const trip = await this.trips.get(tripId);
         const dialog = this.deleteDialog(container);
         if (!trip || !dialog)
@@ -205,7 +210,7 @@ export class TripManagementController {
             confirm.dataset.tripId = trip.id;
         Accessibility.openDialog(dialog);
     }
-    async confirmDelete(container: any, tripId: any, button: any, onDeleted: any) {
+    private async confirmDelete(container: any, tripId: any, button: any, onDeleted: any) {
         if (button.disabled) return;
         button.disabled = true;
         try {
@@ -219,15 +224,15 @@ export class TripManagementController {
             button.disabled = false;
         }
     }
-    setFormError(form: any, message: any) {
+    private setFormError(form: any, message: any) {
         const error = form.querySelector("[data-trip-form-error]");
         if (error)
             error.textContent = message;
     }
-    editorDialog(container: any) {
+    private editorDialog(container: any) {
         return container.querySelector("[data-trip-editor]");
     }
-    deleteDialog(container: any) {
+    private deleteDialog(container: any) {
         return container.querySelector("[data-trip-delete-dialog]");
     }
 }
@@ -256,7 +261,7 @@ export class TripsListScreen {
             if (window.location.hash === expectedHash) container.innerHTML = this.renderLoadError();
         }
     }
-    bind(container: any) {
+    private bind(container: any) {
         container.onclick = (event: any) => {
             const target = event.target;
             if (!(target instanceof Element)) return;
@@ -277,7 +282,7 @@ export class TripsListScreen {
             if (this.management.handleSubmit(container, form, async () => this.mount(container))) event.preventDefault();
         };
     }
-    renderTripLibrary(items: any, counts: any) {
+    private renderTripLibrary(items: any, counts: any) {
         const filter = FILTERS.find((item: any) => item.id === this.activeFilter) ?? FILTERS[0];
         const count = counts[this.activeFilter];
         const countLabel = `${count} ${count === 1 ? "trip" : "trips"}`;
@@ -308,14 +313,14 @@ export class TripsListScreen {
   ${this.management.renderDialogs()}
 </div>`;
     }
-    renderFilter(id: any, label: any, count: any) {
+    private renderFilter(id: any, label: any, count: any) {
         const selected = id === this.activeFilter;
         return `<button class="trip-filter${selected ? " is-active" : ""}" type="button" data-trip-filter="${id}" aria-pressed="${selected}"><span>${label}</span><span class="trip-filter__count">${count}</span></button>`;
     }
-    renderTripList(items: any) {
+    private renderTripList(items: any) {
         return `<div class="trip-list trip-gallery" role="list">${items.map((trip: any) => this.renderTripRow(trip)).join("")}</div>`;
     }
-    renderTripRow(trip: any) {
+    private renderTripRow(trip: any) {
         const status = this.trips.classify(trip);
         const name = escapeHtml(trip.name);
         const statusLabel = Format.tripStatus(status);
@@ -337,7 +342,7 @@ export class TripsListScreen {
   <button class="trip-row__edit" type="button" data-trip-action="edit" data-trip-id="${escapeHtml(trip.id)}" aria-label="Edit ${name}">Edit</button>
 </article>`;
     }
-    renderEmptyFilter(filter: any) {
+    private renderEmptyFilter(filter: any) {
         if (filter === "all") {
             return `
   <section class="trip-empty tc-card tc-empty-state">
@@ -359,8 +364,8 @@ export class TripsListScreen {
   <button class="tc-button" type="button" data-trip-action="clear-filter">Show all trips</button>
 </section>`;
     }
-    renderLoading(label: any) { return `<div class="screen" data-screen="loading"><div class="loading-state" role="status" aria-live="polite">Loading ${escapeHtml(label.toLowerCase())}…</div></div>`; }
-    renderLoadError() { return `<div class="screen" data-screen="error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Local data is unavailable</p><p>Ayana could not read its trip records in this browser.</p></section></div>`; }
+    private renderLoading(label: any) { return `<div class="screen" data-screen="loading"><div class="loading-state" role="status" aria-live="polite">Loading ${escapeHtml(label.toLowerCase())}…</div></div>`; }
+    private renderLoadError() { return `<div class="screen" data-screen="error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Local data is unavailable</p><p>Ayana could not read its trip records in this browser.</p></section></div>`; }
 }
 const lifecycleSections = () => Application.ROUTE_VOCABULARY.lifecycle.map((id) => ({ id, ...RoutePresentation.trip[id] }));
 export class TripWorkspaceScreen {
@@ -415,7 +420,7 @@ export class TripWorkspaceScreen {
         this.rememberUI.setTripDataChangedHandler(refreshDerived);
         this.moneyUI.setTripDataChangedHandler(refreshDerived);
     }
-    async mountWorkspace(container: any, route: any) {
+    async mountWorkspace(container: PresentationContainer, route: Extract<Application.ResolvedRoute, { kind: "trip" }>): Promise<void> {
         const existing = container.querySelector('[data-screen="trip"][data-trip-detail]');
         const existingTripId = existing instanceof HTMLElement ? existing.dataset.tripDetail : null;
         if (existingTripId === route.tripId && this.currentWorkspaceRoute?.tripId === route.tripId && this.currentWorkspaceRoute?.lifecycle !== route.lifecycle) {
@@ -453,7 +458,7 @@ export class TripWorkspaceScreen {
                 container.innerHTML = this.renderLoadError();
         }
     }
-    async transitionWorkspaceLifecycle(container: any, route: any) {
+    private async transitionWorkspaceLifecycle(container: any, route: any) {
         const transition = ++this.workspaceTransitionSequence;
         const expectedHash = route.hash;
         const screen = container.querySelector('[data-screen="trip"][data-trip-detail]');
@@ -527,7 +532,7 @@ export class TripWorkspaceScreen {
             }
         }
     }
-    async refreshDerivedWorkspace(container: any, tripId: any) {
+    private async refreshDerivedWorkspace(container: any, tripId: any) {
         if (this.currentTripId !== tripId)
             return;
         const screen = container.querySelector("[data-trip-detail]");
@@ -542,7 +547,7 @@ export class TripWorkspaceScreen {
             return;
         this.replaceDerivedWorkspace(screen, trip, tripStatus, money);
     }
-    replaceDerivedWorkspace(screen: any, trip: any, tripStatus: any, money: any) {
+    private replaceDerivedWorkspace(screen: any, trip: any, tripStatus: any, money: any) {
         const currentHeader = screen.querySelector("[data-trip-summary-header]");
         const currentInstruments = screen.querySelector("[data-trip-instruments]");
         if (currentHeader) {
@@ -558,7 +563,7 @@ export class TripWorkspaceScreen {
             if (next) currentInstruments.replaceWith(next);
         }
     }
-    async mountMoney(container: any, route: any) {
+    async mountMoney(container: PresentationContainer, route: Extract<Application.ResolvedRoute, { kind: "trip-money" }>): Promise<void> {
         this.currentTripId = route.tripId;
         this.currentWorkspaceRoute = null;
         this.currentMoneyRoute = route;
@@ -590,7 +595,7 @@ export class TripWorkspaceScreen {
                 container.innerHTML = this.renderLoadError();
         }
     }
-    bind(container: any) {
+    private bind(container: any) {
         container.onclick = (event: any) => {
             const target = event.target;
             if (!(target instanceof Element)) return;
@@ -599,7 +604,7 @@ export class TripWorkspaceScreen {
             if (this.returnUI.handleClick(container, target)) return;
             if (this.rememberUI.handleClick(container, target)) return;
             if (this.moneyUI.handleClick(container, target)) return;
-            this.management.handleClick(container, target, { onSaved: async (saved: any) => this.remountAfterSave(container, saved), onDeleted: async () => { window.location.hash = this.router.routeFor("trips").hash; } });
+            this.management.handleClick(container, target, { onSaved: async (saved: Trip) => this.remountAfterSave(container, saved), onDeleted: async () => { window.location.hash = this.router.routeFor("trips").hash; } });
         };
         container.oninput = (event: any) => {
             const target = event.target;
@@ -620,10 +625,10 @@ export class TripWorkspaceScreen {
             if (this.planUI.handleSubmit(container, form)) { event.preventDefault(); return; }
             if (this.rememberUI.handleSubmit(container, form)) { event.preventDefault(); return; }
             if (this.moneyUI.handleSubmit(container, form)) { event.preventDefault(); return; }
-            if (this.management.handleSubmit(container, form, async (saved: any) => this.remountAfterSave(container, saved))) event.preventDefault();
+            if (this.management.handleSubmit(container, form, async (saved: Trip) => this.remountAfterSave(container, saved))) event.preventDefault();
         };
     }
-    async remountAfterSave(container: any, saved: any) {
+    private async remountAfterSave(container: any, saved: any) {
         if (this.currentWorkspaceRoute) {
             const route: any = { ...this.currentWorkspaceRoute, tripId: saved.id, hash: window.location.hash };
             await this.mountWorkspace(container, route);
@@ -633,7 +638,7 @@ export class TripWorkspaceScreen {
             await this.mountMoney(container, route);
         }
     }
-    renderTripWorkspace(trip: any, lifecycle: any, plan: any, travel: any, returns: any, remember: any, tripStatus: any, money: any) {
+    private renderTripWorkspace(trip: any, lifecycle: any, plan: any, travel: any, returns: any, remember: any, tripStatus: any, money: any) {
         const id = escapeHtml(trip.id);
         const section = lifecycleSections().find((item) => item.id === lifecycle) ?? lifecycleSections()[0]!;
         return `
@@ -663,7 +668,7 @@ ${this.renderTripInstruments(trip, tripStatus, money, false)}
   ${this.management.renderDialogs()}
 </div>`;
     }
-    renderMoneyWorkspace(trip: any, money: any, tripStatus: any) {
+    private renderMoneyWorkspace(trip: any, money: any, tripStatus: any) {
         const id = escapeHtml(trip.id);
         return `<div class="screen trip-detail trip-workspace trip-money-screen" data-screen="trip-money" data-trip-detail="${id}" data-trip-kind="${trip.kind}">
 <a class="back-link" href="${this.router.tripWorkspaceHash(trip.id, "travel")}">← Trip</a>
@@ -677,7 +682,7 @@ ${this.renderTripInstruments(trip, tripStatus, money, true)}
 ${this.management.renderDialogs()}
       </div>`;
     }
-    renderTripHeader(trip: any, tripStatus: any) {
+    private renderTripHeader(trip: any, tripStatus: any) {
         const id = escapeHtml(trip.id);
         return `
 <header class="trip-detail__header trip-workspace__header" data-trip-summary-header>
@@ -700,7 +705,7 @@ ${this.management.renderDialogs()}
   </details>
 </header>`;
     }
-    renderTripInstruments(trip: any, tripStatus: any, money: any, moneySelected: any = false) {
+    private renderTripInstruments(trip: any, tripStatus: any, money: any, moneySelected: any = false) {
         const currency = money.settings.currency;
         const remaining = money.summary.remaining;
         const moneyValue = remaining === undefined
@@ -719,21 +724,21 @@ ${this.management.renderDialogs()}
   </a>
 </section>`;
     }
-    renderStatusInstrument(tripStatus: any) {
+    private renderStatusInstrument(tripStatus: any) {
         const statusLabel = tripStatus ? Format.derivedTripStatus(tripStatus.status) : "—";
         const phaseLabel = tripStatus ? Format.tripStatusPhase(tripStatus.phase) : "Trip status";
         const detail = tripStatus ? (tripStatus.issues.length ? `${tripStatus.issues.length} ${tripStatus.issues.length === 1 ? "signal" : "signals"}` : "No current blockers") : "Derived from trip records";
         return `<div class="trip-instrument trip-instrument--status"><span class="trip-instrument__eyebrow">Trip status</span><strong>${escapeHtml(statusLabel)}</strong><small>${escapeHtml(phaseLabel)} · ${escapeHtml(detail)}</small></div>`;
     }
-    formatSignedTripMoney(amount: any, currency: any) {
+    private formatSignedTripMoney(amount: any, currency: any) {
         const value = Format.currency(Math.abs(amount), currency);
         return amount < 0 ? `−${value}` : value;
     }
-    renderLifecycleLink(tripId: any, target: any, label: any, active: any) {
+    private renderLifecycleLink(tripId: any, target: any, label: any, active: any) {
         const selected = target === active;
         return `<a class="workspace-nav__item tc-tab${selected ? " is-active" : ""}" href="${this.router.tripWorkspaceHash(tripId, target)}" data-lifecycle-link="${target}"${selected ? ' aria-current="page"' : ""}>${label}</a>`;
     }
-    renderLifecycleSection(section: any) {
+    private renderLifecycleSection(section: any) {
         return `
 <section class="workspace-stage tc-card" aria-labelledby="workspace-stage-title" data-workspace-stage="${section.id}">
   <div class="workspace-stage__copy">
@@ -746,16 +751,16 @@ ${this.management.renderDialogs()}
   </div>
 </section>`;
     }
-    renderLoading(label: any) {
+    private renderLoading(label: any) {
         return `<div class="screen" data-screen="loading"><div class="loading-state" role="status" aria-live="polite">Loading ${escapeHtml(label.toLowerCase())}…</div></div>`;
     }
-    renderLoadError() {
+    private renderLoadError() {
         return `<div class="screen" data-screen="error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Local data is unavailable</p><p>Ayana could not read its trip records in this browser.</p></section></div>`;
     }
-    renderMissingTrip() {
+    private renderMissingTrip() {
         return `<div class="screen" data-screen="trip-missing"><a class="back-link" href="${this.router.routeFor("trips").hash}">← Trips</a><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Trip not found</p><p>This trip may have been removed from local storage.</p></section></div>`;
     }
-    lifecycleLabel(lifecycle: any) {
+    private lifecycleLabel(lifecycle: any) {
         return lifecycleSections().find((item: any) => item.id === lifecycle)?.label ?? "Trip";
     }
 }
