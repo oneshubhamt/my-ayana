@@ -69,8 +69,9 @@ GitHub Actions runs `npm run test:full` automatically on pushes to `main` and on
 ## Architecture documentation
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — current product and engineering architecture.
-- [`DATA-ARCHITECTURE-17.11.md`](DATA-ARCHITECTURE-17.11.md) — current persistence/data contract.
+- [`DATA-ARCHITECTURE-17.11.md`](DATA-ARCHITECTURE-17.11.md) — persistence/data contract lineage.
 - [`PATCH-VERIFICATION-17.11.md`](PATCH-VERIFICATION-17.11.md) — Phase 17.11 verification record.
+- [`PHASE-17.18.md`](PHASE-17.18.md) — final cleanup scope and certification contract.
 
 ## Repository layout
 
@@ -89,10 +90,13 @@ my-ayana/
 ├── styles.css
 ├── qa/
 │   ├── verify-architecture-closure-17.11.mjs
-│   └── verify-transaction-patch-17.11.mjs
+│   ├── verify-transaction-patch-17.11.mjs
+│   ├── verify-system-regression-17.18.mjs
+│   └── verify-browser-smoke-17.18.mjs
 ├── ARCHITECTURE.md
 ├── DATA-ARCHITECTURE-17.11.md
 ├── PATCH-VERIFICATION-17.11.md
+├── PHASE-17.18.md
 ├── scripts/
 │   └── build.mjs
 ├── tsconfig.json
