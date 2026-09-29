@@ -1,3 +1,4 @@
+import type { InboxItemId, TripId } from "../domain";
 import * as Application from "../application";
 import { Format } from "./format";
 import { Accessibility, escapeHtml } from "./primitives";
@@ -225,16 +226,16 @@ export class InboxScreen {
             message.classList.remove("is-error");
         }
         try {
-            const current = await this.service.get(itemId.value);
+            const current = await this.service.get(itemId.value as InboxItemId);
             if (!current)
                 throw new Error("Inbox item not found.");
             if (content.value !== current.content)
                 await this.service.update(current.id, content.value);
-            const input: any = {
-                destination: destination.value
+            const input: Application.InboxOrganizeInput = {
+                destination: destination.value as Application.InboxDestination,
             };
             if (tripId instanceof HTMLSelectElement && tripId.value)
-                input.tripId = tripId.value;
+                input.tripId = tripId.value as TripId;
             if (when instanceof HTMLInputElement && when.value)
                 input.startsAtLocal = when.value;
             if (cadence instanceof HTMLSelectElement)
@@ -253,7 +254,7 @@ export class InboxScreen {
                 input.documentUrl = documentUrl.value;
             if (documentNotes instanceof HTMLTextAreaElement && documentNotes.value.trim())
                 input.documentNotes = documentNotes.value;
-            await this.service.organize(itemId.value, input);
+            await this.service.organize(itemId.value as InboxItemId, input);
             form.closest("dialog")?.close();
             await this.refresh();
             this.setMessage(`Moved to ${this.service.destinationLabel(input.destination)}.`, false);
