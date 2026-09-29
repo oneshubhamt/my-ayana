@@ -13,7 +13,7 @@ export class GoalsHabitsController extends TripScopedController {
         return `${this.renderPanel(catalog)}${this.renderGoalDialog()}${this.renderHabitDialog()}`;
     }
     handleClick(container: HTMLElement, target: Element): boolean {
-        const goalButton = target.closest("[data-goal-action]");
+        const goalButton = target.closest<HTMLElement>("[data-goal-action]");
         if (goalButton) {
             const action = goalButton.dataset.goalAction;
             const id = goalButton.dataset.goalId;
@@ -25,7 +25,7 @@ export class GoalsHabitsController extends TripScopedController {
                 void this.deleteGoal(container, id, goalButton);
             return true;
         }
-        const habitButton = target.closest("[data-habit-action]");
+        const habitButton = target.closest<HTMLElement>("[data-habit-action]");
         if (!habitButton)
             return false;
         const action = habitButton.dataset.habitAction;
