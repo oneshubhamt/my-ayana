@@ -291,7 +291,7 @@ export class PlaceVisitRepository extends TripScopedRepository<
 
   deleteWithLifecycle(visit: PlaceVisit): Promise<void> {
     return this.database.deletePlaceVisitLifecycle(
-      PersistedRecordAdapters.toPersisted(visit),
+      PersistedRecordAdapters.toPersisted(STORES.placeVisits, visit),
     );
   }
 }
