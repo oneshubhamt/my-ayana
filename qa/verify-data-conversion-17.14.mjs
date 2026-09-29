@@ -93,13 +93,16 @@ check(!legacy.includes("class AppDatabase"), "AppDatabase no longer exists in th
 check(!legacy.includes("class EntityRepository"), "Repository base implementation is removed from the legacy monolith.");
 check(!legacy.includes("class BackupRepository"), "BackupRepository is removed from the legacy monolith.");
 check(
-  legacy.includes("var Application;"),
-  "Application remains deferred to Phase 17.15.",
+  legacy.includes('import { legacyApplicationNamespace } from "../application";'),
+  "Legacy Presentation/Bootstrap consumes the extracted Application namespace adapter.",
 );
+check(!legacy.includes("class TripSnapshotLoader"), "Application snapshot logic is absent from the legacy runtime.");
+check(!legacy.includes("class TripService"), "Application services are absent from the legacy runtime.");
 
+const dataPhaseMinor = Number(packageJson.version.split(".")[1]);
 check(
-  packageJson.version === "17.14.0",
-  "Package version identifies Phase 17.14.",
+  packageJson.version.startsWith("17.") && dataPhaseMinor >= 14,
+  "Package version is Phase 17.14 or later.",
 );
 check(
   packageJson.scripts.qa.includes("verify-data-conversion-17.14.mjs"),

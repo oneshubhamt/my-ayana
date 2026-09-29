@@ -5,7 +5,14 @@ import { webcrypto } from 'node:crypto';
 
 const root = new URL('../', import.meta.url);
 const code = fs.readFileSync(new URL('app.js', root), 'utf8');
-const source = fs.readFileSync(new URL('src/legacy/app.ts', root), 'utf8');
+const applicationSource = [
+  'src/application/foundation.ts',
+  'src/application/snapshots.ts',
+  'src/application/services.ts',
+  'src/application/router.ts'
+].map((path) => fs.readFileSync(new URL(path, root), 'utf8')).join('\n');
+const legacySource = fs.readFileSync(new URL('src/legacy/app.ts', root), 'utf8');
+const source = `${applicationSource}\n${legacySource}`;
 
 class FakeElement {
   constructor() {
@@ -68,7 +75,7 @@ const { Application, UI } = context.TravelCompanion;
 let checks = 0;
 const check = (condition, message) => { assert.ok(condition, message); checks += 1; };
 
-// Static architecture checks from the canonical legacy source during staged extraction.
+// Static architecture checks across the canonical staged Application + Presentation sources.
 check(/itinerary:\s*\["itineraryEvents", "people", "documents", "moneySettings"/.test(source), 'Dedicated itinerary snapshot profile is present.');
 const itineraryBlock = source.slice(source.indexOf('class ItineraryService'), source.indexOf('Application.ItineraryService = ItineraryService'));
 check(!itineraryBlock.includes('this.money'), 'ItineraryService no longer depends on MoneyService.');
