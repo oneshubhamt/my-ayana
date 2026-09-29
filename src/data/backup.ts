@@ -98,6 +98,9 @@ type RecordLike = Record<string, unknown>;
 const isObject = (value: unknown): value is RecordLike =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
+const hasOwn = (value: object, key: PropertyKey): boolean =>
+  Object.prototype.hasOwnProperty.call(value, key);
+
 const isText = (value: unknown): value is string => typeof value === "string";
 const isNonEmptyText = (value: unknown): value is string =>
   isText(value) && value.trim().length > 0;
@@ -239,7 +242,7 @@ function validateRecord(
   const allowed = new Set([...schema.required, ...schema.optional]);
 
   for (const field of schema.required) {
-    if (!Object.hasOwn(record, field)) {
+    if (!hasOwn(record, field)) {
       errors.push(`${store}[${index}] is missing ${field}.`);
     } else if (!fieldIsValid(store, field, record[field])) {
       errors.push(`${store}[${index}].${field} has an invalid value.`);
@@ -248,7 +251,7 @@ function validateRecord(
 
   for (const field of schema.optional) {
     if (
-      Object.hasOwn(record, field) &&
+      hasOwn(record, field) &&
       record[field] !== undefined &&
       !fieldIsValid(store, field, record[field])
     ) {
@@ -266,7 +269,7 @@ function validateRecord(
     if (record.reusable === false && !isNonEmptyText(record.tripId)) {
       errors.push(`${store}[${index}] trip-owned document requires tripId.`);
     }
-    if (record.reusable === true && Object.hasOwn(record, "tripId")) {
+    if (record.reusable === true && hasOwn(record, "tripId")) {
       errors.push(`${store}[${index}] reusable document must not contain tripId.`);
     }
   }
@@ -274,7 +277,7 @@ function validateRecord(
   if (store === STORES.workItems) {
     if (
       record.kind !== "task" &&
-      ["priority", "dueAt", "note"].some((field) => Object.hasOwn(record, field))
+      ["priority", "dueAt", "note"].some((field) => hasOwn(record, field))
     ) {
       errors.push(`${store}[${index}] non-task work item contains task-only fields.`);
     }
@@ -395,7 +398,7 @@ export class BackupRepository {
     const entries = await Promise.all(
       USER_STORES.map(async (store) => [store, await this.database.getAll(store)] as const),
     );
-    return Object.fromEntries(entries) as UserData;
+    return Object.fromEntries(entries) as unknown as UserData;
   }
 
   async summary(): Promise<{

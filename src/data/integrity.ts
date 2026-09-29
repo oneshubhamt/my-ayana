@@ -38,6 +38,9 @@ const asRecord = (value: unknown): RecordLike =>
     ? (value as RecordLike)
     : {};
 
+const hasOwn = (value: object, key: PropertyKey): boolean =>
+  Object.prototype.hasOwnProperty.call(value, key);
+
 const records = (
   data: IntegrityData,
   store: UserStoreName,
@@ -222,7 +225,7 @@ export function analyzeIntegrity(data: IntegrityData = {}): IntegrityResult {
         "trip-document-missing-tripId",
       );
     }
-    if (document.reusable === true && Object.hasOwn(document, "tripId")) {
+    if (document.reusable === true && hasOwn(document, "tripId")) {
       add(
         "documents.ownership",
         document.id,
