@@ -1,4 +1,23 @@
-const SHORT_TRIP_EMPHASIS: any = {
+import type { TripKind } from "../domain";
+
+export interface TripPresentationEmphasis {
+    readonly kind: TripKind;
+    readonly plan: {
+        readonly eyebrow: string;
+        readonly title: string;
+        readonly description: string;
+        readonly moduleOrder: readonly string[];
+    };
+    readonly travel: {
+        readonly eyebrow: string;
+        readonly title: string;
+        readonly description: string;
+        readonly metricOrder: readonly string[];
+        readonly panelOrder: readonly string[];
+    };
+}
+
+const SHORT_TRIP_EMPHASIS: TripPresentationEmphasis = {
     kind: "short",
     plan: {
         eyebrow: "Before the trip",
@@ -14,7 +33,7 @@ const SHORT_TRIP_EMPHASIS: any = {
         panelOrder: ["events", "items", "tasks", "habits"],
     }
 };
-const EXTENDED_STAY_EMPHASIS: any = {
+const EXTENDED_STAY_EMPHASIS: TripPresentationEmphasis = {
     kind: "extended",
     plan: {
         eyebrow: "Set up the stay",
@@ -30,6 +49,6 @@ const EXTENDED_STAY_EMPHASIS: any = {
         panelOrder: ["tasks", "habits", "events", "items"],
     }
 };
-export function tripPresentationEmphasis(kind: any) {
+export function tripPresentationEmphasis(kind: TripKind): TripPresentationEmphasis {
     return kind === "extended" ? EXTENDED_STAY_EMPHASIS : SHORT_TRIP_EMPHASIS;
 }
