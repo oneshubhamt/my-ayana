@@ -17,7 +17,7 @@ export interface RecordsApi {
 }
 
 export interface TextApi {
-    required(value: string, maxLength: number, emptyMessage: string, longMessage: string, makeError: ErrorFactory, collapseWhitespace?: boolean): string;
+    required(value: string | null | undefined, maxLength: number, emptyMessage: string, longMessage: string, makeError: ErrorFactory, collapseWhitespace?: boolean): string;
     optional(value: string | null | undefined, maxLength: number, longMessage: string, makeError: ErrorFactory, collapseWhitespace?: boolean): string | undefined;
     key(value: string): string;
     assignOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void;
@@ -246,12 +246,12 @@ export const Dates = {} as DatesApi;
     Dates.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso;
 }
 
-export function normalizeCurrencyCode(value: string): CurrencyCode | null {
-    const normalized = value.trim().toUpperCase();
+export function normalizeCurrencyCode(value: string | null | undefined): CurrencyCode | null {
+    const normalized = value?.trim().toUpperCase() ?? "";
     return /^[A-Z]{3}$/.test(normalized) ? normalized as CurrencyCode : null;
 }
 
-export function normalizeTwoDecimalCurrencyCode(value: string): CurrencyCode | null {
+export function normalizeTwoDecimalCurrencyCode(value: string | null | undefined): CurrencyCode | null {
     const currency = normalizeCurrencyCode(value);
     if (!currency)
         return null;
