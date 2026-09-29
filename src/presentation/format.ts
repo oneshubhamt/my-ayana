@@ -1,7 +1,34 @@
 import * as Application from "../application";
+import type {
+    HabitCadence,
+    IanaTimeZone,
+    ISODate,
+    ISOInstant,
+    Person,
+    TripKind,
+} from "../domain";
 import { escapeHtml } from "./primitives";
 
-export const Format: any = {};
+export interface FormatApi {
+    time(iso: ISOInstant | string, twoDigitHour?: boolean, timeZone?: string): string;
+    compactDateTime(iso: ISOInstant | string, twoDigitHour?: boolean, timeZone?: string): string;
+    date(iso: ISODate | string, includeYear?: boolean): string;
+    weekdayDate(iso: ISODate | string, includeYear?: boolean): string;
+    timelineDate(iso: ISODate | string): string;
+    dateTime(iso: ISOInstant | string, timeZone?: string): string;
+    currency(amount: number, currencyCode: string): string;
+    dateRange(startIso: ISODate | string, endIso: ISODate | string): string;
+    localDateTimeInput(iso: ISOInstant | string, timeZone?: string): string;
+    personLabel(person: Person): string;
+    timeZoneOptions(): string;
+    tripStatus(status: "active" | "upcoming" | "past"): string;
+    derivedTripStatus(status: "not-started" | "needs-attention" | "ready" | "complete" | "in-progress"): string;
+    tripStatusPhase(phase: "departure" | "return" | "closure" | "active"): string;
+    tripKind(kind: TripKind): string;
+    habitCadence(cadence: HabitCadence): string;
+}
+
+export const Format = {} as FormatApi;
 {
     function isoDate(iso: any) {
         return Application.Temporal.isoDateAtNoon(iso);
