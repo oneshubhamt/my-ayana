@@ -17,8 +17,16 @@ export const ROUTE_VOCABULARY = Object.freeze({
     more: freezeRouteList(["items", "people", "documents", "export", "settings"])
 });
 export const RouteVocabulary = ROUTE_VOCABULARY;
-const ROUTES = Object.freeze(Object.fromEntries(ROUTE_VOCABULARY.topLevel.map((name: any) => [name, Object.freeze({ kind: "top-level", name, hash: `#/${name}` })])));
-const DEFAULT_MORE_SECTION = ROUTE_VOCABULARY.more[0];
+type TopLevelRoute = Extract<ResolvedRoute, { kind: "top-level" }>;
+const ROUTES = Object.freeze(
+    Object.fromEntries(
+        ROUTE_VOCABULARY.topLevel.map((name) => [
+            name,
+            Object.freeze({ kind: "top-level", name, hash: `#/${name}` }),
+        ]),
+    ),
+) as Readonly<Record<TopLevelRouteName, TopLevelRoute>>;
+const DEFAULT_MORE_SECTION = ROUTE_VOCABULARY.more[0] as MoreSection;
 const MORE_ROUTE_PATTERN = new RegExp(`^#/more/(${ROUTE_VOCABULARY.more.join("|")})$`);
 const WORKSPACE_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/(${ROUTE_VOCABULARY.lifecycle.join("|")})$`);
 const MONEY_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/${MONEY_ROUTE}$`);
@@ -44,7 +52,7 @@ export class HashRouter {
             return { kind: "more", name: "more", section: DEFAULT_MORE_SECTION, hash };
         const moreMatch = MORE_ROUTE_PATTERN.exec(hash);
         if (moreMatch?.[1]) {
-            return { kind: "more", name: "more", section: moreMatch[1], hash };
+            return { kind: "more", name: "more", section: moreMatch[1] as MoreSection, hash };
         }
         const topLevel = Object.values(ROUTES).find((route: any) => route.hash === hash);
         if (topLevel)
