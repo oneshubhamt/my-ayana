@@ -12,7 +12,7 @@ export class TaskController extends TripScopedController {
     }
     render(catalog: Application.TaskCatalog): string { this.timeZone = catalog.timeZone ?? Application.Temporal.systemTimeZone(); return `${this.renderPanel(catalog)}${this.renderEditorDialog()}`; }
     handleClick(container: HTMLElement, target: Element): boolean {
-        const button = target.closest("[data-task-action]");
+        const button = target.closest<HTMLElement>("[data-task-action]");
         if (!button) return false;
         const action = button.dataset.taskAction;
         const id = button.dataset.taskId;
