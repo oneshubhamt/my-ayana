@@ -1,4 +1,77 @@
-import { DATA_LIMITS } from "../data";
+import {
+  AppSettingsRepository,
+  BackupRepository,
+  CategoryBudgetRepository,
+  DATA_LIMITS,
+  DocumentRepository,
+  EncounterRepository,
+  ExpenseCategoryRepository,
+  ExpenseRepository,
+  GoalRepository,
+  HabitCheckInRepository,
+  HabitRepository,
+  InboxRepository,
+  ItemRepository,
+  ItineraryRepository,
+  JournalRepository,
+  PayableRepository,
+  PersonRepository,
+  PlaceRepository,
+  PlaceVisitRepository,
+  PreparationRepository,
+  TaskRepository,
+  TripAggregateRepository,
+  TripItemRepository,
+  TripMoneySettingsRepository,
+  TripRepository,
+} from "../data";
+import type {
+  CategoryBudget,
+  CategoryBudgetId,
+  Document,
+  DocumentId,
+  DocumentKind,
+  Encounter,
+  EncounterId,
+  Expense,
+  ExpenseCategory,
+  ExpenseCategoryId,
+  ExpenseId,
+  Goal,
+  Habit,
+  HabitCadence,
+  HabitCheckIn,
+  HabitId,
+  InboxItem,
+  InboxItemId,
+  ItineraryEvent,
+  ItineraryEventId,
+  Item,
+  ItemId,
+  JournalEntry,
+  JournalEntryId,
+  JournalEntryType,
+  Payable,
+  PayableId,
+  Person,
+  PersonId,
+  Place,
+  PlaceId,
+  PlaceVisit,
+  PlaceVisitId,
+  Preparation,
+  ReminderMinutesBefore,
+  Task,
+  TaskPriority,
+  ThemePreference,
+  Trip,
+  TripId,
+  TripItem,
+  TripItemId,
+  TripItemState,
+  TripKind,
+  WorkItemId,
+} from "../domain";
 import {
   Dates,
   ItemCategories,
@@ -9,21 +82,17 @@ import {
   normalizeCurrencyCode,
   normalizeTwoDecimalCurrencyCode,
 } from "./foundation";
-import { TripSelectors } from "./snapshots";
+import { TripReadModelService, TripSelectors, TripSnapshotLoader } from "./snapshots";
 
 export class PreparationValidationError extends Error {
-    [key: string]: any;
-    constructor(message: any) {
+    constructor(message: string) {
         super(message);
         this.name = "PreparationValidationError";
     }
 }
 
 export class PreparationService {
-    [key: string]: any;
-    constructor(repository: any) {
-        this.repository = repository;
-    }
+    constructor(private readonly repository: PreparationRepository) {}
     async catalog(tripId: any) {
         return TripSelectors.selectPreparation({ preparationTasks: await this.repository.listForTrip(tripId) });
     }
@@ -79,19 +148,17 @@ export class PreparationService {
 
 const TASK_PRIORITIES = ["normal", "important"];
 export class TaskValidationError extends Error {
-    [key: string]: any;
-    constructor(message: any) {
+    constructor(message: string) {
         super(message);
         this.name = "TaskValidationError";
     }
 }
 
 export class TaskService {
-    [key: string]: any;
-    constructor(repository: any, tripRepository: any) {
-        this.repository = repository;
-        this.tripRepository = tripRepository;
-    }
+    constructor(
+        private readonly repository: TaskRepository,
+        private readonly tripRepository: TripRepository,
+    ) {}
     async catalog(tripId: any) {
         const [tasks, trip] = await Promise.all([this.repository.listForTrip(tripId), this.tripRepository.get(tripId)]);
         const catalog = TripSelectors.selectTasks({ tasks });
@@ -166,20 +233,18 @@ export class TaskService {
 
 const HABIT_CADENCES = ["daily", "weekly", "flexible"];
 export class GoalsHabitsValidationError extends Error {
-    [key: string]: any;
-    constructor(message: any) {
+    constructor(message: string) {
         super(message);
         this.name = "GoalsHabitsValidationError";
     }
 }
 
 export class GoalsHabitsService {
-    [key: string]: any;
-    constructor(goals: any, habits: any, habitCheckIns: any) {
-        this.goals = goals;
-        this.habits = habits;
-        this.habitCheckIns = habitCheckIns;
-    }
+    constructor(
+        private readonly goals: GoalRepository,
+        private readonly habits: HabitRepository,
+        private readonly habitCheckIns: HabitCheckInRepository,
+    ) {}
     async catalog(tripId: any) {
         const [goals, habits] = await Promise.all([this.goals.listForTrip(tripId), this.habits.listForTrip(tripId)]);
         return TripSelectors.selectGoalsHabits({ goals, habits });
@@ -277,19 +342,17 @@ const PACKING_STATES = [
     "home"
 ];
 export class PackingValidationError extends Error {
-    [key: string]: any;
-    constructor(message: any) {
+    constructor(message: string) {
         super(message);
         this.name = "PackingValidationError";
     }
 }
 
 export class PackingService {
-    [key: string]: any;
-    constructor(itemRepository: any, tripItemRepository: any) {
-        this.itemRepository = itemRepository;
-        this.tripItemRepository = tripItemRepository;
-    }
+    constructor(
+        private readonly itemRepository: ItemRepository,
+        private readonly tripItemRepository: TripItemRepository,
+    ) {}
     async catalog(tripId: any) {
         const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
         return TripSelectors.selectPacking({ items, tripItems });
@@ -410,21 +473,19 @@ export class PackingService {
 
 const REMINDER_VALUES = [0, 15, 30, 60, 120, 1440];
 export class ItineraryValidationError extends Error {
-    [key: string]: any;
-    constructor(message: any) {
+    constructor(message: string) {
         super(message);
         this.name = "ItineraryValidationError";
     }
 }
 
 export class ItineraryService {
-    [key: string]: any;
-    constructor(itineraryRepository: any, documents: any, snapshotLoader: any, tripRepository: any) {
-        this.itineraryRepository = itineraryRepository;
-        this.documents = documents;
-        this.snapshotLoader = snapshotLoader;
-        this.tripRepository = tripRepository;
-    }
+    constructor(
+        private readonly itineraryRepository: ItineraryRepository,
+        private readonly documents: DocumentService,
+        private readonly snapshotLoader: TripSnapshotLoader,
+        private readonly tripRepository: TripRepository,
+    ) {}
     async catalog(tripId: any) {
         const now = new Date();
         const [snapshot, trip] = await Promise.all([
@@ -559,15 +620,14 @@ export class ItineraryService {
 }
 
 export class TravelService {
-    [key: string]: any;
-    constructor(preparation: any, tasks: any, packing: any, goalsHabits: any, habitCheckIns: any, snapshotLoader: any) {
-        this.preparation = preparation;
-        this.tasks = tasks;
-        this.packing = packing;
-        this.goalsHabits = goalsHabits;
-        this.habitCheckIns = habitCheckIns;
-        this.snapshotLoader = snapshotLoader;
-    }
+    constructor(
+        private readonly preparation: PreparationService,
+        private readonly tasks: TaskService,
+        private readonly packing: PackingService,
+        private readonly goalsHabits: GoalsHabitsService,
+        private readonly habitCheckIns: HabitCheckInRepository,
+        private readonly snapshotLoader: TripSnapshotLoader,
+    ) {}
     async catalog(trip: any, now: any = new Date()) {
         const snapshot = await this.snapshotLoader.load(trip.id, "travel");
         return TripSelectors.selectTravel(snapshot, trip, now);
@@ -615,12 +675,11 @@ export class TravelService {
 }
 
 export class GlobalTodayService {
-    [key: string]: any;
-    constructor(trips: any, readModels: any, travel: any) {
-        this.trips = trips;
-        this.readModels = readModels;
-        this.travel = travel;
-    }
+    constructor(
+        private readonly trips: TripService,
+        private readonly readModels: TripReadModelService,
+        private readonly travel: TravelService,
+    ) {}
     async catalog(now: any = new Date()) {
         const today = Temporal.localIsoDate(now);
         const tripCatalog = await this.trips.catalog("all");
@@ -689,12 +748,11 @@ export class GlobalTodayService {
 }
 
 export class ReturnService {
-    [key: string]: any;
-    constructor(tasks: any, packing: any, snapshotLoader: any) {
-        this.tasks = tasks;
-        this.packing = packing;
-        this.snapshotLoader = snapshotLoader;
-    }
+    constructor(
+        private readonly tasks: TaskService,
+        private readonly packing: PackingService,
+        private readonly snapshotLoader: TripSnapshotLoader,
+    ) {}
     async catalog(trip: any, now: any = new Date()) {
         const snapshot = await this.snapshotLoader.load(trip.id, "return");
         return TripSelectors.selectReturn(snapshot, trip, now);
@@ -709,23 +767,21 @@ export class ReturnService {
 
 const JOURNAL_TYPES = ["journal", "note", "decision", "reflection"];
 export class RememberValidationError extends Error {
-    [key: string]: any;
-    constructor(message: any) {
+    constructor(message: string) {
         super(message);
         this.name = "RememberValidationError";
     }
 }
 
 export class RememberService {
-    [key: string]: any;
-    constructor(journal: any, people: any, encounters: any, places: any, placeVisits: any, tripRepository: any) {
-        this.journal = journal;
-        this.people = people;
-        this.encounters = encounters;
-        this.places = places;
-        this.placeVisits = placeVisits;
-        this.tripRepository = tripRepository;
-    }
+    constructor(
+        private readonly journal: JournalRepository,
+        private readonly people: PersonRepository,
+        private readonly encounters: EncounterRepository,
+        private readonly places: PlaceRepository,
+        private readonly placeVisits: PlaceVisitRepository,
+        private readonly tripRepository: TripRepository,
+    ) {}
     async catalog(tripId: any) {
         const [journalEntries, encounters, people, placeVisits, places, trip] = await Promise.all([
             this.journal.listForTrip(tripId),
@@ -953,19 +1009,17 @@ export class RememberService {
             }
 
 export class TripValidationError extends Error {
-    [key: string]: any;
-    constructor(message: any) {
+    constructor(message: string) {
         super(message);
         this.name = "TripValidationError";
     }
 }
 
 export class TripService {
-    [key: string]: any;
-    constructor(repository: any, aggregateRepository: any) {
-        this.repository = repository;
-        this.aggregateRepository = aggregateRepository;
-    }
+    constructor(
+        private readonly repository: TripRepository,
+        private readonly aggregateRepository: TripAggregateRepository,
+    ) {}
     async catalog(filter: any = "all") {
         const trips = await this.repository.list();
         return {
@@ -1063,15 +1117,13 @@ export class TripService {
 }
 
 export class InboxValidationError extends Error {
-    [key: string]: any;
-    constructor(message: any) {
+    constructor(message: string) {
         super(message);
         this.name = "InboxValidationError";
     }
 }
 
 export class InboxDestinationHandlers {
-    [key: string]: any;
     constructor(services: any) {
         this.handlers = new Map([
             ["preparation", { label: "Preparation", tripRequired: true, move: (item: any, input: any, trip: any) => services.preparation.create(trip.id, { title: item.content }) }],
@@ -1134,12 +1186,11 @@ export class InboxDestinationHandlers {
 }
 
 export class InboxService {
-    [key: string]: any;
-    constructor(repository: any, trips: any, destinations: any) {
-        this.repository = repository;
-        this.trips = trips;
-        this.destinations = destinations;
-    }
+    constructor(
+        private readonly repository: InboxRepository,
+        private readonly trips: TripService,
+        private readonly destinations: InboxDestinationHandlers,
+    ) {}
     async catalog() {
         const [items, tripCatalog] = await Promise.all([this.repository.list(), this.trips.catalog("all")]);
         return {
@@ -1206,25 +1257,23 @@ export class InboxService {
 }
 
 export class MoneyValidationError extends Error {
-    [key: string]: any;
-    constructor(message: any) {
+    constructor(message: string) {
         super(message);
         this.name = "MoneyValidationError";
     }
 }
 
 export class MoneyService {
-    [key: string]: any;
-    constructor(settingsRepository: any, categoryRepository: any, categoryBudgetRepository: any, expenseRepository: any, payableRepository: any, appSettingsRepository: any, itineraryRepository: any, tripRepository: any) {
-        this.settingsRepository = settingsRepository;
-        this.categoryRepository = categoryRepository;
-        this.categoryBudgetRepository = categoryBudgetRepository;
-        this.expenseRepository = expenseRepository;
-        this.payableRepository = payableRepository;
-        this.appSettingsRepository = appSettingsRepository;
-        this.itineraryRepository = itineraryRepository;
-        this.tripRepository = tripRepository;
-    }
+    constructor(
+        private readonly settingsRepository: TripMoneySettingsRepository,
+        private readonly categoryRepository: ExpenseCategoryRepository,
+        private readonly categoryBudgetRepository: CategoryBudgetRepository,
+        private readonly expenseRepository: ExpenseRepository,
+        private readonly payableRepository: PayableRepository,
+        private readonly appSettingsRepository: AppSettingsRepository,
+        private readonly itineraryRepository: ItineraryRepository,
+        private readonly tripRepository: TripRepository,
+    ) {}
     async catalog(tripId: any, now: any = new Date()) {
         const [moneySettings, expenseCategories, categoryBudgets, expenses, payables, defaultCurrency, trip] = await Promise.all([
             this.settingsRepository.get(tripId),
@@ -1562,8 +1611,7 @@ export class MoneyService {
 }
 
 export class ResourceValidationError extends Error {
-    [key: string]: any;
-    constructor(message: any) {
+    constructor(message: string) {
         super(message);
         this.name = "ResourceValidationError";
     }
@@ -1583,8 +1631,10 @@ const ResourceValidation: any = {
     }
 };
 export class ItemLibraryService {
-    [key: string]: any;
-    constructor(items: any, tripItems: any) { this.items = items; this.tripItems = tripItems; }
+    constructor(
+        private readonly items: ItemRepository,
+        private readonly tripItems: TripItemRepository,
+    ) {}
     async catalog() {
         const [items, tripItems] = await Promise.all([this.items.list(), this.tripItems.list()]);
         const usage = new Map();
@@ -1621,8 +1671,11 @@ export class ItemLibraryService {
 }
 
 export class PeopleService {
-    [key: string]: any;
-    constructor(people: any, encounters: any, itinerary: any) { this.people = people; this.encounters = encounters; this.itinerary = itinerary; }
+    constructor(
+        private readonly people: PersonRepository,
+        private readonly encounters: EncounterRepository,
+        private readonly itinerary: ItineraryRepository,
+    ) {}
     async catalog() {
         const [people, encounters, itinerary] = await Promise.all([this.people.list(), this.encounters.list(), this.itinerary.list()]);
         const usage = new Map();
@@ -1670,12 +1723,11 @@ export class PeopleService {
 }
 
 export class DocumentService {
-    [key: string]: any;
-    constructor(documents: any, itinerary: any, trips: any) {
-        this.documents = documents;
-        this.itinerary = itinerary;
-        this.trips = trips;
-    }
+    constructor(
+        private readonly documents: DocumentRepository,
+        private readonly itinerary: ItineraryRepository,
+        private readonly trips: TripRepository,
+    ) {}
     list() {
         return this.documents.list();
     }
@@ -1819,8 +1871,7 @@ export class DocumentService {
 }
 
 export class SettingsService {
-    [key: string]: any;
-    constructor(settings: any) { this.settings = settings; }
+    constructor(private readonly settings: AppSettingsRepository) {}
     getDefaultCurrency() { return this.settings.getDefaultCurrency(); }
     async setDefaultCurrency(value: any) {
         const currency = normalizeTwoDecimalCurrencyCode(value);
@@ -1836,8 +1887,10 @@ export const BackupPrivacyContract = Object.freeze({
     silentCloudUploadAllowed: false
 });
 export class BackupService {
-    [key: string]: any;
-    constructor(backupRepository: any, settings: any) { this.backupRepository = backupRepository; this.settings = settings; }
+    constructor(
+        private readonly backupRepository: BackupRepository,
+        private readonly settings: AppSettingsRepository,
+    ) {}
     summary() {
         return this.backupRepository.summary();
     }
