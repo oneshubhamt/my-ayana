@@ -381,3 +381,39 @@ Application responsibilities now outside the suppression boundary include storag
 The stable snapshot boundary is explicitly typed: `TripSnapshot`, `TripSnapshotProfile`, `TripSnapshotRepositories`, lifecycle and route contracts consume the canonical Domain/Data types. The recovered implementations still contain explicit `any` at internal transitional seams where preserving behavior was safer than inventing types during extraction; these are compiler-visible (not `@ts-nocheck`) and are cleanup debt for the strict-closure/refinement passes, not a hidden suppression boundary.
 
 `src/legacy/app.ts` now contains Presentation and Bootstrap only. The temporary `TravelCompanion.Application` adapter remains solely so the not-yet-converted Presentation/Bootstrap code can consume the extracted modules without a simultaneous UI rewrite.
+
+
+## Phase 17.16 Presentation conversion
+
+Ayana's Presentation layer is now modular TypeScript under `src/presentation/`:
+
+```text
+src/domain/*
+      ↓
+src/data/*
+      ↓
+src/application/*
+      ↓
+src/presentation/
+  contracts.ts
+  kernel.ts
+  navigation.ts
+  primitives.ts
+  format.ts
+  emphasis.ts
+  today.ts / inbox.ts / more.ts
+  preparation.ts / tasks.ts / packing.ts
+  itinerary.ts / goals-habits.ts
+  plan.ts / travel.ts / return.ts / remember.ts
+  money.ts / trips.ts / shell.ts
+      ↓
+temporary Presentation namespace adapter
+      ↓
+Bootstrap
+```
+
+Presentation responsibilities outside the suppression boundary now include theme handling, route presentation metadata, escaping/feedback/accessibility helpers, formatting, Today and Inbox screens, More/resource forms, Money UI, all trip lifecycle controllers, trip management/list/workspace screens, and AppShell route rendering.
+
+Stable Presentation boundaries are explicit through `PresentationKernelContract`, `AppShellDependencies` and `PresentationRoute`. Recovered UI implementations retain explicit `any` at internal transitional seams where behavior-preserving extraction is preferable to speculative type reconstruction. They remain compiler-visible and use no `@ts-nocheck`.
+
+`src/legacy/app.ts` now contains Bootstrap composition/startup only. Phase 17.17 removes that final suppression boundary and temporary namespace adapters.

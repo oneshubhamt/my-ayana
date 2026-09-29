@@ -91,7 +91,7 @@ check(index.includes('export * from "./services";'), "Application barrel exports
 check(
   legacy.startsWith("// @ts-nocheck") &&
     legacy.includes('import { legacyApplicationNamespace } from "../application";'),
-  "The remaining suppression boundary is Presentation/Bootstrap consuming the Application adapter.",
+  "The remaining suppression boundary still consumes the Application adapter.",
 );
 for (const removed of [
   "class TripSnapshotLoader",
@@ -104,8 +104,13 @@ for (const removed of [
 ]) {
   check(!legacy.includes(removed), `${removed} is absent from src/legacy/app.ts.`);
 }
-check(legacy.includes("var Presentation;"), "Presentation remains deferred to Phase 17.16.");
-check(legacy.includes("class AppShell"), "Bootstrap remains deferred to Phase 17.17.");
+check(
+  legacy.includes('import {') && legacy.includes('legacyUiNamespace') && legacy.includes('from "../presentation";'),
+  "Bootstrap consumes the extracted Presentation namespace adapter.",
+);
+check(!legacy.includes("class AppShell"), "AppShell has left the legacy runtime.");
+check(!legacy.includes("class TripsListScreen"), "Presentation screens have left the legacy runtime.");
+check(legacy.includes("function bootstrap()"), "Bootstrap remains deferred to Phase 17.17.");
 
 const applicationPhaseMinor = Number(packageJson.version.split(".")[1]);
 check(
