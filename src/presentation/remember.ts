@@ -71,7 +71,7 @@ export class RememberController extends TripScopedController {
 </div>`;
     }
     handleClick(container: HTMLElement, target: Element): boolean {
-        const button = target.closest("[data-remember-action]");
+        const button = target.closest<HTMLElement>("[data-remember-action]");
         if (!button)
             return false;
         const action = button.dataset.rememberAction;
@@ -100,7 +100,7 @@ export class RememberController extends TripScopedController {
         if (!(target instanceof HTMLInputElement)) return false;
         const selector = target.matches("[data-remember-person-search]") ? "[data-remember-person-select]" : target.matches("[data-remember-place-search]") ? "[data-remember-place-select]" : null;
         if (!selector) return false;
-        const select = target.closest("form")?.querySelector(selector);
+        const select = target.closest<HTMLElement>("form")?.querySelector(selector);
         if (!(select instanceof HTMLSelectElement)) return false;
         const query = target.value.trim().toLocaleLowerCase();
         [...select.options].forEach((option: any, index: any) => { if (index > 0) option.hidden = Boolean(query) && !option.textContent.toLocaleLowerCase().includes(query); });
