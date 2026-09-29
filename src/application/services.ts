@@ -640,9 +640,10 @@ export class TaskService {
     ) {}
     async catalog(tripId: TripId): Promise<TaskCatalog> {
         const [tasks, trip] = await Promise.all([this.repository.listForTrip(tripId), this.tripRepository.get(tripId)]);
-        const catalog = TripSelectors.selectTasks({ tasks });
-        catalog.timeZone = trip?.timeZone ?? Temporal.systemTimeZone();
-        return catalog;
+        return {
+            ...TripSelectors.selectTasks({ tasks }),
+            timeZone: trip?.timeZone ?? Temporal.systemTimeZone(),
+        };
     }
     get(id: WorkItemId): Promise<TaskRecord | undefined> {
         return this.repository.get(id);
