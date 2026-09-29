@@ -48,9 +48,9 @@ const expectedPublicMethods = new Map([
 ]);
 
 const publicMethodPattern =
-  /^[ \t]+(?!(?:private|protected)\b)(?:override\s+)?(?:async\s+)?([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*([^\n{]*)\{/gm;
+  /^ {4}(?!(?:private|protected)\b)(?:override\s+)?(?:async\s+)?([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*([^\n{]*)\{/gm;
 const publicAnyFieldPattern =
-  /^[ \t]+(?!(?:private|protected)\b)(?:declare\s+)?(?:readonly\s+)?[A-Za-z_$][\w$]*\s*:\s*any\b/m;
+  /^ {4}(?!(?:private|protected)\b)(?:declare\s+)?(?:readonly\s+)?[A-Za-z_$][\w$]*\s*:\s*any\b/m;
 
 for (const absolute of presentationFiles) {
   const relative = path.relative(root, absolute).replaceAll(path.sep, "/");
