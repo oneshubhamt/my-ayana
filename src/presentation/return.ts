@@ -15,19 +15,19 @@ export class ReturnController {
         this.trip = null;
         this.tripDataChanged = null;
     }
-    useTrip(trip: any) {
+    useTrip(trip: Trip | null): void {
         this.trip = trip;
     }
-    setTripDataChangedHandler(handler: any) {
+    setTripDataChangedHandler(handler: ((container: PresentationContainer, tripId: TripId) => void | Promise<void>) | null): void {
         this.tripDataChanged = handler;
     }
-    async notifyTripDataChanged(container: any, tripId: any) {
+    private async notifyTripDataChanged(container: any, tripId: any) {
         if (!tripId || !this.tripDataChanged)
             return;
         try { await this.tripDataChanged(container, tripId); }
         catch (error) { console.error("Trip derived summary refresh failed.", error); }
     }
-    render(catalog: any) {
+    render(catalog: Application.ReturnCatalog): string {
         const { summary } = catalog;
         const contextLabel = this.contextLabel(catalog);
         const homeValue = summary.trackedItems ? `${summary.home}/${summary.trackedItems}` : "—";
@@ -60,7 +60,7 @@ export class ReturnController {
   </div>
 </div>`;
     }
-    handleClick(container: any, target: any) {
+    handleClick(container: PresentationContainer, target: Element): boolean {
         const itemButton = target.closest("[data-return-item-action]");
         if (itemButton) {
             const id = itemButton.dataset.tripItemId;
@@ -70,7 +70,7 @@ export class ReturnController {
         }
         return false;
     }
-    handleChange(container: any, target: any) {
+    handleChange(container: PresentationContainer, target: EventTarget | null): boolean {
         if (target.matches("[data-return-task-toggle]")) {
             const id = target.dataset.taskId;
             if (id) void this.setTask(container, id, target.checked, target);
@@ -78,7 +78,7 @@ export class ReturnController {
         }
         return false;
     }
-    renderNotice(catalog: any) {
+    private renderNotice(catalog: any) {
         const { context, summary } = catalog;
         if (summary.clear) {
             return `<aside class="return-notice return-notice--clear" role="status"><strong>Return is clear.</strong><span>No carried item or unfinished obligation currently needs action.</span></aside>`;
@@ -95,7 +95,7 @@ export class ReturnController {
         const elapsed = Math.abs(context.dayOffset);
         return `<aside class="return-notice" role="note"><strong>Trip ended ${elapsed} ${elapsed === 1 ? "day" : "days"} ago.</strong><span>The workspace remains available until your belongings and obligations are reconciled.</span></aside>`;
     }
-    renderReturnPacking(catalog: any) {
+    private renderReturnPacking(catalog: any) {
         const total = catalog.needsReturnPacking.length + catalog.returnPacked.length;
         return `
 <section class="return-panel return-packing tc-card" aria-labelledby="return-packing-title">
@@ -108,14 +108,14 @@ export class ReturnController {
   ${total === 0 ? `<div class="return-empty"><p>Return packing is clear.</p><span>Items move here automatically when Packing says they are With me or Return packed.</span></div>` : ""}
 </section>`;
     }
-    renderItemGroup(label: any, entries: any, action: any) {
+    private renderItemGroup(label: any, entries: any, action: any) {
         return `
 <div class="return-item-group">
   <p class="return-subhead">${escapeHtml(label)}</p>
   ${entries.map((entry: any) => this.renderItemAction(entry, action)).join("")}
 </div>`;
     }
-    renderItemAction(entry: any, action: any) {
+    private renderItemAction(entry: any, action: any) {
         const meta = [entry.tripItem.quantity > 1 ? `Qty ${entry.tripItem.quantity}` : "", entry.tripItem.bag ?? "", entry.tripItem.location ?? ""].filter(Boolean).join(" · ");
         return `
 <div class="return-item-row">
@@ -123,7 +123,7 @@ export class ReturnController {
   <button class="tc-button" type="button" data-return-item-action="advance" data-trip-item-id="${escapeHtml(entry.tripItem.id)}">${escapeHtml(action)}</button>
 </div>`;
     }
-    renderDeparture(catalog: any) {
+    private renderDeparture(catalog: any) {
         return `
 <section class="return-panel return-departure tc-card" aria-labelledby="return-departure-title">
   <header class="return-panel__header">
@@ -136,7 +136,7 @@ export class ReturnController {
     </div>` : `<div class="return-empty"><p>No departure-day events.</p><span>Add transport, checkout or another timed event in Itinerary if it matters to the return.</span></div>`}
 </section>`;
     }
-    renderDepartureEvent(entry: any) {
+    private renderDepartureEvent(entry: any) {
         const meta = [entry.event.location, entry.people.map((person: any) => person.name).join(", ")].filter(Boolean);
         return `
 <article class="return-event${entry.event.completed ? " is-complete" : ""}" role="listitem">
@@ -144,21 +144,21 @@ export class ReturnController {
   <div><strong>${escapeHtml(entry.event.title)}</strong>${meta.length ? `<small>${meta.map(escapeHtml).join(" · ")}</small>` : ""}</div>
 </article>`;
     }
-    renderObligations(catalog: any) {
+    private renderObligations(catalog: any) {
         const total = catalog.tasksOutstanding.length + catalog.outstandingPayables.length;
         const completedTotal = catalog.tasksCompleted.length;
         const currency = catalog.money.settings.currency;
         return `<section class="return-panel return-obligations tc-card" aria-labelledby="return-obligations-title"><header class="return-panel__header"><div><p class="kicker">Unfinished obligations</p><h3 id="return-obligations-title">Finish what remains</h3><p>${total ? `${catalog.tasksOutstanding.length} ${catalog.tasksOutstanding.length === 1 ? "task" : "tasks"} · ${catalog.outstandingPayables.length} ${catalog.outstandingPayables.length === 1 ? "payment" : "payments"}` : "Nothing outstanding"}</p></div><a class="return-panel__link" href="${catalog.outstandingPayables.length ? this.router.tripMoneyHash(catalog.trip.id) : this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">${catalog.outstandingPayables.length ? "Open Money" : "Open Plan"}</a></header>${total ? `<div class="return-check-list">${catalog.tasksOutstanding.map((task: any) => this.renderTaskCheck(task.id, task.title, false)).join("")}${catalog.outstandingPayables.map((entry: any) => this.renderPayable(entry, currency)).join("")}</div>` : `<div class="return-empty"><p>Nothing unfinished.</p></div>`}${completedTotal ? `<details class="completed-records"><summary>Completed tasks · ${completedTotal}</summary><div class="return-check-list completed-records__list">${catalog.tasksCompleted.map((task: any) => this.renderTaskCheck(task.id, task.title, true)).join("")}</div></details>` : ""}</section>`;
     }
-    renderTaskCheck(id: any, title: any, completed: any = false) {
+    private renderTaskCheck(id: any, title: any, completed: any = false) {
         return `<label class="return-check-row${completed ? " is-complete" : ""}"><input type="checkbox" data-return-task-toggle data-task-id="${escapeHtml(id)}"${completed ? " checked" : ""} aria-label="${completed ? "Undo" : "Complete"} ${escapeHtml(title)}"/><span class="return-check-row__box" aria-hidden="true"></span><span class="return-check-row__body"><strong>${escapeHtml(title)}</strong><small>Task${completed ? " · Completed" : ""}</small></span></label>`;
     }
-    renderPayable(entry: any, currency: any) {
+    private renderPayable(entry: any, currency: any) {
         const payable = entry.payable;
         const meta = [payable.amount !== undefined ? Format.currency(payable.amount, currency) : "", payable.dueDate ? `Due ${Format.date(payable.dueDate, false)}` : "No due date"].filter(Boolean).join(" · ");
         return `<div class="return-check-row"><span class="return-check-row__box" aria-hidden="true"></span><span class="return-check-row__body"><strong>${escapeHtml(payable.title)}</strong><small>Payment · ${escapeHtml(meta)}</small></span></div>`;
     }
-    renderReconciliation(catalog: any) {
+    private renderReconciliation(catalog: any) {
         const tracked = catalog.summary.trackedItems;
         return `
 <section class="return-panel return-reconciliation tc-card" aria-labelledby="return-reconciliation-title">
@@ -180,12 +180,12 @@ export class ReturnController {
   ${tracked === 0 && catalog.notCarried.length === 0 ? `<div class="return-empty"><p>No packing records yet.</p><span>Add items in Plan → Packing; Return will reconcile the same TripItem records.</span></div>` : ""}
 </section>`;
     }
-    async setTask(container: any, id: any, completed: any, input: any) {
+    private async setTask(container: any, id: any, completed: any, input: any) {
         input.disabled = true;
         try { await this.service.setTaskCompleted(id, completed); await this.refresh(container); }
         catch (error) { console.error("Return task update failed.", error); input.checked = !completed; input.disabled = false; }
     }
-    async advanceItem(container: any, id: any, button: any) {
+    private async advanceItem(container: any, id: any, button: any) {
         if (button.disabled)
             return;
         button.disabled = true;
@@ -198,7 +198,7 @@ export class ReturnController {
             button.disabled = false;
         }
     }
-    async refresh(container: any) {
+    private async refresh(container: any) {
         const trip = this.trip;
         const region = container.querySelector("[data-return-region]");
         if (!trip || !region)
@@ -207,7 +207,7 @@ export class ReturnController {
         region.outerHTML = this.render(catalog);
         await this.notifyTripDataChanged(container, trip.id);
     }
-    contextLabel(catalog: any) {
+    private contextLabel(catalog: any) {
         if (catalog.summary.clear)
             return "Return clear";
         if (catalog.context.status === "upcoming")
