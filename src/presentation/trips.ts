@@ -418,7 +418,7 @@ export class TripWorkspaceScreen {
     async mountWorkspace(container: any, route: any) {
         const existing = container.querySelector('[data-screen="trip"][data-trip-detail]');
         const existingTripId = existing instanceof HTMLElement ? existing.dataset.tripDetail : null;
-        if (existingTripId === route.tripId && this.currentWorkspaceRoute?.tripId === route.tripId && this.currentWorkspaceRoute.lifecycle !== route.lifecycle) {
+        if (existingTripId === route.tripId && this.currentWorkspaceRoute?.tripId === route.tripId && this.currentWorkspaceRoute?.lifecycle !== route.lifecycle) {
             await this.transitionWorkspaceLifecycle(container, route);
             return;
         }
