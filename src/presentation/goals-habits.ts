@@ -38,7 +38,7 @@ export class GoalsHabitsController extends TripScopedController {
             void this.deleteHabit(container, id, habitButton);
         return true;
     }
-    handleChange(container: HTMLElement, target: EventTarget | null): boolean {
+    handleChange(container: HTMLElement, target: HTMLInputElement): boolean {
         if (!(target instanceof HTMLInputElement) || !target.matches("[data-goal-toggle]"))
             return false;
         const id = target.dataset.goalId;
