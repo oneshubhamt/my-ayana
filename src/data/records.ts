@@ -28,20 +28,23 @@ export type PersistedUserRecord =
  */
 export const PersistedRecordAdapters = Object.freeze({
   toDomain<K extends keyof DomainEntityMap>(
+    _store: K,
     record: PersistedUserRecordMap[K],
   ): DomainEntityMap[K] {
     return record as unknown as DomainEntityMap[K];
   },
 
   toPersisted<K extends keyof DomainEntityMap>(
+    _store: K,
     record: DomainEntityMap[K],
   ): PersistedUserRecordMap[K] {
     return record as unknown as PersistedUserRecordMap[K];
   },
 
   listToDomain<K extends keyof DomainEntityMap>(
+    store: K,
     records: readonly PersistedUserRecordMap[K][],
   ): DomainEntityMap[K][] {
-    return records.map((record) => this.toDomain(record));
+    return records.map((record) => this.toDomain(store, record));
   },
 });
