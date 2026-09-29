@@ -1,4 +1,4 @@
-import type { ThemePreference } from "../domain";
+import type { BackupDestination, ThemePreference } from "../domain";
 import type {
   BackupService,
   DocumentService,
@@ -53,6 +53,7 @@ export interface AppShellDependencies {
     readonly people: PeopleService;
     readonly documents: DocumentService;
     readonly backup: BackupService;
+    readonly backupDestination: BackupDestination;
     readonly settings: SettingsService;
   };
 }
