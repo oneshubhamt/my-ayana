@@ -31,7 +31,7 @@ export class GlobalTodayScreen {
             }
         }
     }
-    bind(container: any) {
+    private bind(container: any) {
         container.onchange = (event: any) => {
             const input = event.target;
             if (!(input instanceof HTMLInputElement))
@@ -71,7 +71,7 @@ export class GlobalTodayScreen {
                 void this.advanceItem(container, id, button);
         };
     }
-    render(catalog: any) {
+    private render(catalog: any) {
         if (catalog.focusTrips.length === 0)
             return this.renderEmpty(catalog.today);
         const activeCount = catalog.activeTrips.length;
@@ -107,14 +107,14 @@ export class GlobalTodayScreen {
   </div>
 </div>`;
     }
-    renderEmpty(today: any) {
+    private renderEmpty(today: any) {
         return `
 <div class="screen today-screen" data-screen="today" data-today-region>
   <header class="screen-header today-header"><div><p class="eyebrow">Cross-trip operational view</p><h1>Today</h1><p>What matters now will be derived from your active and upcoming travel.</p></div><div class="today-header__meta"><strong>${escapeHtml(Format.weekdayDate(today))}</strong><span>No current travel context</span></div></header>
   <section class="today-empty tc-card tc-empty-state"><p class="empty-state__label">Nothing needs your attention here yet</p><p>Create a trip and Today will automatically synthesize its itinerary, preparation, tasks, goals, habits, packing and relevant money signals.</p><a class="tc-button tc-button--primary" href="${this.router.routeFor("trips").hash}">Open Trips</a></section>
 </div>`;
     }
-    renderAttention(catalog: any) {
+    private renderAttention(catalog: any) {
         if (catalog.preparationAttention.length === 0 && catalog.reminders.length === 0 && catalog.importantNotes.length === 0) return "";
         const counts: any[] = [];
         if (catalog.preparationAttention.length) counts.push(`${catalog.preparationAttention.length} preparation`);
@@ -122,14 +122,14 @@ export class GlobalTodayScreen {
         if (catalog.importantNotes.length) counts.push(`${catalog.importantNotes.length} important ${catalog.importantNotes.length === 1 ? "note" : "notes"}`);
         return `<section class="travel-panel today-attention tc-card" aria-labelledby="today-attention-title"><header class="travel-panel__header"><div><p class="kicker">Attention</p><h3 id="today-attention-title">What needs noticing now</h3><p>${escapeHtml(counts.join(" · "))}</p></div></header>${catalog.preparationAttention.length ? `<div class="travel-item-group"><p class="travel-subhead">Preparation still unresolved</p><div class="travel-check-list">${catalog.preparationAttention.map((item: any) => `<label class="travel-check-row"><input type="checkbox" data-today-prep-toggle data-prep-id="${escapeHtml(item.task.id)}" aria-label="Complete preparation ${escapeHtml(item.task.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(item.task.title)}</strong><small>Preparation · ${escapeHtml(item.trip.name)}</small></span></label>`).join("")}</div></div>` : ""}${catalog.reminders.length ? `<div class="travel-item-group"><p class="travel-subhead">Reminders</p>${catalog.reminders.map((item: any) => { const reminder = item.reminder; const meta = [item.trip.name, reminder.entry.event.location].filter(Boolean).join(" · "); return `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(reminder.entry.event.title)}</strong><small>${escapeHtml(meta)}</small></div><span class="tc-chip tc-chip--accent">${reminder.minutesUntilStart <= 0 ? "Now" : `In ${reminder.minutesUntilStart} min`}</span></div>`; }).join("")}</div>` : ""}${catalog.importantNotes.length ? `<div class="travel-item-group"><p class="travel-subhead">Important notes</p>${catalog.importantNotes.map((item: any) => `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(item.entry.content)}</strong><small>${escapeHtml(item.trip.name)} · ${item.entry.importantUntil ? `Until ${escapeHtml(Format.date(item.entry.importantUntil, false))}` : "Until cleared"}</small></div><a class="tc-button tc-button--quiet" href="${this.router.tripWorkspaceHash(item.trip.id, "remember")}">Open</a></div>`).join("")}</div>` : ""}</section>`;
     }
-    renderFocusTrips(catalog: any) {
+    private renderFocusTrips(catalog: any) {
         return `
 <section class="today-focus" aria-labelledby="today-focus-title">
   <header class="today-section-heading"><div><p class="kicker">Travel context</p><h2 id="today-focus-title">Trips in focus</h2></div><span>${catalog.activeTrips.length ? "Active travel first; nearest upcoming trip also stays visible." : "Your nearest upcoming trip is the current planning horizon."}</span></header>
   <div class="today-focus__grid">${catalog.focusTrips.map((focus: any) => this.renderFocusTrip(focus)).join("")}</div>
 </section>`;
     }
-    renderFocusTrip(focus: any) {
+    private renderFocusTrip(focus: any) {
         const { trip, catalog } = focus;
         const active = focus.scope === "active";
         const context = active && catalog.context.dayNumber
@@ -144,7 +144,7 @@ export class GlobalTodayScreen {
   <a class="today-trip__link" href="${this.router.tripWorkspaceHash(trip.id, "travel")}">Open Travel</a>
 </article>`;
     }
-    renderSchedule(catalog: any) {
+    private renderSchedule(catalog: any) {
         return `
 <section class="travel-panel today-schedule tc-card" aria-labelledby="today-schedule-title">
   <header class="travel-panel__header"><div><p class="kicker">Current events</p><h3 id="today-schedule-title">Schedule</h3><p>${catalog.todayEvents.length ? `${catalog.todayEvents.length} ${catalog.todayEvents.length === 1 ? "event" : "events"} today` : "No active-trip events today"}</p></div></header>
@@ -152,46 +152,46 @@ export class GlobalTodayScreen {
   ${catalog.upcomingEvents.length ? `<div class="travel-upcoming"><p class="travel-subhead">Coming up</p>${catalog.upcomingEvents.map((item: any) => this.renderUpcomingEvent(item)).join("")}</div>` : ""}
 </section>`;
     }
-    renderEvent(item: any, showState: any) {
+    private renderEvent(item: any, showState: any) {
         const past = new Date(item.entry.event.startsAt).getTime() < Date.now();
         const meta = [item.trip.name, item.entry.event.location].filter(Boolean);
         return `<article class="travel-event${item.entry.event.completed ? " is-complete" : ""}${past ? " is-past" : ""}"><time datetime="${escapeHtml(item.entry.event.startsAt)}">${escapeHtml(Format.time(item.entry.event.startsAt, false, item.entry.timeZone))}</time><div><strong>${escapeHtml(item.entry.event.title)}</strong><small>${meta.map(escapeHtml).join(" · ")}</small></div>${showState ? `<a class="tc-chip" href="${this.router.tripWorkspaceHash(item.trip.id, "travel")}">${item.entry.event.completed ? "Complete" : past ? "Past" : "Open"}</a>` : ""}</article>`;
     }
-    renderUpcomingEvent(item: any) {
+    private renderUpcomingEvent(item: any) {
         return `<div class="travel-upcoming__row"><time datetime="${escapeHtml(item.entry.event.startsAt)}">${escapeHtml(Format.compactDateTime(item.entry.event.startsAt, false, item.entry.timeZone))}</time><span><strong>${escapeHtml(item.entry.event.title)}</strong> · ${escapeHtml(item.trip.name)}${item.entry.event.location ? ` · ${escapeHtml(item.entry.event.location)}` : ""}</span></div>`;
     }
-    renderTasks(catalog: any) {
+    private renderTasks(catalog: any) {
         const outstanding = catalog.tasks.length + catalog.goals.length;
         const completed = catalog.completedTasks.length + catalog.completedGoals.length;
         const summary = outstanding ? `${catalog.tasks.length} ${catalog.tasks.length === 1 ? "task" : "tasks"} · ${catalog.goals.length} ${catalog.goals.length === 1 ? "goal" : "goals"}` : "Nothing outstanding";
         return `<section class="travel-panel today-tasks tc-card" aria-labelledby="today-tasks-title"><header class="travel-panel__header"><div><p class="kicker">Current work</p><h3 id="today-tasks-title">Tasks &amp; goals</h3><p>${escapeHtml(summary)}</p></div></header>${outstanding ? `<div class="travel-check-list">${catalog.tasks.map((item: any) => this.renderTask(item)).join("")}${catalog.goals.map((item: any) => this.renderGoal(item)).join("")}</div>` : `<div class="travel-empty"><p>Nothing needs action here.</p></div>`}${completed ? `<details class="completed-records"><summary>Completed · ${completed}</summary><div class="travel-check-list completed-records__list">${catalog.completedTasks.map((item: any) => this.renderTask(item)).join("")}${catalog.completedGoals.map((item: any) => this.renderGoal(item)).join("")}</div></details>` : ""}</section>`;
     }
-    renderTask(item: any) {
+    private renderTask(item: any) {
         const task = item.task;
         const meta = ["Task", item.trip.name, task.priority === "important" ? "Important" : "", task.dueAt ? `Due ${Format.compactDateTime(task.dueAt, false, item.trip.timeZone)}` : "", item.completed ? "Completed" : ""].filter(Boolean).join(" · ");
         return `<label class="travel-check-row${item.completed ? " is-complete" : ""}"><input type="checkbox" data-today-task-toggle data-task-id="${escapeHtml(task.id)}"${item.completed ? " checked" : ""} aria-label="${item.completed ? "Undo" : "Complete"} ${escapeHtml(task.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(meta)}</small></span></label>`;
     }
-    renderGoal(item: any) {
+    private renderGoal(item: any) {
         return `<label class="travel-check-row${item.completed ? " is-complete" : ""}"><input type="checkbox" data-today-goal-toggle data-goal-id="${escapeHtml(item.goal.id)}"${item.completed ? " checked" : ""} aria-label="${item.completed ? "Undo" : "Complete"} ${escapeHtml(item.goal.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(item.goal.title)}</strong><small>Goal · ${escapeHtml(item.trip.name)}${item.completed ? " · Completed" : ""}</small></span></label>`;
     }
-    renderMoney(catalog: any) {
+    private renderMoney(catalog: any) {
         if (!catalog.moneySignals.length) return `<section class="travel-panel today-money tc-card" aria-labelledby="today-money-title"><header class="travel-panel__header"><div><p class="kicker">Money</p><h3 id="today-money-title">Current spending</h3><p>No spending or payment signal in the current travel context.</p></div></header></section>`;
         return `<section class="travel-panel today-money tc-card" aria-labelledby="today-money-title"><header class="travel-panel__header"><div><p class="kicker">Money</p><h3 id="today-money-title">Current spending</h3><p>Amounts remain per trip and currency rather than being combined incorrectly.</p></div></header><div class="travel-item-group">${catalog.moneySignals.map((signal: any) => { const summary = signal.money.summary, currency = signal.money.settings.currency; const meta = [`${Format.currency(summary.spentToday, currency)} today`]; if (summary.remaining !== undefined) meta.push(`${Format.currency(summary.remaining, currency)} remaining`); if (signal.duePayables.length) meta.push(`${signal.duePayables.length} due ${signal.duePayables.length === 1 ? "payment" : "payments"}`); else if (summary.payableCount) meta.push(`${summary.payableCount} outstanding ${summary.payableCount === 1 ? "payment" : "payments"}`); return `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(signal.trip.name)}</strong><small>${escapeHtml(meta.join(" · "))}</small></div><a class="tc-button tc-button--quiet" href="${this.router.tripMoneyHash(signal.trip.id)}">Money</a></div>`; }).join("")}</div></section>`;
     }
-    renderHabits(catalog: any) {
+    private renderHabits(catalog: any) {
         return `
 <section class="travel-panel today-habits tc-card" aria-labelledby="today-habits-title">
   <header class="travel-panel__header"><div><p class="kicker">Habits</p><h3 id="today-habits-title">Across active trips</h3><p>${catalog.activeTrips.length ? "Only active-trip habits are executable here." : "No active trip, so no habits are due."}</p></div></header>
   ${catalog.habits.length ? `<div class="travel-habit-list">${catalog.habits.map((habit: any) => this.renderHabit(habit)).join("")}</div>` : `<div class="travel-empty"><p>No active-trip habits.</p><span>Habits become operational when their trip is active.</span></div>`}
 </section>`;
     }
-    renderHabit(item: any) {
+    private renderHabit(item: any) {
         const { habit } = item.status;
         const cadence = habit.cadence === "daily" ? "Daily" : habit.cadence === "weekly" ? "Weekly" : "Flexible";
         const state = item.status.satisfied ? "Complete" : item.status.due ? "Due" : "Optional";
         return `<label class="travel-habit-row${item.status.satisfied ? " is-complete" : ""}"><input type="checkbox" data-today-habit-toggle data-habit-id="${escapeHtml(habit.id)}" data-trip-id="${escapeHtml(item.trip.id)}" data-habit-date="${escapeHtml(item.date)}"${item.status.satisfied ? " checked" : ""} aria-label="${item.status.satisfied ? "Undo" : "Complete"} ${escapeHtml(habit.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-habit-row__body"><strong>${escapeHtml(habit.title)}</strong><small>${escapeHtml(cadence)} · ${escapeHtml(item.trip.name)}</small></span><span class="tc-chip${item.status.due && !item.status.satisfied ? " tc-chip--accent" : ""}">${state}</span></label>`;
     }
-    renderItems(catalog: any) {
+    private renderItems(catalog: any) {
         return `
 <section class="travel-panel today-items tc-card" aria-labelledby="today-items-title">
   <header class="travel-panel__header"><div><p class="kicker">Items</p><h3 id="today-items-title">Belongings needing context</h3><p>${catalog.packingAttention.length} need attention · ${catalog.withMe.length} with you</p></div></header>
@@ -200,16 +200,16 @@ export class GlobalTodayScreen {
   ${catalog.packingAttention.length === 0 && catalog.withMe.length === 0 ? `<div class="travel-empty"><p>No current items to show.</p><span>Packing remains the source of truth.</span></div>` : ""}
 </section>`;
     }
-    renderAttentionItem(item: any) {
+    private renderAttentionItem(item: any) {
         const { tripItem } = item.entry;
         const action = tripItem.state === "need" ? "Mark ready" : tripItem.state === "ready" ? "Pack" : "With me";
         const state = tripItem.state === "need" ? "Need" : tripItem.state === "ready" ? "Ready" : "Packed";
         return `<div class="travel-item-row"><div><strong>${escapeHtml(item.entry.item.name)}</strong><small>${escapeHtml(state)} · ${escapeHtml(item.trip.name)}</small></div><button class="tc-button tc-button--quiet" type="button" data-today-item-action="advance" data-trip-item-id="${escapeHtml(tripItem.id)}">${action}</button></div>`;
     }
-    renderWithMeItem(item: any) {
+    private renderWithMeItem(item: any) {
         return `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(item.entry.item.name)}</strong><small>With me · ${escapeHtml(item.trip.name)}</small></div><span class="tc-chip">With me</span></div>`;
     }
-    async setPreparation(container: any, id: any, completed: any, input: any) {
+    private async setPreparation(container: any, id: any, completed: any, input: any) {
         input.disabled = true;
         try {
             await this.service.setPreparationCompleted(id, completed);
@@ -221,12 +221,12 @@ export class GlobalTodayScreen {
             input.disabled = false;
         }
     }
-    async setTask(container: any, id: any, completed: any, input: any) {
+    private async setTask(container: any, id: any, completed: any, input: any) {
         input.disabled = true;
         try { await this.service.setTaskCompleted(id, completed); await this.refresh(container); }
         catch (error: any) { console.error("Today task update failed.", error); input.checked = !completed; input.disabled = false; }
     }
-    async setGoal(container: any, id: any, completed: any, input: any) {
+    private async setGoal(container: any, id: any, completed: any, input: any) {
         input.disabled = true;
         try {
             await this.service.setGoalCompleted(id, completed);
@@ -238,7 +238,7 @@ export class GlobalTodayScreen {
             input.disabled = false;
         }
     }
-    async setHabit(container: any, id: any, tripId: any, date: any, completed: any, input: any) {
+    private async setHabit(container: any, id: any, tripId: any, date: any, completed: any, input: any) {
         input.disabled = true;
         try {
             await this.service.setHabitSatisfied(id, tripId, date, completed);
@@ -251,7 +251,7 @@ export class GlobalTodayScreen {
             input.disabled = false;
         }
     }
-    async advanceItem(container: any, id: any, button: any) {
+    private async advanceItem(container: any, id: any, button: any) {
         if (button.disabled)
             return;
         button.disabled = true;
@@ -264,7 +264,7 @@ export class GlobalTodayScreen {
             button.disabled = false;
         }
     }
-    async refresh(container: any) {
+    private async refresh(container: any) {
         const catalog = await this.service.catalog();
         this.today = catalog.today;
         const region = container.querySelector("[data-today-region]");
