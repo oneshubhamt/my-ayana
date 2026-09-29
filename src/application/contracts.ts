@@ -110,8 +110,8 @@ export type MoreSection = "items" | "people" | "documents" | "export" | "setting
 export type ResolvedRoute =
   | { readonly kind: "top-level"; readonly name: TopLevelRouteName; readonly hash: string }
   | { readonly kind: "more"; readonly name: "more"; readonly section: MoreSection; readonly hash: string }
-  | { readonly kind: "trip"; readonly name: "trip"; readonly tripId: string; readonly lifecycle: TripLifecycle; readonly hash: string }
-  | { readonly kind: "trip-money"; readonly name: "money"; readonly tripId: string; readonly hash: string };
+  | { readonly kind: "trip"; readonly name: "trip"; readonly tripId: TripId; readonly lifecycle: TripLifecycle; readonly hash: string }
+  | { readonly kind: "trip-money"; readonly name: "money"; readonly tripId: TripId; readonly hash: string };
 
 export interface StorageStatus {
   readonly databaseOk: boolean;
