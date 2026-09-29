@@ -284,3 +284,22 @@ The de novo Programme 16 audit identified two residual architecture gaps: focuse
 Shared derived invalidation is owned by `TripWorkspaceScreen`; lifecycle transitions use one canonical workspace snapshot; focused Itinerary reads use a dedicated snapshot profile with no MoneyService dependency. The remaining higher-fan-in coordinators are deliberate composition boundaries rather than domain/service leakage. No rewrite, framework migration, global state framework, backend, migration registry or compatibility layer is warranted.
 
 Broad behavioral, migration, accessibility and Phase 16.7 regression certification remains a separate QA pass. This package includes only targeted implementation verification for the changed architecture surfaces.
+
+
+## Phase 17.12 TypeScript source foundation
+
+The repository previously retained only the generated browser runtime even though Ayana's intended engineering direction was TypeScript. Phase 17.12 restores a canonical TypeScript build without changing runtime behavior or the v15 persistence contract.
+
+```text
+src/app.ts
+   ↓ TypeScript 5.8.3
+app.js
+   ↓
+browser
+```
+
+`app.js` remains checked in as the browser-ready artifact so direct-file use remains available. CI installs the pinned compiler, rebuilds `app.js`, and then runs the existing architecture and IndexedDB transaction regressions.
+
+The recovered source is temporarily one `@ts-nocheck` TypeScript compilation unit because the original typed declarations/modules are not present in repository history. This is a migration boundary, not the desired end state. Future refactoring should split the canonical source along the existing Data → Application → Presentation → Bootstrap boundaries, introduce explicit types at those boundaries, and remove suppression incrementally. New substantial infrastructure should be authored as typed TypeScript rather than added to the generated-style monolith.
+
+No Study Director attachment/cloud donor code is incorporated in this phase.

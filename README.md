@@ -14,7 +14,7 @@ The app intentionally uses hash-based navigation so the browser-ready build work
 
 ## Current release
 
-**Phase 17.11 — Transaction failure-hygiene patch**
+**Phase 17.12 — TypeScript source foundation (behavior-preserving migration)**
 
 This release patches the robustness defect identified by the Phase 17.10 comprehensive QA. It introduces no schema, route, feature, data-semantic, HTML, CSS, or visual change.
 
@@ -51,11 +51,14 @@ Structured data lives in IndexedDB in the `travel-companion` database. The curre
 
 ## QA
 
-The repository has no runtime or test dependencies. Node.js 20+ is sufficient for the checked-in regression scripts.
+Normal browser use still has no runtime dependency or build step. Development uses Node.js 20+ and the pinned TypeScript compiler.
 
 ```bash
+npm install
 npm test
 ```
+
+`npm test` first compiles the canonical `src/app.ts` source to the browser-ready `app.js`, then runs syntax and regression checks.
 
 This runs JavaScript syntax checks plus the Phase 17.11 architecture and transaction regression checks.
 
@@ -71,8 +74,10 @@ GitHub Actions runs the same QA automatically on pushes to `main` and on pull re
 
 ```text
 my-ayana/
+├── src/
+│   └── app.ts          # canonical source (transitional monolith)
 ├── index.html
-├── app.js
+├── app.js              # generated browser runtime
 ├── styles.css
 ├── qa/
 │   ├── verify-architecture-closure-17.11.mjs
@@ -80,6 +85,8 @@ my-ayana/
 ├── ARCHITECTURE.md
 ├── DATA-ARCHITECTURE-17.11.md
 ├── PATCH-VERIFICATION-17.11.md
+├── tsconfig.json
+├── TYPESCRIPT-MIGRATION.md
 ├── package.json
 └── .github/workflows/qa.yml
 ```
@@ -91,3 +98,7 @@ Substantial implementation passes should follow:
 `audit → objectives → implementation → verify objectives → targeted QA`
 
 When changes become substantial relative to the baseline, run full-system QA before considering the pass complete.
+
+## TypeScript development source
+
+Ayana's development source is now `src/app.ts`; `app.js` is a generated browser artifact. The first migration pass intentionally preserves the recovered emitted structure under a temporary `@ts-nocheck` boundary. See [`TYPESCRIPT-MIGRATION.md`](TYPESCRIPT-MIGRATION.md) for the staged strict-typing/modularization contract.

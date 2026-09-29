@@ -11,7 +11,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -21,5 +21,8 @@ jobs:
         with:
           node-version: 20
 
-      - name: Run regression QA
+      - name: Install development toolchain
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Build and run regression QA
         run: npm test
