@@ -21,6 +21,7 @@ Ayana is fully converted only when the canonical application source is modular T
 - The duplicate `RouteVocabulary` compatibility alias is removed; route consumers use the single canonical `ROUTE_VOCABULARY` export.
 - There are zero `@ts-nocheck` and broad `@ts-ignore` directives in `src/`.
 - esbuild produces root `app.js` for direct-file browser use and a Git-ignored QA-only module bundle for regression instrumentation.
+- `package-lock.json` locks the complete pinned development toolchain graph; CI uses `npm ci`.
 - Historical persisted-shape migration compatibility remains intentionally out of scope.
 - Compiler dead-code enforcement is enabled with `noUnusedLocals` and `noUnusedParameters`.
 - Application/Presentation class-wide `any` index signatures are removed and forbidden by Phase 17.18 QA.
