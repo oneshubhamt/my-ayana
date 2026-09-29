@@ -1,3 +1,5 @@
+import type { StorageInfoRepository } from "../data";
+
 export class StoragePersistenceService {
     async request() {
         const storage = navigator.storage;
