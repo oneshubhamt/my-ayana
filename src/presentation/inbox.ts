@@ -233,27 +233,37 @@ export class InboxScreen {
                 await this.service.update(current.id, content.value);
             const input: Application.InboxOrganizeInput = {
                 destination: destination.value as Application.InboxDestination,
+                ...(tripId instanceof HTMLSelectElement && tripId.value
+                    ? { tripId: tripId.value as TripId }
+                    : {}),
+                ...(when instanceof HTMLInputElement && when.value
+                    ? { startsAtLocal: when.value }
+                    : {}),
+                ...(cadence instanceof HTMLSelectElement
+                    ? { cadence: cadence.value }
+                    : {}),
+                ...(amount instanceof HTMLInputElement && amount.value
+                    ? { amount: Number(amount.value) }
+                    : {}),
+                ...(categoryName instanceof HTMLInputElement && categoryName.value.trim()
+                    ? { categoryName: categoryName.value }
+                    : {}),
+                ...(documentScope instanceof HTMLSelectElement
+                    ? { documentScope: documentScope.value as "global" | "trip" }
+                    : {}),
+                ...(documentKind instanceof HTMLSelectElement
+                    ? { documentKind: documentKind.value }
+                    : {}),
+                ...(documentReference instanceof HTMLInputElement && documentReference.value.trim()
+                    ? { documentReference: documentReference.value }
+                    : {}),
+                ...(documentUrl instanceof HTMLInputElement && documentUrl.value.trim()
+                    ? { documentUrl: documentUrl.value }
+                    : {}),
+                ...(documentNotes instanceof HTMLTextAreaElement && documentNotes.value.trim()
+                    ? { documentNotes: documentNotes.value }
+                    : {}),
             };
-            if (tripId instanceof HTMLSelectElement && tripId.value)
-                input.tripId = tripId.value as TripId;
-            if (when instanceof HTMLInputElement && when.value)
-                input.startsAtLocal = when.value;
-            if (cadence instanceof HTMLSelectElement)
-                input.cadence = cadence.value;
-            if (amount instanceof HTMLInputElement && amount.value)
-                input.amount = Number(amount.value);
-            if (categoryName instanceof HTMLInputElement && categoryName.value.trim())
-                input.categoryName = categoryName.value;
-            if (documentScope instanceof HTMLSelectElement)
-                input.documentScope = documentScope.value;
-            if (documentKind instanceof HTMLSelectElement)
-                input.documentKind = documentKind.value;
-            if (documentReference instanceof HTMLInputElement && documentReference.value.trim())
-                input.documentReference = documentReference.value;
-            if (documentUrl instanceof HTMLInputElement && documentUrl.value.trim())
-                input.documentUrl = documentUrl.value;
-            if (documentNotes instanceof HTMLTextAreaElement && documentNotes.value.trim())
-                input.documentNotes = documentNotes.value;
             await this.service.organize(itemId.value as InboxItemId, input);
             form.closest("dialog")?.close();
             await this.refresh();
