@@ -1,11 +1,15 @@
+import type { Person, Place } from "../domain";
 import * as Application from "../application";
 import { Format } from "./format";
 import { TripScopedController } from "./money";
 import { Accessibility, Feedback, escapeHtml } from "./primitives";
 
 export class RememberController extends TripScopedController {
-    [key: string]: any;
-    constructor(service: any) {
+    declare private readonly service: Application.RememberService;
+    declare private timeZone: string;
+    declare private peopleOptions: Person[];
+    declare private placeOptions: Place[];
+    constructor(service: Application.RememberService) {
         super();
         this.service = service;
     }
