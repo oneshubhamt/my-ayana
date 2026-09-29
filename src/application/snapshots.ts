@@ -623,7 +623,7 @@ export const TripSelectors = {} as TripSelectorsApi;
         if (active) context.dayNumber = Temporal.dayDistance(trip.startDate, today) + 1;
         return { trip, context, summary, todayEvents, upcomingEvents, preparationOutstanding, preparationCompleted, tasksOutstanding, tasksCompleted, goalsOutstanding, goalsCompleted, habits, packingAttention, withMe, activeReminders, importantNotes, duePayables, money, tripStatus };
     }
-    TripSelectors.selectTravel = selectTravel as TripSelectorsApi["selectTravel"];
+    TripSelectors.selectTravel = selectTravel as unknown as TripSelectorsApi["selectTravel"];
     function selectReturn(snapshot: any, trip: any, now: any) {
         const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
         const tasks = selectTasks(snapshot);
@@ -655,11 +655,11 @@ export const TripSelectors = {} as TripSelectorsApi;
     function selectTripHeader(snapshot: any, trip: any, now: any) {
         return { tripStatus: selectTripStatus(snapshot, trip, now), money: selectMoney(snapshot, now, trip.timeZone ?? Temporal.systemTimeZone()) };
     }
-    TripSelectors.selectTripHeader = selectTripHeader as TripSelectorsApi["selectTripHeader"];
+    TripSelectors.selectTripHeader = selectTripHeader as unknown as TripSelectorsApi["selectTripHeader"];
     function selectToday(snapshot: any, trip: any, now: any) {
         return selectTravel(snapshot, trip, now);
     }
-    TripSelectors.selectToday = selectToday as TripSelectorsApi["selectToday"];
+    TripSelectors.selectToday = selectToday as unknown as TripSelectorsApi["selectToday"];
 }
 export class TripReadModelService {
     declare private readonly loader: TripSnapshotLoader;
