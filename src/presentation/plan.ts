@@ -7,8 +7,18 @@ import { escapeHtml } from "./primitives";
 import { TaskController } from "./tasks";
 
 export class PlanController {
-    [key: string]: any;
-    constructor(preparation: any, tasks: any, packing: any, itinerary: any, goalsHabits: any) {
+    declare readonly preparationUI: PreparationController;
+    declare readonly tasksUI: TaskController;
+    declare readonly packingUI: PackingController;
+    declare readonly itineraryUI: ItineraryController;
+    declare readonly goalsHabitsUI: GoalsHabitsController;
+    constructor(
+        preparation: Application.PreparationService,
+        tasks: Application.TaskService,
+        packing: Application.PackingService,
+        itinerary: Application.ItineraryService,
+        goalsHabits: Application.GoalsHabitsService,
+    ) {
         this.preparationUI = void 0;
         this.tasksUI = void 0;
         this.packingUI = void 0;
