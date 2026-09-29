@@ -17,7 +17,7 @@ export interface FormatApi {
     dateTime(iso: ISOInstant | string | null | undefined, timeZone?: string): string;
     currency(amount: number, currencyCode: string): string;
     dateRange(startIso: ISODate | string, endIso: ISODate | string): string;
-    localDateTimeInput(iso: ISOInstant | string, timeZone?: string): string;
+    localDateTimeInput(iso: ISOInstant | string | null | undefined, timeZone?: string): string;
     personLabel(person: Person): string;
     timeZoneOptions(): string;
     tripStatus(status: "active" | "upcoming" | "past"): string;
@@ -92,6 +92,7 @@ export const Format = {} as FormatApi;
     }
     Format.dateRange = dateRange;
     function localDateTimeInput(iso: any, timeZone: any) {
+        if (!iso) return "";
         return Application.Temporal.instantToTripLocal(iso, timeZone ?? Application.Temporal.systemTimeZone());
     }
     Format.localDateTimeInput = localDateTimeInput;
