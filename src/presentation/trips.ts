@@ -111,7 +111,7 @@ export class TripManagementController {
         if (trip)
             this.openEditor(container, trip);
     }
-    openEditor(container: any, trip: any) {
+    openEditor(container: any, trip: any = undefined) {
         const dialog = this.editorDialog(container);
         const form = dialog?.querySelector("[data-trip-form]");
         if (!dialog || !form)
