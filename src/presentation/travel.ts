@@ -264,6 +264,18 @@ export class TravelController {
             input.disabled = false;
         }
     }
+    async setTask(container: any, id: any, completed: any, input: any) {
+        input.disabled = true;
+        try {
+            await this.service.setTaskCompleted(id, completed);
+            await this.refresh(container);
+        }
+        catch (error) {
+            console.error("Travel task update failed.", error);
+            input.checked = !completed;
+            input.disabled = false;
+        }
+    }
     async setGoal(container: any, id: any, completed: any, input: any) {
         input.disabled = true;
         try {
