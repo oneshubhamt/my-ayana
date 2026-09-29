@@ -40,7 +40,6 @@ import type {
   Goal,
   Habit,
   HabitCadence,
-  HabitCheckIn,
   HabitId,
   InboxItem,
   InboxItemId,
@@ -58,7 +57,6 @@ import type {
   Person,
   PersonId,
   Place,
-  PlaceId,
   PlaceVisit,
   PlaceVisitId,
   Preparation,
@@ -1608,27 +1606,27 @@ export class InboxDestinationHandlers {
     private readonly handlers: Map<InboxDestination, InboxDestinationHandler>;
 
     constructor(services: InboxDestinationServices) {
-        this.handlers = new Map([
-            ["preparation", { label: "Preparation", tripRequired: true, move: (item: any, input: any, trip: any) => services.preparation.create(trip.id, { title: item.content }) }],
-            ["task", { label: "Task", tripRequired: true, move: (item: any, input: any, trip: any) => services.tasks.create(trip.id, { title: item.content }) }],
-            ["packing", { label: "Packing", tripRequired: true, move: (item: any, input: any, trip: any) => services.packing.add(trip.id, { name: item.content, quantity: 1, acquiredDuringTrip: false }) }],
+        this.handlers = new Map<InboxDestination, InboxDestinationHandler>([
+            ["preparation", { label: "Preparation", tripRequired: true, move: (item, _input, trip) => services.preparation.create(trip!.id, { title: item.content }) }],
+            ["task", { label: "Task", tripRequired: true, move: (item, _input, trip) => services.tasks.create(trip!.id, { title: item.content }) }],
+            ["packing", { label: "Packing", tripRequired: true, move: (item, _input, trip) => services.packing.add(trip!.id, { name: item.content, quantity: 1, acquiredDuringTrip: false }) }],
             ["itinerary", {
-                    label: "Itinerary", tripRequired: true, move: (item: any, input: any, trip: any) => {
+                    label: "Itinerary", tripRequired: true, move: (item, input, trip) => {
                         if (!input.startsAtLocal?.trim())
                             throw new InboxValidationError("Add when this event happens.");
-                        return services.itinerary.create(trip.id, { title: item.content, startsAtLocal: input.startsAtLocal });
+                        return services.itinerary.create(trip!.id, { title: item.content, startsAtLocal: input.startsAtLocal });
                     }
                 }],
-            ["goal", { label: "Goal", tripRequired: true, move: (item: any, input: any, trip: any) => services.goalsHabits.createGoal(trip.id, { title: item.content }) }],
-            ["habit", { label: "Habit", tripRequired: true, move: (item: any, input: any, trip: any) => services.goalsHabits.createHabit(trip.id, { title: item.content, cadence: input.cadence ?? "flexible" }) }],
-            ["note", { label: "Remember · Note", tripRequired: true, move: (item: any, input: any, trip: any) => services.remember.createJournalEntry(trip.id, { type: "note", content: item.content }) }],
-            ["person", { label: "Remember · Person", tripRequired: true, move: (item: any, input: any, trip: any) => services.remember.createEncounter(trip.id, { name: item.content }) }],
-            ["place", { label: "Remember · Place", tripRequired: true, move: (item: any, input: any, trip: any) => services.remember.createPlaceVisit(trip.id, { name: item.content }) }],
+            ["goal", { label: "Goal", tripRequired: true, move: (item, _input, trip) => services.goalsHabits.createGoal(trip!.id, { title: item.content }) }],
+            ["habit", { label: "Habit", tripRequired: true, move: (item, input, trip) => services.goalsHabits.createHabit(trip!.id, { title: item.content, cadence: input.cadence ?? "flexible" }) }],
+            ["note", { label: "Remember · Note", tripRequired: true, move: (item, _input, trip) => services.remember.createJournalEntry(trip!.id, { type: "note", content: item.content }) }],
+            ["person", { label: "Remember · Person", tripRequired: true, move: (item, _input, trip) => services.remember.createEncounter(trip!.id, { name: item.content }) }],
+            ["place", { label: "Remember · Place", tripRequired: true, move: (item, _input, trip) => services.remember.createPlaceVisit(trip!.id, { name: item.content }) }],
             ["expense", {
                     label: "Money · Expense", tripRequired: true, move: (item: any, input: any, trip: any) => {
                         if (input.amount === undefined)
                             throw new InboxValidationError("Add the expense amount.");
-                        return services.money.createExpense(trip.id, {
+                        return services.money.createExpense(trip!.id, {
                             amount: input.amount,
                             ...(input.categoryName?.trim() ? { categoryName: input.categoryName } : {}),
                             note: item.content
@@ -1636,7 +1634,7 @@ export class InboxDestinationHandlers {
                     }
                 }],
             ["document", {
-                    label: "Document", tripRequired: false, move: (item: any, input: any) => services.documents.create({
+                    label: "Document", tripRequired: false, move: (item, input) => services.documents.create({
                         title: item.content,
                         kind: input.documentKind ?? "other",
                         reusable: input.documentScope !== "trip",
