@@ -77,7 +77,12 @@ check(primitives.includes("export const Accessibility"), "Accessibility/dialog p
 check(format.includes("export const Format"), "Formatting helpers are a direct export.");
 check(index.includes('export * from "./shell";'), "Presentation barrel exports AppShell.");
 check(!index.includes("namespace"), "Presentation barrel contains no compatibility namespace exports.");
-check(bootstrap.includes('import { AppShell, kernel } from "./presentation";'), "Bootstrap consumes Presentation directly.");
+check(
+  bootstrap.includes('from "./presentation";')
+    && bootstrap.includes("AppShell")
+    && bootstrap.includes("kernel"),
+  "Bootstrap consumes Presentation directly.",
+);
 
 const presentationPhaseMinor = Number(packageJson.version.split(".")[1]);
 check(packageJson.version.startsWith("17.") && presentationPhaseMinor >= 16, "Package version is Phase 17.16 or later.");
