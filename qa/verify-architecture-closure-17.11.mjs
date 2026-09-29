@@ -52,6 +52,39 @@ class FakeSelect extends FakeHTMLElement {}
 class FakeForm extends FakeHTMLElement {}
 class FakeDialog extends FakeHTMLElement { close(){} }
 
+const documentElement = { dataset: {}, style: {} };
+const body = new FakeHTMLElement();
+const documentStub = {
+  documentElement,
+  body,
+  activeElement: body,
+  querySelector(){ return null; },
+  querySelectorAll(){ return []; },
+  createElement(){
+    const wrapper = new FakeHTMLElement();
+    Object.defineProperty(wrapper, 'innerHTML', {
+      set(value) {
+        const next = new FakeHTMLElement();
+        next.html = String(value);
+        wrapper.firstElementChild = next;
+      }
+    });
+    return wrapper;
+  }
+};
+const windowStub = {
+  addEventListener(){},
+  dispatchEvent(){},
+  matchMedia(){ return { matches:false, addEventListener(){} }; },
+  location:{ hash:'#/trips', replace(){} },
+  scrollX:0,
+  scrollY:0,
+  setTimeout,
+  requestAnimationFrame:(fn)=>fn(),
+  scrollTo(){}
+};
+const localStorageStub = { getItem(){ return null; }, setItem(){} };
+
 Object.assign(globalThis, {
   Element: FakeElement,
   HTMLElement: FakeHTMLElement,
@@ -60,6 +93,12 @@ Object.assign(globalThis, {
   HTMLSelectElement: FakeSelect,
   HTMLFormElement: FakeForm,
   HTMLDialogElement: FakeDialog,
+  window: windowStub,
+  document: documentStub,
+  localStorage: localStorageStub,
+  requestAnimationFrame:(fn)=>fn(),
+  getComputedStyle(){ return { getPropertyValue(){ return ''; } }; },
+  CustomEvent: class { constructor(type, init){ this.type=type; this.detail=init?.detail; } },
 });
 
 const { Application, UI } = await import(new URL('../.build/qa-runtime.mjs', import.meta.url));
