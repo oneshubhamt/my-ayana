@@ -1,0 +1,34 @@
+name: Generate browser artifact (temporary)
+
+on:
+  push:
+    branches: [refactor/17.17-bootstrap-strict-closure]
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refactor/17.17-bootstrap-strict-closure
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - name: Commit generated app.js
+        run: |
+          if git diff --quiet -- app.js; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app.js
+          git commit -m "build: refresh Phase 17.17 browser runtime"
+          git push origin HEAD:refactor/17.17-bootstrap-strict-closure
