@@ -1,3 +1,4 @@
+import type { DocumentId, ItemId, PersonId } from "../domain";
 import * as Application from "../application";
 import { Format } from "./format";
 import { kernel } from "./kernel";
@@ -100,7 +101,7 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
         if (!(id instanceof HTMLInputElement) || !(name instanceof HTMLInputElement) || !(category instanceof HTMLInputElement))
             return;
         try {
-            await this.items.update(id.value, name.value, category.value);
+            await this.items.update(id.value as ItemId, name.value, category.value);
             form.closest("dialog")?.close();
             await this.refresh();
         }
@@ -189,7 +190,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
         if (!(id instanceof HTMLInputElement) || !(name instanceof HTMLInputElement) || !(phone instanceof HTMLInputElement) || !(email instanceof HTMLInputElement))
             return;
         try {
-            await this.people.update(id.value, { name: name.value, phone: phone.value, email: email.value, ...(otherContact instanceof HTMLInputElement ? { otherContact: otherContact.value } : {}), ...(socialLink instanceof HTMLInputElement ? { socialLink: socialLink.value } : {}), ...(notes instanceof HTMLTextAreaElement ? { notes: notes.value } : {}) });
+            await this.people.update(id.value as PersonId, { name: name.value, phone: phone.value, email: email.value, ...(otherContact instanceof HTMLInputElement ? { otherContact: otherContact.value } : {}), ...(socialLink instanceof HTMLInputElement ? { socialLink: socialLink.value } : {}), ...(notes instanceof HTMLTextAreaElement ? { notes: notes.value } : {}) });
             form.closest("dialog")?.close();
             await this.refresh();
         }
@@ -291,7 +292,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
         if (!(id instanceof HTMLInputElement))
             return;
         try {
-            await this.documents.update(id.value, this.documentInput(form));
+            await this.documents.update(id.value as DocumentId, this.documentInput(form));
             form.closest("dialog")?.close();
             await this.refresh();
         }
@@ -303,8 +304,8 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
         if (!this.container)
             return;
         const entry = this.documentEntries.find((candidate: any) => candidate.document.id === id);
-        const dialog = this.container.querySelector("[data-more-document-dialog]");
-        const form = dialog?.querySelector("[data-more-document-edit-form]");
+        const dialog = this.container.querySelector<HTMLDialogElement>("[data-more-document-dialog]");
+        const form = dialog?.querySelector<HTMLFormElement>("[data-more-document-edit-form]");
         if (!entry || !dialog || !form)
             return;
         const document = entry.document;
@@ -406,7 +407,7 @@ export class MoreExportController extends MoreSectionController {
         const target = event.target;
         if (!(target instanceof Element)) return;
         if (target.closest("[data-more-export-json]")) { void this.downloadBackup(); return; }
-        if (target.closest("[data-more-restore-json]")) this.container?.querySelector("[data-more-restore-file]")?.click();
+        if (target.closest("[data-more-restore-json]")) this.container?.querySelector<HTMLInputElement>("[data-more-restore-file]")?.click();
     }
     handleChange(event: any) {
         const target = event.target;
@@ -494,7 +495,7 @@ export class MoreScreen {
     declare private activeController: MoreController | null;
     constructor(services: import("./contracts").AppShellDependencies["more"], router: Application.HashRouter) {
         this.router = router;
-        this.section = Application.RouteVocabulary.more[0];
+        this.section = Application.RouteVocabulary.more[0] as Application.MoreSection;
         this.container = null;
         const refresh = () => this.refresh();
         this.controllers = Object.freeze({
