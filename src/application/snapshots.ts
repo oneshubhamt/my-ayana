@@ -1,6 +1,6 @@
 import { Application, TravelCompanion } from "./namespace";
 
-const TRIP_SNAPSHOT_PROFILES = Object.freeze({
+const TRIP_SNAPSHOT_PROFILES: any = Object.freeze({
     plan: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     itinerary: ["itineraryEvents", "people", "documents", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
@@ -62,8 +62,8 @@ class TripSnapshotLoader {
         };
     }
     async loadShared(fields: any) {
-        const shared = {};
-        const jobs = [];
+        const shared: any = {};
+        const jobs: any[] = [];
         const load = (field: any, job: any) => {
             if (!fields.has(field))
                 return;
@@ -79,8 +79,8 @@ class TripSnapshotLoader {
         return shared;
     }
     async loadTrip(tripId: any, fields: any, shared: any) {
-        const snapshot = { ...this.empty(tripId), ...shared };
-        const jobs = [];
+        const snapshot: any = { ...this.empty(tripId), ...shared };
+        const jobs: any[] = [];
         const load = (field: any, job: any) => {
             if (!fields.has(field) || TRIP_SNAPSHOT_SHARED_FIELDS.has(field))
                 return;
@@ -89,9 +89,9 @@ class TripSnapshotLoader {
         const finiteWorkFields = ["preparationTasks", "tasks", "goals"].filter((field: any) => fields.has(field));
         if (finiteWorkFields.length) {
             jobs.push(Promise.resolve(this.repositories.workItems.listForTrip(tripId)).then((workItems: any) => {
-                if (fields.has("preparationTasks")) snapshot.preparationTasks = workItems.filter((item: any) => item.kind === "preparation").map(({ kind: _kind, ...item }: any[]) => item);
-                if (fields.has("tasks")) snapshot.tasks = workItems.filter((item: any) => item.kind === "task").map(({ kind: _kind, ...item }: any[]) => item);
-                if (fields.has("goals")) snapshot.goals = workItems.filter((item: any) => item.kind === "goal").map(({ kind: _kind, ...item }: any[]) => item);
+                if (fields.has("preparationTasks")) snapshot.preparationTasks = workItems.filter((item: any) => item.kind === "preparation").map(({ kind: _kind, ...item }: any) => item);
+                if (fields.has("tasks")) snapshot.tasks = workItems.filter((item: any) => item.kind === "task").map(({ kind: _kind, ...item }: any) => item);
+                if (fields.has("goals")) snapshot.goals = workItems.filter((item: any) => item.kind === "goal").map(({ kind: _kind, ...item }: any) => item);
             }));
         }
         load("tripItems", () => this.repositories.tripItems.listForTrip(tripId));
@@ -110,7 +110,7 @@ class TripSnapshotLoader {
     }
 }
 Application.TripSnapshotLoader = TripSnapshotLoader;
-let TripSelectors;
+let TripSelectors: any;
 (function (TripSelectors) {
     const PACKING_STATE_ORDER = ["need", "ready", "packed", "with-me", "return-packed", "home"];
     function selectPreparation(snapshot: any) {
@@ -175,7 +175,7 @@ let TripSelectors;
             return stateDifference || a.item.name.localeCompare(b.item.name, undefined, { sensitivity: "base" });
         });
         const onTripIds = new Set(entries.map((entry: any) => entry.item.id));
-        const counts = { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
+        const counts: any = { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
         entries.forEach(({ tripItem }: any) => { counts[tripItem.state] += 1; });
         const total = entries.length;
         const notPacked = counts.need + counts.ready;
@@ -197,7 +197,7 @@ let TripSelectors;
             const byCreated = a.createdAt.localeCompare(b.createdAt);
             return byCreated || a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
         });
-        const cadenceRank = { daily: 0, weekly: 1, flexible: 2 };
+        const cadenceRank: any = { daily: 0, weekly: 1, flexible: 2 };
         const habits = [...snapshot.habits].sort((a: any, b: any) => {
             const cadence = cadenceRank[a.cadence] - cadenceRank[b.cadence];
             if (cadence !== 0)
@@ -222,7 +222,7 @@ let TripSelectors;
         };
     }
     TripSelectors.selectGoalsHabits = selectGoalsHabits;
-    function selectMoney(snapshot, now, timeZone = Application.Temporal.systemTimeZone()) {
+    function selectMoney(snapshot: any, now: any, timeZone: any = Application.Temporal.systemTimeZone()) {
         if (snapshot.moneyCatalog)
             return snapshot.moneyCatalog;
         const settings = snapshot.moneySettings ?? {
@@ -286,7 +286,7 @@ let TripSelectors;
             .reduce((sum: any, expense: any) => sum + expense.amount, 0);
         const outstandingPayables = snapshot.payables.filter((payable: any) => !payable.paid);
         const currencyLocked = settings.budgetAmount !== undefined || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0;
-        const summary = {
+        const summary: any = {
             actual,
             allocated,
             spentToday,
@@ -328,7 +328,7 @@ let TripSelectors;
             expenses: (event.expenseIds ?? []).map((id: any) => expensesById.get(id)).filter((item: any) => Boolean(item))
         }));
         const upcoming = events.filter((event: any) => !event.completed && event.startsAt >= now.toISOString());
-        const summary = {
+        const summary: any = {
             total: events.length,
             completed: events.filter((event: any) => Boolean(event.completed)).length,
             upcoming: upcoming.length,
@@ -357,7 +357,7 @@ let TripSelectors;
             .map((visit: any) => ({ visit, place: placesById.get(visit.placeId) }))
             .filter((entry: any) => Boolean(entry.place))
             .sort((a: any, b: any) => dateDesc(a.visit.occurredAt, a.visit.createdAt, b.visit.occurredAt, b.visit.createdAt));
-        const catalog = {
+        const catalog: any = {
             timeZone: trip?.timeZone ?? Application.Temporal.systemTimeZone(),
             journalEntries: regularJournal,
             encounters: encounterEntries,
@@ -391,7 +391,7 @@ let TripSelectors;
             return now.getTime() >= trigger && now.getTime() <= visibleUntil;
         }).length;
     }
-    function selectTripStatus(snapshot, trip, reference = new Date()) {
+    function selectTripStatus(snapshot: any, trip: any, reference: any = new Date()) {
         const now = reference instanceof Date ? reference : Application.Temporal.isoDateAtNoon(reference);
         const timeZone = trip.timeZone ?? Application.Temporal.systemTimeZone();
         const today = Application.Temporal.dateInTimeZone(now, timeZone);
@@ -420,7 +420,7 @@ let TripSelectors;
         const habitsOutstanding = dueHabits.filter((habit: any) => habit.due && !habit.satisfied).length;
         const remindersOutstanding = phase === "active" ? activeReminderCount(snapshot, now) : 0;
         const overBudget = phase === "active" && money.summary.remaining !== undefined && money.summary.remaining < 0;
-        const issues = [];
+        const issues: any[] = [];
         let status = "in-progress";
         if (phase === "departure") {
             if (preparationOutstanding) issues.push(`${preparationOutstanding} preparation ${preparationOutstanding === 1 ? "task" : "tasks"}`);
@@ -476,7 +476,7 @@ let TripSelectors;
         return checkInDate >= start && checkInDate <= end;
     }
     function habitStatuses(habits: any, checkIns: any, today: any, active: any) {
-        const rank = { daily: 0, weekly: 1, flexible: 2 };
+        const rank: any = { daily: 0, weekly: 1, flexible: 2 };
         return [...habits]
             .sort((a: any, b: any) => rank[a.cadence] - rank[b.cadence] || a.title.localeCompare(b.title, undefined, { sensitivity: "base" }))
             .map((habit: any) => ({
@@ -525,7 +525,7 @@ let TripSelectors;
             .sort((a: any, b: any) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
         const duePayables = money.payables.filter(({ payable }: any) => !payable.paid && Boolean(payable.dueDate) && payable.dueDate <= today);
         const dueHabits = habits.filter((habit: any) => habit.due);
-        const summary = {
+        const summary: any = {
             taskCount: tasksOutstanding.length,
             goalCount: goalsOutstanding.length,
             preparationAttentionCount: preparationOutstanding.length,
@@ -540,7 +540,7 @@ let TripSelectors;
         };
         if (money.summary.remaining !== undefined) summary.remainingBudget = money.summary.remaining;
         if (upcoming[0]) summary.nextEvent = upcoming[0];
-        const context = { status, today, dayCount: Application.Temporal.dayDistance(trip.startDate, trip.endDate) + 1 };
+        const context: any = { status, today, dayCount: Application.Temporal.dayDistance(trip.startDate, trip.endDate) + 1 };
         if (active) context.dayNumber = Application.Temporal.dayDistance(trip.startDate, today) + 1;
         return { trip, context, summary, todayEvents, upcomingEvents, preparationOutstanding, preparationCompleted, tasksOutstanding, tasksCompleted, goalsOutstanding, goalsCompleted, habits, packingAttention, withMe, activeReminders, importantNotes, duePayables, money, tripStatus };
     }
@@ -587,7 +587,7 @@ class TripReadModelService {
     constructor(loader: any) {
         this.loader = loader;
     }
-    async workspace(trip, lifecycle, now = new Date()) {
+    async workspace(trip: any, lifecycle: any, now: any = new Date()) {
         const snapshot = await this.loader.load(trip.id, lifecycle);
         const header = Application.TripSelectors.selectTripHeader(snapshot, trip, now);
         return {
@@ -599,7 +599,7 @@ class TripReadModelService {
             money: header.money
         };
     }
-    async lifecycle(trip, lifecycle, now = new Date()) {
+    async lifecycle(trip: any, lifecycle: any, now: any = new Date()) {
         const profile = lifecycle === "remember" ? "remember-content" : lifecycle;
         const snapshot = await this.loader.load(trip.id, profile);
         if (lifecycle === "plan")
@@ -612,11 +612,11 @@ class TripReadModelService {
             return Application.TripSelectors.selectRemember(snapshot, trip);
         return null;
     }
-    async moneyWorkspace(trip, now = new Date()) {
+    async moneyWorkspace(trip: any, now: any = new Date()) {
         const snapshot = await this.loader.load(trip.id, "money");
         return Application.TripSelectors.selectTripHeader(snapshot, trip, now);
     }
-    async todayTrips(trips, now = new Date()) {
+    async todayTrips(trips: any, now: any = new Date()) {
         const snapshots = await this.loader.loadMany(trips.map((trip: any) => trip.id), "today");
         return new Map(trips.map((trip: any) => [trip.id, Application.TripSelectors.selectToday(snapshots.get(trip.id), trip, now)]));
     }

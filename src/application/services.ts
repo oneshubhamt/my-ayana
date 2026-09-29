@@ -22,7 +22,7 @@ class PreparationService {
     async create(tripId: any, input: any) {
         const title = this.validateTitle(input.title);
         const timestamp = new Date().toISOString();
-        const task = {
+        const task: any = {
             id: Application.Records.createId("prep"),
             tripId,
             title,
@@ -35,7 +35,7 @@ class PreparationService {
     }
     async update(id: any, input: any) {
         const existing = await this.requireTask(id);
-        const task = {
+        const task: any = {
             ...existing,
             title: this.validateTitle(input.title),
             updatedAt: new Date().toISOString()
@@ -47,7 +47,7 @@ class PreparationService {
         const existing = await this.requireTask(id);
         if (existing.completed === completed)
             return existing;
-        const task = {
+        const task: any = {
             ...existing,
             completed,
             updatedAt: new Date().toISOString()
@@ -93,7 +93,7 @@ class TaskService {
     }
     async create(tripId: any, input: any) {
         const timestamp = new Date().toISOString();
-        const task = {
+        const task: any = {
             id: Application.Records.createId("task"),
             tripId,
             title: this.validateTitle(input.title),
@@ -110,7 +110,7 @@ class TaskService {
     }
     async update(id: any, input: any) {
         const existing = await this.requireTask(id);
-        const task = {
+        const task: any = {
             ...existing,
             title: this.validateTitle(input.title),
             priority: this.validatePriority(input.priority ?? "normal"),
@@ -125,7 +125,7 @@ class TaskService {
     async setCompleted(id: any, completed: any) {
         const existing = await this.requireTask(id);
         if (existing.completed === completed) return existing;
-        const task = { ...existing, completed, updatedAt: new Date().toISOString() };
+        const task: any = { ...existing, completed, updatedAt: new Date().toISOString() };
         await this.repository.save(task);
         return task;
     }
@@ -183,7 +183,7 @@ class GoalsHabitsService {
     }
     async createGoal(tripId: any, input: any) {
         const timestamp = new Date().toISOString();
-        const goal = {
+        const goal: any = {
             id: Application.Records.createId("goal"),
             tripId,
             title: this.validateTitle(input.title, "goal"),
@@ -196,7 +196,7 @@ class GoalsHabitsService {
     }
     async updateGoal(id: any, input: any) {
         const existing = await this.requireGoal(id);
-        const goal = {
+        const goal: any = {
             ...existing,
             title: this.validateTitle(input.title, "goal"),
             updatedAt: new Date().toISOString()
@@ -208,7 +208,7 @@ class GoalsHabitsService {
         const existing = await this.requireGoal(id);
         if (existing.completed === completed)
             return existing;
-        const goal = { ...existing, completed, updatedAt: new Date().toISOString() };
+        const goal: any = { ...existing, completed, updatedAt: new Date().toISOString() };
         await this.goals.save(goal);
         return goal;
     }
@@ -217,7 +217,7 @@ class GoalsHabitsService {
     }
     async createHabit(tripId: any, input: any) {
         const timestamp = new Date().toISOString();
-        const habit = {
+        const habit: any = {
             id: Application.Records.createId("habit"),
             tripId,
             title: this.validateTitle(input.title, "habit"),
@@ -230,7 +230,7 @@ class GoalsHabitsService {
     }
     async updateHabit(id: any, input: any) {
         const existing = await this.requireHabit(id);
-        const habit = {
+        const habit: any = {
             ...existing,
             title: this.validateTitle(input.title, "habit"),
             cadence: this.validateCadence(input.cadence),
@@ -282,7 +282,7 @@ Application.ItemCategories = Object.freeze({
     },
     list(items: any) {
         const seen = new Set();
-        const result = [];
+        const result: any[] = [];
         for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item: any) => Application.ItemCategories.value(item))]) {
             const key = value.toLocaleLowerCase();
             if (seen.has(key))
@@ -367,7 +367,7 @@ class PackingService {
     }
     async updateTripItem(id: any, input: any) {
         const existing = await this.requireTripItem(id);
-        const next = {
+        const next: any = {
             ...existing,
             quantity: this.validateQuantity(input.quantity),
             state: this.validateState(input.state),
@@ -388,7 +388,7 @@ class PackingService {
         const state = PACKING_STATES[currentIndex + 1];
         if (!state)
             return existing;
-        const next = {
+        const next: any = {
             ...existing,
             state,
             updatedAt: new Date().toISOString()
@@ -477,7 +477,7 @@ class ItineraryService {
     async create(tripId: any, input: any) {
         const normalized = await this.normalize(input, tripId);
         const timestamp = new Date().toISOString();
-        const event = {
+        const event: any = {
             id: Application.Records.createId("event"),
             tripId,
             title: normalized.title,
@@ -500,7 +500,7 @@ class ItineraryService {
     async update(id: any, input: any) {
         const existing = await Application.Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
         const normalized = await this.normalize(input, existing.tripId);
-        const next = {
+        const next: any = {
             ...existing,
             title: normalized.title,
             startsAt: normalized.startsAt,
@@ -526,7 +526,7 @@ class ItineraryService {
         const existing = await Application.Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
         if (Boolean(existing.completed) === completed)
             return existing;
-        const next = { ...existing, completed, updatedAt: new Date().toISOString() };
+        const next: any = { ...existing, completed, updatedAt: new Date().toISOString() };
         await this.itineraryRepository.save(next);
         return next;
     }
@@ -568,7 +568,7 @@ class ItineraryService {
     }
     parseRelationshipNames(raw: any, maxLength: any, label: any) {
         const seen = new Set();
-        const values = [];
+        const values: any[] = [];
         for (const part of raw.split(",")) {
             const value = part.trim().replace(/\s+/g, " ");
             if (!value)
@@ -596,7 +596,7 @@ class TravelService {
         this.habitCheckIns = habitCheckIns;
         this.snapshotLoader = snapshotLoader;
     }
-    async catalog(trip, now = new Date()) {
+    async catalog(trip: any, now: any = new Date()) {
         const snapshot = await this.snapshotLoader.load(trip.id, "travel");
         return Application.TripSelectors.selectTravel(snapshot, trip, now);
     }
@@ -650,7 +650,7 @@ class GlobalTodayService {
         this.readModels = readModels;
         this.travel = travel;
     }
-    async catalog(now = new Date()) {
+    async catalog(now: any = new Date()) {
         const today = Application.Temporal.localIsoDate(now);
         const tripCatalog = await this.trips.catalog("all");
         const activeTrips = tripCatalog.items.filter((trip: any) => this.trips.classify(trip, now) === "active");
@@ -660,7 +660,7 @@ class GlobalTodayService {
         const focusSources = [...activeTrips.map((trip: any) => ({ trip, scope: "active" }))];
         if (nextUpcoming) focusSources.push({ trip: nextUpcoming, scope: "next" });
         const catalogs = await this.readModels.todayTrips(focusSources.map((focus: any) => focus.trip), now);
-        const focusTrips = focusSources.map(({ trip: any, scope }: any) => ({ trip, scope, catalog: catalogs.get(trip.id) }));
+        const focusTrips = focusSources.map(({ trip, scope }: any) => ({ trip, scope, catalog: catalogs.get(trip.id) }));
         const activeFocus = focusTrips.filter((focus: any) => focus.scope === "active");
         const nextFocus = focusTrips.find((focus: any) => focus.scope === "next");
         const todayEvents = activeFocus
@@ -681,10 +681,10 @@ class GlobalTodayService {
         const importantNotes = focusTrips.flatMap((focus: any) => focus.catalog.importantNotes.map((entry: any) => ({ trip: focus.trip, entry })));
         const moneySignals = focusTrips
             .map((focus: any) => ({ trip: focus.trip, money: focus.catalog.money, duePayables: focus.catalog.duePayables }))
-            .filter(({ money: any, duePayables }: any) => money.summary.actual > 0 || money.summary.planned !== undefined || money.summary.payableCount > 0 || duePayables.length > 0);
+            .filter(({ money, duePayables }: any) => money.summary.actual > 0 || money.summary.planned !== undefined || money.summary.payableCount > 0 || duePayables.length > 0);
         const dueHabits = habits.filter(({ status }: any) => status.due);
         const nextEvent = this.nextEvent(focusTrips, now);
-        const summary = {
+        const summary: any = {
             taskCount: tasks.length,
             goalCount: goals.length,
             preparationAttentionCount: preparationAttention.length,
@@ -725,7 +725,7 @@ class ReturnService {
         this.packing = packing;
         this.snapshotLoader = snapshotLoader;
     }
-    async catalog(trip, now = new Date()) {
+    async catalog(trip: any, now: any = new Date()) {
         const snapshot = await this.snapshotLoader.load(trip.id, "return");
         return Application.TripSelectors.selectReturn(snapshot, trip, now);
     }
@@ -774,7 +774,7 @@ class RememberService {
     async createJournalEntry(tripId: any, input: any) {
         const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
         const timestamp = new Date().toISOString();
-        const entry = {
+        const entry: any = {
             id: Application.Records.createId("journal"), tripId, type: normalized.type, content: normalized.content,
             occurredAt: normalized.occurredAt, createdAt: timestamp, updatedAt: timestamp
         };
@@ -789,7 +789,7 @@ class RememberService {
         if (existing.type === "final-reflection")
             throw new RememberValidationError("Edit the final reflection in its dedicated field.");
         const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
-        const entry = {
+        const entry: any = {
             ...existing, type: normalized.type, content: normalized.content, occurredAt: normalized.occurredAt,
             updatedAt: new Date().toISOString()
         };
@@ -819,7 +819,7 @@ class RememberService {
         const personState = await this.resolvePerson(normalized);
         const person = personState.record;
         const timestamp = new Date().toISOString();
-        const encounter = { id: Application.Records.createId("encounter"), tripId, personId: person.id, createdAt: timestamp, updatedAt: timestamp };
+        const encounter: any = { id: Application.Records.createId("encounter"), tripId, personId: person.id, createdAt: timestamp, updatedAt: timestamp };
         Application.Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
         Application.Text.setOptional(encounter, "place", normalized.place);
         Application.Text.setOptional(encounter, "context", normalized.context);
@@ -836,7 +836,7 @@ class RememberService {
         const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
         const personState = await this.resolvePerson(normalized);
         const person = personState.record;
-        const encounter = { ...existing, personId: person.id, updatedAt: new Date().toISOString() };
+        const encounter: any = { ...existing, personId: person.id, updatedAt: new Date().toISOString() };
         Application.Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
         Application.Text.setOptional(encounter, "place", normalized.place);
         Application.Text.setOptional(encounter, "context", normalized.context);
@@ -859,7 +859,7 @@ class RememberService {
         const placeState = await this.resolvePlace(normalized);
         const place = placeState.record;
         const timestamp = new Date().toISOString();
-        const visit = { id: Application.Records.createId("visit"), tripId, placeId: place.id, createdAt: timestamp, updatedAt: timestamp };
+        const visit: any = { id: Application.Records.createId("visit"), tripId, placeId: place.id, createdAt: timestamp, updatedAt: timestamp };
         Application.Text.setOptional(visit, "occurredAt", normalized.occurredAt);
         Application.Text.setOptional(visit, "context", normalized.context);
         Application.Text.setOptional(visit, "notes", normalized.notes);
@@ -871,7 +871,7 @@ class RememberService {
         const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
         const placeState = await this.resolvePlace(normalized);
         const place = placeState.record;
-        const visit = { ...existing, placeId: place.id, updatedAt: new Date().toISOString() };
+        const visit: any = { ...existing, placeId: place.id, updatedAt: new Date().toISOString() };
         Application.Text.setOptional(visit, "occurredAt", normalized.occurredAt);
         Application.Text.setOptional(visit, "context", normalized.context);
         Application.Text.setOptional(visit, "notes", normalized.notes);
@@ -909,7 +909,7 @@ class RememberService {
         return { type: input.type, content, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), ...(importantUntil ? { importantUntil } : {}) };
     }
     normalizeEncounter(input: any, timeZone: any) {
-        const result = {};
+        const result: any = {};
         const personId = input.personId?.trim();
         if (personId)
             result.personId = personId;
@@ -934,7 +934,7 @@ class RememberService {
         return result;
     }
     normalizePlaceVisit(input: any, timeZone: any) {
-        const result = {};
+        const result: any = {};
         const placeId = input.placeId?.trim();
         if (placeId)
             result.placeId = placeId;
@@ -953,7 +953,7 @@ class RememberService {
             return { record: person, created: false };
         }
         const timestamp = new Date().toISOString();
-        const person = { id: Application.Records.createId("person"), name: input.name, createdAt: timestamp, updatedAt: timestamp };
+        const person: any = { id: Application.Records.createId("person"), name: input.name, createdAt: timestamp, updatedAt: timestamp };
         for (const [field, source] of [["phone", "phone"], ["email", "email"], ["otherContact", "otherContact"], ["socialLink", "socialLink"], ["notes", "personNotes"]])
             Application.Text.setOptional(person, field, input[source]);
         return { record: person, created: true };
@@ -1011,7 +1011,7 @@ class TripService {
     async create(input: any) {
         const normalized = this.validateAndNormalize(input);
         const timestamp = new Date().toISOString();
-        const trip = {
+        const trip: any = {
             id: Application.Records.createId("trip"),
             ...normalized,
             createdAt: timestamp,
@@ -1023,7 +1023,7 @@ class TripService {
     async update(id: any, input: any) {
         const existing = await Application.Records.require(this.repository.get(id), "Trip not found.");
         const normalized = this.validateAndNormalize(input);
-        const trip = {
+        const trip: any = {
             ...existing,
             ...normalized,
             updatedAt: new Date().toISOString()
@@ -1034,12 +1034,12 @@ class TripService {
     delete(id: any) {
         return this.aggregateRepository.delete(id);
     }
-    classify(trip, reference = new Date()) {
+    classify(trip: any, reference: any = new Date()) {
         const today = typeof reference === "string" ? reference : Application.Temporal.dateInTimeZone(reference, trip.timeZone ?? Application.Temporal.systemTimeZone());
         return Application.Temporal.classifyTrip(trip, today);
     }
     countTrips(trips: any) {
-        const counts = { all: trips.length, active: 0, upcoming: 0, extended: 0, past: 0 };
+        const counts: any = { all: trips.length, active: 0, upcoming: 0, extended: 0, past: 0 };
         trips.forEach((trip: any) => {
             counts[this.classify(trip)] += 1;
             if (trip.kind === "extended")
@@ -1055,7 +1055,7 @@ class TripService {
         return this.classify(trip) === filter;
     }
     sortTrips(trips: any) {
-        const statusRank = {
+        const statusRank: any = {
             active: 0,
             upcoming: 1,
             past: 2
@@ -1185,7 +1185,7 @@ class InboxService {
     }
     async capture(contentValue: any) {
         const timestamp = new Date().toISOString();
-        const item = {
+        const item: any = {
             id: Application.Records.createId("inbox"),
             content: this.validateContent(contentValue),
             createdAt: timestamp,
@@ -1196,7 +1196,7 @@ class InboxService {
     }
     async update(id: any, contentValue: any) {
         const existing = await this.requireItem(id);
-        const item = {
+        const item: any = {
             ...existing,
             content: this.validateContent(contentValue),
             updatedAt: new Date().toISOString()
@@ -1211,7 +1211,7 @@ class InboxService {
         const item = await this.requireItem(id);
         if (!this.destinations.has(input.destination))
             throw new InboxValidationError("Choose where this Inbox item belongs.");
-        let trip;
+        let trip: any;
         if (this.destinations.requiresTrip(input.destination)) {
             if (!input.tripId)
                 throw new InboxValidationError("Choose a trip for this destination.");
@@ -1259,7 +1259,7 @@ class MoneyService {
         this.itineraryRepository = itineraryRepository;
         this.tripRepository = tripRepository;
     }
-    async catalog(tripId, now = new Date()) {
+    async catalog(tripId: any, now: any = new Date()) {
         const [moneySettings, expenseCategories, categoryBudgets, expenses, payables, defaultCurrency, trip] = await Promise.all([
             this.settingsRepository.get(tripId),
             this.categoryRepository.list(),
@@ -1300,7 +1300,7 @@ class MoneyService {
         const hasMoneyData = this.hasMoneyData(existing, categoryBudgets, expenses, payables);
         const existingCurrency = existing ? Application.normalizeCurrencyCode(existing.currency) : null;
         const legacyCurrency = existingCurrency && !Application.normalizeTwoDecimalCurrencyCode(existingCurrency) ? existingCurrency : null;
-        let currency;
+        let currency: any;
         if (legacyCurrency && hasMoneyData) {
             const requestedCurrency = Application.normalizeCurrencyCode(input.currency);
             if (requestedCurrency !== legacyCurrency)
@@ -1318,7 +1318,7 @@ class MoneyService {
             }
         }
         const timestamp = new Date().toISOString();
-        const next = {
+        const next: any = {
             tripId,
             currency,
             createdAt: existing?.createdAt ?? timestamp,
@@ -1362,7 +1362,7 @@ class MoneyService {
         ]);
         const category = categoryState?.record;
         const timestamp = new Date().toISOString();
-        const expense = {
+        const expense: any = {
             id: Application.Records.createId("expense"),
             tripId,
             amount: normalized.amount,
@@ -1386,7 +1386,7 @@ class MoneyService {
             this.ensureCanonicalSettingsForWrite(existing.tripId)
         ]);
         const category = categoryState?.record;
-        const expense = {
+        const expense: any = {
             ...existing,
             amount: normalized.amount,
             occurredOn: normalized.occurredOn,
@@ -1422,7 +1422,7 @@ class MoneyService {
         const changedPayables = payables
             .filter((payable: any) => payable.expenseId === id)
             .map((payable: any) => {
-            const next = { ...payable, updatedAt: timestamp };
+            const next: any = { ...payable, updatedAt: timestamp };
             delete next.expenseId;
             return next;
         });
@@ -1442,7 +1442,7 @@ class MoneyService {
         ]);
         const category = categoryState?.record;
         const timestamp = new Date().toISOString();
-        const payable = {
+        const payable: any = {
             id: Application.Records.createId("payable"), tripId, title: normalized.title, paid: false, createdAt: timestamp, updatedAt: timestamp
         };
         if (normalized.amount !== undefined)
@@ -1468,12 +1468,12 @@ class MoneyService {
         }
         const settingsState = await this.ensureCanonicalSettingsForWrite(existing.tripId);
         const timestamp = new Date().toISOString();
-        const next = { ...existing, paid, updatedAt: timestamp };
+        const next: any = { ...existing, paid, updatedAt: timestamp };
         if (paid && createExpense && !next.expenseId) {
             if (next.amount === undefined)
                 throw new MoneyValidationError("Add an amount before recording this payment as an expense.");
             const trip = await this.tripRepository.get(next.tripId);
-            const expense = {
+            const expense: any = {
                 id: Application.Records.createId("expense"), tripId: next.tripId, amount: next.amount, occurredOn: Application.Temporal.dateInTimeZone(new Date(), trip?.timeZone ?? Application.Temporal.systemTimeZone()),
                 note: `Paid: ${next.title}`, createdAt: timestamp, updatedAt: timestamp
             };
@@ -1493,7 +1493,7 @@ class MoneyService {
         return next;
     }
     normalizePayable(input: any) {
-        const result = {
+        const result: any = {
             title: Application.Text.required(input.title, 180, "Add what needs to be paid.", "Keep the payment title under 180 characters.", (message: any) => new MoneyValidationError(message))
         };
         if (input.amount !== undefined)
@@ -1507,7 +1507,7 @@ class MoneyService {
         return result;
     }
     normalizeExpense(input: any, defaultOccurredOn: any) {
-        const result = {
+        const result: any = {
             amount: this.validatePositiveAmount(input.amount, "Expense amount"),
             occurredOn: this.validateDate(input.occurredOn ?? defaultOccurredOn)
         };
@@ -1537,7 +1537,7 @@ class MoneyService {
             throw new MoneyValidationError(`A category named ${collision.name} already exists.`);
         if (existing.name === normalized)
             return existing;
-        const next = { ...existing, name: normalized, updatedAt: new Date().toISOString() };
+        const next: any = { ...existing, name: normalized, updatedAt: new Date().toISOString() };
         await this.categoryRepository.save(next);
         return next;
     }
@@ -1604,8 +1604,8 @@ class ResourceValidationError extends Error {
     }
 }
 Application.ResourceValidationError = ResourceValidationError;
-const ResourceValidation = {
-    unique(entries: any, name: any, exceptId: any) {
+const ResourceValidation: any = {
+    unique(entries: any, name: any, exceptId: any = undefined) {
         const key = Application.Text.key(name);
         if (entries.some((entry: any) => entry.id !== exceptId && Application.Text.key(entry.name) === key))
             throw new ResourceValidationError("A permanent record with this name already exists.");
@@ -1637,7 +1637,7 @@ class ItemLibraryService {
         const normalizedCategory = Application.ItemCategories.normalize(category, (message: any) => new ResourceValidationError(message));
         ResourceValidation.unique((await this.items.list()).map((item: any) => ({ id: item.id, name: item.name })), normalized);
         const timestamp = new Date().toISOString();
-        const item = { id: Application.Records.createId("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
+        const item: any = { id: Application.Records.createId("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
         await this.items.save(item); return item;
     }
     async update(id: any, name: any, category: any) {
@@ -1645,7 +1645,7 @@ class ItemLibraryService {
         const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
         const normalizedCategory = Application.ItemCategories.normalize(category, (message: any) => new ResourceValidationError(message));
         ResourceValidation.unique((await this.items.list()).map((item: any) => ({ id: item.id, name: item.name })), normalized, id);
-        const item = { ...existing, name: normalized, category: normalizedCategory, updatedAt: new Date().toISOString() };
+        const item: any = { ...existing, name: normalized, category: normalizedCategory, updatedAt: new Date().toISOString() };
         await this.items.save(item); return item;
     }
     async delete(id: any) {
@@ -1670,7 +1670,7 @@ class PeopleService {
         }).sort((a: any, b: any) => a.person.name.localeCompare(b.person.name, undefined, { sensitivity: "base" }));
     }
     normalize(input: any) {
-        const result = { name: ResourceValidation.requiredName(input.name, 120, "Add the person's name.") };
+        const result: any = { name: ResourceValidation.requiredName(input.name, 120, "Add the person's name.") };
         Application.Text.assignOptional(result, "phone", ResourceValidation.optionalText(input.phone, 80, "Keep the phone number under 80 characters."));
         const email = ResourceValidation.optionalText(input.email, 180, "Keep the email under 180 characters.");
         if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new ResourceValidationError("Enter a valid email address or leave it blank.");
@@ -1685,14 +1685,14 @@ class PeopleService {
     async create(input: any) {
         const normalized = this.normalize(input);
         const timestamp = new Date().toISOString();
-        const person = { id: Application.Records.createId("person"), name: normalized.name, createdAt: timestamp, updatedAt: timestamp };
+        const person: any = { id: Application.Records.createId("person"), name: normalized.name, createdAt: timestamp, updatedAt: timestamp };
         for (const key of ["phone", "email", "otherContact", "socialLink", "notes"]) Application.Text.setOptional(person, key, normalized[key]);
         await this.people.save(person); return person;
     }
     async update(id: any, input: any) {
         const existing = await Application.Records.require(this.people.get(id), "Person not found.");
         const normalized = this.normalize(input);
-        const person = { ...existing, name: normalized.name, updatedAt: new Date().toISOString() };
+        const person: any = { ...existing, name: normalized.name, updatedAt: new Date().toISOString() };
         for (const key of ["phone", "email", "otherContact", "socialLink", "notes"]) Application.Text.setOptional(person, key, normalized[key]);
         await this.people.save(person); return person;
     }
@@ -1743,11 +1743,11 @@ class DocumentService {
         const kinds = ["passport", "ticket", "booking", "insurance", "permit", "other"];
         const kind = input.kind ?? "other";
         if (!kinds.includes(kind)) throw new ResourceValidationError("Choose a valid document type.");
-        const result = { title: ResourceValidation.requiredName(input.title, 180, "Add a document title."), kind };
+        const result: any = { title: ResourceValidation.requiredName(input.title, 180, "Add a document title."), kind };
         Application.Text.assignOptional(result, "referenceNumber", ResourceValidation.optionalText(input.referenceNumber, 180, "Keep the reference under 180 characters."));
         const externalUrl = ResourceValidation.optionalText(input.externalUrl, 1000, "Keep the link under 1,000 characters.", false);
         if (externalUrl) {
-            let url;
+            let url: any;
             try { url = new URL(externalUrl); }
             catch { throw new ResourceValidationError("Enter a valid http or https link."); }
             if (url.protocol !== "http:" && url.protocol !== "https:") throw new ResourceValidationError("Document links must use http or https.");
@@ -1780,7 +1780,7 @@ class DocumentService {
         ]);
         ResourceValidation.unique(existing.filter((document: any) => this.sameScope(document, lifecycle)).map((document: any) => ({ id: document.id, name: document.title })), normalized.title);
         const timestamp = new Date().toISOString();
-        const document = {
+        const document: any = {
             id: Application.Records.createId("document"),
             title: normalized.title,
             kind: normalized.kind,
@@ -1802,9 +1802,9 @@ class DocumentService {
     async update(id: any, input: any) {
         const existing = await Application.Records.require(this.documents.get(id), "Document not found.");
         const normalized = this.normalize(input);
-        const lifecycle = { reusable: existing.reusable !== false, ...(existing.reusable === false ? { tripId: existing.tripId } : {}) };
+        const lifecycle: any = { reusable: existing.reusable !== false, ...(existing.reusable === false ? { tripId: existing.tripId } : {}) };
         ResourceValidation.unique((await this.documents.list()).filter((document: any) => this.sameScope(document, lifecycle)).map((document: any) => ({ id: document.id, name: document.title })), normalized.title, id);
-        const document = { ...existing, title: normalized.title, kind: normalized.kind, reusable: lifecycle.reusable, updatedAt: new Date().toISOString() };
+        const document: any = { ...existing, title: normalized.title, kind: normalized.kind, reusable: lifecycle.reusable, updatedAt: new Date().toISOString() };
         if (lifecycle.reusable)
             delete document.tripId;
         else
@@ -1824,7 +1824,7 @@ class DocumentService {
         const index = (records: any) => Application.Reusable.indexByName(records, (document: any) => document.title);
         const tripDocuments = index(documents.filter((document: any) => document.reusable === false && document.tripId === tripId));
         const reusableDocuments = index(documents.filter((document: any) => document.reusable !== false));
-        const ids = [];
+        const ids: any[] = [];
         for (const title of titles) {
             const key = Application.Text.key(title);
             const existing = tripDocuments.get(key) ?? reusableDocuments.get(key);
@@ -1887,7 +1887,7 @@ class BackupService {
         };
     }
     parse(text: any) {
-        let value;
+        let value: any;
         try { value = JSON.parse(text); }
         catch { throw new Error("Backup is not valid JSON."); }
         return this.backupRepository.validateBackup(value);

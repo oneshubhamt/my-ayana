@@ -3,7 +3,7 @@ import { Application, TravelCompanion } from "./namespace";
 const freezeRouteList = (values: any) => Object.freeze([...values]);
 const LIFECYCLE_ROUTES = freezeRouteList(["plan", "travel", "return", "remember"]);
 const MONEY_ROUTE = "money";
-const ROUTE_VOCABULARY = Object.freeze({
+const ROUTE_VOCABULARY: any = Object.freeze({
     topLevel: freezeRouteList(["trips", "today", "inbox", "more"]),
     lifecycle: LIFECYCLE_ROUTES,
     money: MONEY_ROUTE,

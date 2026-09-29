@@ -32,7 +32,7 @@ class StorageStatusService {
 }
 Application.StorageStatusService = StorageStatusService;
 
-let Records;
+let Records: any;
 (function (Records) {
     function createId(prefix: any) {
         if (typeof crypto.randomUUID === "function")
@@ -48,7 +48,7 @@ let Records;
     }
     Records.require = require;
 })(Records = Application.Records || (Application.Records = {}));
-let Text;
+let Text: any;
 (function (Text) {
     function required(value: any, maxLength: any, emptyMessage: any, longMessage: any, makeError: any, collapseWhitespace: any = true) {
         const trimmed = value.trim();
@@ -85,7 +85,7 @@ let Text;
     }
     Text.setOptional = setOptional;
 })(Text = Application.Text || (Application.Text = {}));
-let Reusable;
+let Reusable: any;
 (function (Reusable) {
     function indexByName(records: any, nameOf: any) {
         return new Map(records.map((record: any) => [Text.key(nameOf(record)), record]));
@@ -103,7 +103,7 @@ let Reusable;
     }
     Reusable.resolveByName = resolveByName;
 })(Reusable = Application.Reusable || (Application.Reusable = {}));
-let Completion;
+let Completion: any;
 (function (Completion) {
     function summarize(items: any) {
         const total = items.length;
@@ -119,7 +119,7 @@ let Completion;
     }
     Completion.summarize = summarize;
 })(Completion = Application.Completion || (Application.Completion = {}));
-let Dates;
+let Dates: any;
 (function (Dates) {
     function isIsoDate(value: any) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
@@ -177,16 +177,16 @@ function normalizeTwoDecimalCurrencyCode(value: any) {
 }
 Application.normalizeTwoDecimalCurrencyCode = normalizeTwoDecimalCurrencyCode;
 
-let Temporal;
+let Temporal: any;
 (function (Temporal) {
-    function localIsoDate(date = new Date()) {
+    function localIsoDate(date: any = new Date()) {
         const year = date.getFullYear();
         const month = String(date.getMonth() + 1).padStart(2, "0");
         const day = String(date.getDate()).padStart(2, "0");
         return `${year}-${month}-${day}`;
     }
     Temporal.localIsoDate = localIsoDate;
-    function classifyTrip(trip, today = localIsoDate()) {
+    function classifyTrip(trip: any, today: any = localIsoDate()) {
         if (trip.endDate < today)
             return "past";
         if (trip.startDate > today)
@@ -229,7 +229,7 @@ let Temporal;
         catch { return false; }
     }
     Temporal.isValidTimeZone = isValidTimeZone;
-    function normalizeTimeZone(value, fallback = systemTimeZone()) {
+    function normalizeTimeZone(value: any, fallback: any = systemTimeZone()) {
         const normalized = value?.trim();
         if (!normalized) return fallback;
         if (!isValidTimeZone(normalized)) throw new RangeError("Invalid IANA time zone.");
@@ -245,13 +245,13 @@ let Temporal;
         return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
     }
     Temporal.zonedParts = zonedParts;
-    function dateInTimeZone(date = new Date(), timeZone = systemTimeZone()) {
+    function dateInTimeZone(date: any = new Date(), timeZone: any = systemTimeZone()) {
         const parts = zonedParts(date, timeZone);
         const pad = (value: any) => String(value).padStart(2, "0");
         return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
     }
     Temporal.dateInTimeZone = dateInTimeZone;
-    function instantToTripLocal(instant, timeZone = systemTimeZone()) {
+    function instantToTripLocal(instant: any, timeZone: any = systemTimeZone()) {
         if (!instant) return "";
         const date = instant instanceof Date ? instant : new Date(instant);
         if (Number.isNaN(date.getTime())) return "";
@@ -267,14 +267,14 @@ let Temporal;
     function parseLocalDateTime(value: any) {
         const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
         if (!match) throw new RangeError("Invalid local date-time.");
-        const [year, month, day, hour, minute] = match.slice(1, 6).map(Number);
+        const [year, month, day, hour, minute]: any[] = match.slice(1, 6).map(Number);
         const second = Number(match[6] ?? "0");
         const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
         if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second)
             throw new RangeError("Invalid local date-time.");
         return { year, month, day, hour, minute, second };
     }
-    function localDateTimeToInstant(value, timeZone = systemTimeZone()) {
+    function localDateTimeToInstant(value: any, timeZone: any = systemTimeZone()) {
         const zone = normalizeTimeZone(timeZone);
         const target = parseLocalDateTime(value);
         const localUtc = Date.UTC(target.year, target.month - 1, target.day, target.hour, target.minute, target.second);
@@ -285,7 +285,7 @@ let Temporal;
             return parts.year === target.year && parts.month === target.month && parts.day === target.day && parts.hour === target.hour && parts.minute === target.minute && parts.second === target.second;
         }).sort((a: any, b: any) => a.getTime() - b.getTime());
         if (!matches.length) throw new RangeError("This local time does not exist in the selected time zone.");
-        return matches[0].toISOString();
+        return matches[0]!.toISOString();
     }
     Temporal.localDateTimeToInstant = localDateTimeToInstant;
     function resolveEventTimeZone(event: any, trip: any) {
