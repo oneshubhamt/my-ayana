@@ -1,5 +1,6 @@
 import type { Trip, TripId } from "../domain";
 import type { PresentationContainer } from "./contracts";
+import * as Application from "../application";
 import { Format } from "./format";
 import { escapeHtml } from "./primitives";
 
