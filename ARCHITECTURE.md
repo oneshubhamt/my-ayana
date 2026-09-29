@@ -4,25 +4,21 @@ This document describes the current system. Historical migration steps belong in
 
 ## 1. Product model
 
-Ayana is organized around the lifecycle of a Trip.
+Ayana is organised around journeys and the belongings that travel on them.
 
-Application-level navigation:
+Screens:
 
-- Trips — upcoming, active, extended and past travel
-- Today — derived operational view across relevant travel
-- Inbox — fast capture before organization
-- More — global items, people, documents, export and settings
+- Home — the focus journey (the one you're on, else one still coming home, else the next), its current moment, what's next, money, and a shelf of other journeys
+- Journey — one scrolling page: belongings, plan (itinerary, tasks, preparation as one timeline), money, notes
+- Your things — the permanent belongings library; starred ("always bring") items seed every new journey
+- Settings — look, default currency, backups and snapshots
+- Inbox — captures that had no journey to go to
 
-Trip lifecycle:
+Belongings keep the six stored states (need, ready, packed, with-me, return-packed, home), but the interface speaks in four moments — Pack, Away, Return, Home — each with one meaningful tap (see `THINGS_MODES` in `src/application/journey.ts`). The moment follows the calendar unless nothing has left home yet.
 
-- Plan
-- Travel
-- Return
-- Remember
+The + bar parses short phrases locally (`src/application/capture.ts`) into a thing, task, plan, expense or note, shows the guess, and saves it to the journey on screen.
 
-Money is a trip-level cross-cutting workspace rather than a lifecycle stage.
-
-Short trips and extended stays use the same underlying model. Trip kind changes presentation emphasis only.
+Journal, goals, habits, people, places and documents remain in the data model and application services; their redesigned screens are the next step.
 
 ## 2. Domain rules
 
@@ -212,29 +208,9 @@ Shared derived projections such as the Trip header/status are refreshed by the w
 
 Derived surfaces must update from canonical source records; they must not maintain independent copies.
 
-## 8. Trip lifecycle
+## 8. Journey lifecycle
 
-### Plan
-
-Plan contains preparation, packing, itinerary, goals and habits.
-
-Packing uses reusable Items plus TripItem state. The conceptual lifecycle is:
-
-Need → Ready → Packed → With me → Return packed → Home
-
-Optional bag/location metadata remains secondary.
-
-### Travel
-
-Travel synthesizes current itinerary, tasks, habits, items, expenses and Inbox access. Today is a derived operational summary, not a separate datastore.
-
-### Return
-
-Return emphasizes return packing, belongings still unaccounted for, departure events, outstanding obligations and confirmation that belongings reached home.
-
-### Remember
-
-Remember contains journal/notes, decision notes, people encountered, places visited and final reflection. Reusable Person/Place records stay separate from trip-specific Encounter/PlaceVisit records.
+A journey's phase is derived from its dates in its own time zone: before, away, the return day (the last day), and after. The phase decides the default moment for belongings and what home puts first. Return reconciliation counts only what actually left home.
 
 ## 9. Money
 
@@ -291,42 +267,32 @@ Operational date calculations for Travel, Today, Trip Status, Return and Money u
 
 ## 14. Routing
 
-Canonical hash routes are:
+Canonical hash routes:
 
 ~~~text
-#/trips
-#/today
-#/inbox
-#/more
-#/more/items
-#/more/people
-#/more/documents
-#/more/export
-#/more/settings
-#/trip/:id/plan
-#/trip/:id/travel
-#/trip/:id/return
-#/trip/:id/remember
-#/trip/:id/money
+#/                home
+#/journeys        all journeys
+#/trip/:id        one journey
+#/things          your things
+#/settings        settings, backups, snapshots
+#/inbox           inbox
 ~~~
 
-Route identifiers are owned by the Application layer. Presentation decorates them with labels and UI metadata.
+Unknown routes fall back to home. Route parsing lives in `src/application/router.ts`.
 
 ## 15. Presentation contract
 
-styles.css is the presentation source of truth for design tokens, responsive behaviour, touch/coarse-pointer handling, safe areas, reduced motion, forced colours/high contrast and component styling.
+Presentation is plain TypeScript with no framework:
 
-Presentation code owns runtime theme preference/application only.
+- `dom.ts` — the `html` tagged template escapes every interpolated value unless it is trusted markup built in code, so user text can never become HTML; `morph` updates the page in place, keeping unchanged elements and focus, and animates keyed (`data-key`) elements to their new positions;
+- `shell.ts` — routing, screen transitions (View Transitions where supported), the + bar and toasts;
+- `screens/` — home, journey, things, journeys, settings, inbox;
+- `views/` — the sky hero, sheets for a belonging, money and journey editing, and the sweep;
+- `sky.ts` — time-of-day skies and each journey's hue, which tints the whole app while it is on screen.
 
-Accessibility invariants include:
+`styles.css` holds every design token (paper and ink colours, per-journey accents via `--hue`, radii, shadows, motion), dark theme, reduced motion and forced-colours support. Fonts (Fraunces, Instrument Sans; SIL OFL) are bundled in `fonts/` so the app looks the same offline.
 
-- visible keyboard focus
-- route/dialog focus management
-- mobile-safe form sizing
-- coarse-pointer target sizing
-- narrow/high-zoom reflow
-- reduced-motion handling
-- forced-colours compatibility
+Accessibility invariants: every action is a real button or link; sheets are native modal dialogs with focus trapping and Escape; route changes move focus to the page heading; 44px touch targets; no sideways scroll at 390px; motion respects prefers-reduced-motion.
 
 ## 16. Connected-data boundary
 

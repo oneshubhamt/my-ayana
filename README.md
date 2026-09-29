@@ -1,6 +1,6 @@
 # Ayana
 
-Ayana is a local-first personal travel operating system for planning, travelling, returning, and preserving the useful record of a trip or extended stay.
+Ayana is a calm, local-first travel companion. It began as a way to never forget what you carry, and it still centres on that: your belongings, each journey's list, and bringing everything home. Plans, to-dos, spending and notes live alongside, without asking you to fill in forms.
 
 ## Use the app
 
@@ -8,27 +8,18 @@ Normal use requires no server, account, package install, or build step:
 
 1. Download or clone the repository.
 2. Open index.html in a modern browser.
-3. Ayana stores structured data locally in IndexedDB.
+3. Ayana stores everything locally in this browser (IndexedDB).
 
-Hash-based navigation and the checked-in browser bundle keep direct-file use working.
+Hash-based navigation, bundled fonts and the checked-in browser bundle keep direct-file use working offline.
 
-## Product structure
+## How it works
 
-Application level:
-
-- Trips
-- Today
-- Inbox
-- More
-
-Inside a trip:
-
-- Plan
-- Travel
-- Return
-- Remember
-
-Money is a cross-cutting trip workspace. Short trips and extended stays use the same schema and capabilities; trip kind changes emphasis rather than creating a second application.
+- **Home** shows the journey that matters now under a sky that follows the destination's clock, the one thing to do next, and a shelf of other journeys.
+- **A journey** is one scrolling page: belongings, plan, money and notes. Belongings follow the moment (Pack, Away, Return, Home) and one tap does the right thing for that moment; tapping again undoes it.
+- **Your things** is the permanent list of belongings. Starred things join every new journey automatically; a new journey can also start as a copy of a past one.
+- **The + bar** takes plain phrases and works out what you meant, locally: “charger”, “3 t-shirts”, “₹450 taxi”, “dinner 8pm tomorrow”, “call the bank friday”. The guess is shown before saving and can be changed with one tap.
+- **The sweep** goes through belongings one at a time, for packing, leaving a place, packing for home and unpacking. Anything missing can become a reminder.
+- **Safety net**: automatic snapshots in the browser, one-tap restore, and a gentle nudge to save a backup file.
 
 Core data principles:
 
@@ -85,6 +76,7 @@ my-ayana/
 │   └── qa-exports.ts
 ├── qa/                  # unit, behaviour, architecture and browser tests
 ├── scripts/             # build tooling
+├── fonts/               # bundled Fraunces and Instrument Sans (SIL OFL)
 ├── index.html
 ├── app.js               # generated browser bundle
 ├── styles.css

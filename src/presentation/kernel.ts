@@ -1,10 +1,9 @@
 import type { ThemePreference } from "../domain";
-import type { PresentationKernelContract } from "./contracts";
 
 const DEFAULT_THEME_PREFERENCE: ThemePreference = "system";
-const THEME_STORAGE_KEY = "travelCompanion.themePreference.v1";
+const THEME_STORAGE_KEY = "ayana.theme";
 
-export class PresentationKernel implements PresentationKernelContract {
+export class PresentationKernel {
     declare private mediaQuery: MediaQueryList | null;
     declare private preference: ThemePreference;
     declare private readonly handleSystemThemeChange: () => void;
@@ -31,19 +30,19 @@ export class PresentationKernel implements PresentationKernelContract {
         this.dispatchChange("themechange", { preference: this.preference, themeId: this.activeThemeId() });
         return this.preference;
     }
-    activeThemeId(): "travel-light" | "travel-dark" {
-        return document.documentElement.dataset.theme === "travel-dark" ? "travel-dark" : "travel-light";
+    activeThemeId(): "light" | "dark" {
+        return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
     }
     themePreference(): ThemePreference { return this.preference; }
     private applyThemePreference(preference: ThemePreference): void {
         const dark = preference === "dark" || (preference === "system" && this.systemPrefersDark());
-        const theme = dark ? "travel-dark" : "travel-light";
+        const theme = dark ? "dark" : "light";
         document.documentElement.dataset.theme = theme;
         document.documentElement.style.colorScheme = dark ? "dark" : "light";
         this.synchronizeMetadata();
     }
     private synchronizeMetadata(): void {
-        const color = getComputedStyle(document.documentElement).getPropertyValue("--tc-meta-theme-color").trim();
+        const color = getComputedStyle(document.documentElement).getPropertyValue("--meta-theme").trim();
         const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
         if (themeColor && color)
             themeColor.content = color;
@@ -66,7 +65,7 @@ export class PresentationKernel implements PresentationKernelContract {
         catch { }
     }
     private dispatchChange(type: string, detail: unknown): void {
-        try { window.dispatchEvent(new CustomEvent(`travelcompanion:${type}`, { detail })); }
+        try { window.dispatchEvent(new CustomEvent(`ayana:${type}`, { detail })); }
         catch { }
     }
 }

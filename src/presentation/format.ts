@@ -1,134 +1,89 @@
-import * as Application from "../application";
-import type {
-    HabitCadence,
-    ISODate,
-    ISOInstant,
-    Person,
-    TripKind,
-} from "../domain";
-import { escapeHtml } from "./primitives";
+import { Temporal } from "../application";
 
-export interface FormatApi {
-    time(iso: ISOInstant | string, twoDigitHour?: boolean, timeZone?: string): string;
-    compactDateTime(iso: ISOInstant | string, twoDigitHour?: boolean, timeZone?: string): string;
-    date(iso: ISODate | string, includeYear?: boolean): string;
-    weekdayDate(iso: ISODate | string, includeYear?: boolean): string;
-    timelineDate(iso: ISODate | string): string;
-    dateTime(iso: ISOInstant | string | null | undefined, timeZone?: string): string;
-    currency(amount: number, currencyCode: string): string;
-    dateRange(startIso: ISODate | string, endIso: ISODate | string): string;
-    localDateTimeInput(iso: ISOInstant | string | null | undefined, timeZone?: string): string;
-    personLabel(person: Person): string;
-    timeZoneOptions(): string;
-    tripStatus(status: "active" | "upcoming" | "past"): string;
-    derivedTripStatus(status: "not-started" | "needs-attention" | "ready" | "complete" | "in-progress"): string;
-    tripStatusPhase(phase: "departure" | "return" | "closure" | "active"): string;
-    tripKind(kind: TripKind): string;
-    habitCadence(cadence: HabitCadence): string;
+const noon = (date: string) => Temporal.isoDateAtNoon(date);
+
+export function money(amount: number, currency: string): string {
+    const whole = Math.abs(amount % 1) < 0.005;
+    try {
+        return new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(amount);
+    }
+    catch {
+        return `${currency} ${amount.toFixed(whole ? 0 : 2)}`;
+    }
 }
 
-export const Format = {} as FormatApi;
-{
-    function isoDate(iso: any) {
-        return Application.Temporal.isoDateAtNoon(iso);
+export function currencySymbol(currency: string): string {
+    try {
+        return new Intl.NumberFormat(undefined, { style: "currency", currency, currencyDisplay: "narrowSymbol" })
+            .formatToParts(0).find((part) => part.type === "currency")?.value ?? currency;
     }
-    function time(iso: any, twoDigitHour: any = false, timeZone: any) {
-        return Application.Temporal.formatTripDateTime(iso, timeZone ?? Application.Temporal.systemTimeZone(), { hour: twoDigitHour ? "2-digit" : "numeric", minute: "2-digit" });
+    catch {
+        return currency;
     }
-    Format.time = time;
-    function compactDateTime(iso: any, twoDigitHour: any = false, timeZone: any) {
-        return Application.Temporal.formatTripDateTime(iso, timeZone ?? Application.Temporal.systemTimeZone(), {
-            day: "numeric", month: "short", hour: twoDigitHour ? "2-digit" : "numeric", minute: "2-digit"
-        });
+}
+
+export function dateRange(start: string, end: string): string {
+    const format = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+    try {
+        const ranged = format as Intl.DateTimeFormat & { formatRange(start: Date, end: Date): string };
+        return start === end ? format.format(noon(start)) : ranged.formatRange(noon(start), noon(end));
     }
-    Format.compactDateTime = compactDateTime;
-    function date(iso: any, includeYear: any = true) {
-        return new Intl.DateTimeFormat(undefined, {
-            day: "numeric",
-            month: "short",
-            ...(includeYear ? { year: "numeric" } : {})
-        }).format(isoDate(iso));
+    catch {
+        return `${format.format(noon(start))} – ${format.format(noon(end))}`;
     }
-    Format.date = date;
-    function weekdayDate(iso: any, includeYear: any = false) {
-        return new Intl.DateTimeFormat(undefined, {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-            ...(includeYear ? { year: "numeric" } : {})
-        }).format(isoDate(iso));
+}
+
+export function shortDate(date: string): string {
+    return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(noon(date));
+}
+
+export function dayName(date: string, today: string): string {
+    const distance = Temporal.dayDistance(today, date);
+    if (distance === 0) return "Today";
+    if (distance === 1) return "Tomorrow";
+    if (distance === -1) return "Yesterday";
+    const options: Intl.DateTimeFormatOptions = distance > 0 && distance < 7
+        ? { weekday: "long" }
+        : { weekday: "short", day: "numeric", month: "short" };
+    return new Intl.DateTimeFormat(undefined, options).format(noon(date));
+}
+
+export function clock(instant: string, timeZone: string): string {
+    return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(instant));
+}
+
+export function localClock(hour: number, minute: number): string {
+    const date = new Date(2000, 0, 1, hour, minute);
+    return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(date);
+}
+
+/** "in 45 min", "in 3 h", "in 2 days". */
+export function until(instant: string, now: Date = new Date()): string {
+    const minutes = Math.round((new Date(instant).getTime() - now.getTime()) / 60000);
+    if (minutes < -1) return "now";
+    if (minutes < 1) return "now";
+    if (minutes < 60) return `in ${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) {
+        const rest = minutes % 60;
+        return rest && hours < 4 ? `in ${hours} h ${rest} min` : `in ${hours} h`;
     }
-    Format.weekdayDate = weekdayDate;
-    function timelineDate(iso: any) {
-        return new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(isoDate(iso));
-    }
-    Format.timelineDate = timelineDate;
-    function dateTime(iso: any, timeZone: any) {
-        if (!iso) return "";
-        return Application.Temporal.formatTripDateTime(iso, timeZone ?? Application.Temporal.systemTimeZone(), {
-            day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit"
-        });
-    }
-    Format.dateTime = dateTime;
-    function currency(amount: any, currencyCode: any) {
-        try {
-            return new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode, maximumFractionDigits: 2 }).format(amount);
-        }
-        catch {
-            return `${currencyCode} ${amount.toFixed(2)}`;
-        }
-    }
-    Format.currency = currency;
-    function dateRange(startIso: any, endIso: any) {
-        const start = isoDate(startIso);
-        const end = isoDate(endIso);
-        const formatter = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-        if (startIso === endIso)
-            return formatter.format(start);
-        const rangeFormatter: any = formatter;
-        return typeof rangeFormatter.formatRange === "function"
-            ? rangeFormatter.formatRange(start, end)
-            : `${formatter.format(start)} – ${formatter.format(end)}`;
-    }
-    Format.dateRange = dateRange;
-    function localDateTimeInput(iso: any, timeZone: any) {
-        if (!iso) return "";
-        return Application.Temporal.instantToTripLocal(iso, timeZone ?? Application.Temporal.systemTimeZone());
-    }
-    Format.localDateTimeInput = localDateTimeInput;
-    function personLabel(person: any) {
-        const detail = person.email || person.phone || person.otherContact || person.socialLink || `ID ${String(person.id).slice(-6)}`;
-        return `${person.name} · ${detail}`;
-    }
-    Format.personLabel = personLabel;
-    function timeZoneOptions() {
-        const current = Application.Temporal.systemTimeZone();
-        let zones = [current, "UTC"];
-        try {
-            if (typeof (Intl as any).supportedValuesOf === "function") zones = [current, ...(Intl as any).supportedValuesOf("timeZone"), "UTC"];
-        }
-        catch { /* Keep the compact fallback list. */ }
-        return [...new Set(zones)].map((zone: any) => `<option value="${escapeHtml(zone)}"></option>`).join("");
-    }
-    Format.timeZoneOptions = timeZoneOptions;
-    function tripStatus(status: any) {
-        return status === "active" ? "Active" : status === "upcoming" ? "Upcoming" : "Past";
-    }
-    Format.tripStatus = tripStatus;
-    function derivedTripStatus(status: any) {
-        return status === "not-started" ? "Not started" : status === "needs-attention" ? "Needs attention" : status === "ready" ? "Ready" : status === "complete" ? "Complete" : "In progress";
-    }
-    Format.derivedTripStatus = derivedTripStatus;
-    function tripStatusPhase(phase: any) {
-        return phase === "departure" ? "Departure readiness" : phase === "return" ? "Return readiness" : phase === "closure" ? "Closure status" : "Trip attention";
-    }
-    Format.tripStatusPhase = tripStatusPhase;
-    function tripKind(kind: any) {
-        return kind === "extended" ? "Extended stay" : "Short trip";
-    }
-    Format.tripKind = tripKind;
-    function habitCadence(cadence: any) {
-        return cadence === "daily" ? "Daily" : cadence === "weekly" ? "Weekly" : "Flexible";
-    }
-    Format.habitCadence = habitCadence;
+    return "";
+}
+
+/** "just now", "5 min ago", "yesterday", "3 Oct". */
+export function ago(instant: string, now: Date = new Date()): string {
+    const minutes = Math.round((now.getTime() - new Date(instant).getTime()) / 60000);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} h ago`;
+    const days = Math.round(hours / 24);
+    if (days === 1) return "yesterday";
+    if (days < 7) return `${days} days ago`;
+    return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(new Date(instant));
+}
+
+export function plural(count: number, one: string, many = `${one}s`): string {
+    return `${count} ${count === 1 ? one : many}`;
 }

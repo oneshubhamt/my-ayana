@@ -104,14 +104,16 @@ export interface TripSnapshotRepositories {
   appSettings: Pick<AppSettingsRepository, "getDefaultCurrency">;
 }
 
-export type TopLevelRouteName = "trips" | "today" | "inbox" | "more";
-export type MoreSection = "items" | "people" | "documents" | "export" | "settings";
-
+/** Screens of the app. Trip pages are one scrolling journey; money and belongings live inside them. */
 export type ResolvedRoute =
-  | { readonly kind: "top-level"; readonly name: TopLevelRouteName; readonly hash: string }
-  | { readonly kind: "more"; readonly name: "more"; readonly section: MoreSection; readonly hash: string }
-  | { readonly kind: "trip"; readonly name: "trip"; readonly tripId: TripId; readonly lifecycle: TripLifecycle; readonly hash: string }
-  | { readonly kind: "trip-money"; readonly name: "money"; readonly tripId: TripId; readonly hash: string };
+  | { readonly name: "home"; readonly hash: string }
+  | { readonly name: "journeys"; readonly hash: string }
+  | { readonly name: "things"; readonly hash: string }
+  | { readonly name: "settings"; readonly hash: string }
+  | { readonly name: "inbox"; readonly hash: string }
+  | { readonly name: "trip"; readonly tripId: TripId; readonly hash: string };
+
+export type RouteName = ResolvedRoute["name"];
 
 export interface StorageStatus {
   readonly databaseOk: boolean;

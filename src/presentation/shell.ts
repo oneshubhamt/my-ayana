@@ -1,164 +1,281 @@
-import * as Application from "../application";
-import type { AppShellDependencies, PresentationRoute } from "./contracts";
-import { GlobalTodayScreen } from "./today";
-import { InboxScreen } from "./inbox";
-import { MoreScreen } from "./more";
-import { RoutePresentation, icon } from "./navigation";
-import { Accessibility } from "./primitives";
-import {
-  TripManagementController,
-  TripsListScreen,
-  TripWorkspaceScreen,
-} from "./trips";
+import { CAPTURE_KINDS, Routes, Temporal, captureAs, parseCapture, type CaptureIntent, type CaptureKind, type ResolvedRoute } from "../application";
+import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
+import { closestAction, errorMessage, haptic, html, morph, transition, type SafeHtml } from "./dom";
+import { dayName, localClock } from "./format";
+import { icon, type IconName } from "./icons";
+import { HomeScreen } from "./screens/home";
+import { InboxScreen } from "./screens/inbox";
+import { JourneysScreen } from "./screens/journeys";
+import { SettingsScreen } from "./screens/settings";
+import { ThingsScreen } from "./screens/things";
+import { TripScreen } from "./screens/trip";
+import { tripHue } from "./sky";
+import { setToastHost, toast } from "./ui";
 
-const topLevelNavigation = () => Application.ROUTE_VOCABULARY.topLevel.map((route) => ({ route, ...RoutePresentation.topLevel[route] }));
+const KIND_WORDS: Readonly<Record<CaptureKind, { label: string; icon: IconName }>> = {
+    thing: { label: "Pack", icon: "bag" },
+    task: { label: "To do", icon: "task" },
+    event: { label: "Plan", icon: "calendar" },
+    expense: { label: "Spend", icon: "wallet" },
+    note: { label: "Note", icon: "note" },
+};
+
+const EXAMPLES = ["charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "call the bank friday"];
+
+const SNAPSHOT_DELAY_MS = 4000;
+
+/** Hosts the screens, the "+" bar and the toasts. */
 export class AppShell {
-    declare private readonly dependencies: AppShellDependencies;
-    declare private root: HTMLElement;
-    declare private readonly tripsListScreen: TripsListScreen;
-    declare private readonly tripWorkspaceScreen: TripWorkspaceScreen;
-    declare private readonly todayScreen: GlobalTodayScreen;
-    declare private readonly inboxScreen: InboxScreen;
-    declare private readonly moreScreen: MoreScreen;
-    declare private renderSequence: number;
-    declare private currentRoute: PresentationRoute | null;
+    private stage!: HTMLElement;
+    private dock!: HTMLElement;
+    private hint!: HTMLElement;
+    private input!: HTMLInputElement;
+    private screen: Screen | null = null;
+    private route: ResolvedRoute | null = null;
+    private target: CaptureTarget | undefined;
+    private chosenTarget: CaptureTarget | null | undefined;
+    private forcedKind: CaptureKind | undefined;
+    private afterCapture: (() => Promise<void>) | undefined;
+    private snapshotTimer = 0;
+    private trips: CaptureTarget[] = [];
 
-    constructor(dependencies: AppShellDependencies) {
-        this.dependencies = dependencies;
-        this.renderSequence = 0;
-        this.currentRoute = null;
-        const root = document.querySelector<HTMLElement>("#app");
-        if (!root)
-            throw new Error("App root element was not found.");
-        this.root = root;
-        const tripManagement = new TripManagementController(dependencies.trips);
-        this.tripsListScreen = new TripsListScreen(dependencies.trips, dependencies.router, tripManagement);
-        this.tripWorkspaceScreen = new TripWorkspaceScreen(dependencies.trips, dependencies.preparation, dependencies.tasks, dependencies.packing, dependencies.itinerary, dependencies.goalsHabits, dependencies.travel, dependencies.returns, dependencies.remember, dependencies.money, dependencies.readModels, dependencies.router, tripManagement);
-        this.todayScreen = new GlobalTodayScreen(dependencies.today, dependencies.router);
-        this.inboxScreen = new InboxScreen(dependencies.inbox, dependencies.router);
-        this.moreScreen = new MoreScreen(dependencies.more, dependencies.router);
-    }
+    private readonly context: ScreenContext = {
+        deps: this.deps,
+        setCaptureTarget: (target) => {
+            this.target = target;
+            const root = document.documentElement;
+            if (target) root.style.setProperty("--hue", String(tripHue(target.id)));
+            else root.style.removeProperty("--hue");
+            this.chosenTarget = undefined;
+            this.paintHint();
+        },
+        changed: () => this.scheduleSnapshot(),
+        prefillCapture: (text, onSaved) => {
+            this.afterCapture = onSaved;
+            this.input.value = text;
+            this.input.focus();
+            this.paintHint();
+        },
+    };
+
+    constructor(private readonly deps: AppDependencies) {}
+
     mount(): void {
-        this.root.innerHTML = `
-<a class="skip-link" href="#main-content" data-skip-link>Skip to content</a>
-<div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-app-announcer></div>
-<div class="visually-hidden" role="alert" aria-live="assertive" aria-atomic="true" data-app-alert></div>
-<div class="app-layout">
-  <aside class="sidebar" aria-label="Primary navigation">
-    <a class="brand" href="${this.dependencies.router.routeFor("trips").hash}" aria-label="Ayana home">
-      <span class="brand__mark">A</span>
-      <span class="brand__text"><strong>Ayana</strong><small>Personal travel folio</small></span>
-    </a>
-    <nav class="nav-list">${this.renderNavigation()}</nav>
-    <div class="sidebar__footer"><span>Local-first</span><span aria-hidden="true">·</span><span>On-device</span></div>
-  </aside>
-  <main class="main" id="main-content" tabindex="-1" aria-label="Main content"></main>
-  <nav class="bottom-nav" aria-label="Primary navigation">${this.renderNavigation()}</nav>
-</div>`;
-        const skip = this.root.querySelector("[data-skip-link]");
-        const main = this.root.querySelector<HTMLElement>("#main-content");
-        skip?.addEventListener("click", (event: Event) => {
-            event.preventDefault();
-            if (main instanceof HTMLElement) {
-                main.focus({ preventScroll: true });
-                main.scrollIntoView({ block: "start" });
-            }
-        });
-        this.dependencies.router.start((route) => { void this.renderRoute(route).catch((error: unknown) => this.renderRouteError(route, error)); });
+        const root = document.querySelector<HTMLElement>("#app");
+        if (!root) throw new Error("Missing #app root.");
+        morph(root, html`
+            <a class="skip" href="#main">Skip to content</a>
+            <main id="main" class="stage" data-stage tabindex="-1"></main>
+            <div class="dock-wrap">
+                <div class="capture-hint" data-capture-hint hidden></div>
+                <nav class="dock" aria-label="Main">
+                    <a class="dock__btn" href="#/" data-nav="home" aria-label="Home">${icon("home")}</a>
+                    <form class="capture" data-capture autocomplete="off">
+                        <span class="capture__plus" aria-hidden="true">${icon("plus")}</span>
+                        <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add anything: a thing to pack, a plan, a to-do, spending or a note" enterkeyhint="done" data-capture-input>
+                        <button class="capture__go" type="submit" aria-label="Add">${icon("arrow")}</button>
+                    </form>
+                    <a class="dock__btn" href="#/things" data-nav="things" aria-label="Your things">${icon("bag")}</a>
+                </nav>
+            </div>
+            <div class="toasts" data-toasts aria-live="polite"></div>
+            <div class="visually-hidden" aria-live="polite" data-announcer></div>`);
+        this.stage = root.querySelector<HTMLElement>("[data-stage]")!;
+        this.dock = root.querySelector<HTMLElement>(".dock-wrap")!;
+        this.hint = root.querySelector<HTMLElement>("[data-capture-hint]")!;
+        this.input = root.querySelector<HTMLInputElement>("[data-capture-input]")!;
+        setToastHost(root.querySelector<HTMLElement>("[data-toasts]")!);
+        this.bindCapture(root);
+        this.deps.router.start((route) => { void this.show(route); });
+        void this.deps.storage.check();
+        window.setTimeout(() => { void this.deps.safety.capture(); }, 1500);
+        window.addEventListener("pagehide", () => { void this.deps.safety.capture(); });
     }
-    private renderNavigation(): string {
-        return topLevelNavigation().map(({ route, label, icon: iconName }: any) => {
-            const href = this.dependencies.router.routeFor(route).hash;
-            return `<a class="nav-item" href="${href}" data-nav="${route}">${icon(iconName)}<span>${label}</span></a>`;
-        }).join("");
-    }
-    private async renderRoute(route: PresentationRoute): Promise<void> {
-        const sequence = ++this.renderSequence;
-        const previousRoute = this.currentRoute;
-        const main = this.root.querySelector<HTMLElement>("#main-content");
-        if (!main)
-            throw new Error("Main content container was not found.");
-        Accessibility.setBusy(main, true);
-        this.setActiveNavigation(route.kind === "trip" || route.kind === "trip-money" ? "trips" : route.name);
+
+    private async show(route: ResolvedRoute): Promise<void> {
+        const previous = this.route;
+        this.route = route;
+        const screen = this.screenFor(route);
+        const next = document.createElement("div");
+        next.className = "screen";
+        next.dataset.screen = route.name;
+        const forward = previous?.name === "home" || (previous?.name !== "trip" && route.name === "trip");
+        document.documentElement.dataset.nav = forward ? "forward" : "back";
         try {
-            if (route.kind === "trip") {
-                document.title = "Trip · Ayana";
-                await this.tripWorkspaceScreen.mountWorkspace(main, route);
-            }
-            else if (route.kind === "trip-money") {
-                document.title = `${RoutePresentation.trip.money.label} · Ayana`;
-                await this.tripWorkspaceScreen.mountMoney(main, route);
-            }
-            else if (route.name === "trips") {
-                document.title = "Trips · Ayana";
-                await this.tripsListScreen.mount(main);
-                if (sequence === this.renderSequence)
-                    void this.refreshStorageStatus();
-            }
-            else if (route.name === "today") {
-                document.title = "Today · Ayana";
-                await this.todayScreen.mount(main);
-            }
-            else if (route.name === "inbox") {
-                document.title = "Inbox · Ayana";
-                await this.inboxScreen.mount(main);
-            }
-            else if (route.kind === "more") {
-                const label = RoutePresentation.more[route.section]?.label ?? "More";
-                document.title = `${label} · Ayana`;
-                await this.moreScreen.mount(main, route);
-            }
-        }
-        finally {
-            if (sequence === this.renderSequence) {
-                Accessibility.setBusy(main, false);
-                const sameTripLifecycle = previousRoute?.kind === "trip" && route.kind === "trip" && previousRoute.tripId === route.tripId;
-                if (previousRoute && !sameTripLifecycle)
-                    Accessibility.focusMain(main);
-                Accessibility.announce(document.title.replace(/ · Ayana$/, ""));
-                this.currentRoute = route;
-            }
-        }
-    }
-    private renderRouteError(route: PresentationRoute, error: unknown): void {
-        console.error("Route could not be rendered.", error);
-        if (window.location.hash !== route.hash)
-            return;
-        const main = this.root.querySelector<HTMLElement>("#main-content");
-        if (!main)
-            return;
-        main.innerHTML = `<div class="screen" data-screen="route-error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">This view is unavailable</p><p>Ayana could not read the local data needed for this view.</p></section></div>`;
-    }
-    private setActiveNavigation(route: Application.TopLevelRouteName): void {
-        this.root.querySelectorAll("[data-nav]").forEach((element: any) => {
-            const active = element.dataset.nav === route;
-            element.classList.toggle("is-active", active);
-            if (active)
-                element.setAttribute("aria-current", "page");
-            else
-                element.removeAttribute("aria-current");
-        });
-    }
-    private async refreshStorageStatus(): Promise<void> {
-        const chips = this.root.querySelectorAll("[data-db-status]");
-        if (chips.length === 0)
-            return;
-        try {
-            const { databaseOk, persistenceStatus } = await this.dependencies.storageStatus.check();
-            const label = databaseOk
-                ? persistenceStatus === "granted" ? "Local data · persistent" : "Local data ready"
-                : "Storage check failed";
-            chips.forEach((chip: any) => {
-                chip.textContent = label;
-                chip.dataset.dbStatus = databaseOk ? "ready" : "error";
+            await transition(async () => {
+                await screen.mount(next);
+                this.stage.replaceChildren(next);
             });
         }
         catch (error) {
-            console.error("Local storage check failed.", error);
-            chips.forEach((chip: any) => {
-                chip.textContent = "Storage unavailable";
-                chip.dataset.dbStatus = "error";
-            });
+            this.stage.replaceChildren(next);
+            morph(next, html`<div class="page"><div class="empty"><p class="empty__title">Something went wrong</p><p class="empty__body">${errorMessage(error)}</p><a class="btn btn--soft" href="#/">Go home</a></div></div>`);
+        }
+        this.screen = screen;
+        this.dock.querySelectorAll<HTMLElement>("[data-nav]").forEach((link) => {
+            if (link.dataset.nav === route.name) link.setAttribute("aria-current", "page");
+            else link.removeAttribute("aria-current");
+        });
+        window.scrollTo({ top: 0 });
+        if (previous) next.querySelector<HTMLElement>("[data-focus-target]")?.focus({ preventScroll: true });
+        document.title = this.titleFor(route, next);
+    }
+
+    private screenFor(route: ResolvedRoute): Screen {
+        switch (route.name) {
+            case "home": return new HomeScreen(this.context);
+            case "journeys": return new JourneysScreen(this.context);
+            case "things": return new ThingsScreen(this.context);
+            case "settings": return new SettingsScreen(this.context);
+            case "inbox": return new InboxScreen(this.context);
+            case "trip": return new TripScreen(this.context, route.tripId);
         }
     }
+
+    private titleFor(route: ResolvedRoute, root: HTMLElement): string {
+        const heading = root.querySelector("[data-focus-target]")?.textContent?.trim();
+        return route.name === "home" || !heading ? "Ayana" : `${heading} · Ayana`;
+    }
+
+    // ------------------------------------------------------------ the "+" bar
+
+    private activeTarget(): CaptureTarget | undefined {
+        return this.chosenTarget === null ? undefined : this.chosenTarget ?? this.target;
+    }
+
+    private intent(): CaptureIntent | undefined {
+        const text = this.input.value;
+        const target = this.activeTarget();
+        const context = { now: new Date(), timeZone: target?.timeZone ?? Temporal.systemTimeZone() };
+        if (!text.trim()) return undefined;
+        return this.forcedKind ? captureAs(text, this.forcedKind, context) : parseCapture(text, context);
+    }
+
+    private describe(intent: CaptureIntent): SafeHtml {
+        const target = this.activeTarget();
+        const zone = target?.timeZone ?? Temporal.systemTimeZone();
+        switch (intent.kind) {
+            case "thing":
+                return html`<strong>${intent.text}</strong>${intent.quantity ? ` × ${intent.quantity}` : ""}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
+            case "expense":
+                return html`<strong>${intent.amount !== undefined ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(intent.amount) : "?"}</strong> ${intent.text}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
+            case "event":
+            case "task": {
+                if (!intent.when) return html`<strong>${intent.text}</strong>${intent.kind === "event" ? html`<small>add a time, e.g. “8pm”</small>` : ""}`;
+                const [date = "", time = "12:00"] = intent.when.split("T");
+                const [hour = 12, minute = 0] = time.split(":").map(Number);
+                const today = Temporal.dateInTimeZone(new Date(), zone);
+                return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>`;
+            }
+            case "note":
+                return html`<strong>${intent.text.length > 48 ? `${intent.text.slice(0, 48)}…` : intent.text}</strong>`;
+        }
+    }
+
+    private destination(intent: CaptureIntent | undefined): string {
+        const target = this.activeTarget();
+        if (target) return target.name;
+        return intent?.kind === "thing" ? "Your things" : "Inbox";
+    }
+
+    private paintHint(): void {
+        if (!this.hint) return;
+        const focused = document.activeElement === this.input;
+        const intent = this.intent();
+        if (!focused && !intent) {
+            this.hint.hidden = true;
+            return;
+        }
+        this.hint.hidden = false;
+        if (!intent) {
+            morph(this.hint, html`<p class="capture-hint__examples">Try ${EXAMPLES.map((example, index) => html`${index ? " · " : ""}<button type="button" class="link" data-act="example" data-text="${example}">${example}</button>`)}</p>
+                ${this.target || this.trips.length ? html`<button class="capture-hint__to" type="button" data-act="target">${icon("route", "icon icon--xs")} ${this.destination(undefined)}</button>` : ""}`);
+            return;
+        }
+        const kind = KIND_WORDS[intent.kind];
+        morph(this.hint, html`
+            <div class="capture-hint__guess" data-kind="${intent.kind}">
+                <span class="capture-hint__icon">${icon(kind.icon)}</span>
+                <span class="capture-hint__what"><span class="capture-hint__kind">${kind.label}</span>${this.describe(intent)}</span>
+                <button class="capture-hint__to" type="button" data-act="target" aria-label="Change where this goes">${icon("route", "icon icon--xs")} ${this.destination(intent)}</button>
+            </div>
+            <div class="capture-hint__kinds" role="radiogroup" aria-label="Save as">
+                ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind ${option === intent.kind ? "is-on" : ""}" type="button" role="radio" aria-checked="${option === intent.kind ? "true" : "false"}" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
+            </div>`);
+    }
+
+    private async cycleTarget(): Promise<void> {
+        const catalog = await this.deps.trips.catalog("all");
+        this.trips = catalog.items;
+        const options: Array<CaptureTarget | null> = [...this.trips, null];
+        const current = this.activeTarget();
+        const index = options.findIndex((option) => (option?.id ?? null) === (current?.id ?? null));
+        this.chosenTarget = options[(index + 1) % options.length] ?? null;
+        haptic(4);
+        this.paintHint();
+    }
+
+    private bindCapture(root: HTMLElement): void {
+        const form = root.querySelector<HTMLFormElement>("[data-capture]")!;
+        this.input.addEventListener("input", () => {
+            if (!this.input.value.trim()) this.forcedKind = undefined;
+            this.paintHint();
+        });
+        this.input.addEventListener("focus", () => { document.documentElement.dataset.capturing = ""; this.paintHint(); });
+        this.input.addEventListener("blur", () => {
+            window.setTimeout(() => {
+                if (this.hint.contains(document.activeElement) || document.activeElement === this.input) return;
+                delete document.documentElement.dataset.capturing;
+                this.paintHint();
+            }, 120);
+        });
+        this.input.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") { this.input.value = ""; this.forcedKind = undefined; this.input.blur(); }
+        });
+        // Keep focus in the input when tapping hint buttons.
+        this.hint.addEventListener("pointerdown", (event) => { if (closestAction(event)) event.preventDefault(); });
+        this.hint.addEventListener("click", (event) => {
+            const action = closestAction(event);
+            if (!action) return;
+            if (action.dataset.act === "kind") { this.forcedKind = action.dataset.kind as CaptureKind; haptic(4); this.paintHint(); }
+            if (action.dataset.act === "example") { this.input.value = action.dataset.text ?? ""; this.paintHint(); }
+            if (action.dataset.act === "target") void this.cycleTarget();
+            this.input.focus();
+        });
+        form.addEventListener("submit", (event) => {
+            event.preventDefault();
+            void this.save();
+        });
+    }
+
+    private async save(): Promise<void> {
+        const intent = this.intent();
+        if (!intent) { this.input.focus(); return; }
+        const original = this.input.value;
+        const target = this.activeTarget();
+        try {
+            const outcome = await this.deps.capture.save(intent, target?.id, original);
+            haptic([6, 30, 10]);
+            this.input.value = "";
+            this.forcedKind = undefined;
+            this.paintHint();
+            const after = this.afterCapture;
+            this.afterCapture = undefined;
+            await after?.();
+            toast(outcome.label, outcome.tripId && this.route?.name !== "trip"
+                ? { label: "Open", run: () => this.deps.router.go(Routes.trip(outcome.tripId ?? "")) }
+                : undefined, "good");
+            this.scheduleSnapshot();
+            await this.screen?.refresh();
+        }
+        catch (error) {
+            toast(errorMessage(error), undefined, "bad");
+        }
+    }
+
+    private scheduleSnapshot(): void {
+        window.clearTimeout(this.snapshotTimer);
+        this.snapshotTimer = window.setTimeout(() => { void this.deps.safety.capture().catch(() => undefined); }, SNAPSHOT_DELAY_MS);
+    }
 }
+

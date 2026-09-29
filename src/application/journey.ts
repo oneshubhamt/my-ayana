@@ -1,0 +1,256 @@
+import type { ISODate, ISOInstant, Item, JournalEntry, Trip, TripId, TripItem, TripItemState } from "../domain";
+import type { TripSnapshot } from "./contracts";
+import { Temporal } from "./foundation";
+import { selectMoneySummary, selectPacking, selectTripStatus } from "./selectors";
+import type { MoneyCatalog, PackingCatalog, PackingEntry, TripStatusModel, TripTemporalStatus } from "./services/models";
+
+/** Where the traveller is in the journey. */
+export type JourneyPhase = "before" | "away" | "return" | "after";
+
+/**
+ * How the belongings list behaves. Each mode has one meaningful tap:
+ * pack (to pack → packed), away (packed → with me), return (with me → packed for home),
+ * home (packed for home → home). Tapping a finished item undoes it.
+ */
+export type ThingsMode = "pack" | "away" | "return" | "home";
+
+interface ModeRule {
+    readonly pending: readonly TripItemState[];
+    readonly done: readonly TripItemState[];
+    readonly target: TripItemState;
+    readonly undo: TripItemState;
+}
+
+export const THINGS_MODES: Readonly<Record<ThingsMode, ModeRule>> = Object.freeze({
+    pack: { pending: ["need", "ready"], done: ["packed", "with-me", "return-packed", "home"], target: "packed", undo: "need" },
+    away: { pending: ["packed"], done: ["with-me", "return-packed", "home"], target: "with-me", undo: "packed" },
+    return: { pending: ["with-me", "packed"], done: ["return-packed", "home"], target: "return-packed", undo: "with-me" },
+    home: { pending: ["return-packed", "with-me", "packed"], done: ["home"], target: "home", undo: "return-packed" },
+});
+
+export const DEFAULT_MODE: Readonly<Record<JourneyPhase, ThingsMode>> = Object.freeze({
+    before: "pack", away: "away", return: "return", after: "home",
+});
+
+/**
+ * The mode that fits right now. Mostly the calendar decides, but if nothing has
+ * left home yet (a trip added on the day), packing is still the job at hand.
+ */
+export function suggestedMode(phase: JourneyPhase, counts: Readonly<Record<TripItemState, number>>): ThingsMode {
+    const leftHome = counts["with-me"] + counts["return-packed"] + counts.home;
+    if ((phase === "away" || phase === "return") && leftHome === 0 && counts.need + counts.ready > 0) return "pack";
+    return DEFAULT_MODE[phase];
+}
+
+export interface ThingsView {
+    readonly mode: ThingsMode;
+    /** Items waiting for this mode's tap. */
+    readonly pending: PackingEntry[];
+    /** Items this mode considers finished. */
+    readonly done: PackingEntry[];
+    /** Items outside this mode, e.g. things that never left home when returning. */
+    readonly aside: PackingEntry[];
+    readonly total: number;
+    readonly percent: number;
+}
+
+export interface TimelineEntry {
+    readonly kind: "event" | "task" | "prep";
+    readonly id: string;
+    readonly title: string;
+    readonly done: boolean;
+    readonly at?: ISOInstant;
+    readonly timeZone?: string;
+    readonly important?: boolean;
+    readonly location?: string;
+    /** A task due on a day rather than at a time (stored at local midnight). */
+    readonly allDay?: boolean;
+}
+
+export interface TimelineGroup {
+    readonly key: "overdue" | "before" | "day" | "anytime";
+    readonly date?: ISODate;
+    readonly entries: TimelineEntry[];
+}
+
+export interface ItemSuggestion {
+    readonly item: Item;
+    readonly reason: "essential" | "frequent";
+    readonly trips: number;
+}
+
+export interface JourneyModel {
+    readonly trip: Trip;
+    readonly temporal: TripTemporalStatus;
+    readonly phase: JourneyPhase;
+    readonly today: ISODate;
+    readonly dayCount: number;
+    readonly dayNumber?: number;
+    readonly daysUntil?: number;
+    readonly daysSince?: number;
+    /** Wall-clock time at the destination, for the sky. */
+    readonly localHour: number;
+    readonly localMinute: number;
+    readonly packing: PackingCatalog;
+    /** The mode that fits the moment; `things` may show another if the traveller chose it. */
+    readonly suggestedMode: ThingsMode;
+    readonly things: ThingsView;
+    readonly timeline: TimelineGroup[];
+    readonly next?: TimelineEntry;
+    readonly money: MoneyCatalog;
+    readonly notes: JournalEntry[];
+    readonly status: TripStatusModel;
+    readonly suggestions: ItemSuggestion[];
+}
+
+export function journeyPhase(trip: Pick<Trip, "startDate" | "endDate">, today: ISODate): JourneyPhase {
+    const temporal = Temporal.classifyTrip(trip, today);
+    if (temporal === "upcoming") return "before";
+    if (temporal === "past") return "after";
+    return today === trip.endDate ? "return" : "away";
+}
+
+export function selectThings(packing: PackingCatalog, mode: ThingsMode): ThingsView {
+    const rule = THINGS_MODES[mode];
+    const pending = packing.entries.filter((entry) => rule.pending.includes(entry.tripItem.state));
+    const done = packing.entries.filter((entry) => rule.done.includes(entry.tripItem.state));
+    const aside = packing.entries.filter((entry) => !rule.pending.includes(entry.tripItem.state) && !rule.done.includes(entry.tripItem.state));
+    const total = pending.length + done.length;
+    return { mode, pending, done, aside, total, percent: total === 0 ? 0 : Math.round((done.length / total) * 100) };
+}
+
+/** The state a tap moves an item to in the given mode: forward if pending, back if done. */
+export function toggledState(state: TripItemState, mode: ThingsMode): TripItemState | undefined {
+    const rule = THINGS_MODES[mode];
+    if (rule.pending.includes(state)) return rule.target;
+    if (state === rule.target) return rule.undo;
+    return undefined;
+}
+
+export function selectTimeline(snapshot: Pick<TripSnapshot, "itineraryEvents" | "tasks" | "preparationTasks">, trip: Trip, now: Date, phase: JourneyPhase): TimelineGroup[] {
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const byDate = new Map<ISODate, TimelineEntry[]>();
+    const overdue: TimelineEntry[] = [];
+    const anytime: TimelineEntry[] = [];
+    const push = (date: ISODate, entry: TimelineEntry) => {
+        const list = byDate.get(date) ?? [];
+        list.push(entry);
+        byDate.set(date, list);
+    };
+    for (const event of snapshot.itineraryEvents) {
+        const zone = Temporal.resolveEventTimeZone(event, trip);
+        const date = Temporal.dateInTimeZone(new Date(event.startsAt), zone);
+        if (date < today) continue;
+        push(date, {
+            kind: "event", id: event.id, title: event.title, done: event.completed, at: event.startsAt, timeZone: zone,
+            ...(event.location ? { location: event.location } : {}),
+        });
+    }
+    const recentlyDone = (updatedAt: string) => Temporal.dateInTimeZone(new Date(updatedAt), timeZone) === today;
+    for (const task of snapshot.tasks) {
+        if (task.completed && !recentlyDone(task.updatedAt)) continue;
+        const entry: TimelineEntry = {
+            kind: "task", id: task.id, title: task.title, done: task.completed,
+            ...(task.dueAt ? { at: task.dueAt, timeZone, ...(isMidnight(task.dueAt, timeZone) ? { allDay: true } : {}) } : {}),
+            ...(task.priority === "important" ? { important: true } : {}),
+        };
+        if (!task.dueAt) { anytime.push(entry); continue; }
+        const date = Temporal.dateInTimeZone(new Date(task.dueAt), timeZone);
+        if (date < today && !task.completed) overdue.push(entry);
+        else if (date >= today) push(date, entry);
+    }
+    const before = phase === "before"
+        ? snapshot.preparationTasks
+            .filter((prep) => !prep.completed || recentlyDone(prep.updatedAt))
+            .map((prep): TimelineEntry => ({ kind: "prep", id: prep.id, title: prep.title, done: prep.completed }))
+        : [];
+    const byTime = (a: TimelineEntry, b: TimelineEntry) => (a.at ?? "").localeCompare(b.at ?? "") || a.title.localeCompare(b.title);
+    const openFirst = (a: TimelineEntry, b: TimelineEntry) => Number(a.done) - Number(b.done);
+    const groups: TimelineGroup[] = [];
+    if (overdue.length) groups.push({ key: "overdue", entries: overdue.sort(byTime) });
+    if (before.length) groups.push({ key: "before", entries: before.sort(openFirst) });
+    for (const date of [...byDate.keys()].sort()) groups.push({ key: "day", date, entries: (byDate.get(date) ?? []).sort(byTime) });
+    if (anytime.length) groups.push({ key: "anytime", entries: anytime.sort((a, b) => openFirst(a, b) || Number(Boolean(b.important)) - Number(Boolean(a.important))) });
+    return groups;
+}
+
+function isMidnight(instant: string, timeZone: string): boolean {
+    const parts = Temporal.zonedParts(new Date(instant), timeZone);
+    return parts.hour === 0 && parts.minute === 0;
+}
+
+/** Library items worth offering for this trip: essentials first, then what you usually bring. */
+export function selectSuggestions(items: readonly Item[], allTripItems: readonly Pick<TripItem, "itemId" | "tripId">[], tripId: TripId, limit = 12): ItemSuggestion[] {
+    const onTrip = new Set(allTripItems.filter((entry) => entry.tripId === tripId).map((entry) => entry.itemId));
+    const tripsPerItem = new Map<string, Set<string>>();
+    for (const entry of allTripItems) {
+        if (entry.tripId === tripId) continue;
+        const trips = tripsPerItem.get(entry.itemId) ?? new Set<string>();
+        trips.add(entry.tripId);
+        tripsPerItem.set(entry.itemId, trips);
+    }
+    return items
+        .filter((item) => !onTrip.has(item.id))
+        .map((item): ItemSuggestion => ({ item, reason: item.essential ? "essential" : "frequent", trips: tripsPerItem.get(item.id)?.size ?? 0 }))
+        .filter((suggestion) => suggestion.reason === "essential" || suggestion.trips > 0)
+        .sort((a, b) => Number(b.reason === "essential") - Number(a.reason === "essential") || b.trips - a.trips || a.item.name.localeCompare(b.item.name))
+        .slice(0, limit);
+}
+
+export function selectJourney(
+    snapshot: TripSnapshot,
+    trip: Trip,
+    now: Date,
+    context: { readonly allTripItems: readonly Pick<TripItem, "itemId" | "tripId">[]; readonly mode?: ThingsMode },
+): JourneyModel {
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const temporal = Temporal.classifyTrip(trip, today);
+    const phase = journeyPhase(trip, today);
+    const packing = selectPacking(snapshot);
+    const timeline = selectTimeline(snapshot, trip, now, phase);
+    const nowIso = now.toISOString();
+    const next = timeline
+        .flatMap((group) => group.entries)
+        .filter((entry) => !entry.done && (entry.kind !== "event" || (entry.at ?? "") >= nowIso))
+        .find((entry) => entry.at !== undefined);
+    const clock = Temporal.zonedParts(now, timeZone);
+    return {
+        trip,
+        temporal,
+        phase,
+        today,
+        dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1,
+        ...(temporal === "active" ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {}),
+        ...(temporal === "upcoming" ? { daysUntil: Temporal.dayDistance(today, trip.startDate) } : {}),
+        ...(temporal === "past" ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {}),
+        localHour: clock.hour,
+        localMinute: clock.minute,
+        packing,
+        suggestedMode: suggestedMode(phase, packing.summary.counts),
+        things: selectThings(packing, context.mode ?? suggestedMode(phase, packing.summary.counts)),
+        timeline,
+        ...(next ? { next } : {}),
+        money: selectMoneySummary(snapshot, now, timeZone),
+        notes: [...snapshot.journalEntries]
+            .filter((entry) => entry.type !== "final-reflection")
+            .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+            .slice(0, 5),
+        status: selectTripStatus(snapshot, trip, now),
+        suggestions: selectSuggestions(snapshot.items, context.allTripItems, trip.id),
+    };
+}
+
+/** Which trip deserves the home screen: the one you're on, else the next, else one still coming home. */
+export function selectFocusTrip(trips: readonly Trip[], now: Date, unsettled: ReadonlySet<TripId>): Trip | undefined {
+    const today = (trip: Trip) => Temporal.dateInTimeZone(now, trip.timeZone ?? Temporal.systemTimeZone());
+    const status = (trip: Trip) => Temporal.classifyTrip(trip, today(trip));
+    const active = trips.filter((trip) => status(trip) === "active").sort((a, b) => a.endDate.localeCompare(b.endDate));
+    if (active[0]) return active[0];
+    const recentPast = trips
+        .filter((trip) => status(trip) === "past" && unsettled.has(trip.id) && Temporal.dayDistance(trip.endDate, today(trip)) <= 14)
+        .sort((a, b) => b.endDate.localeCompare(a.endDate));
+    if (recentPast[0]) return recentPast[0];
+    return trips.filter((trip) => status(trip) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+}

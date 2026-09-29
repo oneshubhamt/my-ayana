@@ -11,3 +11,4 @@ export * from "./money";
 export * from "./resources";
 export * from "./backup";
 export * from "./safety-net";
+export * from "./journey";
