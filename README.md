@@ -14,16 +14,15 @@ The app intentionally uses hash-based navigation so the browser-ready build work
 
 ## Current release
 
-**Phase 17.12 — TypeScript source foundation (behavior-preserving migration)**
+**Phase 17.13 — TypeScript build/module foundation**
 
-This release patches the robustness defect identified by the Phase 17.10 comprehensive QA. It introduces no schema, route, feature, data-semantic, HTML, CSS, or visual change.
+This phase establishes the modular TypeScript foundation without changing product behavior, routes, IndexedDB schema, UI, or data semantics.
 
-The patch is bounded to IndexedDB transaction failure hygiene:
-
-- one shared abort-and-drain helper for write transactions;
-- `writeAtomically()` drains transaction completion after synchronous queueing failure;
-- Place/PlaceVisit lifecycle writes use the same failure policy;
-- Restore and Trip aggregate failure paths use the same policy.
+- `src/main.ts` is the canonical application entry.
+- strict domain contracts live under `src/domain/`;
+- the recovered runtime is isolated under `src/legacy/app.ts`;
+- TypeScript 7.0.2 performs strict type checking;
+- esbuild 0.28.2 generates the browser-ready root `app.js`.
 
 ## Product structure
 
@@ -58,7 +57,7 @@ npm install
 npm test
 ```
 
-`npm test` compiles the canonical `src/app.ts` source with TypeScript 7.0.2, promotes the emitted browser artifact to root `app.js`, then runs syntax and regression checks.
+`npm test` strictly type-checks the canonical multi-module `src/` tree with TypeScript 7.0.2, bundles `src/main.ts` with esbuild, then runs syntax and regression checks against the generated root `app.js`.
 
 This runs JavaScript syntax checks plus the Phase 17.11 architecture and transaction regression checks.
 
@@ -75,7 +74,10 @@ GitHub Actions runs the same QA automatically on pushes to `main` and on pull re
 ```text
 my-ayana/
 ├── src/
-│   └── app.ts          # canonical source (transitional monolith)
+│   ├── main.ts
+│   ├── domain/          # strict shared/domain primitives
+│   └── legacy/
+│       └── app.ts       # temporary recovered runtime boundary
 ├── index.html
 ├── app.js              # generated browser runtime
 ├── styles.css
@@ -86,7 +88,7 @@ my-ayana/
 ├── DATA-ARCHITECTURE-17.11.md
 ├── PATCH-VERIFICATION-17.11.md
 ├── scripts/
-│   └── promote-build.mjs
+│   └── build.mjs
 ├── tsconfig.json
 ├── TYPESCRIPT-MIGRATION.md
 ├── package.json
@@ -103,4 +105,4 @@ When changes become substantial relative to the baseline, run full-system QA bef
 
 ## TypeScript development source
 
-Ayana's development source is now `src/app.ts`; `app.js` is a generated browser artifact. The first migration pass intentionally preserves the recovered emitted structure under a temporary `@ts-nocheck` boundary. See [`TYPESCRIPT-MIGRATION.md`](TYPESCRIPT-MIGRATION.md) for the staged strict-typing/modularization contract.
+Ayana's canonical entry is `src/main.ts`; `app.js` is generated. Strict domain modules live under `src/domain/`, while the recovered runtime is isolated under `src/legacy/app.ts` behind the only temporary `@ts-nocheck` boundary. See [`TYPESCRIPT-MIGRATION.md`](TYPESCRIPT-MIGRATION.md) for the remaining staged conversion.

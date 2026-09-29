@@ -1,5 +1,5 @@
 // @ts-nocheck
-/* Ayana · generated from TypeScript */
+/* Ayana transitional legacy runtime. This file is isolated for staged TypeScript conversion. */
 "use strict";
 var TravelCompanion;
 (function (TravelCompanion) {
@@ -9982,3 +9982,4 @@ var TravelCompanion;
     });
 })(TravelCompanion || (TravelCompanion = {}));
 
+export { TravelCompanion };

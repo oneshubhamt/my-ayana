@@ -1,50 +1,29 @@
-# Ayana TypeScript Source Migration
+# Ayana TypeScript Migration
 
-## Purpose
+## Governing end state
 
-Ayana was intended to be developed in TypeScript, but the repository only retained the generated browser runtime `app.js`. This pass restores a canonical TypeScript source and build pipeline without changing product behavior, routes, persistence, schema, or UI.
+Ayana is fully converted only when the canonical application source is modular TypeScript, strict checking passes, generated JavaScript is not hand-edited, the recovered namespace/IIFE structure is gone, and Data/Application/Presentation/Bootstrap boundaries have explicit types.
 
-## Contract
+## Current stage: Phase 17.13
 
-- `src/app.ts` is the canonical application source.
-- `app.js` remains the browser-ready generated runtime so Ayana can still be opened directly from `index.html`.
-- TypeScript 7.0.2 is pinned as the development compiler.
-- CI builds from `src/app.ts` before running the existing regression suite.
-- IndexedDB remains database version 15; no schema or migration change is part of this pass.
-- No Study Director donor code is imported in this pass.
+- `src/main.ts` is the canonical entry point.
+- `src/domain/` contains strict shared/domain primitives.
+- `src/legacy/app.ts` contains the recovered runtime and is the only temporary `@ts-nocheck` boundary.
+- TypeScript 7.0.2 performs authoritative type checking with no emit.
+- esbuild 0.28.2 bundles `src/main.ts` to the browser-ready root `app.js`.
+- `index.html` continues to load the single generated `app.js` artifact.
+- The IndexedDB v15 contract and current runtime behavior are unchanged.
 
-## Transitional compatibility boundary
+## Strictness contract
 
-The recovered source begins with `// @ts-nocheck`. This is deliberate and temporary: the previous repository contains emitted JavaScript rather than the original typed source declarations. Treating the emitted bundle as strict TypeScript immediately would create large volumes of artificial declaration work and risk behavior changes.
+New modules must pass the repository's strict compiler settings. Do not add new `@ts-nocheck` or broad `@ts-ignore` suppressions.
 
-The migration therefore proceeds in two layers:
+## Remaining passes
 
-1. **Canonicalization:** completed by this pass — TypeScript source, compiler, build and CI become authoritative.
-2. **Typing/modularization:** subsequent passes split Data/Application/Presentation/Bootstrap into source modules, introduce explicit types at stable boundaries, and remove `@ts-nocheck` incrementally until strict checking is practical.
+- 17.14 — Data conversion
+- 17.15 — Application conversion
+- 17.16 — Presentation conversion
+- 17.17 — Bootstrap + strict closure
+- 17.18 — Full regression/architecture cleanup
 
-No new feature development should deepen the monolithic generated-source debt. New substantial modules should be authored as typed TypeScript and integrated through the canonical source tree.
-
-## Verification
-
-A pass is acceptable only if:
-
-- `npm run build` succeeds under TypeScript 7.0.2;
-- generated `app.js` parses;
-- the existing architecture regression suite passes;
-- the actual IndexedDB transaction suite passes;
-- direct-open `index.html` compatibility is retained.
-
-
-## TypeScript 7 build correction
-
-TypeScript 7 removes the legacy `module: "none"` and `outFile` build path used by the first canonicalization commit. Ayana therefore uses a modern single-source emit:
-
-```text
-src/app.ts
-   ↓ TypeScript 7.0.2
-.build/app.js
-   ↓ scripts/promote-build.mjs
-app.js
-```
-
-The temporary build directory is not committed. The promoted root `app.js` remains the browser-ready artifact for direct-file use. This changes build mechanics only; it does not change Ayana runtime behavior or persistence semantics.
+Phase 17.14 must consume the canonical domain contracts from `src/domain/` rather than create parallel record definitions.

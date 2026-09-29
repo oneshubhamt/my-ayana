@@ -1,15 +1,18 @@
 {
   "name": "my-ayana",
-  "version": "17.12.1",
+  "version": "17.13.0",
   "private": true,
   "description": "Ayana — local-first personal travel operating system",
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/promote-build.mjs",
-    "check": "npm run build && node --check app.js && node --check qa/verify-architecture-closure-17.11.mjs && node --check qa/verify-transaction-patch-17.11.mjs",
-    "qa": "node qa/verify-architecture-closure-17.11.mjs && node qa/verify-transaction-patch-17.11.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "bundle": "node scripts/build.mjs",
+    "build": "npm run typecheck && npm run bundle",
+    "check": "npm run build && node --check app.js && node --check qa/verify-architecture-closure-17.11.mjs && node --check qa/verify-transaction-patch-17.11.mjs && node --check qa/verify-typescript-foundation-17.13.mjs",
+    "qa": "node qa/verify-architecture-closure-17.11.mjs && node qa/verify-transaction-patch-17.11.mjs && node qa/verify-typescript-foundation-17.13.mjs",
     "test": "npm run check && npm run qa"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "typescript": "7.0.2"
   },
   "engines": {
