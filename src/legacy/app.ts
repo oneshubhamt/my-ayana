@@ -1,7 +1,7 @@
 // @ts-nocheck
 /* Ayana transitional legacy runtime. This file is isolated for staged TypeScript conversion. */
 "use strict";
-var TravelCompanion;
+var TravelCompanion: Record<string, unknown>;
 (function (TravelCompanion) {
     var Data;
     (function (Data) {
