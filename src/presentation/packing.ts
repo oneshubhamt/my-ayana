@@ -23,7 +23,7 @@ export class PackingController extends TripScopedController {
         return `${this.renderPanel(catalog)}${this.renderEditorDialog()}${this.renderLibraryDialog(catalog)}`;
     }
     handleClick(container: HTMLElement, target: Element): boolean {
-        const button = target.closest("[data-packing-action]");
+        const button = target.closest<HTMLElement>("[data-packing-action]");
         if (!button)
             return false;
         const action = button.dataset.packingAction;
