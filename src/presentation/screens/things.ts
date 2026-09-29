@@ -70,7 +70,7 @@ export class ThingsScreen implements Screen {
 
     private group(category: string, entries: readonly ItemLibraryCatalogEntry[]): SafeHtml {
         return html`<section class="shelf-group" data-key="cat-${category}">
-            <h2 class="section-label">${category}</h2>
+            <h2 class="section-label"><button class="section-label__btn" type="button" data-act="rename-group" data-group="${category}" aria-label="Rename group ${category}">${category}${icon("edit", "icon icon--xs")}</button></h2>
             <ul class="library" role="list">${entries.map((entry) => html`
                 <li class="library__row" data-key="${entry.item.id}">
                     <button class="star ${entry.item.essential ? "is-on" : ""}" type="button" data-act="star" data-id="${entry.item.id}" aria-pressed="${entry.item.essential ? "true" : "false"}" aria-label="Always bring ${entry.item.name}">
@@ -180,6 +180,26 @@ export class ThingsScreen implements Screen {
                 case "edit":
                     if (entry) this.openEditor(entry);
                     return;
+                case "rename-group": {
+                    const from = action.dataset.group ?? "";
+                    openSheet({
+                        title: `Rename ${from}`,
+                        className: "sheet--compact",
+                        body: html`<form class="form"><label class="field"><span class="field__label">Group name</span><input name="name" maxlength="80" value="${from}" autofocus></label>
+                            <p class="muted small">Use another group's name to merge them.</p>
+                            <div class="sheet__actions"><button class="btn btn--primary" type="submit">Rename</button></div></form>`,
+                        onSubmit: async (form) => {
+                            const to = formValue(form, "name").trim();
+                            if (!to || to === from) return true;
+                            const result = await this.context.deps.library.renameGroup(from, to);
+                            this.context.changed();
+                            await this.refresh();
+                            toast(`Now called ${result.group}`, undefined, "good");
+                            return true;
+                        },
+                    });
+                    return;
+                }
                 case "starter": {
                     const added = await this.context.deps.library.addStarterItems();
                     toast(`${plural(added, "thing")} added. Star or remove to make it yours.`, undefined, "good");

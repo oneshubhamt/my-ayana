@@ -36,9 +36,24 @@ describe("packing", () => {
     assert.equal(packing.summary.completionPercent, 50);
   });
 
-  test("orders entries by lifecycle state, then name", () => {
-    const packing = S.selectPacking(withItems({ zebra: "need", apple: "packed", mango: "need" }));
-    assert.deepEqual(packing.entries.map((entry) => entry.item.name), ["mango", "zebra", "apple"]);
+  test("keeps the order things were written in", () => {
+    const tripItems = [
+      tripItem("zebra", "need", { createdAt: "2026-09-01T00:00:00.001Z" }),
+      tripItem("apple", "packed", { createdAt: "2026-09-01T00:00:00.003Z" }),
+      tripItem("mango", "need", { createdAt: "2026-09-01T00:00:00.002Z" }),
+    ];
+    const packing = S.selectPacking({ items: ["zebra", "apple", "mango"].map((id) => item(id, id)), tripItems });
+    assert.deepEqual(packing.entries.map((entry) => entry.item.name), ["zebra", "mango", "apple"]);
+  });
+
+  test("undecided (maybe) things are listed but never counted", () => {
+    const tripItems = [tripItem("a", "need"), tripItem("b", "packed"), tripItem("c", "need", { maybe: true })];
+    const packing = S.selectPacking({ items: ["a", "b", "c"].map((id) => item(id, id)), tripItems });
+    assert.equal(packing.entries.length, 3);
+    assert.equal(packing.summary.total, 2);
+    assert.equal(packing.summary.notPacked, 1);
+    const status = S.selectTripStatus(snapshot({ items: ["a", "b", "c"].map((id) => item(id, id)), tripItems }), trip(), noonOn("2026-10-01"));
+    assert.equal(status.packingOutstanding, 1);
   });
 
   test("drops trip items whose permanent item no longer exists", () => {

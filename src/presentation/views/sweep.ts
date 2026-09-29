@@ -1,4 +1,4 @@
-import { THINGS_MODES, type JourneyModel, type PackingEntry, type ThingsMode } from "../../application";
+import { THINGS_MODES, groupOf, type JourneyModel, type PackingEntry, type ThingsMode } from "../../application";
 import type { TripItemState } from "../../domain";
 import type { ScreenContext } from "../contracts";
 import { closestAction, haptic, html, morph, reducedMotion } from "../dom";
@@ -32,11 +32,12 @@ const CATEGORY_ICONS: Readonly<Record<string, IconName>> = {
 };
 
 function queueFor(journey: JourneyModel, mode: ThingsMode): PackingEntry[] {
-    if (mode === "away") {
-        return journey.packing.entries.filter((entry) => entry.tripItem.state === "with-me" || entry.tripItem.state === "packed");
-    }
-    const pending = THINGS_MODES[mode].pending;
-    return journey.packing.entries.filter((entry) => pending.includes(entry.tripItem.state));
+    const states = mode === "away" ? ["with-me", "packed"] : THINGS_MODES[mode].pending;
+    const chosen = journey.packing.entries.filter((entry) => !entry.tripItem.maybe && states.includes(entry.tripItem.state));
+    // Bag by bag: groups in the order they were written, things in written order within each.
+    const order = new Map<string, number>();
+    journey.packing.entries.forEach((entry) => { if (!order.has(groupOf(entry))) order.set(groupOf(entry), order.size); });
+    return [...chosen].sort((a, b) => (order.get(groupOf(a)) ?? 0) - (order.get(groupOf(b)) ?? 0));
 }
 
 /**
@@ -90,8 +91,11 @@ export function openSweep(context: ScreenContext, journey: JourneyModel, mode: T
             <p class="sweep__title">${copy.title}</p>
             <div class="sweep__stage">
                 <article class="sweep-card" data-key="${entry.tripItem.id}" data-card>
-                    <span class="sweep-card__glyph" aria-hidden="true">${icon(CATEGORY_ICONS[entry.item.category] ?? "bag", "icon")}</span>
-                    <p class="sweep-card__category">${entry.item.category}</p>
+                    <span class="sweep-card__glyph" aria-hidden="true">${icon(CATEGORY_ICONS[groupOf(entry)] ?? "bag", "icon")}</span>
+                    <p class="sweep-card__category">${groupOf(entry)}${(() => {
+                        const inGroup = queue.filter((candidate) => groupOf(candidate) === groupOf(entry));
+                        return inGroup.length > 1 ? ` · ${inGroup.indexOf(entry) + 1} of ${inGroup.length}` : "";
+                    })()}</p>
                     <h2 class="sweep-card__name">${entry.item.name}</h2>
                     ${entry.tripItem.quantity > 1 ? html`<p class="sweep-card__qty">× ${entry.tripItem.quantity}</p>` : ""}
                     ${entry.tripItem.bag || entry.tripItem.location ? html`<p class="sweep-card__where">${icon("pin", "icon icon--sm")} ${entry.tripItem.bag ?? entry.tripItem.location}</p>` : ""}

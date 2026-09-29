@@ -91,7 +91,8 @@ const openFirst = (a: { readonly completed: boolean }, b: { readonly completed: 
     a.completed === b.completed ? 0 : a.completed ? 1 : -1;
 const byName = <T extends { readonly name: string; readonly id: string }>(a: T, b: T): number => byText(a.name, b.name) || a.id.localeCompare(b.id);
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
-const inStates = (...states: TripItemState[]) => (entry: PackingEntry): boolean => states.includes(entry.tripItem.state);
+/** Decided items in the given states. "Maybe" items are undecided and never count. */
+const inStates = (...states: TripItemState[]) => (entry: PackingEntry): boolean => !entry.tripItem.maybe && states.includes(entry.tripItem.state);
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
 function indexById<K extends string, T extends { readonly id: K }>(records: readonly T[]): Map<K, T> {
@@ -141,18 +142,19 @@ export function emptyPackingCounts(): Record<TripItemState, number> {
 
 export function selectPacking(snapshot: PackingSelectorSnapshot): PackingCatalog {
     const itemsById = indexById<ItemId, Item>(snapshot.items);
-    const rank = new Map(PACKING_STATE_ORDER.map((state, index) => [state, index]));
     const entries: PackingEntry[] = snapshot.tripItems
         .map((tripItem) => {
             const item = itemsById.get(tripItem.itemId);
             return item ? { item, tripItem } : undefined;
         })
         .filter(present)
-        .sort((a, b) => ((rank.get(a.tripItem.state) ?? 99) - (rank.get(b.tripItem.state) ?? 99)) || byText(a.item.name, b.item.name));
+        // Kept in the order they were written, the way a list on paper reads.
+        .sort((a, b) => a.tripItem.createdAt.localeCompare(b.tripItem.createdAt) || byText(a.item.name, b.item.name));
     const onTripIds = new Set(entries.map((entry) => entry.item.id));
     const counts = emptyPackingCounts();
-    entries.forEach(({ tripItem }) => { counts[tripItem.state] += 1; });
-    const total = entries.length;
+    const decided = entries.filter((entry) => !entry.tripItem.maybe);
+    decided.forEach(({ tripItem }) => { counts[tripItem.state] += 1; });
+    const total = decided.length;
     const notPacked = counts.need + counts.ready;
     const departureReady = total - notPacked;
     return {
@@ -437,7 +439,7 @@ export function selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, r
         if (packingOutstanding) issues.push(`${plural(packingOutstanding, "item", "items")} not departure-ready`);
         if (tasksOutstanding) issues.push(`${plural(tasksOutstanding, "task", "tasks")} due by departure`);
         if (payablesOutstanding) issues.push(`${plural(payablesOutstanding, "payment", "payments")} due by departure`);
-        const relevantTotal = preparation.items.length + packing.entries.length
+        const relevantTotal = preparation.items.length + packing.summary.total
             + tasks.items.filter((task) => dueBy(task, timeZone, trip.startDate)).length
             + payables.filter((payable) => Boolean(payable.dueDate) && (payable.dueDate ?? "") <= trip.startDate).length;
         status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
@@ -468,7 +470,7 @@ export function selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, r
         status, phase, issues,
         preparationTotal: preparation.items.length,
         preparationOutstanding,
-        packingTotal: packing.entries.length,
+        packingTotal: packing.summary.total,
         packingOutstanding,
         tasksTotal: tasks.items.length,
         tasksOutstanding,

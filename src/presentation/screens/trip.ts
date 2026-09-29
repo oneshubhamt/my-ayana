@@ -1,6 +1,11 @@
 import {
+  THINGS_MODES,
+  captureAs,
+  parseThingsLine,
   toggleThing,
   type JourneyModel,
+  type ThingDraft,
+  type ThingsGroup,
   type PackingEntry,
   type ShelfTrip,
   type ThingsMode,
@@ -9,11 +14,11 @@ import {
 } from "../../application";
 import type { ItemId, ItineraryEventId, TripId, TripItemId, WorkItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
-import { closestAction, errorMessage, haptic, html, morph, type SafeHtml } from "../dom";
+import { closestAction, errorMessage, formValue, haptic, html, morph, type SafeHtml } from "../dom";
 import { clock, dayName, money, plural } from "../format";
 import { icon } from "../icons";
 import { tripHue } from "../sky";
-import { emptyNote, progressRing, toast } from "../ui";
+import { emptyNote, openSheet, progressRing, toast } from "../ui";
 import { hero } from "../views/hero";
 import { openItemSheet } from "../views/item-sheet";
 import { openMoneySheet } from "../views/money-sheet";
@@ -40,17 +45,35 @@ export class TripScreen implements Screen {
     private mode: ThingsMode | undefined;
     private sources: ShelfTrip[] = [];
     private missing = false;
+    /** Groups the traveller folded or unfolded by hand; otherwise finished groups fold themselves. */
+    private folded = new Map<string, boolean>();
+    /** The group whose "add" line is open, or "" for a new group. */
+    private adding: string | undefined;
+    /** A group named but not filled yet. */
+    private draftGroup: string | undefined;
 
     constructor(private readonly context: ScreenContext, private readonly tripId: TripId) {}
 
     async mount(root: HTMLElement): Promise<void> {
         this.root = root;
         root.addEventListener("click", (event) => { void this.onClick(event); });
-        root.addEventListener("contextmenu", (event) => {
-            const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-thing]") : null;
-            if (!row) return;
+        root.addEventListener("submit", (event) => {
             event.preventDefault();
-            this.openThing(row.dataset.thing as TripItemId);
+            if (event.target instanceof HTMLFormElement) void this.onAddLine(event.target);
+        });
+        root.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && event.target instanceof HTMLInputElement && event.target.closest("[data-add-line]")) {
+                this.adding = undefined;
+                this.draftGroup = undefined;
+                this.paint();
+            }
+        });
+        root.addEventListener("contextmenu", (event) => {
+            const target = event.target instanceof Element ? event.target : null;
+            const row = target?.closest<HTMLElement>("[data-thing]");
+            const group = target?.closest<HTMLElement>("[data-group-name]");
+            if (row) { event.preventDefault(); this.openThing(row.dataset.thing as TripItemId); }
+            else if (group?.dataset.groupName) { event.preventDefault(); this.renameGroup(group.dataset.groupName); }
         });
         await this.refresh();
     }
@@ -86,6 +109,86 @@ export class TripScreen implements Screen {
                 ${this.moneyCard(journey)}
                 ${this.notesCard(journey)}
             </div>`);
+        if (this.adding !== undefined) {
+            const input = this.root.querySelector<HTMLInputElement>("[data-add-line] input");
+            if (input && document.activeElement !== input) {
+                input.focus({ preventScroll: true });
+                input.scrollIntoView({ block: "nearest", behavior: "smooth" });
+            }
+        }
+    }
+
+    /** A line typed into a group (or a new group): "3 blankets, 2 towels", "trimmer charger?". */
+    private async onAddLine(form: HTMLFormElement): Promise<void> {
+        const journey = this.journey;
+        const input = form.querySelector<HTMLInputElement>("input");
+        const text = input?.value.trim() ?? "";
+        if (!journey || !input || !text) return;
+        const group = form.dataset.group ?? "";
+        const line = parseThingsLine(text);
+        try {
+            if (group === "" && !line) {
+                // Just a name: open an empty group to fill.
+                const name = text.charAt(0).toLocaleUpperCase() + text.slice(1);
+                this.draftGroup = name;
+                this.adding = name;
+                input.value = "";
+                this.paint();
+                return;
+            }
+            const drafts: ThingDraft[] = line?.items ?? [captureAs(text, "thing", { now: new Date(), timeZone: journey.trip.timeZone })].map((intent) => ({
+                name: intent.text,
+                ...(intent.quantity ? { quantity: intent.quantity } : {}),
+                ...(intent.maybe ? { maybe: true } : {}),
+                ...(intent.note ? { note: intent.note } : {}),
+                ...(intent.category ? { category: intent.category } : {}),
+            }));
+            const target = group || line?.group || this.draftGroup;
+            const result = await this.context.deps.packing.addDrafts(journey.trip.id, drafts, target);
+            input.value = "";
+            haptic(6);
+            if (group === "") {
+                this.adding = result.group;
+                this.draftGroup = undefined;
+            }
+            else if (this.draftGroup && group === this.draftGroup) {
+                this.draftGroup = undefined;
+            }
+            if (result.group && this.adding !== undefined && this.adding !== result.group) this.adding = result.group;
+            this.context.changed();
+            await this.refresh();
+        }
+        catch (error) {
+            toast(errorMessage(error), undefined, "bad");
+        }
+    }
+
+    private renameGroup(name: string): void {
+        openSheet({
+            title: `Rename ${name}`,
+            className: "sheet--compact",
+            body: html`<form class="form"><label class="field"><span class="field__label">Group name</span><input name="name" maxlength="80" value="${name}" autofocus></label>
+                <p class="muted small">Renaming changes it on every journey. Use another group's name to merge them.</p>
+                <div class="sheet__actions"><button class="btn btn--primary" type="submit">Rename</button></div></form>`,
+            onSubmit: async (form) => {
+                const next = formValue(form, "name").trim();
+                if (!next || next === name) return true;
+                try {
+                    const result = await this.context.deps.library.renameGroup(name, next);
+                    const folded = this.folded.get(name);
+                    this.folded.delete(name);
+                    if (folded !== undefined) this.folded.set(result.group, folded);
+                    this.context.changed();
+                    await this.refresh();
+                    toast(`Now called ${result.group}`, undefined, "good");
+                    return true;
+                }
+                catch (error) {
+                    toast(errorMessage(error), undefined, "bad");
+                    return false;
+                }
+            },
+        });
     }
 
     private topBar(): SafeHtml {
@@ -116,15 +219,13 @@ export class TripScreen implements Screen {
                     ${hasAny ? progressRing(things.percent, 52, copy.progress(things.done.length, things.total)) : ""}
                 </header>
                 ${hasAny ? "" : this.quickStart(essentials)}
-                ${things.pending.length
-                    ? html`<ul class="things__list" role="list">${things.pending.map((entry) => this.thingRow(entry, false))}</ul>`
-                    : hasAny ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
+                ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
+                <div class="groups">
+                    ${things.groups.map((group) => this.groupBlock(group, things.mode))}
+                    ${this.draftGroup && !things.groups.some((group) => group.name.toLowerCase() === this.draftGroup?.toLowerCase()) ? this.groupBlock({ name: this.draftGroup, entries: [], done: 0, total: 0, complete: false }, things.mode) : ""}
+                </div>
+                ${things.mode === "pack" ? this.newGroupLine() : ""}
                 ${things.mode === "pack" && journey.suggestions.length && hasAny ? this.suggestions(journey) : ""}
-                ${things.done.length ? html`
-                    <details class="fold" data-keep-open>
-                        <summary>${copy.doneLabel} <span class="fold__count">${things.done.length}</span></summary>
-                        <ul class="things__list things__list--done" role="list">${things.done.map((entry) => this.thingRow(entry, true))}</ul>
-                    </details>` : ""}
                 ${things.aside.length ? html`
                     <details class="fold fold--quiet" data-keep-open>
                         <summary>${things.mode === "pack" ? "Already on the way" : "Stayed at home"} <span class="fold__count">${things.aside.length}</span></summary>
@@ -134,12 +235,59 @@ export class TripScreen implements Screen {
             </section>`;
     }
 
+    private groupBlock(group: ThingsGroup, mode: ThingsMode): SafeHtml {
+        const doneStates = THINGS_MODES[mode].done;
+        const manual = this.folded.get(group.name);
+        const folded = manual ?? group.complete;
+        const adding = this.adding === group.name;
+        const percent = group.total ? group.done / group.total : 0;
+        const circumference = 2 * Math.PI * 12;
+        const slug = group.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        return html`<section class="group ${group.complete ? "is-complete" : ""} ${folded && !adding ? "is-folded" : ""}" data-key="group-${slug}" aria-labelledby="group-${slug}">
+            <header class="group__head" data-group-name="${group.name}">
+                <button class="group__tick" type="button" data-act="group-toggle" data-group="${group.name}" aria-pressed="${group.complete ? "true" : "false"}" aria-label="${group.complete ? `Untick all of ${group.name}` : `Tick all of ${group.name}`}" ${group.total ? "" : "disabled"}>
+                    <svg class="group__ring" viewBox="0 0 30 30" aria-hidden="true">
+                        <circle class="group__track" cx="15" cy="15" r="12"/>
+                        <circle class="group__arc" cx="15" cy="15" r="12" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${(circumference * (1 - percent)).toFixed(2)}"/>
+                    </svg>
+                    ${icon("check", "icon icon--tick")}
+                </button>
+                <button class="group__name" type="button" id="group-${slug}" data-act="group-fold" data-group="${group.name}" aria-expanded="${folded && !adding ? "false" : "true"}">
+                    <span>${group.name}</span>
+                    <span class="group__count">${group.total ? `${group.done}/${group.total}` : ""}</span>
+                </button>
+                <button class="icon-btn icon-btn--sm group__add" type="button" data-act="group-add" data-group="${group.name}" aria-label="Add to ${group.name}">${icon("plus")}</button>
+            </header>
+            <div class="group__body" ${folded && !adding ? "inert" : ""}>
+                <div class="group__inner">
+                    <ul class="things__list" role="list">${group.entries.map((entry) => this.thingRow(entry, doneStates.includes(entry.tripItem.state)))}</ul>
+                    ${adding ? this.addLine(group.name, group.entries.length ? "More… e.g. walnut, 2 gingers" : "What goes in? e.g. 3 blankets, 2 towels") : ""}
+                </div>
+            </div>
+        </section>`;
+    }
+
+    private addLine(group: string, placeholder: string): SafeHtml {
+        return html`<form class="add-thing" data-add-line data-group="${group}" autocomplete="off">
+            <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
+            <input name="line" maxlength="600" placeholder="${placeholder}" aria-label="${group ? `Add to ${group}` : "New group"}" enterkeyhint="done" autofocus>
+        </form>`;
+    }
+
+    private newGroupLine(): SafeHtml {
+        return this.adding === ""
+            ? html`<div class="group group--new">${this.addLine("", "Group, then things: Bedding - 3 blankets, 2 towels")}</div>`
+            : html`<button class="group-new" type="button" data-act="group-new">${icon("plus", "icon icon--sm")} New group</button>`;
+    }
+
     private thingRow(entry: PackingEntry, done: boolean, inert = false): SafeHtml {
+        const maybe = Boolean(entry.tripItem.maybe);
         const meta = [entry.tripItem.quantity > 1 ? `× ${entry.tripItem.quantity}` : "", entry.tripItem.bag ?? "", entry.tripItem.notes ?? ""].filter(Boolean).join(" · ");
-        return html`<li class="thing ${done ? "is-done" : ""}" data-key="${entry.tripItem.id}" data-thing="${entry.tripItem.id}">
-            <button class="thing__toggle" type="button" ${inert ? "disabled" : ""} data-act="toggle" data-id="${entry.tripItem.id}" aria-pressed="${done ? "true" : "false"}">
+        return html`<li class="thing ${done ? "is-done" : ""} ${maybe ? "is-maybe" : ""}" data-key="${entry.tripItem.id}" data-thing="${entry.tripItem.id}">
+            <button class="thing__toggle" type="button" ${inert ? "disabled" : ""} data-act="toggle" data-id="${entry.tripItem.id}" aria-pressed="${done ? "true" : "false"}" ${maybe ? html`aria-label="${entry.item.name}, not decided yet. Tap to pack it."` : ""}>
                 <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>
                 <span class="thing__name">${entry.item.name}</span>
+                ${maybe ? html`<span class="thing__maybe" aria-hidden="true">maybe</span>` : ""}
                 ${meta ? html`<span class="thing__meta">${meta}</span>` : ""}
             </button>
             <button class="icon-btn icon-btn--sm thing__more" type="button" data-act="thing" data-id="${entry.tripItem.id}" aria-label="Details for ${entry.item.name}">${icon("more")}</button>
@@ -255,7 +403,9 @@ export class TripScreen implements Screen {
 
     private openThing(id: TripItemId): void {
         const entry = this.journey?.packing.entries.find((candidate) => candidate.tripItem.id === id);
-        if (entry) openItemSheet(this.context, entry, () => this.refresh());
+        if (!entry || !this.journey) return;
+        const groups = [...new Set([...this.journey.things.groups.map((group) => group.name), ...this.journey.packing.categories])];
+        openItemSheet(this.context, entry, groups, () => this.refresh());
     }
 
     private async onClick(event: Event): Promise<void> {
@@ -271,10 +421,50 @@ export class TripScreen implements Screen {
                     haptic(4);
                     await this.refresh();
                     return;
-                case "toggle":
+                case "toggle": {
                     haptic();
-                    await toggleThing(deps.packing, action.dataset.id as TripItemId, journey.things.mode);
+                    const id = action.dataset.id as TripItemId;
+                    const entry = journey.packing.entries.find((candidate) => candidate.tripItem.id === id);
+                    if (entry?.tripItem.maybe) await deps.packing.settle(id, THINGS_MODES[journey.things.mode].target);
+                    else await toggleThing(deps.packing, id, journey.things.mode);
                     break;
+                }
+                case "group-toggle": {
+                    const group = journey.things.groups.find((candidate) => candidate.name === action.dataset.group);
+                    if (!group) return;
+                    const rule = THINGS_MODES[journey.things.mode];
+                    const decided = group.entries.filter((entry) => !entry.tripItem.maybe);
+                    if (group.complete) {
+                        await deps.packing.setStates(tripId, decided.filter((entry) => entry.tripItem.state === rule.target).map((entry) => entry.tripItem.id), rule.undo);
+                        this.folded.delete(group.name);
+                        haptic(6);
+                    }
+                    else {
+                        await deps.packing.setStates(tripId, decided.filter((entry) => rule.pending.includes(entry.tripItem.state)).map((entry) => entry.tripItem.id), rule.target);
+                        this.folded.delete(group.name);
+                        haptic([8, 40, 14]);
+                    }
+                    break;
+                }
+                case "group-fold": {
+                    const name = action.dataset.group ?? "";
+                    const group = journey.things.groups.find((candidate) => candidate.name === name);
+                    const current = this.folded.get(name) ?? Boolean(group?.complete);
+                    this.folded.set(name, !current);
+                    if (this.adding === name) this.adding = undefined;
+                    haptic(4);
+                    this.paint();
+                    return;
+                }
+                case "group-add":
+                    this.adding = action.dataset.group ?? "";
+                    this.folded.set(this.adding, false);
+                    this.paint();
+                    return;
+                case "group-new":
+                    this.adding = "";
+                    this.paint();
+                    return;
                 case "thing":
                     this.openThing(action.dataset.id as TripItemId);
                     return;

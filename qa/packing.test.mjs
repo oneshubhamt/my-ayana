@@ -191,3 +191,72 @@ describe("safety net", () => {
     assert.equal((await net.service.status(later)).suggestExport, true);
   });
 });
+
+describe("written lists", () => {
+  const line = (text) => Application.parseThingsLine(text);
+
+  test("a heading, then things, with quantities, maybes and notes", () => {
+    const parsed = line("Clothes - 3 pajamas, socks x5, belt, sunscreen (spf 50), trimmer charger?");
+    assert.equal(parsed.group, "Clothes");
+    assert.deepEqual(parsed.items.map(({ name, quantity, maybe, note }) => [name, quantity ?? 1, Boolean(maybe), note ?? ""]), [
+      ["Pajamas", 3, false, ""], ["Socks", 5, false, ""], ["Belt", 1, false, ""], ["Sunscreen", 1, false, "spf 50"], ["Trimmer charger", 1, true, ""],
+    ]);
+  });
+
+  test("dashes inside words stay words; spaced dashes separate", () => {
+    const parsed = line("Mobile-charger, earphone - laptop-charger");
+    assert.equal(parsed.group, undefined);
+    assert.deepEqual(parsed.items.map((item) => item.name), ["Mobile-charger", "Earphone", "Laptop-charger"]);
+  });
+
+  test("a single word is not a list", () => {
+    assert.equal(line("Books"), undefined);
+  });
+
+  test("the + bar reads a whole line and words like 'covers' are not rupees", () => {
+    const ctx = { now: new Date("2026-09-30T09:00:00Z"), timeZone: "Asia/Kolkata" };
+    const intent = Application.parseCapture("3 blankets, 3 towels, 1 bedsheet, 2 pillow covers", ctx);
+    assert.equal(intent.kind, "thing");
+    assert.equal(intent.items.length, 4);
+    assert.equal(Application.parseCapture("Foodstuff - walnut, almond, 2 gingers, fruits", ctx).group, "Foodstuff");
+  });
+
+  test("a line lands in its group, in order, and updates what is already there", async () => {
+    const { packing, items } = setup();
+    await packing.add("t1", { name: "Socks", quantity: 1, acquiredDuringTrip: false });
+    const result = await packing.addDrafts("t1", [
+      { name: "Pajamas", quantity: 3 }, { name: "Shirts", quantity: 3 }, { name: "shirts", quantity: 4 }, { name: "Socks", quantity: 5 }, { name: "Belt", maybe: true },
+    ], "clothes");
+    assert.deepEqual([result.added, result.updated, result.group], [3, 1, "Clothes"]);
+    const catalog = await packing.catalog("t1");
+    const byName = Object.fromEntries(catalog.entries.map((entry) => [entry.item.name, entry]));
+    assert.equal(byName.Shirts.tripItem.quantity, 7, "the same thing twice in one line adds up");
+    assert.equal(byName.Socks.tripItem.quantity, 5);
+    assert.equal(byName.Socks.item.category, "Clothes", "naming a group moves the thing into it");
+    assert.equal(byName.Belt.tripItem.maybe, true);
+    assert.deepEqual(catalog.entries.map((entry) => entry.item.name), ["Socks", "Pajamas", "Shirts", "Belt"]);
+    assert.equal((await items.list()).length, 4);
+  });
+
+  test("groups follow the order they were first written, and maybes settle by packing", async () => {
+    const { packing } = setup();
+    await packing.addDrafts("t1", [{ name: "Walnut" }, { name: "Almond" }], "Foodstuff");
+    await packing.addDrafts("t1", [{ name: "Blanket" }, { name: "Towel", maybe: true }], "Bedding");
+    const catalog = await packing.catalog("t1");
+    const view = Application.selectThings(catalog, "pack");
+    assert.deepEqual(view.groups.map((group) => [group.name, group.total, group.entries.length]), [["Foodstuff", 2, 2], ["Bedding", 1, 2]]);
+    const towel = catalog.entries.find((entry) => entry.item.name === "Towel");
+    const settled = await packing.settle(towel.tripItem.id, "packed");
+    assert.equal(settled.state, "packed");
+    assert.equal("maybe" in settled, false);
+  });
+
+  test("renaming a group can merge it into another", async () => {
+    const { library, items } = setup();
+    await library.create({ name: "Shirt", category: "Clothes" });
+    await library.create({ name: "Scarf", category: "Clothing" });
+    const result = await library.renameGroup("Clothes", "clothing");
+    assert.equal(result.group, "Clothing");
+    assert.deepEqual((await items.list()).map((item) => item.category), ["Clothing", "Clothing"]);
+  });
+});

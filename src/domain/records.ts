@@ -110,6 +110,8 @@ export interface TripItem extends TimestampedRecord {
   readonly bag?: string;
   readonly location?: string;
   readonly notes?: string;
+  /** Not decided yet ("trimmer charger?"): shown softly and left out of progress. */
+  readonly maybe?: boolean;
 }
 
 export interface Person extends TimestampedRecord {

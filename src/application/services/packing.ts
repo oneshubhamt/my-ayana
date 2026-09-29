@@ -1,6 +1,6 @@
 import { DATA_LIMITS } from "../../data";
 import type { ItemRepository, TripItemRepository } from "../../data";
-import type { Item, ItemId, TripId, TripItem, TripItemId, TripItemState } from "../../domain";
+import type { ISOInstant, Item, ItemId, TripId, TripItem, TripItemId, TripItemState } from "../../domain";
 import { ItemCategories, Records, Reusable, Text } from "../foundation";
 import { STARTER_ITEMS, guessItemCategory } from "../item-knowledge";
 import { TripSelectors } from "../selectors";
@@ -9,6 +9,32 @@ import { ResourceValidation, ResourceValidationError } from "./validation";
 
 export const PACKING_STATES: readonly TripItemState[] = ["need", "ready", "packed", "with-me", "return-packed", "home"];
 export const isTripItemState = (value: unknown): value is TripItemState => PACKING_STATES.includes(value as TripItemState);
+
+/** One thing as written on a list: "2 gingers", "trimmer charger?", "cream (for the eyes)". */
+export interface ThingDraft {
+    readonly name: string;
+    readonly quantity?: number;
+    readonly maybe?: boolean;
+    readonly note?: string;
+    readonly category?: string;
+    readonly acquired?: boolean;
+}
+
+export interface DraftResult {
+    readonly added: number;
+    readonly updated: number;
+    /** Group the things ended up in, when one was given. */
+    readonly group?: string;
+}
+
+/** Timestamps a millisecond apart, so things keep the order they were written in. */
+let lastStamp = 0;
+function stamps(count: number): ISOInstant[] {
+    // Strictly increasing, even for lines added within the same millisecond.
+    const base = Math.max(Date.now(), lastStamp + 1);
+    lastStamp = base + Math.max(0, count - 1);
+    return Array.from({ length: count }, (_, index) => new Date(base + index).toISOString() as ISOInstant);
+}
 
 export class PackingValidationError extends Error {
     constructor(message: string) {
@@ -74,10 +100,11 @@ export class PackingService {
         const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
         const byId = new Map(items.map((item) => [item.id, item]));
         const onTrip = new Set(tripItems.map((tripItem) => tripItem.itemId));
-        const additions = [...new Set(itemIds)]
+        const chosen = [...new Set(itemIds)]
             .map((id) => byId.get(id))
-            .filter((item): item is Item => item !== undefined && !onTrip.has(item.id))
-            .map((item) => this.createTripItem(tripId, item.id, item.defaultQuantity ?? 1, false));
+            .filter((item): item is Item => item !== undefined && !onTrip.has(item.id));
+        const times = stamps(chosen.length);
+        const additions = chosen.map((item, index) => this.createTripItem(tripId, item.id, item.defaultQuantity ?? 1, false, times[index]));
         await this.tripItemRepository.saveBatch([], additions);
         return additions.length;
     }
@@ -91,9 +118,14 @@ export class PackingService {
         if (tripId === sourceTripId) return 0;
         const [source, current] = await Promise.all([this.tripItemRepository.listForTrip(sourceTripId), this.tripItemRepository.listForTrip(tripId)]);
         const onTrip = new Set(current.map((tripItem) => tripItem.itemId));
-        const additions = source
+        const chosen = source
             .filter((tripItem) => !tripItem.acquiredDuringTrip && !onTrip.has(tripItem.itemId))
-            .map((tripItem) => this.createTripItem(tripId, tripItem.itemId, tripItem.quantity, false));
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        const times = stamps(chosen.length);
+        const additions = chosen.map((tripItem, index) => Records.patch(
+            this.createTripItem(tripId, tripItem.itemId, tripItem.quantity, false, times[index]),
+            { notes: tripItem.notes, bag: tripItem.bag },
+        ));
         await this.tripItemRepository.saveBatch([], additions);
         return additions.length;
     }
@@ -131,6 +163,80 @@ export class PackingService {
         await this.tripItemRepository.save(next);
         return next;
     }
+    /**
+     * Adds a written line of things in one atomic step, in order. Things already on the
+     * trip are updated (quantity, maybe, note) rather than duplicated. When a group is
+     * named, the things move into it, so the list reads the way it was written.
+     */
+    async addDrafts(tripId: TripId, drafts: readonly ThingDraft[], group?: string): Promise<DraftResult> {
+        const fail = (message: string) => new PackingValidationError(message);
+        const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
+        const itemsByKey = Reusable.indexByName(items, (item) => item.name);
+        const onTrip = new Map(tripItems.map((tripItem) => [tripItem.itemId, tripItem]));
+        const groupName = group?.trim() ? matchCategory(capitalize(ItemCategories.normalize(group, fail)), items) : undefined;
+        // The same thing twice in one line adds up: "3 shirts, 4 shirts" is 7 shirts.
+        const merged = new Map<string, ThingDraft>();
+        for (const draft of drafts.filter((candidate) => candidate.name.trim())) {
+            const key = Text.key(draft.name);
+            const previous = merged.get(key);
+            merged.set(key, previous ? { ...previous, ...draft, name: previous.name, quantity: (previous.quantity ?? 1) + (draft.quantity ?? 1) } : draft);
+        }
+        const unique = [...merged.values()];
+        const times = stamps(unique.length);
+        const itemWrites = new Map<ItemId, Item>();
+        const tripItemWrites: TripItem[] = [];
+        let added = 0;
+        let updated = 0;
+        unique.forEach((draft, index) => {
+            const name = this.validateName(draft.name);
+            const at = times[index] ?? Records.now();
+            let item = itemsByKey.get(Text.key(name));
+            if (!item) {
+                const category = ItemCategories.normalize(groupName ?? draft.category ?? guessItemCategory(name), fail);
+                item = { id: Records.createId<ItemId>("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
+                itemsByKey.set(Text.key(name), item);
+                itemWrites.set(item.id, item);
+            }
+            else if (groupName && Text.key(ItemCategories.value(item)) !== Text.key(groupName)) {
+                item = Records.patch(item, { category: groupName, updatedAt: at });
+                itemWrites.set(item.id, item);
+            }
+            const note = this.optional(draft.note, 600, "Keep notes under 600 characters.");
+            const existing = onTrip.get(item.id);
+            if (existing) {
+                tripItemWrites.push(Records.patch(existing, {
+                    quantity: draft.quantity ? this.validateQuantity(draft.quantity) : existing.quantity,
+                    maybe: draft.maybe || undefined,
+                    notes: note ?? existing.notes,
+                    updatedAt: at,
+                }));
+                updated += 1;
+                return;
+            }
+            const created = Records.patch(
+                this.createTripItem(tripId, item.id, this.validateQuantity(draft.quantity ?? item.defaultQuantity ?? 1), Boolean(draft.acquired), at),
+                { maybe: draft.maybe || undefined, notes: note },
+            );
+            onTrip.set(item.id, created);
+            tripItemWrites.push(created);
+            added += 1;
+        });
+        await this.tripItemRepository.saveBatch([...itemWrites.values()], tripItemWrites);
+        return { added, updated, ...(groupName ? { group: groupName } : {}) };
+    }
+    async setMaybe(id: TripItemId, maybe: boolean): Promise<TripItem> {
+        const existing = await this.requireTripItem(id);
+        const next = Records.patch(existing, { maybe: maybe || undefined, updatedAt: Records.now() });
+        await this.tripItemRepository.save(next);
+        return next;
+    }
+    /** Decides a "maybe" by packing it: sets the state and clears the doubt in one step. */
+    async settle(id: TripItemId, state: TripItemState): Promise<TripItem> {
+        const existing = await this.requireTripItem(id);
+        const next = Records.patch(existing, { state: this.validateState(state), maybe: undefined, updatedAt: Records.now() });
+        await this.tripItemRepository.save(next);
+        return next;
+    }
     async updateTripItem(id: TripItemId, input: TripItemUpdateInput): Promise<TripItem> {
         const existing = await this.requireTripItem(id);
         const next = Records.patch(existing, {
@@ -158,8 +264,8 @@ export class PackingService {
     removeFromTrip(id: TripItemId): Promise<void> {
         return this.tripItemRepository.delete(id);
     }
-    private createTripItem(tripId: TripId, itemId: ItemId, quantity: number, acquiredDuringTrip: boolean): TripItem {
-        const timestamp = Records.now();
+    private createTripItem(tripId: TripId, itemId: ItemId, quantity: number, acquiredDuringTrip: boolean, at?: ISOInstant): TripItem {
+        const timestamp = at ?? stamps(1)[0] ?? Records.now();
         return {
             id: Records.createId<TripItemId>("trip-item"),
             tripId,
@@ -248,6 +354,17 @@ export class ItemLibraryService {
         await this.tripItems.saveBatch(additions, []);
         return additions.length;
     }
+    /** Renames a group everywhere. Naming it like another group merges the two. */
+    async renameGroup(from: string, to: string): Promise<{ group: string; moved: number }> {
+        const items = await this.items.list();
+        const target = matchCategory(capitalize(ItemCategories.normalize(to, (message) => new ResourceValidationError(message))), items.filter((item) => Text.key(ItemCategories.value(item)) !== Text.key(from)));
+        const timestamp = Records.now();
+        const moved = items
+            .filter((item) => Text.key(ItemCategories.value(item)) === Text.key(from) && ItemCategories.value(item) !== target)
+            .map((item) => Records.patch(item, { category: target, updatedAt: timestamp }));
+        await this.tripItems.saveBatch(moved, []);
+        return { group: target, moved: moved.length };
+    }
     async delete(id: ItemId): Promise<void> {
         if ((await this.tripItems.list()).some((entry) => entry.itemId === id))
             throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
@@ -262,4 +379,14 @@ export class ItemLibraryService {
             throw new ResourceValidationError("Quantity must be a whole number from 1 to 9,999.");
         return { name, category, essential: input.essential ? true : undefined, defaultQuantity: quantity === 1 ? undefined : quantity };
     }
+}
+
+/** Uses an existing group's spelling when the name matches one ("clothes" → "Clothes"). */
+function matchCategory(name: string, items: readonly Pick<Item, "category">[]): string {
+    const key = Text.key(name);
+    return ItemCategories.list(items).find((category) => Text.key(category) === key) ?? name;
+}
+
+function capitalize(name: string): string {
+    return name.charAt(0).toLocaleUpperCase() + name.slice(1);
 }

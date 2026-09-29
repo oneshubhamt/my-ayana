@@ -42,8 +42,22 @@ export function suggestedMode(phase: JourneyPhase, counts: Readonly<Record<TripI
     return DEFAULT_MODE[phase];
 }
 
+/** A group of things packed together: a pouch, a bag, a heading on a paper list. */
+export interface ThingsGroup {
+    readonly name: string;
+    /** Everything in the group for this moment, in the order it was written. */
+    readonly entries: PackingEntry[];
+    readonly done: number;
+    /** Decided things only; "maybe" things don't count until they're packed. */
+    readonly total: number;
+    readonly complete: boolean;
+}
+
 export interface ThingsView {
     readonly mode: ThingsMode;
+    readonly groups: ThingsGroup[];
+    /** Undecided things ("?") that could still go in. */
+    readonly maybe: PackingEntry[];
     /** Items waiting for this mode's tap. */
     readonly pending: PackingEntry[];
     /** Items this mode considers finished. */
@@ -112,11 +126,39 @@ export function journeyPhase(trip: Pick<Trip, "startDate" | "endDate">, today: I
 
 export function selectThings(packing: PackingCatalog, mode: ThingsMode): ThingsView {
     const rule = THINGS_MODES[mode];
-    const pending = packing.entries.filter((entry) => rule.pending.includes(entry.tripItem.state));
-    const done = packing.entries.filter((entry) => rule.done.includes(entry.tripItem.state));
-    const aside = packing.entries.filter((entry) => !rule.pending.includes(entry.tripItem.state) && !rule.done.includes(entry.tripItem.state));
+    const isPending = (entry: PackingEntry) => rule.pending.includes(entry.tripItem.state);
+    const isDone = (entry: PackingEntry) => rule.done.includes(entry.tripItem.state);
+    const decided = packing.entries.filter((entry) => !entry.tripItem.maybe);
+    const maybe = packing.entries.filter((entry) => entry.tripItem.maybe && isPending(entry));
+    const pending = decided.filter(isPending);
+    const done = decided.filter(isDone);
+    const aside = packing.entries.filter((entry) => !isPending(entry) && !isDone(entry));
+    const inView = packing.entries.filter((entry) => isPending(entry) || isDone(entry));
+    const groups = new Map<string, PackingEntry[]>();
+    for (const entry of inView) {
+        const name = groupOf(entry);
+        groups.set(name, [...(groups.get(name) ?? []), entry]);
+    }
     const total = pending.length + done.length;
-    return { mode, pending, done, aside, total, percent: total === 0 ? 0 : Math.round((done.length / total) * 100) };
+    return {
+        mode,
+        // Groups appear in the order their first thing was written; things inside keep their order too.
+        groups: [...groups.entries()].map(([name, entries]): ThingsGroup => {
+            const counted = entries.filter((entry) => !entry.tripItem.maybe);
+            const finished = counted.filter(isDone).length;
+            return { name, entries, done: finished, total: counted.length, complete: counted.length > 0 && finished === counted.length };
+        }),
+        maybe,
+        pending,
+        done,
+        aside,
+        total,
+        percent: total === 0 ? 0 : Math.round((done.length / total) * 100),
+    };
+}
+
+export function groupOf(entry: PackingEntry): string {
+    return entry.item.category.trim() || "Miscellaneous";
 }
 
 /** The state a tap moves an item to in the given mode: forward if pending, back if done. */

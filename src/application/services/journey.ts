@@ -1,7 +1,7 @@
 import type { InboxRepository, ItemRepository, TripItemRepository } from "../../data";
 import type { Item, Trip, TripId, TripItem, TripItemId } from "../../domain";
 import { captureAs, parseCapture, type CaptureIntent, type CaptureKind } from "../capture";
-import { Temporal, Text } from "../foundation";
+import { Temporal } from "../foundation";
 import { selectFocusTrip, selectJourney, toggledState, type JourneyModel, type ThingsMode } from "../journey";
 import type { TripSnapshotLoader } from "../snapshots";
 import type { ItineraryService } from "./itinerary";
@@ -118,28 +118,32 @@ export class CaptureService {
         const trip = tripId ? await this.trips.get(tripId) : undefined;
         if (!trip) {
             if (intent.kind === "thing") {
-                await this.library.create({ name: intent.text, ...(intent.category ? { category: intent.category } : {}) });
-                return { kind: "thing", label: `${intent.text} added to your things` };
+                const drafts = intent.items ?? [{ name: intent.text, ...(intent.category ? { category: intent.category } : {}) }];
+                let added = 0;
+                for (const draft of drafts) {
+                    const category = intent.group ?? draft.category;
+                    await this.library.create({ name: draft.name, ...(category ? { category } : {}) }).then(() => { added += 1; }, () => undefined);
+                }
+                return { kind: "thing", label: drafts.length === 1 ? `${intent.text} added to your things` : `${added} added to your things` };
             }
             await this.inbox.capture(original);
             return { kind: "inbox", label: "Saved to your inbox" };
         }
         switch (intent.kind) {
             case "thing": {
-                const existing = (await this.packing.catalog(trip.id)).entries
-                    .find((entry) => Text.key(entry.item.name) === Text.key(intent.text));
-                if (existing) {
-                    if (intent.quantity && intent.quantity !== existing.tripItem.quantity) {
-                        await this.packing.setQuantity(existing.tripItem.id, intent.quantity);
-                        return { kind: "thing", label: `${existing.item.name} · now × ${intent.quantity}`, tripId: trip.id };
-                    }
-                    return { kind: "thing", label: `${existing.item.name} is already on the list`, tripId: trip.id };
-                }
-                await this.packing.add(trip.id, {
-                    name: intent.text, quantity: intent.quantity ?? 1, acquiredDuringTrip: false,
+                const drafts = intent.items ?? [{
+                    name: intent.text,
+                    ...(intent.quantity ? { quantity: intent.quantity } : {}),
+                    ...(intent.maybe ? { maybe: true } : {}),
+                    ...(intent.note ? { note: intent.note } : {}),
                     ...(intent.category ? { category: intent.category } : {}),
-                });
-                return { kind: "thing", label: `${intent.text} · to pack`, tripId: trip.id };
+                }];
+                const result = await this.packing.addDrafts(trip.id, drafts, intent.group);
+                const where = result.group ? ` · ${result.group}` : "";
+                if (drafts.length === 1 && result.updated) return { kind: "thing", label: `${intent.text} updated${where}`, tripId: trip.id };
+                if (drafts.length === 1) return { kind: "thing", label: `${intent.text}${intent.maybe ? " (maybe)" : ""} · to pack${where}`, tripId: trip.id };
+                const parts = [result.added ? `${result.added} added` : "", result.updated ? `${result.updated} updated` : ""].filter(Boolean).join(", ");
+                return { kind: "thing", label: `${parts}${where}`, tripId: trip.id };
             }
             case "expense":
                 await this.money.createExpense(trip.id, {

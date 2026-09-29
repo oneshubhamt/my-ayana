@@ -1131,7 +1131,7 @@
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
     [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity"] },
-    [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes"] },
+    [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe"] },
     [STORES.people]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: ["phone", "email", "otherContact", "socialLink", "notes"] },
     [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote"] },
     [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone"] },
@@ -1221,7 +1221,7 @@
     if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt"].includes(field)) return isInstant(value);
     if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
     if (field === "timeZone") return isTimeZone(value);
-    if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential"].includes(field)) return typeof value === "boolean";
+    if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "maybe"].includes(field)) return typeof value === "boolean";
     if (field === "budgetAmount") return isNonNegativeNumber(value);
     if (field === "amount") return isPositiveNumber(value);
     if (field === "quantity" || field === "defaultQuantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
@@ -1832,14 +1832,13 @@
   });
 
   // src/application/selectors.ts
-  var PACKING_STATE_ORDER = ["need", "ready", "packed", "with-me", "return-packed", "home"];
   var FAR_FUTURE_INSTANT = "9999-12-31T23:59:59.999Z";
   var FAR_FUTURE_DATE = "9999-12-31";
   var byText = (a, b) => a.localeCompare(b, void 0, { sensitivity: "base" });
   var openFirst = (a, b) => a.completed === b.completed ? 0 : a.completed ? 1 : -1;
   var byName = (a, b) => byText(a.name, b.name) || a.id.localeCompare(b.id);
   var plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-  var inStates = (...states) => (entry) => states.includes(entry.tripItem.state);
+  var inStates = (...states) => (entry) => !entry.tripItem.maybe && states.includes(entry.tripItem.state);
   var sum = (values) => values.reduce((total, value) => total + value, 0);
   function indexById(records2) {
     return new Map(records2.map((record) => [record.id, record]));
@@ -1877,17 +1876,17 @@
   }
   function selectPacking(snapshot) {
     const itemsById = indexById(snapshot.items);
-    const rank = new Map(PACKING_STATE_ORDER.map((state, index) => [state, index]));
     const entries = snapshot.tripItems.map((tripItem) => {
       const item = itemsById.get(tripItem.itemId);
       return item ? { item, tripItem } : void 0;
-    }).filter(present).sort((a, b) => (rank.get(a.tripItem.state) ?? 99) - (rank.get(b.tripItem.state) ?? 99) || byText(a.item.name, b.item.name));
+    }).filter(present).sort((a, b) => a.tripItem.createdAt.localeCompare(b.tripItem.createdAt) || byText(a.item.name, b.item.name));
     const onTripIds = new Set(entries.map((entry) => entry.item.id));
     const counts = emptyPackingCounts();
-    entries.forEach(({ tripItem }) => {
+    const decided = entries.filter((entry) => !entry.tripItem.maybe);
+    decided.forEach(({ tripItem }) => {
       counts[tripItem.state] += 1;
     });
-    const total = entries.length;
+    const total = decided.length;
     const notPacked = counts.need + counts.ready;
     const departureReady = total - notPacked;
     return {
@@ -2124,7 +2123,7 @@
       if (packingOutstanding) issues.push(`${plural(packingOutstanding, "item", "items")} not departure-ready`);
       if (tasksOutstanding) issues.push(`${plural(tasksOutstanding, "task", "tasks")} due by departure`);
       if (payablesOutstanding) issues.push(`${plural(payablesOutstanding, "payment", "payments")} due by departure`);
-      const relevantTotal = preparation.items.length + packing.entries.length + tasks.items.filter((task) => dueBy(task, timeZone, trip.startDate)).length + payables.filter((payable) => Boolean(payable.dueDate) && (payable.dueDate ?? "") <= trip.startDate).length;
+      const relevantTotal = preparation.items.length + packing.summary.total + tasks.items.filter((task) => dueBy(task, timeZone, trip.startDate)).length + payables.filter((payable) => Boolean(payable.dueDate) && (payable.dueDate ?? "") <= trip.startDate).length;
       status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
     } else if (phase === "active") {
       if (preparationOutstanding) issues.push(`${preparationOutstanding} unresolved preparation ${preparationOutstanding === 1 ? "item" : "items"}`);
@@ -2152,7 +2151,7 @@
       issues,
       preparationTotal: preparation.items.length,
       preparationOutstanding,
-      packingTotal: packing.entries.length,
+      packingTotal: packing.summary.total,
       packingOutstanding,
       tasksTotal: tasks.items.length,
       tasksOutstanding,
@@ -2375,11 +2374,38 @@
   }
   function selectThings(packing, mode) {
     const rule = THINGS_MODES[mode];
-    const pending = packing.entries.filter((entry) => rule.pending.includes(entry.tripItem.state));
-    const done = packing.entries.filter((entry) => rule.done.includes(entry.tripItem.state));
-    const aside = packing.entries.filter((entry) => !rule.pending.includes(entry.tripItem.state) && !rule.done.includes(entry.tripItem.state));
+    const isPending = (entry) => rule.pending.includes(entry.tripItem.state);
+    const isDone = (entry) => rule.done.includes(entry.tripItem.state);
+    const decided = packing.entries.filter((entry) => !entry.tripItem.maybe);
+    const maybe = packing.entries.filter((entry) => entry.tripItem.maybe && isPending(entry));
+    const pending = decided.filter(isPending);
+    const done = decided.filter(isDone);
+    const aside = packing.entries.filter((entry) => !isPending(entry) && !isDone(entry));
+    const inView = packing.entries.filter((entry) => isPending(entry) || isDone(entry));
+    const groups = /* @__PURE__ */ new Map();
+    for (const entry of inView) {
+      const name = groupOf(entry);
+      groups.set(name, [...groups.get(name) ?? [], entry]);
+    }
     const total = pending.length + done.length;
-    return { mode, pending, done, aside, total, percent: total === 0 ? 0 : Math.round(done.length / total * 100) };
+    return {
+      mode,
+      // Groups appear in the order their first thing was written; things inside keep their order too.
+      groups: [...groups.entries()].map(([name, entries]) => {
+        const counted = entries.filter((entry) => !entry.tripItem.maybe);
+        const finished = counted.filter(isDone).length;
+        return { name, entries, done: finished, total: counted.length, complete: counted.length > 0 && finished === counted.length };
+      }),
+      maybe,
+      pending,
+      done,
+      aside,
+      total,
+      percent: total === 0 ? 0 : Math.round(done.length / total * 100)
+    };
+  }
+  function groupOf(entry) {
+    return entry.item.category.trim() || "Miscellaneous";
   }
   function toggledState(state, mode) {
     const rule = THINGS_MODES[mode];
@@ -2502,6 +2528,7 @@
   var CAPTURE_KINDS = ["thing", "task", "event", "expense", "note"];
   var CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb)`;
   var NUMBER = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
+  var CURRENCY_WORD = /[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb)(?=\s|\d|$)/i;
   var MONEY_LEADING = new RegExp(String.raw`^${CURRENCY}\s*${NUMBER}\s+(.+)$`, "i");
   var MONEY_TRAILING = new RegExp(String.raw`^(.+?)\s+${CURRENCY}\s*${NUMBER}$`, "i");
   var MONEY_SUFFIX_CURRENCY = new RegExp(String.raw`^${NUMBER}\s*${CURRENCY}\s+(.+)$`, "i");
@@ -2653,14 +2680,53 @@
     }
     return { date, hour: hour ?? 12, minute, hasTime, rest: tidy(rest.replace(/\s+(at|on|by)\s*$/i, "")) };
   }
-  function asThing(raw) {
-    const text = raw.replace(/^(?:pack|bring|take|carry|don'?t forget)\s+(?:my\s+|the\s+)?/i, "");
+  function thingFrom(raw) {
+    let text = tidy(raw.replace(/^(?:pack|bring|take|carry|don'?t forget)\s+(?:my\s+|the\s+)?/i, ""));
+    const maybe = /\?+$/.test(text);
+    text = tidy(text.replace(/\?+$/, ""));
+    const noteMatch = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(text);
+    const noteText = noteMatch?.[2] && !/^\d{1,3}$/.test(noteMatch[2].trim()) ? tidy(noteMatch[2]) : void 0;
+    if (noteText !== void 0 && noteMatch?.[1]) text = tidy(noteMatch[1]);
     const leading = /^(\d{1,3})\s*x?\s+(.+)$/i.exec(text);
     const trailing = leading ? null : /^(.+?)\s*(?:x\s*(\d{1,3})|\((\d{1,3})\))$/i.exec(text);
     const quantity = Number(leading?.[1] ?? trailing?.[2] ?? trailing?.[3] ?? 1);
     const name = sentence(leading?.[2] ?? trailing?.[1] ?? text);
+    if (!name) return void 0;
     const category = guessItemCategory(name);
-    return { kind: "thing", text: name, ...quantity > 1 ? { quantity } : {}, ...category ? { category } : {} };
+    return {
+      name,
+      ...quantity > 1 ? { quantity } : {},
+      ...maybe ? { maybe: true } : {},
+      ...noteText ? { note: noteText } : {},
+      ...category ? { category } : {}
+    };
+  }
+  function asThing(raw) {
+    const thing = thingFrom(raw);
+    if (!thing) return { kind: "thing", text: sentence(raw) };
+    const { name, ...rest } = thing;
+    return { kind: "thing", text: name, ...rest };
+  }
+  var GROUP_HEADING = /^([^,:\d][^,:]{0,38}?)\s*(?::|\s[-–—]\s)\s*(.+)$/;
+  var LIST_SEPARATORS = /\s*[,;]\s*|\s+[-–—]\s+/;
+  function parseThingsLine(input) {
+    const text = tidy(input);
+    const heading = GROUP_HEADING.exec(text);
+    const group = heading?.[1] && heading[2] ? sentence(heading[1]) : void 0;
+    const body = heading?.[2] && group ? heading[2] : text;
+    const items = body.split(LIST_SEPARATORS).map(thingFrom).filter((item) => item !== void 0);
+    if (!items.length || !group && items.length < 2) return void 0;
+    return { ...group ? { group } : {}, items };
+  }
+  function asThings(line) {
+    const text = line.items.map((item) => item.name).join(", ");
+    return { kind: "thing", text, items: line.items, ...line.group ? { group: line.group } : {} };
+  }
+  function looksLikeList(text, context) {
+    if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
+    if (CURRENCY_WORD.test(text)) return false;
+    const when = findWhen(text, context);
+    return !when?.hasTime;
   }
   function asExpense(amount, text) {
     const note = sentence(text);
@@ -2700,6 +2766,10 @@
       const forced = { note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense" }[prefix[1]?.toLowerCase()];
       if (text) return captureAs(text, forced, context);
     }
+    if (looksLikeList(text, context) && !TASK_PATTERN.test(text)) {
+      const line = parseThingsLine(text);
+      if (line) return asThings(line);
+    }
     const money2 = findMoney(text);
     if (money2 && money2.amount > 0) return asExpense(money2.amount, money2.rest);
     const words = text.split(/\s+/).length;
@@ -2713,8 +2783,10 @@
   function captureAs(input, kind, context) {
     const text = tidy(input);
     switch (kind) {
-      case "thing":
-        return asThing(text);
+      case "thing": {
+        const line = parseThingsLine(text);
+        return line ? asThings(line) : asThing(text);
+      }
       case "note":
         return { kind, text: sentence(text) };
       case "task":
@@ -3109,6 +3181,12 @@
   // src/application/services/packing.ts
   var PACKING_STATES = ["need", "ready", "packed", "with-me", "return-packed", "home"];
   var isTripItemState = (value) => PACKING_STATES.includes(value);
+  var lastStamp = 0;
+  function stamps(count) {
+    const base = Math.max(Date.now(), lastStamp + 1);
+    lastStamp = base + Math.max(0, count - 1);
+    return Array.from({ length: count }, (_, index) => new Date(base + index).toISOString());
+  }
   var PackingValidationError = class extends Error {
     constructor(message) {
       super(message);
@@ -3171,7 +3249,9 @@
       const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
       const byId = new Map(items.map((item) => [item.id, item]));
       const onTrip = new Set(tripItems.map((tripItem) => tripItem.itemId));
-      const additions = [...new Set(itemIds)].map((id) => byId.get(id)).filter((item) => item !== void 0 && !onTrip.has(item.id)).map((item) => this.createTripItem(tripId, item.id, item.defaultQuantity ?? 1, false));
+      const chosen = [...new Set(itemIds)].map((id) => byId.get(id)).filter((item) => item !== void 0 && !onTrip.has(item.id));
+      const times = stamps(chosen.length);
+      const additions = chosen.map((item, index) => this.createTripItem(tripId, item.id, item.defaultQuantity ?? 1, false, times[index]));
       await this.tripItemRepository.saveBatch([], additions);
       return additions.length;
     }
@@ -3185,7 +3265,12 @@
       if (tripId === sourceTripId) return 0;
       const [source, current] = await Promise.all([this.tripItemRepository.listForTrip(sourceTripId), this.tripItemRepository.listForTrip(tripId)]);
       const onTrip = new Set(current.map((tripItem) => tripItem.itemId));
-      const additions = source.filter((tripItem) => !tripItem.acquiredDuringTrip && !onTrip.has(tripItem.itemId)).map((tripItem) => this.createTripItem(tripId, tripItem.itemId, tripItem.quantity, false));
+      const chosen = source.filter((tripItem) => !tripItem.acquiredDuringTrip && !onTrip.has(tripItem.itemId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      const times = stamps(chosen.length);
+      const additions = chosen.map((tripItem, index) => Records.patch(
+        this.createTripItem(tripId, tripItem.itemId, tripItem.quantity, false, times[index]),
+        { notes: tripItem.notes, bag: tripItem.bag }
+      ));
       await this.tripItemRepository.saveBatch([], additions);
       return additions.length;
     }
@@ -3221,6 +3306,78 @@
       await this.tripItemRepository.save(next);
       return next;
     }
+    /**
+     * Adds a written line of things in one atomic step, in order. Things already on the
+     * trip are updated (quantity, maybe, note) rather than duplicated. When a group is
+     * named, the things move into it, so the list reads the way it was written.
+     */
+    async addDrafts(tripId, drafts, group) {
+      const fail = (message) => new PackingValidationError(message);
+      const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
+      const itemsByKey = Reusable.indexByName(items, (item) => item.name);
+      const onTrip = new Map(tripItems.map((tripItem) => [tripItem.itemId, tripItem]));
+      const groupName = group?.trim() ? matchCategory(capitalize(ItemCategories.normalize(group, fail)), items) : void 0;
+      const merged = /* @__PURE__ */ new Map();
+      for (const draft of drafts.filter((candidate) => candidate.name.trim())) {
+        const key2 = Text.key(draft.name);
+        const previous = merged.get(key2);
+        merged.set(key2, previous ? { ...previous, ...draft, name: previous.name, quantity: (previous.quantity ?? 1) + (draft.quantity ?? 1) } : draft);
+      }
+      const unique = [...merged.values()];
+      const times = stamps(unique.length);
+      const itemWrites = /* @__PURE__ */ new Map();
+      const tripItemWrites = [];
+      let added = 0;
+      let updated = 0;
+      unique.forEach((draft, index) => {
+        const name = this.validateName(draft.name);
+        const at = times[index] ?? Records.now();
+        let item = itemsByKey.get(Text.key(name));
+        if (!item) {
+          const category = ItemCategories.normalize(groupName ?? draft.category ?? guessItemCategory(name), fail);
+          item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
+          itemsByKey.set(Text.key(name), item);
+          itemWrites.set(item.id, item);
+        } else if (groupName && Text.key(ItemCategories.value(item)) !== Text.key(groupName)) {
+          item = Records.patch(item, { category: groupName, updatedAt: at });
+          itemWrites.set(item.id, item);
+        }
+        const note = this.optional(draft.note, 600, "Keep notes under 600 characters.");
+        const existing = onTrip.get(item.id);
+        if (existing) {
+          tripItemWrites.push(Records.patch(existing, {
+            quantity: draft.quantity ? this.validateQuantity(draft.quantity) : existing.quantity,
+            maybe: draft.maybe || void 0,
+            notes: note ?? existing.notes,
+            updatedAt: at
+          }));
+          updated += 1;
+          return;
+        }
+        const created = Records.patch(
+          this.createTripItem(tripId, item.id, this.validateQuantity(draft.quantity ?? item.defaultQuantity ?? 1), Boolean(draft.acquired), at),
+          { maybe: draft.maybe || void 0, notes: note }
+        );
+        onTrip.set(item.id, created);
+        tripItemWrites.push(created);
+        added += 1;
+      });
+      await this.tripItemRepository.saveBatch([...itemWrites.values()], tripItemWrites);
+      return { added, updated, ...groupName ? { group: groupName } : {} };
+    }
+    async setMaybe(id, maybe) {
+      const existing = await this.requireTripItem(id);
+      const next = Records.patch(existing, { maybe: maybe || void 0, updatedAt: Records.now() });
+      await this.tripItemRepository.save(next);
+      return next;
+    }
+    /** Decides a "maybe" by packing it: sets the state and clears the doubt in one step. */
+    async settle(id, state) {
+      const existing = await this.requireTripItem(id);
+      const next = Records.patch(existing, { state: this.validateState(state), maybe: void 0, updatedAt: Records.now() });
+      await this.tripItemRepository.save(next);
+      return next;
+    }
     async updateTripItem(id, input) {
       const existing = await this.requireTripItem(id);
       const next = Records.patch(existing, {
@@ -3248,8 +3405,8 @@
     removeFromTrip(id) {
       return this.tripItemRepository.delete(id);
     }
-    createTripItem(tripId, itemId, quantity, acquiredDuringTrip) {
-      const timestamp = Records.now();
+    createTripItem(tripId, itemId, quantity, acquiredDuringTrip, at) {
+      const timestamp = at ?? stamps(1)[0] ?? Records.now();
       return {
         id: Records.createId("trip-item"),
         tripId,
@@ -3335,6 +3492,15 @@
       await this.tripItems.saveBatch(additions, []);
       return additions.length;
     }
+    /** Renames a group everywhere. Naming it like another group merges the two. */
+    async renameGroup(from, to) {
+      const items = await this.items.list();
+      const target = matchCategory(capitalize(ItemCategories.normalize(to, (message) => new ResourceValidationError(message))), items.filter((item) => Text.key(ItemCategories.value(item)) !== Text.key(from)));
+      const timestamp = Records.now();
+      const moved = items.filter((item) => Text.key(ItemCategories.value(item)) === Text.key(from) && ItemCategories.value(item) !== target).map((item) => Records.patch(item, { category: target, updatedAt: timestamp }));
+      await this.tripItems.saveBatch(moved, []);
+      return { group: target, moved: moved.length };
+    }
     async delete(id) {
       if ((await this.tripItems.list()).some((entry) => entry.itemId === id))
         throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
@@ -3350,6 +3516,13 @@
       return { name, category, essential: input.essential ? true : void 0, defaultQuantity: quantity === 1 ? void 0 : quantity };
     }
   };
+  function matchCategory(name, items) {
+    const key2 = Text.key(name);
+    return ItemCategories.list(items).find((category) => Text.key(category) === key2) ?? name;
+  }
+  function capitalize(name) {
+    return name.charAt(0).toLocaleUpperCase() + name.slice(1);
+  }
 
   // src/application/services/itinerary.ts
   var REMINDER_VALUES = [0, 15, 30, 60, 120, 1440];
@@ -4614,29 +4787,34 @@
       const trip = tripId ? await this.trips.get(tripId) : void 0;
       if (!trip) {
         if (intent.kind === "thing") {
-          await this.library.create({ name: intent.text, ...intent.category ? { category: intent.category } : {} });
-          return { kind: "thing", label: `${intent.text} added to your things` };
+          const drafts = intent.items ?? [{ name: intent.text, ...intent.category ? { category: intent.category } : {} }];
+          let added = 0;
+          for (const draft of drafts) {
+            const category = intent.group ?? draft.category;
+            await this.library.create({ name: draft.name, ...category ? { category } : {} }).then(() => {
+              added += 1;
+            }, () => void 0);
+          }
+          return { kind: "thing", label: drafts.length === 1 ? `${intent.text} added to your things` : `${added} added to your things` };
         }
         await this.inbox.capture(original);
         return { kind: "inbox", label: "Saved to your inbox" };
       }
       switch (intent.kind) {
         case "thing": {
-          const existing = (await this.packing.catalog(trip.id)).entries.find((entry) => Text.key(entry.item.name) === Text.key(intent.text));
-          if (existing) {
-            if (intent.quantity && intent.quantity !== existing.tripItem.quantity) {
-              await this.packing.setQuantity(existing.tripItem.id, intent.quantity);
-              return { kind: "thing", label: `${existing.item.name} · now × ${intent.quantity}`, tripId: trip.id };
-            }
-            return { kind: "thing", label: `${existing.item.name} is already on the list`, tripId: trip.id };
-          }
-          await this.packing.add(trip.id, {
+          const drafts = intent.items ?? [{
             name: intent.text,
-            quantity: intent.quantity ?? 1,
-            acquiredDuringTrip: false,
+            ...intent.quantity ? { quantity: intent.quantity } : {},
+            ...intent.maybe ? { maybe: true } : {},
+            ...intent.note ? { note: intent.note } : {},
             ...intent.category ? { category: intent.category } : {}
-          });
-          return { kind: "thing", label: `${intent.text} · to pack`, tripId: trip.id };
+          }];
+          const result = await this.packing.addDrafts(trip.id, drafts, intent.group);
+          const where = result.group ? ` · ${result.group}` : "";
+          if (drafts.length === 1 && result.updated) return { kind: "thing", label: `${intent.text} updated${where}`, tripId: trip.id };
+          if (drafts.length === 1) return { kind: "thing", label: `${intent.text}${intent.maybe ? " (maybe)" : ""} · to pack${where}`, tripId: trip.id };
+          const parts = [result.added ? `${result.added} added` : "", result.updated ? `${result.updated} updated` : ""].filter(Boolean).join(", ");
+          return { kind: "thing", label: `${parts}${where}`, tripId: trip.id };
         }
         case "expense":
           await this.money.createExpense(trip.id, {
@@ -5217,11 +5395,13 @@
     "Books & documents": "passport"
   };
   function queueFor(journey, mode) {
-    if (mode === "away") {
-      return journey.packing.entries.filter((entry) => entry.tripItem.state === "with-me" || entry.tripItem.state === "packed");
-    }
-    const pending = THINGS_MODES[mode].pending;
-    return journey.packing.entries.filter((entry) => pending.includes(entry.tripItem.state));
+    const states = mode === "away" ? ["with-me", "packed"] : THINGS_MODES[mode].pending;
+    const chosen = journey.packing.entries.filter((entry) => !entry.tripItem.maybe && states.includes(entry.tripItem.state));
+    const order = /* @__PURE__ */ new Map();
+    journey.packing.entries.forEach((entry) => {
+      if (!order.has(groupOf(entry))) order.set(groupOf(entry), order.size);
+    });
+    return [...chosen].sort((a, b) => (order.get(groupOf(a)) ?? 0) - (order.get(groupOf(b)) ?? 0));
   }
   function openSweep(context, journey, mode, onClose) {
     const copy = COPY[mode];
@@ -5269,8 +5449,11 @@
             <p class="sweep__title">${copy.title}</p>
             <div class="sweep__stage">
                 <article class="sweep-card" data-key="${entry.tripItem.id}" data-card>
-                    <span class="sweep-card__glyph" aria-hidden="true">${icon(CATEGORY_ICONS[entry.item.category] ?? "bag", "icon")}</span>
-                    <p class="sweep-card__category">${entry.item.category}</p>
+                    <span class="sweep-card__glyph" aria-hidden="true">${icon(CATEGORY_ICONS[groupOf(entry)] ?? "bag", "icon")}</span>
+                    <p class="sweep-card__category">${groupOf(entry)}${(() => {
+        const inGroup = queue.filter((candidate) => groupOf(candidate) === groupOf(entry));
+        return inGroup.length > 1 ? ` · ${inGroup.indexOf(entry) + 1} of ${inGroup.length}` : "";
+      })()}</p>
                     <h2 class="sweep-card__name">${entry.item.name}</h2>
                     ${entry.tripItem.quantity > 1 ? html`<p class="sweep-card__qty">× ${entry.tripItem.quantity}</p>` : ""}
                     ${entry.tripItem.bag || entry.tripItem.location ? html`<p class="sweep-card__where">${icon("pin", "icon icon--sm")} ${entry.tripItem.bag ?? entry.tripItem.location}</p>` : ""}
@@ -6035,7 +6218,7 @@
     }
     group(category, entries) {
       return html`<section class="shelf-group" data-key="cat-${category}">
-            <h2 class="section-label">${category}</h2>
+            <h2 class="section-label"><button class="section-label__btn" type="button" data-act="rename-group" data-group="${category}" aria-label="Rename group ${category}">${category}${icon("edit", "icon icon--xs")}</button></h2>
             <ul class="library" role="list">${entries.map((entry) => html`
                 <li class="library__row" data-key="${entry.item.id}">
                     <button class="star ${entry.item.essential ? "is-on" : ""}" type="button" data-act="star" data-id="${entry.item.id}" aria-pressed="${entry.item.essential ? "true" : "false"}" aria-label="Always bring ${entry.item.name}">
@@ -6142,6 +6325,26 @@
           case "edit":
             if (entry) this.openEditor(entry);
             return;
+          case "rename-group": {
+            const from = action.dataset.group ?? "";
+            openSheet({
+              title: `Rename ${from}`,
+              className: "sheet--compact",
+              body: html`<form class="form"><label class="field"><span class="field__label">Group name</span><input name="name" maxlength="80" value="${from}" autofocus></label>
+                            <p class="muted small">Use another group's name to merge them.</p>
+                            <div class="sheet__actions"><button class="btn btn--primary" type="submit">Rename</button></div></form>`,
+              onSubmit: async (form) => {
+                const to = formValue(form, "name").trim();
+                if (!to || to === from) return true;
+                const result = await this.context.deps.library.renameGroup(from, to);
+                this.context.changed();
+                await this.refresh();
+                toast(`Now called ${result.group}`, void 0, "good");
+                return true;
+              }
+            });
+            return;
+          }
           case "starter": {
             const added = await this.context.deps.library.addStarterItems();
             toast(`${plural2(added, "thing")} added. Star or remove to make it yours.`, void 0, "good");
@@ -6168,21 +6371,27 @@
     home: "Home"
   };
   var STATE_CHOICES = ["need", "packed", "with-me", "return-packed", "home"];
-  function openItemSheet(context, entry, onChange) {
+  function openItemSheet(context, entry, groups, onChange) {
     let current = entry;
     const body = (message = "") => html`
         <form class="form" data-item-form>
             <div class="item-sheet__top">
-                <p class="item-sheet__category">${current.item.category}</p>
-                <button class="chip ${current.item.essential ? "is-on" : ""}" type="button" data-act="essential" aria-pressed="${current.item.essential ? "true" : "false"}">
-                    ${icon(current.item.essential ? "starFilled" : "star", "icon icon--sm")} Always bring
-                </button>
+                <div class="stepper" role="group" aria-label="Quantity">
+                    <button class="icon-btn" type="button" data-act="less" aria-label="One less" ${current.tripItem.quantity <= 1 ? "disabled" : ""}>${icon("minus")}</button>
+                    <output class="stepper__value" aria-live="polite">${current.tripItem.quantity}</output>
+                    <button class="icon-btn" type="button" data-act="more" aria-label="One more">${icon("plus")}</button>
+                </div>
+                <div class="item-sheet__flags">
+                    <button class="chip ${current.item.essential ? "is-on" : ""}" type="button" data-act="essential" aria-pressed="${current.item.essential ? "true" : "false"}">${icon(current.item.essential ? "starFilled" : "star", "icon icon--xs")} Always</button>
+                    <button class="chip ${current.tripItem.maybe ? "is-on" : ""}" type="button" data-act="maybe" aria-pressed="${current.tripItem.maybe ? "true" : "false"}">Not sure yet</button>
+                    <button class="chip ${current.tripItem.acquiredDuringTrip ? "is-on" : ""}" type="button" data-act="bought" aria-pressed="${current.tripItem.acquiredDuringTrip ? "true" : "false"}">Bought here</button>
+                </div>
             </div>
-            <div class="stepper" role="group" aria-label="Quantity">
-                <button class="icon-btn" type="button" data-act="less" aria-label="One less" ${current.tripItem.quantity <= 1 ? "disabled" : ""}>${icon("minus")}</button>
-                <output class="stepper__value" aria-live="polite">${current.tripItem.quantity}</output>
-                <button class="icon-btn" type="button" data-act="more" aria-label="One more">${icon("plus")}</button>
-            </div>
+            <fieldset class="choices choices--scroll">
+                <legend class="field__label">Group</legend>
+                ${[.../* @__PURE__ */ new Set([current.item.category, ...groups])].map((group) => html`
+                    <button class="chip ${group === current.item.category ? "is-on" : ""}" type="button" data-act="group" data-group="${group}">${group}</button>`)}
+            </fieldset>
             <fieldset class="choices">
                 <legend class="field__label">Where it is</legend>
                 ${STATE_CHOICES.map((state) => html`
@@ -6226,6 +6435,35 @@
               haptic();
               await save({ state: action.dataset.state });
               break;
+            case "maybe":
+              current = { ...current, tripItem: await context.deps.packing.setMaybe(current.tripItem.id, !current.tripItem.maybe) };
+              context.changed();
+              await onChange();
+              break;
+            case "bought":
+              current = {
+                ...current,
+                tripItem: await context.deps.packing.updateTripItem(current.tripItem.id, {
+                  quantity: current.tripItem.quantity,
+                  state: current.tripItem.state,
+                  acquiredDuringTrip: !current.tripItem.acquiredDuringTrip,
+                  bag: current.tripItem.bag ?? "",
+                  notes: current.tripItem.notes ?? ""
+                })
+              };
+              context.changed();
+              await onChange();
+              break;
+            case "group": {
+              const group = action.dataset.group ?? current.item.category;
+              if (group === current.item.category) break;
+              const item = await context.deps.library.update(current.item.id, { name: current.item.name, category: group });
+              current = { ...current, item };
+              haptic(4);
+              context.changed();
+              await onChange();
+              break;
+            }
             case "essential": {
               const item = await context.deps.library.setEssential(current.item.id, !current.item.essential);
               current = { ...current, item };
@@ -6363,17 +6601,36 @@
       this.root = null;
       this.sources = [];
       this.missing = false;
+      /** Groups the traveller folded or unfolded by hand; otherwise finished groups fold themselves. */
+      this.folded = /* @__PURE__ */ new Map();
     }
     async mount(root) {
       this.root = root;
       root.addEventListener("click", (event) => {
         void this.onClick(event);
       });
-      root.addEventListener("contextmenu", (event) => {
-        const row = event.target instanceof Element ? event.target.closest("[data-thing]") : null;
-        if (!row) return;
+      root.addEventListener("submit", (event) => {
         event.preventDefault();
-        this.openThing(row.dataset.thing);
+        if (event.target instanceof HTMLFormElement) void this.onAddLine(event.target);
+      });
+      root.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && event.target instanceof HTMLInputElement && event.target.closest("[data-add-line]")) {
+          this.adding = void 0;
+          this.draftGroup = void 0;
+          this.paint();
+        }
+      });
+      root.addEventListener("contextmenu", (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        const row = target?.closest("[data-thing]");
+        const group = target?.closest("[data-group-name]");
+        if (row) {
+          event.preventDefault();
+          this.openThing(row.dataset.thing);
+        } else if (group?.dataset.groupName) {
+          event.preventDefault();
+          this.renameGroup(group.dataset.groupName);
+        }
       });
       await this.refresh();
     }
@@ -6406,6 +6663,80 @@
                 ${this.moneyCard(journey)}
                 ${this.notesCard(journey)}
             </div>`);
+      if (this.adding !== void 0) {
+        const input = this.root.querySelector("[data-add-line] input");
+        if (input && document.activeElement !== input) {
+          input.focus({ preventScroll: true });
+          input.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      }
+    }
+    /** A line typed into a group (or a new group): "3 blankets, 2 towels", "trimmer charger?". */
+    async onAddLine(form) {
+      const journey = this.journey;
+      const input = form.querySelector("input");
+      const text = input?.value.trim() ?? "";
+      if (!journey || !input || !text) return;
+      const group = form.dataset.group ?? "";
+      const line = parseThingsLine(text);
+      try {
+        if (group === "" && !line) {
+          const name = text.charAt(0).toLocaleUpperCase() + text.slice(1);
+          this.draftGroup = name;
+          this.adding = name;
+          input.value = "";
+          this.paint();
+          return;
+        }
+        const drafts = line?.items ?? [captureAs(text, "thing", { now: /* @__PURE__ */ new Date(), timeZone: journey.trip.timeZone })].map((intent) => ({
+          name: intent.text,
+          ...intent.quantity ? { quantity: intent.quantity } : {},
+          ...intent.maybe ? { maybe: true } : {},
+          ...intent.note ? { note: intent.note } : {},
+          ...intent.category ? { category: intent.category } : {}
+        }));
+        const target = group || line?.group || this.draftGroup;
+        const result = await this.context.deps.packing.addDrafts(journey.trip.id, drafts, target);
+        input.value = "";
+        haptic(6);
+        if (group === "") {
+          this.adding = result.group;
+          this.draftGroup = void 0;
+        } else if (this.draftGroup && group === this.draftGroup) {
+          this.draftGroup = void 0;
+        }
+        if (result.group && this.adding !== void 0 && this.adding !== result.group) this.adding = result.group;
+        this.context.changed();
+        await this.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    renameGroup(name) {
+      openSheet({
+        title: `Rename ${name}`,
+        className: "sheet--compact",
+        body: html`<form class="form"><label class="field"><span class="field__label">Group name</span><input name="name" maxlength="80" value="${name}" autofocus></label>
+                <p class="muted small">Renaming changes it on every journey. Use another group's name to merge them.</p>
+                <div class="sheet__actions"><button class="btn btn--primary" type="submit">Rename</button></div></form>`,
+        onSubmit: async (form) => {
+          const next = formValue(form, "name").trim();
+          if (!next || next === name) return true;
+          try {
+            const result = await this.context.deps.library.renameGroup(name, next);
+            const folded = this.folded.get(name);
+            this.folded.delete(name);
+            if (folded !== void 0) this.folded.set(result.group, folded);
+            this.context.changed();
+            await this.refresh();
+            toast(`Now called ${result.group}`, void 0, "good");
+            return true;
+          } catch (error) {
+            toast(errorMessage(error), void 0, "bad");
+            return false;
+          }
+        }
+      });
     }
     topBar() {
       return html`<nav class="topbar">
@@ -6433,13 +6764,13 @@
                     ${hasAny ? progressRing(things.percent, 52, copy.progress(things.done.length, things.total)) : ""}
                 </header>
                 ${hasAny ? "" : this.quickStart(essentials)}
-                ${things.pending.length ? html`<ul class="things__list" role="list">${things.pending.map((entry) => this.thingRow(entry, false))}</ul>` : hasAny ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
+                ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
+                <div class="groups">
+                    ${things.groups.map((group) => this.groupBlock(group, things.mode))}
+                    ${this.draftGroup && !things.groups.some((group) => group.name.toLowerCase() === this.draftGroup?.toLowerCase()) ? this.groupBlock({ name: this.draftGroup, entries: [], done: 0, total: 0, complete: false }, things.mode) : ""}
+                </div>
+                ${things.mode === "pack" ? this.newGroupLine() : ""}
                 ${things.mode === "pack" && journey.suggestions.length && hasAny ? this.suggestions(journey) : ""}
-                ${things.done.length ? html`
-                    <details class="fold" data-keep-open>
-                        <summary>${copy.doneLabel} <span class="fold__count">${things.done.length}</span></summary>
-                        <ul class="things__list things__list--done" role="list">${things.done.map((entry) => this.thingRow(entry, true))}</ul>
-                    </details>` : ""}
                 ${things.aside.length ? html`
                     <details class="fold fold--quiet" data-keep-open>
                         <summary>${things.mode === "pack" ? "Already on the way" : "Stayed at home"} <span class="fold__count">${things.aside.length}</span></summary>
@@ -6448,12 +6779,54 @@
                 ${hasAny ? this.thingsActions(journey) : ""}
             </section>`;
     }
+    groupBlock(group, mode) {
+      const doneStates = THINGS_MODES[mode].done;
+      const manual = this.folded.get(group.name);
+      const folded = manual ?? group.complete;
+      const adding = this.adding === group.name;
+      const percent = group.total ? group.done / group.total : 0;
+      const circumference = 2 * Math.PI * 12;
+      const slug = group.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      return html`<section class="group ${group.complete ? "is-complete" : ""} ${folded && !adding ? "is-folded" : ""}" data-key="group-${slug}" aria-labelledby="group-${slug}">
+            <header class="group__head" data-group-name="${group.name}">
+                <button class="group__tick" type="button" data-act="group-toggle" data-group="${group.name}" aria-pressed="${group.complete ? "true" : "false"}" aria-label="${group.complete ? `Untick all of ${group.name}` : `Tick all of ${group.name}`}" ${group.total ? "" : "disabled"}>
+                    <svg class="group__ring" viewBox="0 0 30 30" aria-hidden="true">
+                        <circle class="group__track" cx="15" cy="15" r="12"/>
+                        <circle class="group__arc" cx="15" cy="15" r="12" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${(circumference * (1 - percent)).toFixed(2)}"/>
+                    </svg>
+                    ${icon("check", "icon icon--tick")}
+                </button>
+                <button class="group__name" type="button" id="group-${slug}" data-act="group-fold" data-group="${group.name}" aria-expanded="${folded && !adding ? "false" : "true"}">
+                    <span>${group.name}</span>
+                    <span class="group__count">${group.total ? `${group.done}/${group.total}` : ""}</span>
+                </button>
+                <button class="icon-btn icon-btn--sm group__add" type="button" data-act="group-add" data-group="${group.name}" aria-label="Add to ${group.name}">${icon("plus")}</button>
+            </header>
+            <div class="group__body" ${folded && !adding ? "inert" : ""}>
+                <div class="group__inner">
+                    <ul class="things__list" role="list">${group.entries.map((entry) => this.thingRow(entry, doneStates.includes(entry.tripItem.state)))}</ul>
+                    ${adding ? this.addLine(group.name, group.entries.length ? "More… e.g. walnut, 2 gingers" : "What goes in? e.g. 3 blankets, 2 towels") : ""}
+                </div>
+            </div>
+        </section>`;
+    }
+    addLine(group, placeholder) {
+      return html`<form class="add-thing" data-add-line data-group="${group}" autocomplete="off">
+            <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
+            <input name="line" maxlength="600" placeholder="${placeholder}" aria-label="${group ? `Add to ${group}` : "New group"}" enterkeyhint="done" autofocus>
+        </form>`;
+    }
+    newGroupLine() {
+      return this.adding === "" ? html`<div class="group group--new">${this.addLine("", "Group, then things: Bedding - 3 blankets, 2 towels")}</div>` : html`<button class="group-new" type="button" data-act="group-new">${icon("plus", "icon icon--sm")} New group</button>`;
+    }
     thingRow(entry, done, inert = false) {
+      const maybe = Boolean(entry.tripItem.maybe);
       const meta = [entry.tripItem.quantity > 1 ? `× ${entry.tripItem.quantity}` : "", entry.tripItem.bag ?? "", entry.tripItem.notes ?? ""].filter(Boolean).join(" · ");
-      return html`<li class="thing ${done ? "is-done" : ""}" data-key="${entry.tripItem.id}" data-thing="${entry.tripItem.id}">
-            <button class="thing__toggle" type="button" ${inert ? "disabled" : ""} data-act="toggle" data-id="${entry.tripItem.id}" aria-pressed="${done ? "true" : "false"}">
+      return html`<li class="thing ${done ? "is-done" : ""} ${maybe ? "is-maybe" : ""}" data-key="${entry.tripItem.id}" data-thing="${entry.tripItem.id}">
+            <button class="thing__toggle" type="button" ${inert ? "disabled" : ""} data-act="toggle" data-id="${entry.tripItem.id}" aria-pressed="${done ? "true" : "false"}" ${maybe ? html`aria-label="${entry.item.name}, not decided yet. Tap to pack it."` : ""}>
                 <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>
                 <span class="thing__name">${entry.item.name}</span>
+                ${maybe ? html`<span class="thing__maybe" aria-hidden="true">maybe</span>` : ""}
                 ${meta ? html`<span class="thing__meta">${meta}</span>` : ""}
             </button>
             <button class="icon-btn icon-btn--sm thing__more" type="button" data-act="thing" data-id="${entry.tripItem.id}" aria-label="Details for ${entry.item.name}">${icon("more")}</button>
@@ -6551,7 +6924,9 @@
     // ------------------------------------------------------------ actions
     openThing(id) {
       const entry = this.journey?.packing.entries.find((candidate) => candidate.tripItem.id === id);
-      if (entry) openItemSheet(this.context, entry, () => this.refresh());
+      if (!entry || !this.journey) return;
+      const groups = [.../* @__PURE__ */ new Set([...this.journey.things.groups.map((group) => group.name), ...this.journey.packing.categories])];
+      openItemSheet(this.context, entry, groups, () => this.refresh());
     }
     async onClick(event) {
       const action = closestAction(event);
@@ -6566,10 +6941,49 @@
             haptic(4);
             await this.refresh();
             return;
-          case "toggle":
+          case "toggle": {
             haptic();
-            await toggleThing(deps.packing, action.dataset.id, journey.things.mode);
+            const id = action.dataset.id;
+            const entry = journey.packing.entries.find((candidate) => candidate.tripItem.id === id);
+            if (entry?.tripItem.maybe) await deps.packing.settle(id, THINGS_MODES[journey.things.mode].target);
+            else await toggleThing(deps.packing, id, journey.things.mode);
             break;
+          }
+          case "group-toggle": {
+            const group = journey.things.groups.find((candidate) => candidate.name === action.dataset.group);
+            if (!group) return;
+            const rule = THINGS_MODES[journey.things.mode];
+            const decided = group.entries.filter((entry) => !entry.tripItem.maybe);
+            if (group.complete) {
+              await deps.packing.setStates(tripId, decided.filter((entry) => entry.tripItem.state === rule.target).map((entry) => entry.tripItem.id), rule.undo);
+              this.folded.delete(group.name);
+              haptic(6);
+            } else {
+              await deps.packing.setStates(tripId, decided.filter((entry) => rule.pending.includes(entry.tripItem.state)).map((entry) => entry.tripItem.id), rule.target);
+              this.folded.delete(group.name);
+              haptic([8, 40, 14]);
+            }
+            break;
+          }
+          case "group-fold": {
+            const name = action.dataset.group ?? "";
+            const group = journey.things.groups.find((candidate) => candidate.name === name);
+            const current = this.folded.get(name) ?? Boolean(group?.complete);
+            this.folded.set(name, !current);
+            if (this.adding === name) this.adding = void 0;
+            haptic(4);
+            this.paint();
+            return;
+          }
+          case "group-add":
+            this.adding = action.dataset.group ?? "";
+            this.folded.set(this.adding, false);
+            this.paint();
+            return;
+          case "group-new":
+            this.adding = "";
+            this.paint();
+            return;
           case "thing":
             this.openThing(action.dataset.id);
             return;
@@ -6777,7 +7191,11 @@
       const zone = target?.timeZone ?? Temporal.systemTimeZone();
       switch (intent.kind) {
         case "thing":
-          return html`<strong>${intent.text}</strong>${intent.quantity ? ` × ${intent.quantity}` : ""}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
+          if (intent.items && intent.items.length > 1 || intent.group) {
+            const names = (intent.items ?? []).map((item) => `${item.quantity ? `${item.quantity} ` : ""}${item.name.toLocaleLowerCase()}${item.maybe ? "?" : ""}`);
+            return html`<strong>${intent.group ?? `${names.length} things`}</strong><small>${names.join(", ")}</small>`;
+          }
+          return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
         case "expense":
           return html`<strong>${intent.amount !== void 0 ? new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount) : "?"}</strong> ${intent.text}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
         case "event":

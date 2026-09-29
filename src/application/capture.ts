@@ -16,6 +16,14 @@ import { guessItemCategory } from "./item-knowledge";
 export type CaptureKind = "thing" | "expense" | "event" | "task" | "note";
 export const CAPTURE_KINDS: readonly CaptureKind[] = ["thing", "task", "event", "expense", "note"];
 
+export interface ThingLine {
+    readonly name: string;
+    readonly quantity?: number;
+    readonly maybe?: boolean;
+    readonly note?: string;
+    readonly category?: string;
+}
+
 export interface CaptureContext {
     readonly now: Date;
     readonly timeZone: string;
@@ -26,6 +34,13 @@ export interface CaptureIntent {
     /** Cleaned title, item name or note text. */
     readonly text: string;
     readonly quantity?: number;
+    /** Written with a question mark: not decided yet. */
+    readonly maybe?: boolean;
+    /** Written in parentheses after a thing. */
+    readonly note?: string;
+    /** A whole written line: several things, optionally under a group heading. */
+    readonly items?: readonly ThingLine[];
+    readonly group?: string;
     readonly amount?: number;
     readonly category?: string;
     /** Local wall-clock "YYYY-MM-DDTHH:mm" in the trip's time zone. */
@@ -36,6 +51,7 @@ export interface CaptureIntent {
 
 const CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb)`;
 const NUMBER = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
+const CURRENCY_WORD = /[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb)(?=\s|\d|$)/i;
 const MONEY_LEADING = new RegExp(String.raw`^${CURRENCY}\s*${NUMBER}\s+(.+)$`, "i");
 const MONEY_TRAILING = new RegExp(String.raw`^(.+?)\s+${CURRENCY}\s*${NUMBER}$`, "i");
 const MONEY_SUFFIX_CURRENCY = new RegExp(String.raw`^${NUMBER}\s*${CURRENCY}\s+(.+)$`, "i");
@@ -161,14 +177,61 @@ export function findWhen(text: string, context: CaptureContext): FoundWhen | und
     return { date, hour: hour ?? 12, minute, hasTime, rest: tidy(rest.replace(/\s+(at|on|by)\s*$/i, "")) };
 }
 
-function asThing(raw: string): CaptureIntent {
-    const text = raw.replace(/^(?:pack|bring|take|carry|don'?t forget)\s+(?:my\s+|the\s+)?/i, "");
+/** One written thing: "3 pajamas", "socks x4", "trimmer charger?", "cream (for the eyes)". */
+function thingFrom(raw: string): ThingLine | undefined {
+    let text = tidy(raw.replace(/^(?:pack|bring|take|carry|don'?t forget)\s+(?:my\s+|the\s+)?/i, ""));
+    const maybe = /\?+$/.test(text);
+    text = tidy(text.replace(/\?+$/, ""));
+    const noteMatch = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(text);
+    const noteText = noteMatch?.[2] && !/^\d{1,3}$/.test(noteMatch[2].trim()) ? tidy(noteMatch[2]) : undefined;
+    if (noteText !== undefined && noteMatch?.[1]) text = tidy(noteMatch[1]);
     const leading = /^(\d{1,3})\s*x?\s+(.+)$/i.exec(text);
     const trailing = leading ? null : /^(.+?)\s*(?:x\s*(\d{1,3})|\((\d{1,3})\))$/i.exec(text);
     const quantity = Number(leading?.[1] ?? trailing?.[2] ?? trailing?.[3] ?? 1);
     const name = sentence(leading?.[2] ?? trailing?.[1] ?? text);
+    if (!name) return undefined;
     const category = guessItemCategory(name);
-    return { kind: "thing", text: name, ...(quantity > 1 ? { quantity } : {}), ...(category ? { category } : {}) };
+    return {
+        name,
+        ...(quantity > 1 ? { quantity } : {}),
+        ...(maybe ? { maybe: true } : {}),
+        ...(noteText ? { note: noteText } : {}),
+        ...(category ? { category } : {}),
+    };
+}
+
+function asThing(raw: string): CaptureIntent {
+    const thing = thingFrom(raw);
+    if (!thing) return { kind: "thing", text: sentence(raw) };
+    const { name, ...rest } = thing;
+    return { kind: "thing", text: name, ...rest };
+}
+
+// "Clothes - 3 pajamas, socks" or "Clothes: …": a heading, then the things.
+const GROUP_HEADING = /^([^,:\d][^,:]{0,38}?)\s*(?::|\s[-–—]\s)\s*(.+)$/;
+const LIST_SEPARATORS = /\s*[,;]\s*|\s+[-–—]\s+/;
+
+/** Reads a written line of things, the way a packing list is written by hand. */
+export function parseThingsLine(input: string): { readonly group?: string; readonly items: ThingLine[] } | undefined {
+    const text = tidy(input);
+    const heading = GROUP_HEADING.exec(text);
+    const group = heading?.[1] && heading[2] ? sentence(heading[1]) : undefined;
+    const body = heading?.[2] && group ? heading[2] : text;
+    const items = body.split(LIST_SEPARATORS).map(thingFrom).filter((item): item is ThingLine => item !== undefined);
+    if (!items.length || (!group && items.length < 2)) return undefined;
+    return { ...(group ? { group } : {}), items };
+}
+
+function asThings(line: { readonly group?: string; readonly items: ThingLine[] }): CaptureIntent {
+    const text = line.items.map((item) => item.name).join(", ");
+    return { kind: "thing", text, items: line.items, ...(line.group ? { group: line.group } : {}) };
+}
+
+function looksLikeList(text: string, context: CaptureContext): boolean {
+    if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
+    if (CURRENCY_WORD.test(text)) return false;
+    const when = findWhen(text, context);
+    return !when?.hasTime;
 }
 
 function asExpense(amount: number, text: string): CaptureIntent {
@@ -217,6 +280,11 @@ export function parseCapture(input: string, context: CaptureContext): CaptureInt
         if (text) return captureAs(text, forced, context);
     }
 
+    if (looksLikeList(text, context) && !TASK_PATTERN.test(text)) {
+        const line = parseThingsLine(text);
+        if (line) return asThings(line);
+    }
+
     const money = findMoney(text);
     if (money && money.amount > 0) return asExpense(money.amount, money.rest);
 
@@ -233,7 +301,10 @@ export function parseCapture(input: string, context: CaptureContext): CaptureInt
 export function captureAs(input: string, kind: CaptureKind, context: CaptureContext): CaptureIntent {
     const text = tidy(input);
     switch (kind) {
-        case "thing": return asThing(text);
+        case "thing": {
+            const line = parseThingsLine(text);
+            return line ? asThings(line) : asThing(text);
+        }
         case "note": return { kind, text: sentence(text) };
         case "task": return withWhen("task", text, context);
         case "event": return withWhen("event", text, context);
