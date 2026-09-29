@@ -92,7 +92,7 @@ export class RememberController extends TripScopedController {
             void this.deletePlace(container, id, button);
         return true;
     }
-    handleInput(container: any, target: any) {
+    handleInput(_container: any, target: any) {
         if (!(target instanceof HTMLInputElement)) return false;
         const selector = target.matches("[data-remember-person-search]") ? "[data-remember-person-select]" : target.matches("[data-remember-place-search]") ? "[data-remember-place-select]" : null;
         if (!selector) return false;
