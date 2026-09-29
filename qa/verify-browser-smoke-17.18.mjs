@@ -578,8 +578,35 @@ try {
 
   await waitForRoute("#/trips", '[data-screen="trips"]', "Trips · Ayana");
   await evaluateFor(sessionId, 'document.querySelector(\'[data-trip-action="new"]\')?.focus()');
-  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, sessionId);
-  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, sessionId);
+  check(
+    (await evaluateFor(sessionId, 'document.activeElement?.matches?.(\'[data-trip-action="new"]\') ?? false')) === true,
+    "New Trip control is programmatically focusable before keyboard activation.",
+  );
+  await send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key: "Enter",
+    code: "Enter",
+    text: "\r",
+    unmodifiedText: "\r",
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  }, sessionId);
+  await send("Input.dispatchKeyEvent", {
+    type: "char",
+    key: "Enter",
+    code: "Enter",
+    text: "\r",
+    unmodifiedText: "\r",
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  }, sessionId);
+  await send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  }, sessionId);
   await waitFor('document.querySelector("[data-trip-editor]")?.open === true', "Keyboard Enter activates the focused New Trip control.");
   check(
     (await evaluateFor(sessionId, 'document.querySelector("[data-trip-editor]")?.contains(document.activeElement) ?? false')) === true,
