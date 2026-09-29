@@ -60,7 +60,7 @@ npm test
 
 `npm test` strictly type-checks the canonical multi-module `src/` tree with TypeScript 7.0.2, bundles `src/main.ts` with esbuild, then runs syntax and regression checks against the generated root `app.js`.
 
-This runs JavaScript syntax checks plus the Phase 17.11 architecture and transaction regression checks.
+This runs JavaScript syntax checks plus the cumulative Phase 17.11–17.17 architecture, transaction, TypeScript-layer and strict-closure regression checks.
 
 GitHub Actions runs the same QA automatically on pushes to `main` and on pull requests.
 
@@ -75,7 +75,6 @@ GitHub Actions runs the same QA automatically on pushes to `main` and on pull re
 ```text
 my-ayana/
 ├── src/
-│   ├── main.ts
 │   ├── domain/          # strict shared/domain primitives
 │   ├── data/            # strict schema/IndexedDB/repositories/integrity/backup
 │   ├── application/     # services, snapshots/read models, routing, application contracts

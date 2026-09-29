@@ -162,7 +162,7 @@ The Inbox item is deleted only after the destination write succeeds.
 
 `More` is a UI/navigation grouping only. Application capabilities are bounded through Item Library, People, Documents, Settings, Backup and Storage Status services.
 
-UI does not access `TravelCompanion.Data`, `AppDatabase`, IndexedDB version constants or persistence primitives directly.
+Presentation does not access raw Data repositories, `AppDatabase`, IndexedDB version constants or persistence primitives directly.
 
 ## Storage and write integrity
 
@@ -451,4 +451,4 @@ The browser distribution intentionally remains a single classic `app.js` generat
 
 For regression tests that need direct access to Data/Application/Presentation exports, the build also emits a QA-only ES-module bundle under `.build/qa-runtime.mjs`. It is ignored by Git and is not part of the browser distribution.
 
-Internal explicit `any` annotations inherited from recovery remain compiler-visible cleanup debt for Phase 17.18. The strict closure criterion in 17.17 is removal of suppression/global namespace architecture, not speculative retyping of every recovered local variable.
+Application service constructor dependencies and externally callable method boundaries are explicitly typed. Internal implementation `any` annotations inherited from recovery remain compiler-visible cleanup debt for Phase 17.18, especially inside selectors/helpers and Presentation implementation details.
