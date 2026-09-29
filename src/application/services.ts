@@ -57,6 +57,7 @@ import type {
   Person,
   PersonId,
   Place,
+  PlaceId,
   PlaceVisit,
   PlaceVisitId,
   Preparation,
@@ -640,9 +641,10 @@ export class TaskService {
     ) {}
     async catalog(tripId: TripId): Promise<TaskCatalog> {
         const [tasks, trip] = await Promise.all([this.repository.listForTrip(tripId), this.tripRepository.get(tripId)]);
-        const catalog = TripSelectors.selectTasks({ tasks });
-        catalog.timeZone = trip?.timeZone ?? Temporal.systemTimeZone();
-        return catalog;
+        return {
+            ...TripSelectors.selectTasks({ tasks }),
+            timeZone: trip?.timeZone ?? Temporal.systemTimeZone(),
+        };
     }
     get(id: WorkItemId): Promise<TaskRecord | undefined> {
         return this.repository.get(id);
@@ -850,7 +852,7 @@ export class PackingService {
         const itemIndex = Reusable.indexByName(existingItems, (candidate: any) => candidate.name);
         const resolvedItem = await Reusable.resolveByName(name, itemIndex, () => {
             const timestamp = new Date().toISOString() as ISOInstant;
-            return { id: Records.createId("item"), name, category, createdAt: timestamp, updatedAt: timestamp };
+            return { id: Records.createId<ItemId>("item"), name, category, createdAt: timestamp, updatedAt: timestamp };
         }, (item: any) => this.itemRepository.save(item));
         const item = resolvedItem.record;
         const createdItem = resolvedItem.created;
@@ -1051,7 +1053,7 @@ export class ItineraryService {
         if (override && !Temporal.isValidTimeZone(override))
             throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
         const effectiveTimeZone = override || tripTimeZone;
-        const startsAt = Dates.localDateTimeToIso(input.startsAtLocal, effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", (message: any) => new ItineraryValidationError(message));
+        const startsAt = Dates.localDateTimeToIso(input.startsAtLocal ?? "", effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", (message: any) => new ItineraryValidationError(message));
         const timeZone = override && override !== tripTimeZone ? override : undefined;
         const location = Text.optional(input.location, 180, "Keep the location under 180 characters.", (message: any) => new ItineraryValidationError(message));
         const notes = Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", (message: any) => new ItineraryValidationError(message));
@@ -1169,7 +1171,7 @@ export class GlobalTodayService {
         const focusSources = [...activeTrips.map((trip: any) => ({ trip, scope: "active" }))];
         if (nextUpcoming) focusSources.push({ trip: nextUpcoming, scope: "next" });
         const catalogs = await this.readModels.todayTrips(focusSources.map((focus: any) => focus.trip), now);
-        const focusTrips = focusSources.map(({ trip, scope }: any) => ({ trip, scope, catalog: catalogs.get(trip.id) }));
+        const focusTrips = focusSources.map(({ trip, scope }: any) => ({ trip, scope, catalog: catalogs.get(trip.id)! }));
         const activeFocus = focusTrips.filter((focus: any) => focus.scope === "active");
         const nextFocus = focusTrips.find((focus: any) => focus.scope === "next");
         const todayEvents = activeFocus
@@ -1458,8 +1460,8 @@ export class RememberService {
         }
         const timestamp = new Date().toISOString() as ISOInstant;
         const person: any = { id: Records.createId("person"), name: input.name, createdAt: timestamp, updatedAt: timestamp };
-        for (const [field, source] of [["phone", "phone"], ["email", "email"], ["otherContact", "otherContact"], ["socialLink", "socialLink"], ["notes", "personNotes"]])
-            Text.setOptional(person, field, input[source!]);
+        for (const [field, source] of [["phone", "phone"], ["email", "email"], ["otherContact", "otherContact"], ["socialLink", "socialLink"], ["notes", "personNotes"]] as const)
+            Text.setOptional(person, field, input[source]);
         return { record: person, created: true };
     }
     private async resolvePlace(input: any) {
@@ -1470,7 +1472,7 @@ export class RememberService {
             return { record: place, created: false };
         }
         const timestamp = new Date().toISOString() as ISOInstant;
-        return { record: { id: Records.createId("place"), name: input.name, createdAt: timestamp, updatedAt: timestamp }, created: true };
+        return { record: { id: Records.createId<PlaceId>("place"), name: input.name, createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
     private normalizeOptionalDateTimeShared(value: any, timeZone: string) {
         return Dates.optionalLocalDateTimeToIso(value, timeZone, "Choose a valid date and time for this trip's time zone.", (message: any) => new RememberValidationError(message));
@@ -1838,7 +1840,7 @@ export class MoneyService {
         const timestamp = new Date().toISOString() as ISOInstant;
         const budget = existing
             ? { ...existing, amount, updatedAt: timestamp }
-            : { id: Records.createId("category-budget"), tripId, categoryId: category.id, amount, createdAt: timestamp, updatedAt: timestamp };
+            : { id: Records.createId<CategoryBudgetId>("category-budget"), tripId, categoryId: category.id, amount, createdAt: timestamp, updatedAt: timestamp };
         await this.settingsRepository.saveCategoryBudget(settingsState.created ? settingsState.settings : undefined, categoryState.created ? category : undefined, budget);
         return budget;
     }
@@ -2058,7 +2060,7 @@ export class MoneyService {
         const existing = index.get(Text.key(name));
         if (existing) return { record: existing, created: false };
         const timestamp = new Date().toISOString() as ISOInstant;
-        return { record: { id: Records.createId("expense-category"), name, createdAt: timestamp, updatedAt: timestamp }, created: true };
+        return { record: { id: Records.createId<ExpenseCategoryId>("expense-category"), name, createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
     private validateCategoryName(value: any) {
         return Text.required(value, 80, "Add a category name.", "Keep the category under 80 characters.", (message: any) => new MoneyValidationError(message));

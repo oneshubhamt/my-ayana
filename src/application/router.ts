@@ -16,7 +16,6 @@ export const ROUTE_VOCABULARY = Object.freeze({
     money: MONEY_ROUTE,
     more: freezeRouteList(["items", "people", "documents", "export", "settings"])
 });
-export const RouteVocabulary = ROUTE_VOCABULARY;
 type TopLevelRoute = Extract<ResolvedRoute, { kind: "top-level" }>;
 const ROUTES = Object.freeze(
     Object.fromEntries(
@@ -80,16 +79,16 @@ export class HashRouter {
         }
         return null;
     }
-    routeFor(name: TopLevelRouteName) {
+    routeFor(name: TopLevelRouteName): TopLevelRoute {
         return ROUTES[name];
     }
-    tripWorkspaceHash(id: TripId | string, lifecycle: TripLifecycle) {
+    tripWorkspaceHash(id: TripId | string, lifecycle: TripLifecycle): string {
         return `#/trip/${encodeURIComponent(id)}/${lifecycle}`;
     }
-    tripMoneyHash(id: TripId | string) {
+    tripMoneyHash(id: TripId | string): string {
         return `#/trip/${encodeURIComponent(id)}/${MONEY_ROUTE}`;
     }
-    moreHash(section: MoreSection) {
+    moreHash(section: MoreSection): string {
         return `#/more/${section}`;
     }
     private emit(): void {

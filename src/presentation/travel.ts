@@ -1,4 +1,4 @@
-import type { Trip, TripId } from "../domain";
+import type { ISODate, Trip, TripId } from "../domain";
 import type { PresentationContainer } from "./contracts";
 import * as Application from "../application";
 import { tripPresentationEmphasis } from "./emphasis";
@@ -9,7 +9,7 @@ export class TravelController {
     declare private readonly service: Application.TravelService;
     declare private readonly router: Application.HashRouter;
     declare private trip: Trip | null;
-    declare private today: string | null;
+    declare private today: ISODate | null;
     declare private tripDataChanged: ((container: PresentationContainer, tripId: TripId) => void | Promise<void>) | null;
     constructor(service: Application.TravelService, router: Application.HashRouter) {
         this.service = service;
@@ -18,7 +18,7 @@ export class TravelController {
         this.today = null;
         this.tripDataChanged = null;
     }
-    useTrip(trip: any) {
+    useTrip(trip: Trip | null): void {
         this.trip = trip;
         if (!trip) this.today = null;
     }

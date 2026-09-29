@@ -242,7 +242,7 @@ export class TripsListScreen {
         this.management = management;
         this.activeFilter = "all";
     }
-    async mount(container: any) {
+    async mount(container: PresentationContainer): Promise<void> {
         const expectedHash = this.router.routeFor("trips").hash;
         container.innerHTML = this.renderLoading("Trips");
         try {
@@ -362,7 +362,7 @@ export class TripsListScreen {
     renderLoading(label: any) { return `<div class="screen" data-screen="loading"><div class="loading-state" role="status" aria-live="polite">Loading ${escapeHtml(label.toLowerCase())}…</div></div>`; }
     renderLoadError() { return `<div class="screen" data-screen="error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Local data is unavailable</p><p>Ayana could not read its trip records in this browser.</p></section></div>`; }
 }
-const lifecycleSections = () => Application.RouteVocabulary.lifecycle.map((id: any) => ({ id, ...RoutePresentation.trip[id] }));
+const lifecycleSections = () => Application.ROUTE_VOCABULARY.lifecycle.map((id) => ({ id, ...RoutePresentation.trip[id] }));
 export class TripWorkspaceScreen {
     declare private readonly trips: Application.TripService;
     declare private readonly readModels: Application.TripReadModelService;
@@ -487,10 +487,10 @@ export class TripWorkspaceScreen {
                         ? this.returnUI.render(workspace.returns)
                         : route.lifecycle === "remember" && workspace.remember
                             ? this.rememberUI.render(workspace.remember)
-                            : this.renderLifecycleSection(lifecycleSections().find((item: any) => item.id === route.lifecycle) ?? lifecycleSections()[0]);
+                            : this.renderLifecycleSection(lifecycleSections().find((item) => item.id === route.lifecycle) ?? lifecycleSections()[0]!);
             if (window.location.hash !== expectedHash || transition !== this.workspaceTransitionSequence)
                 return;
-            const section = lifecycleSections().find((item: any) => item.id === route.lifecycle) ?? lifecycleSections()[0];
+            const section = lifecycleSections().find((item) => item.id === route.lifecycle) ?? lifecycleSections()[0]!;
             screen.dataset.tripLifecycle = route.lifecycle;
             const journeyContext = screen.querySelector(".journey-frame__label small");
             if (journeyContext)
@@ -635,7 +635,7 @@ export class TripWorkspaceScreen {
     }
     renderTripWorkspace(trip: any, lifecycle: any, plan: any, travel: any, returns: any, remember: any, tripStatus: any, money: any) {
         const id = escapeHtml(trip.id);
-        const section = lifecycleSections().find((item: any) => item.id === lifecycle) ?? lifecycleSections()[0];
+        const section = lifecycleSections().find((item) => item.id === lifecycle) ?? lifecycleSections()[0]!;
         return `
 <div class="screen trip-detail trip-workspace" data-screen="trip" data-trip-detail="${id}" data-trip-lifecycle="${lifecycle}" data-trip-kind="${trip.kind}">
   <a class="back-link" href="${this.router.routeFor("trips").hash}">← Trips</a>
@@ -645,7 +645,7 @@ ${this.renderTripInstruments(trip, tripStatus, money, false)}
   <div class="journey-frame">
     <div class="journey-frame__label"><span>Journey</span><small>${escapeHtml(section.eyebrow)}</small></div>
     <nav class="workspace-nav tc-tabs" aria-label="Trip lifecycle navigation">
-      ${lifecycleSections().map((item: any) => this.renderLifecycleLink(trip.id, item.id, item.label, lifecycle)).join("")}
+      ${lifecycleSections().map((item) => this.renderLifecycleLink(trip.id, item.id, item.label, lifecycle)).join("")}
     </nav>
   </div>
 

@@ -1,7 +1,96 @@
 import type { StorageInfoRepository } from "../data";
+import type {
+    CurrencyCode,
+    IanaTimeZone,
+    ISODate,
+    ISOInstant,
+    Item,
+    Trip,
+} from "../domain";
+import type { StorageStatus } from "./contracts";
+
+type ErrorFactory = (message: string) => Error;
+
+export interface RecordsApi {
+    createId<T extends string = string>(prefix: string): T;
+    require<T>(value: T | null | undefined | Promise<T | null | undefined>, message: string): Promise<T>;
+}
+
+export interface TextApi {
+    required(value: string | null | undefined, maxLength: number, emptyMessage: string, longMessage: string, makeError: ErrorFactory, collapseWhitespace?: boolean): string;
+    optional(value: string | null | undefined, maxLength: number, longMessage: string, makeError: ErrorFactory, collapseWhitespace?: boolean): string | undefined;
+    key(value: string): string;
+    assignOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void;
+    setOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void;
+}
+
+export interface ReusableApi {
+    indexByName<T>(records: readonly T[], nameOf: (record: T) => string): Map<string, T>;
+    resolveByName<T>(
+        name: string,
+        index: Map<string, T>,
+        create: () => T,
+        save: (record: T) => Promise<unknown>,
+    ): Promise<{ record: T; created: boolean }>;
+}
+
+export interface CompletionSummary {
+    readonly total: number;
+    readonly completed: number;
+    readonly outstanding: number;
+    readonly percent: number;
+    readonly complete: boolean;
+}
+
+export interface CompletionApi {
+    summarize<T extends { readonly completed: boolean }>(items: readonly T[]): CompletionSummary;
+}
+
+export interface DatesApi {
+    isIsoDate(value: unknown): value is ISODate;
+    localDateTimeToIso(value: string, timeZone: string, emptyMessage: string, invalidMessage: string, makeError: ErrorFactory): ISOInstant;
+    optionalLocalDateTimeToIso(value: string | null | undefined, timeZone: string, invalidMessage: string, makeError: ErrorFactory): ISOInstant | undefined;
+}
+
+export interface ZonedDateParts {
+    readonly year: number;
+    readonly month: number;
+    readonly day: number;
+    readonly hour: number;
+    readonly minute: number;
+    readonly second: number;
+}
+
+export interface TemporalApi {
+    localIsoDate(date?: Date): ISODate;
+    classifyTrip(trip: Pick<Trip, "startDate" | "endDate">, today?: string): "active" | "upcoming" | "past";
+    dayDistance(start: string, end: string): number;
+    isoDateAtNoon(value: string): Date;
+    addDays(value: string, days: number): ISODate;
+    startOfIsoWeek(value: string): ISODate;
+    systemTimeZone(): IanaTimeZone;
+    isValidTimeZone(value: unknown): value is IanaTimeZone;
+    normalizeTimeZone(value?: string | null, fallback?: string): IanaTimeZone;
+    zonedParts(date: Date, timeZone: string): ZonedDateParts;
+    dateInTimeZone(date?: Date, timeZone?: string): ISODate;
+    instantToTripLocal(instant: string | Date | null | undefined, timeZone?: string): string;
+    localDateTimeToInstant(value: string, timeZone?: string): ISOInstant;
+    resolveEventTimeZone(
+        event: { readonly timeZone?: string } | null | undefined,
+        trip: { readonly timeZone?: string } | null | undefined,
+    ): IanaTimeZone;
+    formatTripDateTime(instant: string | Date, timeZone: string, options: Intl.DateTimeFormatOptions): string;
+}
+
+export interface ItemCategoriesApi {
+    readonly defaults: readonly string[];
+    value(item: Pick<Item, "category"> | null | undefined): string;
+    normalize(value: unknown, errorFactory: ErrorFactory): string;
+    list(items: readonly Pick<Item, "category">[]): string[];
+}
 
 export class StoragePersistenceService {
-    async request() {
+    async request(): Promise<StorageStatus["persistenceStatus"]> {
         const storage = navigator.storage;
         if (!storage || typeof storage.persist !== "function")
             return "unsupported";
@@ -24,22 +113,22 @@ export class StorageStatusService {
         this.storageInfo = storageInfo;
         this.persistence = persistence;
     }
-    async check() {
+    async check(): Promise<StorageStatus> {
         const databaseOk = await this.storageInfo.healthCheck();
         const persistenceStatus = await this.persistence.request();
         return { databaseOk, persistenceStatus };
     }
 }
 
-export const Records: any = {};
+export const Records = {} as RecordsApi;
 {
-    function createId(prefix: any) {
+    function createId<T extends string = string>(prefix: string): T {
         if (typeof crypto.randomUUID === "function")
-            return crypto.randomUUID();
-        return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+            return crypto.randomUUID() as T;
+        return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` as T;
     }
     Records.createId = createId;
-    async function require(value: any, message: any) {
+    async function require<T>(value: T | null | undefined | Promise<T | null | undefined>, message: string): Promise<T> {
         const record = await value;
         if (!record)
             throw new Error(message);
@@ -47,19 +136,19 @@ export const Records: any = {};
     }
     Records.require = require;
 }
-export const Text: any = {};
+export const Text = {} as TextApi;
 {
-    function required(value: any, maxLength: any, emptyMessage: any, longMessage: any, makeError: any, collapseWhitespace: any = true) {
-        const trimmed = value.trim();
+    function required(value: string | null | undefined, maxLength: number, emptyMessage: string, longMessage: string, makeError: ErrorFactory, collapseWhitespace = true): string {
+        const trimmed = value?.trim() ?? "";
         const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
         if (!normalized)
             throw makeError(emptyMessage);
         if (normalized.length > maxLength)
             throw makeError(longMessage);
-        return normalized;
+        return normalized as IanaTimeZone;
     }
     Text.required = required;
-    function optional(value: any, maxLength: any, longMessage: any, makeError: any, collapseWhitespace: any = true) {
+    function optional(value: string | null | undefined, maxLength: number, longMessage: string, makeError: ErrorFactory, collapseWhitespace = true): string | undefined {
         const trimmed = value?.trim() ?? "";
         const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
         if (normalized.length > maxLength)
@@ -67,16 +156,16 @@ export const Text: any = {};
         return normalized || undefined;
     }
     Text.optional = optional;
-    function key(value: any) {
+    function key(value: string): string {
         return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
     }
     Text.key = key;
-    function assignOptional(target: any, key: any, value: any) {
+    function assignOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void {
         if (value !== undefined)
             target[key] = value;
     }
     Text.assignOptional = assignOptional;
-    function setOptional(target: any, key: any, value: any) {
+    function setOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void {
         if (value === undefined)
             delete target[key];
         else
@@ -84,13 +173,13 @@ export const Text: any = {};
     }
     Text.setOptional = setOptional;
 }
-export const Reusable: any = {};
+export const Reusable = {} as ReusableApi;
 {
-    function indexByName(records: any, nameOf: any) {
-        return new Map(records.map((record: any) => [Text.key(nameOf(record)), record]));
+    function indexByName<T>(records: readonly T[], nameOf: (record: T) => string): Map<string, T> {
+        return new Map(records.map((record) => [Text.key(nameOf(record)), record]));
     }
     Reusable.indexByName = indexByName;
-    async function resolveByName(name: any, index: any, create: any, save: any) {
+    async function resolveByName<T>(name: string, index: Map<string, T>, create: () => T, save: (record: T) => Promise<unknown>): Promise<{ record: T; created: boolean }> {
         const key = Text.key(name);
         const existing = index.get(key);
         if (existing)
@@ -102,11 +191,11 @@ export const Reusable: any = {};
     }
     Reusable.resolveByName = resolveByName;
 }
-export const Completion: any = {};
+export const Completion = {} as CompletionApi;
 {
-    function summarize(items: any) {
+    function summarize<T extends { readonly completed: boolean }>(items: readonly T[]): CompletionSummary {
         const total = items.length;
-        const completed = items.filter((item: any) => item.completed).length;
+        const completed = items.filter((item) => item.completed).length;
         const outstanding = total - completed;
         return {
             total,
@@ -118,10 +207,10 @@ export const Completion: any = {};
     }
     Completion.summarize = summarize;
 }
-export const Dates: any = {};
+export const Dates = {} as DatesApi;
 {
-    function isIsoDate(value: any) {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
+    function isIsoDate(value: unknown): value is ISODate {
+        if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
             return false;
         const [yearText, monthText, dayText] = value.split("-");
         const year = Number(yearText);
@@ -131,7 +220,7 @@ export const Dates: any = {};
         return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
     }
     Dates.isIsoDate = isIsoDate;
-    function localDateTimeToIso(value: any, timeZone: any, emptyMessage: any, invalidMessage: any, makeError: any) {
+    function localDateTimeToIso(value: string, timeZone: string, emptyMessage: string, invalidMessage: string, makeError: ErrorFactory): ISOInstant {
         const normalized = value.trim();
         if (!normalized)
             throw makeError(emptyMessage);
@@ -143,7 +232,7 @@ export const Dates: any = {};
         }
     }
     Dates.localDateTimeToIso = localDateTimeToIso;
-    function optionalLocalDateTimeToIso(value: any, timeZone: any, invalidMessage: any, makeError: any) {
+    function optionalLocalDateTimeToIso(value: string | null | undefined, timeZone: string, invalidMessage: string, makeError: ErrorFactory): ISOInstant | undefined {
         const normalized = value?.trim();
         if (!normalized)
             return undefined;
@@ -157,12 +246,12 @@ export const Dates: any = {};
     Dates.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso;
 }
 
-export function normalizeCurrencyCode(value: any) {
-    const normalized = value.trim().toUpperCase();
-    return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
+export function normalizeCurrencyCode(value: string | null | undefined): CurrencyCode | null {
+    const normalized = value?.trim().toUpperCase() ?? "";
+    return /^[A-Z]{3}$/.test(normalized) ? normalized as CurrencyCode : null;
 }
 
-export function normalizeTwoDecimalCurrencyCode(value: any) {
+export function normalizeTwoDecimalCurrencyCode(value: string | null | undefined): CurrencyCode | null {
     const currency = normalizeCurrencyCode(value);
     if (!currency)
         return null;
@@ -175,16 +264,16 @@ export function normalizeTwoDecimalCurrencyCode(value: any) {
     }
 }
 
-export const Temporal: any = {};
+export const Temporal = {} as TemporalApi;
 {
-    function localIsoDate(date: any = new Date()) {
+    function localIsoDate(date: Date = new Date()): ISODate {
         const year = date.getFullYear();
         const month = String(date.getMonth() + 1).padStart(2, "0");
         const day = String(date.getDate()).padStart(2, "0");
-        return `${year}-${month}-${day}`;
+        return `${year}-${month}-${day}` as ISODate;
     }
     Temporal.localIsoDate = localIsoDate;
-    function classifyTrip(trip: any, today: any = localIsoDate()) {
+    function classifyTrip(trip: Pick<Trip, "startDate" | "endDate">, today: string = localIsoDate()): "active" | "upcoming" | "past" {
         if (trip.endDate < today)
             return "past";
         if (trip.startDate > today)
@@ -192,49 +281,49 @@ export const Temporal: any = {};
         return "active";
     }
     Temporal.classifyTrip = classifyTrip;
-    function dayDistance(start: any, end: any) {
+    function dayDistance(start: string, end: string): number {
         const [sy, sm, sd] = start.split("-").map(Number);
         const [ey, em, ed] = end.split("-").map(Number);
         return Math.round((Date.UTC(ey ?? 0, (em ?? 1) - 1, ed ?? 1) - Date.UTC(sy ?? 0, (sm ?? 1) - 1, sd ?? 1)) / 86400000);
     }
     Temporal.dayDistance = dayDistance;
-    function isoDateAtNoon(value: any) {
+    function isoDateAtNoon(value: string): Date {
         const [year, month, day] = value.split("-").map(Number);
         return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1, 12);
     }
     Temporal.isoDateAtNoon = isoDateAtNoon;
-    function addDays(value: any, days: any) {
+    function addDays(value: string, days: number): ISODate {
         const date = isoDateAtNoon(value);
         date.setDate(date.getDate() + days);
         return localIsoDate(date);
     }
     Temporal.addDays = addDays;
-    function startOfIsoWeek(value: any) {
+    function startOfIsoWeek(value: string): ISODate {
         const date = isoDateAtNoon(value);
         const day = date.getDay() || 7;
         date.setDate(date.getDate() - day + 1);
         return localIsoDate(date);
     }
     Temporal.startOfIsoWeek = startOfIsoWeek;
-    function systemTimeZone() {
-        try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; }
-        catch { return "UTC"; }
+    function systemTimeZone(): IanaTimeZone {
+        try { return (Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC") as IanaTimeZone; }
+        catch { return "UTC" as IanaTimeZone; }
     }
     Temporal.systemTimeZone = systemTimeZone;
-    function isValidTimeZone(value: any) {
+    function isValidTimeZone(value: unknown): value is IanaTimeZone {
         if (!value || typeof value !== "string") return false;
         try { new Intl.DateTimeFormat("en-US", { timeZone: value }).format(0); return true; }
         catch { return false; }
     }
     Temporal.isValidTimeZone = isValidTimeZone;
-    function normalizeTimeZone(value: any, fallback: any = systemTimeZone()) {
+    function normalizeTimeZone(value?: string | null, fallback: string = systemTimeZone()): IanaTimeZone {
         const normalized = value?.trim();
-        if (!normalized) return fallback;
+        if (!normalized) return fallback as IanaTimeZone;
         if (!isValidTimeZone(normalized)) throw new RangeError("Invalid IANA time zone.");
         return normalized;
     }
     Temporal.normalizeTimeZone = normalizeTimeZone;
-    function zonedParts(date: any, timeZone: any) {
+    function zonedParts(date: Date, timeZone: string): ZonedDateParts {
         const formatter = new Intl.DateTimeFormat("en-CA", {
             timeZone: normalizeTimeZone(timeZone), year: "numeric", month: "2-digit", day: "2-digit",
             hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
@@ -243,13 +332,13 @@ export const Temporal: any = {};
         return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
     }
     Temporal.zonedParts = zonedParts;
-    function dateInTimeZone(date: any = new Date(), timeZone: any = systemTimeZone()) {
+    function dateInTimeZone(date: Date = new Date(), timeZone: string = systemTimeZone()): ISODate {
         const parts = zonedParts(date, timeZone);
         const pad = (value: any) => String(value).padStart(2, "0");
-        return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
+        return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}` as ISODate;
     }
     Temporal.dateInTimeZone = dateInTimeZone;
-    function instantToTripLocal(instant: any, timeZone: any = systemTimeZone()) {
+    function instantToTripLocal(instant: string | Date | null | undefined, timeZone: string = systemTimeZone()): string {
         if (!instant) return "";
         const date = instant instanceof Date ? instant : new Date(instant);
         if (Number.isNaN(date.getTime())) return "";
@@ -272,7 +361,7 @@ export const Temporal: any = {};
             throw new RangeError("Invalid local date-time.");
         return { year, month, day, hour, minute, second };
     }
-    function localDateTimeToInstant(value: any, timeZone: any = systemTimeZone()) {
+    function localDateTimeToInstant(value: string, timeZone: string = systemTimeZone()): ISOInstant {
         const zone = normalizeTimeZone(timeZone);
         const target = parseLocalDateTime(value);
         const localUtc = Date.UTC(target.year, target.month - 1, target.day, target.hour, target.minute, target.second);
@@ -283,14 +372,14 @@ export const Temporal: any = {};
             return parts.year === target.year && parts.month === target.month && parts.day === target.day && parts.hour === target.hour && parts.minute === target.minute && parts.second === target.second;
         }).sort((a: any, b: any) => a.getTime() - b.getTime());
         if (!matches.length) throw new RangeError("This local time does not exist in the selected time zone.");
-        return matches[0]!.toISOString();
+        return matches[0]!.toISOString() as ISOInstant;
     }
     Temporal.localDateTimeToInstant = localDateTimeToInstant;
-    function resolveEventTimeZone(event: any, trip: any) {
+    function resolveEventTimeZone(event: { readonly timeZone?: string } | null | undefined, trip: { readonly timeZone?: string } | null | undefined): IanaTimeZone {
         return normalizeTimeZone(event?.timeZone, normalizeTimeZone(trip?.timeZone));
     }
     Temporal.resolveEventTimeZone = resolveEventTimeZone;
-    function formatTripDateTime(instant: any, timeZone: any, options: any) {
+    function formatTripDateTime(instant: string | Date, timeZone: string, options: Intl.DateTimeFormatOptions): string {
         return new Intl.DateTimeFormat(undefined, { ...options, timeZone: normalizeTimeZone(timeZone) }).format(new Date(instant));
     }
     Temporal.formatTripDateTime = formatTripDateTime;
@@ -304,7 +393,7 @@ const DEFAULT_ITEM_CATEGORIES = Object.freeze([
     "Books & documents",
     "Miscellaneous"
 ]);
-export const ItemCategories = Object.freeze({
+export const ItemCategories: ItemCategoriesApi = Object.freeze({
     defaults: DEFAULT_ITEM_CATEGORIES,
     value(item: any) {
         const value = typeof item?.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";

@@ -1,5 +1,17 @@
 import type { Trip } from "../domain";
 import type {
+    GoalsHabitsCatalog,
+    ItineraryCatalog,
+    MoneyCatalog,
+    PackingCatalog,
+    PreparationCatalog,
+    RememberCatalog,
+    ReturnCatalog,
+    TaskCatalog,
+    TravelCatalog,
+    TripStatusModel,
+} from "./services";
+import type {
   TripLifecycle,
   TripSnapshot,
   TripSnapshotField,
@@ -7,6 +19,62 @@ import type {
   TripSnapshotRepositories,
 } from "./contracts";
 import { Completion, ItemCategories, Temporal } from "./foundation";
+
+export type TaskSelectorCatalog = Omit<TaskCatalog, "timeZone">;
+
+export interface TripHeaderReadModel {
+    readonly tripStatus: TripStatusModel;
+    readonly money: MoneyCatalog;
+}
+
+export interface PlanReadModel {
+    readonly preparation: PreparationCatalog;
+    readonly tasks: TaskCatalog;
+    readonly packing: PackingCatalog;
+    readonly itinerary: ItineraryCatalog;
+    readonly goalsHabits: GoalsHabitsCatalog;
+}
+
+export interface TripWorkspaceReadModel {
+    readonly plan: PlanReadModel | null;
+    readonly travel: TravelCatalog | null;
+    readonly returns: ReturnCatalog | null;
+    readonly remember: RememberCatalog | null;
+    readonly tripStatus: TripStatusModel;
+    readonly money: MoneyCatalog;
+}
+
+export type TripLifecycleReadModel =
+    | PlanReadModel
+    | TravelCatalog
+    | ReturnCatalog
+    | RememberCatalog
+    | null;
+
+export type PreparationSelectorSnapshot = Pick<TripSnapshot, "preparationTasks">;
+export type TaskSelectorSnapshot = Pick<TripSnapshot, "tasks">;
+export type PackingSelectorSnapshot = Pick<TripSnapshot, "items" | "tripItems">;
+export type GoalsHabitsSelectorSnapshot = Pick<TripSnapshot, "goals" | "habits">;
+export type MoneySelectorSnapshot = Pick<
+    TripSnapshot,
+    "tripId" | "moneySettings" | "expenseCategories" | "categoryBudgets" | "expenses" | "payables" | "defaultCurrency"
+> & { readonly moneyCatalog?: MoneyCatalog };
+export type ItinerarySelectorSnapshot = MoneySelectorSnapshot & Pick<TripSnapshot, "itineraryEvents" | "people" | "documents">;
+export type RememberSelectorSnapshot = Pick<TripSnapshot, "journalEntries" | "encounters" | "people" | "placeVisits" | "places">;
+
+export interface TripSelectorsApi {
+    selectPreparation(snapshot: PreparationSelectorSnapshot): PreparationCatalog;
+    selectTasks(snapshot: TaskSelectorSnapshot): TaskSelectorCatalog;
+    selectPacking(snapshot: PackingSelectorSnapshot): PackingCatalog;
+    selectGoalsHabits(snapshot: GoalsHabitsSelectorSnapshot): GoalsHabitsCatalog;
+    selectMoneySummary(snapshot: MoneySelectorSnapshot, now: Date, timeZone?: string): MoneyCatalog;
+    selectItinerary(snapshot: ItinerarySelectorSnapshot, now: Date, trip: Pick<Trip, "timeZone">): ItineraryCatalog;
+    selectRemember(snapshot: RememberSelectorSnapshot, trip: Pick<Trip, "timeZone">): RememberCatalog;
+    selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): TravelCatalog;
+    selectReturn(snapshot: TripSnapshot, trip: Trip, now: Date): ReturnCatalog;
+    selectTripHeader(snapshot: TripSnapshot, trip: Trip, now: Date): TripHeaderReadModel;
+    selectToday(snapshot: TripSnapshot, trip: Trip, now: Date): TravelCatalog;
+}
 
 const TRIP_SNAPSHOT_PROFILES: Readonly<Record<TripSnapshotProfile, readonly TripSnapshotField[]>> = Object.freeze({
     plan: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
@@ -121,7 +189,7 @@ export class TripSnapshotLoader {
     }
 }
 
-export const TripSelectors: any = {};
+export const TripSelectors = {} as TripSelectorsApi;
 {
     const PACKING_STATE_ORDER = ["need", "ready", "packed", "with-me", "return-packed", "home"];
     function selectPreparation(snapshot: any) {
@@ -145,7 +213,7 @@ export const TripSelectors: any = {};
             }
         };
     }
-    TripSelectors.selectPreparation = selectPreparation;
+    TripSelectors.selectPreparation = selectPreparation as TripSelectorsApi["selectPreparation"];
     function selectTasks(snapshot: any) {
         const tasks = [...(snapshot.tasks ?? [])].sort((a: any, b: any) => {
             if (a.completed !== b.completed) return a.completed ? 1 : -1;
@@ -171,7 +239,7 @@ export const TripSelectors: any = {};
             }
         };
     }
-    TripSelectors.selectTasks = selectTasks;
+    TripSelectors.selectTasks = selectTasks as TripSelectorsApi["selectTasks"];
     function selectPacking(snapshot: any) {
         const itemsById = new Map(snapshot.items.map((item: any) => [item.id, item]));
         const rank = new Map(PACKING_STATE_ORDER.map((state: any, index: any) => [state, index]));
@@ -200,7 +268,7 @@ export const TripSelectors: any = {};
             summary: { total, notPacked, departureReady, completionPercent: total === 0 ? 0 : Math.round((departureReady / total) * 100), counts }
         };
     }
-    TripSelectors.selectPacking = selectPacking;
+    TripSelectors.selectPacking = selectPacking as TripSelectorsApi["selectPacking"];
     function selectGoalsHabits(snapshot: any) {
         const goals = [...snapshot.goals].sort((a: any, b: any) => {
             if (a.completed !== b.completed)
@@ -232,7 +300,7 @@ export const TripSelectors: any = {};
             }
         };
     }
-    TripSelectors.selectGoalsHabits = selectGoalsHabits;
+    TripSelectors.selectGoalsHabits = selectGoalsHabits as TripSelectorsApi["selectGoalsHabits"];
     function selectMoney(snapshot: any, now: any, timeZone: any = Temporal.systemTimeZone()) {
         if (snapshot.moneyCatalog)
             return snapshot.moneyCatalog;
@@ -321,7 +389,7 @@ export const TripSelectors: any = {};
             summary
         };
     }
-    TripSelectors.selectMoneySummary = selectMoney;
+    TripSelectors.selectMoneySummary = selectMoney as TripSelectorsApi["selectMoneySummary"];
     function selectItinerary(snapshot: any, now: any, trip: any) {
         const timeZone = trip?.timeZone ?? Temporal.systemTimeZone();
         const money = selectMoney(snapshot, now, timeZone);
@@ -352,7 +420,7 @@ export const TripSelectors: any = {};
         const peopleOptions = [...snapshot.people].sort((a: any, b: any) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id));
         return { entries, peopleOptions, expenseOptions: money.expenses, summary, timeZone };
     }
-    TripSelectors.selectItinerary = selectItinerary;
+    TripSelectors.selectItinerary = selectItinerary as TripSelectorsApi["selectItinerary"];
     function selectRemember(snapshot: any, trip: any) {
         const peopleById = new Map(snapshot.people.map((person: any) => [person.id, person]));
         const placesById = new Map(snapshot.places.map((place: any) => [place.id, place]));
@@ -381,7 +449,7 @@ export const TripSelectors: any = {};
             catalog.finalReflection = finalReflection;
         return catalog;
     }
-    TripSelectors.selectRemember = selectRemember;
+    TripSelectors.selectRemember = selectRemember as TripSelectorsApi["selectRemember"];
     function selectImportantNotes(snapshot: any, today: any) {
         return snapshot.journalEntries
             .filter((entry: any) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today))
@@ -418,9 +486,9 @@ export const TripSelectors: any = {};
         const returnItemOutstanding = packing.entries.filter(({ tripItem }: any) => tripItem.state === "with-me" || tripItem.state === "packed").length;
         const closureItemOutstanding = packing.entries.filter(({ tripItem }: any) => tripItem.state === "packed" || tripItem.state === "with-me" || tripItem.state === "return-packed").length;
         const openTasks = tasks.items.filter((task: any) => !task.completed);
-        const departureTaskOutstanding = openTasks.filter((task: any) => { const due = taskDueDate(task, timeZone); return Boolean(due) && due <= trip.startDate; }).length;
-        const activeTaskOutstanding = openTasks.filter((task: any) => { const due = taskDueDate(task, timeZone); return Boolean(due) && due <= today; }).length;
-        const returnTaskOutstanding = openTasks.filter((task: any) => { const due = taskDueDate(task, timeZone); return Boolean(due) && due <= trip.endDate; }).length;
+        const departureTaskOutstanding = openTasks.filter((task: any) => { const due = taskDueDate(task, timeZone); return due !== undefined && due <= trip.startDate; }).length;
+        const activeTaskOutstanding = openTasks.filter((task: any) => { const due = taskDueDate(task, timeZone); return due !== undefined && due <= today; }).length;
+        const returnTaskOutstanding = openTasks.filter((task: any) => { const due = taskDueDate(task, timeZone); return due !== undefined && due <= trip.endDate; }).length;
         const closureTaskOutstanding = openTasks.length;
         const payables = money.payables.map((entry: any) => entry.payable);
         const payablesOutstanding = payables.filter((payable: any) => !payable.paid).length;
@@ -439,7 +507,7 @@ export const TripSelectors: any = {};
             if (departureTaskOutstanding) issues.push(`${departureTaskOutstanding} ${departureTaskOutstanding === 1 ? "task" : "tasks"} due by departure`);
             if (departurePayablesOutstanding) issues.push(`${departurePayablesOutstanding} ${departurePayablesOutstanding === 1 ? "payment" : "payments"} due by departure`);
             const relevantTotal = preparation.items.length + packing.entries.length
-                + tasks.items.filter((task: any) => { const due = taskDueDate(task, timeZone); return Boolean(due) && due <= trip.startDate; }).length
+                + tasks.items.filter((task: any) => { const due = taskDueDate(task, timeZone); return due !== undefined && due <= trip.startDate; }).length
                 + payables.filter((payable: any) => Boolean(payable.dueDate) && payable.dueDate <= trip.startDate).length;
             status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
         }
@@ -555,7 +623,7 @@ export const TripSelectors: any = {};
         if (active) context.dayNumber = Temporal.dayDistance(trip.startDate, today) + 1;
         return { trip, context, summary, todayEvents, upcomingEvents, preparationOutstanding, preparationCompleted, tasksOutstanding, tasksCompleted, goalsOutstanding, goalsCompleted, habits, packingAttention, withMe, activeReminders, importantNotes, duePayables, money, tripStatus };
     }
-    TripSelectors.selectTravel = selectTravel;
+    TripSelectors.selectTravel = selectTravel as unknown as TripSelectorsApi["selectTravel"];
     function selectReturn(snapshot: any, trip: any, now: any) {
         const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
         const tasks = selectTasks(snapshot);
@@ -583,15 +651,15 @@ export const TripSelectors: any = {};
             needsReturnPacking, returnPacked, home, needsStatus, notCarried, tasksOutstanding, tasksCompleted, outstandingPayables, duePayables, departureEvents, money
         };
     }
-    TripSelectors.selectReturn = selectReturn;
+    TripSelectors.selectReturn = selectReturn as TripSelectorsApi["selectReturn"];
     function selectTripHeader(snapshot: any, trip: any, now: any) {
         return { tripStatus: selectTripStatus(snapshot, trip, now), money: selectMoney(snapshot, now, trip.timeZone ?? Temporal.systemTimeZone()) };
     }
-    TripSelectors.selectTripHeader = selectTripHeader;
+    TripSelectors.selectTripHeader = selectTripHeader as unknown as TripSelectorsApi["selectTripHeader"];
     function selectToday(snapshot: any, trip: any, now: any) {
         return selectTravel(snapshot, trip, now);
     }
-    TripSelectors.selectToday = selectToday;
+    TripSelectors.selectToday = selectToday as unknown as TripSelectorsApi["selectToday"];
 }
 export class TripReadModelService {
     declare private readonly loader: TripSnapshotLoader;
@@ -599,7 +667,7 @@ export class TripReadModelService {
     constructor(loader: TripSnapshotLoader) {
         this.loader = loader;
     }
-    async workspace(trip: Trip, lifecycle: TripLifecycle, now: Date = new Date()) {
+    async workspace(trip: Trip, lifecycle: TripLifecycle, now: Date = new Date()): Promise<TripWorkspaceReadModel> {
         const snapshot = await this.loader.load(trip.id, lifecycle);
         const header = TripSelectors.selectTripHeader(snapshot, trip, now);
         return {
@@ -611,7 +679,7 @@ export class TripReadModelService {
             money: header.money
         };
     }
-    async lifecycle(trip: Trip, lifecycle: TripLifecycle, now: Date = new Date()) {
+    async lifecycle(trip: Trip, lifecycle: TripLifecycle, now: Date = new Date()): Promise<TripLifecycleReadModel> {
         const profile = lifecycle === "remember" ? "remember-content" : lifecycle;
         const snapshot = await this.loader.load(trip.id, profile);
         if (lifecycle === "plan")
@@ -624,17 +692,19 @@ export class TripReadModelService {
             return TripSelectors.selectRemember(snapshot, trip);
         return null;
     }
-    async moneyWorkspace(trip: Trip, now: Date = new Date()) {
+    async moneyWorkspace(trip: Trip, now: Date = new Date()): Promise<TripHeaderReadModel> {
         const snapshot = await this.loader.load(trip.id, "money");
         return TripSelectors.selectTripHeader(snapshot, trip, now);
     }
-    async todayTrips(trips: readonly Trip[], now: Date = new Date()) {
+    async todayTrips(trips: readonly Trip[], now: Date = new Date()): Promise<Map<Trip["id"], TravelCatalog>> {
         const snapshots = await this.loader.loadMany(trips.map((trip: any) => trip.id), "today");
-        return new Map(trips.map((trip: any) => [trip.id, TripSelectors.selectToday(snapshots.get(trip.id), trip, now)]));
+        return new Map(trips.map((trip) => [trip.id, TripSelectors.selectToday(snapshots.get(trip.id)!, trip, now)]));
     }
-    plan(snapshot: any, trip: any, now: any) {
-        const tasks = TripSelectors.selectTasks(snapshot);
-        tasks.timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    plan(snapshot: TripSnapshot, trip: Trip, now: Date): PlanReadModel {
+        const tasks: TaskCatalog = {
+            ...TripSelectors.selectTasks(snapshot),
+            timeZone: trip.timeZone ?? Temporal.systemTimeZone(),
+        };
         return {
             preparation: TripSelectors.selectPreparation(snapshot),
             tasks,

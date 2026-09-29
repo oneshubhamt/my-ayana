@@ -63,7 +63,7 @@ for (const utility of [
 }
 
 check(router.includes("export class HashRouter"), "HashRouter is a strict module export.");
-check(router.includes("export const RouteVocabulary"), "Canonical route vocabulary is a direct module export.");
+check(router.includes("export const ROUTE_VOCABULARY"), "Canonical route vocabulary is a direct module export.");
 check(index.includes('export * from "./contracts";'), "Application barrel exports contracts.");
 check(index.includes('export * from "./services";'), "Application barrel exports services.");
 check(!index.includes("namespace"), "Application barrel contains no compatibility namespace exports.");

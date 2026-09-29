@@ -17,19 +17,22 @@ Ayana is fully converted only when the canonical application source is modular T
 - The historical `TravelCompanion` global and recovered mutable namespace/IIFE registration pattern are removed from canonical source.
 - Every canonical TypeScript module participates in strict TypeScript 7.0.2 checking.
 - Application services use concrete typed constructor dependencies and typed externally callable method boundaries.
+- Exported foundation helpers, selector/read-model APIs, router results, formatting/navigation helpers and top-level screen mounts have explicit contracts.
+- The duplicate `RouteVocabulary` compatibility alias is removed; route consumers use the single canonical `ROUTE_VOCABULARY` export.
 - There are zero `@ts-nocheck` and broad `@ts-ignore` directives in `src/`.
 - esbuild produces root `app.js` for direct-file browser use and a Git-ignored QA-only module bundle for regression instrumentation.
+- `package-lock.json` locks the complete pinned development toolchain graph; CI uses `npm ci`.
 - Historical persisted-shape migration compatibility remains intentionally out of scope.
 - Compiler dead-code enforcement is enabled with `noUnusedLocals` and `noUnusedParameters`.
 - Application/Presentation class-wide `any` index signatures are removed and forbidden by Phase 17.18 QA.
 - Stale compatibility type/export aliases identified by the audit are removed.
-- Full QA includes dependency constraints, current-schema/backup regression and real direct-file Chromium + IndexedDB smoke coverage.
+- Full QA includes dependency constraints, current-schema/backup regression, a deterministic Application CRUD/lifecycle matrix and UI-driven direct-file Chromium + IndexedDB regression coverage across trip switching, short/extended trips, packing lifecycle, derived Today, past trips, export, responsive layout, keyboard/focus behavior, deletion/error recovery and reload persistence.
 
 ## Strictness contract
 
 New source must compile under the repository's strict TypeScript configuration. Suppression boundaries and compatibility globals may not be reintroduced.
 
-Phase 17.18 reduces explicit `any` at stable recovered boundaries and removes every class-wide `[key: string]: any` escape hatch from Application and Presentation. Exported Application service boundaries, routing, composition and stable Presentation controller dependencies are typed. Some implementation-local `any` annotations remain in recovered selector/DOM-event/rendering code where the runtime shape is deliberately dynamic; they remain visible to strict TypeScript and are not suppression boundaries.
+Phase 17.18 removes every class-wide `[key: string]: any` escape hatch from Application and Presentation and closes the exported helper/read-model/router/presentation boundaries identified by the final audit. Exported Application service boundaries, selector/read-model contracts, routing, composition, formatting/navigation helpers and stable Presentation dependencies are typed. Some implementation-local `any` annotations remain in recovered selector/DOM-event/rendering code where the runtime shape is deliberately dynamic; they remain visible to strict TypeScript and are not suppression boundaries. A programme-closure QA gate prevents exported `any` helper/function surfaces and historical namespace/suppression escape hatches from returning.
 
 ## Migration end state
 

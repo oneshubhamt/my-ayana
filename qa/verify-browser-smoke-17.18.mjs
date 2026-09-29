@@ -174,6 +174,64 @@ const waitForRoute = async (hash, selector, expectedTitle) => {
   check(state?.routeError === false, `${hash} avoids route-error state.`);
   check(state?.fatalError === false, `${hash} avoids fatal startup state.`);
   check(state?.title === expectedTitle, `${hash} sets title "${expectedTitle}", got "${state?.title}".`);
+  check(Date.now() - deadline + 15_000 < 8_000, `${hash} settles within the 8-second regression budget.`);
+};
+
+const waitFor = async (expression, message, timeout = 12_000) => {
+  const deadline = Date.now() + timeout;
+  let value;
+  while (Date.now() < deadline) {
+    value = await evaluateFor(sessionId, expression);
+    if (value) break;
+    await delay(80);
+  }
+  check(Boolean(value), message);
+  return value;
+};
+
+const click = (selector) => evaluateFor(
+  sessionId,
+  `(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    if (!(element instanceof HTMLElement)) return false;
+    element.click();
+    return true;
+  })()`,
+);
+
+const createTripViaUi = async ({ name, kind, startDate, endDate }) => {
+  await waitForRoute("#/trips", '[data-screen="trips"]', "Trips · Ayana");
+  await click('[data-trip-action="new"]');
+  await waitFor('document.querySelector("[data-trip-editor]")?.open === true', `Trip editor opens for ${name}.`);
+
+  await evaluateFor(
+    sessionId,
+    `(() => {
+      const form = document.querySelector("[data-trip-form]");
+      if (!(form instanceof HTMLFormElement)) return false;
+      const set = (fieldName, value) => {
+        const field = form.elements.namedItem(fieldName);
+        if (field instanceof HTMLInputElement) field.value = value;
+      };
+      set("name", ${JSON.stringify(name)});
+      set("startDate", ${JSON.stringify(startDate)});
+      set("endDate", ${JSON.stringify(endDate)});
+      set("timeZone", "Asia/Kolkata");
+      const kindInput = Array.from(form.querySelectorAll('input[name="kind"]')).find((input) => input.value === ${JSON.stringify(kind)});
+      if (kindInput instanceof HTMLInputElement) kindInput.checked = true;
+      form.requestSubmit();
+      return true;
+    })()`,
+  );
+
+  await waitFor(
+    `Array.from(document.querySelectorAll("[data-trip-id]")).some((row) => row.textContent?.includes(${JSON.stringify(name)}))`,
+    `Trip ${name} is created through the UI.`,
+  );
+  return evaluateFor(
+    sessionId,
+    `Array.from(document.querySelectorAll("[data-trip-id]")).find((row) => row.textContent?.includes(${JSON.stringify(name)}))?.getAttribute("data-trip-id") ?? null`,
+  );
 };
 
 const topLevelRoutes = [
@@ -232,69 +290,366 @@ try {
     "Chromium schema contains the trip/category uniqueness index.",
   );
 
-  const trip = {
-    id: "qa-regression-trip",
-    name: "QA Regression Trip",
-    kind: "short",
-    startDate: "2026-09-29",
-    endDate: "2026-10-02",
-    timeZone: "Asia/Kolkata",
-    createdAt: "2026-09-29T00:00:00.000Z",
-    updatedAt: "2026-09-29T00:00:00.000Z",
-  };
-
-  await evaluateFor(
-    sessionId,
-    `(async () => {
-      const database = await new Promise((resolve, reject) => {
-        const request = indexedDB.open(${JSON.stringify(Data.DATABASE_NAME)});
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      await new Promise((resolve, reject) => {
-        const transaction = database.transaction(${JSON.stringify(Data.STORES.trips)}, "readwrite");
-        transaction.objectStore(${JSON.stringify(Data.STORES.trips)}).put(${JSON.stringify(trip)});
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
-        transaction.onabort = () => reject(transaction.error ?? new Error("Trip seed transaction aborted."));
-      });
-      database.close();
-      return true;
-    })()`,
+  await waitForRoute("#/trips", '[data-screen="trips"]', "Trips · Ayana");
+  check(
+    (await evaluateFor(sessionId, 'document.querySelector(".trip-empty")?.textContent?.includes("No trips yet") ?? false')) === true,
+    "Fresh browser profile renders the Trips empty state.",
+  );
+  await waitForRoute("#/inbox", '[data-screen="inbox"]', "Inbox · Ayana");
+  check(
+    (await evaluateFor(sessionId, 'document.querySelector(".inbox-empty")?.textContent?.includes("Inbox clear") ?? false')) === true,
+    "Fresh browser profile renders the Inbox empty state.",
   );
 
   await waitForRoute("#/trips", '[data-screen="trips"]', "Trips · Ayana");
-  const tripVisible = await evaluateFor(
-    sessionId,
-    `document.querySelector("#main-content")?.textContent?.includes(${JSON.stringify(trip.name)}) ?? false`,
+  await click('[data-trip-action="new"]');
+  await waitFor('document.querySelector("[data-trip-editor]")?.open === true', "Trip editor opens for validation QA.");
+  await evaluateFor(sessionId, 'document.querySelector("[data-trip-form]")?.requestSubmit()');
+  await waitFor(
+    'Boolean(document.querySelector("[data-trip-form-error]")?.textContent?.trim())',
+    "Invalid Trip submission surfaces a validation error.",
   );
-  check(tripVisible === true, "A real IndexedDB Trip is visible in the Trips screen.");
+  await click('[data-trip-action="cancel-editor"]');
 
-  const tripRoutes = [
-    { hash: `#/trip/${trip.id}/plan`, selector: `[data-screen="trip"][data-trip-detail="${trip.id}"][data-trip-lifecycle="plan"]`, title: `${trip.name} · Plan · Ayana` },
-    { hash: `#/trip/${trip.id}/travel`, selector: `[data-screen="trip"][data-trip-detail="${trip.id}"][data-trip-lifecycle="travel"]`, title: `${trip.name} · Travel · Ayana` },
-    { hash: `#/trip/${trip.id}/return`, selector: `[data-screen="trip"][data-trip-detail="${trip.id}"][data-trip-lifecycle="return"]`, title: `${trip.name} · Return · Ayana` },
-    { hash: `#/trip/${trip.id}/remember`, selector: `[data-screen="trip"][data-trip-detail="${trip.id}"][data-trip-lifecycle="remember"]`, title: `${trip.name} · Remember · Ayana` },
-    { hash: `#/trip/${trip.id}/money`, selector: `[data-screen="trip-money"][data-trip-detail="${trip.id}"]`, title: `${trip.name} · Money · Ayana` },
-  ];
+  const fixtureDates = await evaluateFor(
+    sessionId,
+    `(() => {
+      const date = (offset) => {
+        const value = new Date();
+        value.setHours(12, 0, 0, 0);
+        value.setDate(value.getDate() + offset);
+        const year = value.getFullYear();
+        const month = String(value.getMonth() + 1).padStart(2, "0");
+        const day = String(value.getDate()).padStart(2, "0");
+        return year + "-" + month + "-" + day;
+      };
+      return {
+        shortStart: date(-1),
+        shortEnd: date(3),
+        extendedStart: date(-20),
+        extendedEnd: date(40),
+        pastStart: date(-40),
+        pastEnd: date(-30),
+      };
+    })()`,
+  );
 
-  for (const route of tripRoutes) {
-    await waitForRoute(route.hash, route.selector, route.title);
+  const shortId = await createTripViaUi({
+    name: "QA Short Trip",
+    kind: "short",
+    startDate: fixtureDates.shortStart,
+    endDate: fixtureDates.shortEnd,
+  });
+  const extendedId = await createTripViaUi({
+    name: "QA Extended Stay",
+    kind: "extended",
+    startDate: fixtureDates.extendedStart,
+    endDate: fixtureDates.extendedEnd,
+  });
+  const pastId = await createTripViaUi({
+    name: "QA Past Trip",
+    kind: "short",
+    startDate: fixtureDates.pastStart,
+    endDate: fixtureDates.pastEnd,
+  });
+  check(Boolean(shortId && extendedId && pastId), "UI-created Trips expose stable IDs.");
+
+  await waitForRoute("#/trips", '[data-screen="trips"]', "Trips · Ayana");
+  await evaluateFor(sessionId, `document.querySelector('[data-trip-id="${shortId}"] .trip-row__link')?.click()`);
+  await waitFor(
+    `Boolean(document.querySelector('[data-screen="trip"][data-trip-detail="${shortId}"][data-trip-lifecycle="plan"]'))`,
+    "Opening a Trip through the library preserves its context.",
+  );
+  await evaluateFor(sessionId, "history.back()");
+  await waitFor('Boolean(document.querySelector(\'[data-screen="trips"]\'))', "Browser Back returns to Trips.");
+  await evaluateFor(sessionId, "history.forward()");
+  await waitFor(
+    `Boolean(document.querySelector('[data-screen="trip"][data-trip-detail="${shortId}"]'))`,
+    "Browser Forward restores the same Trip context.",
+  );
+
+  await waitForRoute("#/trips", '[data-screen="trips"]', "Trips · Ayana");
+  await evaluateFor(sessionId, `document.querySelector('[data-trip-id="${extendedId}"] .trip-row__link')?.click()`);
+  await waitFor(
+    `document.querySelector('[data-trip-detail="${extendedId}"]')?.getAttribute("data-trip-kind") === "extended"`,
+    "Switching to an extended stay preserves the selected Trip.",
+  );
+  await waitForRoute(`#/trip/${extendedId}/travel`, `[data-trip-detail="${extendedId}"][data-trip-lifecycle="travel"]`, "QA Extended Stay · Travel · Ayana");
+  check(
+    (await evaluateFor(sessionId, 'Boolean(document.querySelector(".travel-workspace--extended"))')) === true,
+    "Extended stays receive the extended Travel emphasis.",
+  );
+  await waitForRoute(`#/trip/${shortId}/travel`, `[data-trip-detail="${shortId}"][data-trip-lifecycle="travel"]`, "QA Short Trip · Travel · Ayana");
+  check(
+    (await evaluateFor(sessionId, 'Boolean(document.querySelector(".travel-workspace--short"))')) === true,
+    "Short trips receive the short-trip Travel emphasis.",
+  );
+
+  await waitForRoute(`#/trip/${shortId}/plan`, `[data-trip-detail="${shortId}"][data-trip-lifecycle="plan"]`, "QA Short Trip · Plan · Ayana");
+  await evaluateFor(
+    sessionId,
+    `(() => {
+      const form = document.querySelector("[data-preparation-add-form]");
+      const input = form?.querySelector('input[name="title"]');
+      if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement)) return false;
+      input.value = "QA Passport check";
+      form.requestSubmit();
+      return true;
+    })()`,
+  );
+  await waitFor(
+    'document.querySelector("[data-preparation-panel]")?.textContent?.includes("QA Passport check") ?? false',
+    "Preparation CRUD creates a real source record through the UI.",
+  );
+
+  await evaluateFor(
+    sessionId,
+    `(() => {
+      const form = document.querySelector("[data-packing-add-form]");
+      if (!(form instanceof HTMLFormElement)) return false;
+      const name = form.elements.namedItem("name");
+      const category = form.elements.namedItem("category");
+      if (name instanceof HTMLInputElement) name.value = "QA Charger";
+      if (category instanceof HTMLInputElement) category.value = "Electronics";
+      form.requestSubmit();
+      return true;
+    })()`,
+  );
+  await waitFor(
+    'Array.from(document.querySelectorAll("[data-packing-item]")).some((row) => row.textContent?.includes("QA Charger"))',
+    "Packing CRUD creates a TripItem through the UI.",
+  );
+  const packingId = await evaluateFor(
+    sessionId,
+    'Array.from(document.querySelectorAll("[data-packing-item]")).find((row) => row.textContent?.includes("QA Charger"))?.getAttribute("data-packing-item") ?? null',
+  );
+  check(Boolean(packingId), "Created packing item exposes its TripItem ID.");
+
+  for (const expected of ["ready", "packed", "with-me", "return-packed", "home"]) {
+    await evaluateFor(sessionId, `document.querySelector('[data-packing-item="${packingId}"] [data-packing-action="advance"]')?.click()`);
+    await waitFor(
+      `document.querySelector('[data-packing-item="${packingId}"]')?.getAttribute("data-packing-state") === "${expected}"`,
+      `Packing lifecycle advances to ${expected}.`,
+    );
   }
+
+  await evaluateFor(
+    sessionId,
+    `(() => {
+      const form = document.querySelector("[data-packing-add-form]");
+      if (!(form instanceof HTMLFormElement)) return false;
+      const name = form.elements.namedItem("name");
+      const acquired = form.elements.namedItem("acquiredDuringTrip");
+      if (name instanceof HTMLInputElement) name.value = "QA Souvenir";
+      if (acquired instanceof HTMLInputElement) acquired.checked = true;
+      form.requestSubmit();
+      return true;
+    })()`,
+  );
+  await waitFor(
+    'Array.from(document.querySelectorAll("[data-packing-item]")).some((row) => row.textContent?.includes("QA Souvenir") && row.getAttribute("data-packing-state") === "with-me")',
+    "Items acquired during travel enter the packing lifecycle at With me.",
+  );
+
+  await waitForRoute("#/today", '[data-screen="today"]', "Today · Ayana");
+  const todayText = await evaluateFor(sessionId, 'document.querySelector("#main-content")?.textContent ?? ""');
+  check(todayText.includes("QA Short Trip") && todayText.includes("QA Extended Stay"), "Global Today combines multiple active Trip contexts.");
+  check(todayText.includes("QA Passport check"), "Derived Today reflects unresolved source Preparation data.");
+  await evaluateFor(
+    sessionId,
+    `(() => {
+      const input = Array.from(document.querySelectorAll("[data-today-prep-toggle]")).find((candidate) =>
+        candidate.closest("label")?.textContent?.includes("QA Passport check")
+      );
+      if (!(input instanceof HTMLInputElement)) return false;
+      input.click();
+      return true;
+    })()`,
+  );
+  await waitFor(
+    '!document.querySelector("#main-content")?.textContent?.includes("QA Passport check")',
+    "Changing source Preparation data immediately refreshes derived Today.",
+  );
+
+  await waitForRoute("#/trips", '[data-screen="trips"]', "Trips · Ayana");
+  await click('[data-trip-filter="past"]');
+  await waitFor(
+    'document.querySelector("#main-content")?.textContent?.includes("QA Past Trip") ?? false',
+    "Past-trip filter exposes historical trips.",
+  );
+  await evaluateFor(sessionId, `document.querySelector('[data-trip-id="${pastId}"] .trip-row__link')?.click()`);
+  await waitFor(
+    `Boolean(document.querySelector('[data-trip-detail="${pastId}"][data-trip-lifecycle="plan"]'))`,
+    "Past trips remain fully viewable.",
+  );
+
+  await waitForRoute("#/trips", '[data-screen="trips"]', "Trips · Ayana");
+  await click('[data-trip-filter="all"]');
+  await waitFor(
+    `Boolean(document.querySelector('[data-trip-id="${shortId}"]'))`,
+    "All Trips filter restores the active short Trip after Past-filter QA.",
+  );
+  await evaluateFor(sessionId, `document.querySelector('[data-trip-id="${shortId}"] [data-trip-action="edit"]')?.click()`);
+  await waitFor('document.querySelector("[data-trip-editor]")?.open === true', "Trip editor opens for update.");
+  await evaluateFor(
+    sessionId,
+    `(() => {
+      const form = document.querySelector("[data-trip-form]");
+      const name = form?.elements.namedItem("name");
+      if (!(form instanceof HTMLFormElement) || !(name instanceof HTMLInputElement)) return false;
+      name.value = "QA Short Trip Edited";
+      form.requestSubmit();
+      return true;
+    })()`,
+  );
+  await waitFor(
+    `document.querySelector('[data-trip-id="${shortId}"]')?.textContent?.includes("QA Short Trip Edited") ?? false`,
+    "Trip update persists through the UI.",
+  );
+
+  await waitForRoute("#/inbox", '[data-screen="inbox"]', "Inbox · Ayana");
+  await evaluateFor(
+    sessionId,
+    `(() => {
+      const form = document.querySelector("[data-inbox-capture-form]");
+      const field = form?.elements.namedItem("content");
+      if (!(form instanceof HTMLFormElement) || !(field instanceof HTMLTextAreaElement)) return false;
+      field.value = "QA Inbox capture";
+      form.requestSubmit();
+      return true;
+    })()`,
+  );
+  await waitFor(
+    'document.querySelector("#main-content")?.textContent?.includes("QA Inbox capture") ?? false',
+    "Inbox capture creates data through the UI.",
+  );
+  await evaluateFor(
+    sessionId,
+    `(() => {
+      window.confirm = () => true;
+      const row = Array.from(document.querySelectorAll("[data-inbox-item-id]")).find((item) => item.textContent?.includes("QA Inbox capture"));
+      row?.querySelector("[data-inbox-delete]")?.click();
+      return Boolean(row);
+    })()`,
+  );
+  await waitFor(
+    '!document.querySelector("#main-content")?.textContent?.includes("QA Inbox capture")',
+    "Inbox delete removes captured data through the UI.",
+  );
+
+  await waitForRoute("#/more/export", '[data-screen="more"][data-more-section="export"]', "Export · Ayana");
+  await evaluateFor(
+    sessionId,
+    `(() => {
+      window.__qaDownload = null;
+      URL.createObjectURL = (blob) => {
+        window.__qaDownload = { size: blob.size, type: blob.type };
+        return "blob:qa-export";
+      };
+      URL.revokeObjectURL = () => {};
+      HTMLAnchorElement.prototype.click = function () {
+        window.__qaDownload = { ...(window.__qaDownload ?? {}), download: this.download };
+      };
+      document.querySelector("[data-more-export-json]")?.click();
+      return true;
+    })()`,
+  );
+  const exported = await waitFor(
+    'window.__qaDownload?.download ? window.__qaDownload : null',
+    "Export UI produces a downloadable JSON backup.",
+  );
+  check(exported.type === "application/json" && exported.size > 0, "Exported backup is non-empty JSON.");
+  check(/^ayana-backup-\d{4}-\d{2}-\d{2}\.json$/.test(exported.download), "Export uses the canonical dated filename.");
+
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }, sessionId);
+  await waitForRoute(`#/trip/${shortId}/travel`, `[data-trip-detail="${shortId}"][data-trip-lifecycle="travel"]`, "QA Short Trip Edited · Travel · Ayana");
+  const mobileLayout = await evaluateFor(
+    sessionId,
+    `(() => ({
+      width: innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      stageWidth: document.querySelector("[data-trip-stage]")?.getBoundingClientRect().width ?? 0,
+    }))()`,
+  );
+  check(mobileLayout.width === 390, "Mobile QA runs at the requested phone viewport.");
+  check(mobileLayout.scrollWidth <= mobileLayout.width + 1, "Phone layout has no horizontal document overflow.");
+  check(mobileLayout.stageWidth <= mobileLayout.width, "Trip content remains within the mobile viewport.");
+  await send("Emulation.clearDeviceMetricsOverride", {}, sessionId);
+
+  await waitForRoute("#/trips", '[data-screen="trips"]', "Trips · Ayana");
+  await evaluateFor(sessionId, 'document.querySelector(\'[data-trip-action="new"]\')?.focus()');
+  check(
+    (await evaluateFor(sessionId, 'document.activeElement?.matches?.(\'[data-trip-action="new"]\') ?? false')) === true,
+    "New Trip control is programmatically focusable before keyboard activation.",
+  );
+  await send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key: "Enter",
+    code: "Enter",
+    text: "\r",
+    unmodifiedText: "\r",
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  }, sessionId);
+  await send("Input.dispatchKeyEvent", {
+    type: "char",
+    key: "Enter",
+    code: "Enter",
+    text: "\r",
+    unmodifiedText: "\r",
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  }, sessionId);
+  await send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  }, sessionId);
+  await waitFor('document.querySelector("[data-trip-editor]")?.open === true', "Keyboard Enter activates the focused New Trip control.");
+  check(
+    (await evaluateFor(sessionId, 'document.querySelector("[data-trip-editor]")?.contains(document.activeElement) ?? false')) === true,
+    "Opening a dialog moves focus inside it.",
+  );
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, sessionId);
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, sessionId);
+  await waitFor('document.querySelector("[data-trip-editor]")?.open === false', "Escape closes the native Trip dialog.");
+  await delay(300);
+  check(
+    (await evaluateFor(sessionId, 'document.activeElement?.matches?.(\'[data-trip-action="new"]\') ?? false')) === true,
+    "Dialog close restores focus to its trigger.",
+  );
+
+  await waitForRoute("#/trips", '[data-screen="trips"]', "Trips · Ayana");
+  await evaluateFor(sessionId, `document.querySelector('[data-trip-id="${pastId}"] [data-trip-action="edit"]')?.click()`);
+  await waitFor('document.querySelector("[data-trip-editor]")?.open === true', "Past Trip editor opens before deletion.");
+  await click('[data-trip-action="delete-from-editor"]');
+  await waitFor('document.querySelector("[data-trip-delete-dialog]")?.open === true', "Trip deletion confirmation opens.");
+  await click('[data-trip-action="confirm-delete"]');
+  await waitFor(
+    `!document.querySelector('[data-trip-id="${pastId}"]')`,
+    "Trip deletion removes the record from the library.",
+  );
+  await send("Page.navigate", { url: `${appUrl}#/trip/${pastId}/plan` }, sessionId);
+  await waitFor(
+    'Boolean(document.querySelector(\'[data-screen="trip-missing"]\'))',
+    "A deleted Trip route degrades to the explicit missing-record state.",
+  );
+
+  await send("Page.navigate", { url: `${appUrl}#/definitely-invalid` }, sessionId);
+  await waitFor(
+    'window.location.hash === "#/trips" && Boolean(document.querySelector(\'[data-screen="trips"]\'))',
+    "Invalid routes recover to Trips without a fatal screen.",
+  );
 
   await send("Page.navigate", { url: `${appUrl}#/trips` }, sessionId);
   await send("Page.reload", { ignoreCache: true }, sessionId);
-  const reloadDeadline = Date.now() + 15_000;
-  let persisted = false;
-  while (Date.now() < reloadDeadline) {
-    persisted = await evaluateFor(
-      sessionId,
-      `Boolean(document.querySelector('[data-screen="trips"]')) && (document.querySelector("#main-content")?.textContent?.includes(${JSON.stringify(trip.name)}) ?? false)`,
-    );
-    if (persisted) break;
-    await delay(100);
-  }
-  check(persisted === true, "IndexedDB Trip persists across a full direct-file page reload.");
+  await waitFor(
+    'Boolean(document.querySelector(\'[data-screen="trips"]\')) && document.querySelector("#main-content")?.textContent?.includes("QA Short Trip Edited")',
+    "UI-created Trip persists across a full direct-file page reload.",
+  );
+
 } finally {
   try {
     await send("Target.closeTarget", { targetId: target.targetId });
