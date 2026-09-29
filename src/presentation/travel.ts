@@ -93,7 +93,7 @@ export class TravelController {
             void this.advanceItem(container, id, button);
         return true;
     }
-    handleChange(container: PresentationContainer, target: EventTarget | null): boolean {
+    handleChange(container: PresentationContainer, target: HTMLInputElement): boolean {
         if (target.matches("[data-travel-prep-toggle]")) {
             const id = target.dataset.prepId;
             if (id)
