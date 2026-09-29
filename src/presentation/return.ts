@@ -61,7 +61,7 @@ export class ReturnController {
 </div>`;
     }
     handleClick(container: PresentationContainer, target: Element): boolean {
-        const itemButton = target.closest("[data-return-item-action]");
+        const itemButton = target.closest<HTMLElement>("[data-return-item-action]");
         if (itemButton) {
             const id = itemButton.dataset.tripItemId;
             if (itemButton.dataset.returnItemAction === "advance" && id)
