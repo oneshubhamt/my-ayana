@@ -1,5 +1,4 @@
 export class StoragePersistenceService {
-    [key: string]: any;
     async request() {
         const storage = navigator.storage;
         if (!storage || typeof storage.persist !== "function")
