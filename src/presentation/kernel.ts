@@ -5,7 +5,10 @@ const DEFAULT_THEME_PREFERENCE: ThemePreference = "system";
 const THEME_STORAGE_KEY = "travelCompanion.themePreference.v1";
 
 export class PresentationKernel implements PresentationKernelContract {
-    [key: string]: any;
+    declare private mediaQuery: MediaQueryList | null;
+    declare private preference: ThemePreference;
+    declare private readonly handleSystemThemeChange: () => void;
+
     constructor() {
         this.mediaQuery = null;
         this.preference = DEFAULT_THEME_PREFERENCE;
@@ -14,7 +17,7 @@ export class PresentationKernel implements PresentationKernelContract {
                 this.applyThemePreference("system");
         };
     }
-    start() {
+    start(): void {
         this.preference = this.readThemePreference();
         this.mediaQuery = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
         this.mediaQuery?.addEventListener("change", this.handleSystemThemeChange);
@@ -28,41 +31,41 @@ export class PresentationKernel implements PresentationKernelContract {
         this.dispatchChange("themechange", { preference: this.preference, themeId: this.activeThemeId() });
         return this.preference;
     }
-    activeThemeId() {
+    activeThemeId(): "travel-light" | "travel-dark" {
         return document.documentElement.dataset.theme === "travel-dark" ? "travel-dark" : "travel-light";
     }
     themePreference(): ThemePreference { return this.preference; }
-    applyThemePreference(preference: any) {
+    private applyThemePreference(preference: ThemePreference): void {
         const dark = preference === "dark" || (preference === "system" && this.systemPrefersDark());
         const theme = dark ? "travel-dark" : "travel-light";
         document.documentElement.dataset.theme = theme;
         document.documentElement.style.colorScheme = dark ? "dark" : "light";
         this.synchronizeMetadata();
     }
-    synchronizeMetadata() {
+    private synchronizeMetadata(): void {
         const color = getComputedStyle(document.documentElement).getPropertyValue("--tc-meta-theme-color").trim();
-        const themeColor: any = document.querySelector('meta[name="theme-color"]');
+        const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
         if (themeColor && color)
             themeColor.content = color;
     }
-    systemPrefersDark() {
+    private systemPrefersDark(): boolean {
         return this.mediaQuery?.matches ?? window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
     }
     normalizeThemePreference(value: unknown): ThemePreference {
         return value === "light" || value === "dark" || value === "system" ? value : DEFAULT_THEME_PREFERENCE;
     }
-    readThemePreference() {
+    private readThemePreference(): ThemePreference {
         return this.normalizeThemePreference(this.read(THEME_STORAGE_KEY, DEFAULT_THEME_PREFERENCE));
     }
-    read(key: any, fallback: any) {
+    private read(key: string, fallback: string): string {
         try { return localStorage.getItem(key) ?? fallback; }
         catch { return fallback; }
     }
-    write(key: any, value: any) {
+    private write(key: string, value: string): void {
         try { localStorage.setItem(key, value); }
         catch { }
     }
-    dispatchChange(type: any, detail: any) {
+    private dispatchChange(type: string, detail: unknown): void {
         try { window.dispatchEvent(new CustomEvent(`travelcompanion:${type}`, { detail })); }
         catch { }
     }
