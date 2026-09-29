@@ -20,10 +20,11 @@ This phase certifies the modular TypeScript architecture without changing produc
 
 - compiler dead-code checks (`noUnusedLocals` / `noUnusedParameters`) are enforced;
 - stale compatibility aliases and permissive class index signatures are removed;
-- stable Application/Presentation dependency and controller boundaries are explicitly typed;
+- stable Application/Presentation dependency, selector/read-model, router, formatting/navigation and screen boundaries are explicitly typed;
 - runtime dependencies remain zero and development dependencies remain only exactly pinned TypeScript + esbuild;
 - current-schema reconciliation, backup validation and atomic persistence regressions are part of canonical QA;
-- direct-file Chromium QA exercises top-level routes, all Trip lifecycle routes, Money, real IndexedDB v15 creation and persistence across reload;
+- direct-file Chromium QA exercises UI Trip CRUD, switching, short/extended behavior, packing lifecycle, derived Today, past-trip access, Inbox, export, responsive/mobile layout, keyboard/focus behavior, deletion/error recovery, all Trip lifecycle routes, Money, real IndexedDB v15 and persistence across reload;
+- a deterministic Application regression matrix covers the major CRUD/lifecycle service families;
 - esbuild still generates one classic root `app.js` so direct-file use remains intact.
 
 ## Product structure
@@ -92,6 +93,8 @@ my-ayana/
 │   ├── verify-architecture-closure-17.11.mjs
 │   ├── verify-transaction-patch-17.11.mjs
 │   ├── verify-system-regression-17.18.mjs
+│   ├── verify-typescript-programme-closure-17.18.mjs
+│   ├── verify-application-crud-17.18.mjs
 │   └── verify-browser-smoke-17.18.mjs
 ├── ARCHITECTURE.md
 ├── DATA-ARCHITECTURE-17.11.md
@@ -115,4 +118,4 @@ When changes become substantial relative to the baseline, run full-system QA bef
 
 ## TypeScript development source
 
-Ayana's canonical entry is `src/main.ts`; `app.js` is generated. Domain, Data, Application, Presentation and Bootstrap all participate in strict TypeScript checking. There is no remaining `@ts-nocheck` boundary or historical runtime namespace adapter. Historical persisted-shape migration compatibility is intentionally not carried forward. See [`TYPESCRIPT-MIGRATION.md`](TYPESCRIPT-MIGRATION.md) for the remaining staged conversion.
+Ayana's canonical entry is `src/main.ts`; `app.js` is generated. Domain, Data, Application, Presentation and Bootstrap all participate in strict TypeScript checking. There is no remaining `@ts-nocheck` boundary or historical runtime namespace adapter. Historical persisted-shape migration compatibility is intentionally not carried forward. See [`TYPESCRIPT-MIGRATION.md`](TYPESCRIPT-MIGRATION.md) for the completed conversion contract and ongoing architectural guardrails.
