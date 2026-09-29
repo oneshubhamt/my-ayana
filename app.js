@@ -209,9 +209,9 @@
       const request = database.transaction(storeName, "readonly").objectStore(storeName).getAll();
       return await this.requestToPromise(request);
     }
-    async getRecord(storeName, key) {
+    async getRecord(storeName, key2) {
       const database = await this.open();
-      const request = database.transaction(storeName, "readonly").objectStore(storeName).get(key);
+      const request = database.transaction(storeName, "readonly").objectStore(storeName).get(key2);
       return await this.requestToPromise(request);
     }
     async getAllFromIndex(storeName, indexName, query) {
@@ -225,10 +225,10 @@
         database.transaction(storeName, "readwrite").objectStore(storeName).put(record)
       );
     }
-    async deleteRecord(storeName, key) {
+    async deleteRecord(storeName, key2) {
       const database = await this.open();
       await this.requestToPromise(
-        database.transaction(storeName, "readwrite").objectStore(storeName).delete(key)
+        database.transaction(storeName, "readwrite").objectStore(storeName).delete(key2)
       );
     }
     async writeAtomically(operations) {
@@ -404,21 +404,21 @@
         throw error;
       }
     }
-    async setMeta(key, value) {
+    async setMeta(key2, value) {
       await this.putRecord(STORES.appMeta, {
-        key,
+        key: key2,
         value,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       });
     }
-    async getMeta(key) {
-      const record = await this.getRecord(STORES.appMeta, key);
+    async getMeta(key2) {
+      const record = await this.getRecord(STORES.appMeta, key2);
       return record?.value;
     }
     async healthCheck() {
       const database = await this.open();
       const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const key = `foundation-health:${marker}`;
+      const key2 = `foundation-health:${marker}`;
       const transaction = database.transaction(STORES.appMeta, "readwrite");
       const store = transaction.objectStore(STORES.appMeta);
       return new Promise((resolve, reject) => {
@@ -428,12 +428,12 @@
         transaction.onabort = () => reject(
           transaction.error ?? new Error("IndexedDB health check was aborted.")
         );
-        store.put({ key, value: marker, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-        const read = store.get(key);
+        store.put({ key: key2, value: marker, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+        const read = store.get(key2);
         read.onsuccess = () => {
           const result = read.result;
           matched = result?.value === marker;
-          store.delete(key);
+          store.delete(key2);
         };
         read.onerror = () => {
           try {
@@ -453,7 +453,7 @@
 
   // src/data/integrity.ts
   var asRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
-  var hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+  var hasOwn = (value, key2) => Object.prototype.hasOwnProperty.call(value, key2);
   var records = (data, store) => (data[store] ?? []).map(asRecord);
   var REFERENCE_RELATIONSHIPS = Object.freeze([
     { name: "habits.tripId→trips.id", fromStore: STORES.habits, fromField: "tripId", toStore: STORES.trips, toField: "id" },
@@ -517,8 +517,8 @@
         const values = relationship.array ? Array.isArray(raw) ? raw : [] : [raw];
         for (const value of values) {
           if (value === void 0 || value === null || value === "") {
-            const required = !relationship.optional || relationship.requiredWhen?.(record) === true;
-            if (required && !relationship.array) {
+            const required2 = !relationship.optional || relationship.requiredWhen?.(record) === true;
+            if (required2 && !relationship.array) {
               add(
                 relationship.name,
                 record.id ?? record.tripId,
@@ -543,25 +543,25 @@
       const seen = /* @__PURE__ */ new Set();
       counts[constraint.name] = 0;
       for (const record of records(data, constraint.store)) {
-        const key = constraint.fields.map((field) => String(record[field] ?? "")).join("\0");
-        if (seen.has(key)) {
-          add(constraint.name, record.id, key, "duplicate-unique-key");
+        const key2 = constraint.fields.map((field) => String(record[field] ?? "")).join("\0");
+        if (seen.has(key2)) {
+          add(constraint.name, record.id, key2, "duplicate-unique-key");
         }
-        seen.add(key);
+        seen.add(key2);
       }
     }
     const checkCanonicalLabels = (name, source, keyFor) => {
       const seen = /* @__PURE__ */ new Set();
       counts[name] = 0;
       for (const record of source) {
-        const key = keyFor(record);
-        if (!key) {
+        const key2 = keyFor(record);
+        if (!key2) {
           continue;
         }
-        if (seen.has(key)) {
-          add(name, record.id, key, "duplicate-canonical-label");
+        if (seen.has(key2)) {
+          add(name, record.id, key2, "duplicate-canonical-label");
         }
-        seen.add(key);
+        seen.add(key2);
       }
     };
     checkCanonicalLabels(
@@ -721,7 +721,6 @@
     };
   }
   var Integrity = Object.freeze({ analyze: analyzeIntegrity });
-  var ReferentialIntegrity = Integrity;
 
   // src/data/repositories.ts
   var EntityRepository = class {
@@ -1047,8 +1046,8 @@
       const value = await this.database.getMeta(DEFAULT_CURRENCY_KEY);
       return typeof value === "string" && /^[A-Z]{3}$/.test(value) ? value : "INR";
     }
-    setDefaultCurrency(currency) {
-      return this.database.setMeta(DEFAULT_CURRENCY_KEY, currency);
+    setDefaultCurrency(currency2) {
+      return this.database.setMeta(DEFAULT_CURRENCY_KEY, currency2);
     }
   };
   var StorageInfoRepository = class {
@@ -1114,7 +1113,7 @@
     }
   };
   var isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-  var hasOwn2 = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+  var hasOwn2 = (value, key2) => Object.prototype.hasOwnProperty.call(value, key2);
   var isText = (value) => typeof value === "string";
   var isNonEmptyText = (value) => isText(value) && value.trim().length > 0;
   var isInstant = (value) => isText(value) && Number.isFinite(Date.parse(value));
@@ -1122,8 +1121,8 @@
     if (!isText(value) || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
       return false;
     }
-    const date = /* @__PURE__ */ new Date(`${value}T00:00:00Z`);
-    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+    const date2 = /* @__PURE__ */ new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(date2.getTime()) && date2.toISOString().slice(0, 10) === value;
   };
   var isTimeZone = (value) => {
     if (!isNonEmptyText(value) || value.length > 64) {
@@ -1290,14 +1289,14 @@
           if (!isObject(record)) {
             continue;
           }
-          const key = record[schema.key];
-          if (key === void 0 || key === null) {
+          const key2 = record[schema.key];
+          if (key2 === void 0 || key2 === null) {
             continue;
           }
-          if (seen.has(key)) {
-            errors.push(`${store} contains duplicate primary key ${String(key)}.`);
+          if (seen.has(key2)) {
+            errors.push(`${store} contains duplicate primary key ${String(key2)}.`);
           }
-          seen.add(key);
+          seen.add(key2);
         }
       }
       for (const store of Object.keys(value.data)) {
@@ -1363,58 +1362,6 @@
     }
   };
 
-  // src/data/index.ts
-  var legacyDataNamespace = {
-    DATABASE_NAME,
-    DATABASE_VERSION,
-    DATA_LIMITS,
-    STORES,
-    TRIP_AGGREGATE_STORES,
-    TRIP_SCOPED_INDEX_STORES,
-    AppDatabase,
-    REFERENCE_RELATIONSHIPS,
-    Integrity,
-    ReferentialIntegrity,
-    EntityRepository,
-    TripScopedRepository,
-    TripRepository,
-    TripAggregateRepository,
-    InboxRepository,
-    WorkItemRepository,
-    PreparationRepository,
-    TaskRepository,
-    GoalRepository,
-    HabitRepository,
-    HabitCheckInRepository,
-    ItemRepository,
-    TripItemRepository,
-    PersonRepository,
-    EncounterRepository,
-    PlaceRepository,
-    PlaceVisitRepository,
-    JournalRepository,
-    DocumentRepository,
-    ItineraryRepository,
-    TripMoneySettingsRepository,
-    ExpenseCategoryRepository,
-    CategoryBudgetRepository,
-    ExpenseRepository,
-    PayableRepository,
-    AppSettingsRepository,
-    BackupValidationError,
-    BackupContract,
-    BackupValidation,
-    BackupRepository,
-    StorageInfoRepository
-  };
-
-  // src/application/namespace.ts
-  var Application = {};
-  var TravelCompanion = {
-    Data: legacyDataNamespace,
-    Application
-  };
-
   // src/application/foundation.ts
   var StoragePersistenceService = class {
     async request() {
@@ -1431,7 +1378,6 @@
       }
     }
   };
-  Application.StoragePersistenceService = StoragePersistenceService;
   var StorageStatusService = class {
     constructor(storageInfo, persistence) {
       this.storageInfo = storageInfo;
@@ -1443,26 +1389,27 @@
       return { databaseOk, persistenceStatus };
     }
   };
-  Application.StorageStatusService = StorageStatusService;
-  var Records;
-  (function(Records2) {
-    function createId(prefix) {
+  var Records = {};
+  {
+    let createId2 = function(prefix) {
       if (typeof crypto.randomUUID === "function")
         return crypto.randomUUID();
       return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-    }
-    Records2.createId = createId;
+    };
+    createId = createId2;
+    Records.createId = createId2;
     async function require2(value, message) {
       const record = await value;
       if (!record)
         throw new Error(message);
       return record;
     }
-    Records2.require = require2;
-  })(Records = Application.Records || (Application.Records = {}));
-  var Text;
-  (function(Text2) {
-    function required(value, maxLength, emptyMessage, longMessage, makeError, collapseWhitespace = true) {
+    Records.require = require2;
+  }
+  var createId;
+  var Text = {};
+  {
+    let required2 = function(value, maxLength, emptyMessage, longMessage, makeError, collapseWhitespace = true) {
       const trimmed = value.trim();
       const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
       if (!normalized)
@@ -1470,54 +1417,58 @@
       if (normalized.length > maxLength)
         throw makeError(longMessage);
       return normalized;
-    }
-    Text2.required = required;
-    function optional(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
+    }, optional2 = function(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
       const trimmed = value?.trim() ?? "";
       const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
       if (normalized.length > maxLength)
         throw makeError(longMessage);
       return normalized || void 0;
-    }
-    Text2.optional = optional;
-    function key(value) {
+    }, key2 = function(value) {
       return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
-    }
-    Text2.key = key;
-    function assignOptional(target, key2, value) {
+    }, assignOptional2 = function(target, key3, value) {
       if (value !== void 0)
-        target[key2] = value;
-    }
-    Text2.assignOptional = assignOptional;
-    function setOptional(target, key2, value) {
+        target[key3] = value;
+    }, setOptional2 = function(target, key3, value) {
       if (value === void 0)
-        delete target[key2];
+        delete target[key3];
       else
-        target[key2] = value;
-    }
-    Text2.setOptional = setOptional;
-  })(Text = Application.Text || (Application.Text = {}));
-  var Reusable;
-  (function(Reusable2) {
-    function indexByName(records2, nameOf) {
+        target[key3] = value;
+    };
+    required = required2, optional = optional2, key = key2, assignOptional = assignOptional2, setOptional = setOptional2;
+    Text.required = required2;
+    Text.optional = optional2;
+    Text.key = key2;
+    Text.assignOptional = assignOptional2;
+    Text.setOptional = setOptional2;
+  }
+  var required;
+  var optional;
+  var key;
+  var assignOptional;
+  var setOptional;
+  var Reusable = {};
+  {
+    let indexByName2 = function(records2, nameOf) {
       return new Map(records2.map((record) => [Text.key(nameOf(record)), record]));
-    }
-    Reusable2.indexByName = indexByName;
+    };
+    indexByName = indexByName2;
+    Reusable.indexByName = indexByName2;
     async function resolveByName(name, index, create, save) {
-      const key = Text.key(name);
-      const existing = index.get(key);
+      const key2 = Text.key(name);
+      const existing = index.get(key2);
       if (existing)
         return { record: existing, created: false };
       const record = create();
       await save(record);
-      index.set(key, record);
+      index.set(key2, record);
       return { record, created: true };
     }
-    Reusable2.resolveByName = resolveByName;
-  })(Reusable = Application.Reusable || (Application.Reusable = {}));
-  var Completion;
-  (function(Completion2) {
-    function summarize(items) {
+    Reusable.resolveByName = resolveByName;
+  }
+  var indexByName;
+  var Completion = {};
+  {
+    let summarize2 = function(items) {
       const total = items.length;
       const completed = items.filter((item) => item.completed).length;
       const outstanding = total - completed;
@@ -1528,112 +1479,100 @@
         percent: total === 0 ? 0 : Math.round(completed / total * 100),
         complete: total > 0 && outstanding === 0
       };
-    }
-    Completion2.summarize = summarize;
-  })(Completion = Application.Completion || (Application.Completion = {}));
-  var Dates;
-  (function(Dates2) {
-    function isIsoDate(value) {
+    };
+    summarize = summarize2;
+    Completion.summarize = summarize2;
+  }
+  var summarize;
+  var Dates = {};
+  {
+    let isIsoDate2 = function(value) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
         return false;
       const [yearText, monthText, dayText] = value.split("-");
       const year = Number(yearText);
       const month = Number(monthText);
       const day = Number(dayText);
-      const date = new Date(year, month - 1, day);
-      return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
-    }
-    Dates2.isIsoDate = isIsoDate;
-    function localDateTimeToIso(value, timeZone, emptyMessage, invalidMessage, makeError) {
+      const date2 = new Date(year, month - 1, day);
+      return date2.getFullYear() === year && date2.getMonth() === month - 1 && date2.getDate() === day;
+    }, localDateTimeToIso2 = function(value, timeZone, emptyMessage, invalidMessage, makeError) {
       const normalized = value.trim();
       if (!normalized)
         throw makeError(emptyMessage);
       try {
-        return Application.Temporal.localDateTimeToInstant(normalized, timeZone);
+        return Temporal.localDateTimeToInstant(normalized, timeZone);
       } catch {
         throw makeError(invalidMessage);
       }
-    }
-    Dates2.localDateTimeToIso = localDateTimeToIso;
-    function optionalLocalDateTimeToIso(value, timeZone, invalidMessage, makeError) {
+    }, optionalLocalDateTimeToIso2 = function(value, timeZone, invalidMessage, makeError) {
       const normalized = value?.trim();
       if (!normalized)
         return void 0;
       try {
-        return Application.Temporal.localDateTimeToInstant(normalized, timeZone);
+        return Temporal.localDateTimeToInstant(normalized, timeZone);
       } catch {
         throw makeError(invalidMessage);
       }
-    }
-    Dates2.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso;
-  })(Dates = Application.Dates || (Application.Dates = {}));
+    };
+    isIsoDate = isIsoDate2, localDateTimeToIso = localDateTimeToIso2, optionalLocalDateTimeToIso = optionalLocalDateTimeToIso2;
+    Dates.isIsoDate = isIsoDate2;
+    Dates.localDateTimeToIso = localDateTimeToIso2;
+    Dates.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso2;
+  }
+  var isIsoDate;
+  var localDateTimeToIso;
+  var optionalLocalDateTimeToIso;
   function normalizeCurrencyCode(value) {
     const normalized = value.trim().toUpperCase();
     return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
   }
-  Application.normalizeCurrencyCode = normalizeCurrencyCode;
   function normalizeTwoDecimalCurrencyCode(value) {
-    const currency = normalizeCurrencyCode(value);
-    if (!currency)
+    const currency2 = normalizeCurrencyCode(value);
+    if (!currency2)
       return null;
     try {
-      const options = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions();
-      return options.minimumFractionDigits === 2 && options.maximumFractionDigits === 2 ? currency : null;
+      const options = new Intl.NumberFormat("en", { style: "currency", currency: currency2 }).resolvedOptions();
+      return options.minimumFractionDigits === 2 && options.maximumFractionDigits === 2 ? currency2 : null;
     } catch {
       return null;
     }
   }
-  Application.normalizeTwoDecimalCurrencyCode = normalizeTwoDecimalCurrencyCode;
-  var Temporal;
-  (function(Temporal2) {
-    function localIsoDate(date = /* @__PURE__ */ new Date()) {
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, "0");
-      const day = String(date.getDate()).padStart(2, "0");
+  var Temporal = {};
+  {
+    let localIsoDate2 = function(date2 = /* @__PURE__ */ new Date()) {
+      const year = date2.getFullYear();
+      const month = String(date2.getMonth() + 1).padStart(2, "0");
+      const day = String(date2.getDate()).padStart(2, "0");
       return `${year}-${month}-${day}`;
-    }
-    Temporal2.localIsoDate = localIsoDate;
-    function classifyTrip(trip, today = localIsoDate()) {
+    }, classifyTrip2 = function(trip, today = localIsoDate2()) {
       if (trip.endDate < today)
         return "past";
       if (trip.startDate > today)
         return "upcoming";
       return "active";
-    }
-    Temporal2.classifyTrip = classifyTrip;
-    function dayDistance(start, end) {
+    }, dayDistance2 = function(start, end) {
       const [sy, sm, sd] = start.split("-").map(Number);
       const [ey, em, ed] = end.split("-").map(Number);
       return Math.round((Date.UTC(ey ?? 0, (em ?? 1) - 1, ed ?? 1) - Date.UTC(sy ?? 0, (sm ?? 1) - 1, sd ?? 1)) / 864e5);
-    }
-    Temporal2.dayDistance = dayDistance;
-    function isoDateAtNoon(value) {
+    }, isoDateAtNoon2 = function(value) {
       const [year, month, day] = value.split("-").map(Number);
       return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1, 12);
-    }
-    Temporal2.isoDateAtNoon = isoDateAtNoon;
-    function addDays(value, days) {
-      const date = isoDateAtNoon(value);
-      date.setDate(date.getDate() + days);
-      return localIsoDate(date);
-    }
-    Temporal2.addDays = addDays;
-    function startOfIsoWeek(value) {
-      const date = isoDateAtNoon(value);
-      const day = date.getDay() || 7;
-      date.setDate(date.getDate() - day + 1);
-      return localIsoDate(date);
-    }
-    Temporal2.startOfIsoWeek = startOfIsoWeek;
-    function systemTimeZone() {
+    }, addDays2 = function(value, days) {
+      const date2 = isoDateAtNoon2(value);
+      date2.setDate(date2.getDate() + days);
+      return localIsoDate2(date2);
+    }, startOfIsoWeek2 = function(value) {
+      const date2 = isoDateAtNoon2(value);
+      const day = date2.getDay() || 7;
+      date2.setDate(date2.getDate() - day + 1);
+      return localIsoDate2(date2);
+    }, systemTimeZone2 = function() {
       try {
         return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
       } catch {
         return "UTC";
       }
-    }
-    Temporal2.systemTimeZone = systemTimeZone;
-    function isValidTimeZone(value) {
+    }, isValidTimeZone2 = function(value) {
       if (!value || typeof value !== "string") return false;
       try {
         new Intl.DateTimeFormat("en-US", { timeZone: value }).format(0);
@@ -1641,18 +1580,14 @@
       } catch {
         return false;
       }
-    }
-    Temporal2.isValidTimeZone = isValidTimeZone;
-    function normalizeTimeZone(value, fallback = systemTimeZone()) {
+    }, normalizeTimeZone2 = function(value, fallback = systemTimeZone2()) {
       const normalized = value?.trim();
       if (!normalized) return fallback;
-      if (!isValidTimeZone(normalized)) throw new RangeError("Invalid IANA time zone.");
+      if (!isValidTimeZone2(normalized)) throw new RangeError("Invalid IANA time zone.");
       return normalized;
-    }
-    Temporal2.normalizeTimeZone = normalizeTimeZone;
-    function zonedParts(date, timeZone) {
+    }, zonedParts2 = function(date2, timeZone) {
       const formatter = new Intl.DateTimeFormat("en-CA", {
-        timeZone: normalizeTimeZone(timeZone),
+        timeZone: normalizeTimeZone2(timeZone),
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
@@ -1661,30 +1596,23 @@
         second: "2-digit",
         hourCycle: "h23"
       });
-      const parts = Object.fromEntries(formatter.formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+      const parts = Object.fromEntries(formatter.formatToParts(date2).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
       return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
-    }
-    Temporal2.zonedParts = zonedParts;
-    function dateInTimeZone(date = /* @__PURE__ */ new Date(), timeZone = systemTimeZone()) {
-      const parts = zonedParts(date, timeZone);
+    }, dateInTimeZone2 = function(date2 = /* @__PURE__ */ new Date(), timeZone = systemTimeZone2()) {
+      const parts = zonedParts2(date2, timeZone);
       const pad = (value) => String(value).padStart(2, "0");
       return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
-    }
-    Temporal2.dateInTimeZone = dateInTimeZone;
-    function instantToTripLocal(instant, timeZone = systemTimeZone()) {
+    }, instantToTripLocal2 = function(instant, timeZone = systemTimeZone2()) {
       if (!instant) return "";
-      const date = instant instanceof Date ? instant : new Date(instant);
-      if (Number.isNaN(date.getTime())) return "";
-      const parts = zonedParts(date, timeZone);
+      const date2 = instant instanceof Date ? instant : new Date(instant);
+      if (Number.isNaN(date2.getTime())) return "";
+      const parts = zonedParts2(date2, timeZone);
       const pad = (value) => String(value).padStart(2, "0");
       return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`;
-    }
-    Temporal2.instantToTripLocal = instantToTripLocal;
-    function offsetMilliseconds(date, timeZone) {
-      const parts = zonedParts(date, timeZone);
-      return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(date.getTime() / 1e3) * 1e3;
-    }
-    function parseLocalDateTime(value) {
+    }, offsetMilliseconds2 = function(date2, timeZone) {
+      const parts = zonedParts2(date2, timeZone);
+      return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(date2.getTime() / 1e3) * 1e3;
+    }, parseLocalDateTime2 = function(value) {
       const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
       if (!match) throw new RangeError("Invalid local date-time.");
       const [year, month, day, hour, minute] = match.slice(1, 6).map(Number);
@@ -1693,30 +1621,90 @@
       if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second)
         throw new RangeError("Invalid local date-time.");
       return { year, month, day, hour, minute, second };
-    }
-    function localDateTimeToInstant(value, timeZone = systemTimeZone()) {
-      const zone = normalizeTimeZone(timeZone);
-      const target = parseLocalDateTime(value);
+    }, localDateTimeToInstant2 = function(value, timeZone = systemTimeZone2()) {
+      const zone = normalizeTimeZone2(timeZone);
+      const target = parseLocalDateTime2(value);
       const localUtc = Date.UTC(target.year, target.month - 1, target.day, target.hour, target.minute, target.second);
       const probes = [-864e5, -432e5, 0, 432e5, 864e5].map((delta) => new Date(localUtc + delta));
-      const offsets = [...new Set(probes.map((probe) => offsetMilliseconds(probe, zone)))];
+      const offsets = [...new Set(probes.map((probe) => offsetMilliseconds2(probe, zone)))];
       const matches = offsets.map((offset) => new Date(localUtc - offset)).filter((candidate) => {
-        const parts = zonedParts(candidate, zone);
+        const parts = zonedParts2(candidate, zone);
         return parts.year === target.year && parts.month === target.month && parts.day === target.day && parts.hour === target.hour && parts.minute === target.minute && parts.second === target.second;
       }).sort((a, b) => a.getTime() - b.getTime());
       if (!matches.length) throw new RangeError("This local time does not exist in the selected time zone.");
       return matches[0].toISOString();
+    }, resolveEventTimeZone2 = function(event, trip) {
+      return normalizeTimeZone2(event?.timeZone, normalizeTimeZone2(trip?.timeZone));
+    }, formatTripDateTime2 = function(instant, timeZone, options) {
+      return new Intl.DateTimeFormat(void 0, { ...options, timeZone: normalizeTimeZone2(timeZone) }).format(new Date(instant));
+    };
+    localIsoDate = localIsoDate2, classifyTrip = classifyTrip2, dayDistance = dayDistance2, isoDateAtNoon = isoDateAtNoon2, addDays = addDays2, startOfIsoWeek = startOfIsoWeek2, systemTimeZone = systemTimeZone2, isValidTimeZone = isValidTimeZone2, normalizeTimeZone = normalizeTimeZone2, zonedParts = zonedParts2, dateInTimeZone = dateInTimeZone2, instantToTripLocal = instantToTripLocal2, offsetMilliseconds = offsetMilliseconds2, parseLocalDateTime = parseLocalDateTime2, localDateTimeToInstant = localDateTimeToInstant2, resolveEventTimeZone = resolveEventTimeZone2, formatTripDateTime = formatTripDateTime2;
+    Temporal.localIsoDate = localIsoDate2;
+    Temporal.classifyTrip = classifyTrip2;
+    Temporal.dayDistance = dayDistance2;
+    Temporal.isoDateAtNoon = isoDateAtNoon2;
+    Temporal.addDays = addDays2;
+    Temporal.startOfIsoWeek = startOfIsoWeek2;
+    Temporal.systemTimeZone = systemTimeZone2;
+    Temporal.isValidTimeZone = isValidTimeZone2;
+    Temporal.normalizeTimeZone = normalizeTimeZone2;
+    Temporal.zonedParts = zonedParts2;
+    Temporal.dateInTimeZone = dateInTimeZone2;
+    Temporal.instantToTripLocal = instantToTripLocal2;
+    Temporal.localDateTimeToInstant = localDateTimeToInstant2;
+    Temporal.resolveEventTimeZone = resolveEventTimeZone2;
+    Temporal.formatTripDateTime = formatTripDateTime2;
+  }
+  var localIsoDate;
+  var classifyTrip;
+  var dayDistance;
+  var isoDateAtNoon;
+  var addDays;
+  var startOfIsoWeek;
+  var systemTimeZone;
+  var isValidTimeZone;
+  var normalizeTimeZone;
+  var zonedParts;
+  var dateInTimeZone;
+  var instantToTripLocal;
+  var offsetMilliseconds;
+  var parseLocalDateTime;
+  var localDateTimeToInstant;
+  var resolveEventTimeZone;
+  var formatTripDateTime;
+  var DEFAULT_ITEM_CATEGORIES = Object.freeze([
+    "Personal care",
+    "Clothing",
+    "Electronics",
+    "Medicines",
+    "Books & documents",
+    "Miscellaneous"
+  ]);
+  var ItemCategories = Object.freeze({
+    defaults: DEFAULT_ITEM_CATEGORIES,
+    value(item) {
+      const value = typeof item?.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
+      return value || "Miscellaneous";
+    },
+    normalize(value, errorFactory) {
+      const normalized = String(value ?? "").trim().replace(/\s+/g, " ") || "Miscellaneous";
+      if (normalized.length > 80)
+        throw errorFactory("Keep the item category under 80 characters.");
+      return normalized;
+    },
+    list(items) {
+      const seen = /* @__PURE__ */ new Set();
+      const result = [];
+      for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item) => ItemCategories.value(item))]) {
+        const key2 = value.toLocaleLowerCase();
+        if (seen.has(key2))
+          continue;
+        seen.add(key2);
+        result.push(value);
+      }
+      return result;
     }
-    Temporal2.localDateTimeToInstant = localDateTimeToInstant;
-    function resolveEventTimeZone(event, trip) {
-      return normalizeTimeZone(event?.timeZone, normalizeTimeZone(trip?.timeZone));
-    }
-    Temporal2.resolveEventTimeZone = resolveEventTimeZone;
-    function formatTripDateTime(instant, timeZone, options) {
-      return new Intl.DateTimeFormat(void 0, { ...options, timeZone: normalizeTimeZone(timeZone) }).format(new Date(instant));
-    }
-    Temporal2.formatTripDateTime = formatTripDateTime;
-  })(Temporal = Application.Temporal || (Application.Temporal = {}));
+  });
 
   // src/application/snapshots.ts
   var TRIP_SNAPSHOT_PROFILES = Object.freeze({
@@ -1831,11 +1819,9 @@
       return snapshot;
     }
   };
-  Application.TripSnapshotLoader = TripSnapshotLoader;
-  var TripSelectors;
-  (function(TripSelectors2) {
-    const PACKING_STATE_ORDER2 = ["need", "ready", "packed", "with-me", "return-packed", "home"];
-    function selectPreparation(snapshot) {
+  var TripSelectors = {};
+  {
+    let selectPreparation2 = function(snapshot) {
       const items = [...snapshot.preparationTasks].sort((a, b) => {
         if (a.completed !== b.completed)
           return a.completed ? 1 : -1;
@@ -1844,7 +1830,7 @@
           return byCreated;
         return a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
       });
-      const base = Application.Completion.summarize(items);
+      const base = Completion.summarize(items);
       return {
         items,
         summary: {
@@ -1855,9 +1841,7 @@
           complete: base.complete
         }
       };
-    }
-    TripSelectors2.selectPreparation = selectPreparation;
-    function selectTasks(snapshot) {
+    }, selectTasks2 = function(snapshot) {
       const tasks = [...snapshot.tasks ?? []].sort((a, b) => {
         if (a.completed !== b.completed) return a.completed ? 1 : -1;
         if (a.priority === "important" !== (b.priority === "important")) return a.priority === "important" ? -1 : 1;
@@ -1868,7 +1852,7 @@
         const byCreated = a.createdAt.localeCompare(b.createdAt);
         return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
       });
-      const base = Application.Completion.summarize(tasks);
+      const base = Completion.summarize(tasks);
       return {
         items: tasks,
         summary: {
@@ -1881,9 +1865,7 @@
           complete: base.complete
         }
       };
-    }
-    TripSelectors2.selectTasks = selectTasks;
-    function selectPacking(snapshot) {
+    }, selectPacking2 = function(snapshot) {
       const itemsById = new Map(snapshot.items.map((item) => [item.id, item]));
       const rank = new Map(PACKING_STATE_ORDER2.map((state, index) => [state, index]));
       const entries = snapshot.tripItems.map((tripItem) => {
@@ -1903,13 +1885,11 @@
       const departureReady = total - notPacked;
       return {
         entries,
-        library: [...snapshot.items].sort((a, b) => Application.ItemCategories.value(a).localeCompare(Application.ItemCategories.value(b), void 0, { sensitivity: "base" }) || a.name.localeCompare(b.name, void 0, { sensitivity: "base" })).map((item) => ({ item, onTrip: onTripIds.has(item.id) })),
-        categories: Application.ItemCategories.list(snapshot.items),
+        library: [...snapshot.items].sort((a, b) => ItemCategories.value(a).localeCompare(ItemCategories.value(b), void 0, { sensitivity: "base" }) || a.name.localeCompare(b.name, void 0, { sensitivity: "base" })).map((item) => ({ item, onTrip: onTripIds.has(item.id) })),
+        categories: ItemCategories.list(snapshot.items),
         summary: { total, notPacked, departureReady, completionPercent: total === 0 ? 0 : Math.round(departureReady / total * 100), counts }
       };
-    }
-    TripSelectors2.selectPacking = selectPacking;
-    function selectGoalsHabits(snapshot) {
+    }, selectGoalsHabits2 = function(snapshot) {
       const goals = [...snapshot.goals].sort((a, b) => {
         if (a.completed !== b.completed)
           return a.completed ? 1 : -1;
@@ -1924,7 +1904,7 @@
         const byCreated = a.createdAt.localeCompare(b.createdAt);
         return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
       });
-      const goalSummary = Application.Completion.summarize(goals);
+      const goalSummary = Completion.summarize(goals);
       return {
         goals,
         habits,
@@ -1939,9 +1919,7 @@
           flexibleHabits: habits.filter((habit) => habit.cadence === "flexible").length
         }
       };
-    }
-    TripSelectors2.selectGoalsHabits = selectGoalsHabits;
-    function selectMoney(snapshot, now, timeZone = Application.Temporal.systemTimeZone()) {
+    }, selectMoney2 = function(snapshot, now, timeZone = Temporal.systemTimeZone()) {
       if (snapshot.moneyCatalog)
         return snapshot.moneyCatalog;
       const settings = snapshot.moneySettings ?? {
@@ -1991,7 +1969,7 @@
       }).sort((a, b) => a.category.name.localeCompare(b.category.name, void 0, { sensitivity: "base" }));
       const actual = snapshot.expenses.reduce((sum, expense) => sum + expense.amount, 0);
       const allocated = snapshot.categoryBudgets.reduce((sum, budget) => sum + budget.amount, 0);
-      const spentToday = snapshot.expenses.filter((expense) => expense.occurredOn === Application.Temporal.dateInTimeZone(now, timeZone)).reduce((sum, expense) => sum + expense.amount, 0);
+      const spentToday = snapshot.expenses.filter((expense) => expense.occurredOn === Temporal.dateInTimeZone(now, timeZone)).reduce((sum, expense) => sum + expense.amount, 0);
       const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
       const currencyLocked = settings.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0;
       const summary = {
@@ -2017,18 +1995,16 @@
         currencyLocked,
         summary
       };
-    }
-    TripSelectors2.selectMoneySummary = selectMoney;
-    function selectItinerary(snapshot, now, trip) {
-      const timeZone = trip?.timeZone ?? Application.Temporal.systemTimeZone();
-      const money = selectMoney(snapshot, now, timeZone);
+    }, selectItinerary2 = function(snapshot, now, trip) {
+      const timeZone = trip?.timeZone ?? Temporal.systemTimeZone();
+      const money = selectMoney2(snapshot, now, timeZone);
       const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
       const documentsById = new Map(snapshot.documents.map((document2) => [document2.id, document2]));
       const expensesById = new Map(money.expenses.map((entry) => [entry.expense.id, entry]));
       const events = [...snapshot.itineraryEvents];
       const entries = events.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((event) => ({
         event,
-        timeZone: Application.Temporal.resolveEventTimeZone(event, trip),
+        timeZone: Temporal.resolveEventTimeZone(event, trip),
         people: event.personIds.map((id) => peopleById.get(id)).filter((item) => Boolean(item)),
         documents: event.documentIds.map((id) => documentsById.get(id)).filter((item) => Boolean(item)),
         expenses: (event.expenseIds ?? []).map((id) => expensesById.get(id)).filter((item) => Boolean(item))
@@ -2042,13 +2018,11 @@
       };
       if (upcoming[0]) {
         summary.nextStartsAt = upcoming[0].startsAt;
-        summary.nextTimeZone = Application.Temporal.resolveEventTimeZone(upcoming[0], trip);
+        summary.nextTimeZone = Temporal.resolveEventTimeZone(upcoming[0], trip);
       }
       const peopleOptions = [...snapshot.people].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id));
       return { entries, peopleOptions, expenseOptions: money.expenses, summary, timeZone };
-    }
-    TripSelectors2.selectItinerary = selectItinerary;
-    function selectRemember(snapshot, trip) {
+    }, selectRemember2 = function(snapshot, trip) {
       const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
       const placesById = new Map(snapshot.places.map((place) => [place.id, place]));
       const sortedJournal = [...snapshot.journalEntries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
@@ -2058,7 +2032,7 @@
       const encounterEntries = snapshot.encounters.map((encounter) => ({ encounter, person: peopleById.get(encounter.personId) })).filter((entry) => Boolean(entry.person)).sort((a, b) => dateDesc(a.encounter.occurredAt, a.encounter.createdAt, b.encounter.occurredAt, b.encounter.createdAt));
       const placeEntries = snapshot.placeVisits.map((visit) => ({ visit, place: placesById.get(visit.placeId) })).filter((entry) => Boolean(entry.place)).sort((a, b) => dateDesc(a.visit.occurredAt, a.visit.createdAt, b.visit.occurredAt, b.visit.createdAt));
       const catalog = {
-        timeZone: trip?.timeZone ?? Application.Temporal.systemTimeZone(),
+        timeZone: trip?.timeZone ?? Temporal.systemTimeZone(),
         journalEntries: regularJournal,
         encounters: encounterEntries,
         places: placeEntries,
@@ -2069,18 +2043,13 @@
       if (finalReflection)
         catalog.finalReflection = finalReflection;
       return catalog;
-    }
-    TripSelectors2.selectRemember = selectRemember;
-    function selectImportantNotes(snapshot, today) {
+    }, selectImportantNotes2 = function(snapshot, today) {
       return snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    }
-    function taskDueDate(task, timeZone) {
-      return task.dueAt ? Application.Temporal.dateInTimeZone(new Date(task.dueAt), timeZone) : void 0;
-    }
-    function payableDueBy(payable, cutoff) {
+    }, taskDueDate2 = function(task, timeZone) {
+      return task.dueAt ? Temporal.dateInTimeZone(new Date(task.dueAt), timeZone) : void 0;
+    }, payableDueBy2 = function(payable, cutoff) {
       return !payable.paid && Boolean(payable.dueDate) && payable.dueDate <= cutoff;
-    }
-    function activeReminderCount(snapshot, now) {
+    }, activeReminderCount2 = function(snapshot, now) {
       return (snapshot.itineraryEvents ?? []).filter((event) => {
         if (event.completed || event.reminderMinutesBefore === void 0) return false;
         const start = new Date(event.startsAt).getTime();
@@ -2088,17 +2057,16 @@
         const visibleUntil = (event.reminderMinutesBefore ?? 0) === 0 ? start + 15 * 6e4 : start;
         return now.getTime() >= trigger && now.getTime() <= visibleUntil;
       }).length;
-    }
-    function selectTripStatus(snapshot, trip, reference = /* @__PURE__ */ new Date()) {
-      const now = reference instanceof Date ? reference : Application.Temporal.isoDateAtNoon(reference);
-      const timeZone = trip.timeZone ?? Application.Temporal.systemTimeZone();
-      const today = Application.Temporal.dateInTimeZone(now, timeZone);
-      const temporal = Application.Temporal.classifyTrip(trip, today);
+    }, selectTripStatus2 = function(snapshot, trip, reference = /* @__PURE__ */ new Date()) {
+      const now = reference instanceof Date ? reference : Temporal.isoDateAtNoon(reference);
+      const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+      const today = Temporal.dateInTimeZone(now, timeZone);
+      const temporal = Temporal.classifyTrip(trip, today);
       const phase = temporal === "upcoming" ? "departure" : temporal === "past" ? "closure" : today === trip.endDate ? "return" : "active";
-      const preparation = selectPreparation(snapshot);
-      const tasks = selectTasks(snapshot);
-      const packing = selectPacking(snapshot);
-      const money = selectMoney(snapshot, now, timeZone);
+      const preparation = selectPreparation2(snapshot);
+      const tasks = selectTasks2(snapshot);
+      const packing = selectPacking2(snapshot);
+      const money = selectMoney2(snapshot, now, timeZone);
       const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
       const packingDepartureOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready").length;
       const packingActiveAttention = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready" || tripItem.state === "packed").length;
@@ -2106,26 +2074,26 @@
       const closureItemOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "packed" || tripItem.state === "with-me" || tripItem.state === "return-packed").length;
       const openTasks = tasks.items.filter((task) => !task.completed);
       const departureTaskOutstanding = openTasks.filter((task) => {
-        const due = taskDueDate(task, timeZone);
+        const due = taskDueDate2(task, timeZone);
         return Boolean(due) && due <= trip.startDate;
       }).length;
       const activeTaskOutstanding = openTasks.filter((task) => {
-        const due = taskDueDate(task, timeZone);
+        const due = taskDueDate2(task, timeZone);
         return Boolean(due) && due <= today;
       }).length;
       const returnTaskOutstanding = openTasks.filter((task) => {
-        const due = taskDueDate(task, timeZone);
+        const due = taskDueDate2(task, timeZone);
         return Boolean(due) && due <= trip.endDate;
       }).length;
       const closureTaskOutstanding = openTasks.length;
       const payables = money.payables.map((entry) => entry.payable);
       const payablesOutstanding = payables.filter((payable) => !payable.paid).length;
-      const departurePayablesOutstanding = payables.filter((payable) => payableDueBy(payable, trip.startDate)).length;
-      const activePayablesOutstanding = payables.filter((payable) => payableDueBy(payable, today)).length;
+      const departurePayablesOutstanding = payables.filter((payable) => payableDueBy2(payable, trip.startDate)).length;
+      const activePayablesOutstanding = payables.filter((payable) => payableDueBy2(payable, today)).length;
       const returnPayablesOutstanding = payables.filter((payable) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate)).length;
-      const dueHabits = phase === "active" ? habitStatuses(snapshot.habits ?? [], snapshot.habitCheckIns ?? [], today, true) : [];
+      const dueHabits = phase === "active" ? habitStatuses2(snapshot.habits ?? [], snapshot.habitCheckIns ?? [], today, true) : [];
       const habitsOutstanding = dueHabits.filter((habit) => habit.due && !habit.satisfied).length;
-      const remindersOutstanding = phase === "active" ? activeReminderCount(snapshot, now) : 0;
+      const remindersOutstanding = phase === "active" ? activeReminderCount2(snapshot, now) : 0;
       const overBudget = phase === "active" && money.summary.remaining !== void 0 && money.summary.remaining < 0;
       const issues = [];
       let status = "in-progress";
@@ -2135,7 +2103,7 @@
         if (departureTaskOutstanding) issues.push(`${departureTaskOutstanding} ${departureTaskOutstanding === 1 ? "task" : "tasks"} due by departure`);
         if (departurePayablesOutstanding) issues.push(`${departurePayablesOutstanding} ${departurePayablesOutstanding === 1 ? "payment" : "payments"} due by departure`);
         const relevantTotal = preparation.items.length + packing.entries.length + tasks.items.filter((task) => {
-          const due = taskDueDate(task, timeZone);
+          const due = taskDueDate2(task, timeZone);
           return Boolean(due) && due <= trip.startDate;
         }).length + payables.filter((payable) => Boolean(payable.dueDate) && payable.dueDate <= trip.startDate).length;
         status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
@@ -2176,46 +2144,43 @@
         spentToday: money.summary.spentToday,
         remainingBudget: money.summary.remaining
       };
-    }
-    function inHabitPeriod(checkInDate, referenceDate, cadence) {
+    }, inHabitPeriod2 = function(checkInDate, referenceDate, cadence) {
       if (cadence === "daily" || cadence === "flexible")
         return checkInDate === referenceDate;
-      const start = Application.Temporal.startOfIsoWeek(referenceDate);
-      const end = Application.Temporal.addDays(start, 6);
+      const start = Temporal.startOfIsoWeek(referenceDate);
+      const end = Temporal.addDays(start, 6);
       return checkInDate >= start && checkInDate <= end;
-    }
-    function habitStatuses(habits, checkIns, today, active) {
+    }, habitStatuses2 = function(habits, checkIns, today, active) {
       const rank = { daily: 0, weekly: 1, flexible: 2 };
       return [...habits].sort((a, b) => rank[a.cadence] - rank[b.cadence] || a.title.localeCompare(b.title, void 0, { sensitivity: "base" })).map((habit) => ({
         habit,
-        satisfied: checkIns.some((checkIn) => checkIn.habitId === habit.id && inHabitPeriod(checkIn.date, today, habit.cadence)),
+        satisfied: checkIns.some((checkIn) => checkIn.habitId === habit.id && inHabitPeriod2(checkIn.date, today, habit.cadence)),
         due: active && habit.cadence !== "flexible",
         periodLabel: habit.cadence === "daily" ? "Today" : habit.cadence === "weekly" ? "This week" : "Optional today"
       }));
-    }
-    function selectTravel(snapshot, trip, now) {
-      const timeZone = trip.timeZone ?? Application.Temporal.systemTimeZone();
-      const today = Application.Temporal.dateInTimeZone(now, timeZone);
-      const preparation = selectPreparation(snapshot);
-      const tasks = selectTasks(snapshot);
-      const packing = selectPacking(snapshot);
-      const itinerary = selectItinerary(snapshot, now, trip);
-      const goalsHabits = selectGoalsHabits(snapshot);
-      const money = selectMoney(snapshot, now, timeZone);
-      const tripStatus = selectTripStatus(snapshot, trip, now);
-      const importantNotes = selectImportantNotes(snapshot, today);
-      const status = Application.Temporal.classifyTrip(trip, today);
+    }, selectTravel2 = function(snapshot, trip, now) {
+      const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+      const today = Temporal.dateInTimeZone(now, timeZone);
+      const preparation = selectPreparation2(snapshot);
+      const tasks = selectTasks2(snapshot);
+      const packing = selectPacking2(snapshot);
+      const itinerary = selectItinerary2(snapshot, now, trip);
+      const goalsHabits = selectGoalsHabits2(snapshot);
+      const money = selectMoney2(snapshot, now, timeZone);
+      const tripStatus2 = selectTripStatus2(snapshot, trip, now);
+      const importantNotes = selectImportantNotes2(snapshot, today);
+      const status = Temporal.classifyTrip(trip, today);
       const active = status === "active";
-      const todayEvents = itinerary.entries.filter((entry) => Application.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === today);
+      const todayEvents = itinerary.entries.filter((entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === today);
       const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && new Date(entry.event.startsAt).getTime() >= now.getTime());
-      const upcomingEvents = upcoming.filter((entry) => Application.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) !== today).slice(0, 4);
+      const upcomingEvents = upcoming.filter((entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) !== today).slice(0, 4);
       const preparationOutstanding = preparation.items.filter((task) => !task.completed);
       const preparationCompleted = preparation.items.filter((task) => task.completed);
       const tasksOutstanding = tasks.items.filter((task) => !task.completed);
       const tasksCompleted = tasks.items.filter((task) => task.completed);
       const goalsOutstanding = goalsHabits.goals.filter((goal) => !goal.completed);
       const goalsCompleted = goalsHabits.goals.filter((goal) => goal.completed);
-      const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active);
+      const habits = habitStatuses2(goalsHabits.habits, snapshot.habitCheckIns, today, active);
       const packingAttention = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready" || tripItem.state === "packed");
       const withMe = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me");
       const activeReminders = itinerary.entries.filter((entry) => !entry.event.completed && entry.event.reminderMinutesBefore !== void 0).map((entry) => {
@@ -2243,18 +2208,16 @@
       };
       if (money.summary.remaining !== void 0) summary.remainingBudget = money.summary.remaining;
       if (upcoming[0]) summary.nextEvent = upcoming[0];
-      const context = { status, today, dayCount: Application.Temporal.dayDistance(trip.startDate, trip.endDate) + 1 };
-      if (active) context.dayNumber = Application.Temporal.dayDistance(trip.startDate, today) + 1;
-      return { trip, context, summary, todayEvents, upcomingEvents, preparationOutstanding, preparationCompleted, tasksOutstanding, tasksCompleted, goalsOutstanding, goalsCompleted, habits, packingAttention, withMe, activeReminders, importantNotes, duePayables, money, tripStatus };
-    }
-    TripSelectors2.selectTravel = selectTravel;
-    function selectReturn(snapshot, trip, now) {
-      const timeZone = trip.timeZone ?? Application.Temporal.systemTimeZone();
-      const tasks = selectTasks(snapshot);
-      const packing = selectPacking(snapshot);
-      const itinerary = selectItinerary(snapshot, now, trip);
-      const money = selectMoney(snapshot, now, timeZone);
-      const today = Application.Temporal.dateInTimeZone(now, timeZone);
+      const context = { status, today, dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1 };
+      if (active) context.dayNumber = Temporal.dayDistance(trip.startDate, today) + 1;
+      return { trip, context, summary, todayEvents, upcomingEvents, preparationOutstanding, preparationCompleted, tasksOutstanding, tasksCompleted, goalsOutstanding, goalsCompleted, habits, packingAttention, withMe, activeReminders, importantNotes, duePayables, money, tripStatus: tripStatus2 };
+    }, selectReturn2 = function(snapshot, trip, now) {
+      const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+      const tasks = selectTasks2(snapshot);
+      const packing = selectPacking2(snapshot);
+      const itinerary = selectItinerary2(snapshot, now, trip);
+      const money = selectMoney2(snapshot, now, timeZone);
+      const today = Temporal.dateInTimeZone(now, timeZone);
       const needsReturnPacking = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me");
       const returnPacked = packing.entries.filter(({ tripItem }) => tripItem.state === "return-packed");
       const home = packing.entries.filter(({ tripItem }) => tripItem.state === "home");
@@ -2264,13 +2227,13 @@
       const tasksCompleted = tasks.items.filter((task) => task.completed);
       const outstandingPayables = money.payables.filter(({ payable }) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate));
       const duePayables = outstandingPayables.filter(({ payable }) => Boolean(payable.dueDate) && payable.dueDate <= trip.endDate);
-      const departureEvents = itinerary.entries.filter((entry) => Application.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === trip.endDate);
+      const departureEvents = itinerary.entries.filter((entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === trip.endDate);
       const trackedItems = needsStatus.length + needsReturnPacking.length + returnPacked.length + home.length;
       const obligations = tasksOutstanding.length + outstandingPayables.length;
       const attention = needsStatus.length + needsReturnPacking.length + returnPacked.length + tasksOutstanding.length + outstandingPayables.length;
       return {
         trip,
-        context: { status: Application.Temporal.classifyTrip(trip, today), today, dayOffset: Application.Temporal.dayDistance(today, trip.endDate) },
+        context: { status: Temporal.classifyTrip(trip, today), today, dayOffset: Temporal.dayDistance(today, trip.endDate) },
         summary: { toPack: needsReturnPacking.length, returnPacked: returnPacked.length, home: home.length, trackedItems, needsStatus: needsStatus.length, obligations, paymentCount: outstandingPayables.length, reconciliationPercent: trackedItems === 0 ? 100 : Math.round(home.length / trackedItems * 100), clear: attention === 0 },
         needsReturnPacking,
         returnPacked,
@@ -2284,29 +2247,55 @@
         departureEvents,
         money
       };
-    }
-    TripSelectors2.selectReturn = selectReturn;
-    function selectTripHeader(snapshot, trip, now) {
-      return { tripStatus: selectTripStatus(snapshot, trip, now), money: selectMoney(snapshot, now, trip.timeZone ?? Application.Temporal.systemTimeZone()) };
-    }
-    TripSelectors2.selectTripHeader = selectTripHeader;
-    function selectToday(snapshot, trip, now) {
-      return selectTravel(snapshot, trip, now);
-    }
-    TripSelectors2.selectToday = selectToday;
-  })(TripSelectors = Application.TripSelectors || (Application.TripSelectors = {}));
+    }, selectTripHeader2 = function(snapshot, trip, now) {
+      return { tripStatus: selectTripStatus2(snapshot, trip, now), money: selectMoney2(snapshot, now, trip.timeZone ?? Temporal.systemTimeZone()) };
+    }, selectToday2 = function(snapshot, trip, now) {
+      return selectTravel2(snapshot, trip, now);
+    };
+    selectPreparation = selectPreparation2, selectTasks = selectTasks2, selectPacking = selectPacking2, selectGoalsHabits = selectGoalsHabits2, selectMoney = selectMoney2, selectItinerary = selectItinerary2, selectRemember = selectRemember2, selectImportantNotes = selectImportantNotes2, taskDueDate = taskDueDate2, payableDueBy = payableDueBy2, activeReminderCount = activeReminderCount2, selectTripStatus = selectTripStatus2, inHabitPeriod = inHabitPeriod2, habitStatuses = habitStatuses2, selectTravel = selectTravel2, selectReturn = selectReturn2, selectTripHeader = selectTripHeader2, selectToday = selectToday2;
+    const PACKING_STATE_ORDER2 = ["need", "ready", "packed", "with-me", "return-packed", "home"];
+    TripSelectors.selectPreparation = selectPreparation2;
+    TripSelectors.selectTasks = selectTasks2;
+    TripSelectors.selectPacking = selectPacking2;
+    TripSelectors.selectGoalsHabits = selectGoalsHabits2;
+    TripSelectors.selectMoneySummary = selectMoney2;
+    TripSelectors.selectItinerary = selectItinerary2;
+    TripSelectors.selectRemember = selectRemember2;
+    TripSelectors.selectTravel = selectTravel2;
+    TripSelectors.selectReturn = selectReturn2;
+    TripSelectors.selectTripHeader = selectTripHeader2;
+    TripSelectors.selectToday = selectToday2;
+  }
+  var selectPreparation;
+  var selectTasks;
+  var selectPacking;
+  var selectGoalsHabits;
+  var selectMoney;
+  var selectItinerary;
+  var selectRemember;
+  var selectImportantNotes;
+  var taskDueDate;
+  var payableDueBy;
+  var activeReminderCount;
+  var selectTripStatus;
+  var inHabitPeriod;
+  var habitStatuses;
+  var selectTravel;
+  var selectReturn;
+  var selectTripHeader;
+  var selectToday;
   var TripReadModelService = class {
     constructor(loader) {
       this.loader = loader;
     }
     async workspace(trip, lifecycle, now = /* @__PURE__ */ new Date()) {
       const snapshot = await this.loader.load(trip.id, lifecycle);
-      const header = Application.TripSelectors.selectTripHeader(snapshot, trip, now);
+      const header = TripSelectors.selectTripHeader(snapshot, trip, now);
       return {
         plan: lifecycle === "plan" ? this.plan(snapshot, trip, now) : null,
-        travel: lifecycle === "travel" ? Application.TripSelectors.selectTravel(snapshot, trip, now) : null,
-        returns: lifecycle === "return" ? Application.TripSelectors.selectReturn(snapshot, trip, now) : null,
-        remember: lifecycle === "remember" ? Application.TripSelectors.selectRemember(snapshot, trip) : null,
+        travel: lifecycle === "travel" ? TripSelectors.selectTravel(snapshot, trip, now) : null,
+        returns: lifecycle === "return" ? TripSelectors.selectReturn(snapshot, trip, now) : null,
+        remember: lifecycle === "remember" ? TripSelectors.selectRemember(snapshot, trip) : null,
         tripStatus: header.tripStatus,
         money: header.money
       };
@@ -2317,34 +2306,33 @@
       if (lifecycle === "plan")
         return this.plan(snapshot, trip, now);
       if (lifecycle === "travel")
-        return Application.TripSelectors.selectTravel(snapshot, trip, now);
+        return TripSelectors.selectTravel(snapshot, trip, now);
       if (lifecycle === "return")
-        return Application.TripSelectors.selectReturn(snapshot, trip, now);
+        return TripSelectors.selectReturn(snapshot, trip, now);
       if (lifecycle === "remember")
-        return Application.TripSelectors.selectRemember(snapshot, trip);
+        return TripSelectors.selectRemember(snapshot, trip);
       return null;
     }
     async moneyWorkspace(trip, now = /* @__PURE__ */ new Date()) {
       const snapshot = await this.loader.load(trip.id, "money");
-      return Application.TripSelectors.selectTripHeader(snapshot, trip, now);
+      return TripSelectors.selectTripHeader(snapshot, trip, now);
     }
     async todayTrips(trips, now = /* @__PURE__ */ new Date()) {
       const snapshots = await this.loader.loadMany(trips.map((trip) => trip.id), "today");
-      return new Map(trips.map((trip) => [trip.id, Application.TripSelectors.selectToday(snapshots.get(trip.id), trip, now)]));
+      return new Map(trips.map((trip) => [trip.id, TripSelectors.selectToday(snapshots.get(trip.id), trip, now)]));
     }
     plan(snapshot, trip, now) {
-      const tasks = Application.TripSelectors.selectTasks(snapshot);
-      tasks.timeZone = trip.timeZone ?? Application.Temporal.systemTimeZone();
+      const tasks = TripSelectors.selectTasks(snapshot);
+      tasks.timeZone = trip.timeZone ?? Temporal.systemTimeZone();
       return {
-        preparation: Application.TripSelectors.selectPreparation(snapshot),
+        preparation: TripSelectors.selectPreparation(snapshot),
         tasks,
-        packing: Application.TripSelectors.selectPacking(snapshot),
-        itinerary: Application.TripSelectors.selectItinerary(snapshot, now, trip),
-        goalsHabits: Application.TripSelectors.selectGoalsHabits(snapshot)
+        packing: TripSelectors.selectPacking(snapshot),
+        itinerary: TripSelectors.selectItinerary(snapshot, now, trip),
+        goalsHabits: TripSelectors.selectGoalsHabits(snapshot)
       };
     }
   };
-  Application.TripReadModelService = TripReadModelService;
 
   // src/application/services.ts
   var PreparationValidationError = class extends Error {
@@ -2353,13 +2341,12 @@
       this.name = "PreparationValidationError";
     }
   };
-  Application.PreparationValidationError = PreparationValidationError;
   var PreparationService = class {
     constructor(repository) {
       this.repository = repository;
     }
     async catalog(tripId) {
-      return Application.TripSelectors.selectPreparation({ preparationTasks: await this.repository.listForTrip(tripId) });
+      return TripSelectors.selectPreparation({ preparationTasks: await this.repository.listForTrip(tripId) });
     }
     get(id) {
       return this.repository.get(id);
@@ -2368,7 +2355,7 @@
       const title = this.validateTitle(input.title);
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const task = {
-        id: Application.Records.createId("prep"),
+        id: Records.createId("prep"),
         tripId,
         title,
         completed: false,
@@ -2404,13 +2391,12 @@
       return this.repository.delete(id);
     }
     validateTitle(value) {
-      return Application.Text.required(value, 180, "Add something that needs to be done.", "Keep the preparation task under 180 characters.", (message) => new PreparationValidationError(message));
+      return Text.required(value, 180, "Add something that needs to be done.", "Keep the preparation task under 180 characters.", (message) => new PreparationValidationError(message));
     }
     async requireTask(id) {
-      return Application.Records.require(this.repository.get(id), "Preparation task not found.");
+      return Records.require(this.repository.get(id), "Preparation task not found.");
     }
   };
-  Application.PreparationService = PreparationService;
   var TASK_PRIORITIES = ["normal", "important"];
   var TaskValidationError = class extends Error {
     constructor(message) {
@@ -2418,7 +2404,6 @@
       this.name = "TaskValidationError";
     }
   };
-  Application.TaskValidationError = TaskValidationError;
   var TaskService = class {
     constructor(repository, tripRepository) {
       this.repository = repository;
@@ -2426,8 +2411,8 @@
     }
     async catalog(tripId) {
       const [tasks, trip] = await Promise.all([this.repository.listForTrip(tripId), this.tripRepository.get(tripId)]);
-      const catalog = Application.TripSelectors.selectTasks({ tasks });
-      catalog.timeZone = trip?.timeZone ?? Application.Temporal.systemTimeZone();
+      const catalog = TripSelectors.selectTasks({ tasks });
+      catalog.timeZone = trip?.timeZone ?? Temporal.systemTimeZone();
       return catalog;
     }
     get(id) {
@@ -2436,7 +2421,7 @@
     async create(tripId, input) {
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const task = {
-        id: Application.Records.createId("task"),
+        id: Records.createId("task"),
         tripId,
         title: this.validateTitle(input.title),
         completed: false,
@@ -2446,7 +2431,7 @@
       };
       const dueAt = await this.normalizeDueAt(tripId, input.dueAtLocal);
       if (dueAt) task.dueAt = dueAt;
-      Application.Text.setOptional(task, "note", this.validateNote(input.note));
+      Text.setOptional(task, "note", this.validateNote(input.note));
       await this.repository.save(task);
       return task;
     }
@@ -2461,7 +2446,7 @@
       const dueAt = await this.normalizeDueAt(existing.tripId, input.dueAtLocal);
       if (dueAt) task.dueAt = dueAt;
       else delete task.dueAt;
-      Application.Text.setOptional(task, "note", this.validateNote(input.note));
+      Text.setOptional(task, "note", this.validateNote(input.note));
       await this.repository.save(task);
       return task;
     }
@@ -2476,7 +2461,7 @@
       return this.repository.delete(id);
     }
     validateTitle(value) {
-      return Application.Text.required(value, 180, "Add a task to do.", "Keep the task under 180 characters.", (message) => new TaskValidationError(message));
+      return Text.required(value, 180, "Add a task to do.", "Keep the task under 180 characters.", (message) => new TaskValidationError(message));
     }
     validatePriority(value) {
       if (!TASK_PRIORITIES.includes(value)) throw new TaskValidationError("Choose a valid task priority.");
@@ -2489,14 +2474,13 @@
     }
     async normalizeDueAt(tripId, value) {
       if (!value?.trim()) return void 0;
-      const trip = await Application.Records.require(this.tripRepository.get(tripId), "Trip not found.");
-      return Application.Dates.optionalLocalDateTimeToIso(value, trip.timeZone ?? Application.Temporal.systemTimeZone(), "Choose a valid task date and time.", (message) => new TaskValidationError(message));
+      const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
+      return Dates.optionalLocalDateTimeToIso(value, trip.timeZone ?? Temporal.systemTimeZone(), "Choose a valid task date and time.", (message) => new TaskValidationError(message));
     }
     async requireTask(id) {
-      return Application.Records.require(this.repository.get(id), "Task not found.");
+      return Records.require(this.repository.get(id), "Task not found.");
     }
   };
-  Application.TaskService = TaskService;
   var HABIT_CADENCES = ["daily", "weekly", "flexible"];
   var GoalsHabitsValidationError = class extends Error {
     constructor(message) {
@@ -2504,7 +2488,6 @@
       this.name = "GoalsHabitsValidationError";
     }
   };
-  Application.GoalsHabitsValidationError = GoalsHabitsValidationError;
   var GoalsHabitsService = class {
     constructor(goals, habits, habitCheckIns) {
       this.goals = goals;
@@ -2513,7 +2496,7 @@
     }
     async catalog(tripId) {
       const [goals, habits] = await Promise.all([this.goals.listForTrip(tripId), this.habits.listForTrip(tripId)]);
-      return Application.TripSelectors.selectGoalsHabits({ goals, habits });
+      return TripSelectors.selectGoalsHabits({ goals, habits });
     }
     goal(id) {
       return this.goals.get(id);
@@ -2524,7 +2507,7 @@
     async createGoal(tripId, input) {
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const goal = {
-        id: Application.Records.createId("goal"),
+        id: Records.createId("goal"),
         tripId,
         title: this.validateTitle(input.title, "goal"),
         completed: false,
@@ -2558,7 +2541,7 @@
     async createHabit(tripId, input) {
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const habit = {
-        id: Application.Records.createId("habit"),
+        id: Records.createId("habit"),
         tripId,
         title: this.validateTitle(input.title, "habit"),
         cadence: this.validateCadence(input.cadence),
@@ -2584,7 +2567,7 @@
       await this.habits.deleteWithCheckIns(id, checkIns);
     }
     validateTitle(value, kind) {
-      return Application.Text.required(value, 180, kind === "goal" ? "Add a goal to accomplish." : "Add a habit to maintain.", `Keep the ${kind} under 180 characters.`, (message) => new GoalsHabitsValidationError(message));
+      return Text.required(value, 180, kind === "goal" ? "Add a goal to accomplish." : "Add a habit to maintain.", `Keep the ${kind} under 180 characters.`, (message) => new GoalsHabitsValidationError(message));
     }
     validateCadence(value) {
       if (!HABIT_CADENCES.includes(value))
@@ -2592,46 +2575,12 @@
       return value;
     }
     async requireGoal(id) {
-      return Application.Records.require(this.goals.get(id), "Goal not found.");
+      return Records.require(this.goals.get(id), "Goal not found.");
     }
     async requireHabit(id) {
-      return Application.Records.require(this.habits.get(id), "Habit not found.");
+      return Records.require(this.habits.get(id), "Habit not found.");
     }
   };
-  Application.GoalsHabitsService = GoalsHabitsService;
-  var DEFAULT_ITEM_CATEGORIES = Object.freeze([
-    "Personal care",
-    "Clothing",
-    "Electronics",
-    "Medicines",
-    "Books & documents",
-    "Miscellaneous"
-  ]);
-  Application.ItemCategories = Object.freeze({
-    defaults: DEFAULT_ITEM_CATEGORIES,
-    value(item) {
-      const value = typeof item?.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
-      return value || "Miscellaneous";
-    },
-    normalize(value, errorFactory) {
-      const normalized = String(value ?? "").trim().replace(/\s+/g, " ") || "Miscellaneous";
-      if (normalized.length > 80)
-        throw errorFactory("Keep the item category under 80 characters.");
-      return normalized;
-    },
-    list(items) {
-      const seen = /* @__PURE__ */ new Set();
-      const result = [];
-      for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item) => Application.ItemCategories.value(item))]) {
-        const key = value.toLocaleLowerCase();
-        if (seen.has(key))
-          continue;
-        seen.add(key);
-        result.push(value);
-      }
-      return result;
-    }
-  });
   var PACKING_STATES = [
     "need",
     "ready",
@@ -2646,7 +2595,6 @@
       this.name = "PackingValidationError";
     }
   };
-  Application.PackingValidationError = PackingValidationError;
   var PackingService = class {
     constructor(itemRepository, tripItemRepository) {
       this.itemRepository = itemRepository;
@@ -2654,7 +2602,7 @@
     }
     async catalog(tripId) {
       const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
-      return Application.TripSelectors.selectPacking({ items, tripItems });
+      return TripSelectors.selectPacking({ items, tripItems });
     }
     getTripItem(id) {
       return this.tripItemRepository.get(id);
@@ -2665,12 +2613,12 @@
     async add(tripId, input) {
       const name = this.validateName(input.name);
       const quantity = this.validateQuantity(input.quantity);
-      const category = Application.ItemCategories.normalize(input.category, (message) => new PackingValidationError(message));
+      const category = ItemCategories.normalize(input.category, (message) => new PackingValidationError(message));
       const existingItems = await this.itemRepository.list();
-      const itemIndex = Application.Reusable.indexByName(existingItems, (candidate) => candidate.name);
-      const resolvedItem = await Application.Reusable.resolveByName(name, itemIndex, () => {
+      const itemIndex = Reusable.indexByName(existingItems, (candidate) => candidate.name);
+      const resolvedItem = await Reusable.resolveByName(name, itemIndex, () => {
         const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-        return { id: Application.Records.createId("item"), name, category, createdAt: timestamp, updatedAt: timestamp };
+        return { id: Records.createId("item"), name, category, createdAt: timestamp, updatedAt: timestamp };
       }, (item2) => this.itemRepository.save(item2));
       const item = resolvedItem.record;
       const createdItem = resolvedItem.created;
@@ -2691,7 +2639,7 @@
       return { item, tripItem };
     }
     async addLibraryItem(tripId, itemId) {
-      const item = await Application.Records.require(this.itemRepository.get(itemId), "Item not found.");
+      const item = await Records.require(this.itemRepository.get(itemId), "Item not found.");
       const tripItems = await this.tripItemRepository.listForTrip(tripId);
       if (tripItems.some((candidate) => candidate.itemId === item.id)) {
         throw new PackingValidationError("That item is already on this trip.");
@@ -2737,7 +2685,7 @@
     createTripItem(tripId, itemId, quantity, acquiredDuringTrip) {
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       return {
-        id: Application.Records.createId("trip-item"),
+        id: Records.createId("trip-item"),
         tripId,
         itemId,
         state: acquiredDuringTrip ? "with-me" : "need",
@@ -2748,13 +2696,13 @@
       };
     }
     async requireTripItem(id) {
-      return Application.Records.require(this.tripItemRepository.get(id), "Trip item not found.");
+      return Records.require(this.tripItemRepository.get(id), "Trip item not found.");
     }
     validateName(value) {
-      return Application.Text.required(value, 120, "Add an item name.", "Keep the item name under 120 characters.", (message) => new PackingValidationError(message));
+      return Text.required(value, 120, "Add an item name.", "Keep the item name under 120 characters.", (message) => new PackingValidationError(message));
     }
     validateQuantity(value) {
-      if (!Number.isInteger(value) || value < 1 || value > TravelCompanion.Data.DATA_LIMITS.tripItemQuantity) {
+      if (!Number.isInteger(value) || value < 1 || value > DATA_LIMITS.tripItemQuantity) {
         throw new PackingValidationError("Quantity must be a whole number from 1 to 9,999.");
       }
       return value;
@@ -2764,11 +2712,10 @@
         throw new PackingValidationError("Choose a valid item state.");
       return value;
     }
-    applyOptional(target, key, value, maxLength, message) {
-      Application.Text.setOptional(target, key, Application.Text.optional(value, maxLength, message, (error) => new PackingValidationError(error)));
+    applyOptional(target, key2, value, maxLength, message) {
+      Text.setOptional(target, key2, Text.optional(value, maxLength, message, (error) => new PackingValidationError(error)));
     }
   };
-  Application.PackingService = PackingService;
   var REMINDER_VALUES = [0, 15, 30, 60, 120, 1440];
   var ItineraryValidationError = class extends Error {
     constructor(message) {
@@ -2776,7 +2723,6 @@
       this.name = "ItineraryValidationError";
     }
   };
-  Application.ItineraryValidationError = ItineraryValidationError;
   var ItineraryService = class {
     constructor(itineraryRepository, documents, snapshotLoader, tripRepository) {
       this.itineraryRepository = itineraryRepository;
@@ -2790,7 +2736,7 @@
         this.snapshotLoader.load(tripId, "itinerary"),
         this.tripRepository.get(tripId)
       ]);
-      return Application.TripSelectors.selectItinerary(snapshot, now, trip ?? { timeZone: Application.Temporal.systemTimeZone() });
+      return TripSelectors.selectItinerary(snapshot, now, trip ?? { timeZone: Temporal.systemTimeZone() });
     }
     get(id) {
       return this.itineraryRepository.get(id);
@@ -2803,14 +2749,14 @@
         this.snapshotLoader.load(event.tripId, "itinerary"),
         this.tripRepository.get(event.tripId)
       ]);
-      const catalog = Application.TripSelectors.selectItinerary(snapshot, /* @__PURE__ */ new Date(), trip ?? { timeZone: Application.Temporal.systemTimeZone() });
+      const catalog = TripSelectors.selectItinerary(snapshot, /* @__PURE__ */ new Date(), trip ?? { timeZone: Temporal.systemTimeZone() });
       return catalog.entries.find((entry) => entry.event.id === id);
     }
     async create(tripId, input) {
       const normalized = await this.normalize(input, tripId);
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const event = {
-        id: Application.Records.createId("event"),
+        id: Records.createId("event"),
         tripId,
         title: normalized.title,
         startsAt: normalized.startsAt,
@@ -2821,16 +2767,16 @@
         createdAt: timestamp,
         updatedAt: timestamp
       };
-      Application.Text.setOptional(event, "location", normalized.location);
-      Application.Text.setOptional(event, "timeZone", normalized.timeZone);
+      Text.setOptional(event, "location", normalized.location);
+      Text.setOptional(event, "timeZone", normalized.timeZone);
       if (normalized.reminderMinutesBefore !== void 0)
         event.reminderMinutesBefore = normalized.reminderMinutesBefore;
-      Application.Text.setOptional(event, "notes", normalized.notes);
+      Text.setOptional(event, "notes", normalized.notes);
       await this.itineraryRepository.save(event);
       return event;
     }
     async update(id, input) {
-      const existing = await Application.Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
+      const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
       const normalized = await this.normalize(input, existing.tripId);
       const next = {
         ...existing,
@@ -2841,13 +2787,13 @@
         expenseIds: normalized.expenseIds,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
-      Application.Text.setOptional(next, "location", normalized.location);
-      Application.Text.setOptional(next, "timeZone", normalized.timeZone);
+      Text.setOptional(next, "location", normalized.location);
+      Text.setOptional(next, "timeZone", normalized.timeZone);
       if (normalized.reminderMinutesBefore === void 0)
         delete next.reminderMinutesBefore;
       else
         next.reminderMinutesBefore = normalized.reminderMinutesBefore;
-      Application.Text.setOptional(next, "notes", normalized.notes);
+      Text.setOptional(next, "notes", normalized.notes);
       await this.itineraryRepository.save(next);
       return next;
     }
@@ -2855,7 +2801,7 @@
       return this.itineraryRepository.delete(id);
     }
     async setCompleted(id, completed) {
-      const existing = await Application.Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
+      const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
       if (Boolean(existing.completed) === completed)
         return existing;
       const next = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
@@ -2863,17 +2809,17 @@
       return next;
     }
     async normalize(input, tripId) {
-      const title = Application.Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", (message) => new ItineraryValidationError(message));
-      const trip = await Application.Records.require(this.tripRepository.get(tripId), "Trip not found.");
-      const tripTimeZone = trip.timeZone ?? Application.Temporal.systemTimeZone();
+      const title = Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", (message) => new ItineraryValidationError(message));
+      const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
+      const tripTimeZone = trip.timeZone ?? Temporal.systemTimeZone();
       const override = input.timeZone?.trim();
-      if (override && !Application.Temporal.isValidTimeZone(override))
+      if (override && !Temporal.isValidTimeZone(override))
         throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
       const effectiveTimeZone = override || tripTimeZone;
-      const startsAt = Application.Dates.localDateTimeToIso(input.startsAtLocal, effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", (message) => new ItineraryValidationError(message));
+      const startsAt = Dates.localDateTimeToIso(input.startsAtLocal, effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", (message) => new ItineraryValidationError(message));
       const timeZone = override && override !== tripTimeZone ? override : void 0;
-      const location = Application.Text.optional(input.location, 180, "Keep the location under 180 characters.", (message) => new ItineraryValidationError(message));
-      const notes = Application.Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", (message) => new ItineraryValidationError(message));
+      const location = Text.optional(input.location, 180, "Keep the location under 180 characters.", (message) => new ItineraryValidationError(message));
+      const notes = Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", (message) => new ItineraryValidationError(message));
       const reminderMinutesBefore = this.normalizeReminder(input.reminderMinutesBefore);
       const personIds = [...new Set(input.personIds ?? [])];
       const documentTitles = this.parseRelationshipNames(input.documents ?? "", 180, "document");
@@ -2907,16 +2853,15 @@
           continue;
         if (value.length > maxLength)
           throw new ItineraryValidationError(`Keep each ${label} name under ${maxLength} characters.`);
-        const key = Application.Text.key(value);
-        if (!seen.has(key)) {
-          seen.add(key);
+        const key2 = Text.key(value);
+        if (!seen.has(key2)) {
+          seen.add(key2);
           values.push(value);
         }
       }
       return values;
     }
   };
-  Application.ItineraryService = ItineraryService;
   var TravelService = class {
     constructor(preparation, tasks, packing, goalsHabits, habitCheckIns, snapshotLoader) {
       this.preparation = preparation;
@@ -2928,7 +2873,7 @@
     }
     async catalog(trip, now = /* @__PURE__ */ new Date()) {
       const snapshot = await this.snapshotLoader.load(trip.id, "travel");
-      return Application.TripSelectors.selectTravel(snapshot, trip, now);
+      return TripSelectors.selectTravel(snapshot, trip, now);
     }
     setPreparationCompleted(id, completed) {
       return this.preparation.setCompleted(id, completed);
@@ -2942,12 +2887,12 @@
     advanceItem(id) {
       return this.packing.advance(id);
     }
-    async setHabitSatisfied(habitId, tripId, date, satisfied) {
+    async setHabitSatisfied(habitId, tripId, date2, satisfied) {
       const habit = await this.goalsHabits.habit(habitId);
       if (!habit || habit.tripId !== tripId)
         throw new Error("Habit not found for this trip.");
       const existing = await this.habitCheckIns.listForHabit(habitId);
-      const matching = existing.filter((checkIn) => this.inHabitPeriod(checkIn.date, date, habit.cadence));
+      const matching = existing.filter((checkIn) => this.inHabitPeriod(checkIn.date, date2, habit.cadence));
       if (!satisfied) {
         await Promise.all(matching.map((checkIn) => this.habitCheckIns.delete(checkIn.id)));
         return;
@@ -2956,22 +2901,21 @@
         return;
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       await this.habitCheckIns.save({
-        id: Application.Records.createId("habit-checkin"),
+        id: Records.createId("habit-checkin"),
         tripId,
         habitId,
-        date,
+        date: date2,
         createdAt: timestamp
       });
     }
     inHabitPeriod(checkInDate, referenceDate, cadence) {
       if (cadence === "daily" || cadence === "flexible")
         return checkInDate === referenceDate;
-      const start = Application.Temporal.startOfIsoWeek(referenceDate);
-      const end = Application.Temporal.addDays(start, 6);
+      const start = Temporal.startOfIsoWeek(referenceDate);
+      const end = Temporal.addDays(start, 6);
       return checkInDate >= start && checkInDate <= end;
     }
   };
-  Application.TravelService = TravelService;
   var GlobalTodayService = class {
     constructor(trips, readModels, travel) {
       this.trips = trips;
@@ -2979,7 +2923,7 @@
       this.travel = travel;
     }
     async catalog(now = /* @__PURE__ */ new Date()) {
-      const today = Application.Temporal.localIsoDate(now);
+      const today = Temporal.localIsoDate(now);
       const tripCatalog = await this.trips.catalog("all");
       const activeTrips = tripCatalog.items.filter((trip) => this.trips.classify(trip, now) === "active");
       const nextUpcoming = tripCatalog.items.filter((trip) => this.trips.classify(trip, now) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate) || a.name.localeCompare(b.name, void 0, { sensitivity: "base" }))[0];
@@ -3028,8 +2972,8 @@
     setGoalCompleted(id, completed) {
       return this.travel.setGoalCompleted(id, completed);
     }
-    setHabitSatisfied(habitId, tripId, date, satisfied) {
-      return this.travel.setHabitSatisfied(habitId, tripId, date, satisfied);
+    setHabitSatisfied(habitId, tripId, date2, satisfied) {
+      return this.travel.setHabitSatisfied(habitId, tripId, date2, satisfied);
     }
     advanceItem(id) {
       return this.travel.advanceItem(id);
@@ -3038,13 +2982,12 @@
       const candidates = focusTrips.flatMap((focus) => focus.catalog.summary.nextEvent ? [{ trip: focus.trip, entry: focus.catalog.summary.nextEvent }] : []).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
       const candidate = candidates[0];
       if (!candidate) return void 0;
-      const timeZone = candidate.entry.timeZone ?? Application.Temporal.resolveEventTimeZone(candidate.entry.event, candidate.trip);
-      const eventDate = Application.Temporal.dateInTimeZone(new Date(candidate.entry.event.startsAt), timeZone);
-      const today = Application.Temporal.dateInTimeZone(now, candidate.trip.timeZone ?? Application.Temporal.systemTimeZone());
+      const timeZone = candidate.entry.timeZone ?? Temporal.resolveEventTimeZone(candidate.entry.event, candidate.trip);
+      const eventDate = Temporal.dateInTimeZone(new Date(candidate.entry.event.startsAt), timeZone);
+      const today = Temporal.dateInTimeZone(now, candidate.trip.timeZone ?? Temporal.systemTimeZone());
       return { ...candidate, timing: eventDate === today ? "today" : "upcoming" };
     }
   };
-  Application.GlobalTodayService = GlobalTodayService;
   var ReturnService = class {
     constructor(tasks, packing, snapshotLoader) {
       this.tasks = tasks;
@@ -3053,7 +2996,7 @@
     }
     async catalog(trip, now = /* @__PURE__ */ new Date()) {
       const snapshot = await this.snapshotLoader.load(trip.id, "return");
-      return Application.TripSelectors.selectReturn(snapshot, trip, now);
+      return TripSelectors.selectReturn(snapshot, trip, now);
     }
     setTaskCompleted(id, completed) {
       return this.tasks.setCompleted(id, completed);
@@ -3062,7 +3005,6 @@
       return this.packing.advance(id);
     }
   };
-  Application.ReturnService = ReturnService;
   var JOURNAL_TYPES = ["journal", "note", "decision", "reflection"];
   var RememberValidationError = class extends Error {
     constructor(message) {
@@ -3070,7 +3012,6 @@
       this.name = "RememberValidationError";
     }
   };
-  Application.RememberValidationError = RememberValidationError;
   var RememberService = class {
     constructor(journal, people, encounters, places, placeVisits, tripRepository) {
       this.journal = journal;
@@ -3089,7 +3030,7 @@
         this.places.list(),
         this.tripRepository.get(tripId)
       ]);
-      return Application.TripSelectors.selectRemember({ journalEntries, encounters, people, placeVisits, places }, trip ?? { timeZone: Application.Temporal.systemTimeZone() });
+      return TripSelectors.selectRemember({ journalEntries, encounters, people, placeVisits, places }, trip ?? { timeZone: Temporal.systemTimeZone() });
     }
     journalEntry(id) {
       return this.journal.get(id);
@@ -3098,7 +3039,7 @@
       const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const entry = {
-        id: Application.Records.createId("journal"),
+        id: Records.createId("journal"),
         tripId,
         type: normalized.type,
         content: normalized.content,
@@ -3108,12 +3049,12 @@
       };
       if (normalized.pinnedToToday)
         entry.pinnedToToday = true;
-      Application.Text.setOptional(entry, "importantUntil", normalized.importantUntil);
+      Text.setOptional(entry, "importantUntil", normalized.importantUntil);
       await this.journal.save(entry);
       return entry;
     }
     async updateJournalEntry(id, input) {
-      const existing = await Application.Records.require(this.journal.get(id), "Journal entry not found.");
+      const existing = await Records.require(this.journal.get(id), "Journal entry not found.");
       if (existing.type === "final-reflection")
         throw new RememberValidationError("Edit the final reflection in its dedicated field.");
       const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
@@ -3128,7 +3069,7 @@
         entry.pinnedToToday = true;
       else
         delete entry.pinnedToToday;
-      Application.Text.setOptional(entry, "importantUntil", normalized.importantUntil);
+      Text.setOptional(entry, "importantUntil", normalized.importantUntil);
       await this.journal.save(entry);
       return entry;
     }
@@ -3140,7 +3081,7 @@
       const entries = await this.journal.listForTrip(tripId);
       const existing = entries.find((entry2) => entry2.type === "final-reflection");
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const entry = existing ? { ...existing, content, updatedAt: timestamp } : { id: Application.Records.createId("reflection"), tripId, type: "final-reflection", content, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
+      const entry = existing ? { ...existing, content, updatedAt: timestamp } : { id: Records.createId("reflection"), tripId, type: "final-reflection", content, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
       await this.journal.save(entry);
       return entry;
     }
@@ -3152,12 +3093,12 @@
       const personState = await this.resolvePerson(normalized);
       const person = personState.record;
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const encounter = { id: Application.Records.createId("encounter"), tripId, personId: person.id, createdAt: timestamp, updatedAt: timestamp };
-      Application.Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
-      Application.Text.setOptional(encounter, "place", normalized.place);
-      Application.Text.setOptional(encounter, "context", normalized.context);
-      Application.Text.setOptional(encounter, "notes", normalized.notes);
-      Application.Text.setOptional(encounter, "followUpNote", normalized.followUpNote);
+      const encounter = { id: Records.createId("encounter"), tripId, personId: person.id, createdAt: timestamp, updatedAt: timestamp };
+      Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
+      Text.setOptional(encounter, "place", normalized.place);
+      Text.setOptional(encounter, "context", normalized.context);
+      Text.setOptional(encounter, "notes", normalized.notes);
+      Text.setOptional(encounter, "followUpNote", normalized.followUpNote);
       if (personState.created)
         await this.encounters.saveWithNewPerson(person, encounter);
       else
@@ -3165,16 +3106,16 @@
       return encounter;
     }
     async updateEncounter(id, input) {
-      const existing = await Application.Records.require(this.encounters.get(id), "Encounter not found.");
+      const existing = await Records.require(this.encounters.get(id), "Encounter not found.");
       const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
       const personState = await this.resolvePerson(normalized);
       const person = personState.record;
       const encounter = { ...existing, personId: person.id, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      Application.Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
-      Application.Text.setOptional(encounter, "place", normalized.place);
-      Application.Text.setOptional(encounter, "context", normalized.context);
-      Application.Text.setOptional(encounter, "notes", normalized.notes);
-      Application.Text.setOptional(encounter, "followUpNote", normalized.followUpNote);
+      Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
+      Text.setOptional(encounter, "place", normalized.place);
+      Text.setOptional(encounter, "context", normalized.context);
+      Text.setOptional(encounter, "notes", normalized.notes);
+      Text.setOptional(encounter, "followUpNote", normalized.followUpNote);
       if (personState.created)
         await this.encounters.saveWithNewPerson(person, encounter);
       else
@@ -3196,22 +3137,22 @@
       const placeState = await this.resolvePlace(normalized);
       const place = placeState.record;
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const visit = { id: Application.Records.createId("visit"), tripId, placeId: place.id, createdAt: timestamp, updatedAt: timestamp };
-      Application.Text.setOptional(visit, "occurredAt", normalized.occurredAt);
-      Application.Text.setOptional(visit, "context", normalized.context);
-      Application.Text.setOptional(visit, "notes", normalized.notes);
+      const visit = { id: Records.createId("visit"), tripId, placeId: place.id, createdAt: timestamp, updatedAt: timestamp };
+      Text.setOptional(visit, "occurredAt", normalized.occurredAt);
+      Text.setOptional(visit, "context", normalized.context);
+      Text.setOptional(visit, "notes", normalized.notes);
       await this.placeVisits.saveWithLifecycle(visit, placeState.created ? place : void 0);
       return visit;
     }
     async updatePlaceVisit(id, input) {
-      const existing = await Application.Records.require(this.placeVisits.get(id), "Place visit not found.");
+      const existing = await Records.require(this.placeVisits.get(id), "Place visit not found.");
       const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
       const placeState = await this.resolvePlace(normalized);
       const place = placeState.record;
       const visit = { ...existing, placeId: place.id, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      Application.Text.setOptional(visit, "occurredAt", normalized.occurredAt);
-      Application.Text.setOptional(visit, "context", normalized.context);
-      Application.Text.setOptional(visit, "notes", normalized.notes);
+      Text.setOptional(visit, "occurredAt", normalized.occurredAt);
+      Text.setOptional(visit, "context", normalized.context);
+      Text.setOptional(visit, "notes", normalized.notes);
       await this.placeVisits.saveWithLifecycle(visit, placeState.created ? place : void 0, existing.placeId);
       return visit;
     }
@@ -3241,7 +3182,7 @@
       const content = this.normalizeRequiredText(input.content, 6e3, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
       const occurredAt = this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone) ?? (/* @__PURE__ */ new Date()).toISOString();
       const importantUntil = input.importantUntil?.trim();
-      if (importantUntil && !Application.Dates.isIsoDate(importantUntil))
+      if (importantUntil && !Dates.isIsoDate(importantUntil))
         throw new RememberValidationError("Choose a valid important-until date.");
       return { type: input.type, content, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), ...importantUntil ? { importantUntil } : {} };
     }
@@ -3252,22 +3193,22 @@
         result.personId = personId;
       else
         result.name = this.normalizeRequiredText(input.name, 120, "Add the person's name or choose a saved person.", "Keep the name under 120 characters.", true);
-      Application.Text.assignOptional(result, "phone", this.normalizeOptionalTextShared(input.phone, 80, "Keep the phone number under 80 characters."));
+      Text.assignOptional(result, "phone", this.normalizeOptionalTextShared(input.phone, 80, "Keep the phone number under 80 characters."));
       const email = this.normalizeOptionalTextShared(input.email, 180, "Keep the email under 180 characters.");
       if (email && !/^\S+@\S+\.\S+$/.test(email))
         throw new RememberValidationError("Enter a valid email address or leave it blank.");
-      Application.Text.assignOptional(result, "email", email);
-      Application.Text.assignOptional(result, "otherContact", this.normalizeOptionalTextShared(input.otherContact, 240, "Keep other contact details under 240 characters."));
+      Text.assignOptional(result, "email", email);
+      Text.assignOptional(result, "otherContact", this.normalizeOptionalTextShared(input.otherContact, 240, "Keep other contact details under 240 characters."));
       const socialLink = this.normalizeOptionalTextShared(input.socialLink, 500, "Keep the social link under 500 characters.", false);
       if (socialLink && !/^https?:\/\//i.test(socialLink))
         throw new RememberValidationError("Social links must start with http:// or https://.");
-      Application.Text.assignOptional(result, "socialLink", socialLink);
-      Application.Text.assignOptional(result, "personNotes", this.normalizeOptionalTextShared(input.personNotes, 1500, "Keep person notes under 1,500 characters.", false));
-      Application.Text.assignOptional(result, "occurredAt", this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone));
-      Application.Text.assignOptional(result, "place", this.normalizeOptionalTextShared(input.place, 180, "Keep where you met under 180 characters."));
-      Application.Text.assignOptional(result, "context", this.normalizeOptionalTextShared(input.context, 500, "Keep the context under 500 characters."));
-      Application.Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep encounter notes under 1,500 characters.", false));
-      Application.Text.assignOptional(result, "followUpNote", this.normalizeOptionalTextShared(input.followUpNote, 500, "Keep the follow-up note under 500 characters.", false));
+      Text.assignOptional(result, "socialLink", socialLink);
+      Text.assignOptional(result, "personNotes", this.normalizeOptionalTextShared(input.personNotes, 1500, "Keep person notes under 1,500 characters.", false));
+      Text.assignOptional(result, "occurredAt", this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone));
+      Text.assignOptional(result, "place", this.normalizeOptionalTextShared(input.place, 180, "Keep where you met under 180 characters."));
+      Text.assignOptional(result, "context", this.normalizeOptionalTextShared(input.context, 500, "Keep the context under 500 characters."));
+      Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep encounter notes under 1,500 characters.", false));
+      Text.assignOptional(result, "followUpNote", this.normalizeOptionalTextShared(input.followUpNote, 500, "Keep the follow-up note under 500 characters.", false));
       return result;
     }
     normalizePlaceVisit(input, timeZone) {
@@ -3277,9 +3218,9 @@
         result.placeId = placeId;
       else
         result.name = this.normalizeRequiredText(input.name, 180, "Add the place name or choose a saved place.", "Keep the place name under 180 characters.", true);
-      Application.Text.assignOptional(result, "occurredAt", this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone));
-      Application.Text.assignOptional(result, "context", this.normalizeOptionalTextShared(input.context, 500, "Keep the context under 500 characters."));
-      Application.Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep place notes under 1,500 characters.", false));
+      Text.assignOptional(result, "occurredAt", this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone));
+      Text.assignOptional(result, "context", this.normalizeOptionalTextShared(input.context, 500, "Keep the context under 500 characters."));
+      Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep place notes under 1,500 characters.", false));
       return result;
     }
     async resolvePerson(input) {
@@ -3290,9 +3231,9 @@
         return { record: person2, created: false };
       }
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const person = { id: Application.Records.createId("person"), name: input.name, createdAt: timestamp, updatedAt: timestamp };
+      const person = { id: Records.createId("person"), name: input.name, createdAt: timestamp, updatedAt: timestamp };
       for (const [field, source] of [["phone", "phone"], ["email", "email"], ["otherContact", "otherContact"], ["socialLink", "socialLink"], ["notes", "personNotes"]])
-        Application.Text.setOptional(person, field, input[source]);
+        Text.setOptional(person, field, input[source]);
       return { record: person, created: true };
     }
     async resolvePlace(input) {
@@ -3303,30 +3244,28 @@
         return { record: place, created: false };
       }
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      return { record: { id: Application.Records.createId("place"), name: input.name, createdAt: timestamp, updatedAt: timestamp }, created: true };
+      return { record: { id: Records.createId("place"), name: input.name, createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
     normalizeOptionalDateTimeShared(value, timeZone) {
-      return Application.Dates.optionalLocalDateTimeToIso(value, timeZone, "Choose a valid date and time for this trip's time zone.", (message) => new RememberValidationError(message));
+      return Dates.optionalLocalDateTimeToIso(value, timeZone, "Choose a valid date and time for this trip's time zone.", (message) => new RememberValidationError(message));
     }
     async timeZoneForTrip(tripId) {
-      const trip = await Application.Records.require(this.tripRepository.get(tripId), "Trip not found.");
-      return trip.timeZone ?? Application.Temporal.systemTimeZone();
+      const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
+      return trip.timeZone ?? Temporal.systemTimeZone();
     }
     normalizeRequiredText(value, max, emptyMessage, longMessage, collapseWhitespace) {
-      return Application.Text.required(value, max, emptyMessage, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
+      return Text.required(value, max, emptyMessage, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
     }
     normalizeOptionalTextShared(value, max, longMessage, collapseWhitespace = true) {
-      return Application.Text.optional(value, max, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
+      return Text.optional(value, max, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
     }
   };
-  Application.RememberService = RememberService;
   var TripValidationError = class extends Error {
     constructor(message) {
       super(message);
       this.name = "TripValidationError";
     }
   };
-  Application.TripValidationError = TripValidationError;
   var TripService = class {
     constructor(repository, aggregateRepository) {
       this.repository = repository;
@@ -3346,7 +3285,7 @@
       const normalized = this.validateAndNormalize(input);
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const trip = {
-        id: Application.Records.createId("trip"),
+        id: Records.createId("trip"),
         ...normalized,
         createdAt: timestamp,
         updatedAt: timestamp
@@ -3355,7 +3294,7 @@
       return trip;
     }
     async update(id, input) {
-      const existing = await Application.Records.require(this.repository.get(id), "Trip not found.");
+      const existing = await Records.require(this.repository.get(id), "Trip not found.");
       const normalized = this.validateAndNormalize(input);
       const trip = {
         ...existing,
@@ -3369,8 +3308,8 @@
       return this.aggregateRepository.delete(id);
     }
     classify(trip, reference = /* @__PURE__ */ new Date()) {
-      const today = typeof reference === "string" ? reference : Application.Temporal.dateInTimeZone(reference, trip.timeZone ?? Application.Temporal.systemTimeZone());
-      return Application.Temporal.classifyTrip(trip, today);
+      const today = typeof reference === "string" ? reference : Temporal.dateInTimeZone(reference, trip.timeZone ?? Temporal.systemTimeZone());
+      return Temporal.classifyTrip(trip, today);
     }
     countTrips(trips) {
       const counts = { all: trips.length, active: 0, upcoming: 0, extended: 0, past: 0 };
@@ -3413,27 +3352,25 @@
       });
     }
     validateAndNormalize(input) {
-      const name = Application.Text.required(input.name, 120, "Give this trip a name.", "Keep the trip name under 120 characters.", (message) => new TripValidationError(message));
+      const name = Text.required(input.name, 120, "Give this trip a name.", "Keep the trip name under 120 characters.", (message) => new TripValidationError(message));
       if (input.kind !== "short" && input.kind !== "extended")
         throw new TripValidationError("Choose a valid trip type.");
-      if (!Application.Dates.isIsoDate(input.startDate) || !Application.Dates.isIsoDate(input.endDate))
+      if (!Dates.isIsoDate(input.startDate) || !Dates.isIsoDate(input.endDate))
         throw new TripValidationError("Choose valid start and end dates.");
       if (input.endDate < input.startDate)
         throw new TripValidationError("End date cannot be before the start date.");
-      const timeZone = input.timeZone?.trim() || Application.Temporal.systemTimeZone();
-      if (!Application.Temporal.isValidTimeZone(timeZone))
+      const timeZone = input.timeZone?.trim() || Temporal.systemTimeZone();
+      if (!Temporal.isValidTimeZone(timeZone))
         throw new TripValidationError("Choose a valid IANA time zone, such as Asia/Kolkata or Europe/London.");
       return { name, kind: input.kind, startDate: input.startDate, endDate: input.endDate, timeZone };
     }
   };
-  Application.TripService = TripService;
   var InboxValidationError = class extends Error {
     constructor(message) {
       super(message);
       this.name = "InboxValidationError";
     }
   };
-  Application.InboxValidationError = InboxValidationError;
   var InboxDestinationHandlers = class {
     constructor(services) {
       this.handlers = /* @__PURE__ */ new Map([
@@ -3501,7 +3438,6 @@
       return handler;
     }
   };
-  Application.InboxDestinationHandlers = InboxDestinationHandlers;
   var InboxService = class {
     constructor(repository, trips, destinations) {
       this.repository = repository;
@@ -3521,7 +3457,7 @@
     async capture(contentValue) {
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const item = {
-        id: Application.Records.createId("inbox"),
+        id: Records.createId("inbox"),
         content: this.validateContent(contentValue),
         createdAt: timestamp,
         updatedAt: timestamp
@@ -3569,17 +3505,15 @@
       return content;
     }
     async requireItem(id) {
-      return Application.Records.require(this.repository.get(id), "Inbox item not found.");
+      return Records.require(this.repository.get(id), "Inbox item not found.");
     }
   };
-  Application.InboxService = InboxService;
   var MoneyValidationError = class extends Error {
     constructor(message) {
       super(message);
       this.name = "MoneyValidationError";
     }
   };
-  Application.MoneyValidationError = MoneyValidationError;
   var MoneyService = class {
     constructor(settingsRepository, categoryRepository, categoryBudgetRepository, expenseRepository, payableRepository, appSettingsRepository, itineraryRepository, tripRepository) {
       this.settingsRepository = settingsRepository;
@@ -3601,7 +3535,7 @@
         this.appSettingsRepository.getDefaultCurrency(),
         this.tripRepository.get(tripId)
       ]);
-      return Application.TripSelectors.selectMoneySummary({
+      return TripSelectors.selectMoneySummary({
         tripId,
         moneySettings,
         expenseCategories,
@@ -3609,19 +3543,19 @@
         expenses,
         payables,
         defaultCurrency
-      }, now, trip?.timeZone ?? Application.Temporal.systemTimeZone());
+      }, now, trip?.timeZone ?? Temporal.systemTimeZone());
     }
     async ensureCanonicalSettingsForWrite(tripId) {
       const existing = await this.settingsRepository.get(tripId);
       if (existing) {
-        if (!Application.normalizeTwoDecimalCurrencyCode(existing.currency))
+        if (!normalizeTwoDecimalCurrencyCode(existing.currency))
           throw new MoneyValidationError(`This trip uses legacy currency ${existing.currency}. Historical Money is preserved read-only; clear its Money records, then choose a supported two-decimal currency before adding or editing Money.`);
         return { settings: existing, created: false };
       }
-      const currency = this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
+      const currency2 = this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       return {
-        settings: { tripId, currency, createdAt: timestamp, updatedAt: timestamp },
+        settings: { tripId, currency: currency2, createdAt: timestamp, updatedAt: timestamp },
         created: true
       };
     }
@@ -3636,28 +3570,28 @@
         this.payableRepository.listForTrip(tripId)
       ]);
       const hasMoneyData = this.hasMoneyData(existing, categoryBudgets, expenses, payables);
-      const existingCurrency = existing ? Application.normalizeCurrencyCode(existing.currency) : null;
-      const legacyCurrency = existingCurrency && !Application.normalizeTwoDecimalCurrencyCode(existingCurrency) ? existingCurrency : null;
-      let currency;
+      const existingCurrency = existing ? normalizeCurrencyCode(existing.currency) : null;
+      const legacyCurrency = existingCurrency && !normalizeTwoDecimalCurrencyCode(existingCurrency) ? existingCurrency : null;
+      let currency2;
       if (legacyCurrency && hasMoneyData) {
-        const requestedCurrency = Application.normalizeCurrencyCode(input.currency);
+        const requestedCurrency = normalizeCurrencyCode(input.currency);
         if (requestedCurrency !== legacyCurrency)
           throw new MoneyValidationError(`Trip currency is locked to legacy ${legacyCurrency} while Money records exist. Clear those records first, then choose a supported two-decimal currency.`);
         if (input.budgetAmount !== void 0 && input.budgetAmount !== existing?.budgetAmount)
           throw new MoneyValidationError(`Historical ${legacyCurrency} Money is read-only. Clear the existing trip budget before changing monetary values.`);
-        currency = legacyCurrency;
+        currency2 = legacyCurrency;
       } else {
-        currency = this.validateCurrency(input.currency);
+        currency2 = this.validateCurrency(input.currency);
         if (hasMoneyData) {
           const canonicalCurrency = existing?.currency ?? this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
-          if (currency !== canonicalCurrency)
+          if (currency2 !== canonicalCurrency)
             throw new MoneyValidationError(`Trip currency is locked to ${canonicalCurrency} while Money records exist. Clear the trip budget, category budgets, expenses and planned payments before changing it.`);
         }
       }
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const next = {
         tripId,
-        currency,
+        currency: currency2,
         createdAt: existing?.createdAt ?? timestamp,
         updatedAt: timestamp
       };
@@ -3677,7 +3611,7 @@
       const category = categoryState.record;
       const existing = budgets.find((budget2) => budget2.categoryId === category.id);
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const budget = existing ? { ...existing, amount, updatedAt: timestamp } : { id: Application.Records.createId("category-budget"), tripId, categoryId: category.id, amount, createdAt: timestamp, updatedAt: timestamp };
+      const budget = existing ? { ...existing, amount, updatedAt: timestamp } : { id: Records.createId("category-budget"), tripId, categoryId: category.id, amount, createdAt: timestamp, updatedAt: timestamp };
       await this.settingsRepository.saveCategoryBudget(settingsState.created ? settingsState.settings : void 0, categoryState.created ? category : void 0, budget);
       return budget;
     }
@@ -3688,8 +3622,8 @@
       await this.cleanupCategoryIfUnused(budget.categoryId);
     }
     async createExpense(tripId, input) {
-      const trip = await Application.Records.require(this.tripRepository.get(tripId), "Trip not found.");
-      const defaultOccurredOn = Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? Application.Temporal.systemTimeZone());
+      const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
+      const defaultOccurredOn = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? Temporal.systemTimeZone());
       const normalized = this.normalizeExpense(input, defaultOccurredOn);
       const [categoryState, settingsState] = await Promise.all([
         normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
@@ -3698,7 +3632,7 @@
       const category = categoryState?.record;
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const expense = {
-        id: Application.Records.createId("expense"),
+        id: Records.createId("expense"),
         tripId,
         amount: normalized.amount,
         occurredOn: normalized.occurredOn,
@@ -3707,14 +3641,14 @@
       };
       if (category)
         expense.categoryId = category.id;
-      Application.Text.setOptional(expense, "place", normalized.place);
-      Application.Text.setOptional(expense, "note", normalized.note);
-      Application.Text.setOptional(expense, "paymentMethod", normalized.paymentMethod);
+      Text.setOptional(expense, "place", normalized.place);
+      Text.setOptional(expense, "note", normalized.note);
+      Text.setOptional(expense, "paymentMethod", normalized.paymentMethod);
       await this.settingsRepository.saveExpense(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, expense);
       return expense;
     }
     async updateExpense(id, input) {
-      const existing = await Application.Records.require(this.expenseRepository.get(id), "Expense not found.");
+      const existing = await Records.require(this.expenseRepository.get(id), "Expense not found.");
       const normalized = this.normalizeExpense(input, existing.occurredOn);
       const [categoryState, settingsState] = await Promise.all([
         normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
@@ -3731,9 +3665,9 @@
         expense.categoryId = category.id;
       else
         delete expense.categoryId;
-      Application.Text.setOptional(expense, "place", normalized.place);
-      Application.Text.setOptional(expense, "note", normalized.note);
-      Application.Text.setOptional(expense, "paymentMethod", normalized.paymentMethod);
+      Text.setOptional(expense, "place", normalized.place);
+      Text.setOptional(expense, "note", normalized.note);
+      Text.setOptional(expense, "paymentMethod", normalized.paymentMethod);
       await this.settingsRepository.saveExpense(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, expense);
       if (existing.categoryId && existing.categoryId !== expense.categoryId)
         await this.cleanupCategoryIfUnused(existing.categoryId);
@@ -3774,7 +3708,7 @@
       const category = categoryState?.record;
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const payable = {
-        id: Application.Records.createId("payable"),
+        id: Records.createId("payable"),
         tripId,
         title: normalized.title,
         paid: false,
@@ -3785,8 +3719,8 @@
         payable.amount = normalized.amount;
       if (category)
         payable.categoryId = category.id;
-      Application.Text.setOptional(payable, "dueDate", normalized.dueDate);
-      Application.Text.setOptional(payable, "notes", normalized.notes);
+      Text.setOptional(payable, "dueDate", normalized.dueDate);
+      Text.setOptional(payable, "notes", normalized.notes);
       await this.settingsRepository.savePayable(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, payable);
       return payable;
     }
@@ -3798,7 +3732,7 @@
         await this.cleanupCategoryIfUnused(payable.categoryId);
     }
     async setPayablePaid(id, paid, createExpense = false) {
-      const existing = await Application.Records.require(this.payableRepository.get(id), "Payment not found.");
+      const existing = await Records.require(this.payableRepository.get(id), "Payment not found.");
       if (!paid && existing.expenseId && await this.expenseRepository.get(existing.expenseId)) {
         throw new MoneyValidationError("This payment is linked to an expense. Remove that expense before marking it unpaid.");
       }
@@ -3810,10 +3744,10 @@
           throw new MoneyValidationError("Add an amount before recording this payment as an expense.");
         const trip = await this.tripRepository.get(next.tripId);
         const expense = {
-          id: Application.Records.createId("expense"),
+          id: Records.createId("expense"),
           tripId: next.tripId,
           amount: next.amount,
-          occurredOn: Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip?.timeZone ?? Application.Temporal.systemTimeZone()),
+          occurredOn: Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip?.timeZone ?? Temporal.systemTimeZone()),
           note: `Paid: ${next.title}`,
           createdAt: timestamp,
           updatedAt: timestamp
@@ -3835,7 +3769,7 @@
     }
     normalizePayable(input) {
       const result = {
-        title: Application.Text.required(input.title, 180, "Add what needs to be paid.", "Keep the payment title under 180 characters.", (message) => new MoneyValidationError(message))
+        title: Text.required(input.title, 180, "Add what needs to be paid.", "Keep the payment title under 180 characters.", (message) => new MoneyValidationError(message))
       };
       if (input.amount !== void 0)
         result.amount = this.validatePositiveAmount(input.amount, "Payment amount");
@@ -3844,7 +3778,7 @@
         result.categoryName = this.validateCategoryName(categoryName);
       if (input.dueDate?.trim())
         result.dueDate = this.validateDate(input.dueDate);
-      Application.Text.assignOptional(result, "notes", this.normalizeOptionalText(input.notes, 1200, "Keep payment notes under 1,200 characters.", false));
+      Text.assignOptional(result, "notes", this.normalizeOptionalText(input.notes, 1200, "Keep payment notes under 1,200 characters.", false));
       return result;
     }
     normalizeExpense(input, defaultOccurredOn) {
@@ -3855,13 +3789,13 @@
       const categoryName = input.categoryName?.trim();
       if (categoryName)
         result.categoryName = this.validateCategoryName(categoryName);
-      Application.Text.assignOptional(result, "place", this.normalizeOptionalText(input.place, 180, "Keep the place under 180 characters."));
-      Application.Text.assignOptional(result, "note", this.normalizeOptionalText(input.note, 1200, "Keep the expense note under 1,200 characters.", false));
-      Application.Text.assignOptional(result, "paymentMethod", this.normalizeOptionalText(input.paymentMethod, 100, "Keep the payment method under 100 characters."));
+      Text.assignOptional(result, "place", this.normalizeOptionalText(input.place, 180, "Keep the place under 180 characters."));
+      Text.assignOptional(result, "note", this.normalizeOptionalText(input.note, 1200, "Keep the expense note under 1,200 characters.", false));
+      Text.assignOptional(result, "paymentMethod", this.normalizeOptionalText(input.paymentMethod, 100, "Keep the payment method under 100 characters."));
       return result;
     }
     async categoryUsage(categoryId) {
-      const category = await Application.Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
+      const category = await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
       const [budgets, expenses, payables] = await Promise.all([
         this.categoryBudgetRepository.listForCategory(categoryId),
         this.expenseRepository.listForCategory(categoryId),
@@ -3870,10 +3804,10 @@
       return { category, budgetCount: budgets.length, expenseCount: expenses.length, payableCount: payables.length, referenceCount: budgets.length + expenses.length + payables.length };
     }
     async renameCategory(categoryId, name) {
-      const existing = await Application.Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
+      const existing = await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
       const normalized = this.validateCategoryName(name);
-      const targetKey = Application.Text.key(normalized);
-      const collision = (await this.categoryRepository.list()).find((category) => category.id !== categoryId && Application.Text.key(category.name) === targetKey);
+      const targetKey = Text.key(normalized);
+      const collision = (await this.categoryRepository.list()).find((category) => category.id !== categoryId && Text.key(category.name) === targetKey);
       if (collision)
         throw new MoneyValidationError(`A category named ${collision.name} already exists.`);
       if (existing.name === normalized)
@@ -3899,61 +3833,59 @@
         await this.categoryRepository.delete(categoryId);
     }
     async prepareCategory(name) {
-      const index = Application.Reusable.indexByName(await this.categoryRepository.list(), (category) => category.name);
-      const existing = index.get(Application.Text.key(name));
+      const index = Reusable.indexByName(await this.categoryRepository.list(), (category) => category.name);
+      const existing = index.get(Text.key(name));
       if (existing) return { record: existing, created: false };
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      return { record: { id: Application.Records.createId("expense-category"), name, createdAt: timestamp, updatedAt: timestamp }, created: true };
+      return { record: { id: Records.createId("expense-category"), name, createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
     validateCategoryName(value) {
-      return Application.Text.required(value, 80, "Add a category name.", "Keep the category under 80 characters.", (message) => new MoneyValidationError(message));
+      return Text.required(value, 80, "Add a category name.", "Keep the category under 80 characters.", (message) => new MoneyValidationError(message));
     }
     validateCurrency(value) {
-      const normalized = Application.normalizeTwoDecimalCurrencyCode(value);
+      const normalized = normalizeTwoDecimalCurrencyCode(value);
       if (!normalized)
         throw new MoneyValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
       return normalized;
     }
     validatePositiveAmount(value, label) {
-      if (!Number.isFinite(value) || value <= 0 || value > TravelCompanion.Data.DATA_LIMITS.moneyAmount) {
+      if (!Number.isFinite(value) || value <= 0 || value > DATA_LIMITS.moneyAmount) {
         throw new MoneyValidationError(`${label} must be greater than zero.`);
       }
       return Math.round(value * 100) / 100;
     }
     validateNonNegativeAmount(value, label) {
-      if (!Number.isFinite(value) || value < 0 || value > TravelCompanion.Data.DATA_LIMITS.moneyAmount) {
+      if (!Number.isFinite(value) || value < 0 || value > DATA_LIMITS.moneyAmount) {
         throw new MoneyValidationError(`${label} must be zero or greater.`);
       }
       return Math.round(value * 100) / 100;
     }
     validateDate(value) {
-      if (!Application.Dates.isIsoDate(value))
+      if (!Dates.isIsoDate(value))
         throw new MoneyValidationError("Choose a valid expense date.");
       return value;
     }
     normalizeOptionalText(value, max, message, collapseWhitespace = true) {
-      return Application.Text.optional(value, max, message, (error) => new MoneyValidationError(error), collapseWhitespace);
+      return Text.optional(value, max, message, (error) => new MoneyValidationError(error), collapseWhitespace);
     }
   };
-  Application.MoneyService = MoneyService;
   var ResourceValidationError = class extends Error {
     constructor(message) {
       super(message);
       this.name = "ResourceValidationError";
     }
   };
-  Application.ResourceValidationError = ResourceValidationError;
   var ResourceValidation = {
     unique(entries, name, exceptId = void 0) {
-      const key = Application.Text.key(name);
-      if (entries.some((entry) => entry.id !== exceptId && Application.Text.key(entry.name) === key))
+      const key2 = Text.key(name);
+      if (entries.some((entry) => entry.id !== exceptId && Text.key(entry.name) === key2))
         throw new ResourceValidationError("A permanent record with this name already exists.");
     },
     requiredName(value, max, emptyMessage) {
-      return Application.Text.required(value, max, emptyMessage, `Keep this under ${max} characters.`, (message) => new ResourceValidationError(message));
+      return Text.required(value, max, emptyMessage, `Keep this under ${max} characters.`, (message) => new ResourceValidationError(message));
     },
     optionalText(value, max, longMessage, collapseWhitespace = true) {
-      return Application.Text.optional(value, max, longMessage, (message) => new ResourceValidationError(message), collapseWhitespace);
+      return Text.optional(value, max, longMessage, (message) => new ResourceValidationError(message), collapseWhitespace);
     }
   };
   var ItemLibraryService = class {
@@ -3977,17 +3909,17 @@
     }
     async create(name, category) {
       const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
-      const normalizedCategory = Application.ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
+      const normalizedCategory = ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
       ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized);
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const item = { id: Application.Records.createId("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
+      const item = { id: Records.createId("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
       await this.items.save(item);
       return item;
     }
     async update(id, name, category) {
-      const existing = await Application.Records.require(this.items.get(id), "Item not found.");
+      const existing = await Records.require(this.items.get(id), "Item not found.");
       const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
-      const normalizedCategory = Application.ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
+      const normalizedCategory = ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
       ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized, id);
       const item = { ...existing, name: normalized, category: normalizedCategory, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
       await this.items.save(item);
@@ -3999,7 +3931,6 @@
       await this.items.delete(id);
     }
   };
-  Application.ItemLibraryService = ItemLibraryService;
   var PeopleService = class {
     constructor(people, encounters, itinerary) {
       this.people = people;
@@ -4031,30 +3962,30 @@
     }
     normalize(input) {
       const result = { name: ResourceValidation.requiredName(input.name, 120, "Add the person's name.") };
-      Application.Text.assignOptional(result, "phone", ResourceValidation.optionalText(input.phone, 80, "Keep the phone number under 80 characters."));
+      Text.assignOptional(result, "phone", ResourceValidation.optionalText(input.phone, 80, "Keep the phone number under 80 characters."));
       const email = ResourceValidation.optionalText(input.email, 180, "Keep the email under 180 characters.");
       if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new ResourceValidationError("Enter a valid email address or leave it blank.");
-      Application.Text.assignOptional(result, "email", email);
-      Application.Text.assignOptional(result, "otherContact", ResourceValidation.optionalText(input.otherContact, 240, "Keep other contact details under 240 characters."));
+      Text.assignOptional(result, "email", email);
+      Text.assignOptional(result, "otherContact", ResourceValidation.optionalText(input.otherContact, 240, "Keep other contact details under 240 characters."));
       const socialLink = ResourceValidation.optionalText(input.socialLink, 500, "Keep the social link under 500 characters.", false);
       if (socialLink && !/^https?:\/\//i.test(socialLink)) throw new ResourceValidationError("Social links must start with http:// or https://.");
-      Application.Text.assignOptional(result, "socialLink", socialLink);
-      Application.Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep person notes under 1,500 characters.", false));
+      Text.assignOptional(result, "socialLink", socialLink);
+      Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep person notes under 1,500 characters.", false));
       return result;
     }
     async create(input) {
       const normalized = this.normalize(input);
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const person = { id: Application.Records.createId("person"), name: normalized.name, createdAt: timestamp, updatedAt: timestamp };
-      for (const key of ["phone", "email", "otherContact", "socialLink", "notes"]) Application.Text.setOptional(person, key, normalized[key]);
+      const person = { id: Records.createId("person"), name: normalized.name, createdAt: timestamp, updatedAt: timestamp };
+      for (const key2 of ["phone", "email", "otherContact", "socialLink", "notes"]) Text.setOptional(person, key2, normalized[key2]);
       await this.people.save(person);
       return person;
     }
     async update(id, input) {
-      const existing = await Application.Records.require(this.people.get(id), "Person not found.");
+      const existing = await Records.require(this.people.get(id), "Person not found.");
       const normalized = this.normalize(input);
       const person = { ...existing, name: normalized.name, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      for (const key of ["phone", "email", "otherContact", "socialLink", "notes"]) Application.Text.setOptional(person, key, normalized[key]);
+      for (const key2 of ["phone", "email", "otherContact", "socialLink", "notes"]) Text.setOptional(person, key2, normalized[key2]);
       await this.people.save(person);
       return person;
     }
@@ -4065,7 +3996,6 @@
       await this.people.delete(id);
     }
   };
-  Application.PeopleService = PeopleService;
   var DocumentService = class {
     constructor(documents, itinerary, trips) {
       this.documents = documents;
@@ -4105,7 +4035,7 @@
       const kind = input.kind ?? "other";
       if (!kinds.includes(kind)) throw new ResourceValidationError("Choose a valid document type.");
       const result = { title: ResourceValidation.requiredName(input.title, 180, "Add a document title."), kind };
-      Application.Text.assignOptional(result, "referenceNumber", ResourceValidation.optionalText(input.referenceNumber, 180, "Keep the reference under 180 characters."));
+      Text.assignOptional(result, "referenceNumber", ResourceValidation.optionalText(input.referenceNumber, 180, "Keep the reference under 180 characters."));
       const externalUrl = ResourceValidation.optionalText(input.externalUrl, 1e3, "Keep the link under 1,000 characters.", false);
       if (externalUrl) {
         let url;
@@ -4117,7 +4047,7 @@
         if (url.protocol !== "http:" && url.protocol !== "https:") throw new ResourceValidationError("Document links must use http or https.");
         result.externalUrl = url.toString();
       }
-      Application.Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep document notes under 1,500 characters.", false));
+      Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep document notes under 1,500 characters.", false));
       return result;
     }
     async normalizeLifecycle(input) {
@@ -4145,7 +4075,7 @@
       ResourceValidation.unique(existing.filter((document3) => this.sameScope(document3, lifecycle)).map((document3) => ({ id: document3.id, name: document3.title })), normalized.title);
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const document2 = {
-        id: Application.Records.createId("document"),
+        id: Records.createId("document"),
         title: normalized.title,
         kind: normalized.kind,
         reusable: lifecycle.reusable,
@@ -4154,9 +4084,9 @@
       };
       if (!lifecycle.reusable)
         document2.tripId = lifecycle.tripId;
-      Application.Text.setOptional(document2, "referenceNumber", normalized.referenceNumber);
-      Application.Text.setOptional(document2, "externalUrl", normalized.externalUrl);
-      Application.Text.setOptional(document2, "notes", normalized.notes);
+      Text.setOptional(document2, "referenceNumber", normalized.referenceNumber);
+      Text.setOptional(document2, "externalUrl", normalized.externalUrl);
+      Text.setOptional(document2, "notes", normalized.notes);
       await this.documents.save(document2);
       return document2;
     }
@@ -4164,7 +4094,7 @@
       return this.create({ ...input, reusable: false, tripId });
     }
     async update(id, input) {
-      const existing = await Application.Records.require(this.documents.get(id), "Document not found.");
+      const existing = await Records.require(this.documents.get(id), "Document not found.");
       const normalized = this.normalize(input);
       const lifecycle = { reusable: existing.reusable !== false, ...existing.reusable === false ? { tripId: existing.tripId } : {} };
       ResourceValidation.unique((await this.documents.list()).filter((document3) => this.sameScope(document3, lifecycle)).map((document3) => ({ id: document3.id, name: document3.title })), normalized.title, id);
@@ -4173,9 +4103,9 @@
         delete document2.tripId;
       else
         document2.tripId = lifecycle.tripId;
-      Application.Text.setOptional(document2, "referenceNumber", normalized.referenceNumber);
-      Application.Text.setOptional(document2, "externalUrl", normalized.externalUrl);
-      Application.Text.setOptional(document2, "notes", normalized.notes);
+      Text.setOptional(document2, "referenceNumber", normalized.referenceNumber);
+      Text.setOptional(document2, "externalUrl", normalized.externalUrl);
+      Text.setOptional(document2, "notes", normalized.notes);
       await this.documents.save(document2);
       return document2;
     }
@@ -4185,19 +4115,19 @@
       if (!await this.trips.get(tripId))
         throw new ResourceValidationError("Trip not found for related documents.");
       const documents = await this.documents.list();
-      const index = (records2) => Application.Reusable.indexByName(records2, (document2) => document2.title);
+      const index = (records2) => Reusable.indexByName(records2, (document2) => document2.title);
       const tripDocuments = index(documents.filter((document2) => document2.reusable === false && document2.tripId === tripId));
       const reusableDocuments = index(documents.filter((document2) => document2.reusable !== false));
       const ids = [];
       for (const title of titles) {
-        const key = Application.Text.key(title);
-        const existing = tripDocuments.get(key) ?? reusableDocuments.get(key);
+        const key2 = Text.key(title);
+        const existing = tripDocuments.get(key2) ?? reusableDocuments.get(key2);
         if (existing) {
           ids.push(existing.id);
           continue;
         }
         const created = await this.createTripDocument(tripId, { title, kind: "other" });
-        tripDocuments.set(key, created);
+        tripDocuments.set(key2, created);
         ids.push(created.id);
       }
       return ids;
@@ -4216,7 +4146,6 @@
       return "Reference";
     }
   };
-  Application.DocumentService = DocumentService;
   var SettingsService = class {
     constructor(settings) {
       this.settings = settings;
@@ -4225,14 +4154,13 @@
       return this.settings.getDefaultCurrency();
     }
     async setDefaultCurrency(value) {
-      const currency = Application.normalizeTwoDecimalCurrencyCode(value);
-      if (!currency) throw new ResourceValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
-      await this.settings.setDefaultCurrency(currency);
-      return currency;
+      const currency2 = normalizeTwoDecimalCurrencyCode(value);
+      if (!currency2) throw new ResourceValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
+      await this.settings.setDefaultCurrency(currency2);
+      return currency2;
     }
   };
-  Application.SettingsService = SettingsService;
-  Application.BackupPrivacyContract = Object.freeze({
+  var BackupPrivacyContract = Object.freeze({
     manualExport: "plaintext-user-initiated",
     automaticCloudBackup: "encrypted-or-explicit-plaintext-opt-in",
     localDatabaseEncryptionRequired: false,
@@ -4267,7 +4195,7 @@
     }
     inspectBackup(text) {
       const backup = this.parse(text);
-      const defaultCurrency = Application.normalizeTwoDecimalCurrencyCode(backup.settings.defaultCurrency);
+      const defaultCurrency = normalizeTwoDecimalCurrencyCode(backup.settings.defaultCurrency);
       if (!defaultCurrency) throw new Error("Backup default currency is not supported by the current two-decimal Money model.");
       const recordCount = Object.values(backup.data).reduce((total, records2) => total + records2.length, 0);
       return {
@@ -4291,7 +4219,6 @@
       };
     }
   };
-  Application.BackupService = BackupService;
 
   // src/application/router.ts
   var freezeRouteList = (values) => Object.freeze([...values]);
@@ -4303,7 +4230,7 @@
     money: MONEY_ROUTE,
     more: freezeRouteList(["items", "people", "documents", "export", "settings"])
   });
-  Application.RouteVocabulary = ROUTE_VOCABULARY;
+  var RouteVocabulary = ROUTE_VOCABULARY;
   var ROUTES = Object.freeze(Object.fromEntries(ROUTE_VOCABULARY.topLevel.map((name) => [name, Object.freeze({ kind: "top-level", name, hash: `#/${name}` })])));
   var DEFAULT_MORE_SECTION = ROUTE_VOCABULARY.more[0];
   var MORE_ROUTE_PATTERN = new RegExp(`^#/more/(${ROUTE_VOCABULARY.more.join("|")})$`);
@@ -4375,17 +4302,6 @@
       this.listener?.(route);
     }
   };
-  Application.HashRouter = HashRouter;
-
-  // src/presentation/namespace.ts
-  var Presentation = {};
-  var UI = {};
-  var TravelCompanion5 = {
-    Data: legacyDataNamespace,
-    Application,
-    Presentation,
-    UI
-  };
 
   // src/presentation/kernel.ts
   var DEFAULT_THEME_PREFERENCE = "system";
@@ -4441,16 +4357,16 @@
     readThemePreference() {
       return this.normalizeThemePreference(this.read(THEME_STORAGE_KEY, DEFAULT_THEME_PREFERENCE));
     }
-    read(key, fallback) {
+    read(key2, fallback) {
       try {
-        return localStorage.getItem(key) ?? fallback;
+        return localStorage.getItem(key2) ?? fallback;
       } catch {
         return fallback;
       }
     }
-    write(key, value) {
+    write(key2, value) {
       try {
-        localStorage.setItem(key, value);
+        localStorage.setItem(key2, value);
       } catch {
       }
     }
@@ -4461,8 +4377,7 @@
       }
     }
   };
-  Presentation.kernel = new PresentationKernel();
-  Presentation.kernel.start();
+  var kernel = new PresentationKernel();
 
   // src/presentation/navigation.ts
   var PATHS = {
@@ -4474,8 +4389,7 @@
   function icon(name) {
     return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
   }
-  UI.icon = icon;
-  UI.RoutePresentation = Object.freeze({
+  var RoutePresentation = Object.freeze({
     topLevel: Object.freeze({
       trips: Object.freeze({ label: "Trips", icon: "trips" }),
       today: Object.freeze({ label: "Today", icon: "today" }),
@@ -4502,8 +4416,7 @@
   function escapeHtml(value) {
     return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&#039;");
   }
-  UI.escapeHtml = escapeHtml;
-  UI.Feedback = {
+  var Feedback = {
     reveal(root, feedback) {
       if (!root || !feedback?.selector)
         return;
@@ -4524,7 +4437,7 @@
     }
   };
   var dialogTriggers = /* @__PURE__ */ new WeakMap();
-  UI.Accessibility = {
+  var Accessibility = {
     announce(message, mode = "polite") {
       if (!message)
         return;
@@ -4537,7 +4450,7 @@
           region.textContent = message;
       }, 20);
     },
-    openDialog(dialog, initialSelector) {
+    openDialog(dialog, initialSelector = void 0) {
       if (!(dialog instanceof HTMLDialogElement) || dialog.open)
         return;
       const active = document.activeElement;
@@ -4593,113 +4506,115 @@
   };
 
   // src/presentation/format.ts
-  var Format;
-  (function(Format2) {
-    function isoDate(iso) {
-      return TravelCompanion5.Application.Temporal.isoDateAtNoon(iso);
-    }
-    function time(iso, twoDigitHour = false, timeZone) {
-      return TravelCompanion5.Application.Temporal.formatTripDateTime(iso, timeZone ?? TravelCompanion5.Application.Temporal.systemTimeZone(), { hour: twoDigitHour ? "2-digit" : "numeric", minute: "2-digit" });
-    }
-    Format2.time = time;
-    function compactDateTime(iso, twoDigitHour = false, timeZone) {
-      return TravelCompanion5.Application.Temporal.formatTripDateTime(iso, timeZone ?? TravelCompanion5.Application.Temporal.systemTimeZone(), {
+  var Format = {};
+  {
+    let isoDate2 = function(iso) {
+      return Temporal.isoDateAtNoon(iso);
+    }, time2 = function(iso, twoDigitHour = false, timeZone) {
+      return Temporal.formatTripDateTime(iso, timeZone ?? Temporal.systemTimeZone(), { hour: twoDigitHour ? "2-digit" : "numeric", minute: "2-digit" });
+    }, compactDateTime2 = function(iso, twoDigitHour = false, timeZone) {
+      return Temporal.formatTripDateTime(iso, timeZone ?? Temporal.systemTimeZone(), {
         day: "numeric",
         month: "short",
         hour: twoDigitHour ? "2-digit" : "numeric",
         minute: "2-digit"
       });
-    }
-    Format2.compactDateTime = compactDateTime;
-    function date(iso, includeYear = true) {
+    }, date2 = function(iso, includeYear = true) {
       return new Intl.DateTimeFormat(void 0, {
         day: "numeric",
         month: "short",
         ...includeYear ? { year: "numeric" } : {}
-      }).format(isoDate(iso));
-    }
-    Format2.date = date;
-    function weekdayDate(iso, includeYear = false) {
+      }).format(isoDate2(iso));
+    }, weekdayDate2 = function(iso, includeYear = false) {
       return new Intl.DateTimeFormat(void 0, {
         weekday: "long",
         day: "numeric",
         month: "long",
         ...includeYear ? { year: "numeric" } : {}
-      }).format(isoDate(iso));
-    }
-    Format2.weekdayDate = weekdayDate;
-    function timelineDate(iso) {
-      return new Intl.DateTimeFormat(void 0, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(isoDate(iso));
-    }
-    Format2.timelineDate = timelineDate;
-    function dateTime(iso, timeZone) {
-      return TravelCompanion5.Application.Temporal.formatTripDateTime(iso, timeZone ?? TravelCompanion5.Application.Temporal.systemTimeZone(), {
+      }).format(isoDate2(iso));
+    }, timelineDate2 = function(iso) {
+      return new Intl.DateTimeFormat(void 0, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(isoDate2(iso));
+    }, dateTime2 = function(iso, timeZone) {
+      return Temporal.formatTripDateTime(iso, timeZone ?? Temporal.systemTimeZone(), {
         day: "numeric",
         month: "short",
         year: "numeric",
         hour: "numeric",
         minute: "2-digit"
       });
-    }
-    Format2.dateTime = dateTime;
-    function currency(amount, currencyCode) {
+    }, currency2 = function(amount, currencyCode) {
       try {
         return new Intl.NumberFormat(void 0, { style: "currency", currency: currencyCode, maximumFractionDigits: 2 }).format(amount);
       } catch {
         return `${currencyCode} ${amount.toFixed(2)}`;
       }
-    }
-    Format2.currency = currency;
-    function dateRange(startIso, endIso) {
-      const start = isoDate(startIso);
-      const end = isoDate(endIso);
+    }, dateRange2 = function(startIso, endIso) {
+      const start = isoDate2(startIso);
+      const end = isoDate2(endIso);
       const formatter = new Intl.DateTimeFormat(void 0, { day: "numeric", month: "short", year: "numeric" });
       if (startIso === endIso)
         return formatter.format(start);
       const rangeFormatter = formatter;
       return typeof rangeFormatter.formatRange === "function" ? rangeFormatter.formatRange(start, end) : `${formatter.format(start)} – ${formatter.format(end)}`;
-    }
-    Format2.dateRange = dateRange;
-    function localDateTimeInput(iso, timeZone) {
-      return TravelCompanion5.Application.Temporal.instantToTripLocal(iso, timeZone ?? TravelCompanion5.Application.Temporal.systemTimeZone());
-    }
-    Format2.localDateTimeInput = localDateTimeInput;
-    function personLabel(person) {
+    }, localDateTimeInput2 = function(iso, timeZone) {
+      return Temporal.instantToTripLocal(iso, timeZone ?? Temporal.systemTimeZone());
+    }, personLabel2 = function(person) {
       const detail = person.email || person.phone || person.otherContact || person.socialLink || `ID ${String(person.id).slice(-6)}`;
       return `${person.name} · ${detail}`;
-    }
-    Format2.personLabel = personLabel;
-    function timeZoneOptions() {
-      const current = TravelCompanion5.Application.Temporal.systemTimeZone();
+    }, timeZoneOptions2 = function() {
+      const current = Temporal.systemTimeZone();
       let zones = [current, "UTC"];
       try {
         if (typeof Intl.supportedValuesOf === "function") zones = [current, ...Intl.supportedValuesOf("timeZone"), "UTC"];
       } catch {
       }
-      return [...new Set(zones)].map((zone) => `<option value="${UI.escapeHtml(zone)}"></option>`).join("");
-    }
-    Format2.timeZoneOptions = timeZoneOptions;
-    function tripStatus(status) {
+      return [...new Set(zones)].map((zone) => `<option value="${escapeHtml(zone)}"></option>`).join("");
+    }, tripStatus2 = function(status) {
       return status === "active" ? "Active" : status === "upcoming" ? "Upcoming" : "Past";
-    }
-    Format2.tripStatus = tripStatus;
-    function derivedTripStatus(status) {
+    }, derivedTripStatus2 = function(status) {
       return status === "not-started" ? "Not started" : status === "needs-attention" ? "Needs attention" : status === "ready" ? "Ready" : status === "complete" ? "Complete" : "In progress";
-    }
-    Format2.derivedTripStatus = derivedTripStatus;
-    function tripStatusPhase(phase) {
+    }, tripStatusPhase2 = function(phase) {
       return phase === "departure" ? "Departure readiness" : phase === "return" ? "Return readiness" : phase === "closure" ? "Closure status" : "Trip attention";
-    }
-    Format2.tripStatusPhase = tripStatusPhase;
-    function tripKind(kind) {
+    }, tripKind2 = function(kind) {
       return kind === "extended" ? "Extended stay" : "Short trip";
-    }
-    Format2.tripKind = tripKind;
-    function habitCadence(cadence) {
+    }, habitCadence2 = function(cadence) {
       return cadence === "daily" ? "Daily" : cadence === "weekly" ? "Weekly" : "Flexible";
-    }
-    Format2.habitCadence = habitCadence;
-  })(Format = UI.Format || (UI.Format = {}));
+    };
+    isoDate = isoDate2, time = time2, compactDateTime = compactDateTime2, date = date2, weekdayDate = weekdayDate2, timelineDate = timelineDate2, dateTime = dateTime2, currency = currency2, dateRange = dateRange2, localDateTimeInput = localDateTimeInput2, personLabel = personLabel2, timeZoneOptions = timeZoneOptions2, tripStatus = tripStatus2, derivedTripStatus = derivedTripStatus2, tripStatusPhase = tripStatusPhase2, tripKind = tripKind2, habitCadence = habitCadence2;
+    Format.time = time2;
+    Format.compactDateTime = compactDateTime2;
+    Format.date = date2;
+    Format.weekdayDate = weekdayDate2;
+    Format.timelineDate = timelineDate2;
+    Format.dateTime = dateTime2;
+    Format.currency = currency2;
+    Format.dateRange = dateRange2;
+    Format.localDateTimeInput = localDateTimeInput2;
+    Format.personLabel = personLabel2;
+    Format.timeZoneOptions = timeZoneOptions2;
+    Format.tripStatus = tripStatus2;
+    Format.derivedTripStatus = derivedTripStatus2;
+    Format.tripStatusPhase = tripStatusPhase2;
+    Format.tripKind = tripKind2;
+    Format.habitCadence = habitCadence2;
+  }
+  var isoDate;
+  var time;
+  var compactDateTime;
+  var date;
+  var weekdayDate;
+  var timelineDate;
+  var dateTime;
+  var currency;
+  var dateRange;
+  var localDateTimeInput;
+  var personLabel;
+  var timeZoneOptions;
+  var tripStatus;
+  var derivedTripStatus;
+  var tripStatusPhase;
+  var tripKind;
+  var habitCadence;
 
   // src/presentation/emphasis.ts
   var SHORT_TRIP_EMPHASIS = {
@@ -4737,14 +4652,13 @@
   function tripPresentationEmphasis(kind) {
     return kind === "extended" ? EXTENDED_STAY_EMPHASIS : SHORT_TRIP_EMPHASIS;
   }
-  UI.tripPresentationEmphasis = tripPresentationEmphasis;
 
   // src/presentation/today.ts
   var GlobalTodayScreen = class {
     constructor(service, router) {
       this.service = service;
       this.router = router;
-      this.today = TravelCompanion5.Application.Temporal.localIsoDate();
+      this.today = Temporal.localIsoDate();
     }
     async mount(container) {
       const expectedHash = this.router.routeFor("today").hash;
@@ -4788,9 +4702,9 @@
         if (input.matches("[data-today-habit-toggle]")) {
           const id = input.dataset.habitId;
           const tripId = input.dataset.tripId;
-          const date = input.dataset.habitDate;
-          if (id && tripId && date)
-            void this.setHabit(container, id, tripId, date, input.checked, input);
+          const date2 = input.dataset.habitDate;
+          if (id && tripId && date2)
+            void this.setHabit(container, id, tripId, date2, input.checked, input);
         }
       };
       container.onclick = (event) => {
@@ -4815,13 +4729,13 @@
 <div class="screen today-screen" data-screen="today" data-today-region>
   <header class="screen-header today-header">
     <div><p class="eyebrow">Cross-trip operational view</p><h1>Today</h1><p>What matters across active and upcoming travel.</p></div>
-    <div class="today-header__meta"><strong>${UI.escapeHtml(UI.Format.weekdayDate(catalog.today))}</strong><span>${UI.escapeHtml(focusLine)}</span></div>
+    <div class="today-header__meta"><strong>${escapeHtml(Format.weekdayDate(catalog.today))}</strong><span>${escapeHtml(focusLine)}</span></div>
   </header>
 
   <section class="travel-pulse tc-card today-pulse" aria-label="Cross-trip operational summary">
-    <div class="travel-metric tc-metric travel-metric--next"><span>Next</span><strong>${UI.escapeHtml(next ? UI.Format.time(next.entry.event.startsAt, false, next.entry.timeZone) : "—")}</strong><small>${UI.escapeHtml(next ? `${next.entry.event.title} · ${next.trip.name}` : "No upcoming event")}</small></div>
+    <div class="travel-metric tc-metric travel-metric--next"><span>Next</span><strong>${escapeHtml(next ? Format.time(next.entry.event.startsAt, false, next.entry.timeZone) : "—")}</strong><small>${escapeHtml(next ? `${next.entry.event.title} · ${next.trip.name}` : "No upcoming event")}</small></div>
     <div class="travel-metric tc-metric"><span>Tasks</span><strong>${catalog.summary.taskCount}</strong><small>outstanding across focus trips</small></div>
-    <div class="travel-metric tc-metric"><span>Habits</span><strong>${UI.escapeHtml(habitsValue)}</strong><small>${UI.escapeHtml(habitsLabel)}</small></div>
+    <div class="travel-metric tc-metric"><span>Habits</span><strong>${escapeHtml(habitsValue)}</strong><small>${escapeHtml(habitsLabel)}</small></div>
     <div class="travel-metric tc-metric"><span>Items</span><strong>${catalog.summary.itemAttentionCount}</strong><small>${catalog.summary.withMeCount} currently with you</small></div>
   </section>
 
@@ -4840,7 +4754,7 @@
     renderEmpty(today) {
       return `
 <div class="screen today-screen" data-screen="today" data-today-region>
-  <header class="screen-header today-header"><div><p class="eyebrow">Cross-trip operational view</p><h1>Today</h1><p>What matters now will be derived from your active and upcoming travel.</p></div><div class="today-header__meta"><strong>${UI.escapeHtml(UI.Format.weekdayDate(today))}</strong><span>No current travel context</span></div></header>
+  <header class="screen-header today-header"><div><p class="eyebrow">Cross-trip operational view</p><h1>Today</h1><p>What matters now will be derived from your active and upcoming travel.</p></div><div class="today-header__meta"><strong>${escapeHtml(Format.weekdayDate(today))}</strong><span>No current travel context</span></div></header>
   <section class="today-empty tc-card tc-empty-state"><p class="empty-state__label">Nothing needs your attention here yet</p><p>Create a trip and Today will automatically synthesize its itinerary, preparation, tasks, goals, habits, packing and relevant money signals.</p><a class="tc-button tc-button--primary" href="${this.router.routeFor("trips").hash}">Open Trips</a></section>
 </div>`;
     }
@@ -4850,11 +4764,11 @@
       if (catalog.preparationAttention.length) counts.push(`${catalog.preparationAttention.length} preparation`);
       if (catalog.reminders.length) counts.push(`${catalog.reminders.length} ${catalog.reminders.length === 1 ? "reminder" : "reminders"}`);
       if (catalog.importantNotes.length) counts.push(`${catalog.importantNotes.length} important ${catalog.importantNotes.length === 1 ? "note" : "notes"}`);
-      return `<section class="travel-panel today-attention tc-card" aria-labelledby="today-attention-title"><header class="travel-panel__header"><div><p class="kicker">Attention</p><h3 id="today-attention-title">What needs noticing now</h3><p>${UI.escapeHtml(counts.join(" · "))}</p></div></header>${catalog.preparationAttention.length ? `<div class="travel-item-group"><p class="travel-subhead">Preparation still unresolved</p><div class="travel-check-list">${catalog.preparationAttention.map((item) => `<label class="travel-check-row"><input type="checkbox" data-today-prep-toggle data-prep-id="${UI.escapeHtml(item.task.id)}" aria-label="Complete preparation ${UI.escapeHtml(item.task.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${UI.escapeHtml(item.task.title)}</strong><small>Preparation · ${UI.escapeHtml(item.trip.name)}</small></span></label>`).join("")}</div></div>` : ""}${catalog.reminders.length ? `<div class="travel-item-group"><p class="travel-subhead">Reminders</p>${catalog.reminders.map((item) => {
+      return `<section class="travel-panel today-attention tc-card" aria-labelledby="today-attention-title"><header class="travel-panel__header"><div><p class="kicker">Attention</p><h3 id="today-attention-title">What needs noticing now</h3><p>${escapeHtml(counts.join(" · "))}</p></div></header>${catalog.preparationAttention.length ? `<div class="travel-item-group"><p class="travel-subhead">Preparation still unresolved</p><div class="travel-check-list">${catalog.preparationAttention.map((item) => `<label class="travel-check-row"><input type="checkbox" data-today-prep-toggle data-prep-id="${escapeHtml(item.task.id)}" aria-label="Complete preparation ${escapeHtml(item.task.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(item.task.title)}</strong><small>Preparation · ${escapeHtml(item.trip.name)}</small></span></label>`).join("")}</div></div>` : ""}${catalog.reminders.length ? `<div class="travel-item-group"><p class="travel-subhead">Reminders</p>${catalog.reminders.map((item) => {
         const reminder = item.reminder;
         const meta = [item.trip.name, reminder.entry.event.location].filter(Boolean).join(" · ");
-        return `<div class="travel-item-row travel-item-row--static"><div><strong>${UI.escapeHtml(reminder.entry.event.title)}</strong><small>${UI.escapeHtml(meta)}</small></div><span class="tc-chip tc-chip--accent">${reminder.minutesUntilStart <= 0 ? "Now" : `In ${reminder.minutesUntilStart} min`}</span></div>`;
-      }).join("")}</div>` : ""}${catalog.importantNotes.length ? `<div class="travel-item-group"><p class="travel-subhead">Important notes</p>${catalog.importantNotes.map((item) => `<div class="travel-item-row travel-item-row--static"><div><strong>${UI.escapeHtml(item.entry.content)}</strong><small>${UI.escapeHtml(item.trip.name)} · ${item.entry.importantUntil ? `Until ${UI.escapeHtml(UI.Format.date(item.entry.importantUntil, false))}` : "Until cleared"}</small></div><a class="tc-button tc-button--quiet" href="${this.router.tripWorkspaceHash(item.trip.id, "remember")}">Open</a></div>`).join("")}</div>` : ""}</section>`;
+        return `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(reminder.entry.event.title)}</strong><small>${escapeHtml(meta)}</small></div><span class="tc-chip tc-chip--accent">${reminder.minutesUntilStart <= 0 ? "Now" : `In ${reminder.minutesUntilStart} min`}</span></div>`;
+      }).join("")}</div>` : ""}${catalog.importantNotes.length ? `<div class="travel-item-group"><p class="travel-subhead">Important notes</p>${catalog.importantNotes.map((item) => `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(item.entry.content)}</strong><small>${escapeHtml(item.trip.name)} · ${item.entry.importantUntil ? `Until ${escapeHtml(Format.date(item.entry.importantUntil, false))}` : "Until cleared"}</small></div><a class="tc-button tc-button--quiet" href="${this.router.tripWorkspaceHash(item.trip.id, "remember")}">Open</a></div>`).join("")}</div>` : ""}</section>`;
     }
     renderFocusTrips(catalog) {
       return `
@@ -4866,12 +4780,12 @@
     renderFocusTrip(focus) {
       const { trip, catalog } = focus;
       const active = focus.scope === "active";
-      const context = active && catalog.context.dayNumber ? `Day ${catalog.context.dayNumber} of ${catalog.context.dayCount}` : `Starts ${UI.Format.date(trip.startDate)}`;
+      const context = active && catalog.context.dayNumber ? `Day ${catalog.context.dayNumber} of ${catalog.context.dayCount}` : `Starts ${Format.date(trip.startDate)}`;
       return `
 <article class="today-trip tc-card${active ? " is-active" : ""}">
   <div class="today-trip__top"><span class="tc-chip${active ? " tc-chip--accent" : ""}">${active ? "Active" : "Next trip"}</span><span>${trip.kind === "extended" ? "Extended stay" : "Short trip"}</span></div>
-  <h3>${UI.escapeHtml(trip.name)}</h3>
-  <p>${UI.escapeHtml(context)}</p>
+  <h3>${escapeHtml(trip.name)}</h3>
+  <p>${escapeHtml(context)}</p>
   <div class="today-trip__signals"><span><strong>${catalog.summary.taskCount}</strong> tasks</span><span><strong>${catalog.summary.itemAttentionCount}</strong> items</span>${active ? `<span><strong>${catalog.summary.habitsSatisfied}/${catalog.summary.habitsDue}</strong> habits</span>` : ""}</div>
   <a class="today-trip__link" href="${this.router.tripWorkspaceHash(trip.id, "travel")}">Open Travel</a>
 </article>`;
@@ -4887,34 +4801,34 @@
     renderEvent(item, showState) {
       const past = new Date(item.entry.event.startsAt).getTime() < Date.now();
       const meta = [item.trip.name, item.entry.event.location].filter(Boolean);
-      return `<article class="travel-event${item.entry.event.completed ? " is-complete" : ""}${past ? " is-past" : ""}"><time datetime="${UI.escapeHtml(item.entry.event.startsAt)}">${UI.escapeHtml(UI.Format.time(item.entry.event.startsAt, false, item.entry.timeZone))}</time><div><strong>${UI.escapeHtml(item.entry.event.title)}</strong><small>${meta.map(UI.escapeHtml).join(" · ")}</small></div>${showState ? `<a class="tc-chip" href="${this.router.tripWorkspaceHash(item.trip.id, "travel")}">${item.entry.event.completed ? "Complete" : past ? "Past" : "Open"}</a>` : ""}</article>`;
+      return `<article class="travel-event${item.entry.event.completed ? " is-complete" : ""}${past ? " is-past" : ""}"><time datetime="${escapeHtml(item.entry.event.startsAt)}">${escapeHtml(Format.time(item.entry.event.startsAt, false, item.entry.timeZone))}</time><div><strong>${escapeHtml(item.entry.event.title)}</strong><small>${meta.map(escapeHtml).join(" · ")}</small></div>${showState ? `<a class="tc-chip" href="${this.router.tripWorkspaceHash(item.trip.id, "travel")}">${item.entry.event.completed ? "Complete" : past ? "Past" : "Open"}</a>` : ""}</article>`;
     }
     renderUpcomingEvent(item) {
-      return `<div class="travel-upcoming__row"><time datetime="${UI.escapeHtml(item.entry.event.startsAt)}">${UI.escapeHtml(UI.Format.compactDateTime(item.entry.event.startsAt, false, item.entry.timeZone))}</time><span><strong>${UI.escapeHtml(item.entry.event.title)}</strong> · ${UI.escapeHtml(item.trip.name)}${item.entry.event.location ? ` · ${UI.escapeHtml(item.entry.event.location)}` : ""}</span></div>`;
+      return `<div class="travel-upcoming__row"><time datetime="${escapeHtml(item.entry.event.startsAt)}">${escapeHtml(Format.compactDateTime(item.entry.event.startsAt, false, item.entry.timeZone))}</time><span><strong>${escapeHtml(item.entry.event.title)}</strong> · ${escapeHtml(item.trip.name)}${item.entry.event.location ? ` · ${escapeHtml(item.entry.event.location)}` : ""}</span></div>`;
     }
     renderTasks(catalog) {
       const outstanding = catalog.tasks.length + catalog.goals.length;
       const completed = catalog.completedTasks.length + catalog.completedGoals.length;
       const summary = outstanding ? `${catalog.tasks.length} ${catalog.tasks.length === 1 ? "task" : "tasks"} · ${catalog.goals.length} ${catalog.goals.length === 1 ? "goal" : "goals"}` : "Nothing outstanding";
-      return `<section class="travel-panel today-tasks tc-card" aria-labelledby="today-tasks-title"><header class="travel-panel__header"><div><p class="kicker">Current work</p><h3 id="today-tasks-title">Tasks &amp; goals</h3><p>${UI.escapeHtml(summary)}</p></div></header>${outstanding ? `<div class="travel-check-list">${catalog.tasks.map((item) => this.renderTask(item)).join("")}${catalog.goals.map((item) => this.renderGoal(item)).join("")}</div>` : `<div class="travel-empty"><p>Nothing needs action here.</p></div>`}${completed ? `<details class="completed-records"><summary>Completed · ${completed}</summary><div class="travel-check-list completed-records__list">${catalog.completedTasks.map((item) => this.renderTask(item)).join("")}${catalog.completedGoals.map((item) => this.renderGoal(item)).join("")}</div></details>` : ""}</section>`;
+      return `<section class="travel-panel today-tasks tc-card" aria-labelledby="today-tasks-title"><header class="travel-panel__header"><div><p class="kicker">Current work</p><h3 id="today-tasks-title">Tasks &amp; goals</h3><p>${escapeHtml(summary)}</p></div></header>${outstanding ? `<div class="travel-check-list">${catalog.tasks.map((item) => this.renderTask(item)).join("")}${catalog.goals.map((item) => this.renderGoal(item)).join("")}</div>` : `<div class="travel-empty"><p>Nothing needs action here.</p></div>`}${completed ? `<details class="completed-records"><summary>Completed · ${completed}</summary><div class="travel-check-list completed-records__list">${catalog.completedTasks.map((item) => this.renderTask(item)).join("")}${catalog.completedGoals.map((item) => this.renderGoal(item)).join("")}</div></details>` : ""}</section>`;
     }
     renderTask(item) {
       const task = item.task;
-      const meta = ["Task", item.trip.name, task.priority === "important" ? "Important" : "", task.dueAt ? `Due ${UI.Format.compactDateTime(task.dueAt, false, item.trip.timeZone)}` : "", item.completed ? "Completed" : ""].filter(Boolean).join(" · ");
-      return `<label class="travel-check-row${item.completed ? " is-complete" : ""}"><input type="checkbox" data-today-task-toggle data-task-id="${UI.escapeHtml(task.id)}"${item.completed ? " checked" : ""} aria-label="${item.completed ? "Undo" : "Complete"} ${UI.escapeHtml(task.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${UI.escapeHtml(task.title)}</strong><small>${UI.escapeHtml(meta)}</small></span></label>`;
+      const meta = ["Task", item.trip.name, task.priority === "important" ? "Important" : "", task.dueAt ? `Due ${Format.compactDateTime(task.dueAt, false, item.trip.timeZone)}` : "", item.completed ? "Completed" : ""].filter(Boolean).join(" · ");
+      return `<label class="travel-check-row${item.completed ? " is-complete" : ""}"><input type="checkbox" data-today-task-toggle data-task-id="${escapeHtml(task.id)}"${item.completed ? " checked" : ""} aria-label="${item.completed ? "Undo" : "Complete"} ${escapeHtml(task.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(meta)}</small></span></label>`;
     }
     renderGoal(item) {
-      return `<label class="travel-check-row${item.completed ? " is-complete" : ""}"><input type="checkbox" data-today-goal-toggle data-goal-id="${UI.escapeHtml(item.goal.id)}"${item.completed ? " checked" : ""} aria-label="${item.completed ? "Undo" : "Complete"} ${UI.escapeHtml(item.goal.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${UI.escapeHtml(item.goal.title)}</strong><small>Goal · ${UI.escapeHtml(item.trip.name)}${item.completed ? " · Completed" : ""}</small></span></label>`;
+      return `<label class="travel-check-row${item.completed ? " is-complete" : ""}"><input type="checkbox" data-today-goal-toggle data-goal-id="${escapeHtml(item.goal.id)}"${item.completed ? " checked" : ""} aria-label="${item.completed ? "Undo" : "Complete"} ${escapeHtml(item.goal.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(item.goal.title)}</strong><small>Goal · ${escapeHtml(item.trip.name)}${item.completed ? " · Completed" : ""}</small></span></label>`;
     }
     renderMoney(catalog) {
       if (!catalog.moneySignals.length) return `<section class="travel-panel today-money tc-card" aria-labelledby="today-money-title"><header class="travel-panel__header"><div><p class="kicker">Money</p><h3 id="today-money-title">Current spending</h3><p>No spending or payment signal in the current travel context.</p></div></header></section>`;
       return `<section class="travel-panel today-money tc-card" aria-labelledby="today-money-title"><header class="travel-panel__header"><div><p class="kicker">Money</p><h3 id="today-money-title">Current spending</h3><p>Amounts remain per trip and currency rather than being combined incorrectly.</p></div></header><div class="travel-item-group">${catalog.moneySignals.map((signal) => {
-        const summary = signal.money.summary, currency = signal.money.settings.currency;
-        const meta = [`${UI.Format.currency(summary.spentToday, currency)} today`];
-        if (summary.remaining !== void 0) meta.push(`${UI.Format.currency(summary.remaining, currency)} remaining`);
+        const summary = signal.money.summary, currency2 = signal.money.settings.currency;
+        const meta = [`${Format.currency(summary.spentToday, currency2)} today`];
+        if (summary.remaining !== void 0) meta.push(`${Format.currency(summary.remaining, currency2)} remaining`);
         if (signal.duePayables.length) meta.push(`${signal.duePayables.length} due ${signal.duePayables.length === 1 ? "payment" : "payments"}`);
         else if (summary.payableCount) meta.push(`${summary.payableCount} outstanding ${summary.payableCount === 1 ? "payment" : "payments"}`);
-        return `<div class="travel-item-row travel-item-row--static"><div><strong>${UI.escapeHtml(signal.trip.name)}</strong><small>${UI.escapeHtml(meta.join(" · "))}</small></div><a class="tc-button tc-button--quiet" href="${this.router.tripMoneyHash(signal.trip.id)}">Money</a></div>`;
+        return `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(signal.trip.name)}</strong><small>${escapeHtml(meta.join(" · "))}</small></div><a class="tc-button tc-button--quiet" href="${this.router.tripMoneyHash(signal.trip.id)}">Money</a></div>`;
       }).join("")}</div></section>`;
     }
     renderHabits(catalog) {
@@ -4928,7 +4842,7 @@
       const { habit } = item.status;
       const cadence = habit.cadence === "daily" ? "Daily" : habit.cadence === "weekly" ? "Weekly" : "Flexible";
       const state = item.status.satisfied ? "Complete" : item.status.due ? "Due" : "Optional";
-      return `<label class="travel-habit-row${item.status.satisfied ? " is-complete" : ""}"><input type="checkbox" data-today-habit-toggle data-habit-id="${UI.escapeHtml(habit.id)}" data-trip-id="${UI.escapeHtml(item.trip.id)}" data-habit-date="${UI.escapeHtml(item.date)}"${item.status.satisfied ? " checked" : ""} aria-label="${item.status.satisfied ? "Undo" : "Complete"} ${UI.escapeHtml(habit.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-habit-row__body"><strong>${UI.escapeHtml(habit.title)}</strong><small>${UI.escapeHtml(cadence)} · ${UI.escapeHtml(item.trip.name)}</small></span><span class="tc-chip${item.status.due && !item.status.satisfied ? " tc-chip--accent" : ""}">${state}</span></label>`;
+      return `<label class="travel-habit-row${item.status.satisfied ? " is-complete" : ""}"><input type="checkbox" data-today-habit-toggle data-habit-id="${escapeHtml(habit.id)}" data-trip-id="${escapeHtml(item.trip.id)}" data-habit-date="${escapeHtml(item.date)}"${item.status.satisfied ? " checked" : ""} aria-label="${item.status.satisfied ? "Undo" : "Complete"} ${escapeHtml(habit.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-habit-row__body"><strong>${escapeHtml(habit.title)}</strong><small>${escapeHtml(cadence)} · ${escapeHtml(item.trip.name)}</small></span><span class="tc-chip${item.status.due && !item.status.satisfied ? " tc-chip--accent" : ""}">${state}</span></label>`;
     }
     renderItems(catalog) {
       return `
@@ -4943,10 +4857,10 @@
       const { tripItem } = item.entry;
       const action = tripItem.state === "need" ? "Mark ready" : tripItem.state === "ready" ? "Pack" : "With me";
       const state = tripItem.state === "need" ? "Need" : tripItem.state === "ready" ? "Ready" : "Packed";
-      return `<div class="travel-item-row"><div><strong>${UI.escapeHtml(item.entry.item.name)}</strong><small>${UI.escapeHtml(state)} · ${UI.escapeHtml(item.trip.name)}</small></div><button class="tc-button tc-button--quiet" type="button" data-today-item-action="advance" data-trip-item-id="${UI.escapeHtml(tripItem.id)}">${action}</button></div>`;
+      return `<div class="travel-item-row"><div><strong>${escapeHtml(item.entry.item.name)}</strong><small>${escapeHtml(state)} · ${escapeHtml(item.trip.name)}</small></div><button class="tc-button tc-button--quiet" type="button" data-today-item-action="advance" data-trip-item-id="${escapeHtml(tripItem.id)}">${action}</button></div>`;
     }
     renderWithMeItem(item) {
-      return `<div class="travel-item-row travel-item-row--static"><div><strong>${UI.escapeHtml(item.entry.item.name)}</strong><small>With me · ${UI.escapeHtml(item.trip.name)}</small></div><span class="tc-chip">With me</span></div>`;
+      return `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(item.entry.item.name)}</strong><small>With me · ${escapeHtml(item.trip.name)}</small></div><span class="tc-chip">With me</span></div>`;
     }
     async setPreparation(container, id, completed, input) {
       input.disabled = true;
@@ -4981,12 +4895,12 @@
         input.disabled = false;
       }
     }
-    async setHabit(container, id, tripId, date, completed, input) {
+    async setHabit(container, id, tripId, date2, completed, input) {
       input.disabled = true;
       try {
-        await this.service.setHabitSatisfied(id, tripId, date, completed);
+        await this.service.setHabitSatisfied(id, tripId, date2, completed);
         await this.refresh(container);
-        UI.Accessibility.announce(completed ? "Habit completed." : "Habit reopened.");
+        Accessibility.announce(completed ? "Habit completed." : "Habit reopened.");
       } catch (error) {
         console.error("Today habit check-in failed.", error);
         input.checked = !completed;
@@ -5013,7 +4927,6 @@
         region.outerHTML = this.render(catalog);
     }
   };
-  UI.GlobalTodayScreen = GlobalTodayScreen;
 
   // src/presentation/inbox.ts
   var InboxScreen = class {
@@ -5102,16 +5015,16 @@
 </div>`;
     }
     renderItem(item) {
-      return `<article class="inbox-row" data-inbox-item-id="${UI.escapeHtml(item.id)}">
-<div class="inbox-row__content"><p>${UI.escapeHtml(item.content)}</p><small>Captured ${UI.escapeHtml(this.formatCapturedAt(item.createdAt))}</small></div>
-<div class="inbox-row__actions"><button class="tc-button tc-button--quiet" type="button" data-inbox-organize="${UI.escapeHtml(item.id)}">Organise</button><button class="tc-button tc-button--quiet" type="button" data-inbox-delete="${UI.escapeHtml(item.id)}">Delete</button></div>
+      return `<article class="inbox-row" data-inbox-item-id="${escapeHtml(item.id)}">
+<div class="inbox-row__content"><p>${escapeHtml(item.content)}</p><small>Captured ${escapeHtml(this.formatCapturedAt(item.createdAt))}</small></div>
+<div class="inbox-row__actions"><button class="tc-button tc-button--quiet" type="button" data-inbox-organize="${escapeHtml(item.id)}">Organise</button><button class="tc-button tc-button--quiet" type="button" data-inbox-delete="${escapeHtml(item.id)}">Delete</button></div>
       </article>`;
     }
     renderEmpty() {
       return `<div class="inbox-empty tc-card tc-empty-state"><p class="empty-state__label">Inbox clear</p><p>Capture something whenever organising it immediately would slow you down.</p></div>`;
     }
     renderOrganizeDialog(catalog) {
-      const tripOptions = catalog.trips.map((trip) => `<option value="${UI.escapeHtml(trip.id)}">${UI.escapeHtml(trip.name)}</option>`).join("");
+      const tripOptions = catalog.trips.map((trip) => `<option value="${escapeHtml(trip.id)}">${escapeHtml(trip.name)}</option>`).join("");
       const noTrips = catalog.trips.length === 0;
       const destinationOptions = noTrips ? `<optgroup label="Global"><option value="document">Document record</option></optgroup>` : `<optgroup label="Plan"><option value="preparation">Preparation</option><option value="task">Task</option><option value="itinerary">Itinerary event</option><option value="goal">Goal</option><option value="habit">Habit</option></optgroup><optgroup label="Packing"><option value="packing">Packing item</option></optgroup><optgroup label="Money"><option value="expense">Expense</option></optgroup><optgroup label="Remember"><option value="note">Note</option><option value="person">Person encountered</option><option value="place">Place visited</option></optgroup><optgroup label="Global"><option value="document">Document record</option></optgroup>`;
       return `<dialog class="inbox-dialog tc-dialog" data-inbox-dialog aria-labelledby="inbox-organize-title">
@@ -5173,7 +5086,7 @@
         message.classList.remove("is-error");
       }
       this.syncOrganizeFields(form);
-      UI.Accessibility.openDialog(dialog);
+      Accessibility.openDialog(dialog);
       window.setTimeout(() => content instanceof HTMLTextAreaElement && content.focus(), 0);
     }
     syncOrganizeFields(form) {
@@ -5277,7 +5190,7 @@
       try {
         await this.service.delete(id);
         await this.refresh();
-        UI.Accessibility.announce("Inbox item deleted.");
+        Accessibility.announce("Inbox item deleted.");
       } catch (error) {
         this.setMessage(this.errorMessage(error), true);
       }
@@ -5300,13 +5213,12 @@
       return error instanceof Error ? error.message : "That Inbox action could not be completed.";
     }
     formatCapturedAt(iso) {
-      const date = new Date(iso);
+      const date2 = new Date(iso);
       const now = /* @__PURE__ */ new Date();
-      const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
-      return sameDay ? UI.Format.time(iso) : UI.Format.compactDateTime(iso);
+      const sameDay = date2.getFullYear() === now.getFullYear() && date2.getMonth() === now.getMonth() && date2.getDate() === now.getDate();
+      return sameDay ? Format.time(iso) : Format.compactDateTime(iso);
     }
   };
-  UI.InboxScreen = InboxScreen;
 
   // src/presentation/money.ts
   var TripScopedController = class {
@@ -5330,7 +5242,6 @@
       }
     }
   };
-  UI.TripScopedController = TripScopedController;
   var MoneyController = class extends TripScopedController {
     constructor(money) {
       super();
@@ -5341,28 +5252,28 @@
       super.useTrip(tripId);
       this.tripTimeZone = tripId ? tripTimeZone : null;
     }
-    render(catalog, tripTimeZone = TravelCompanion5.Application.Temporal.systemTimeZone()) {
-      const currency = catalog.settings.currency;
+    render(catalog, tripTimeZone = Temporal.systemTimeZone()) {
+      const currency2 = catalog.settings.currency;
       const budget = catalog.summary.planned;
       const remaining = catalog.summary.remaining;
       const actual = catalog.summary.actual;
-      const categoryOptions = catalog.categories.map((category) => `<option value="${UI.escapeHtml(category.name)}"></option>`).join("");
-      const pendingLabel = catalog.summary.payableCount ? `${catalog.summary.payableCount} pending${catalog.summary.payableAmount ? ` · ${UI.Format.currency(catalog.summary.payableAmount, currency)}` : ""}` : "No pending payments";
-      const anchorValue = remaining === void 0 ? UI.Format.currency(actual, currency) : this.formatSignedMoney(remaining, currency);
+      const categoryOptions = catalog.categories.map((category) => `<option value="${escapeHtml(category.name)}"></option>`).join("");
+      const pendingLabel = catalog.summary.payableCount ? `${catalog.summary.payableCount} pending${catalog.summary.payableAmount ? ` · ${Format.currency(catalog.summary.payableAmount, currency2)}` : ""}` : "No pending payments";
+      const anchorValue = remaining === void 0 ? Format.currency(actual, currency2) : this.formatSignedMoney(remaining, currency2);
       const anchorLabel = remaining === void 0 ? "spent so far" : remaining < 0 ? "over budget" : "remaining";
       const budgetProgress = budget && budget > 0 ? Math.min(100, Math.max(0, actual / budget * 100)) : 0;
       return `<div class="money-workspace money-workspace--instrument" data-money-workspace>
 <section class="money-position" aria-labelledby="money-position-title">
   <div class="money-position__main">
-    <p class="kicker">Financial position · ${UI.escapeHtml(currency)}</p>
-    <h2 id="money-position-title">${UI.escapeHtml(anchorValue)}</h2>
-    <p class="money-position__label">${UI.escapeHtml(anchorLabel)}</p>
+    <p class="kicker">Financial position · ${escapeHtml(currency2)}</p>
+    <h2 id="money-position-title">${escapeHtml(anchorValue)}</h2>
+    <p class="money-position__label">${escapeHtml(anchorLabel)}</p>
     ${budget !== void 0 ? `<div class="money-position__track" aria-label="${Math.round(budgetProgress)}% of budget spent"><i style="width:${budgetProgress}%"></i></div>` : `<p class="money-position__hint">Set a trip budget when you want remaining money to become the primary signal.</p>`}
   </div>
   <div class="money-position__facts">
-    <div><span>Spent</span><strong>${UI.escapeHtml(UI.Format.currency(actual, currency))}</strong><small>${catalog.expenses.length} ${catalog.expenses.length === 1 ? "expense" : "expenses"}</small></div>
-    <div><span>Budget</span><strong>${budget === void 0 ? "—" : UI.escapeHtml(UI.Format.currency(budget, currency))}</strong><small>${budget === void 0 ? "Not set" : "Planned for trip"}</small></div>
-    <div><span>Today</span><strong>${UI.escapeHtml(UI.Format.currency(catalog.summary.spentToday, currency))}</strong><small>${UI.escapeHtml(pendingLabel)}</small></div>
+    <div><span>Spent</span><strong>${escapeHtml(Format.currency(actual, currency2))}</strong><small>${catalog.expenses.length} ${catalog.expenses.length === 1 ? "expense" : "expenses"}</small></div>
+    <div><span>Budget</span><strong>${budget === void 0 ? "—" : escapeHtml(Format.currency(budget, currency2))}</strong><small>${budget === void 0 ? "Not set" : "Planned for trip"}</small></div>
+    <div><span>Today</span><strong>${escapeHtml(Format.currency(catalog.summary.spentToday, currency2))}</strong><small>${escapeHtml(pendingLabel)}</small></div>
   </div>
 </section>
 
@@ -5380,7 +5291,7 @@
         <label class="form-field"><span>Category</span><input class="tc-field" type="text" name="categoryName" maxlength="80" list="money-category-list" placeholder="Optional" /></label>
         <button class="tc-button tc-button--primary" type="submit">Add expense</button>
         <details class="money-expense-more"><summary>More details</summary><div class="money-expense-more__grid">
-          <label class="form-field"><span>Date</span><input class="tc-field" type="date" name="occurredOn" value="${UI.escapeHtml(TravelCompanion5.Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), tripTimeZone))}" /></label>
+          <label class="form-field"><span>Date</span><input class="tc-field" type="date" name="occurredOn" value="${escapeHtml(Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), tripTimeZone))}" /></label>
           <label class="form-field"><span>Place</span><input class="tc-field" type="text" name="place" maxlength="180" /></label>
           <label class="form-field"><span>Payment method</span><input class="tc-field" type="text" name="paymentMethod" maxlength="100" placeholder="Optional" /></label>
           <label class="form-field money-expense-note"><span>Note</span><textarea class="tc-field" name="note" rows="2" maxlength="1200"></textarea></label>
@@ -5390,7 +5301,7 @@
       <datalist id="money-category-list">${categoryOptions}</datalist>
     </aside>
     <div class="money-ledger__entries">
-      ${catalog.expenses.length ? `<div class="money-expense-list">${catalog.expenses.map((entry) => this.renderExpense(entry, currency)).join("")}</div>` : `<div class="money-empty tc-empty-state"><p class="empty-state__label">The ledger is clear</p><p>Add an expense when you spend.</p></div>`}
+      ${catalog.expenses.length ? `<div class="money-expense-list">${catalog.expenses.map((entry) => this.renderExpense(entry, currency2)).join("")}</div>` : `<div class="money-empty tc-empty-state"><p class="empty-state__label">The ledger is clear</p><p>Add an expense when you spend.</p></div>`}
     </div>
   </div>
 </section>
@@ -5399,11 +5310,11 @@
   <div class="money-controls__heading"><p class="kicker">Planning layer</p><h3>Budget, obligations & allocation</h3><p>Budget and obligations stay here, away from everyday expense capture.</p></div>
 
   <details class="money-drawer" ${budget === void 0 ? "open" : ""}>
-    <summary><span><b>Budget</b><small>${budget === void 0 ? "Not set" : UI.escapeHtml(UI.Format.currency(budget, currency))}</small></span><span>Trip ceiling</span></summary>
+    <summary><span><b>Budget</b><small>${budget === void 0 ? "Not set" : escapeHtml(Format.currency(budget, currency2))}</small></span><span>Trip ceiling</span></summary>
     <div class="money-drawer__content">
       <form class="money-budget-form" data-money-settings-form novalidate>
-        <label class="form-field"><span>Budget</span><input class="tc-field" type="number" name="budgetAmount" min="0" step="0.01" inputmode="decimal" value="${budget === void 0 ? "" : UI.escapeHtml(String(budget))}" placeholder="Optional" /></label>
-        <label class="form-field money-currency-field"><span>Currency</span><input class="tc-field" type="text" name="currency" minlength="3" maxlength="3" value="${UI.escapeHtml(currency)}" autocomplete="off" required ${catalog.currencyLocked ? 'readonly aria-readonly="true"' : ""} /><small>${catalog.currencyLocked ? "Locked while this trip has budget, expenses, category budgets or planned payments. Clear those Money records first to change currency." : "Three-letter currency using two decimal places, such as INR, USD or EUR."}</small></label>
+        <label class="form-field"><span>Budget</span><input class="tc-field" type="number" name="budgetAmount" min="0" step="0.01" inputmode="decimal" value="${budget === void 0 ? "" : escapeHtml(String(budget))}" placeholder="Optional" /></label>
+        <label class="form-field money-currency-field"><span>Currency</span><input class="tc-field" type="text" name="currency" minlength="3" maxlength="3" value="${escapeHtml(currency2)}" autocomplete="off" required ${catalog.currencyLocked ? 'readonly aria-readonly="true"' : ""} /><small>${catalog.currencyLocked ? "Locked while this trip has budget, expenses, category budgets or planned payments. Clear those Money records first to change currency." : "Three-letter currency using two decimal places, such as INR, USD or EUR."}</small></label>
         <button class="tc-button" type="submit">Save budget</button>
         <p class="form-message" data-money-settings-message role="status" aria-live="polite"></p>
       </form>
@@ -5411,7 +5322,7 @@
   </details>
 
   <details class="money-drawer">
-    <summary><span><b>Planned payments</b><small>${UI.escapeHtml(pendingLabel)}</small></span><span>Future obligations</span></summary>
+    <summary><span><b>Planned payments</b><small>${escapeHtml(pendingLabel)}</small></span><span>Future obligations</span></summary>
     <div class="money-drawer__content money-payables">
       <form class="money-payable-form" data-money-payable-form novalidate>
         <label class="form-field"><span>What?</span><input class="tc-field" type="text" name="title" maxlength="180" required placeholder="e.g. Hotel balance" /></label>
@@ -5421,7 +5332,7 @@
         <details class="money-expense-more"><summary>More details</summary><div class="money-expense-more__grid"><label class="form-field"><span>Due date</span><input class="tc-field" type="date" name="dueDate" /></label><label class="form-field money-expense-note"><span>Notes</span><textarea class="tc-field" name="notes" rows="2" maxlength="1200"></textarea></label></div></details>
         <p class="form-message" data-money-payable-message role="status" aria-live="polite"></p>
       </form>
-      ${catalog.payables.length ? `<div class="money-expense-list">${catalog.payables.map((entry) => this.renderPayable(entry, currency)).join("")}</div>` : `<div class="money-empty tc-empty-state"><p class="empty-state__label">No pending payments</p><p>Add only obligations that still need to be settled.</p></div>`}
+      ${catalog.payables.length ? `<div class="money-expense-list">${catalog.payables.map((entry) => this.renderPayable(entry, currency2)).join("")}</div>` : `<div class="money-empty tc-empty-state"><p class="empty-state__label">No pending payments</p><p>Add only obligations that still need to be settled.</p></div>`}
     </div>
   </details>
 
@@ -5434,7 +5345,7 @@
         <button class="tc-button" type="submit">Set</button>
         <p class="form-message" data-money-category-message role="status" aria-live="polite"></p>
       </form>
-      ${this.renderCategoryComparison(catalog, currency)}
+      ${this.renderCategoryComparison(catalog, currency2)}
     </div>
   </details>
 
@@ -5522,7 +5433,7 @@ ${this.renderExpenseDialog(catalog)}
     }
     renderCategoryManager(entry) {
       const usage = [entry.expenseCount ? `${entry.expenseCount} expense${entry.expenseCount === 1 ? "" : "s"}` : "", entry.budgetCount ? `${entry.budgetCount} budget${entry.budgetCount === 1 ? "" : "s"}` : "", entry.payableCount ? `${entry.payableCount} payment${entry.payableCount === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") || "Unused";
-      return `<form class="more-entity-row" data-money-category-rename-form novalidate><input type="hidden" name="categoryId" value="${UI.escapeHtml(entry.category.id)}" /><label class="form-field"><span>Category name</span><input class="tc-field" name="categoryName" maxlength="80" value="${UI.escapeHtml(entry.category.name)}" required /></label><span>${UI.escapeHtml(usage)}</span><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="submit">Rename</button><button class="tc-button tc-button--quiet" type="button" data-money-category-delete="${UI.escapeHtml(entry.category.id)}" ${entry.referenceCount ? `disabled aria-disabled="true" title="Remove or reassign ${entry.referenceCount} reference${entry.referenceCount === 1 ? "" : "s"} first"` : ""}>Delete</button></div></form>`;
+      return `<form class="more-entity-row" data-money-category-rename-form novalidate><input type="hidden" name="categoryId" value="${escapeHtml(entry.category.id)}" /><label class="form-field"><span>Category name</span><input class="tc-field" name="categoryName" maxlength="80" value="${escapeHtml(entry.category.name)}" required /></label><span>${escapeHtml(usage)}</span><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="submit">Rename</button><button class="tc-button tc-button--quiet" type="button" data-money-category-delete="${escapeHtml(entry.category.id)}" ${entry.referenceCount ? `disabled aria-disabled="true" title="Remove or reassign ${entry.referenceCount} reference${entry.referenceCount === 1 ? "" : "s"} first"` : ""}>Delete</button></div></form>`;
     }
     async renameCategory(container, form) {
       const id = form.elements.namedItem("categoryId");
@@ -5531,7 +5442,7 @@ ${this.renderExpenseDialog(catalog)}
       try {
         await this.money.renameCategory(id.value, name.value);
         await this.refresh(container);
-        UI.Accessibility.announce("Expense category renamed.");
+        Accessibility.announce("Expense category renamed.");
       } catch (error) {
         const message = container.querySelector("[data-money-category-manager-message]");
         if (message) {
@@ -5544,7 +5455,7 @@ ${this.renderExpenseDialog(catalog)}
       try {
         await this.money.deleteCategory(id);
         await this.refresh(container);
-        UI.Accessibility.announce("Expense category deleted.");
+        Accessibility.announce("Expense category deleted.");
       } catch (error) {
         const message = container.querySelector("[data-money-category-manager-message]");
         if (message) {
@@ -5553,25 +5464,25 @@ ${this.renderExpenseDialog(catalog)}
         }
       }
     }
-    renderExpense(entry, currency) {
+    renderExpense(entry, currency2) {
       const expense = entry.expense;
-      const meta = [entry.category?.name ?? "Uncategorised", UI.Format.date(expense.occurredOn, false), expense.place, expense.paymentMethod].filter(Boolean).join(" · ");
-      return `<article class="money-expense-row tc-list-row" data-object-kind="expense" data-expense-id="${UI.escapeHtml(expense.id)}"><div class="money-expense-row__main"><strong>${UI.escapeHtml(UI.Format.currency(expense.amount, currency))}</strong><span>${UI.escapeHtml(meta)}</span>${expense.note ? `<p>${UI.escapeHtml(expense.note)}</p>` : ""}</div><div class="money-expense-row__actions"><button class="tc-button tc-button--quiet" type="button" data-money-expense-edit="${UI.escapeHtml(expense.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-money-expense-delete="${UI.escapeHtml(expense.id)}">Delete</button></div></article>`;
+      const meta = [entry.category?.name ?? "Uncategorised", Format.date(expense.occurredOn, false), expense.place, expense.paymentMethod].filter(Boolean).join(" · ");
+      return `<article class="money-expense-row tc-list-row" data-object-kind="expense" data-expense-id="${escapeHtml(expense.id)}"><div class="money-expense-row__main"><strong>${escapeHtml(Format.currency(expense.amount, currency2))}</strong><span>${escapeHtml(meta)}</span>${expense.note ? `<p>${escapeHtml(expense.note)}</p>` : ""}</div><div class="money-expense-row__actions"><button class="tc-button tc-button--quiet" type="button" data-money-expense-edit="${escapeHtml(expense.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-money-expense-delete="${escapeHtml(expense.id)}">Delete</button></div></article>`;
     }
-    renderPayable(entry, currency) {
+    renderPayable(entry, currency2) {
       const payable = entry.payable;
-      const meta = [entry.category?.name, payable.amount !== void 0 ? UI.Format.currency(payable.amount, currency) : void 0, payable.dueDate ? `Due ${UI.Format.date(payable.dueDate, false)}` : void 0, payable.expenseId ? "Expense linked" : void 0].filter(Boolean).join(" · ");
-      return `<article class="money-expense-row${payable.paid ? " is-paid" : ""}" data-object-kind="payable" data-payable-state="${payable.paid ? "paid" : "pending"}" data-payable-id="${UI.escapeHtml(payable.id)}"><div class="money-expense-row__main"><strong>${UI.escapeHtml(payable.title)}</strong>${meta ? `<span>${UI.escapeHtml(meta)}</span>` : ""}${payable.notes ? `<p>${UI.escapeHtml(payable.notes)}</p>` : ""}</div><div class="money-expense-row__actions">${payable.paid ? `<span class="tc-chip tc-chip--accent">Paid</span>` : `<button class="tc-button tc-button--quiet" type="button" data-money-payable-paid="${UI.escapeHtml(payable.id)}">Mark paid</button>${payable.amount !== void 0 ? `<button class="tc-button tc-button--quiet" type="button" data-money-payable-paid-expense="${UI.escapeHtml(payable.id)}">Paid + expense</button>` : ""}`}<button class="tc-button tc-button--quiet" type="button" data-money-payable-delete="${UI.escapeHtml(payable.id)}">Delete</button></div></article>`;
+      const meta = [entry.category?.name, payable.amount !== void 0 ? Format.currency(payable.amount, currency2) : void 0, payable.dueDate ? `Due ${Format.date(payable.dueDate, false)}` : void 0, payable.expenseId ? "Expense linked" : void 0].filter(Boolean).join(" · ");
+      return `<article class="money-expense-row${payable.paid ? " is-paid" : ""}" data-object-kind="payable" data-payable-state="${payable.paid ? "paid" : "pending"}" data-payable-id="${escapeHtml(payable.id)}"><div class="money-expense-row__main"><strong>${escapeHtml(payable.title)}</strong>${meta ? `<span>${escapeHtml(meta)}</span>` : ""}${payable.notes ? `<p>${escapeHtml(payable.notes)}</p>` : ""}</div><div class="money-expense-row__actions">${payable.paid ? `<span class="tc-chip tc-chip--accent">Paid</span>` : `<button class="tc-button tc-button--quiet" type="button" data-money-payable-paid="${escapeHtml(payable.id)}">Mark paid</button>${payable.amount !== void 0 ? `<button class="tc-button tc-button--quiet" type="button" data-money-payable-paid-expense="${escapeHtml(payable.id)}">Paid + expense</button>` : ""}`}<button class="tc-button tc-button--quiet" type="button" data-money-payable-delete="${escapeHtml(payable.id)}">Delete</button></div></article>`;
     }
-    renderCategoryComparison(catalog, currency) {
+    renderCategoryComparison(catalog, currency2) {
       if (!catalog.categorySummaries.length && catalog.uncategorizedActual === 0)
         return `<div class="money-category-empty"><p>No category activity yet.</p></div>`;
-      const rows = catalog.categorySummaries.map((entry) => `<div class="money-category-row"><div><strong>${UI.escapeHtml(entry.category.name)}</strong><small>${entry.budget ? "Category budget" : "Actual only"}</small></div><span>${entry.budget ? UI.escapeHtml(UI.Format.currency(entry.budget.amount, currency)) : "—"}</span><span>${UI.escapeHtml(UI.Format.currency(entry.actual, currency))}</span><span class="${entry.remaining !== void 0 && entry.remaining < 0 ? "is-negative" : ""}">${entry.remaining === void 0 ? "—" : UI.escapeHtml(this.formatSignedMoney(entry.remaining, currency))}</span>${entry.budget ? `<button class="money-category-remove" type="button" data-money-category-budget-delete="${UI.escapeHtml(entry.budget.id)}" aria-label="Remove ${UI.escapeHtml(entry.category.name)} budget">×</button>` : `<span></span>`}</div>`).join("");
-      const uncategorized = catalog.uncategorizedActual > 0 ? `<div class="money-category-row"><div><strong>Uncategorised</strong><small>Actual only</small></div><span>—</span><span>${UI.escapeHtml(UI.Format.currency(catalog.uncategorizedActual, currency))}</span><span>—</span><span></span></div>` : "";
+      const rows = catalog.categorySummaries.map((entry) => `<div class="money-category-row"><div><strong>${escapeHtml(entry.category.name)}</strong><small>${entry.budget ? "Category budget" : "Actual only"}</small></div><span>${entry.budget ? escapeHtml(Format.currency(entry.budget.amount, currency2)) : "—"}</span><span>${escapeHtml(Format.currency(entry.actual, currency2))}</span><span class="${entry.remaining !== void 0 && entry.remaining < 0 ? "is-negative" : ""}">${entry.remaining === void 0 ? "—" : escapeHtml(this.formatSignedMoney(entry.remaining, currency2))}</span>${entry.budget ? `<button class="money-category-remove" type="button" data-money-category-budget-delete="${escapeHtml(entry.budget.id)}" aria-label="Remove ${escapeHtml(entry.category.name)} budget">×</button>` : `<span></span>`}</div>`).join("");
+      const uncategorized = catalog.uncategorizedActual > 0 ? `<div class="money-category-row"><div><strong>Uncategorised</strong><small>Actual only</small></div><span>—</span><span>${escapeHtml(Format.currency(catalog.uncategorizedActual, currency2))}</span><span>—</span><span></span></div>` : "";
       return `<div class="money-category-table"><div class="money-category-head"><span>Category</span><span>Planned</span><span>Actual</span><span>Remaining</span><span></span></div>${rows}${uncategorized}</div>`;
     }
     renderExpenseDialog(catalog) {
-      const categoryOptions = catalog.categories.map((category) => `<option value="${UI.escapeHtml(category.name)}"></option>`).join("");
+      const categoryOptions = catalog.categories.map((category) => `<option value="${escapeHtml(category.name)}"></option>`).join("");
       return `<dialog class="money-dialog tc-dialog" data-money-expense-dialog aria-labelledby="money-expense-edit-title"><form class="money-dialog__body" data-money-expense-edit-form novalidate><input type="hidden" name="expenseId" /><header class="trip-dialog__header"><div><p class="kicker">Expense</p><h2 id="money-expense-edit-title">Edit expense</h2></div><button class="dialog-close" type="button" data-money-expense-dialog-close aria-label="Close">×</button></header><div class="money-dialog__fields"><div class="money-dialog__grid"><label class="form-field"><span>Amount</span><input class="tc-field" type="number" name="amount" min="0.01" step="0.01" required /></label><label class="form-field"><span>Category</span><input class="tc-field" type="text" name="categoryName" maxlength="80" list="money-edit-category-list" /></label><label class="form-field"><span>Date</span><input class="tc-field" type="date" name="occurredOn" required /></label><label class="form-field"><span>Place</span><input class="tc-field" type="text" name="place" maxlength="180" /></label><label class="form-field"><span>Payment method</span><input class="tc-field" type="text" name="paymentMethod" maxlength="100" /></label></div><label class="form-field"><span>Note</span><textarea class="tc-field" name="note" rows="3" maxlength="1200"></textarea></label><p class="form-message" data-money-edit-message role="status" aria-live="polite"></p></div><datalist id="money-edit-category-list">${categoryOptions}</datalist><footer class="trip-dialog__footer"><button class="tc-button" type="button" data-money-expense-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save changes</button></footer></form></dialog>`;
     }
     async createExpense(container, form) {
@@ -5584,7 +5495,7 @@ ${this.renderExpenseDialog(catalog)}
       try {
         const created = await this.money.createExpense(this.tripId, this.expenseInput(form));
         await this.refresh(container, { selector: `[data-expense-id="${created.id}"]`, kind: "enter" });
-        UI.Accessibility.announce("Expense added.");
+        Accessibility.announce("Expense added.");
         const next = container.querySelector("[data-money-expense-form]");
         if (next)
           this.setFormMessage(next, "Expense added.", false);
@@ -5625,7 +5536,7 @@ ${this.renderExpenseDialog(catalog)}
       try {
         await this.money.setPayablePaid(id, true, createExpense);
         await this.refresh(container, { selector: `[data-payable-id="${id}"]`, kind: "state" });
-        UI.Accessibility.announce(createExpense ? "Payment marked paid and expense recorded." : "Payment marked paid.");
+        Accessibility.announce(createExpense ? "Payment marked paid and expense recorded." : "Payment marked paid.");
       } catch (error) {
         console.error("Payment update failed.", error);
         button.disabled = false;
@@ -5637,7 +5548,7 @@ ${this.renderExpenseDialog(catalog)}
       try {
         await this.money.deletePayable(id);
         await this.refresh(container);
-        UI.Accessibility.announce("Planned payment deleted.");
+        Accessibility.announce("Planned payment deleted.");
       } catch (error) {
         console.error("Payment deletion failed.", error);
       }
@@ -5646,11 +5557,11 @@ ${this.renderExpenseDialog(catalog)}
       if (!this.tripId)
         return;
       const budget = form.elements.namedItem("budgetAmount");
-      const currency = form.elements.namedItem("currency");
-      if (!(budget instanceof HTMLInputElement) || !(currency instanceof HTMLInputElement))
+      const currency2 = form.elements.namedItem("currency");
+      if (!(budget instanceof HTMLInputElement) || !(currency2 instanceof HTMLInputElement))
         return;
       try {
-        await this.money.saveSettings(this.tripId, { ...budget.value.trim() ? { budgetAmount: Number(budget.value) } : {}, currency: currency.value });
+        await this.money.saveSettings(this.tripId, { ...budget.value.trim() ? { budgetAmount: Number(budget.value) } : {}, currency: currency2.value });
         await this.refresh(container);
         const next = container.querySelector("[data-money-settings-form]");
         if (next)
@@ -5692,7 +5603,7 @@ ${this.renderExpenseDialog(catalog)}
       if (note instanceof HTMLTextAreaElement)
         note.value = expense.note ?? "";
       this.setFormMessage(form, "", false);
-      UI.Accessibility.openDialog(dialog);
+      Accessibility.openDialog(dialog);
     }
     async updateExpense(container, form) {
       const id = form.elements.namedItem("expenseId");
@@ -5702,7 +5613,7 @@ ${this.renderExpenseDialog(catalog)}
         await this.money.updateExpense(id.value, this.expenseInput(form));
         form.closest("dialog")?.close();
         await this.refresh(container, { selector: `[data-expense-id="${id.value}"]`, kind: "state" });
-        UI.Accessibility.announce("Expense updated.");
+        Accessibility.announce("Expense updated.");
       } catch (error) {
         this.setFormMessage(form, this.errorMessage(error), true);
       }
@@ -5711,11 +5622,11 @@ ${this.renderExpenseDialog(catalog)}
       if (!window.confirm("Delete this expense?"))
         return;
       const row = container.querySelector(`[data-expense-id="${id}"]`);
-      await UI.Feedback.leave(row);
+      await Feedback.leave(row);
       try {
         await this.money.deleteExpense(id);
         await this.refresh(container);
-        UI.Accessibility.announce("Expense deleted.");
+        Accessibility.announce("Expense deleted.");
       } catch (error) {
         row?.classList.remove("is-leaving");
         throw error;
@@ -5726,19 +5637,19 @@ ${this.renderExpenseDialog(catalog)}
         return;
       await this.money.deleteCategoryBudget(id);
       await this.refresh(container);
-      UI.Accessibility.announce("Category budget removed.");
+      Accessibility.announce("Category budget removed.");
     }
     expenseInput(form) {
       const amount = form.elements.namedItem("amount");
       const category = form.elements.namedItem("categoryName");
-      const date = form.elements.namedItem("occurredOn");
+      const date2 = form.elements.namedItem("occurredOn");
       const place = form.elements.namedItem("place");
       const note = form.elements.namedItem("note");
       const payment = form.elements.namedItem("paymentMethod");
       return {
         amount: amount instanceof HTMLInputElement ? Number(amount.value) : Number.NaN,
         ...category instanceof HTMLInputElement && category.value.trim() ? { categoryName: category.value } : {},
-        ...date instanceof HTMLInputElement && date.value ? { occurredOn: date.value } : {},
+        ...date2 instanceof HTMLInputElement && date2.value ? { occurredOn: date2.value } : {},
         ...place instanceof HTMLInputElement && place.value.trim() ? { place: place.value } : {},
         ...note instanceof HTMLTextAreaElement && note.value.trim() ? { note: note.value } : {},
         ...payment instanceof HTMLInputElement && payment.value.trim() ? { paymentMethod: payment.value } : {}
@@ -5752,11 +5663,11 @@ ${this.renderExpenseDialog(catalog)}
         return;
       const catalog = await this.money.catalog(this.tripId);
       const wrapper = document.createElement("div");
-      wrapper.innerHTML = this.render(catalog, this.tripTimeZone ?? TravelCompanion5.Application.Temporal.systemTimeZone());
+      wrapper.innerHTML = this.render(catalog, this.tripTimeZone ?? Temporal.systemTimeZone());
       const next = wrapper.firstElementChild;
       if (next) {
         host.replaceWith(next);
-        UI.Feedback.reveal(next, feedback);
+        Feedback.reveal(next, feedback);
       }
       await this.notifyTripDataChanged(container);
     }
@@ -5775,11 +5686,10 @@ ${this.renderExpenseDialog(catalog)}
     errorMessage(error) {
       return error instanceof Error ? error.message : "That money action could not be completed.";
     }
-    formatSignedMoney(amount, currency) {
-      return amount < 0 ? `−${UI.Format.currency(Math.abs(amount), currency)}` : UI.Format.currency(amount, currency);
+    formatSignedMoney(amount, currency2) {
+      return amount < 0 ? `−${Format.currency(Math.abs(amount), currency2)}` : Format.currency(amount, currency2);
     }
   };
-  UI.MoneyController = MoneyController;
 
   // src/presentation/more.ts
   var MoreSectionController = class {
@@ -5821,7 +5731,7 @@ ${this.renderExpenseDialog(catalog)}
       return count ? `Used on ${count} ${count === 1 ? singular : `${singular}s`}` : `Not used on a ${singular}`;
     }
     empty(title, description) {
-      return `<div class="more-empty tc-empty-state"><p class="empty-state__label">${UI.escapeHtml(title)}</p><p>${UI.escapeHtml(description)}</p></div>`;
+      return `<div class="more-empty tc-empty-state"><p class="empty-state__label">${escapeHtml(title)}</p><p>${escapeHtml(description)}</p></div>`;
     }
     errorMessage(error) {
       return error instanceof Error ? error.message : "Something went wrong.";
@@ -5831,7 +5741,7 @@ ${this.renderExpenseDialog(catalog)}
       try {
         await service.delete(id);
         await this.refresh();
-        UI.Accessibility.announce(`${kind.charAt(0).toUpperCase() + kind.slice(1)} deleted.`);
+        Accessibility.announce(`${kind.charAt(0).toUpperCase() + kind.slice(1)} deleted.`);
       } catch (error) {
         window.alert(this.errorMessage(error));
       }
@@ -5848,7 +5758,7 @@ ${this.renderExpenseDialog(catalog)}
     }
     renderItems(entries) {
       this.itemEntries = entries;
-      const categories = TravelCompanion5.Application.ItemCategories.list(entries.map((entry) => entry.item));
+      const categories = ItemCategories.list(entries.map((entry) => entry.item));
       const groups = this.groupItemsByCategory(entries);
       return `<section class="more-section tc-card" aria-labelledby="more-items-title">
 <header class="more-section__header"><div><p class="kicker">Permanent belongings</p><h2 id="more-items-title">Item Library</h2><p>Save an item once, categorise it, and reuse it across trips.</p></div><span class="tc-chip">${entries.length} ${entries.length === 1 ? "item" : "items"}</span></header>
@@ -5856,21 +5766,21 @@ ${this.renderExpenseDialog(catalog)}
   <label class="form-field"><span>Item</span><input class="tc-field" name="name" maxlength="140" required placeholder="e.g. Sunscreen" /></label>
   <label class="form-field"><span>Category</span><input class="tc-field" name="category" maxlength="80" list="more-item-categories" value="Miscellaneous" required /></label>
   <button class="tc-button tc-button--primary" type="submit">Add item</button>
-  <datalist id="more-item-categories">${categories.map((category) => `<option value="${UI.escapeHtml(category)}"></option>`).join("")}</datalist>
+  <datalist id="more-item-categories">${categories.map((category) => `<option value="${escapeHtml(category)}"></option>`).join("")}</datalist>
   <p class="form-message" data-more-message role="status" aria-live="polite"></p>
 </form>
-${entries.length ? `<div class="more-item-groups">${groups.map(({ category, items }) => `<section class="more-item-group"><header><strong>${UI.escapeHtml(category)}</strong><span>${items.length}</span></header><div class="more-entity-list">${items.map((entry) => `<article class="more-entity-row" data-more-item-id="${UI.escapeHtml(entry.item.id)}"><div><strong>${UI.escapeHtml(entry.item.name)}</strong><span>${UI.escapeHtml(this.usageLabel(entry.tripCount, "trip"))}${entry.referenceCount > entry.tripCount ? ` · ${entry.referenceCount} trip records` : ""}</span></div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-item-edit="${UI.escapeHtml(entry.item.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-item-delete="${UI.escapeHtml(entry.item.id)}">Delete</button></div></article>`).join("")}</div></section>`).join("")}</div>` : this.empty("No permanent items yet", "Add something you commonly travel with. Categories can be standard or your own.")}
+${entries.length ? `<div class="more-item-groups">${groups.map(({ category, items }) => `<section class="more-item-group"><header><strong>${escapeHtml(category)}</strong><span>${items.length}</span></header><div class="more-entity-list">${items.map((entry) => `<article class="more-entity-row" data-more-item-id="${escapeHtml(entry.item.id)}"><div><strong>${escapeHtml(entry.item.name)}</strong><span>${escapeHtml(this.usageLabel(entry.tripCount, "trip"))}${entry.referenceCount > entry.tripCount ? ` · ${entry.referenceCount} trip records` : ""}</span></div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-item-edit="${escapeHtml(entry.item.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-item-delete="${escapeHtml(entry.item.id)}">Delete</button></div></article>`).join("")}</div></section>`).join("")}</div>` : this.empty("No permanent items yet", "Add something you commonly travel with. Categories can be standard or your own.")}
       </section>${this.renderItemDialog(categories)}`;
     }
     groupItemsByCategory(entries) {
       const groups = /* @__PURE__ */ new Map();
       entries.forEach((entry) => {
-        const category = TravelCompanion5.Application.ItemCategories.value(entry.item);
+        const category = ItemCategories.value(entry.item);
         const group = groups.get(category) ?? [];
         group.push(entry);
         groups.set(category, group);
       });
-      const preferred = TravelCompanion5.Application.ItemCategories.defaults;
+      const preferred = ItemCategories.defaults;
       return Array.from(groups, ([category, items]) => ({ category, items })).sort((a, b) => {
         const ai = preferred.indexOf(a.category), bi = preferred.indexOf(b.category);
         if (ai >= 0 || bi >= 0)
@@ -5878,8 +5788,8 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
         return a.category.localeCompare(b.category, void 0, { sensitivity: "base" });
       });
     }
-    renderItemDialog(categories = TravelCompanion5.Application.ItemCategories.defaults) {
-      return `<dialog class="tc-dialog more-dialog" data-more-item-dialog aria-labelledby="more-item-edit-title"><form method="dialog"><button class="dialog-close" aria-label="Close" value="cancel">×</button></form><form data-more-item-edit-form novalidate><input type="hidden" name="id" /><div class="dialog-header"><p class="kicker">Item Library</p><h2 id="more-item-edit-title">Edit item</h2></div><div class="dialog-body more-dialog-grid"><label class="form-field more-span-all"><span>Item</span><input class="tc-field" name="name" maxlength="140" required /></label><label class="form-field more-span-all"><span>Category</span><input class="tc-field" name="category" maxlength="80" list="more-item-edit-categories" required /></label><datalist id="more-item-edit-categories">${categories.map((category) => `<option value="${UI.escapeHtml(category)}"></option>`).join("")}</datalist><p class="form-message more-span-all" data-more-dialog-message role="status" aria-live="polite"></p></div><div class="dialog-footer"><button class="tc-button" type="button" data-more-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></div></form></dialog>`;
+    renderItemDialog(categories = ItemCategories.defaults) {
+      return `<dialog class="tc-dialog more-dialog" data-more-item-dialog aria-labelledby="more-item-edit-title"><form method="dialog"><button class="dialog-close" aria-label="Close" value="cancel">×</button></form><form data-more-item-edit-form novalidate><input type="hidden" name="id" /><div class="dialog-header"><p class="kicker">Item Library</p><h2 id="more-item-edit-title">Edit item</h2></div><div class="dialog-body more-dialog-grid"><label class="form-field more-span-all"><span>Item</span><input class="tc-field" name="name" maxlength="140" required /></label><label class="form-field more-span-all"><span>Category</span><input class="tc-field" name="category" maxlength="80" list="more-item-edit-categories" required /></label><datalist id="more-item-edit-categories">${categories.map((category) => `<option value="${escapeHtml(category)}"></option>`).join("")}</datalist><p class="form-message more-span-all" data-more-dialog-message role="status" aria-live="polite"></p></div><div class="dialog-footer"><button class="tc-button" type="button" data-more-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></div></form></dialog>`;
     }
     async createItem(form) {
       const name = form.elements.namedItem("name"), category = form.elements.namedItem("category");
@@ -5914,9 +5824,9 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
         return;
       this.setInput(form, "id", entry.item.id);
       this.setInput(form, "name", entry.item.name);
-      this.setInput(form, "category", TravelCompanion5.Application.ItemCategories.value(entry.item));
+      this.setInput(form, "category", ItemCategories.value(entry.item));
       this.setDialogMessage(form, "");
-      UI.Accessibility.openDialog(dialog);
+      Accessibility.openDialog(dialog);
     }
     handleClick(event) {
       const target = event.target;
@@ -5976,7 +5886,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry) => this.
       const contact = [entry.person.phone, entry.person.email, entry.person.otherContact].filter(Boolean).join(" · ");
       const identityHint = contact || `ID ${String(entry.person.id).slice(-6)}`;
       const relationship = `${this.usageLabel(entry.tripCount, "trip")} · ${entry.encounterCount} ${entry.encounterCount === 1 ? "encounter" : "encounters"} · ${entry.itineraryCount} itinerary`;
-      return `<article class="more-entity-row tc-list-row more-entity-row--rich" data-more-person-id="${UI.escapeHtml(entry.person.id)}"><div><strong>${UI.escapeHtml(entry.person.name)}</strong><small>${UI.escapeHtml(identityHint)}</small>${entry.person.socialLink ? `<a class="more-external-link" href="${UI.escapeHtml(entry.person.socialLink)}" target="_blank" rel="noopener noreferrer">Open social/contact link</a>` : ""}${entry.person.notes ? `<p>${UI.escapeHtml(entry.person.notes)}</p>` : ""}<span>${UI.escapeHtml(relationship)}</span></div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-person-edit="${UI.escapeHtml(entry.person.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-person-delete="${UI.escapeHtml(entry.person.id)}">Delete</button></div></article>`;
+      return `<article class="more-entity-row tc-list-row more-entity-row--rich" data-more-person-id="${escapeHtml(entry.person.id)}"><div><strong>${escapeHtml(entry.person.name)}</strong><small>${escapeHtml(identityHint)}</small>${entry.person.socialLink ? `<a class="more-external-link" href="${escapeHtml(entry.person.socialLink)}" target="_blank" rel="noopener noreferrer">Open social/contact link</a>` : ""}${entry.person.notes ? `<p>${escapeHtml(entry.person.notes)}</p>` : ""}<span>${escapeHtml(relationship)}</span></div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-person-edit="${escapeHtml(entry.person.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-person-delete="${escapeHtml(entry.person.id)}">Delete</button></div></article>`;
     }
     renderPersonDialog() {
       return `<dialog class="tc-dialog more-dialog" data-more-person-dialog aria-labelledby="more-person-edit-title"><form method="dialog"><button class="dialog-close" aria-label="Close" value="cancel">×</button></form><form data-more-person-edit-form novalidate><input type="hidden" name="id" /><div class="dialog-header"><p class="kicker">People</p><h2 id="more-person-edit-title">Edit person</h2></div><div class="dialog-body more-dialog-grid"><label class="form-field more-span-all"><span>Name</span><input class="tc-field" name="name" maxlength="120" required /></label><label class="form-field"><span>Phone</span><input class="tc-field" name="phone" maxlength="80" inputmode="tel" /></label><label class="form-field"><span>Email</span><input class="tc-field" type="email" name="email" maxlength="180" /></label><label class="form-field"><span>Other contact</span><input class="tc-field" name="otherContact" maxlength="240" /></label><label class="form-field"><span>Social link</span><input class="tc-field" type="url" name="socialLink" maxlength="500" /></label><label class="form-field more-span-all"><span>Notes</span><textarea class="tc-field" name="notes" maxlength="1500" rows="4"></textarea></label><p class="form-message more-span-all" data-more-dialog-message role="status" aria-live="polite"></p></div><div class="dialog-footer"><button class="tc-button" type="button" data-more-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></div></form></dialog>`;
@@ -6020,7 +5930,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry) => this.
       this.setInput(form, "socialLink", entry.person.socialLink ?? "");
       this.setTextarea(form, "notes", entry.person.notes ?? "");
       this.setDialogMessage(form, "");
-      UI.Accessibility.openDialog(dialog);
+      Accessibility.openDialog(dialog);
     }
     handleClick(event) {
       const target = event.target;
@@ -6086,7 +5996,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry) => this.
       const scope = document2.reusable === false ? `Trip · ${entry.ownerTrip?.name ?? "Trip-owned"}` : "Reusable across trips";
       const details = [this.documents.kindLabel(document2.kind), scope, document2.referenceNumber].filter(Boolean).join(" · ");
       const usage = document2.reusable === false ? `${entry.itineraryCount} itinerary ${entry.itineraryCount === 1 ? "link" : "links"}` : `${this.usageLabel(entry.tripCount, "trip")} · ${entry.itineraryCount} itinerary ${entry.itineraryCount === 1 ? "link" : "links"}`;
-      return `<article class="more-entity-row tc-list-row more-entity-row--rich" data-more-document-id="${UI.escapeHtml(document2.id)}"><div><strong>${UI.escapeHtml(document2.title)}</strong><small>${UI.escapeHtml(details)}</small><span>${UI.escapeHtml(usage)}</span>${document2.externalUrl ? `<a class="more-external-link" href="${UI.escapeHtml(document2.externalUrl)}" target="_blank" rel="noopener noreferrer">Open external link</a>` : ""}</div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-document-edit="${UI.escapeHtml(document2.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-document-delete="${UI.escapeHtml(document2.id)}">Delete</button></div></article>`;
+      return `<article class="more-entity-row tc-list-row more-entity-row--rich" data-more-document-id="${escapeHtml(document2.id)}"><div><strong>${escapeHtml(document2.title)}</strong><small>${escapeHtml(details)}</small><span>${escapeHtml(usage)}</span>${document2.externalUrl ? `<a class="more-external-link" href="${escapeHtml(document2.externalUrl)}" target="_blank" rel="noopener noreferrer">Open external link</a>` : ""}</div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-document-edit="${escapeHtml(document2.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-document-delete="${escapeHtml(document2.id)}">Delete</button></div></article>`;
     }
     renderDocumentDialog() {
       return `<dialog class="tc-dialog more-dialog" data-more-document-dialog aria-labelledby="more-document-edit-title"><form method="dialog"><button class="dialog-close" aria-label="Close" value="cancel">×</button></form><form data-more-document-edit-form novalidate><input type="hidden" name="id" /><div class="dialog-header"><p class="kicker">Documents</p><h2 id="more-document-edit-title">Edit document</h2></div><div class="dialog-body more-dialog-grid"><label class="form-field"><span>Title</span><input class="tc-field" name="title" maxlength="180" required /></label><label class="form-field"><span>Type</span><select class="tc-field" name="kind">${this.documentKindOptions("other")}</select></label><label class="form-field"><span>Reference number</span><input class="tc-field" name="referenceNumber" maxlength="180" /></label><label class="form-field"><span>External file/link</span><input class="tc-field" type="url" name="externalUrl" maxlength="1000" /></label><label class="form-field more-span-all"><span>Notes</span><textarea class="tc-field" name="notes" maxlength="1500" rows="4"></textarea></label><p class="form-message more-span-all" data-more-dialog-message role="status" aria-live="polite"></p></div><div class="dialog-footer"><button class="tc-button" type="button" data-more-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></div></form></dialog>`;
@@ -6133,7 +6043,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry) => this.
       if (kind instanceof HTMLSelectElement)
         kind.value = document2.kind ?? "other";
       this.setDialogMessage(form, "");
-      UI.Accessibility.openDialog(dialog);
+      Accessibility.openDialog(dialog);
     }
     documentInput(form) {
       const title = form.elements.namedItem("title"), kind = form.elements.namedItem("kind"), reference = form.elements.namedItem("referenceNumber"), external = form.elements.namedItem("externalUrl"), notes = form.elements.namedItem("notes");
@@ -6201,13 +6111,13 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry) => this.
     async downloadBackup() {
       if (!this.container) return;
       try {
-        const backup = await this.backup.exportBackup(TravelCompanion5.Presentation.kernel.themePreference());
+        const backup = await this.backup.exportBackup(kernel.themePreference());
         const text = JSON.stringify(backup, null, 2);
         const blob = new Blob([text], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement("a");
         anchor.href = url;
-        anchor.download = `ayana-backup-${TravelCompanion5.Application.Temporal.localIsoDate()}.json`;
+        anchor.download = `ayana-backup-${Temporal.localIsoDate()}.json`;
         document.body.appendChild(anchor);
         anchor.click();
         anchor.remove();
@@ -6222,7 +6132,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry) => this.
         const text = await file.text();
         const inspected = this.backup.inspectBackup(text);
         const current = await this.backup.summary();
-        const exported = UI.Format.dateTime(inspected.exportedAt);
+        const exported = Format.dateTime(inspected.exportedAt);
         const confirmed = window.confirm(`Restore backup from ${exported}?
 
 This will replace ${current.recordCount} current user records with ${inspected.recordCount} backup records (${inspected.tripCount} trips). This cannot be merged or partially applied.`);
@@ -6232,7 +6142,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
         }
         this.setStatus("Validating and restoring…");
         const restored = await this.backup.restoreBackup(text);
-        TravelCompanion5.Presentation.kernel.setThemePreference(restored.themePreference);
+        kernel.setThemePreference(restored.themePreference);
         this.setStatus(`${restored.tripCount} trips restored · ${restored.recordCount} records. Reloading…`);
         setTimeout(() => window.location.reload(), 50);
       } catch (error) {
@@ -6268,34 +6178,34 @@ This will replace ${current.recordCount} current user records with ${inspected.r
       return this.renderSettings(await this.settings.getDefaultCurrency());
     }
     renderSettings(defaultCurrency) {
-      const themePreference = TravelCompanion5.Presentation.kernel.themePreference();
-      const active = TravelCompanion5.Presentation.kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light";
+      const themePreference = kernel.themePreference();
+      const active = kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light";
       return `<section class="more-settings tc-card" aria-labelledby="more-settings-title">
-<header class="more-section__header"><div><p class="kicker">Global preferences</p><h2 id="more-settings-title">Settings</h2></div><span class="tc-chip" data-more-active-theme>${UI.escapeHtml(active)} now</span></header>
+<header class="more-section__header"><div><p class="kicker">Global preferences</p><h2 id="more-settings-title">Settings</h2></div><span class="tc-chip" data-more-active-theme>${escapeHtml(active)} now</span></header>
 <form class="more-settings-form" data-more-settings-form novalidate>
   <label class="form-field"><span>Theme</span><select class="tc-field" name="themePreference"><option value="system" ${themePreference === "system" ? "selected" : ""}>System</option><option value="light" ${themePreference === "light" ? "selected" : ""}>Light</option><option value="dark" ${themePreference === "dark" ? "selected" : ""}>Dark</option></select><small>Colour mode. Applies immediately.</small></label>
-  <label class="form-field"><span>Default currency</span><input class="tc-field" name="defaultCurrency" minlength="3" maxlength="3" value="${UI.escapeHtml(defaultCurrency)}" autocomplete="off" required /><small>Used only when a trip creates its first Money record. Supports three-letter currencies with two decimal places.</small></label>
+  <label class="form-field"><span>Default currency</span><input class="tc-field" name="defaultCurrency" minlength="3" maxlength="3" value="${escapeHtml(defaultCurrency)}" autocomplete="off" required /><small>Used only when a trip creates its first Money record. Supports three-letter currencies with two decimal places.</small></label>
   <p class="form-message" data-more-settings-message role="status" aria-live="polite"></p>
 </form>
       </section>`;
     }
     async saveSetting(form, name) {
-      const theme = form.elements.namedItem("themePreference"), currency = form.elements.namedItem("defaultCurrency");
-      if (!(theme instanceof HTMLSelectElement) || !(currency instanceof HTMLInputElement))
+      const theme = form.elements.namedItem("themePreference"), currency2 = form.elements.namedItem("defaultCurrency");
+      if (!(theme instanceof HTMLSelectElement) || !(currency2 instanceof HTMLInputElement))
         return;
       const message = form.querySelector("[data-more-settings-message]");
       try {
         if (name === "themePreference") {
           if (theme.value !== "system" && theme.value !== "light" && theme.value !== "dark")
             throw new Error("Choose a valid theme.");
-          TravelCompanion5.Presentation.kernel.setThemePreference(theme.value);
+          kernel.setThemePreference(theme.value);
           const chip = this.container?.querySelector("[data-more-active-theme]");
           if (chip)
-            chip.textContent = `${TravelCompanion5.Presentation.kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light"} now`;
+            chip.textContent = `${kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light"} now`;
         }
         if (name === "defaultCurrency") {
-          const savedCurrency = await this.settings.setDefaultCurrency(currency.value);
-          currency.value = savedCurrency;
+          const savedCurrency = await this.settings.setDefaultCurrency(currency2.value);
+          currency2.value = savedCurrency;
         }
         if (message) {
           message.textContent = "Saved";
@@ -6327,11 +6237,11 @@ This will replace ${current.recordCount} current user records with ${inspected.r
       }
     }
   };
-  var moreSections = () => TravelCompanion5.Application.RouteVocabulary.more.map((id) => ({ id, ...UI.RoutePresentation.more[id] }));
+  var moreSections = () => RouteVocabulary.more.map((id) => ({ id, ...RoutePresentation.more[id] }));
   var MoreScreen = class {
     constructor(services, router) {
       this.router = router;
-      this.section = TravelCompanion5.Application.RouteVocabulary.more[0];
+      this.section = RouteVocabulary.more[0];
       this.container = null;
       const refresh = () => this.refresh();
       this.controllers = Object.freeze({
@@ -6353,7 +6263,7 @@ This will replace ${current.recordCount} current user records with ${inspected.r
       controller.useContainer(container);
       const body = await controller.render();
       if (window.location.hash !== expectedHash) return;
-      container.innerHTML = `<div class="screen more-screen" data-screen="more" data-more-section="${UI.escapeHtml(route.section)}">
+      container.innerHTML = `<div class="screen more-screen" data-screen="more" data-more-section="${escapeHtml(route.section)}">
 <header class="screen-header more-header">
   <p class="eyebrow">Cross-trip resources</p>
   <h1>More</h1>
@@ -6367,7 +6277,7 @@ ${this.renderSectionNavigation(route.section)}
       container.onsubmit = (event) => this.activeController?.handleSubmit?.(event);
     }
     renderSectionNavigation(active) {
-      return `<nav class="more-nav tc-card tc-tabs" aria-label="More sections">${moreSections().map((section) => `<a class="more-nav__item tc-tab ${section.id === active ? "is-active" : ""}" href="${this.router.moreHash(section.id)}" ${section.id === active ? 'aria-current="page"' : ""}><strong>${UI.escapeHtml(section.label)}</strong><small>${UI.escapeHtml(section.description)}</small></a>`).join("")}</nav>`;
+      return `<nav class="more-nav tc-card tc-tabs" aria-label="More sections">${moreSections().map((section) => `<a class="more-nav__item tc-tab ${section.id === active ? "is-active" : ""}" href="${this.router.moreHash(section.id)}" ${section.id === active ? 'aria-current="page"' : ""}><strong>${escapeHtml(section.label)}</strong><small>${escapeHtml(section.description)}</small></a>`).join("")}</nav>`;
     }
     async refresh() {
       if (!this.container) return;
@@ -6375,15 +6285,9 @@ ${this.renderSectionNavigation(route.section)}
       await this.mount(this.container, { kind: "more", name: "more", section: this.section, hash });
     }
   };
-  UI.MoreItemsController = MoreItemsController;
-  UI.MorePeopleController = MorePeopleController;
-  UI.MoreDocumentsController = MoreDocumentsController;
-  UI.MoreExportController = MoreExportController;
-  UI.MoreSettingsController = MoreSettingsController;
-  UI.MoreScreen = MoreScreen;
 
   // src/presentation/preparation.ts
-  var PreparationController = class extends UI.TripScopedController {
+  var PreparationController = class extends TripScopedController {
     constructor(preparation) {
       super();
       this.preparation = preparation;
@@ -6436,7 +6340,7 @@ ${this.renderSectionNavigation(route.section)}
       <p>Keep concrete pre-departure obligations here. Complete them once; other surfaces can derive their status later.</p>
     </div>
     <div class="preparation__summary" aria-live="polite">
-      <strong>${UI.escapeHtml(statusLabel)}</strong>
+      <strong>${escapeHtml(statusLabel)}</strong>
       <span>${summary.completed} of ${summary.total} complete</span>
     </div>
   </header>
@@ -6463,8 +6367,8 @@ ${this.renderSectionNavigation(route.section)}
 </section>`;
     }
     renderTask(task) {
-      const id = UI.escapeHtml(task.id);
-      const title = UI.escapeHtml(task.title);
+      const id = escapeHtml(task.id);
+      const title = escapeHtml(task.title);
       return `
 <div class="preparation-task${task.completed ? " is-complete" : ""}" role="listitem" data-preparation-task="${id}">
   <label class="preparation-task__check">
@@ -6519,8 +6423,8 @@ ${this.renderSectionNavigation(route.section)}
         await this.refresh(container, tripId);
         container.querySelector('[data-preparation-add-form] input[name="title"]')?.focus();
       } catch (error) {
-        const message = error instanceof TravelCompanion5.Application.PreparationValidationError ? error.message : "The preparation task could not be added. Please try again.";
-        if (!(error instanceof TravelCompanion5.Application.PreparationValidationError)) {
+        const message = error instanceof PreparationValidationError ? error.message : "The preparation task could not be added. Please try again.";
+        if (!(error instanceof PreparationValidationError)) {
           console.error("Preparation task creation failed.", error);
         }
         this.setAddError(form, message);
@@ -6540,7 +6444,7 @@ ${this.renderSectionNavigation(route.section)}
           return;
         await this.preparation.setCompleted(taskId, completed);
         await this.refresh(container, tripId);
-        UI.Accessibility.announce(completed ? "Preparation task completed." : "Preparation task reopened.");
+        Accessibility.announce(completed ? "Preparation task completed." : "Preparation task reopened.");
       } catch (error) {
         console.error("Preparation task update failed.", error);
         checkbox.checked = !completed;
@@ -6563,7 +6467,7 @@ ${this.renderSectionNavigation(route.section)}
           title.value = task.title;
         if (remove)
           remove.dataset.preparationId = task.id;
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
         window.setTimeout(() => title?.focus(), 0);
       } catch (error) {
         console.error("Preparation task could not be opened.", error);
@@ -6587,8 +6491,8 @@ ${this.renderSectionNavigation(route.section)}
         this.editorDialog(container)?.close();
         await this.refresh(container, tripId);
       } catch (error) {
-        const message = error instanceof TravelCompanion5.Application.PreparationValidationError ? error.message : "The preparation task could not be saved. Please try again.";
-        if (!(error instanceof TravelCompanion5.Application.PreparationValidationError)) {
+        const message = error instanceof PreparationValidationError ? error.message : "The preparation task could not be saved. Please try again.";
+        if (!(error instanceof PreparationValidationError)) {
           console.error("Preparation task edit failed.", error);
         }
         this.setEditError(form, message);
@@ -6609,7 +6513,7 @@ ${this.renderSectionNavigation(route.section)}
         await this.preparation.delete(taskId);
         this.editorDialog(container)?.close();
         await this.refresh(container, tripId);
-        UI.Accessibility.announce("Preparation task deleted.");
+        Accessibility.announce("Preparation task deleted.");
       } catch (error) {
         console.error("Preparation task deletion failed.", error);
         button.disabled = false;
@@ -6641,16 +6545,15 @@ ${this.renderSectionNavigation(route.section)}
       return container.querySelector("[data-preparation-editor]");
     }
   };
-  UI.PreparationController = PreparationController;
 
   // src/presentation/tasks.ts
-  var TaskController = class extends UI.TripScopedController {
+  var TaskController = class extends TripScopedController {
     constructor(tasks) {
       super();
       this.tasks = tasks;
     }
     render(catalog) {
-      this.timeZone = catalog.timeZone ?? TravelCompanion5.Application.Temporal.systemTimeZone();
+      this.timeZone = catalog.timeZone ?? Temporal.systemTimeZone();
       return `${this.renderPanel(catalog)}${this.renderEditorDialog()}`;
     }
     handleClick(container, target) {
@@ -6687,7 +6590,7 @@ ${this.renderSectionNavigation(route.section)}
 <section class="preparation tc-card tasks-panel" aria-labelledby="tasks-title" data-task-panel>
   <header class="preparation__header">
     <div><p class="kicker">Tasks</p><h3 id="tasks-title">Operational actions</h3><p>Use Tasks for things to do during the trip or stay. Preparation remains only for getting ready; Goals remain outcomes to achieve.</p></div>
-    <div class="preparation__summary" aria-live="polite"><strong>${UI.escapeHtml(statusLabel)}</strong><span>${summary.importantOutstanding ? `${summary.importantOutstanding} important · ` : ""}${summary.completed} of ${summary.total} complete</span></div>
+    <div class="preparation__summary" aria-live="polite"><strong>${escapeHtml(statusLabel)}</strong><span>${summary.importantOutstanding ? `${summary.importantOutstanding} important · ` : ""}${summary.completed} of ${summary.total} complete</span></div>
   </header>
   <div class="preparation-progress tc-progress" role="progressbar" aria-label="Task completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${summary.completionPercent}"><span style="width:${summary.completionPercent}%"></span></div>
   <form class="preparation-add" data-task-add-form novalidate>
@@ -6700,10 +6603,10 @@ ${this.renderSectionNavigation(route.section)}
 </section>`;
     }
     renderTask(task) {
-      const id = UI.escapeHtml(task.id);
-      const title = UI.escapeHtml(task.title);
-      const meta = [task.priority === "important" ? "Important" : "", task.dueAt ? `Due ${UI.Format.compactDateTime(task.dueAt, false, this.timeZone)}` : "", task.completed ? "Completed" : ""].filter(Boolean).join(" · ") || "Open task";
-      return `<div class="preparation-task${task.completed ? " is-complete" : ""}" role="listitem" data-task-row="${id}"><label class="preparation-task__check"><input type="checkbox" data-task-toggle data-task-id="${id}"${task.completed ? " checked" : ""} aria-label="Mark ${title} ${task.completed ? "not complete" : "complete"}"/><span aria-hidden="true"></span></label><div class="preparation-task__body"><span class="preparation-task__title">${title}</span><small>${UI.escapeHtml(meta)}</small></div><button class="preparation-task__edit" type="button" data-task-action="edit" data-task-id="${id}" aria-label="Edit ${title}">Edit</button></div>`;
+      const id = escapeHtml(task.id);
+      const title = escapeHtml(task.title);
+      const meta = [task.priority === "important" ? "Important" : "", task.dueAt ? `Due ${Format.compactDateTime(task.dueAt, false, this.timeZone)}` : "", task.completed ? "Completed" : ""].filter(Boolean).join(" · ") || "Open task";
+      return `<div class="preparation-task${task.completed ? " is-complete" : ""}" role="listitem" data-task-row="${id}"><label class="preparation-task__check"><input type="checkbox" data-task-toggle data-task-id="${id}"${task.completed ? " checked" : ""} aria-label="Mark ${title} ${task.completed ? "not complete" : "complete"}"/><span aria-hidden="true"></span></label><div class="preparation-task__body"><span class="preparation-task__title">${title}</span><small>${escapeHtml(meta)}</small></div><button class="preparation-task__edit" type="button" data-task-action="edit" data-task-id="${id}" aria-label="Edit ${title}">Edit</button></div>`;
     }
     renderEditorDialog() {
       return `<dialog class="preparation-dialog tc-dialog" data-task-editor aria-labelledby="task-editor-title"><form data-task-edit-form novalidate><header class="trip-dialog__header"><div><p class="kicker">Task</p><h2 id="task-editor-title">Edit task</h2></div><button class="dialog-close" type="button" data-task-action="cancel-edit" aria-label="Close">×</button></header><div class="preparation-dialog__body"><label class="form-field"><span>Task</span><input class="tc-field" type="text" name="title" maxlength="180" autocomplete="off" required/></label><label class="form-field"><span>Due</span><input class="tc-field" type="datetime-local" name="dueAtLocal"/></label><label class="form-field"><span>Priority</span><select class="tc-field" name="priority"><option value="normal">Normal</option><option value="important">Important</option></select></label><label class="form-field"><span>Note</span><textarea class="tc-field" name="note" rows="3" maxlength="1200"></textarea></label><p class="form-error" data-task-edit-error role="alert" aria-live="assertive"></p></div><footer class="preparation-dialog__footer"><button class="tc-button tc-button--danger-quiet preparation-dialog__delete" type="button" data-task-action="delete">Delete task</button><span class="preparation-dialog__spacer"></span><button class="tc-button" type="button" data-task-action="cancel-edit">Cancel</button><button class="tc-button tc-button--primary" type="submit" data-task-edit-save>Save</button></footer></form></dialog>`;
@@ -6719,11 +6622,11 @@ ${this.renderSectionNavigation(route.section)}
         const created = await this.tasks.create(tripId, { title: String(data.get("title") ?? "") });
         await this.refresh(container, tripId);
         container.querySelector('[data-task-add-form] input[name="title"]')?.focus();
-        UI.Accessibility.announce("Task added.");
+        Accessibility.announce("Task added.");
         return created;
       } catch (error) {
-        this.setError(form, "[data-task-add-error]", error instanceof TravelCompanion5.Application.TaskValidationError ? error.message : "The task could not be added. Please try again.");
-        if (!(error instanceof TravelCompanion5.Application.TaskValidationError)) console.error("Task creation failed.", error);
+        this.setError(form, "[data-task-add-error]", error instanceof TaskValidationError ? error.message : "The task could not be added. Please try again.");
+        if (!(error instanceof TaskValidationError)) console.error("Task creation failed.", error);
       } finally {
         if (save) save.disabled = false;
       }
@@ -6737,7 +6640,7 @@ ${this.renderSectionNavigation(route.section)}
         if (!task || task.tripId !== tripId) return;
         await this.tasks.setCompleted(id, completed);
         await this.refresh(container, tripId);
-        UI.Accessibility.announce(completed ? "Task completed." : "Task reopened.");
+        Accessibility.announce(completed ? "Task completed." : "Task reopened.");
       } catch (error) {
         console.error("Task update failed.", error);
         checkbox.checked = !completed;
@@ -6753,13 +6656,13 @@ ${this.renderSectionNavigation(route.section)}
       form.dataset.taskId = task.id;
       const title = form.elements.namedItem("title"), due = form.elements.namedItem("dueAtLocal"), priority = form.elements.namedItem("priority"), note = form.elements.namedItem("note");
       if (title instanceof HTMLInputElement) title.value = task.title;
-      if (due instanceof HTMLInputElement) due.value = UI.Format.localDateTimeInput(task.dueAt, this.timeZone);
+      if (due instanceof HTMLInputElement) due.value = Format.localDateTimeInput(task.dueAt, this.timeZone);
       if (priority instanceof HTMLSelectElement) priority.value = task.priority ?? "normal";
       if (note instanceof HTMLTextAreaElement) note.value = task.note ?? "";
       const remove = form.querySelector('[data-task-action="delete"]');
       if (remove) remove.dataset.taskId = task.id;
       this.setError(form, "[data-task-edit-error]", "");
-      UI.Accessibility.openDialog(dialog);
+      Accessibility.openDialog(dialog);
       window.setTimeout(() => title?.focus(), 0);
     }
     async saveEdit(container, form) {
@@ -6775,8 +6678,8 @@ ${this.renderSectionNavigation(route.section)}
         this.editorDialog(container)?.close();
         await this.refresh(container, tripId);
       } catch (error) {
-        this.setError(form, "[data-task-edit-error]", error instanceof TravelCompanion5.Application.TaskValidationError ? error.message : "The task could not be saved. Please try again.");
-        if (!(error instanceof TravelCompanion5.Application.TaskValidationError)) console.error("Task edit failed.", error);
+        this.setError(form, "[data-task-edit-error]", error instanceof TaskValidationError ? error.message : "The task could not be saved. Please try again.");
+        if (!(error instanceof TaskValidationError)) console.error("Task edit failed.", error);
       } finally {
         if (save) save.disabled = false;
       }
@@ -6791,7 +6694,7 @@ ${this.renderSectionNavigation(route.section)}
         await this.tasks.delete(id);
         this.editorDialog(container)?.close();
         await this.refresh(container, tripId);
-        UI.Accessibility.announce("Task deleted.");
+        Accessibility.announce("Task deleted.");
       } catch (error) {
         console.error("Task deletion failed.", error);
         button.disabled = false;
@@ -6814,7 +6717,6 @@ ${this.renderSectionNavigation(route.section)}
       return container.querySelector("[data-task-editor]");
     }
   };
-  UI.TaskController = TaskController;
 
   // src/presentation/packing.ts
   var PACKING_STATE_UI = {
@@ -6833,7 +6735,7 @@ ${this.renderSectionNavigation(route.section)}
     "return-packed",
     "home"
   ];
-  var PackingController = class extends UI.TripScopedController {
+  var PackingController = class extends TripScopedController {
     constructor(packing) {
       super();
       this.packing = packing;
@@ -6851,7 +6753,7 @@ ${this.renderSectionNavigation(route.section)}
       if (action === "library")
         (() => {
           const dialog = this.libraryDialog(container);
-          if (dialog) UI.Accessibility.openDialog(dialog);
+          if (dialog) Accessibility.openDialog(dialog);
         })();
       if (action === "close-library")
         this.libraryDialog(container)?.close();
@@ -6894,7 +6796,7 @@ ${this.renderSectionNavigation(route.section)}
       <p>Reuse permanent items across trips while this journey keeps its own quantity, lifecycle and optional location details.</p>
     </div>
     <div class="packing__summary" aria-live="polite">
-      <strong>${UI.escapeHtml(status)}</strong>
+      <strong>${escapeHtml(status)}</strong>
       <span>${summary.departureReady} of ${summary.total} packed or beyond</span>
     </div>
   </header>
@@ -6918,8 +6820,8 @@ ${this.renderSectionNavigation(route.section)}
       <label class="form-field packing-add__quantity"><span>Qty</span><input class="tc-field" type="number" name="quantity" min="1" max="9999" step="1" inputmode="numeric" value="1" aria-label="Quantity" /></label>
       <button class="tc-button tc-button--primary" type="submit" data-packing-add-save>Add</button>
     </div>
-    <datalist id="packing-library-suggestions">${library.filter((entry) => !entry.onTrip).map((entry) => `<option value="${UI.escapeHtml(entry.item.name)}"></option>`).join("")}</datalist>
-    <datalist id="packing-category-suggestions">${catalog.categories.map((category) => `<option value="${UI.escapeHtml(category)}"></option>`).join("")}</datalist>
+    <datalist id="packing-library-suggestions">${library.filter((entry) => !entry.onTrip).map((entry) => `<option value="${escapeHtml(entry.item.name)}"></option>`).join("")}</datalist>
+    <datalist id="packing-category-suggestions">${catalog.categories.map((category) => `<option value="${escapeHtml(category)}"></option>`).join("")}</datalist>
     <div class="packing-add__secondary">
       <details class="packing-add__more">
         <summary>More</summary>
@@ -6932,7 +6834,7 @@ ${this.renderSectionNavigation(route.section)}
 
   ${entries.length > 0 ? `
     <div class="packing-category-list" aria-label="Packing items by category">
-      ${this.groupEntriesByCategory(entries).map(({ category, entries: entries2 }) => `<section class="packing-category"><header class="packing-category__header"><strong>${UI.escapeHtml(category)}</strong><span>${entries2.length}</span></header><div class="packing-list" role="list">${entries2.map((entry) => this.renderEntry(entry)).join("")}</div></section>`).join("")}
+      ${this.groupEntriesByCategory(entries).map(({ category, entries: entries2 }) => `<section class="packing-category"><header class="packing-category__header"><strong>${escapeHtml(category)}</strong><span>${entries2.length}</span></header><div class="packing-list" role="list">${entries2.map((entry) => this.renderEntry(entry)).join("")}</div></section>`).join("")}
     </div>` : `
     <div class="packing-empty">
       <p>No trip items yet.</p>
@@ -6942,8 +6844,8 @@ ${this.renderSectionNavigation(route.section)}
     }
     renderEntry(entry) {
       const { item, tripItem } = entry;
-      const id = UI.escapeHtml(tripItem.id);
-      const name = UI.escapeHtml(item.name);
+      const id = escapeHtml(tripItem.id);
+      const name = escapeHtml(item.name);
       const state = PACKING_STATE_UI[tripItem.state];
       const meta = [
         tripItem.quantity > 1 ? `Qty ${tripItem.quantity}` : null,
@@ -6955,11 +6857,11 @@ ${this.renderSectionNavigation(route.section)}
 <article class="packing-item" role="listitem" data-packing-item="${id}" data-packing-state="${tripItem.state}">
   <div class="packing-item__body">
     <span class="packing-item__name">${name}</span>
-    <small>${meta.length > 0 ? meta.map(UI.escapeHtml).join(" · ") : "Quantity 1"}</small>
+    <small>${meta.length > 0 ? meta.map(escapeHtml).join(" · ") : "Quantity 1"}</small>
   </div>
   <div class="packing-item__controls">
-    <span class="packing-item__state tc-chip" data-packing-state-label>${UI.escapeHtml(state.label)}</span>
-    ${state.advanceLabel ? `<button class="packing-item__advance" type="button" data-packing-action="advance" data-packing-id="${id}">${UI.escapeHtml(state.advanceLabel)}</button>` : ""}
+    <span class="packing-item__state tc-chip" data-packing-state-label>${escapeHtml(state.label)}</span>
+    ${state.advanceLabel ? `<button class="packing-item__advance" type="button" data-packing-action="advance" data-packing-id="${id}">${escapeHtml(state.advanceLabel)}</button>` : ""}
     <button class="packing-item__edit" type="button" data-packing-action="edit" data-packing-id="${id}" aria-label="Edit ${name}">Edit</button>
   </div>
 </article>`;
@@ -6984,7 +6886,7 @@ ${this.renderSectionNavigation(route.section)}
         <label class="form-field">
           <span>State</span>
           <select class="tc-field" name="state" required>
-            ${PACKING_STATE_ORDER.map((state) => `<option value="${state}">${UI.escapeHtml(PACKING_STATE_UI[state].label)}</option>`).join("")}
+            ${PACKING_STATE_ORDER.map((state) => `<option value="${state}">${escapeHtml(PACKING_STATE_UI[state].label)}</option>`).join("")}
           </select>
         </label>
       </div>
@@ -7037,9 +6939,9 @@ ${this.renderSectionNavigation(route.section)}
     ${catalog.library.length > 0 ? `
       <div class="packing-library-list" role="list">
         ${catalog.library.map(({ item, onTrip }) => `
-          <div class="packing-library-row" role="listitem" data-library-item="${UI.escapeHtml(item.id)}">
-            <span><strong>${UI.escapeHtml(item.name)}</strong><small>${UI.escapeHtml(TravelCompanion5.Application.ItemCategories.value(item))}</small></span>
-            <button class="tc-button" type="button" data-packing-action="add-library" data-item-id="${UI.escapeHtml(item.id)}"${onTrip ? " disabled" : ""}>${onTrip ? "Added" : "Add"}</button>
+          <div class="packing-library-row" role="listitem" data-library-item="${escapeHtml(item.id)}">
+            <span><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(ItemCategories.value(item))}</small></span>
+            <button class="tc-button" type="button" data-packing-action="add-library" data-item-id="${escapeHtml(item.id)}"${onTrip ? " disabled" : ""}>${onTrip ? "Added" : "Add"}</button>
           </div>`).join("")}
       </div>` : `
       <div class="packing-library-empty">
@@ -7068,8 +6970,8 @@ ${this.renderSectionNavigation(route.section)}
         await this.refresh(container, tripId, { selector: `[data-packing-item="${created.tripItem.id}"]`, kind: "enter" });
         container.querySelector('[data-packing-add-form] input[name="name"]')?.focus();
       } catch (error) {
-        const message = error instanceof TravelCompanion5.Application.PackingValidationError ? error.message : "The item could not be added. Please try again.";
-        if (!(error instanceof TravelCompanion5.Application.PackingValidationError))
+        const message = error instanceof PackingValidationError ? error.message : "The item could not be added. Please try again.";
+        if (!(error instanceof PackingValidationError))
           console.error("Packing item creation failed.", error);
         this.setAddError(form, message);
       } finally {
@@ -7087,7 +6989,7 @@ ${this.renderSectionNavigation(route.section)}
         this.libraryDialog(container)?.close();
         await this.refresh(container, tripId, { selector: `[data-packing-item="${created.tripItem.id}"]`, kind: "enter" });
       } catch (error) {
-        if (error instanceof TravelCompanion5.Application.PackingValidationError) {
+        if (error instanceof PackingValidationError) {
           console.warn(error.message);
         } else {
           console.error("Library item could not be added to trip.", error);
@@ -7106,7 +7008,7 @@ ${this.renderSectionNavigation(route.section)}
           return;
         await this.packing.advance(tripItemId);
         await this.refresh(container, tripId, { selector: `[data-packing-item="${tripItemId}"]`, kind: "state" });
-        UI.Accessibility.announce("Packing item updated.");
+        Accessibility.announce("Packing item updated.");
       } catch (error) {
         console.error("Packing lifecycle update failed.", error);
         button.disabled = false;
@@ -7150,7 +7052,7 @@ ${this.renderSectionNavigation(route.section)}
         if (remove)
           remove.dataset.packingId = tripItem.id;
         this.setEditError(form, "");
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
         window.setTimeout(() => quantity?.focus(), 0);
       } catch (error) {
         console.error("Packing item could not be opened.", error);
@@ -7181,8 +7083,8 @@ ${this.renderSectionNavigation(route.section)}
         this.editorDialog(container)?.close();
         await this.refresh(container, tripId, { selector: `[data-packing-item="${tripItemId}"]`, kind: "state" });
       } catch (error) {
-        const message = error instanceof TravelCompanion5.Application.PackingValidationError ? error.message : "The item could not be saved. Please try again.";
-        if (!(error instanceof TravelCompanion5.Application.PackingValidationError))
+        const message = error instanceof PackingValidationError ? error.message : "The item could not be saved. Please try again.";
+        if (!(error instanceof PackingValidationError))
           console.error("Packing item edit failed.", error);
         this.setEditError(form, message);
       } finally {
@@ -7203,10 +7105,10 @@ ${this.renderSectionNavigation(route.section)}
           return;
         }
         this.editorDialog(container)?.close();
-        await UI.Feedback.leave(row);
+        await Feedback.leave(row);
         await this.packing.removeFromTrip(tripItemId);
         await this.refresh(container, tripId);
-        UI.Accessibility.announce("Packing item removed from trip.");
+        Accessibility.announce("Packing item removed from trip.");
       } catch (error) {
         row?.classList.remove("is-leaving");
         console.error("Packing item could not be removed from trip.", error);
@@ -7216,12 +7118,12 @@ ${this.renderSectionNavigation(route.section)}
     groupEntriesByCategory(entries) {
       const groups = /* @__PURE__ */ new Map();
       entries.forEach((entry) => {
-        const category = TravelCompanion5.Application.ItemCategories.value(entry.item);
+        const category = ItemCategories.value(entry.item);
         const group = groups.get(category) ?? [];
         group.push(entry);
         groups.set(category, group);
       });
-      const preferred = TravelCompanion5.Application.ItemCategories.defaults;
+      const preferred = ItemCategories.defaults;
       return Array.from(groups, ([category, groupEntries]) => ({ category, entries: groupEntries })).sort((a, b) => {
         const ai = preferred.indexOf(a.category), bi = preferred.indexOf(b.category);
         if (ai >= 0 || bi >= 0)
@@ -7239,7 +7141,7 @@ ${this.renderSectionNavigation(route.section)}
       if (this.tripId !== tripId)
         return;
       region.innerHTML = this.render(catalog);
-      UI.Feedback.reveal(region, feedback);
+      Feedback.reveal(region, feedback);
       await this.notifyTripDataChanged(container, tripId);
     }
     setAddError(form, message) {
@@ -7259,7 +7161,6 @@ ${this.renderSectionNavigation(route.section)}
       return container.querySelector("[data-packing-library-dialog]");
     }
   };
-  UI.PackingController = PackingController;
 
   // src/presentation/itinerary.ts
   var REMINDER_OPTIONS = [
@@ -7271,7 +7172,7 @@ ${this.renderSectionNavigation(route.section)}
     { value: "120", label: "2 hours before" },
     { value: "1440", label: "1 day before" }
   ];
-  var ItineraryController = class extends UI.TripScopedController {
+  var ItineraryController = class extends TripScopedController {
     constructor(itinerary) {
       super();
       this.itinerary = itinerary;
@@ -7316,7 +7217,7 @@ ${this.renderSectionNavigation(route.section)}
     }
     renderPanel(catalog) {
       const { entries, summary } = catalog;
-      const status = summary.total === 0 ? "No events yet" : summary.nextStartsAt ? `Next · ${UI.Format.compactDateTime(summary.nextStartsAt, true, summary.nextTimeZone ?? catalog.timeZone)}` : `${summary.total} ${summary.total === 1 ? "event" : "events"} recorded`;
+      const status = summary.total === 0 ? "No events yet" : summary.nextStartsAt ? `Next · ${Format.compactDateTime(summary.nextStartsAt, true, summary.nextTimeZone ?? catalog.timeZone)}` : `${summary.total} ${summary.total === 1 ? "event" : "events"} recorded`;
       const groups = this.groupEntries(entries);
       return `
 <section class="itinerary tc-card" aria-labelledby="itinerary-title" data-itinerary-panel>
@@ -7327,7 +7228,7 @@ ${this.renderSectionNavigation(route.section)}
       <p>Anchor the journey with what happens and when. Add context only when it is useful.</p>
     </div>
     <div class="itinerary__summary" aria-live="polite">
-      <strong>${UI.escapeHtml(status)}</strong>
+      <strong>${escapeHtml(status)}</strong>
       <span>${summary.upcoming} upcoming · ${summary.completed} completed · ${summary.past} past</span>
     </div>
   </header>
@@ -7371,7 +7272,7 @@ ${this.renderSectionNavigation(route.section)}
 <div class="itinerary-more__fields">
   <label class="form-field itinerary-field--wide">
     <span>Where?</span>
-    <input class="tc-field" type="text" name="location" maxlength="180" autocomplete="off" placeholder="Optional location" value="${UI.escapeHtml(event?.location ?? "")}" />
+    <input class="tc-field" type="text" name="location" maxlength="180" autocomplete="off" placeholder="Optional location" value="${escapeHtml(event?.location ?? "")}" />
   </label>
   <label class="form-field">
     <span>Reminder</span>
@@ -7381,26 +7282,26 @@ ${this.renderSectionNavigation(route.section)}
   </label>
   <label class="form-field">
     <span>Time zone override</span>
-    <input class="tc-field" type="text" name="timeZone" maxlength="64" autocomplete="off" placeholder="Trip default · ${UI.escapeHtml(this.currentCatalog?.timeZone ?? TravelCompanion5.Application.Temporal.systemTimeZone())}" value="${UI.escapeHtml(event?.timeZone ?? "")}" />
+    <input class="tc-field" type="text" name="timeZone" maxlength="64" autocomplete="off" placeholder="Trip default · ${escapeHtml(this.currentCatalog?.timeZone ?? Temporal.systemTimeZone())}" value="${escapeHtml(event?.timeZone ?? "")}" />
   </label>
-  ${peopleOptions.length ? `<fieldset class="form-field form-field--fieldset itinerary-field--wide"><legend>People</legend><div class="itinerary-expense-options">${peopleOptions.map((person) => `<label><input type="checkbox" name="personIds" value="${UI.escapeHtml(person.id)}"${selectedPersonIds.has(person.id) ? " checked" : ""} /><span>${UI.escapeHtml(UI.Format.personLabel(person))}</span></label>`).join("")}</div><small>People are linked by saved identity. Add a new permanent contact in Remember or More first.</small></fieldset>` : `<p class="itinerary-more__hint itinerary-field--wide">No saved people yet. Add a permanent contact in Remember or More before linking someone to the itinerary.</p>`}
+  ${peopleOptions.length ? `<fieldset class="form-field form-field--fieldset itinerary-field--wide"><legend>People</legend><div class="itinerary-expense-options">${peopleOptions.map((person) => `<label><input type="checkbox" name="personIds" value="${escapeHtml(person.id)}"${selectedPersonIds.has(person.id) ? " checked" : ""} /><span>${escapeHtml(Format.personLabel(person))}</span></label>`).join("")}</div><small>People are linked by saved identity. Add a new permanent contact in Remember or More first.</small></fieldset>` : `<p class="itinerary-more__hint itinerary-field--wide">No saved people yet. Add a permanent contact in Remember or More before linking someone to the itinerary.</p>`}
   <label class="form-field itinerary-field--wide">
     <span>Related documents</span>
-    <input class="tc-field" type="text" name="documents" maxlength="700" autocomplete="off" placeholder="e.g. Train ticket, hotel booking" value="${UI.escapeHtml(documents)}" />
+    <input class="tc-field" type="text" name="documents" maxlength="700" autocomplete="off" placeholder="e.g. Train ticket, hotel booking" value="${escapeHtml(documents)}" />
   </label>
-  ${expenseOptions.length ? `<fieldset class="form-field form-field--fieldset itinerary-field--wide"><legend>Related expenses</legend><div class="itinerary-expense-options">${expenseOptions.map(({ expense, category }) => `<label><input type="checkbox" name="expenseIds" value="${UI.escapeHtml(expense.id)}"${selectedExpenseIds.has(expense.id) ? " checked" : ""} /><span>${UI.escapeHtml(category?.name ?? "Expense")} · ${UI.escapeHtml(String(expense.amount))}${expense.note ? ` · ${UI.escapeHtml(this.preview(expense.note, 60))}` : ""}</span></label>`).join("")}</div></fieldset>` : ""}
+  ${expenseOptions.length ? `<fieldset class="form-field form-field--fieldset itinerary-field--wide"><legend>Related expenses</legend><div class="itinerary-expense-options">${expenseOptions.map(({ expense, category }) => `<label><input type="checkbox" name="expenseIds" value="${escapeHtml(expense.id)}"${selectedExpenseIds.has(expense.id) ? " checked" : ""} /><span>${escapeHtml(category?.name ?? "Expense")} · ${escapeHtml(String(expense.amount))}${expense.note ? ` · ${escapeHtml(this.preview(expense.note, 60))}` : ""}</span></label>`).join("")}</div></fieldset>` : ""}
   <label class="form-field itinerary-field--wide">
     <span>Notes</span>
-    <textarea class="tc-field itinerary-notes" name="notes" maxlength="1200" rows="3" placeholder="Optional">${UI.escapeHtml(event?.notes ?? "")}</textarea>
+    <textarea class="tc-field itinerary-notes" name="notes" maxlength="1200" rows="3" placeholder="Optional">${escapeHtml(event?.notes ?? "")}</textarea>
   </label>
   <p class="itinerary-more__hint itinerary-field--wide">People are reusable records. Related documents reuse a saved global or same-trip record when possible; a new name creates a trip-owned document. Linked expenses remain canonical in Money.</p>
 </div>`;
     }
     renderDay(dateKey, entries) {
       return `
-<section class="itinerary-day" data-itinerary-day="${UI.escapeHtml(dateKey)}">
+<section class="itinerary-day" data-itinerary-day="${escapeHtml(dateKey)}">
   <header class="itinerary-day__header">
-    <span>${UI.escapeHtml(UI.Format.timelineDate(dateKey))}</span>
+    <span>${escapeHtml(Format.timelineDate(dateKey))}</span>
     <small>${entries.length} ${entries.length === 1 ? "event" : "events"}</small>
   </header>
   <div class="itinerary-day__events" role="list">
@@ -7410,7 +7311,7 @@ ${this.renderSectionNavigation(route.section)}
     }
     renderEvent(entry) {
       const { event, people, documents, expenses } = entry;
-      const id = UI.escapeHtml(event.id);
+      const id = escapeHtml(event.id);
       const metadata = [];
       if (event.location)
         metadata.push(event.location);
@@ -7427,13 +7328,13 @@ ${this.renderSectionNavigation(route.section)}
         metadata.push(this.preview(event.notes, 140));
       return `
 <article class="itinerary-event${event.completed ? " is-complete" : ""}" role="listitem" data-object-kind="itinerary" data-event-state="${event.completed ? "complete" : "open"}" data-itinerary-event="${id}">
-  <label class="itinerary-event__check"><input type="checkbox" data-itinerary-toggle data-itinerary-id="${id}"${event.completed ? " checked" : ""} aria-label="${event.completed ? "Undo" : "Complete"} ${UI.escapeHtml(event.title)}"/><span aria-hidden="true"></span></label>
-  <time class="itinerary-event__time" datetime="${UI.escapeHtml(event.startsAt)}">${UI.escapeHtml(UI.Format.time(event.startsAt, true, entry.timeZone))}</time>
+  <label class="itinerary-event__check"><input type="checkbox" data-itinerary-toggle data-itinerary-id="${id}"${event.completed ? " checked" : ""} aria-label="${event.completed ? "Undo" : "Complete"} ${escapeHtml(event.title)}"/><span aria-hidden="true"></span></label>
+  <time class="itinerary-event__time" datetime="${escapeHtml(event.startsAt)}">${escapeHtml(Format.time(event.startsAt, true, entry.timeZone))}</time>
   <div class="itinerary-event__body">
-    <strong class="itinerary-event__title">${UI.escapeHtml(event.title)}</strong>
-    ${metadata.length > 0 ? `<div class="itinerary-event__meta">${metadata.map((value) => `<span>${UI.escapeHtml(value)}</span>`).join("")}</div>` : ""}
+    <strong class="itinerary-event__title">${escapeHtml(event.title)}</strong>
+    ${metadata.length > 0 ? `<div class="itinerary-event__meta">${metadata.map((value) => `<span>${escapeHtml(value)}</span>`).join("")}</div>` : ""}
   </div>
-  <button class="itinerary-event__edit" type="button" data-itinerary-action="edit" data-itinerary-id="${id}" aria-label="Edit ${UI.escapeHtml(event.title)}">Edit</button>
+  <button class="itinerary-event__edit" type="button" data-itinerary-action="edit" data-itinerary-id="${id}" aria-label="Edit ${escapeHtml(event.title)}">Edit</button>
 </article>`;
     }
     renderEditorDialog() {
@@ -7486,8 +7387,8 @@ ${this.renderSectionNavigation(route.section)}
         await this.refresh(container, tripId, { selector: `[data-itinerary-event="${created.id}"]`, kind: "enter" });
         container.querySelector('[data-itinerary-add-form] input[name="title"]')?.focus();
       } catch (error) {
-        const message = error instanceof TravelCompanion5.Application.ItineraryValidationError ? error.message : "The itinerary event could not be added. Please try again.";
-        if (!(error instanceof TravelCompanion5.Application.ItineraryValidationError))
+        const message = error instanceof ItineraryValidationError ? error.message : "The itinerary event could not be added. Please try again.";
+        if (!(error instanceof ItineraryValidationError))
           console.error("Itinerary event creation failed.", error);
         this.setError(form, "[data-itinerary-add-error]", message);
       } finally {
@@ -7506,7 +7407,7 @@ ${this.renderSectionNavigation(route.section)}
           return;
         await this.itinerary.setCompleted(eventId, completed);
         await this.refresh(container, tripId, { selector: `[data-itinerary-event="${eventId}"]`, kind: "state" });
-        UI.Accessibility.announce(completed ? "Itinerary item completed." : "Itinerary item reopened.");
+        Accessibility.announce(completed ? "Itinerary item completed." : "Itinerary item reopened.");
       } catch (error) {
         console.error("Itinerary completion update failed.", error);
         checkbox.checked = !completed;
@@ -7527,15 +7428,15 @@ ${this.renderSectionNavigation(route.section)}
         if (title)
           title.value = entry.event.title;
         if (startsAt)
-          startsAt.value = UI.Format.localDateTimeInput(entry.event.startsAt, entry.timeZone);
-        const optional = form.querySelector("[data-itinerary-edit-optional]");
-        if (optional)
-          optional.innerHTML = this.renderOptionalFields(entry, this.currentCatalog?.expenseOptions ?? []);
+          startsAt.value = Format.localDateTimeInput(entry.event.startsAt, entry.timeZone);
+        const optional2 = form.querySelector("[data-itinerary-edit-optional]");
+        if (optional2)
+          optional2.innerHTML = this.renderOptionalFields(entry, this.currentCatalog?.expenseOptions ?? []);
         const remove = form.querySelector('[data-itinerary-action="delete"]');
         if (remove)
           remove.dataset.itineraryId = eventId;
         this.setError(form, "[data-itinerary-edit-error]", "");
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
         window.setTimeout(() => title?.focus(), 0);
       } catch (error) {
         console.error("Itinerary event could not be opened.", error);
@@ -7558,8 +7459,8 @@ ${this.renderSectionNavigation(route.section)}
         this.editorDialog(container)?.close();
         await this.refresh(container, tripId, { selector: `[data-itinerary-event="${eventId}"]`, kind: "state" });
       } catch (error) {
-        const message = error instanceof TravelCompanion5.Application.ItineraryValidationError ? error.message : "The itinerary event could not be saved. Please try again.";
-        if (!(error instanceof TravelCompanion5.Application.ItineraryValidationError))
+        const message = error instanceof ItineraryValidationError ? error.message : "The itinerary event could not be saved. Please try again.";
+        if (!(error instanceof ItineraryValidationError))
           console.error("Itinerary event update failed.", error);
         this.setError(form, "[data-itinerary-edit-error]", message);
       } finally {
@@ -7580,10 +7481,10 @@ ${this.renderSectionNavigation(route.section)}
           return;
         }
         this.editorDialog(container)?.close();
-        await UI.Feedback.leave(row);
+        await Feedback.leave(row);
         await this.itinerary.delete(eventId);
         await this.refresh(container, tripId);
-        UI.Accessibility.announce("Itinerary event deleted.");
+        Accessibility.announce("Itinerary event deleted.");
       } catch (error) {
         row?.classList.remove("is-leaving");
         console.error("Itinerary event deletion failed.", error);
@@ -7615,16 +7516,16 @@ ${this.renderSectionNavigation(route.section)}
       if (this.tripId !== tripId || !region.isConnected)
         return;
       region.innerHTML = this.render(catalog);
-      UI.Feedback.reveal(region, feedback);
+      Feedback.reveal(region, feedback);
       await this.notifyTripDataChanged(container, tripId);
     }
     groupEntries(entries) {
       const groups = /* @__PURE__ */ new Map();
       entries.forEach((entry) => {
-        const key = TravelCompanion5.Application.Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
-        const group = groups.get(key) ?? [];
+        const key2 = Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
+        const group = groups.get(key2) ?? [];
         group.push(entry);
-        groups.set(key, group);
+        groups.set(key2, group);
       });
       return Array.from(groups, ([dateKey, groupEntries]) => ({ dateKey, entries: groupEntries }));
     }
@@ -7651,10 +7552,9 @@ ${this.renderSectionNavigation(route.section)}
         error.textContent = message;
     }
   };
-  UI.ItineraryController = ItineraryController;
 
   // src/presentation/goals-habits.ts
-  var GoalsHabitsController = class extends UI.TripScopedController {
+  var GoalsHabitsController = class extends TripScopedController {
     constructor(service) {
       super();
       this.service = service;
@@ -7717,7 +7617,7 @@ ${this.renderSectionNavigation(route.section)}
     }
     renderPanel(catalog) {
       const { goals, habits, summary } = catalog;
-      const habitMarkers = habits.slice(0, 12).map((habit) => `<span data-cadence="${UI.escapeHtml(habit.cadence)}"></span>`).join("");
+      const habitMarkers = habits.slice(0, 12).map((habit) => `<span data-cadence="${escapeHtml(habit.cadence)}"></span>`).join("");
       const goalStatus = summary.goalsTotal === 0 ? "No goals yet" : summary.goalsOutstanding === 0 ? "Goals complete" : `${summary.goalsOutstanding} ${summary.goalsOutstanding === 1 ? "goal" : "goals"} outstanding`;
       const habitStatus = summary.habitsTotal === 0 ? "No habits yet" : `${summary.habitsTotal} ${summary.habitsTotal === 1 ? "habit" : "habits"} to maintain`;
       return `
@@ -7729,8 +7629,8 @@ ${this.renderSectionNavigation(route.section)}
       <p>Goals are finite outcomes. Habits are recurring routines. Keep both light enough that the trip remains a trip, not another bureaucracy.</p>
     </div>
     <div class="goals-habits__summary" aria-live="polite">
-      <strong>${UI.escapeHtml(goalStatus)}</strong>
-      <span>${UI.escapeHtml(habitStatus)}</span>
+      <strong>${escapeHtml(goalStatus)}</strong>
+      <span>${escapeHtml(habitStatus)}</span>
     </div>
   </header>
 
@@ -7774,8 +7674,8 @@ ${this.renderSectionNavigation(route.section)}
 </section>`;
     }
     renderGoal(goal) {
-      const id = UI.escapeHtml(goal.id);
-      const title = UI.escapeHtml(goal.title);
+      const id = escapeHtml(goal.id);
+      const title = escapeHtml(goal.title);
       return `
 <div class="goal-row${goal.completed ? " is-complete" : ""}" role="listitem" data-object-kind="goal" data-goal-state="${goal.completed ? "complete" : "open"}" data-goal-row="${id}">
   <label class="goal-row__check">
@@ -7787,12 +7687,12 @@ ${this.renderSectionNavigation(route.section)}
 </div>`;
     }
     renderHabit(habit) {
-      const id = UI.escapeHtml(habit.id);
-      const title = UI.escapeHtml(habit.title);
+      const id = escapeHtml(habit.id);
+      const title = escapeHtml(habit.title);
       return `
 <div class="habit-row" role="listitem" data-object-kind="habit" data-habit-row="${id}" data-habit-cadence="${habit.cadence}">
   <div class="habit-row__body"><span class="habit-row__title">${title}</span><small>Recurring routine</small></div>
-  <span class="tc-chip habit-row__cadence">${UI.escapeHtml(UI.Format.habitCadence(habit.cadence))}</span>
+  <span class="tc-chip habit-row__cadence">${escapeHtml(Format.habitCadence(habit.cadence))}</span>
   <button class="habit-row__edit" type="button" data-habit-action="edit" data-habit-id="${id}" aria-label="Edit ${title}">Edit</button>
 </div>`;
     }
@@ -7834,8 +7734,8 @@ ${this.renderSectionNavigation(route.section)}
         await this.refresh(container, tripId, { selector: `[data-goal-row="${created.id}"]`, kind: "enter" }, false);
         container.querySelector('[data-goal-add-form] input[name="title"]')?.focus();
       } catch (error) {
-        const message = error instanceof TravelCompanion5.Application.GoalsHabitsValidationError ? error.message : "The goal could not be added. Please try again.";
-        if (!(error instanceof TravelCompanion5.Application.GoalsHabitsValidationError))
+        const message = error instanceof GoalsHabitsValidationError ? error.message : "The goal could not be added. Please try again.";
+        if (!(error instanceof GoalsHabitsValidationError))
           console.error("Goal creation failed.", error);
         this.setError(form, "[data-goal-add-error]", message);
       } finally {
@@ -7856,8 +7756,8 @@ ${this.renderSectionNavigation(route.section)}
         await this.refresh(container, tripId, { selector: `[data-habit-row="${created.id}"]`, kind: "enter" });
         container.querySelector('[data-habit-add-form] input[name="title"]')?.focus();
       } catch (error) {
-        const message = error instanceof TravelCompanion5.Application.GoalsHabitsValidationError ? error.message : "The habit could not be added. Please try again.";
-        if (!(error instanceof TravelCompanion5.Application.GoalsHabitsValidationError))
+        const message = error instanceof GoalsHabitsValidationError ? error.message : "The habit could not be added. Please try again.";
+        if (!(error instanceof GoalsHabitsValidationError))
           console.error("Habit creation failed.", error);
         this.setError(form, "[data-habit-add-error]", message);
       } finally {
@@ -7876,7 +7776,7 @@ ${this.renderSectionNavigation(route.section)}
           return;
         await this.service.setGoalCompleted(id, completed);
         await this.refresh(container, tripId, { selector: `[data-goal-row="${id}"]`, kind: "state" }, false);
-        UI.Accessibility.announce(completed ? "Goal completed." : "Goal reopened.");
+        Accessibility.announce(completed ? "Goal completed." : "Goal reopened.");
       } catch (error) {
         console.error("Goal update failed.", error);
         checkbox.checked = !completed;
@@ -7899,7 +7799,7 @@ ${this.renderSectionNavigation(route.section)}
         if (remove)
           remove.dataset.goalId = id;
         this.setError(form, "[data-goal-edit-error]", "");
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
         window.setTimeout(() => title?.focus(), 0);
       } catch (error) {
         console.error("Goal could not be opened.", error);
@@ -7924,7 +7824,7 @@ ${this.renderSectionNavigation(route.section)}
         if (remove)
           remove.dataset.habitId = id;
         this.setError(form, "[data-habit-edit-error]", "");
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
         window.setTimeout(() => title?.focus(), 0);
       } catch (error) {
         console.error("Habit could not be opened.", error);
@@ -7947,10 +7847,10 @@ ${this.renderSectionNavigation(route.section)}
         await this.service.updateGoal(id, { title: String(data.get("title") ?? "") });
         this.goalDialog(container)?.close();
         await this.refresh(container, tripId, { selector: `[data-goal-row="${id}"]`, kind: "state" }, false);
-        UI.Accessibility.announce("Goal updated.");
+        Accessibility.announce("Goal updated.");
       } catch (error) {
-        const message = error instanceof TravelCompanion5.Application.GoalsHabitsValidationError ? error.message : "The goal could not be saved. Please try again.";
-        if (!(error instanceof TravelCompanion5.Application.GoalsHabitsValidationError))
+        const message = error instanceof GoalsHabitsValidationError ? error.message : "The goal could not be saved. Please try again.";
+        if (!(error instanceof GoalsHabitsValidationError))
           console.error("Goal update failed.", error);
         this.setError(form, "[data-goal-edit-error]", message);
       } finally {
@@ -7974,10 +7874,10 @@ ${this.renderSectionNavigation(route.section)}
         await this.service.updateHabit(id, this.habitInput(form));
         this.habitDialog(container)?.close();
         await this.refresh(container, tripId, { selector: `[data-habit-row="${id}"]`, kind: "state" });
-        UI.Accessibility.announce("Habit updated.");
+        Accessibility.announce("Habit updated.");
       } catch (error) {
-        const message = error instanceof TravelCompanion5.Application.GoalsHabitsValidationError ? error.message : "The habit could not be saved. Please try again.";
-        if (!(error instanceof TravelCompanion5.Application.GoalsHabitsValidationError))
+        const message = error instanceof GoalsHabitsValidationError ? error.message : "The habit could not be saved. Please try again.";
+        if (!(error instanceof GoalsHabitsValidationError))
           console.error("Habit update failed.", error);
         this.setError(form, "[data-habit-edit-error]", message);
       } finally {
@@ -7998,10 +7898,10 @@ ${this.renderSectionNavigation(route.section)}
           return;
         }
         this.goalDialog(container)?.close();
-        await UI.Feedback.leave(row);
+        await Feedback.leave(row);
         await this.service.deleteGoal(id);
         await this.refresh(container, tripId, void 0, false);
-        UI.Accessibility.announce("Goal deleted.");
+        Accessibility.announce("Goal deleted.");
       } catch (error) {
         row?.classList.remove("is-leaving");
         console.error("Goal deletion failed.", error);
@@ -8021,10 +7921,10 @@ ${this.renderSectionNavigation(route.section)}
           return;
         }
         this.habitDialog(container)?.close();
-        await UI.Feedback.leave(row);
+        await Feedback.leave(row);
         await this.service.deleteHabit(id);
         await this.refresh(container, tripId);
-        UI.Accessibility.announce("Habit deleted.");
+        Accessibility.announce("Habit deleted.");
       } catch (error) {
         row?.classList.remove("is-leaving");
         console.error("Habit deletion failed.", error);
@@ -8048,7 +7948,7 @@ ${this.renderSectionNavigation(route.section)}
       if (this.tripId !== tripId || !region.isConnected)
         return;
       region.innerHTML = this.render(catalog);
-      UI.Feedback.reveal(region, feedback);
+      Feedback.reveal(region, feedback);
       if (invalidateDerived)
         await this.notifyTripDataChanged(container, tripId);
     }
@@ -8064,7 +7964,6 @@ ${this.renderSectionNavigation(route.section)}
         element.textContent = message;
     }
   };
-  UI.GoalsHabitsController = GoalsHabitsController;
 
   // src/presentation/plan.ts
   var PlanController = class {
@@ -8074,11 +7973,11 @@ ${this.renderSectionNavigation(route.section)}
       this.packingUI = void 0;
       this.itineraryUI = void 0;
       this.goalsHabitsUI = void 0;
-      this.preparationUI = new UI.PreparationController(preparation);
-      this.tasksUI = new UI.TaskController(tasks);
-      this.packingUI = new UI.PackingController(packing);
-      this.itineraryUI = new UI.ItineraryController(itinerary);
-      this.goalsHabitsUI = new UI.GoalsHabitsController(goalsHabits);
+      this.preparationUI = new PreparationController(preparation);
+      this.tasksUI = new TaskController(tasks);
+      this.packingUI = new PackingController(packing);
+      this.itineraryUI = new ItineraryController(itinerary);
+      this.goalsHabitsUI = new GoalsHabitsController(goalsHabits);
     }
     useTrip(tripId) {
       this.preparationUI.useTrip(tripId);
@@ -8095,7 +7994,7 @@ ${this.renderSectionNavigation(route.section)}
       this.goalsHabitsUI.setTripDataChangedHandler(handler);
     }
     render(catalog, kind) {
-      const emphasis = UI.tripPresentationEmphasis(kind);
+      const emphasis = tripPresentationEmphasis(kind);
       const modules = {
         preparation: `<div data-plan-module="preparation" data-preparation-region>${this.preparationUI.render(catalog.preparation)}</div>`,
         tasks: `<div data-plan-module="tasks" data-task-region>${this.tasksUI.render(catalog.tasks)}</div>`,
@@ -8106,9 +8005,9 @@ ${this.renderSectionNavigation(route.section)}
       return `
 <div class="plan-workspace plan-workspace--${kind}" data-workspace-stage="plan" data-trip-emphasis="${kind}">
   <section class="plan-intro" aria-labelledby="workspace-stage-title">
-    <p class="kicker">${UI.escapeHtml(emphasis.plan.eyebrow)}</p>
-    <h2 id="workspace-stage-title">${UI.escapeHtml(emphasis.plan.title)}</h2>
-    <p>${UI.escapeHtml(emphasis.plan.description)}</p>
+    <p class="kicker">${escapeHtml(emphasis.plan.eyebrow)}</p>
+    <h2 id="workspace-stage-title">${escapeHtml(emphasis.plan.title)}</h2>
+    <p>${escapeHtml(emphasis.plan.description)}</p>
   </section>
 
   ${emphasis.plan.moduleOrder.map((module) => modules[module]).join("")}
@@ -8130,7 +8029,6 @@ ${this.renderSectionNavigation(route.section)}
       return this.preparationUI.handleSubmit(container, form) || this.tasksUI.handleSubmit(container, form) || this.packingUI.handleSubmit(container, form) || this.itineraryUI.handleSubmit(container, form) || this.goalsHabitsUI.handleSubmit(container, form);
     }
   };
-  UI.PlanController = PlanController;
 
   // src/presentation/travel.ts
   var TravelController = class {
@@ -8160,18 +8058,18 @@ ${this.renderSectionNavigation(route.section)}
     render(catalog) {
       const { context, summary } = catalog;
       this.today = context.today;
-      const emphasis = UI.tripPresentationEmphasis(catalog.trip.kind);
+      const emphasis = tripPresentationEmphasis(catalog.trip.kind);
       const active = context.status === "active";
-      const contextLine = context.status === "active" && context.dayNumber ? `Day ${context.dayNumber} of ${context.dayCount}` : context.status === "upcoming" ? `Starts ${UI.Format.date(catalog.trip.startDate)}` : `Ended ${UI.Format.date(catalog.trip.endDate)}`;
+      const contextLine = context.status === "active" && context.dayNumber ? `Day ${context.dayNumber} of ${context.dayCount}` : context.status === "upcoming" ? `Starts ${Format.date(catalog.trip.startDate)}` : `Ended ${Format.date(catalog.trip.endDate)}`;
       const next = summary.nextEvent;
-      const nextValue = next ? UI.Format.time(next.event.startsAt, false, next.timeZone) : "—";
+      const nextValue = next ? Format.time(next.event.startsAt, false, next.timeZone) : "—";
       const nextLabel = next ? next.event.title : "No upcoming event";
       const habitsValue = active ? `${summary.habitsSatisfied}/${summary.habitsDue}` : "—";
       const habitsLabel = active ? "due habits complete" : "habit check-ins paused";
       const metrics = {
-        next: `<div class="travel-metric tc-metric travel-metric--next" data-travel-metric="next"><span>Next</span><strong>${UI.escapeHtml(nextValue)}</strong><small>${UI.escapeHtml(nextLabel)}</small></div>`,
+        next: `<div class="travel-metric tc-metric travel-metric--next" data-travel-metric="next"><span>Next</span><strong>${escapeHtml(nextValue)}</strong><small>${escapeHtml(nextLabel)}</small></div>`,
         tasks: `<div class="travel-metric tc-metric" data-travel-metric="tasks"><span>Tasks</span><strong>${summary.taskCount}</strong><small>still outstanding</small></div>`,
-        habits: `<div class="travel-metric tc-metric" data-travel-metric="habits"><span>Habits</span><strong>${UI.escapeHtml(habitsValue)}</strong><small>${UI.escapeHtml(habitsLabel)}</small></div>`,
+        habits: `<div class="travel-metric tc-metric" data-travel-metric="habits"><span>Habits</span><strong>${escapeHtml(habitsValue)}</strong><small>${escapeHtml(habitsLabel)}</small></div>`,
         items: `<div class="travel-metric tc-metric" data-travel-metric="items"><span>Items</span><strong>${summary.itemAttentionCount}</strong><small>${summary.withMeCount} currently with you</small></div>`
       };
       const panels = {
@@ -8184,11 +8082,11 @@ ${this.renderSectionNavigation(route.section)}
 <div class="travel-workspace travel-workspace--${catalog.trip.kind}" data-workspace-stage="travel" data-trip-emphasis="${catalog.trip.kind}" data-travel-region>
   <section class="travel-intro" aria-labelledby="workspace-stage-title">
     <div>
-      <p class="kicker">${UI.escapeHtml(emphasis.travel.eyebrow)}</p>
-      <h2 id="workspace-stage-title">${UI.escapeHtml(emphasis.travel.title)}</h2>
-      <p>${UI.escapeHtml(emphasis.travel.description)}</p>
+      <p class="kicker">${escapeHtml(emphasis.travel.eyebrow)}</p>
+      <h2 id="workspace-stage-title">${escapeHtml(emphasis.travel.title)}</h2>
+      <p>${escapeHtml(emphasis.travel.description)}</p>
     </div>
-    <span class="tc-chip${active ? " tc-chip--accent" : ""}">${UI.escapeHtml(contextLine)}</span>
+    <span class="tc-chip${active ? " tc-chip--accent" : ""}">${escapeHtml(contextLine)}</span>
   </section>
 
   ${context.status === "active" ? "" : this.renderTemporalNotice(catalog)}
@@ -8242,20 +8140,20 @@ ${this.renderSectionNavigation(route.section)}
       return false;
     }
     renderTripStatus(catalog) {
-      const tripStatus = catalog.tripStatus;
-      const detail = tripStatus.issues.length ? tripStatus.issues.join(" · ") : this.phaseClearMessage(tripStatus.phase);
-      return `<section class="travel-status-signal tc-card" aria-label="Trip status"><div><p class="kicker">${UI.escapeHtml(UI.Format.tripStatusPhase(tripStatus.phase))}</p><h3>${UI.escapeHtml(UI.Format.derivedTripStatus(tripStatus.status))}</h3><p>${UI.escapeHtml(detail)}</p></div><a class="tc-button" href="${this.router.tripWorkspaceHash(catalog.trip.id, tripStatus.phase === "return" || tripStatus.phase === "closure" ? "return" : "plan")}">Open ${tripStatus.phase === "return" || tripStatus.phase === "closure" ? "Return" : "Plan"}</a></section>`;
+      const tripStatus2 = catalog.tripStatus;
+      const detail = tripStatus2.issues.length ? tripStatus2.issues.join(" · ") : this.phaseClearMessage(tripStatus2.phase);
+      return `<section class="travel-status-signal tc-card" aria-label="Trip status"><div><p class="kicker">${escapeHtml(Format.tripStatusPhase(tripStatus2.phase))}</p><h3>${escapeHtml(Format.derivedTripStatus(tripStatus2.status))}</h3><p>${escapeHtml(detail)}</p></div><a class="tc-button" href="${this.router.tripWorkspaceHash(catalog.trip.id, tripStatus2.phase === "return" || tripStatus2.phase === "closure" ? "return" : "plan")}">Open ${tripStatus2.phase === "return" || tripStatus2.phase === "closure" ? "Return" : "Plan"}</a></section>`;
     }
     renderMoneySignal(catalog) {
       const { money, duePayables } = catalog;
       const summary = money.summary;
       if (summary.actual === 0 && summary.planned === void 0 && summary.payableCount === 0) return "";
-      const currency = money.settings.currency;
-      const details = [`${UI.Format.currency(summary.spentToday, currency)} today`];
-      if (summary.remaining !== void 0) details.push(`${UI.Format.currency(summary.remaining, currency)} remaining`);
+      const currency2 = money.settings.currency;
+      const details = [`${Format.currency(summary.spentToday, currency2)} today`];
+      if (summary.remaining !== void 0) details.push(`${Format.currency(summary.remaining, currency2)} remaining`);
       if (duePayables.length) details.push(`${duePayables.length} ${duePayables.length === 1 ? "payment" : "payments"} due`);
       else if (summary.payableCount) details.push(`${summary.payableCount} outstanding ${summary.payableCount === 1 ? "payment" : "payments"}`);
-      return `<section class="travel-status-signal tc-card" aria-label="Trip money snapshot"><div><p class="kicker">Money</p><h3>${UI.escapeHtml(UI.Format.currency(summary.actual, currency))} spent</h3><p>${UI.escapeHtml(details.join(" · "))}</p></div><a class="tc-button" href="${this.router.tripMoneyHash(catalog.trip.id)}">Open Money</a></section>`;
+      return `<section class="travel-status-signal tc-card" aria-label="Trip money snapshot"><div><p class="kicker">Money</p><h3>${escapeHtml(Format.currency(summary.actual, currency2))} spent</h3><p>${escapeHtml(details.join(" · "))}</p></div><a class="tc-button" href="${this.router.tripMoneyHash(catalog.trip.id)}">Open Money</a></section>`;
     }
     renderAttention(catalog) {
       if (!catalog.preparationOutstanding.length && !catalog.activeReminders.length && !catalog.importantNotes.length) return "";
@@ -8263,10 +8161,10 @@ ${this.renderSectionNavigation(route.section)}
       if (catalog.preparationOutstanding.length) counts.push(`${catalog.preparationOutstanding.length} preparation`);
       if (catalog.activeReminders.length) counts.push(`${catalog.activeReminders.length} ${catalog.activeReminders.length === 1 ? "reminder" : "reminders"}`);
       if (catalog.importantNotes.length) counts.push(`${catalog.importantNotes.length} important ${catalog.importantNotes.length === 1 ? "note" : "notes"}`);
-      return `<section class="travel-panel tc-card" aria-labelledby="travel-attention-title"><header class="travel-panel__header"><div><p class="kicker">Attention</p><h3 id="travel-attention-title">What matters right now</h3><p>${UI.escapeHtml(counts.join(" · "))}</p></div></header>${catalog.preparationOutstanding.length ? `<div class="travel-item-group"><p class="travel-subhead">Preparation still unresolved</p><div class="travel-check-list">${catalog.preparationOutstanding.map((task) => this.renderPreparationCheck(task)).join("")}</div></div>` : ""}${catalog.activeReminders.length ? `<div class="travel-upcoming"><p class="travel-subhead">Reminders</p>${catalog.activeReminders.map((item) => `<div class="travel-upcoming__row"><time datetime="${UI.escapeHtml(item.entry.event.startsAt)}">${item.minutesUntilStart === 0 ? "Now" : `In ${item.minutesUntilStart} min`}</time><span><strong>${UI.escapeHtml(item.entry.event.title)}</strong>${item.entry.event.location ? ` · ${UI.escapeHtml(item.entry.event.location)}` : ""}</span></div>`).join("")}</div>` : ""}${catalog.importantNotes.length ? `<div class="travel-upcoming"><p class="travel-subhead">Important notes</p>${catalog.importantNotes.map((entry) => `<div class="travel-upcoming__row"><span>${entry.importantUntil ? `Until ${UI.escapeHtml(UI.Format.date(entry.importantUntil, false))}` : "Until cleared"}</span><span>${UI.escapeHtml(entry.content)}</span></div>`).join("")}</div>` : ""}</section>`;
+      return `<section class="travel-panel tc-card" aria-labelledby="travel-attention-title"><header class="travel-panel__header"><div><p class="kicker">Attention</p><h3 id="travel-attention-title">What matters right now</h3><p>${escapeHtml(counts.join(" · "))}</p></div></header>${catalog.preparationOutstanding.length ? `<div class="travel-item-group"><p class="travel-subhead">Preparation still unresolved</p><div class="travel-check-list">${catalog.preparationOutstanding.map((task) => this.renderPreparationCheck(task)).join("")}</div></div>` : ""}${catalog.activeReminders.length ? `<div class="travel-upcoming"><p class="travel-subhead">Reminders</p>${catalog.activeReminders.map((item) => `<div class="travel-upcoming__row"><time datetime="${escapeHtml(item.entry.event.startsAt)}">${item.minutesUntilStart === 0 ? "Now" : `In ${item.minutesUntilStart} min`}</time><span><strong>${escapeHtml(item.entry.event.title)}</strong>${item.entry.event.location ? ` · ${escapeHtml(item.entry.event.location)}` : ""}</span></div>`).join("")}</div>` : ""}${catalog.importantNotes.length ? `<div class="travel-upcoming"><p class="travel-subhead">Important notes</p>${catalog.importantNotes.map((entry) => `<div class="travel-upcoming__row"><span>${entry.importantUntil ? `Until ${escapeHtml(Format.date(entry.importantUntil, false))}` : "Until cleared"}</span><span>${escapeHtml(entry.content)}</span></div>`).join("")}</div>` : ""}</section>`;
     }
     renderPreparationCheck(task) {
-      return `<label class="travel-check-row"><input type="checkbox" data-travel-prep-toggle data-prep-id="${UI.escapeHtml(task.id)}" aria-label="Complete preparation ${UI.escapeHtml(task.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${UI.escapeHtml(task.title)}</strong><small>Preparation</small></span></label>`;
+      return `<label class="travel-check-row"><input type="checkbox" data-travel-prep-toggle data-prep-id="${escapeHtml(task.id)}" aria-label="Complete preparation ${escapeHtml(task.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(task.title)}</strong><small>Preparation</small></span></label>`;
     }
     phaseClearMessage(phase) {
       return phase === "departure" ? "No departure blocker is currently unresolved." : phase === "return" ? "No return blocker is currently unresolved." : phase === "closure" ? "Trip records are reconciled." : "Nothing currently requires special attention.";
@@ -8285,7 +8183,7 @@ ${this.renderSectionNavigation(route.section)}
       return `
 <section class="travel-panel travel-events tc-card" aria-labelledby="travel-events-title" data-travel-panel="events">
   <header class="travel-panel__header">
-    <div><p class="kicker">${extended ? "Appointments" : "Current events"}</p><h3 id="travel-events-title">${extended ? "Today & coming up" : "Today"}</h3><p>${UI.escapeHtml(UI.Format.weekdayDate(catalog.context.today))}</p></div>
+    <div><p class="kicker">${extended ? "Appointments" : "Current events"}</p><h3 id="travel-events-title">${extended ? "Today & coming up" : "Today"}</h3><p>${escapeHtml(Format.weekdayDate(catalog.context.today))}</p></div>
     <a class="travel-panel__link" href="${this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">Edit itinerary</a>
   </header>
   ${catalog.todayEvents.length ? `
@@ -8305,25 +8203,25 @@ ${this.renderSectionNavigation(route.section)}
       const meta = [entry.event.location, entry.people.map((person) => person.name).join(", ")].filter(Boolean);
       return `
 <article class="travel-event${entry.event.completed ? " is-complete" : ""}${past ? " is-past" : ""}${next ? " is-next" : ""}" role="listitem">
-  <time datetime="${UI.escapeHtml(entry.event.startsAt)}">${UI.escapeHtml(UI.Format.time(entry.event.startsAt, false, entry.timeZone))}</time>
-  <div><strong>${UI.escapeHtml(entry.event.title)}</strong>${meta.length ? `<small>${meta.map(UI.escapeHtml).join(" · ")}</small>` : ""}</div>
+  <time datetime="${escapeHtml(entry.event.startsAt)}">${escapeHtml(Format.time(entry.event.startsAt, false, entry.timeZone))}</time>
+  <div><strong>${escapeHtml(entry.event.title)}</strong>${meta.length ? `<small>${meta.map(escapeHtml).join(" · ")}</small>` : ""}</div>
   <span class="tc-chip${next ? " tc-chip--accent" : ""}">${state}</span>
 </article>`;
     }
     renderUpcomingEvent(entry) {
       const meta = entry.event.location ? ` · ${entry.event.location}` : "";
-      return `<div class="travel-upcoming__row"><time datetime="${UI.escapeHtml(entry.event.startsAt)}">${UI.escapeHtml(UI.Format.compactDateTime(entry.event.startsAt, false, entry.timeZone))}</time><span>${UI.escapeHtml(entry.event.title)}${UI.escapeHtml(meta)}</span></div>`;
+      return `<div class="travel-upcoming__row"><time datetime="${escapeHtml(entry.event.startsAt)}">${escapeHtml(Format.compactDateTime(entry.event.startsAt, false, entry.timeZone))}</time><span>${escapeHtml(entry.event.title)}${escapeHtml(meta)}</span></div>`;
     }
     renderTasks(catalog) {
       const extended = catalog.trip.kind === "extended";
       const total = catalog.tasksOutstanding.length + catalog.goalsOutstanding.length;
       const completedTotal = catalog.tasksCompleted.length + catalog.goalsCompleted.length;
       const summary = total ? `${catalog.tasksOutstanding.length} ${catalog.tasksOutstanding.length === 1 ? "task" : "tasks"} · ${catalog.goalsOutstanding.length} ${catalog.goalsOutstanding.length === 1 ? "goal" : "goals"}` : "Nothing outstanding";
-      return `<section class="travel-panel travel-tasks tc-card" aria-labelledby="travel-tasks-title" data-travel-panel="tasks"><header class="travel-panel__header"><div><p class="kicker">${extended ? "Ongoing obligations" : "Current work"}</p><h3 id="travel-tasks-title">Tasks &amp; goals</h3><p>${UI.escapeHtml(summary)}</p></div><a class="travel-panel__link" href="${this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">Open Plan</a></header>${total ? `<div class="travel-check-list">${catalog.tasksOutstanding.map((task) => this.renderTaskCheck(task.id, task.title, "Task", "task", false)).join("")}${catalog.goalsOutstanding.map((goal) => this.renderTaskCheck(goal.id, goal.title, "Goal", "goal", false)).join("")}</div>` : `<div class="travel-empty"><p>Nothing needs action here.</p></div>`}${completedTotal ? `<details class="completed-records"><summary>Completed · ${completedTotal}</summary><div class="travel-check-list completed-records__list">${catalog.tasksCompleted.map((task) => this.renderTaskCheck(task.id, task.title, "Task", "task", true)).join("")}${catalog.goalsCompleted.map((goal) => this.renderTaskCheck(goal.id, goal.title, "Goal", "goal", true)).join("")}</div></details>` : ""}</section>`;
+      return `<section class="travel-panel travel-tasks tc-card" aria-labelledby="travel-tasks-title" data-travel-panel="tasks"><header class="travel-panel__header"><div><p class="kicker">${extended ? "Ongoing obligations" : "Current work"}</p><h3 id="travel-tasks-title">Tasks &amp; goals</h3><p>${escapeHtml(summary)}</p></div><a class="travel-panel__link" href="${this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">Open Plan</a></header>${total ? `<div class="travel-check-list">${catalog.tasksOutstanding.map((task) => this.renderTaskCheck(task.id, task.title, "Task", "task", false)).join("")}${catalog.goalsOutstanding.map((goal) => this.renderTaskCheck(goal.id, goal.title, "Goal", "goal", false)).join("")}</div>` : `<div class="travel-empty"><p>Nothing needs action here.</p></div>`}${completedTotal ? `<details class="completed-records"><summary>Completed · ${completedTotal}</summary><div class="travel-check-list completed-records__list">${catalog.tasksCompleted.map((task) => this.renderTaskCheck(task.id, task.title, "Task", "task", true)).join("")}${catalog.goalsCompleted.map((goal) => this.renderTaskCheck(goal.id, goal.title, "Goal", "goal", true)).join("")}</div></details>` : ""}</section>`;
     }
     renderTaskCheck(id, title, label, kind, completed = false) {
-      const attribute = kind === "task" ? `data-travel-task-toggle data-task-id="${UI.escapeHtml(id)}"` : `data-travel-goal-toggle data-goal-id="${UI.escapeHtml(id)}"`;
-      return `<label class="travel-check-row${completed ? " is-complete" : ""}"><input type="checkbox" ${attribute}${completed ? " checked" : ""} aria-label="${completed ? "Undo" : "Complete"} ${UI.escapeHtml(title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${UI.escapeHtml(title)}</strong><small>${label}${completed ? " · Completed" : ""}</small></span></label>`;
+      const attribute = kind === "task" ? `data-travel-task-toggle data-task-id="${escapeHtml(id)}"` : `data-travel-goal-toggle data-goal-id="${escapeHtml(id)}"`;
+      return `<label class="travel-check-row${completed ? " is-complete" : ""}"><input type="checkbox" ${attribute}${completed ? " checked" : ""} aria-label="${completed ? "Undo" : "Complete"} ${escapeHtml(title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(title)}</strong><small>${label}${completed ? " · Completed" : ""}</small></span></label>`;
     }
     renderHabits(catalog) {
       const active = catalog.context.status === "active";
@@ -8343,9 +8241,9 @@ ${this.renderSectionNavigation(route.section)}
       const state = item.satisfied ? "Complete" : item.due ? "Due" : habit.cadence === "flexible" ? "Optional" : "Paused";
       return `
 <label class="travel-habit-row${item.satisfied ? " is-complete" : ""}">
-  <input type="checkbox" data-travel-habit-toggle data-habit-id="${UI.escapeHtml(habit.id)}"${item.satisfied ? " checked" : ""}${active ? "" : " disabled"} aria-label="${item.satisfied ? "Undo" : "Complete"} ${UI.escapeHtml(habit.title)} ${UI.escapeHtml(item.periodLabel.toLowerCase())}" />
+  <input type="checkbox" data-travel-habit-toggle data-habit-id="${escapeHtml(habit.id)}"${item.satisfied ? " checked" : ""}${active ? "" : " disabled"} aria-label="${item.satisfied ? "Undo" : "Complete"} ${escapeHtml(habit.title)} ${escapeHtml(item.periodLabel.toLowerCase())}" />
   <span class="travel-check-row__box" aria-hidden="true"></span>
-  <span class="travel-habit-row__body"><strong>${UI.escapeHtml(habit.title)}</strong><small>${UI.escapeHtml(label)} · ${UI.escapeHtml(item.periodLabel)}</small></span>
+  <span class="travel-habit-row__body"><strong>${escapeHtml(habit.title)}</strong><small>${escapeHtml(label)} · ${escapeHtml(item.periodLabel)}</small></span>
   <span class="tc-chip${item.due && !item.satisfied ? " tc-chip--accent" : ""}">${state}</span>
 </label>`;
     }
@@ -8368,13 +8266,13 @@ ${this.renderSectionNavigation(route.section)}
       const state = tripItem.state === "need" ? "Need" : tripItem.state === "ready" ? "Ready" : "Packed";
       return `
 <div class="travel-item-row">
-  <div><strong>${UI.escapeHtml(item.name)}</strong><small>${tripItem.quantity > 1 ? `Qty ${tripItem.quantity} · ` : ""}${state}</small></div>
-  <button class="tc-button tc-button--quiet" type="button" data-travel-item-action="advance" data-trip-item-id="${UI.escapeHtml(tripItem.id)}">${action}</button>
+  <div><strong>${escapeHtml(item.name)}</strong><small>${tripItem.quantity > 1 ? `Qty ${tripItem.quantity} · ` : ""}${state}</small></div>
+  <button class="tc-button tc-button--quiet" type="button" data-travel-item-action="advance" data-trip-item-id="${escapeHtml(tripItem.id)}">${action}</button>
 </div>`;
     }
     renderWithMeItem(entry) {
       const details = [entry.tripItem.quantity > 1 ? `Qty ${entry.tripItem.quantity}` : "", entry.tripItem.bag ?? "", entry.tripItem.location ?? "", entry.tripItem.acquiredDuringTrip ? "Acquired here" : ""].filter(Boolean);
-      return `<div class="travel-item-row travel-item-row--static"><div><strong>${UI.escapeHtml(entry.item.name)}</strong><small>${details.length ? details.map(UI.escapeHtml).join(" · ") : "With me"}</small></div><span class="tc-chip">With me</span></div>`;
+      return `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(entry.item.name)}</strong><small>${details.length ? details.map(escapeHtml).join(" · ") : "With me"}</small></div><span class="tc-chip">With me</span></div>`;
     }
     async setPreparation(container, id, completed, input) {
       input.disabled = true;
@@ -8404,10 +8302,10 @@ ${this.renderSectionNavigation(route.section)}
         return;
       input.disabled = true;
       try {
-        const tripDate = this.today ?? TravelCompanion5.Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? TravelCompanion5.Application.Temporal.systemTimeZone());
+        const tripDate = this.today ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? Temporal.systemTimeZone());
         await this.service.setHabitSatisfied(id, trip.id, tripDate, completed);
         await this.refresh(container);
-        UI.Accessibility.announce(completed ? "Habit completed." : "Habit reopened.");
+        Accessibility.announce(completed ? "Habit completed." : "Habit reopened.");
       } catch (error) {
         console.error("Habit check-in failed.", error);
         input.checked = !completed;
@@ -8437,7 +8335,6 @@ ${this.renderSectionNavigation(route.section)}
         await this.notifyTripDataChanged(container, trip.id);
     }
   };
-  UI.TravelController = TravelController;
 
   // src/presentation/return.ts
   var ReturnController = class {
@@ -8475,7 +8372,7 @@ ${this.renderSectionNavigation(route.section)}
       <h2 id="workspace-stage-title">Close the journey deliberately</h2>
       <p>Re-pack what came with you, finish unresolved obligations, follow the departure-day plan, and confirm belongings home. Everything here operates on the original Plan records.</p>
     </div>
-    <span class="tc-chip${summary.clear ? " tc-chip--accent" : ""}">${UI.escapeHtml(contextLabel)}</span>
+    <span class="tc-chip${summary.clear ? " tc-chip--accent" : ""}">${escapeHtml(contextLabel)}</span>
   </section>
 
   ${this.renderNotice(catalog)}
@@ -8483,7 +8380,7 @@ ${this.renderSectionNavigation(route.section)}
   <section class="return-pulse tc-card" aria-label="Return summary">
     <div class="return-metric tc-metric return-metric--attention"><span>To pack</span><strong>${summary.toPack}</strong><small>currently with you</small></div>
     <div class="return-metric tc-metric"><span>Return packed</span><strong>${summary.returnPacked}</strong><small>ready for the journey home</small></div>
-    <div class="return-metric tc-metric"><span>Home</span><strong>${UI.escapeHtml(homeValue)}</strong><small>${UI.escapeHtml(homeLabel)}</small></div>
+    <div class="return-metric tc-metric"><span>Home</span><strong>${escapeHtml(homeValue)}</strong><small>${escapeHtml(homeLabel)}</small></div>
     <div class="return-metric tc-metric"><span>Obligations</span><strong>${summary.obligations}</strong><small>${summary.needsStatus ? `${summary.needsStatus} item ${summary.needsStatus === 1 ? "state" : "states"} also need attention` : "tasks & payments"}</small></div>
   </section>
 
@@ -8546,7 +8443,7 @@ ${this.renderSectionNavigation(route.section)}
     renderItemGroup(label, entries, action) {
       return `
 <div class="return-item-group">
-  <p class="return-subhead">${UI.escapeHtml(label)}</p>
+  <p class="return-subhead">${escapeHtml(label)}</p>
   ${entries.map((entry) => this.renderItemAction(entry, action)).join("")}
 </div>`;
     }
@@ -8554,15 +8451,15 @@ ${this.renderSectionNavigation(route.section)}
       const meta = [entry.tripItem.quantity > 1 ? `Qty ${entry.tripItem.quantity}` : "", entry.tripItem.bag ?? "", entry.tripItem.location ?? ""].filter(Boolean).join(" · ");
       return `
 <div class="return-item-row">
-  <div><strong>${UI.escapeHtml(entry.item.name)}</strong>${meta ? `<small>${UI.escapeHtml(meta)}</small>` : ""}</div>
-  <button class="tc-button" type="button" data-return-item-action="advance" data-trip-item-id="${UI.escapeHtml(entry.tripItem.id)}">${UI.escapeHtml(action)}</button>
+  <div><strong>${escapeHtml(entry.item.name)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ""}</div>
+  <button class="tc-button" type="button" data-return-item-action="advance" data-trip-item-id="${escapeHtml(entry.tripItem.id)}">${escapeHtml(action)}</button>
 </div>`;
     }
     renderDeparture(catalog) {
       return `
 <section class="return-panel return-departure tc-card" aria-labelledby="return-departure-title">
   <header class="return-panel__header">
-    <div><p class="kicker">Departure workflow</p><h3 id="return-departure-title">Departure day</h3><p>${UI.escapeHtml(UI.Format.weekdayDate(catalog.trip.endDate))}</p></div>
+    <div><p class="kicker">Departure workflow</p><h3 id="return-departure-title">Departure day</h3><p>${escapeHtml(Format.weekdayDate(catalog.trip.endDate))}</p></div>
     <a class="return-panel__link" href="${this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">Edit itinerary</a>
   </header>
   ${catalog.departureEvents.length ? `
@@ -8575,23 +8472,23 @@ ${this.renderSectionNavigation(route.section)}
       const meta = [entry.event.location, entry.people.map((person) => person.name).join(", ")].filter(Boolean);
       return `
 <article class="return-event${entry.event.completed ? " is-complete" : ""}" role="listitem">
-  <time datetime="${UI.escapeHtml(entry.event.startsAt)}">${UI.escapeHtml(UI.Format.time(entry.event.startsAt, false, entry.timeZone))}</time>
-  <div><strong>${UI.escapeHtml(entry.event.title)}</strong>${meta.length ? `<small>${meta.map(UI.escapeHtml).join(" · ")}</small>` : ""}</div>
+  <time datetime="${escapeHtml(entry.event.startsAt)}">${escapeHtml(Format.time(entry.event.startsAt, false, entry.timeZone))}</time>
+  <div><strong>${escapeHtml(entry.event.title)}</strong>${meta.length ? `<small>${meta.map(escapeHtml).join(" · ")}</small>` : ""}</div>
 </article>`;
     }
     renderObligations(catalog) {
       const total = catalog.tasksOutstanding.length + catalog.outstandingPayables.length;
       const completedTotal = catalog.tasksCompleted.length;
-      const currency = catalog.money.settings.currency;
-      return `<section class="return-panel return-obligations tc-card" aria-labelledby="return-obligations-title"><header class="return-panel__header"><div><p class="kicker">Unfinished obligations</p><h3 id="return-obligations-title">Finish what remains</h3><p>${total ? `${catalog.tasksOutstanding.length} ${catalog.tasksOutstanding.length === 1 ? "task" : "tasks"} · ${catalog.outstandingPayables.length} ${catalog.outstandingPayables.length === 1 ? "payment" : "payments"}` : "Nothing outstanding"}</p></div><a class="return-panel__link" href="${catalog.outstandingPayables.length ? this.router.tripMoneyHash(catalog.trip.id) : this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">${catalog.outstandingPayables.length ? "Open Money" : "Open Plan"}</a></header>${total ? `<div class="return-check-list">${catalog.tasksOutstanding.map((task) => this.renderTaskCheck(task.id, task.title, false)).join("")}${catalog.outstandingPayables.map((entry) => this.renderPayable(entry, currency)).join("")}</div>` : `<div class="return-empty"><p>Nothing unfinished.</p></div>`}${completedTotal ? `<details class="completed-records"><summary>Completed tasks · ${completedTotal}</summary><div class="return-check-list completed-records__list">${catalog.tasksCompleted.map((task) => this.renderTaskCheck(task.id, task.title, true)).join("")}</div></details>` : ""}</section>`;
+      const currency2 = catalog.money.settings.currency;
+      return `<section class="return-panel return-obligations tc-card" aria-labelledby="return-obligations-title"><header class="return-panel__header"><div><p class="kicker">Unfinished obligations</p><h3 id="return-obligations-title">Finish what remains</h3><p>${total ? `${catalog.tasksOutstanding.length} ${catalog.tasksOutstanding.length === 1 ? "task" : "tasks"} · ${catalog.outstandingPayables.length} ${catalog.outstandingPayables.length === 1 ? "payment" : "payments"}` : "Nothing outstanding"}</p></div><a class="return-panel__link" href="${catalog.outstandingPayables.length ? this.router.tripMoneyHash(catalog.trip.id) : this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">${catalog.outstandingPayables.length ? "Open Money" : "Open Plan"}</a></header>${total ? `<div class="return-check-list">${catalog.tasksOutstanding.map((task) => this.renderTaskCheck(task.id, task.title, false)).join("")}${catalog.outstandingPayables.map((entry) => this.renderPayable(entry, currency2)).join("")}</div>` : `<div class="return-empty"><p>Nothing unfinished.</p></div>`}${completedTotal ? `<details class="completed-records"><summary>Completed tasks · ${completedTotal}</summary><div class="return-check-list completed-records__list">${catalog.tasksCompleted.map((task) => this.renderTaskCheck(task.id, task.title, true)).join("")}</div></details>` : ""}</section>`;
     }
     renderTaskCheck(id, title, completed = false) {
-      return `<label class="return-check-row${completed ? " is-complete" : ""}"><input type="checkbox" data-return-task-toggle data-task-id="${UI.escapeHtml(id)}"${completed ? " checked" : ""} aria-label="${completed ? "Undo" : "Complete"} ${UI.escapeHtml(title)}"/><span class="return-check-row__box" aria-hidden="true"></span><span class="return-check-row__body"><strong>${UI.escapeHtml(title)}</strong><small>Task${completed ? " · Completed" : ""}</small></span></label>`;
+      return `<label class="return-check-row${completed ? " is-complete" : ""}"><input type="checkbox" data-return-task-toggle data-task-id="${escapeHtml(id)}"${completed ? " checked" : ""} aria-label="${completed ? "Undo" : "Complete"} ${escapeHtml(title)}"/><span class="return-check-row__box" aria-hidden="true"></span><span class="return-check-row__body"><strong>${escapeHtml(title)}</strong><small>Task${completed ? " · Completed" : ""}</small></span></label>`;
     }
-    renderPayable(entry, currency) {
+    renderPayable(entry, currency2) {
       const payable = entry.payable;
-      const meta = [payable.amount !== void 0 ? UI.Format.currency(payable.amount, currency) : "", payable.dueDate ? `Due ${UI.Format.date(payable.dueDate, false)}` : "No due date"].filter(Boolean).join(" · ");
-      return `<div class="return-check-row"><span class="return-check-row__box" aria-hidden="true"></span><span class="return-check-row__body"><strong>${UI.escapeHtml(payable.title)}</strong><small>Payment · ${UI.escapeHtml(meta)}</small></span></div>`;
+      const meta = [payable.amount !== void 0 ? Format.currency(payable.amount, currency2) : "", payable.dueDate ? `Due ${Format.date(payable.dueDate, false)}` : "No due date"].filter(Boolean).join(" · ");
+      return `<div class="return-check-row"><span class="return-check-row__box" aria-hidden="true"></span><span class="return-check-row__body"><strong>${escapeHtml(payable.title)}</strong><small>Payment · ${escapeHtml(meta)}</small></span></div>`;
     }
     renderReconciliation(catalog) {
       const tracked = catalog.summary.trackedItems;
@@ -8605,12 +8502,12 @@ ${this.renderSectionNavigation(route.section)}
   ${catalog.home.length ? `
     <div class="return-item-group">
       <p class="return-subhead">Home</p>
-      ${catalog.home.map((entry) => `<div class="return-item-row return-item-row--static"><div><strong>${UI.escapeHtml(entry.item.name)}</strong><small>${entry.tripItem.acquiredDuringTrip ? "Acquired on trip · home" : "Reconciled home"}</small></div><span class="tc-chip tc-chip--accent">Home</span></div>`).join("")}
+      ${catalog.home.map((entry) => `<div class="return-item-row return-item-row--static"><div><strong>${escapeHtml(entry.item.name)}</strong><small>${entry.tripItem.acquiredDuringTrip ? "Acquired on trip · home" : "Reconciled home"}</small></div><span class="tc-chip tc-chip--accent">Home</span></div>`).join("")}
     </div>` : ""}
   ${catalog.notCarried.length ? `
     <div class="return-item-group return-item-group--muted">
       <p class="return-subhead">Not currently carried</p>
-      ${catalog.notCarried.map((entry) => `<div class="return-item-row return-item-row--static"><div><strong>${UI.escapeHtml(entry.item.name)}</strong><small>${entry.tripItem.state === "need" ? "Not packed" : "Ready, but not recorded as packed"}</small></div><span class="tc-chip">${entry.tripItem.state === "need" ? "Need" : "Ready"}</span></div>`).join("")}
+      ${catalog.notCarried.map((entry) => `<div class="return-item-row return-item-row--static"><div><strong>${escapeHtml(entry.item.name)}</strong><small>${entry.tripItem.state === "need" ? "Not packed" : "Ready, but not recorded as packed"}</small></div><span class="tc-chip">${entry.tripItem.state === "need" ? "Need" : "Ready"}</span></div>`).join("")}
     </div>` : ""}
   ${tracked === 0 && catalog.notCarried.length === 0 ? `<div class="return-empty"><p>No packing records yet.</p><span>Add items in Plan → Packing; Return will reconcile the same TripItem records.</span></div>` : ""}
 </section>`;
@@ -8651,24 +8548,23 @@ ${this.renderSectionNavigation(route.section)}
       if (catalog.summary.clear)
         return "Return clear";
       if (catalog.context.status === "upcoming")
-        return `Ends ${UI.Format.date(catalog.trip.endDate, false)}`;
+        return `Ends ${Format.date(catalog.trip.endDate, false)}`;
       if (catalog.context.dayOffset > 0)
         return `${catalog.context.dayOffset}d to return`;
       if (catalog.context.dayOffset === 0)
         return "Return day";
-      return `Ended ${UI.Format.date(catalog.trip.endDate, false)}`;
+      return `Ended ${Format.date(catalog.trip.endDate, false)}`;
     }
   };
-  UI.ReturnController = ReturnController;
 
   // src/presentation/remember.ts
-  var RememberController = class extends UI.TripScopedController {
+  var RememberController = class extends TripScopedController {
     constructor(service) {
       super();
       this.service = service;
     }
     render(catalog) {
-      this.timeZone = catalog.timeZone ?? TravelCompanion5.Application.Temporal.systemTimeZone();
+      this.timeZone = catalog.timeZone ?? Temporal.systemTimeZone();
       this.peopleOptions = catalog.peopleOptions ?? [];
       this.placeOptions = catalog.placeOptions ?? [];
       return `
@@ -8715,7 +8611,7 @@ ${this.renderSectionNavigation(route.section)}
   <section class="remember-reflection tc-card" aria-labelledby="remember-reflection-title">
     <header class="remember-panel__header"><div><p class="kicker">Final reflection</p><h3 id="remember-reflection-title">Close the story</h3><p>An optional closing reflection for the trip.</p></div>${catalog.finalReflection ? `<span class="tc-chip tc-chip--accent">Saved</span>` : `<span class="tc-chip">Optional</span>`}</header>
     <form class="remember-reflection-form" data-remember-final-form novalidate>
-      <textarea class="tc-field remember-textarea remember-textarea--reflection" name="content" maxlength="6000" placeholder="What do you want to carry forward from this trip?">${UI.escapeHtml(catalog.finalReflection?.content ?? "")}</textarea>
+      <textarea class="tc-field remember-textarea remember-textarea--reflection" name="content" maxlength="6000" placeholder="What do you want to carry forward from this trip?">${escapeHtml(catalog.finalReflection?.content ?? "")}</textarea>
       <div class="remember-form-footer"><p class="form-error" data-remember-error role="alert" aria-live="assertive"></p><button class="tc-button tc-button--primary" type="submit">${catalog.finalReflection ? "Save reflection" : "Add final reflection"}</button></div>
     </form>
   </section>
@@ -8794,7 +8690,7 @@ ${this.renderSectionNavigation(route.section)}
       return false;
     }
     metric(label, value, detail) {
-      return `<div class="remember-metric tc-metric"><span>${UI.escapeHtml(label)}</span><strong>${UI.escapeHtml(value)}</strong><small>${UI.escapeHtml(detail)}</small></div>`;
+      return `<div class="remember-metric tc-metric"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(detail)}</small></div>`;
     }
     renderJournalCapture() {
       return `
@@ -8812,10 +8708,10 @@ ${this.renderSectionNavigation(route.section)}
     }
     renderJournalEntry(entry) {
       return `
-<article class="remember-journal-entry" role="listitem" data-object-kind="journal" data-remember-kind="journal" data-journal-type="${UI.escapeHtml(entry.type)}" data-remember-id="${UI.escapeHtml(entry.id)}">
-  <div class="remember-journal-entry__meta"><span class="tc-chip">${UI.escapeHtml(this.service.journalTypeLabel(entry.type))}</span>${entry.pinnedToToday ? `<span class="tc-chip tc-chip--accent">Today${entry.importantUntil ? ` · until ${UI.escapeHtml(UI.Format.date(entry.importantUntil, false))}` : ""}</span>` : ""}<time datetime="${UI.escapeHtml(entry.occurredAt)}">${UI.escapeHtml(UI.Format.dateTime(entry.occurredAt, this.timeZone))}</time></div>
-  <p>${UI.escapeHtml(entry.content).replace(/\n/g, "<br>")}</p>
-  <button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-journal" data-id="${UI.escapeHtml(entry.id)}">Edit</button>
+<article class="remember-journal-entry" role="listitem" data-object-kind="journal" data-remember-kind="journal" data-journal-type="${escapeHtml(entry.type)}" data-remember-id="${escapeHtml(entry.id)}">
+  <div class="remember-journal-entry__meta"><span class="tc-chip">${escapeHtml(this.service.journalTypeLabel(entry.type))}</span>${entry.pinnedToToday ? `<span class="tc-chip tc-chip--accent">Today${entry.importantUntil ? ` · until ${escapeHtml(Format.date(entry.importantUntil, false))}` : ""}</span>` : ""}<time datetime="${escapeHtml(entry.occurredAt)}">${escapeHtml(Format.dateTime(entry.occurredAt, this.timeZone))}</time></div>
+  <p>${escapeHtml(entry.content).replace(/\n/g, "<br>")}</p>
+  <button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-journal" data-id="${escapeHtml(entry.id)}">Edit</button>
 </article>`;
     }
     renderPersonCapture() {
@@ -8841,12 +8737,12 @@ ${this.renderSectionNavigation(route.section)}
     }
     renderPersonPicker(selectedId = "") {
       const options = this.peopleOptions ?? [];
-      return `<label class="form-field remember-span-2"><span>Saved person</span><input class="tc-field" type="search" data-remember-person-search autocomplete="off" placeholder="Search saved people" /><select class="tc-field" name="personId" data-remember-person-select><option value="">Create new person</option>${options.map((person) => `<option value="${UI.escapeHtml(person.id)}"${person.id === selectedId ? " selected" : ""}>${UI.escapeHtml(UI.Format.personLabel(person))}</option>`).join("")}</select></label>`;
+      return `<label class="form-field remember-span-2"><span>Saved person</span><input class="tc-field" type="search" data-remember-person-search autocomplete="off" placeholder="Search saved people" /><select class="tc-field" name="personId" data-remember-person-select><option value="">Create new person</option>${options.map((person) => `<option value="${escapeHtml(person.id)}"${person.id === selectedId ? " selected" : ""}>${escapeHtml(Format.personLabel(person))}</option>`).join("")}</select></label>`;
     }
     renderEncounter(entry) {
-      const meta = [entry.encounter.occurredAt ? UI.Format.dateTime(entry.encounter.occurredAt, this.timeZone) : "", entry.encounter.place, entry.encounter.context].filter(Boolean);
+      const meta = [entry.encounter.occurredAt ? Format.dateTime(entry.encounter.occurredAt, this.timeZone) : "", entry.encounter.place, entry.encounter.context].filter(Boolean);
       const contact = [entry.person.phone, entry.person.email, entry.person.otherContact].filter(Boolean).join(" · ");
-      return `<article class="remember-compact-row" data-object-kind="person" data-remember-kind="person" data-remember-id="${UI.escapeHtml(entry.encounter.id)}"><div><strong>${UI.escapeHtml(entry.person.name)}</strong>${contact ? `<small>${UI.escapeHtml(contact)}</small>` : ""}${meta.length ? `<span>${meta.map((item) => UI.escapeHtml(String(item))).join(" · ")}</span>` : ""}${entry.encounter.notes ? `<p>${UI.escapeHtml(entry.encounter.notes)}</p>` : ""}${entry.encounter.followUpNote ? `<p><strong>Follow-up note:</strong> ${UI.escapeHtml(entry.encounter.followUpNote)}</p>` : ""}</div><button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-encounter" data-id="${UI.escapeHtml(entry.encounter.id)}">Edit</button></article>`;
+      return `<article class="remember-compact-row" data-object-kind="person" data-remember-kind="person" data-remember-id="${escapeHtml(entry.encounter.id)}"><div><strong>${escapeHtml(entry.person.name)}</strong>${contact ? `<small>${escapeHtml(contact)}</small>` : ""}${meta.length ? `<span>${meta.map((item) => escapeHtml(String(item))).join(" · ")}</span>` : ""}${entry.encounter.notes ? `<p>${escapeHtml(entry.encounter.notes)}</p>` : ""}${entry.encounter.followUpNote ? `<p><strong>Follow-up note:</strong> ${escapeHtml(entry.encounter.followUpNote)}</p>` : ""}</div><button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-encounter" data-id="${escapeHtml(entry.encounter.id)}">Edit</button></article>`;
     }
     renderPlaceCapture() {
       return `
@@ -8864,14 +8760,14 @@ ${this.renderSectionNavigation(route.section)}
     }
     renderPlacePicker(selectedId = "") {
       const options = this.placeOptions ?? [];
-      return `<label class="form-field remember-span-2"><span>Saved place</span><input class="tc-field" type="search" data-remember-place-search autocomplete="off" placeholder="Search saved places" /><select class="tc-field" name="placeId" data-remember-place-select><option value="">Create new place</option>${options.map((place) => `<option value="${UI.escapeHtml(place.id)}"${place.id === selectedId ? " selected" : ""}>${UI.escapeHtml(`${place.name} · ID ${String(place.id).slice(-6)}`)}</option>`).join("")}</select></label>`;
+      return `<label class="form-field remember-span-2"><span>Saved place</span><input class="tc-field" type="search" data-remember-place-search autocomplete="off" placeholder="Search saved places" /><select class="tc-field" name="placeId" data-remember-place-select><option value="">Create new place</option>${options.map((place) => `<option value="${escapeHtml(place.id)}"${place.id === selectedId ? " selected" : ""}>${escapeHtml(`${place.name} · ID ${String(place.id).slice(-6)}`)}</option>`).join("")}</select></label>`;
     }
     renderPlace(entry) {
-      const meta = [entry.visit.occurredAt ? UI.Format.dateTime(entry.visit.occurredAt, this.timeZone) : "", entry.visit.context].filter(Boolean);
-      return `<article class="remember-compact-row" data-object-kind="place" data-remember-kind="place" data-remember-id="${UI.escapeHtml(entry.visit.id)}"><div><strong>${UI.escapeHtml(entry.place.name)}</strong>${meta.length ? `<span>${meta.map((item) => UI.escapeHtml(String(item))).join(" · ")}</span>` : ""}${entry.visit.notes ? `<p>${UI.escapeHtml(entry.visit.notes)}</p>` : ""}</div><button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-place" data-id="${UI.escapeHtml(entry.visit.id)}">Edit</button></article>`;
+      const meta = [entry.visit.occurredAt ? Format.dateTime(entry.visit.occurredAt, this.timeZone) : "", entry.visit.context].filter(Boolean);
+      return `<article class="remember-compact-row" data-object-kind="place" data-remember-kind="place" data-remember-id="${escapeHtml(entry.visit.id)}"><div><strong>${escapeHtml(entry.place.name)}</strong>${meta.length ? `<span>${meta.map((item) => escapeHtml(String(item))).join(" · ")}</span>` : ""}${entry.visit.notes ? `<p>${escapeHtml(entry.visit.notes)}</p>` : ""}</div><button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-place" data-id="${escapeHtml(entry.visit.id)}">Edit</button></article>`;
     }
     empty(title, detail) {
-      return `<div class="remember-empty"><p>${UI.escapeHtml(title)}</p><span>${UI.escapeHtml(detail)}</span></div>`;
+      return `<div class="remember-empty"><p>${escapeHtml(title)}</p><span>${escapeHtml(detail)}</span></div>`;
     }
     renderJournalDialog() {
       return `<dialog class="remember-dialog tc-dialog" data-remember-dialog="journal" aria-labelledby="remember-journal-edit-title"><form data-remember-journal-edit novalidate><header class="remember-dialog__header"><div><p class="kicker">Journal</p><h3 id="remember-journal-edit-title">Edit entry</h3></div><button class="dialog-close" type="button" data-remember-action="close-journal" aria-label="Close">×</button></header><div class="remember-dialog__body"><label class="form-field"><span>Type</span><select class="tc-field" name="type"><option value="journal">Journal</option><option value="note">Note</option><option value="decision">Decision</option><option value="reflection">Reflection</option></select></label><label class="form-field"><span>When</span><input class="tc-field" type="datetime-local" name="occurredAtLocal" /></label><label class="form-field"><span>Important until</span><input class="tc-field" type="date" name="importantUntil" /></label><label class="form-field"><span><input type="checkbox" name="pinnedToToday" /> Show in Today</span></label><label class="form-field"><span>Entry</span><textarea class="tc-field remember-textarea remember-textarea--dialog" name="content" maxlength="6000"></textarea></label><p class="form-error" data-remember-error role="alert"></p></div><footer class="remember-dialog__footer"><button class="tc-button tc-button--danger-quiet" type="button" data-remember-action="delete-journal">Delete</button><span></span><button class="tc-button" type="button" data-remember-action="close-journal">Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></footer></form></dialog>`;
@@ -8946,8 +8842,8 @@ ${this.renderSectionNavigation(route.section)}
         const result = await operation(new FormData(form));
         await this.refresh(container, feedbackFactory?.(result));
       } catch (error) {
-        const message = error instanceof TravelCompanion5.Application.RememberValidationError ? error.message : "This memory could not be saved.";
-        if (!(error instanceof TravelCompanion5.Application.RememberValidationError))
+        const message = error instanceof RememberValidationError ? error.message : "This memory could not be saved.";
+        if (!(error instanceof RememberValidationError))
           console.error("Remember save failed.", error);
         this.setError(form, message);
       } finally {
@@ -8973,7 +8869,7 @@ ${this.renderSectionNavigation(route.section)}
       form.dataset.id = id;
       this.value(form, "type", entry.type);
       this.value(form, "content", entry.content);
-      this.value(form, "occurredAtLocal", UI.Format.localDateTimeInput(entry.occurredAt, this.timeZone));
+      this.value(form, "occurredAtLocal", Format.localDateTimeInput(entry.occurredAt, this.timeZone));
       this.value(form, "importantUntil", entry.importantUntil ?? "");
       const pinned = form.elements.namedItem("pinnedToToday");
       if (pinned instanceof HTMLInputElement)
@@ -8982,7 +8878,7 @@ ${this.renderSectionNavigation(route.section)}
       if (del)
         del.dataset.id = id;
       this.setError(form, "");
-      UI.Accessibility.openDialog(dialog);
+      Accessibility.openDialog(dialog);
     }
     async openEncounterEditor(container, id) {
       const [encounter, person] = await Promise.all([this.service.encounterEntry(id), this.service.personForEncounter(id)]);
@@ -8998,7 +8894,7 @@ ${this.renderSectionNavigation(route.section)}
       this.value(form, "otherContact", person.otherContact ?? "");
       this.value(form, "socialLink", person.socialLink ?? "");
       this.value(form, "personNotes", person.notes ?? "");
-      this.value(form, "occurredAtLocal", UI.Format.localDateTimeInput(encounter.occurredAt, this.timeZone));
+      this.value(form, "occurredAtLocal", Format.localDateTimeInput(encounter.occurredAt, this.timeZone));
       this.value(form, "place", encounter.place ?? "");
       this.value(form, "context", encounter.context ?? "");
       this.value(form, "notes", encounter.notes ?? "");
@@ -9007,7 +8903,7 @@ ${this.renderSectionNavigation(route.section)}
       if (del)
         del.dataset.id = id;
       this.setError(form, "");
-      UI.Accessibility.openDialog(dialog);
+      Accessibility.openDialog(dialog);
     }
     async openPlaceEditor(container, id) {
       const [visit, place] = await Promise.all([this.service.placeVisit(id), this.service.placeForVisit(id)]);
@@ -9018,14 +8914,14 @@ ${this.renderSectionNavigation(route.section)}
       form.dataset.id = id;
       this.value(form, "placeId", place.id);
       this.value(form, "name", place.name);
-      this.value(form, "occurredAtLocal", UI.Format.localDateTimeInput(visit.occurredAt, this.timeZone));
+      this.value(form, "occurredAtLocal", Format.localDateTimeInput(visit.occurredAt, this.timeZone));
       this.value(form, "context", visit.context ?? "");
       this.value(form, "notes", visit.notes ?? "");
       const del = form.querySelector('[data-remember-action="delete-place"]');
       if (del)
         del.dataset.id = id;
       this.setError(form, "");
-      UI.Accessibility.openDialog(dialog);
+      Accessibility.openDialog(dialog);
     }
     async deleteJournal(container, id, button) {
       await this.runDelete(container, button, () => this.service.deleteJournalEntry(id), "Journal deletion failed.", `[data-remember-id="${id}"]`, "Journal entry deleted.");
@@ -9042,10 +8938,10 @@ ${this.renderSectionNavigation(route.section)}
       button.disabled = true;
       const row = selector ? container.querySelector(selector) : null;
       try {
-        await UI.Feedback.leave(row);
+        await Feedback.leave(row);
         await operation();
         await this.refresh(container);
-        UI.Accessibility.announce(announcement);
+        Accessibility.announce(announcement);
       } catch (error) {
         row?.classList.remove("is-leaving");
         console.error(label, error);
@@ -9058,7 +8954,7 @@ ${this.renderSectionNavigation(route.section)}
       if (!tripId || !region)
         return;
       region.outerHTML = this.render(await this.service.catalog(tripId));
-      UI.Feedback.reveal(container.querySelector("[data-remember-region]"), feedback);
+      Feedback.reveal(container.querySelector("[data-remember-region]"), feedback);
     }
     dialog(container, kind) {
       return container.querySelector(`[data-remember-dialog="${kind}"]`);
@@ -9074,7 +8970,6 @@ ${this.renderSectionNavigation(route.section)}
         field.value = value;
     }
   };
-  UI.RememberController = RememberController;
 
   // src/presentation/trips.ts
   var FILTERS = [
@@ -9160,7 +9055,7 @@ ${this.renderSectionNavigation(route.section)}
         <input class="tc-field" type="text" name="timeZone" maxlength="64" autocomplete="off" list="trip-time-zone-options" required />
         <small>Used for itinerary times, task deadlines and trip memories.</small>
       </label>
-      <datalist id="trip-time-zone-options">${UI.Format.timeZoneOptions()}</datalist>
+      <datalist id="trip-time-zone-options">${Format.timeZoneOptions()}</datalist>
 
       <p class="form-error" data-trip-form-error role="alert" aria-live="assertive"></p>
     </div>
@@ -9220,8 +9115,8 @@ ${this.renderSectionNavigation(route.section)}
       const end = form.elements.namedItem("endDate");
       const kind = form.elements.namedItem("kind");
       const timeZone = form.elements.namedItem("timeZone");
-      const defaultTimeZone = TravelCompanion5.Application.Temporal.systemTimeZone();
-      const today = TravelCompanion5.Application.Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip?.timeZone ?? defaultTimeZone);
+      const defaultTimeZone = Temporal.systemTimeZone();
+      const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip?.timeZone ?? defaultTimeZone);
       if (name)
         name.value = trip?.name ?? "";
       if (start)
@@ -9234,7 +9129,7 @@ ${this.renderSectionNavigation(route.section)}
         kind.value = trip?.kind ?? "short";
       if (timeZone)
         timeZone.value = trip?.timeZone ?? defaultTimeZone;
-      UI.Accessibility.openDialog(dialog);
+      Accessibility.openDialog(dialog);
       window.setTimeout(() => name?.focus(), 0);
     }
     async saveTrip(container, form, onSaved) {
@@ -9256,8 +9151,8 @@ ${this.renderSectionNavigation(route.section)}
         this.editorDialog(container)?.close();
         await onSaved?.(saved);
       } catch (error) {
-        const message = error instanceof TravelCompanion5.Application.TripValidationError ? error.message : "The trip could not be saved. Please try again.";
-        if (!(error instanceof TravelCompanion5.Application.TripValidationError)) console.error("Trip save failed.", error);
+        const message = error instanceof TripValidationError ? error.message : "The trip could not be saved. Please try again.";
+        if (!(error instanceof TripValidationError)) console.error("Trip save failed.", error);
         this.setFormError(form, message);
       } finally {
         if (save) save.disabled = false;
@@ -9274,7 +9169,7 @@ ${this.renderSectionNavigation(route.section)}
         name.textContent = trip.name;
       if (confirm)
         confirm.dataset.tripId = trip.id;
-      UI.Accessibility.openDialog(dialog);
+      Accessibility.openDialog(dialog);
     }
     async confirmDelete(container, tripId, button, onDeleted) {
       if (button.disabled) return;
@@ -9283,7 +9178,7 @@ ${this.renderSectionNavigation(route.section)}
         await this.trips.delete(tripId);
         this.deleteDialog(container)?.close();
         await onDeleted?.(tripId);
-        UI.Accessibility.announce("Trip deleted.");
+        Accessibility.announce("Trip deleted.");
       } catch (error) {
         console.error("Trip deletion failed.", error);
         button.disabled = false;
@@ -9370,7 +9265,7 @@ ${this.renderSectionNavigation(route.section)}
     <div class="trip-library__topline">
       <div>
         <h2 id="trip-library-title" class="visually-hidden">Trip library</h2>
-        <p class="trip-library__count" aria-live="polite">${UI.escapeHtml(filter?.label ?? "All")} · ${countLabel}</p>
+        <p class="trip-library__count" aria-live="polite">${escapeHtml(filter?.label ?? "All")} · ${countLabel}</p>
       </div>
       <span class="status-chip tc-chip" data-db-status="ready" role="status" aria-live="polite">Local data</span>
     </div>
@@ -9391,11 +9286,11 @@ ${this.renderSectionNavigation(route.section)}
     }
     renderTripRow(trip) {
       const status = this.trips.classify(trip);
-      const name = UI.escapeHtml(trip.name);
-      const statusLabel = UI.Format.tripStatus(status);
-      const kindLabel = UI.Format.tripKind(trip.kind);
+      const name = escapeHtml(trip.name);
+      const statusLabel = Format.tripStatus(status);
+      const kindLabel = Format.tripKind(trip.kind);
       return `
-<article class="trip-row" role="listitem" data-trip-id="${UI.escapeHtml(trip.id)}">
+<article class="trip-row" role="listitem" data-trip-id="${escapeHtml(trip.id)}">
   <a class="trip-row__link" href="${this.router.tripWorkspaceHash(trip.id, "plan")}" aria-label="Open ${name}">
     <div class="trip-row__content">
       <div class="trip-row__meta">
@@ -9404,11 +9299,11 @@ ${this.renderSectionNavigation(route.section)}
         <span>${kindLabel}</span>
       </div>
       <h3>${name}</h3>
-      <p>${UI.Format.dateRange(trip.startDate, trip.endDate)}</p>
+      <p>${Format.dateRange(trip.startDate, trip.endDate)}</p>
     </div>
     <span class="trip-row__arrow" aria-hidden="true">→</span>
   </a>
-  <button class="trip-row__edit" type="button" data-trip-action="edit" data-trip-id="${UI.escapeHtml(trip.id)}" aria-label="Edit ${name}">Edit</button>
+  <button class="trip-row__edit" type="button" data-trip-action="edit" data-trip-id="${escapeHtml(trip.id)}" aria-label="Edit ${name}">Edit</button>
 </article>`;
     }
     renderEmptyFilter(filter) {
@@ -9434,13 +9329,13 @@ ${this.renderSectionNavigation(route.section)}
 </section>`;
     }
     renderLoading(label) {
-      return `<div class="screen" data-screen="loading"><div class="loading-state" role="status" aria-live="polite">Loading ${UI.escapeHtml(label.toLowerCase())}…</div></div>`;
+      return `<div class="screen" data-screen="loading"><div class="loading-state" role="status" aria-live="polite">Loading ${escapeHtml(label.toLowerCase())}…</div></div>`;
     }
     renderLoadError() {
       return `<div class="screen" data-screen="error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Local data is unavailable</p><p>Ayana could not read its trip records in this browser.</p></section></div>`;
     }
   };
-  var lifecycleSections = () => TravelCompanion5.Application.RouteVocabulary.lifecycle.map((id) => ({ id, ...UI.RoutePresentation.trip[id] }));
+  var lifecycleSections = () => RouteVocabulary.lifecycle.map((id) => ({ id, ...RoutePresentation.trip[id] }));
   var TripWorkspaceScreen = class {
     constructor(trips, preparation, tasks, packing, itinerary, goalsHabits, travel, returns, remember, money, readModels, router, management) {
       this.trips = trips;
@@ -9452,11 +9347,11 @@ ${this.renderSectionNavigation(route.section)}
       this.currentMoneyRoute = null;
       this.workspaceTransitionSequence = 0;
       this.derivedRefreshSequence = 0;
-      this.planUI = new UI.PlanController(preparation, tasks, packing, itinerary, goalsHabits);
-      this.travelUI = new UI.TravelController(travel, router);
-      this.returnUI = new UI.ReturnController(returns, router);
-      this.rememberUI = new UI.RememberController(remember);
-      this.moneyUI = new UI.MoneyController(money);
+      this.planUI = new PlanController(preparation, tasks, packing, itinerary, goalsHabits);
+      this.travelUI = new TravelController(travel, router);
+      this.returnUI = new ReturnController(returns, router);
+      this.rememberUI = new RememberController(remember);
+      this.moneyUI = new MoneyController(money);
       const refreshDerived = async (container, tripId) => this.refreshDerivedWorkspace(container, tripId);
       this.planUI.setTripDataChangedHandler(refreshDerived);
       this.travelUI.setTripDataChangedHandler(refreshDerived);
@@ -9489,10 +9384,10 @@ ${this.renderSectionNavigation(route.section)}
         this.travelUI.useTrip(route.lifecycle === "travel" ? trip : null);
         this.returnUI.useTrip(route.lifecycle === "return" ? trip : null);
         this.rememberUI.useTrip(route.lifecycle === "remember" ? trip.id : null);
-        const { plan, travel, returns, remember, tripStatus, money } = await this.readModels.workspace(trip, route.lifecycle);
+        const { plan, travel, returns, remember, tripStatus: tripStatus2, money } = await this.readModels.workspace(trip, route.lifecycle);
         if (window.location.hash !== expectedHash)
           return;
-        container.innerHTML = this.renderTripWorkspace(trip, route.lifecycle, plan, travel, returns, remember, tripStatus, money);
+        container.innerHTML = this.renderTripWorkspace(trip, route.lifecycle, plan, travel, returns, remember, tripStatus2, money);
         this.bind(container);
         document.title = `${trip.name} · ${this.lifecycleLabel(route.lifecycle)} · Ayana`;
       } catch (error) {
@@ -9514,7 +9409,7 @@ ${this.renderSectionNavigation(route.section)}
       this.currentWorkspaceRoute = route;
       const scrollX = window.scrollX;
       const scrollY = window.scrollY;
-      UI.Accessibility.setBusy(stage, true);
+      Accessibility.setBusy(stage, true);
       try {
         const trip = await this.trips.get(route.tripId);
         if (!trip || window.location.hash !== expectedHash || transition !== this.workspaceTransitionSequence)
@@ -9545,7 +9440,7 @@ ${this.renderSectionNavigation(route.section)}
         });
         stage.innerHTML = content;
         this.replaceDerivedWorkspace(screen, trip, workspace.tripStatus, workspace.money);
-        UI.Accessibility.setBusy(stage, false);
+        Accessibility.setBusy(stage, false);
         stage.classList.remove("is-journey-entering");
         this.currentWorkspaceRoute = route;
         document.title = `${trip.name} · ${this.lifecycleLabel(route.lifecycle)} · Ayana`;
@@ -9557,7 +9452,7 @@ ${this.renderSectionNavigation(route.section)}
           window.setTimeout(() => stage.classList.remove("is-journey-entering"), 220);
         });
       } catch (error) {
-        UI.Accessibility.setBusy(stage, false);
+        Accessibility.setBusy(stage, false);
         console.error("Trip lifecycle transition failed.", error);
         if (window.location.hash === expectedHash && transition === this.workspaceTransitionSequence) {
           this.currentWorkspaceRoute = null;
@@ -9576,23 +9471,23 @@ ${this.renderSectionNavigation(route.section)}
       const trip = await this.trips.get(tripId);
       if (!trip || sequence !== this.derivedRefreshSequence || this.currentTripId !== tripId || !screen.isConnected)
         return;
-      const { tripStatus, money } = await this.readModels.moneyWorkspace(trip);
+      const { tripStatus: tripStatus2, money } = await this.readModels.moneyWorkspace(trip);
       if (sequence !== this.derivedRefreshSequence || this.currentTripId !== tripId || !screen.isConnected)
         return;
-      this.replaceDerivedWorkspace(screen, trip, tripStatus, money);
+      this.replaceDerivedWorkspace(screen, trip, tripStatus2, money);
     }
-    replaceDerivedWorkspace(screen, trip, tripStatus, money) {
+    replaceDerivedWorkspace(screen, trip, tripStatus2, money) {
       const currentHeader = screen.querySelector("[data-trip-summary-header]");
       const currentInstruments = screen.querySelector("[data-trip-instruments]");
       if (currentHeader) {
         const wrapper = document.createElement("div");
-        wrapper.innerHTML = this.renderTripHeader(trip, tripStatus);
+        wrapper.innerHTML = this.renderTripHeader(trip, tripStatus2);
         const next = wrapper.firstElementChild;
         if (next) currentHeader.replaceWith(next);
       }
       if (currentInstruments) {
         const wrapper = document.createElement("div");
-        wrapper.innerHTML = this.renderTripInstruments(trip, tripStatus, money, Boolean(this.currentMoneyRoute));
+        wrapper.innerHTML = this.renderTripInstruments(trip, tripStatus2, money, Boolean(this.currentMoneyRoute));
         const next = wrapper.firstElementChild;
         if (next) currentInstruments.replaceWith(next);
       }
@@ -9615,13 +9510,13 @@ ${this.renderSectionNavigation(route.section)}
             container.innerHTML = this.renderMissingTrip();
           return;
         }
-        this.moneyUI.useTrip(trip.id, trip.timeZone ?? TravelCompanion5.Application.Temporal.systemTimeZone());
-        const { money, tripStatus } = await this.readModels.moneyWorkspace(trip);
+        this.moneyUI.useTrip(trip.id, trip.timeZone ?? Temporal.systemTimeZone());
+        const { money, tripStatus: tripStatus2 } = await this.readModels.moneyWorkspace(trip);
         if (window.location.hash !== expectedHash)
           return;
-        container.innerHTML = this.renderMoneyWorkspace(trip, money, tripStatus);
+        container.innerHTML = this.renderMoneyWorkspace(trip, money, tripStatus2);
         this.bind(container);
-        document.title = `${trip.name} · ${UI.RoutePresentation.trip.money.label} · Ayana`;
+        document.title = `${trip.name} · ${RoutePresentation.trip.money.label} · Ayana`;
       } catch (error) {
         console.error("Money workspace could not be loaded.", error);
         if (window.location.hash === expectedHash)
@@ -9681,17 +9576,17 @@ ${this.renderSectionNavigation(route.section)}
         await this.mountMoney(container, route);
       }
     }
-    renderTripWorkspace(trip, lifecycle, plan, travel, returns, remember, tripStatus, money) {
-      const id = UI.escapeHtml(trip.id);
+    renderTripWorkspace(trip, lifecycle, plan, travel, returns, remember, tripStatus2, money) {
+      const id = escapeHtml(trip.id);
       const section = lifecycleSections().find((item) => item.id === lifecycle) ?? lifecycleSections()[0];
       return `
 <div class="screen trip-detail trip-workspace" data-screen="trip" data-trip-detail="${id}" data-trip-lifecycle="${lifecycle}" data-trip-kind="${trip.kind}">
   <a class="back-link" href="${this.router.routeFor("trips").hash}">← Trips</a>
-${this.renderTripHeader(trip, tripStatus)}
-${this.renderTripInstruments(trip, tripStatus, money, false)}
+${this.renderTripHeader(trip, tripStatus2)}
+${this.renderTripInstruments(trip, tripStatus2, money, false)}
 
   <div class="journey-frame">
-    <div class="journey-frame__label"><span>Journey</span><small>${UI.escapeHtml(section.eyebrow)}</small></div>
+    <div class="journey-frame__label"><span>Journey</span><small>${escapeHtml(section.eyebrow)}</small></div>
     <nav class="workspace-nav tc-tabs" aria-label="Trip lifecycle navigation">
       ${lifecycleSections().map((item) => this.renderLifecycleLink(trip.id, item.id, item.label, lifecycle)).join("")}
     </nav>
@@ -9703,12 +9598,12 @@ ${this.renderTripInstruments(trip, tripStatus, money, false)}
   ${this.management.renderDialogs()}
 </div>`;
     }
-    renderMoneyWorkspace(trip, money, tripStatus) {
-      const id = UI.escapeHtml(trip.id);
+    renderMoneyWorkspace(trip, money, tripStatus2) {
+      const id = escapeHtml(trip.id);
       return `<div class="screen trip-detail trip-workspace trip-money-screen" data-screen="trip-money" data-trip-detail="${id}" data-trip-kind="${trip.kind}">
 <a class="back-link" href="${this.router.tripWorkspaceHash(trip.id, "travel")}">← Trip</a>
-${this.renderTripHeader(trip, tripStatus)}
-${this.renderTripInstruments(trip, tripStatus, money, true)}
+${this.renderTripHeader(trip, tripStatus2)}
+${this.renderTripInstruments(trip, tripStatus2, money, true)}
 <div class="journey-frame journey-frame--quiet">
   <div class="journey-frame__label"><span>Journey</span><small>Move through the trip</small></div>
   <nav class="workspace-nav tc-tabs" aria-label="Trip lifecycle navigation">${lifecycleSections().map((item) => this.renderLifecycleLink(trip.id, item.id, item.label, null)).join("")}</nav>
@@ -9717,18 +9612,18 @@ ${this.renderTripInstruments(trip, tripStatus, money, true)}
 ${this.management.renderDialogs()}
       </div>`;
     }
-    renderTripHeader(trip, tripStatus) {
-      const id = UI.escapeHtml(trip.id);
+    renderTripHeader(trip, tripStatus2) {
+      const id = escapeHtml(trip.id);
       return `
 <header class="trip-detail__header trip-workspace__header" data-trip-summary-header>
   <div class="trip-detail__title-group">
     <div class="trip-detail__meta">
-      <span>${UI.Format.tripStatus(this.trips.classify(trip))}</span>
-      <span>${UI.Format.tripKind(trip.kind)}</span>
-      ${tripStatus ? `<span>${UI.escapeHtml(UI.Format.derivedTripStatus(tripStatus.status))} · ${UI.escapeHtml(UI.Format.tripStatusPhase(tripStatus.phase))}</span>` : ""}
+      <span>${Format.tripStatus(this.trips.classify(trip))}</span>
+      <span>${Format.tripKind(trip.kind)}</span>
+      ${tripStatus2 ? `<span>${escapeHtml(Format.derivedTripStatus(tripStatus2.status))} · ${escapeHtml(Format.tripStatusPhase(tripStatus2.phase))}</span>` : ""}
     </div>
-    <h1 data-trip-title>${UI.escapeHtml(trip.name)}</h1>
-    <p>${UI.Format.dateRange(trip.startDate, trip.endDate)}</p>
+    <h1 data-trip-title>${escapeHtml(trip.name)}</h1>
+    <p>${Format.dateRange(trip.startDate, trip.endDate)}</p>
   </div>
   <details class="trip-manage">
     <summary class="trip-manage__trigger" aria-label="Trip options">•••</summary>
@@ -9740,29 +9635,29 @@ ${this.management.renderDialogs()}
   </details>
 </header>`;
     }
-    renderTripInstruments(trip, tripStatus, money, moneySelected = false) {
-      const currency = money.settings.currency;
+    renderTripInstruments(trip, tripStatus2, money, moneySelected = false) {
+      const currency2 = money.settings.currency;
       const remaining = money.summary.remaining;
-      const moneyValue = remaining === void 0 ? UI.Format.currency(money.summary.actual, currency) : this.formatSignedTripMoney(remaining, currency);
+      const moneyValue = remaining === void 0 ? Format.currency(money.summary.actual, currency2) : this.formatSignedTripMoney(remaining, currency2);
       const moneyCaption = remaining === void 0 ? `${money.expenses.length} ${money.expenses.length === 1 ? "expense" : "expenses"} recorded` : remaining < 0 ? "over budget" : "remaining";
       return `<section class="trip-instruments" aria-label="Trip instruments" data-trip-instruments>
-  ${this.renderStatusInstrument(tripStatus)}
+  ${this.renderStatusInstrument(tripStatus2)}
   <a class="trip-instrument trip-instrument--money${moneySelected ? " is-active" : ""}" href="${this.router.tripMoneyHash(trip.id)}"${moneySelected ? ' aria-current="page"' : ""}>
     <span class="trip-instrument__eyebrow">Money</span>
-    <strong>${UI.escapeHtml(moneyValue)}</strong>
-    <small>${UI.escapeHtml(moneyCaption)} · ${UI.escapeHtml(UI.Format.currency(money.summary.spentToday, currency))} today</small>
+    <strong>${escapeHtml(moneyValue)}</strong>
+    <small>${escapeHtml(moneyCaption)} · ${escapeHtml(Format.currency(money.summary.spentToday, currency2))} today</small>
     <span class="trip-instrument__open">${moneySelected ? "Financial workspace" : "Open financial workspace"} →</span>
   </a>
 </section>`;
     }
-    renderStatusInstrument(tripStatus) {
-      const statusLabel = tripStatus ? UI.Format.derivedTripStatus(tripStatus.status) : "—";
-      const phaseLabel = tripStatus ? UI.Format.tripStatusPhase(tripStatus.phase) : "Trip status";
-      const detail = tripStatus ? tripStatus.issues.length ? `${tripStatus.issues.length} ${tripStatus.issues.length === 1 ? "signal" : "signals"}` : "No current blockers" : "Derived from trip records";
-      return `<div class="trip-instrument trip-instrument--status"><span class="trip-instrument__eyebrow">Trip status</span><strong>${UI.escapeHtml(statusLabel)}</strong><small>${UI.escapeHtml(phaseLabel)} · ${UI.escapeHtml(detail)}</small></div>`;
+    renderStatusInstrument(tripStatus2) {
+      const statusLabel = tripStatus2 ? Format.derivedTripStatus(tripStatus2.status) : "—";
+      const phaseLabel = tripStatus2 ? Format.tripStatusPhase(tripStatus2.phase) : "Trip status";
+      const detail = tripStatus2 ? tripStatus2.issues.length ? `${tripStatus2.issues.length} ${tripStatus2.issues.length === 1 ? "signal" : "signals"}` : "No current blockers" : "Derived from trip records";
+      return `<div class="trip-instrument trip-instrument--status"><span class="trip-instrument__eyebrow">Trip status</span><strong>${escapeHtml(statusLabel)}</strong><small>${escapeHtml(phaseLabel)} · ${escapeHtml(detail)}</small></div>`;
     }
-    formatSignedTripMoney(amount, currency) {
-      const value = UI.Format.currency(Math.abs(amount), currency);
+    formatSignedTripMoney(amount, currency2) {
+      const value = Format.currency(Math.abs(amount), currency2);
       return amount < 0 ? `−${value}` : value;
     }
     renderLifecycleLink(tripId, target, label, active) {
@@ -9773,17 +9668,17 @@ ${this.management.renderDialogs()}
       return `
 <section class="workspace-stage tc-card" aria-labelledby="workspace-stage-title" data-workspace-stage="${section.id}">
   <div class="workspace-stage__copy">
-    <p class="kicker">${UI.escapeHtml(section.eyebrow)}</p>
-    <h2 id="workspace-stage-title">${UI.escapeHtml(section.title)}</h2>
-    <p>${UI.escapeHtml(section.description)}</p>
+    <p class="kicker">${escapeHtml(section.eyebrow)}</p>
+    <h2 id="workspace-stage-title">${escapeHtml(section.title)}</h2>
+    <p>${escapeHtml(section.description)}</p>
   </div>
-  <div class="workspace-stage__modules" aria-label="Planned ${UI.escapeHtml(section.label)} areas">
-    ${section.modules.map((module) => `<span class="workspace-module">${UI.escapeHtml(module)}</span>`).join("")}
+  <div class="workspace-stage__modules" aria-label="Planned ${escapeHtml(section.label)} areas">
+    ${section.modules.map((module) => `<span class="workspace-module">${escapeHtml(module)}</span>`).join("")}
   </div>
 </section>`;
     }
     renderLoading(label) {
-      return `<div class="screen" data-screen="loading"><div class="loading-state" role="status" aria-live="polite">Loading ${UI.escapeHtml(label.toLowerCase())}…</div></div>`;
+      return `<div class="screen" data-screen="loading"><div class="loading-state" role="status" aria-live="polite">Loading ${escapeHtml(label.toLowerCase())}…</div></div>`;
     }
     renderLoadError() {
       return `<div class="screen" data-screen="error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Local data is unavailable</p><p>Ayana could not read its trip records in this browser.</p></section></div>`;
@@ -9795,12 +9690,9 @@ ${this.management.renderDialogs()}
       return lifecycleSections().find((item) => item.id === lifecycle)?.label ?? "Trip";
     }
   };
-  UI.TripManagementController = TripManagementController;
-  UI.TripsListScreen = TripsListScreen;
-  UI.TripWorkspaceScreen = TripWorkspaceScreen;
 
   // src/presentation/shell.ts
-  var topLevelNavigation = () => TravelCompanion5.Application.RouteVocabulary.topLevel.map((route) => ({ route, ...UI.RoutePresentation.topLevel[route] }));
+  var topLevelNavigation = () => RouteVocabulary.topLevel.map((route) => ({ route, ...RoutePresentation.topLevel[route] }));
   var AppShell = class {
     constructor(dependencies) {
       this.dependencies = dependencies;
@@ -9816,12 +9708,12 @@ ${this.management.renderDialogs()}
       if (!root)
         throw new Error("App root element was not found.");
       this.root = root;
-      const tripManagement = new UI.TripManagementController(dependencies.trips);
-      this.tripsListScreen = new UI.TripsListScreen(dependencies.trips, dependencies.router, tripManagement);
-      this.tripWorkspaceScreen = new UI.TripWorkspaceScreen(dependencies.trips, dependencies.preparation, dependencies.tasks, dependencies.packing, dependencies.itinerary, dependencies.goalsHabits, dependencies.travel, dependencies.returns, dependencies.remember, dependencies.money, dependencies.readModels, dependencies.router, tripManagement);
-      this.todayScreen = new UI.GlobalTodayScreen(dependencies.today, dependencies.router);
-      this.inboxScreen = new UI.InboxScreen(dependencies.inbox, dependencies.router);
-      this.moreScreen = new UI.MoreScreen(dependencies.more, dependencies.router);
+      const tripManagement = new TripManagementController(dependencies.trips);
+      this.tripsListScreen = new TripsListScreen(dependencies.trips, dependencies.router, tripManagement);
+      this.tripWorkspaceScreen = new TripWorkspaceScreen(dependencies.trips, dependencies.preparation, dependencies.tasks, dependencies.packing, dependencies.itinerary, dependencies.goalsHabits, dependencies.travel, dependencies.returns, dependencies.remember, dependencies.money, dependencies.readModels, dependencies.router, tripManagement);
+      this.todayScreen = new GlobalTodayScreen(dependencies.today, dependencies.router);
+      this.inboxScreen = new InboxScreen(dependencies.inbox, dependencies.router);
+      this.moreScreen = new MoreScreen(dependencies.more, dependencies.router);
     }
     mount() {
       this.root.innerHTML = `
@@ -9856,7 +9748,7 @@ ${this.management.renderDialogs()}
     renderNavigation() {
       return topLevelNavigation().map(({ route, label, icon: iconName }) => {
         const href = this.dependencies.router.routeFor(route).hash;
-        return `<a class="nav-item" href="${href}" data-nav="${route}">${UI.icon(iconName)}<span>${label}</span></a>`;
+        return `<a class="nav-item" href="${href}" data-nav="${route}">${icon(iconName)}<span>${label}</span></a>`;
       }).join("");
     }
     async renderRoute(route) {
@@ -9865,14 +9757,14 @@ ${this.management.renderDialogs()}
       const main = this.root.querySelector("#main-content");
       if (!main)
         throw new Error("Main content container was not found.");
-      UI.Accessibility.setBusy(main, true);
+      Accessibility.setBusy(main, true);
       this.setActiveNavigation(route.kind === "trip" || route.kind === "trip-money" ? "trips" : route.name);
       try {
         if (route.kind === "trip") {
           document.title = "Trip · Ayana";
           await this.tripWorkspaceScreen.mountWorkspace(main, route);
         } else if (route.kind === "trip-money") {
-          document.title = `${UI.RoutePresentation.trip.money.label} · Ayana`;
+          document.title = `${RoutePresentation.trip.money.label} · Ayana`;
           await this.tripWorkspaceScreen.mountMoney(main, route);
         } else if (route.name === "trips") {
           document.title = "Trips · Ayana";
@@ -9886,17 +9778,17 @@ ${this.management.renderDialogs()}
           document.title = "Inbox · Ayana";
           await this.inboxScreen.mount(main);
         } else if (route.kind === "more") {
-          const label = UI.RoutePresentation.more[route.section]?.label ?? "More";
+          const label = RoutePresentation.more[route.section]?.label ?? "More";
           document.title = `${label} · Ayana`;
           await this.moreScreen.mount(main, route);
         }
       } finally {
         if (sequence === this.renderSequence) {
-          UI.Accessibility.setBusy(main, false);
+          Accessibility.setBusy(main, false);
           const sameTripLifecycle = previousRoute?.kind === "trip" && route.kind === "trip" && previousRoute.tripId === route.tripId;
           if (previousRoute && !sameTripLifecycle)
-            UI.Accessibility.focusMain(main);
-          UI.Accessibility.announce(document.title.replace(/ · Ayana$/, ""));
+            Accessibility.focusMain(main);
+          Accessibility.announce(document.title.replace(/ · Ayana$/, ""));
           this.currentRoute = route;
         }
       }
@@ -9940,131 +9832,184 @@ ${this.management.renderDialogs()}
       }
     }
   };
-  UI.AppShell = AppShell;
 
-  // src/legacy/app.ts
-  var TravelCompanion12 = {
-    Data: legacyDataNamespace,
-    Application,
-    Presentation,
-    UI
-  };
-  (function(TravelCompanion13) {
-    function bootstrap() {
-      const database = new TravelCompanion13.Data.AppDatabase();
-      const tripRepository = new TravelCompanion13.Data.TripRepository(database);
-      const tripAggregateRepository = new TravelCompanion13.Data.TripAggregateRepository(database);
-      const inboxRepository = new TravelCompanion13.Data.InboxRepository(database);
-      const workItemRepository = new TravelCompanion13.Data.WorkItemRepository(database);
-      const preparationRepository = new TravelCompanion13.Data.PreparationRepository(workItemRepository);
-      const taskRepository = new TravelCompanion13.Data.TaskRepository(workItemRepository);
-      const itemRepository = new TravelCompanion13.Data.ItemRepository(database);
-      const tripItemRepository = new TravelCompanion13.Data.TripItemRepository(database);
-      const itineraryRepository = new TravelCompanion13.Data.ItineraryRepository(database);
-      const goalRepository = new TravelCompanion13.Data.GoalRepository(workItemRepository);
-      const habitRepository = new TravelCompanion13.Data.HabitRepository(database);
-      const habitCheckInRepository = new TravelCompanion13.Data.HabitCheckInRepository(database);
-      const personRepository = new TravelCompanion13.Data.PersonRepository(database);
-      const encounterRepository = new TravelCompanion13.Data.EncounterRepository(database);
-      const placeRepository = new TravelCompanion13.Data.PlaceRepository(database);
-      const placeVisitRepository = new TravelCompanion13.Data.PlaceVisitRepository(database);
-      const journalRepository = new TravelCompanion13.Data.JournalRepository(database);
-      const documentRepository = new TravelCompanion13.Data.DocumentRepository(database);
-      const moneySettingsRepository = new TravelCompanion13.Data.TripMoneySettingsRepository(database);
-      const appSettingsRepository = new TravelCompanion13.Data.AppSettingsRepository(database);
-      const expenseCategoryRepository = new TravelCompanion13.Data.ExpenseCategoryRepository(database);
-      const categoryBudgetRepository = new TravelCompanion13.Data.CategoryBudgetRepository(database);
-      const expenseRepository = new TravelCompanion13.Data.ExpenseRepository(database);
-      const payableRepository = new TravelCompanion13.Data.PayableRepository(database);
-      const snapshotLoader = new TravelCompanion13.Application.TripSnapshotLoader({
-        workItems: workItemRepository,
-        preparation: preparationRepository,
-        tasks: taskRepository,
-        items: itemRepository,
-        tripItems: tripItemRepository,
-        itinerary: itineraryRepository,
-        goals: goalRepository,
-        habits: habitRepository,
-        habitCheckIns: habitCheckInRepository,
-        journal: journalRepository,
-        encounters: encounterRepository,
-        people: personRepository,
-        placeVisits: placeVisitRepository,
-        places: placeRepository,
-        documents: documentRepository,
-        moneySettings: moneySettingsRepository,
-        expenseCategories: expenseCategoryRepository,
-        categoryBudgets: categoryBudgetRepository,
-        expenses: expenseRepository,
-        payables: payableRepository,
-        appSettings: appSettingsRepository
-      });
-      const readModels = new TravelCompanion13.Application.TripReadModelService(snapshotLoader);
-      const preparationService = new TravelCompanion13.Application.PreparationService(preparationRepository);
-      const taskService = new TravelCompanion13.Application.TaskService(taskRepository, tripRepository);
-      const packingService = new TravelCompanion13.Application.PackingService(itemRepository, tripItemRepository);
-      const goalsHabitsService = new TravelCompanion13.Application.GoalsHabitsService(goalRepository, habitRepository, habitCheckInRepository);
-      const moneyService = new TravelCompanion13.Application.MoneyService(moneySettingsRepository, expenseCategoryRepository, categoryBudgetRepository, expenseRepository, payableRepository, appSettingsRepository, itineraryRepository, tripRepository);
-      const documentService = new TravelCompanion13.Application.DocumentService(documentRepository, itineraryRepository, tripRepository);
-      const itineraryService = new TravelCompanion13.Application.ItineraryService(itineraryRepository, documentService, snapshotLoader, tripRepository);
-      const rememberService = new TravelCompanion13.Application.RememberService(journalRepository, personRepository, encounterRepository, placeRepository, placeVisitRepository, tripRepository);
-      const travelService = new TravelCompanion13.Application.TravelService(preparationService, taskService, packingService, goalsHabitsService, habitCheckInRepository, snapshotLoader);
-      const returnService = new TravelCompanion13.Application.ReturnService(taskService, packingService, snapshotLoader);
-      const tripService = new TravelCompanion13.Application.TripService(tripRepository, tripAggregateRepository);
-      const globalTodayService = new TravelCompanion13.Application.GlobalTodayService(tripService, readModels, travelService);
-      const itemLibraryService = new TravelCompanion13.Application.ItemLibraryService(itemRepository, tripItemRepository);
-      const peopleService = new TravelCompanion13.Application.PeopleService(personRepository, encounterRepository, itineraryRepository);
-      const settingsService = new TravelCompanion13.Application.SettingsService(appSettingsRepository);
-      const backupService = new TravelCompanion13.Application.BackupService(new TravelCompanion13.Data.BackupRepository(database), appSettingsRepository);
-      const storageStatusService = new TravelCompanion13.Application.StorageStatusService(new TravelCompanion13.Data.StorageInfoRepository(database), new TravelCompanion13.Application.StoragePersistenceService());
-      const inboxDestinations = new TravelCompanion13.Application.InboxDestinationHandlers({
-        preparation: preparationService,
-        tasks: taskService,
-        packing: packingService,
-        itinerary: itineraryService,
-        goalsHabits: goalsHabitsService,
-        remember: rememberService,
-        money: moneyService,
-        documents: documentService
-      });
-      const inboxService = new TravelCompanion13.Application.InboxService(inboxRepository, tripService, inboxDestinations);
-      const shell = new TravelCompanion13.UI.AppShell({
-        router: new TravelCompanion13.Application.HashRouter(),
-        storageStatus: storageStatusService,
-        trips: tripService,
-        preparation: preparationService,
-        tasks: taskService,
-        packing: packingService,
-        itinerary: itineraryService,
-        goalsHabits: goalsHabitsService,
-        travel: travelService,
-        today: globalTodayService,
-        returns: returnService,
-        remember: rememberService,
-        money: moneyService,
-        readModels,
-        inbox: inboxService,
-        more: { items: itemLibraryService, people: peopleService, documents: documentService, backup: backupService, settings: settingsService }
-      });
-      shell.mount();
-    }
-    window.addEventListener("DOMContentLoaded", () => {
-      try {
-        bootstrap();
-      } catch (error) {
-        console.error("Application failed to start.", error);
-        const root = document.querySelector("#app");
-        if (root) {
-          root.innerHTML = `
-          <main class="fatal-error">
-            <h1>Ayana could not start</h1>
-            <p>The application shell could not be initialized in this browser.</p>
-          </main>`;
-        }
+  // src/bootstrap.ts
+  function composeAyana() {
+    const database = new AppDatabase();
+    const tripRepository = new TripRepository(database);
+    const tripAggregateRepository = new TripAggregateRepository(database);
+    const inboxRepository = new InboxRepository(database);
+    const workItemRepository = new WorkItemRepository(database);
+    const preparationRepository = new PreparationRepository(workItemRepository);
+    const taskRepository = new TaskRepository(workItemRepository);
+    const itemRepository = new ItemRepository(database);
+    const tripItemRepository = new TripItemRepository(database);
+    const itineraryRepository = new ItineraryRepository(database);
+    const goalRepository = new GoalRepository(workItemRepository);
+    const habitRepository = new HabitRepository(database);
+    const habitCheckInRepository = new HabitCheckInRepository(database);
+    const personRepository = new PersonRepository(database);
+    const encounterRepository = new EncounterRepository(database);
+    const placeRepository = new PlaceRepository(database);
+    const placeVisitRepository = new PlaceVisitRepository(database);
+    const journalRepository = new JournalRepository(database);
+    const documentRepository = new DocumentRepository(database);
+    const moneySettingsRepository = new TripMoneySettingsRepository(database);
+    const appSettingsRepository = new AppSettingsRepository(database);
+    const expenseCategoryRepository = new ExpenseCategoryRepository(database);
+    const categoryBudgetRepository = new CategoryBudgetRepository(database);
+    const expenseRepository = new ExpenseRepository(database);
+    const payableRepository = new PayableRepository(database);
+    const snapshotLoader = new TripSnapshotLoader({
+      workItems: workItemRepository,
+      items: itemRepository,
+      tripItems: tripItemRepository,
+      itinerary: itineraryRepository,
+      habits: habitRepository,
+      habitCheckIns: habitCheckInRepository,
+      journal: journalRepository,
+      encounters: encounterRepository,
+      people: personRepository,
+      placeVisits: placeVisitRepository,
+      places: placeRepository,
+      documents: documentRepository,
+      moneySettings: moneySettingsRepository,
+      expenseCategories: expenseCategoryRepository,
+      categoryBudgets: categoryBudgetRepository,
+      expenses: expenseRepository,
+      payables: payableRepository,
+      appSettings: appSettingsRepository
+    });
+    const readModels = new TripReadModelService(snapshotLoader);
+    const preparationService = new PreparationService(preparationRepository);
+    const taskService = new TaskService(taskRepository, tripRepository);
+    const packingService = new PackingService(itemRepository, tripItemRepository);
+    const goalsHabitsService = new GoalsHabitsService(
+      goalRepository,
+      habitRepository,
+      habitCheckInRepository
+    );
+    const moneyService = new MoneyService(
+      moneySettingsRepository,
+      expenseCategoryRepository,
+      categoryBudgetRepository,
+      expenseRepository,
+      payableRepository,
+      appSettingsRepository,
+      itineraryRepository,
+      tripRepository
+    );
+    const documentService = new DocumentService(
+      documentRepository,
+      itineraryRepository,
+      tripRepository
+    );
+    const itineraryService = new ItineraryService(
+      itineraryRepository,
+      documentService,
+      snapshotLoader,
+      tripRepository
+    );
+    const rememberService = new RememberService(
+      journalRepository,
+      personRepository,
+      encounterRepository,
+      placeRepository,
+      placeVisitRepository,
+      tripRepository
+    );
+    const travelService = new TravelService(
+      preparationService,
+      taskService,
+      packingService,
+      goalsHabitsService,
+      habitCheckInRepository,
+      snapshotLoader
+    );
+    const returnService = new ReturnService(taskService, packingService, snapshotLoader);
+    const tripService = new TripService(tripRepository, tripAggregateRepository);
+    const globalTodayService = new GlobalTodayService(tripService, readModels, travelService);
+    const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository);
+    const peopleService = new PeopleService(
+      personRepository,
+      encounterRepository,
+      itineraryRepository
+    );
+    const settingsService = new SettingsService(appSettingsRepository);
+    const backupService = new BackupService(
+      new BackupRepository(database),
+      appSettingsRepository
+    );
+    const storageStatusService = new StorageStatusService(
+      new StorageInfoRepository(database),
+      new StoragePersistenceService()
+    );
+    const inboxDestinations = new InboxDestinationHandlers({
+      preparation: preparationService,
+      tasks: taskService,
+      packing: packingService,
+      itinerary: itineraryService,
+      goalsHabits: goalsHabitsService,
+      remember: rememberService,
+      money: moneyService,
+      documents: documentService
+    });
+    const inboxService = new InboxService(
+      inboxRepository,
+      tripService,
+      inboxDestinations
+    );
+    return new AppShell({
+      router: new HashRouter(),
+      storageStatus: storageStatusService,
+      trips: tripService,
+      preparation: preparationService,
+      tasks: taskService,
+      packing: packingService,
+      itinerary: itineraryService,
+      goalsHabits: goalsHabitsService,
+      travel: travelService,
+      today: globalTodayService,
+      returns: returnService,
+      remember: rememberService,
+      money: moneyService,
+      readModels,
+      inbox: inboxService,
+      more: {
+        items: itemLibraryService,
+        people: peopleService,
+        documents: documentService,
+        backup: backupService,
+        settings: settingsService
       }
     });
-  })(TravelCompanion12 || (TravelCompanion12 = {}));
+  }
+  function renderFatalStartupError(error) {
+    console.error("Application failed to start.", error);
+    const root = document.querySelector("#app");
+    if (!root) return;
+    root.innerHTML = `
+    <main class="fatal-error">
+      <h1>Ayana could not start</h1>
+      <p>The application shell could not be initialized in this browser.</p>
+    </main>`;
+  }
+  function installAyana() {
+    kernel.start();
+    const mount = () => {
+      try {
+        composeAyana().mount();
+      } catch (error) {
+        renderFatalStartupError(error);
+      }
+    };
+    if (document.readyState === "loading") {
+      window.addEventListener("DOMContentLoaded", mount, { once: true });
+    } else {
+      mount();
+    }
+  }
 
   // src/main.ts
-  globalThis.TravelCompanion = TravelCompanion12;
+  installAyana();
 })();

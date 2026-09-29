@@ -1,7 +1,3 @@
-import { TravelCompanion } from "./legacy/app";
+import { installAyana } from "./bootstrap";
 
-type AyanaGlobal = typeof globalThis & {
-  TravelCompanion: typeof TravelCompanion;
-};
-
-(globalThis as AyanaGlobal).TravelCompanion = TravelCompanion;
+installAyana();

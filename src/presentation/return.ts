@@ -1,4 +1,5 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import { Format } from "./format";
+import { escapeHtml } from "./primitives";
 
 export class ReturnController {
     [key: string]: any;
@@ -33,7 +34,7 @@ export class ReturnController {
       <h2 id="workspace-stage-title">Close the journey deliberately</h2>
       <p>Re-pack what came with you, finish unresolved obligations, follow the departure-day plan, and confirm belongings home. Everything here operates on the original Plan records.</p>
     </div>
-    <span class="tc-chip${summary.clear ? " tc-chip--accent" : ""}">${UI.escapeHtml(contextLabel)}</span>
+    <span class="tc-chip${summary.clear ? " tc-chip--accent" : ""}">${escapeHtml(contextLabel)}</span>
   </section>
 
   ${this.renderNotice(catalog)}
@@ -41,7 +42,7 @@ export class ReturnController {
   <section class="return-pulse tc-card" aria-label="Return summary">
     <div class="return-metric tc-metric return-metric--attention"><span>To pack</span><strong>${summary.toPack}</strong><small>currently with you</small></div>
     <div class="return-metric tc-metric"><span>Return packed</span><strong>${summary.returnPacked}</strong><small>ready for the journey home</small></div>
-    <div class="return-metric tc-metric"><span>Home</span><strong>${UI.escapeHtml(homeValue)}</strong><small>${UI.escapeHtml(homeLabel)}</small></div>
+    <div class="return-metric tc-metric"><span>Home</span><strong>${escapeHtml(homeValue)}</strong><small>${escapeHtml(homeLabel)}</small></div>
     <div class="return-metric tc-metric"><span>Obligations</span><strong>${summary.obligations}</strong><small>${summary.needsStatus ? `${summary.needsStatus} item ${summary.needsStatus === 1 ? "state" : "states"} also need attention` : "tasks & payments"}</small></div>
   </section>
 
@@ -104,7 +105,7 @@ export class ReturnController {
     renderItemGroup(label: any, entries: any, action: any) {
         return `
 <div class="return-item-group">
-  <p class="return-subhead">${UI.escapeHtml(label)}</p>
+  <p class="return-subhead">${escapeHtml(label)}</p>
   ${entries.map((entry: any) => this.renderItemAction(entry, action)).join("")}
 </div>`;
     }
@@ -112,15 +113,15 @@ export class ReturnController {
         const meta = [entry.tripItem.quantity > 1 ? `Qty ${entry.tripItem.quantity}` : "", entry.tripItem.bag ?? "", entry.tripItem.location ?? ""].filter(Boolean).join(" · ");
         return `
 <div class="return-item-row">
-  <div><strong>${UI.escapeHtml(entry.item.name)}</strong>${meta ? `<small>${UI.escapeHtml(meta)}</small>` : ""}</div>
-  <button class="tc-button" type="button" data-return-item-action="advance" data-trip-item-id="${UI.escapeHtml(entry.tripItem.id)}">${UI.escapeHtml(action)}</button>
+  <div><strong>${escapeHtml(entry.item.name)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ""}</div>
+  <button class="tc-button" type="button" data-return-item-action="advance" data-trip-item-id="${escapeHtml(entry.tripItem.id)}">${escapeHtml(action)}</button>
 </div>`;
     }
     renderDeparture(catalog: any) {
         return `
 <section class="return-panel return-departure tc-card" aria-labelledby="return-departure-title">
   <header class="return-panel__header">
-    <div><p class="kicker">Departure workflow</p><h3 id="return-departure-title">Departure day</h3><p>${UI.escapeHtml(UI.Format.weekdayDate(catalog.trip.endDate))}</p></div>
+    <div><p class="kicker">Departure workflow</p><h3 id="return-departure-title">Departure day</h3><p>${escapeHtml(Format.weekdayDate(catalog.trip.endDate))}</p></div>
     <a class="return-panel__link" href="${this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">Edit itinerary</a>
   </header>
   ${catalog.departureEvents.length ? `
@@ -133,8 +134,8 @@ export class ReturnController {
         const meta = [entry.event.location, entry.people.map((person: any) => person.name).join(", ")].filter(Boolean);
         return `
 <article class="return-event${entry.event.completed ? " is-complete" : ""}" role="listitem">
-  <time datetime="${UI.escapeHtml(entry.event.startsAt)}">${UI.escapeHtml(UI.Format.time(entry.event.startsAt, false, entry.timeZone))}</time>
-  <div><strong>${UI.escapeHtml(entry.event.title)}</strong>${meta.length ? `<small>${meta.map(UI.escapeHtml).join(" · ")}</small>` : ""}</div>
+  <time datetime="${escapeHtml(entry.event.startsAt)}">${escapeHtml(Format.time(entry.event.startsAt, false, entry.timeZone))}</time>
+  <div><strong>${escapeHtml(entry.event.title)}</strong>${meta.length ? `<small>${meta.map(escapeHtml).join(" · ")}</small>` : ""}</div>
 </article>`;
     }
     renderObligations(catalog: any) {
@@ -144,12 +145,12 @@ export class ReturnController {
         return `<section class="return-panel return-obligations tc-card" aria-labelledby="return-obligations-title"><header class="return-panel__header"><div><p class="kicker">Unfinished obligations</p><h3 id="return-obligations-title">Finish what remains</h3><p>${total ? `${catalog.tasksOutstanding.length} ${catalog.tasksOutstanding.length === 1 ? "task" : "tasks"} · ${catalog.outstandingPayables.length} ${catalog.outstandingPayables.length === 1 ? "payment" : "payments"}` : "Nothing outstanding"}</p></div><a class="return-panel__link" href="${catalog.outstandingPayables.length ? this.router.tripMoneyHash(catalog.trip.id) : this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">${catalog.outstandingPayables.length ? "Open Money" : "Open Plan"}</a></header>${total ? `<div class="return-check-list">${catalog.tasksOutstanding.map((task: any) => this.renderTaskCheck(task.id, task.title, false)).join("")}${catalog.outstandingPayables.map((entry: any) => this.renderPayable(entry, currency)).join("")}</div>` : `<div class="return-empty"><p>Nothing unfinished.</p></div>`}${completedTotal ? `<details class="completed-records"><summary>Completed tasks · ${completedTotal}</summary><div class="return-check-list completed-records__list">${catalog.tasksCompleted.map((task: any) => this.renderTaskCheck(task.id, task.title, true)).join("")}</div></details>` : ""}</section>`;
     }
     renderTaskCheck(id: any, title: any, completed: any = false) {
-        return `<label class="return-check-row${completed ? " is-complete" : ""}"><input type="checkbox" data-return-task-toggle data-task-id="${UI.escapeHtml(id)}"${completed ? " checked" : ""} aria-label="${completed ? "Undo" : "Complete"} ${UI.escapeHtml(title)}"/><span class="return-check-row__box" aria-hidden="true"></span><span class="return-check-row__body"><strong>${UI.escapeHtml(title)}</strong><small>Task${completed ? " · Completed" : ""}</small></span></label>`;
+        return `<label class="return-check-row${completed ? " is-complete" : ""}"><input type="checkbox" data-return-task-toggle data-task-id="${escapeHtml(id)}"${completed ? " checked" : ""} aria-label="${completed ? "Undo" : "Complete"} ${escapeHtml(title)}"/><span class="return-check-row__box" aria-hidden="true"></span><span class="return-check-row__body"><strong>${escapeHtml(title)}</strong><small>Task${completed ? " · Completed" : ""}</small></span></label>`;
     }
     renderPayable(entry: any, currency: any) {
         const payable = entry.payable;
-        const meta = [payable.amount !== undefined ? UI.Format.currency(payable.amount, currency) : "", payable.dueDate ? `Due ${UI.Format.date(payable.dueDate, false)}` : "No due date"].filter(Boolean).join(" · ");
-        return `<div class="return-check-row"><span class="return-check-row__box" aria-hidden="true"></span><span class="return-check-row__body"><strong>${UI.escapeHtml(payable.title)}</strong><small>Payment · ${UI.escapeHtml(meta)}</small></span></div>`;
+        const meta = [payable.amount !== undefined ? Format.currency(payable.amount, currency) : "", payable.dueDate ? `Due ${Format.date(payable.dueDate, false)}` : "No due date"].filter(Boolean).join(" · ");
+        return `<div class="return-check-row"><span class="return-check-row__box" aria-hidden="true"></span><span class="return-check-row__body"><strong>${escapeHtml(payable.title)}</strong><small>Payment · ${escapeHtml(meta)}</small></span></div>`;
     }
     renderReconciliation(catalog: any) {
         const tracked = catalog.summary.trackedItems;
@@ -163,12 +164,12 @@ export class ReturnController {
   ${catalog.home.length ? `
     <div class="return-item-group">
       <p class="return-subhead">Home</p>
-      ${catalog.home.map((entry: any) => `<div class="return-item-row return-item-row--static"><div><strong>${UI.escapeHtml(entry.item.name)}</strong><small>${entry.tripItem.acquiredDuringTrip ? "Acquired on trip · home" : "Reconciled home"}</small></div><span class="tc-chip tc-chip--accent">Home</span></div>`).join("")}
+      ${catalog.home.map((entry: any) => `<div class="return-item-row return-item-row--static"><div><strong>${escapeHtml(entry.item.name)}</strong><small>${entry.tripItem.acquiredDuringTrip ? "Acquired on trip · home" : "Reconciled home"}</small></div><span class="tc-chip tc-chip--accent">Home</span></div>`).join("")}
     </div>` : ""}
   ${catalog.notCarried.length ? `
     <div class="return-item-group return-item-group--muted">
       <p class="return-subhead">Not currently carried</p>
-      ${catalog.notCarried.map((entry: any) => `<div class="return-item-row return-item-row--static"><div><strong>${UI.escapeHtml(entry.item.name)}</strong><small>${entry.tripItem.state === "need" ? "Not packed" : "Ready, but not recorded as packed"}</small></div><span class="tc-chip">${entry.tripItem.state === "need" ? "Need" : "Ready"}</span></div>`).join("")}
+      ${catalog.notCarried.map((entry: any) => `<div class="return-item-row return-item-row--static"><div><strong>${escapeHtml(entry.item.name)}</strong><small>${entry.tripItem.state === "need" ? "Not packed" : "Ready, but not recorded as packed"}</small></div><span class="tc-chip">${entry.tripItem.state === "need" ? "Need" : "Ready"}</span></div>`).join("")}
     </div>` : ""}
   ${tracked === 0 && catalog.notCarried.length === 0 ? `<div class="return-empty"><p>No packing records yet.</p><span>Add items in Plan → Packing; Return will reconcile the same TripItem records.</span></div>` : ""}
 </section>`;
@@ -204,12 +205,11 @@ export class ReturnController {
         if (catalog.summary.clear)
             return "Return clear";
         if (catalog.context.status === "upcoming")
-            return `Ends ${UI.Format.date(catalog.trip.endDate, false)}`;
+            return `Ends ${Format.date(catalog.trip.endDate, false)}`;
         if (catalog.context.dayOffset > 0)
             return `${catalog.context.dayOffset}d to return`;
         if (catalog.context.dayOffset === 0)
             return "Return day";
-        return `Ended ${UI.Format.date(catalog.trip.endDate, false)}`;
+        return `Ended ${Format.date(catalog.trip.endDate, false)}`;
     }
 }
-UI.ReturnController = ReturnController;

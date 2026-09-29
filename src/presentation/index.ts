@@ -1,24 +1,3 @@
-import "./kernel";
-import "./navigation";
-import "./primitives";
-import "./format";
-import "./emphasis";
-import "./today";
-import "./inbox";
-import "./money";
-import "./more";
-import "./preparation";
-import "./tasks";
-import "./packing";
-import "./itinerary";
-import "./goals-habits";
-import "./plan";
-import "./travel";
-import "./return";
-import "./remember";
-import "./trips";
-import "./shell";
-
 export * from "./contracts";
 export * from "./kernel";
 export * from "./navigation";
@@ -40,8 +19,3 @@ export * from "./return";
 export * from "./remember";
 export * from "./trips";
 export * from "./shell";
-
-export {
-  UI as legacyUiNamespace,
-  Presentation as legacyPresentationNamespace,
-} from "./namespace";

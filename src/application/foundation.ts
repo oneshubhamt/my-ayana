@@ -1,5 +1,3 @@
-import { Application, TravelCompanion } from "./namespace";
-
 export class StoragePersistenceService {
     [key: string]: any;
     async request() {
@@ -17,7 +15,7 @@ export class StoragePersistenceService {
         }
     }
 }
-Application.StoragePersistenceService = StoragePersistenceService;
+
 export class StorageStatusService {
     [key: string]: any;
     constructor(storageInfo: any, persistence: any) {
@@ -30,10 +28,9 @@ export class StorageStatusService {
         return { databaseOk, persistenceStatus };
     }
 }
-Application.StorageStatusService = StorageStatusService;
 
-export let Records: any;
-(function (Records) {
+export const Records: any = {};
+{
     function createId(prefix: any) {
         if (typeof crypto.randomUUID === "function")
             return crypto.randomUUID();
@@ -47,9 +44,9 @@ export let Records: any;
         return record;
     }
     Records.require = require;
-})(Records = Application.Records || (Application.Records = {}));
-export let Text: any;
-(function (Text) {
+}
+export const Text: any = {};
+{
     function required(value: any, maxLength: any, emptyMessage: any, longMessage: any, makeError: any, collapseWhitespace: any = true) {
         const trimmed = value.trim();
         const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
@@ -84,9 +81,9 @@ export let Text: any;
             target[key] = value;
     }
     Text.setOptional = setOptional;
-})(Text = Application.Text || (Application.Text = {}));
-export let Reusable: any;
-(function (Reusable) {
+}
+export const Reusable: any = {};
+{
     function indexByName(records: any, nameOf: any) {
         return new Map(records.map((record: any) => [Text.key(nameOf(record)), record]));
     }
@@ -102,9 +99,9 @@ export let Reusable: any;
         return { record, created: true };
     }
     Reusable.resolveByName = resolveByName;
-})(Reusable = Application.Reusable || (Application.Reusable = {}));
-export let Completion: any;
-(function (Completion) {
+}
+export const Completion: any = {};
+{
     function summarize(items: any) {
         const total = items.length;
         const completed = items.filter((item: any) => item.completed).length;
@@ -118,9 +115,9 @@ export let Completion: any;
         };
     }
     Completion.summarize = summarize;
-})(Completion = Application.Completion || (Application.Completion = {}));
-export let Dates: any;
-(function (Dates) {
+}
+export const Dates: any = {};
+{
     function isIsoDate(value: any) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
             return false;
@@ -137,7 +134,7 @@ export let Dates: any;
         if (!normalized)
             throw makeError(emptyMessage);
         try {
-            return Application.Temporal.localDateTimeToInstant(normalized, timeZone);
+            return Temporal.localDateTimeToInstant(normalized, timeZone);
         }
         catch {
             throw makeError(invalidMessage);
@@ -149,20 +146,20 @@ export let Dates: any;
         if (!normalized)
             return undefined;
         try {
-            return Application.Temporal.localDateTimeToInstant(normalized, timeZone);
+            return Temporal.localDateTimeToInstant(normalized, timeZone);
         }
         catch {
             throw makeError(invalidMessage);
         }
     }
     Dates.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso;
-})(Dates = Application.Dates || (Application.Dates = {}));
+}
 
 export function normalizeCurrencyCode(value: any) {
     const normalized = value.trim().toUpperCase();
     return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
 }
-Application.normalizeCurrencyCode = normalizeCurrencyCode;
+
 export function normalizeTwoDecimalCurrencyCode(value: any) {
     const currency = normalizeCurrencyCode(value);
     if (!currency)
@@ -175,10 +172,9 @@ export function normalizeTwoDecimalCurrencyCode(value: any) {
         return null;
     }
 }
-Application.normalizeTwoDecimalCurrencyCode = normalizeTwoDecimalCurrencyCode;
 
-export let Temporal: any;
-(function (Temporal) {
+export const Temporal: any = {};
+{
     function localIsoDate(date: any = new Date()) {
         const year = date.getFullYear();
         const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -296,4 +292,38 @@ export let Temporal: any;
         return new Intl.DateTimeFormat(undefined, { ...options, timeZone: normalizeTimeZone(timeZone) }).format(new Date(instant));
     }
     Temporal.formatTripDateTime = formatTripDateTime;
-})(Temporal = Application.Temporal || (Application.Temporal = {}));
+}
+
+const DEFAULT_ITEM_CATEGORIES = Object.freeze([
+    "Personal care",
+    "Clothing",
+    "Electronics",
+    "Medicines",
+    "Books & documents",
+    "Miscellaneous"
+]);
+export const ItemCategories = Object.freeze({
+    defaults: DEFAULT_ITEM_CATEGORIES,
+    value(item: any) {
+        const value = typeof item?.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
+        return value || "Miscellaneous";
+    },
+    normalize(value: any, errorFactory: any) {
+        const normalized = String(value ?? "").trim().replace(/\s+/g, " ") || "Miscellaneous";
+        if (normalized.length > 80)
+            throw errorFactory("Keep the item category under 80 characters.");
+        return normalized;
+    },
+    list(items: any) {
+        const seen = new Set();
+        const result: any[] = [];
+        for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item: any) => ItemCategories.value(item))]) {
+            const key = value.toLocaleLowerCase();
+            if (seen.has(key))
+                continue;
+            seen.add(key);
+            result.push(value);
+        }
+        return result;
+    }
+});

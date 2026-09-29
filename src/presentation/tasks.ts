@@ -1,12 +1,15 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import * as Application from "../application";
+import { Format } from "./format";
+import { TripScopedController } from "./money";
+import { Accessibility, escapeHtml } from "./primitives";
 
-export class TaskController extends UI.TripScopedController {
+export class TaskController extends TripScopedController {
     [key: string]: any;
     constructor(tasks: any) {
         super();
         this.tasks = tasks;
     }
-    render(catalog: any) { this.timeZone = catalog.timeZone ?? TravelCompanion.Application.Temporal.systemTimeZone(); return `${this.renderPanel(catalog)}${this.renderEditorDialog()}`; }
+    render(catalog: any) { this.timeZone = catalog.timeZone ?? Application.Temporal.systemTimeZone(); return `${this.renderPanel(catalog)}${this.renderEditorDialog()}`; }
     handleClick(container: any, target: any) {
         const button = target.closest("[data-task-action]");
         if (!button) return false;
@@ -35,7 +38,7 @@ export class TaskController extends UI.TripScopedController {
 <section class="preparation tc-card tasks-panel" aria-labelledby="tasks-title" data-task-panel>
   <header class="preparation__header">
     <div><p class="kicker">Tasks</p><h3 id="tasks-title">Operational actions</h3><p>Use Tasks for things to do during the trip or stay. Preparation remains only for getting ready; Goals remain outcomes to achieve.</p></div>
-    <div class="preparation__summary" aria-live="polite"><strong>${UI.escapeHtml(statusLabel)}</strong><span>${summary.importantOutstanding ? `${summary.importantOutstanding} important · ` : ""}${summary.completed} of ${summary.total} complete</span></div>
+    <div class="preparation__summary" aria-live="polite"><strong>${escapeHtml(statusLabel)}</strong><span>${summary.importantOutstanding ? `${summary.importantOutstanding} important · ` : ""}${summary.completed} of ${summary.total} complete</span></div>
   </header>
   <div class="preparation-progress tc-progress" role="progressbar" aria-label="Task completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${summary.completionPercent}"><span style="width:${summary.completionPercent}%"></span></div>
   <form class="preparation-add" data-task-add-form novalidate>
@@ -48,10 +51,10 @@ export class TaskController extends UI.TripScopedController {
 </section>`;
     }
     renderTask(task: any) {
-        const id = UI.escapeHtml(task.id);
-        const title = UI.escapeHtml(task.title);
-        const meta = [task.priority === "important" ? "Important" : "", task.dueAt ? `Due ${UI.Format.compactDateTime(task.dueAt, false, this.timeZone)}` : "", task.completed ? "Completed" : ""].filter(Boolean).join(" · ") || "Open task";
-        return `<div class="preparation-task${task.completed ? " is-complete" : ""}" role="listitem" data-task-row="${id}"><label class="preparation-task__check"><input type="checkbox" data-task-toggle data-task-id="${id}"${task.completed ? " checked" : ""} aria-label="Mark ${title} ${task.completed ? "not complete" : "complete"}"/><span aria-hidden="true"></span></label><div class="preparation-task__body"><span class="preparation-task__title">${title}</span><small>${UI.escapeHtml(meta)}</small></div><button class="preparation-task__edit" type="button" data-task-action="edit" data-task-id="${id}" aria-label="Edit ${title}">Edit</button></div>`;
+        const id = escapeHtml(task.id);
+        const title = escapeHtml(task.title);
+        const meta = [task.priority === "important" ? "Important" : "", task.dueAt ? `Due ${Format.compactDateTime(task.dueAt, false, this.timeZone)}` : "", task.completed ? "Completed" : ""].filter(Boolean).join(" · ") || "Open task";
+        return `<div class="preparation-task${task.completed ? " is-complete" : ""}" role="listitem" data-task-row="${id}"><label class="preparation-task__check"><input type="checkbox" data-task-toggle data-task-id="${id}"${task.completed ? " checked" : ""} aria-label="Mark ${title} ${task.completed ? "not complete" : "complete"}"/><span aria-hidden="true"></span></label><div class="preparation-task__body"><span class="preparation-task__title">${title}</span><small>${escapeHtml(meta)}</small></div><button class="preparation-task__edit" type="button" data-task-action="edit" data-task-id="${id}" aria-label="Edit ${title}">Edit</button></div>`;
     }
     renderEditorDialog() {
         return `<dialog class="preparation-dialog tc-dialog" data-task-editor aria-labelledby="task-editor-title"><form data-task-edit-form novalidate><header class="trip-dialog__header"><div><p class="kicker">Task</p><h2 id="task-editor-title">Edit task</h2></div><button class="dialog-close" type="button" data-task-action="cancel-edit" aria-label="Close">×</button></header><div class="preparation-dialog__body"><label class="form-field"><span>Task</span><input class="tc-field" type="text" name="title" maxlength="180" autocomplete="off" required/></label><label class="form-field"><span>Due</span><input class="tc-field" type="datetime-local" name="dueAtLocal"/></label><label class="form-field"><span>Priority</span><select class="tc-field" name="priority"><option value="normal">Normal</option><option value="important">Important</option></select></label><label class="form-field"><span>Note</span><textarea class="tc-field" name="note" rows="3" maxlength="1200"></textarea></label><p class="form-error" data-task-edit-error role="alert" aria-live="assertive"></p></div><footer class="preparation-dialog__footer"><button class="tc-button tc-button--danger-quiet preparation-dialog__delete" type="button" data-task-action="delete">Delete task</button><span class="preparation-dialog__spacer"></span><button class="tc-button" type="button" data-task-action="cancel-edit">Cancel</button><button class="tc-button tc-button--primary" type="submit" data-task-edit-save>Save</button></footer></form></dialog>`;
@@ -67,11 +70,11 @@ export class TaskController extends UI.TripScopedController {
             const created = await this.tasks.create(tripId, { title: String(data.get("title") ?? "") });
             await this.refresh(container, tripId);
             container.querySelector('[data-task-add-form] input[name="title"]')?.focus();
-            UI.Accessibility.announce("Task added.");
+            Accessibility.announce("Task added.");
             return created;
         } catch (error: any) {
-            this.setError(form, "[data-task-add-error]", error instanceof TravelCompanion.Application.TaskValidationError ? error.message : "The task could not be added. Please try again.");
-            if (!(error instanceof TravelCompanion.Application.TaskValidationError)) console.error("Task creation failed.", error);
+            this.setError(form, "[data-task-add-error]", error instanceof Application.TaskValidationError ? error.message : "The task could not be added. Please try again.");
+            if (!(error instanceof Application.TaskValidationError)) console.error("Task creation failed.", error);
         } finally { if (save) save.disabled = false; }
     }
     async toggleTask(container: any, id: any, completed: any, checkbox: any) {
@@ -83,7 +86,7 @@ export class TaskController extends UI.TripScopedController {
             if (!task || task.tripId !== tripId) return;
             await this.tasks.setCompleted(id, completed);
             await this.refresh(container, tripId);
-            UI.Accessibility.announce(completed ? "Task completed." : "Task reopened.");
+            Accessibility.announce(completed ? "Task completed." : "Task reopened.");
         } catch (error: any) { console.error("Task update failed.", error); checkbox.checked = !completed; checkbox.disabled = false; }
     }
     async openEditor(container: any, id: any) {
@@ -95,13 +98,13 @@ export class TaskController extends UI.TripScopedController {
         form.dataset.taskId = task.id;
         const title = form.elements.namedItem("title"), due = form.elements.namedItem("dueAtLocal"), priority = form.elements.namedItem("priority"), note = form.elements.namedItem("note");
         if (title instanceof HTMLInputElement) title.value = task.title;
-        if (due instanceof HTMLInputElement) due.value = UI.Format.localDateTimeInput(task.dueAt, this.timeZone);
+        if (due instanceof HTMLInputElement) due.value = Format.localDateTimeInput(task.dueAt, this.timeZone);
         if (priority instanceof HTMLSelectElement) priority.value = task.priority ?? "normal";
         if (note instanceof HTMLTextAreaElement) note.value = task.note ?? "";
         const remove = form.querySelector('[data-task-action="delete"]');
         if (remove) remove.dataset.taskId = task.id;
         this.setError(form, "[data-task-edit-error]", "");
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
         window.setTimeout(() => title?.focus(), 0);
     }
     async saveEdit(container: any, form: any) {
@@ -117,8 +120,8 @@ export class TaskController extends UI.TripScopedController {
             this.editorDialog(container)?.close();
             await this.refresh(container, tripId);
         } catch (error: any) {
-            this.setError(form, "[data-task-edit-error]", error instanceof TravelCompanion.Application.TaskValidationError ? error.message : "The task could not be saved. Please try again.");
-            if (!(error instanceof TravelCompanion.Application.TaskValidationError)) console.error("Task edit failed.", error);
+            this.setError(form, "[data-task-edit-error]", error instanceof Application.TaskValidationError ? error.message : "The task could not be saved. Please try again.");
+            if (!(error instanceof Application.TaskValidationError)) console.error("Task edit failed.", error);
         } finally { if (save) save.disabled = false; }
     }
     async deleteTask(container: any, id: any, button: any) {
@@ -131,7 +134,7 @@ export class TaskController extends UI.TripScopedController {
             await this.tasks.delete(id);
             this.editorDialog(container)?.close();
             await this.refresh(container, tripId);
-            UI.Accessibility.announce("Task deleted.");
+            Accessibility.announce("Task deleted.");
         } catch (error: any) { console.error("Task deletion failed.", error); button.disabled = false; }
     }
     async refresh(container: any, tripId: any) {
@@ -146,4 +149,3 @@ export class TaskController extends UI.TripScopedController {
     setError(form: any, selector: any, message: any) { const error = form.querySelector(selector); if (error) error.textContent = message; }
     editorDialog(container: any) { return container.querySelector("[data-task-editor]"); }
 }
-UI.TaskController = TaskController;

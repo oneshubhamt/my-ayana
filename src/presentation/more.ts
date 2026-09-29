@@ -1,4 +1,8 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import * as Application from "../application";
+import { Format } from "./format";
+import { kernel } from "./kernel";
+import { RoutePresentation } from "./navigation";
+import { Accessibility, escapeHtml } from "./primitives";
 
 export class MoreSectionController {
     [key: string]: any;
@@ -21,14 +25,14 @@ export class MoreSectionController {
         message.classList.toggle("is-error", Boolean(text));
     } }
     usageLabel(count: any, singular: any) { return count ? `Used on ${count} ${count === 1 ? singular : `${singular}s`}` : `Not used on a ${singular}`; }
-    empty(title: any, description: any) { return `<div class="more-empty tc-empty-state"><p class="empty-state__label">${UI.escapeHtml(title)}</p><p>${UI.escapeHtml(description)}</p></div>`; }
+    empty(title: any, description: any) { return `<div class="more-empty tc-empty-state"><p class="empty-state__label">${escapeHtml(title)}</p><p>${escapeHtml(description)}</p></div>`; }
     errorMessage(error: any) { return error instanceof Error ? error.message : "Something went wrong."; }
     async deletePermanentRecord(kind: any, id: any, service: any) {
         if (!window.confirm(`Delete this permanent ${kind} record?`)) return;
         try {
             await service.delete(id);
             await this.refresh();
-            UI.Accessibility.announce(`${kind.charAt(0).toUpperCase() + kind.slice(1)} deleted.`);
+            Accessibility.announce(`${kind.charAt(0).toUpperCase() + kind.slice(1)} deleted.`);
         }
         catch (error: any) { window.alert(this.errorMessage(error)); }
     }
@@ -43,7 +47,7 @@ export class MoreItemsController extends MoreSectionController {
     async render() { return this.renderItems(await this.items.catalog()); }
     renderItems(entries: any) {
         this.itemEntries = entries;
-        const categories = TravelCompanion.Application.ItemCategories.list(entries.map((entry: any) => entry.item));
+        const categories = Application.ItemCategories.list(entries.map((entry: any) => entry.item));
         const groups = this.groupItemsByCategory(entries);
         return `<section class="more-section tc-card" aria-labelledby="more-items-title">
 <header class="more-section__header"><div><p class="kicker">Permanent belongings</p><h2 id="more-items-title">Item Library</h2><p>Save an item once, categorise it, and reuse it across trips.</p></div><span class="tc-chip">${entries.length} ${entries.length === 1 ? "item" : "items"}</span></header>
@@ -51,21 +55,21 @@ export class MoreItemsController extends MoreSectionController {
   <label class="form-field"><span>Item</span><input class="tc-field" name="name" maxlength="140" required placeholder="e.g. Sunscreen" /></label>
   <label class="form-field"><span>Category</span><input class="tc-field" name="category" maxlength="80" list="more-item-categories" value="Miscellaneous" required /></label>
   <button class="tc-button tc-button--primary" type="submit">Add item</button>
-  <datalist id="more-item-categories">${categories.map((category: any) => `<option value="${UI.escapeHtml(category)}"></option>`).join("")}</datalist>
+  <datalist id="more-item-categories">${categories.map((category: any) => `<option value="${escapeHtml(category)}"></option>`).join("")}</datalist>
   <p class="form-message" data-more-message role="status" aria-live="polite"></p>
 </form>
-${entries.length ? `<div class="more-item-groups">${groups.map(({ category, items }: any) => `<section class="more-item-group"><header><strong>${UI.escapeHtml(category)}</strong><span>${items.length}</span></header><div class="more-entity-list">${items.map((entry: any) => `<article class="more-entity-row" data-more-item-id="${UI.escapeHtml(entry.item.id)}"><div><strong>${UI.escapeHtml(entry.item.name)}</strong><span>${UI.escapeHtml(this.usageLabel(entry.tripCount, "trip"))}${entry.referenceCount > entry.tripCount ? ` · ${entry.referenceCount} trip records` : ""}</span></div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-item-edit="${UI.escapeHtml(entry.item.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-item-delete="${UI.escapeHtml(entry.item.id)}">Delete</button></div></article>`).join("")}</div></section>`).join("")}</div>` : this.empty("No permanent items yet", "Add something you commonly travel with. Categories can be standard or your own.")}
+${entries.length ? `<div class="more-item-groups">${groups.map(({ category, items }: any) => `<section class="more-item-group"><header><strong>${escapeHtml(category)}</strong><span>${items.length}</span></header><div class="more-entity-list">${items.map((entry: any) => `<article class="more-entity-row" data-more-item-id="${escapeHtml(entry.item.id)}"><div><strong>${escapeHtml(entry.item.name)}</strong><span>${escapeHtml(this.usageLabel(entry.tripCount, "trip"))}${entry.referenceCount > entry.tripCount ? ` · ${entry.referenceCount} trip records` : ""}</span></div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-item-edit="${escapeHtml(entry.item.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-item-delete="${escapeHtml(entry.item.id)}">Delete</button></div></article>`).join("")}</div></section>`).join("")}</div>` : this.empty("No permanent items yet", "Add something you commonly travel with. Categories can be standard or your own.")}
       </section>${this.renderItemDialog(categories)}`;
     }
     groupItemsByCategory(entries: any) {
         const groups: Map<any, any> = new Map();
         entries.forEach((entry: any) => {
-            const category = TravelCompanion.Application.ItemCategories.value(entry.item);
+            const category = Application.ItemCategories.value(entry.item);
             const group = groups.get(category) ?? [];
             group.push(entry);
             groups.set(category, group);
         });
-        const preferred = TravelCompanion.Application.ItemCategories.defaults;
+        const preferred = Application.ItemCategories.defaults;
         return Array.from(groups, ([category, items]: any) => ({ category, items }))
             .sort((a: any, b: any) => {
             const ai = preferred.indexOf(a.category), bi = preferred.indexOf(b.category);
@@ -74,8 +78,8 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
             return a.category.localeCompare(b.category, undefined, { sensitivity: "base" });
         });
     }
-    renderItemDialog(categories: any = TravelCompanion.Application.ItemCategories.defaults) {
-        return `<dialog class="tc-dialog more-dialog" data-more-item-dialog aria-labelledby="more-item-edit-title"><form method="dialog"><button class="dialog-close" aria-label="Close" value="cancel">×</button></form><form data-more-item-edit-form novalidate><input type="hidden" name="id" /><div class="dialog-header"><p class="kicker">Item Library</p><h2 id="more-item-edit-title">Edit item</h2></div><div class="dialog-body more-dialog-grid"><label class="form-field more-span-all"><span>Item</span><input class="tc-field" name="name" maxlength="140" required /></label><label class="form-field more-span-all"><span>Category</span><input class="tc-field" name="category" maxlength="80" list="more-item-edit-categories" required /></label><datalist id="more-item-edit-categories">${categories.map((category: any) => `<option value="${UI.escapeHtml(category)}"></option>`).join("")}</datalist><p class="form-message more-span-all" data-more-dialog-message role="status" aria-live="polite"></p></div><div class="dialog-footer"><button class="tc-button" type="button" data-more-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></div></form></dialog>`;
+    renderItemDialog(categories: any = Application.ItemCategories.defaults) {
+        return `<dialog class="tc-dialog more-dialog" data-more-item-dialog aria-labelledby="more-item-edit-title"><form method="dialog"><button class="dialog-close" aria-label="Close" value="cancel">×</button></form><form data-more-item-edit-form novalidate><input type="hidden" name="id" /><div class="dialog-header"><p class="kicker">Item Library</p><h2 id="more-item-edit-title">Edit item</h2></div><div class="dialog-body more-dialog-grid"><label class="form-field more-span-all"><span>Item</span><input class="tc-field" name="name" maxlength="140" required /></label><label class="form-field more-span-all"><span>Category</span><input class="tc-field" name="category" maxlength="80" list="more-item-edit-categories" required /></label><datalist id="more-item-edit-categories">${categories.map((category: any) => `<option value="${escapeHtml(category)}"></option>`).join("")}</datalist><p class="form-message more-span-all" data-more-dialog-message role="status" aria-live="polite"></p></div><div class="dialog-footer"><button class="tc-button" type="button" data-more-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></div></form></dialog>`;
     }
     async createItem(form: any) {
         const name = form.elements.namedItem("name"), category = form.elements.namedItem("category");
@@ -112,9 +116,9 @@ ${entries.length ? `<div class="more-item-groups">${groups.map(({ category, item
             return;
         this.setInput(form, "id", entry.item.id);
         this.setInput(form, "name", entry.item.name);
-        this.setInput(form, "category", TravelCompanion.Application.ItemCategories.value(entry.item));
+        this.setInput(form, "category", Application.ItemCategories.value(entry.item));
         this.setDialogMessage(form, "");
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
     }
     handleClick(event: any) {
         const target = event.target;
@@ -160,7 +164,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
         const contact = [entry.person.phone, entry.person.email, entry.person.otherContact].filter(Boolean).join(" · ");
         const identityHint = contact || `ID ${String(entry.person.id).slice(-6)}`;
         const relationship = `${this.usageLabel(entry.tripCount, "trip")} · ${entry.encounterCount} ${entry.encounterCount === 1 ? "encounter" : "encounters"} · ${entry.itineraryCount} itinerary`;
-        return `<article class="more-entity-row tc-list-row more-entity-row--rich" data-more-person-id="${UI.escapeHtml(entry.person.id)}"><div><strong>${UI.escapeHtml(entry.person.name)}</strong><small>${UI.escapeHtml(identityHint)}</small>${entry.person.socialLink ? `<a class="more-external-link" href="${UI.escapeHtml(entry.person.socialLink)}" target="_blank" rel="noopener noreferrer">Open social/contact link</a>` : ""}${entry.person.notes ? `<p>${UI.escapeHtml(entry.person.notes)}</p>` : ""}<span>${UI.escapeHtml(relationship)}</span></div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-person-edit="${UI.escapeHtml(entry.person.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-person-delete="${UI.escapeHtml(entry.person.id)}">Delete</button></div></article>`;
+        return `<article class="more-entity-row tc-list-row more-entity-row--rich" data-more-person-id="${escapeHtml(entry.person.id)}"><div><strong>${escapeHtml(entry.person.name)}</strong><small>${escapeHtml(identityHint)}</small>${entry.person.socialLink ? `<a class="more-external-link" href="${escapeHtml(entry.person.socialLink)}" target="_blank" rel="noopener noreferrer">Open social/contact link</a>` : ""}${entry.person.notes ? `<p>${escapeHtml(entry.person.notes)}</p>` : ""}<span>${escapeHtml(relationship)}</span></div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-person-edit="${escapeHtml(entry.person.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-person-delete="${escapeHtml(entry.person.id)}">Delete</button></div></article>`;
     }
     renderPersonDialog() {
         return `<dialog class="tc-dialog more-dialog" data-more-person-dialog aria-labelledby="more-person-edit-title"><form method="dialog"><button class="dialog-close" aria-label="Close" value="cancel">×</button></form><form data-more-person-edit-form novalidate><input type="hidden" name="id" /><div class="dialog-header"><p class="kicker">People</p><h2 id="more-person-edit-title">Edit person</h2></div><div class="dialog-body more-dialog-grid"><label class="form-field more-span-all"><span>Name</span><input class="tc-field" name="name" maxlength="120" required /></label><label class="form-field"><span>Phone</span><input class="tc-field" name="phone" maxlength="80" inputmode="tel" /></label><label class="form-field"><span>Email</span><input class="tc-field" type="email" name="email" maxlength="180" /></label><label class="form-field"><span>Other contact</span><input class="tc-field" name="otherContact" maxlength="240" /></label><label class="form-field"><span>Social link</span><input class="tc-field" type="url" name="socialLink" maxlength="500" /></label><label class="form-field more-span-all"><span>Notes</span><textarea class="tc-field" name="notes" maxlength="1500" rows="4"></textarea></label><p class="form-message more-span-all" data-more-dialog-message role="status" aria-live="polite"></p></div><div class="dialog-footer"><button class="tc-button" type="button" data-more-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></div></form></dialog>`;
@@ -206,7 +210,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
         this.setInput(form, "socialLink", entry.person.socialLink ?? "");
         this.setTextarea(form, "notes", entry.person.notes ?? "");
         this.setDialogMessage(form, "");
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
     }
     handleClick(event: any) {
         const target = event.target;
@@ -260,7 +264,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
         const usage = document.reusable === false
             ? `${entry.itineraryCount} itinerary ${entry.itineraryCount === 1 ? "link" : "links"}`
             : `${this.usageLabel(entry.tripCount, "trip")} · ${entry.itineraryCount} itinerary ${entry.itineraryCount === 1 ? "link" : "links"}`;
-        return `<article class="more-entity-row tc-list-row more-entity-row--rich" data-more-document-id="${UI.escapeHtml(document.id)}"><div><strong>${UI.escapeHtml(document.title)}</strong><small>${UI.escapeHtml(details)}</small><span>${UI.escapeHtml(usage)}</span>${document.externalUrl ? `<a class="more-external-link" href="${UI.escapeHtml(document.externalUrl)}" target="_blank" rel="noopener noreferrer">Open external link</a>` : ""}</div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-document-edit="${UI.escapeHtml(document.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-document-delete="${UI.escapeHtml(document.id)}">Delete</button></div></article>`;
+        return `<article class="more-entity-row tc-list-row more-entity-row--rich" data-more-document-id="${escapeHtml(document.id)}"><div><strong>${escapeHtml(document.title)}</strong><small>${escapeHtml(details)}</small><span>${escapeHtml(usage)}</span>${document.externalUrl ? `<a class="more-external-link" href="${escapeHtml(document.externalUrl)}" target="_blank" rel="noopener noreferrer">Open external link</a>` : ""}</div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-document-edit="${escapeHtml(document.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-document-delete="${escapeHtml(document.id)}">Delete</button></div></article>`;
     }
     renderDocumentDialog() {
         return `<dialog class="tc-dialog more-dialog" data-more-document-dialog aria-labelledby="more-document-edit-title"><form method="dialog"><button class="dialog-close" aria-label="Close" value="cancel">×</button></form><form data-more-document-edit-form novalidate><input type="hidden" name="id" /><div class="dialog-header"><p class="kicker">Documents</p><h2 id="more-document-edit-title">Edit document</h2></div><div class="dialog-body more-dialog-grid"><label class="form-field"><span>Title</span><input class="tc-field" name="title" maxlength="180" required /></label><label class="form-field"><span>Type</span><select class="tc-field" name="kind">${this.documentKindOptions("other")}</select></label><label class="form-field"><span>Reference number</span><input class="tc-field" name="referenceNumber" maxlength="180" /></label><label class="form-field"><span>External file/link</span><input class="tc-field" type="url" name="externalUrl" maxlength="1000" /></label><label class="form-field more-span-all"><span>Notes</span><textarea class="tc-field" name="notes" maxlength="1500" rows="4"></textarea></label><p class="form-message more-span-all" data-more-dialog-message role="status" aria-live="polite"></p></div><div class="dialog-footer"><button class="tc-button" type="button" data-more-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></div></form></dialog>`;
@@ -309,7 +313,7 @@ ${entries.length ? `<div class="more-entity-list">${entries.map((entry: any) => 
         if (kind instanceof HTMLSelectElement)
             kind.value = document.kind ?? "other";
         this.setDialogMessage(form, "");
-        UI.Accessibility.openDialog(dialog);
+        Accessibility.openDialog(dialog);
     }
     documentInput(form: any) {
         const title = form.elements.namedItem("title"), kind = form.elements.namedItem("kind"), reference = form.elements.namedItem("referenceNumber"), external = form.elements.namedItem("externalUrl"), notes = form.elements.namedItem("notes");
@@ -358,13 +362,13 @@ export class MoreExportController extends MoreSectionController {
     async downloadBackup() {
         if (!this.container) return;
         try {
-            const backup = await this.backup.exportBackup(TravelCompanion.Presentation.kernel.themePreference());
+            const backup = await this.backup.exportBackup(kernel.themePreference());
             const text = JSON.stringify(backup, null, 2);
             const blob = new Blob([text], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement("a");
             anchor.href = url;
-            anchor.download = `ayana-backup-${TravelCompanion.Application.Temporal.localIsoDate()}.json`;
+            anchor.download = `ayana-backup-${Application.Temporal.localIsoDate()}.json`;
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();
@@ -380,12 +384,12 @@ export class MoreExportController extends MoreSectionController {
             const text = await file.text();
             const inspected = this.backup.inspectBackup(text);
             const current = await this.backup.summary();
-            const exported = UI.Format.dateTime(inspected.exportedAt);
+            const exported = Format.dateTime(inspected.exportedAt);
             const confirmed = window.confirm(`Restore backup from ${exported}?\n\nThis will replace ${current.recordCount} current user records with ${inspected.recordCount} backup records (${inspected.tripCount} trips). This cannot be merged or partially applied.`);
             if (!confirmed) { this.setStatus("Restore cancelled."); return; }
             this.setStatus("Validating and restoring…");
             const restored = await this.backup.restoreBackup(text);
-            TravelCompanion.Presentation.kernel.setThemePreference(restored.themePreference);
+            kernel.setThemePreference(restored.themePreference);
             this.setStatus(`${restored.tripCount} trips restored · ${restored.recordCount} records. Reloading…`);
             setTimeout(() => window.location.reload(), 50);
         }
@@ -413,13 +417,13 @@ export class MoreSettingsController extends MoreSectionController {
     constructor(settings: any, refresh: any) { super(refresh); this.settings = settings; }
     async render() { return this.renderSettings(await this.settings.getDefaultCurrency()); }
     renderSettings(defaultCurrency: any) {
-        const themePreference = TravelCompanion.Presentation.kernel.themePreference();
-        const active = TravelCompanion.Presentation.kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light";
+        const themePreference = kernel.themePreference();
+        const active = kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light";
         return `<section class="more-settings tc-card" aria-labelledby="more-settings-title">
-<header class="more-section__header"><div><p class="kicker">Global preferences</p><h2 id="more-settings-title">Settings</h2></div><span class="tc-chip" data-more-active-theme>${UI.escapeHtml(active)} now</span></header>
+<header class="more-section__header"><div><p class="kicker">Global preferences</p><h2 id="more-settings-title">Settings</h2></div><span class="tc-chip" data-more-active-theme>${escapeHtml(active)} now</span></header>
 <form class="more-settings-form" data-more-settings-form novalidate>
   <label class="form-field"><span>Theme</span><select class="tc-field" name="themePreference"><option value="system" ${themePreference === "system" ? "selected" : ""}>System</option><option value="light" ${themePreference === "light" ? "selected" : ""}>Light</option><option value="dark" ${themePreference === "dark" ? "selected" : ""}>Dark</option></select><small>Colour mode. Applies immediately.</small></label>
-  <label class="form-field"><span>Default currency</span><input class="tc-field" name="defaultCurrency" minlength="3" maxlength="3" value="${UI.escapeHtml(defaultCurrency)}" autocomplete="off" required /><small>Used only when a trip creates its first Money record. Supports three-letter currencies with two decimal places.</small></label>
+  <label class="form-field"><span>Default currency</span><input class="tc-field" name="defaultCurrency" minlength="3" maxlength="3" value="${escapeHtml(defaultCurrency)}" autocomplete="off" required /><small>Used only when a trip creates its first Money record. Supports three-letter currencies with two decimal places.</small></label>
   <p class="form-message" data-more-settings-message role="status" aria-live="polite"></p>
 </form>
       </section>`;
@@ -433,10 +437,10 @@ export class MoreSettingsController extends MoreSectionController {
             if (name === "themePreference") {
                 if (theme.value !== "system" && theme.value !== "light" && theme.value !== "dark")
                     throw new Error("Choose a valid theme.");
-                TravelCompanion.Presentation.kernel.setThemePreference(theme.value);
+                kernel.setThemePreference(theme.value);
                 const chip = this.container?.querySelector("[data-more-active-theme]");
                 if (chip)
-                    chip.textContent = `${TravelCompanion.Presentation.kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light"} now`;
+                    chip.textContent = `${kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light"} now`;
             }
             if (name === "defaultCurrency") {
                 const savedCurrency = await this.settings.setDefaultCurrency(currency.value);
@@ -470,12 +474,12 @@ export class MoreSettingsController extends MoreSectionController {
         if (form instanceof HTMLFormElement && form.matches("[data-more-settings-form]")) { event.preventDefault(); void this.saveSettings(form); }
     }
 }
-const moreSections = () => TravelCompanion.Application.RouteVocabulary.more.map((id: any) => ({ id, ...UI.RoutePresentation.more[id] }));
+const moreSections = () => Application.RouteVocabulary.more.map((id: any) => ({ id, ...RoutePresentation.more[id] }));
 export class MoreScreen {
     [key: string]: any;
     constructor(services: any, router: any) {
         this.router = router;
-        this.section = TravelCompanion.Application.RouteVocabulary.more[0];
+        this.section = Application.RouteVocabulary.more[0];
         this.container = null;
         const refresh = () => this.refresh();
         this.controllers = Object.freeze({
@@ -497,7 +501,7 @@ export class MoreScreen {
         controller.useContainer(container);
         const body = await controller.render();
         if (window.location.hash !== expectedHash) return;
-        container.innerHTML = `<div class="screen more-screen" data-screen="more" data-more-section="${UI.escapeHtml(route.section)}">
+        container.innerHTML = `<div class="screen more-screen" data-screen="more" data-more-section="${escapeHtml(route.section)}">
 <header class="screen-header more-header">
   <p class="eyebrow">Cross-trip resources</p>
   <h1>More</h1>
@@ -511,7 +515,7 @@ ${this.renderSectionNavigation(route.section)}
         container.onsubmit = (event: any) => this.activeController?.handleSubmit?.(event);
     }
     renderSectionNavigation(active: any) {
-        return `<nav class="more-nav tc-card tc-tabs" aria-label="More sections">${moreSections().map((section: any) => `<a class="more-nav__item tc-tab ${section.id === active ? "is-active" : ""}" href="${this.router.moreHash(section.id)}" ${section.id === active ? 'aria-current="page"' : ""}><strong>${UI.escapeHtml(section.label)}</strong><small>${UI.escapeHtml(section.description)}</small></a>`).join("")}</nav>`;
+        return `<nav class="more-nav tc-card tc-tabs" aria-label="More sections">${moreSections().map((section: any) => `<a class="more-nav__item tc-tab ${section.id === active ? "is-active" : ""}" href="${this.router.moreHash(section.id)}" ${section.id === active ? 'aria-current="page"' : ""}><strong>${escapeHtml(section.label)}</strong><small>${escapeHtml(section.description)}</small></a>`).join("")}</nav>`;
     }
     async refresh() {
         if (!this.container) return;
@@ -519,9 +523,3 @@ ${this.renderSectionNavigation(route.section)}
         await this.mount(this.container, { kind: "more", name: "more", section: this.section, hash });
     }
 }
-UI.MoreItemsController = MoreItemsController;
-UI.MorePeopleController = MorePeopleController;
-UI.MoreDocumentsController = MoreDocumentsController;
-UI.MoreExportController = MoreExportController;
-UI.MoreSettingsController = MoreSettingsController;
-UI.MoreScreen = MoreScreen;

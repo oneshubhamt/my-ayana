@@ -1,16 +1,17 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
+import * as Application from "../application";
+import { escapeHtml } from "./primitives";
 
-export let Format: any;
-(function (Format) {
+export const Format: any = {};
+{
     function isoDate(iso: any) {
-        return TravelCompanion.Application.Temporal.isoDateAtNoon(iso);
+        return Application.Temporal.isoDateAtNoon(iso);
     }
     function time(iso: any, twoDigitHour: any = false, timeZone: any) {
-        return TravelCompanion.Application.Temporal.formatTripDateTime(iso, timeZone ?? TravelCompanion.Application.Temporal.systemTimeZone(), { hour: twoDigitHour ? "2-digit" : "numeric", minute: "2-digit" });
+        return Application.Temporal.formatTripDateTime(iso, timeZone ?? Application.Temporal.systemTimeZone(), { hour: twoDigitHour ? "2-digit" : "numeric", minute: "2-digit" });
     }
     Format.time = time;
     function compactDateTime(iso: any, twoDigitHour: any = false, timeZone: any) {
-        return TravelCompanion.Application.Temporal.formatTripDateTime(iso, timeZone ?? TravelCompanion.Application.Temporal.systemTimeZone(), {
+        return Application.Temporal.formatTripDateTime(iso, timeZone ?? Application.Temporal.systemTimeZone(), {
             day: "numeric", month: "short", hour: twoDigitHour ? "2-digit" : "numeric", minute: "2-digit"
         });
     }
@@ -37,7 +38,7 @@ export let Format: any;
     }
     Format.timelineDate = timelineDate;
     function dateTime(iso: any, timeZone: any) {
-        return TravelCompanion.Application.Temporal.formatTripDateTime(iso, timeZone ?? TravelCompanion.Application.Temporal.systemTimeZone(), {
+        return Application.Temporal.formatTripDateTime(iso, timeZone ?? Application.Temporal.systemTimeZone(), {
             day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit"
         });
     }
@@ -64,7 +65,7 @@ export let Format: any;
     }
     Format.dateRange = dateRange;
     function localDateTimeInput(iso: any, timeZone: any) {
-        return TravelCompanion.Application.Temporal.instantToTripLocal(iso, timeZone ?? TravelCompanion.Application.Temporal.systemTimeZone());
+        return Application.Temporal.instantToTripLocal(iso, timeZone ?? Application.Temporal.systemTimeZone());
     }
     Format.localDateTimeInput = localDateTimeInput;
     function personLabel(person: any) {
@@ -73,13 +74,13 @@ export let Format: any;
     }
     Format.personLabel = personLabel;
     function timeZoneOptions() {
-        const current = TravelCompanion.Application.Temporal.systemTimeZone();
+        const current = Application.Temporal.systemTimeZone();
         let zones = [current, "UTC"];
         try {
             if (typeof (Intl as any).supportedValuesOf === "function") zones = [current, ...(Intl as any).supportedValuesOf("timeZone"), "UTC"];
         }
         catch { /* Keep the compact fallback list. */ }
-        return [...new Set(zones)].map((zone: any) => `<option value="${UI.escapeHtml(zone)}"></option>`).join("");
+        return [...new Set(zones)].map((zone: any) => `<option value="${escapeHtml(zone)}"></option>`).join("");
     }
     Format.timeZoneOptions = timeZoneOptions;
     function tripStatus(status: any) {
@@ -102,4 +103,4 @@ export let Format: any;
         return cadence === "daily" ? "Daily" : cadence === "weekly" ? "Weekly" : "Flexible";
     }
     Format.habitCadence = habitCadence;
-})(Format = UI.Format || (UI.Format = {}));
+}

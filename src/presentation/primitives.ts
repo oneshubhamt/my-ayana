@@ -1,5 +1,3 @@
-import { UI, Presentation, TravelCompanion } from "./namespace";
-
 export function escapeHtml(value: any) {
     return value
         .replace(/&/g, "&amp;")
@@ -8,8 +6,7 @@ export function escapeHtml(value: any) {
         .replace(/\"/g, "&quot;")
         .replace(/'/g, "&#039;");
 }
-UI.escapeHtml = escapeHtml;
-UI.Feedback = {
+export const Feedback = {
     reveal(root: any, feedback: any) {
         if (!root || !feedback?.selector)
             return;
@@ -30,7 +27,7 @@ UI.Feedback = {
     }
 };
 const dialogTriggers = new WeakMap();
-UI.Accessibility = {
+export const Accessibility = {
     announce(message: any, mode: any = "polite") {
         if (!message)
             return;
@@ -43,7 +40,7 @@ UI.Accessibility = {
                 region.textContent = message;
         }, 20);
     },
-    openDialog(dialog: any, initialSelector: any) {
+    openDialog(dialog: any, initialSelector: any = undefined) {
         if (!(dialog instanceof HTMLDialogElement) || dialog.open)
             return;
         const active = document.activeElement;
