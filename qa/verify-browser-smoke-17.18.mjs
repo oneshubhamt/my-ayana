@@ -63,7 +63,11 @@ try {
 
     check(result.status === 0, `Browser exits cleanly for ${route.hash}: ${result.stderr || "no stderr"}`);
     const dom = result.stdout;
-    check(dom.includes(route.marker), `${route.hash} renders its expected screen marker.`);
+    const diagnostic = dom.match(/<div id="app"[\s\S]{0,1600}/)?.[0] ?? dom.slice(0, 1600);
+    check(
+      dom.includes(route.marker),
+      `${route.hash} renders its expected screen marker. DOM excerpt: ${diagnostic}`,
+    );
     check(dom.includes(`<title>${route.title}</title>`), `${route.hash} updates the document title.`);
     check(!dom.includes('data-screen="route-error"'), `${route.hash} avoids route-error state.`);
     check(!dom.includes('class="fatal-error"'), `${route.hash} avoids fatal startup state.`);
