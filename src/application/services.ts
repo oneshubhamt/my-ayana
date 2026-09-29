@@ -2389,8 +2389,8 @@ export class BackupService {
             data: await this.backupRepository.exportData()
         };
     }
-    serializeBackup(themePreference: ThemePreference): Promise<string> {
-        return this.exportBackup(themePreference).then((backup) => this.codec.encode(backup));
+    encodeBackup(backup: import("../data").BackupEnvelope): string {
+        return this.codec.encode(backup);
     }
     parse(text: string): import("../data").BackupEnvelope {
         let value: unknown;
