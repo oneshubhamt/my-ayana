@@ -25,7 +25,7 @@ export class PreparationController extends TripScopedController {
             void this.deleteTask(container, taskId, button);
         return true;
     }
-    handleChange(container: HTMLElement, target: EventTarget | null): boolean {
+    handleChange(container: HTMLElement, target: HTMLInputElement): boolean {
         if (!target.matches("[data-preparation-toggle]"))
             return false;
         const taskId = target.dataset.preparationId;
