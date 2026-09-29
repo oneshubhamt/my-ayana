@@ -1,4 +1,4 @@
-export function escapeHtml(value: any) {
+export function escapeHtml(value: string): string {
     return value
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
@@ -6,8 +6,13 @@ export function escapeHtml(value: any) {
         .replace(/\"/g, "&quot;")
         .replace(/'/g, "&#039;");
 }
+export interface FeedbackDescriptor {
+    readonly selector: string;
+    readonly kind?: "state" | "entry";
+}
+
 export const Feedback = {
-    reveal(root: any, feedback: any) {
+    reveal(root: Element | null | undefined, feedback: FeedbackDescriptor | null | undefined): void {
         if (!root || !feedback?.selector)
             return;
         const element = root.matches?.(feedback.selector) ? root : root.querySelector?.(feedback.selector);
@@ -19,16 +24,16 @@ export const Feedback = {
         element.classList.add(className);
         window.setTimeout(() => element.classList.remove(className), feedback.kind === "state" ? 220 : 260);
     },
-    async leave(element: any) {
+    async leave(element: Element | null | undefined): Promise<void> {
         if (!element || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
             return;
         element.classList.add("is-leaving");
-        await new Promise((resolve: any) => window.setTimeout(resolve, 150));
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 150));
     }
 };
-const dialogTriggers = new WeakMap();
+const dialogTriggers = new WeakMap<HTMLDialogElement, HTMLElement | null>();
 export const Accessibility = {
-    announce(message: any, mode: any = "polite") {
+    announce(message: string, mode: "polite" | "assertive" = "polite"): void {
         if (!message)
             return;
         const region = document.querySelector(mode === "assertive" ? "[data-app-alert]" : "[data-app-announcer]");
@@ -40,7 +45,7 @@ export const Accessibility = {
                 region.textContent = message;
         }, 20);
     },
-    openDialog(dialog: any, initialSelector: any = undefined) {
+    openDialog(dialog: HTMLDialogElement | null | undefined, initialSelector?: string): void {
         if (!(dialog instanceof HTMLDialogElement) || dialog.open)
             return;
         const active = document.activeElement;
@@ -75,7 +80,7 @@ export const Accessibility = {
             const selectors = initialSelector
                 ? [initialSelector]
                 : ['[autofocus]', '[data-dialog-initial-focus]', 'input:not([type="hidden"]):not([disabled])', 'select:not([disabled])', 'textarea:not([disabled])', 'button:not([disabled])'];
-            const target = selectors.map((selector: any) => dialog.querySelector(selector)).find((candidate: any) => candidate instanceof HTMLElement);
+            const target = selectors.map((selector) => dialog.querySelector(selector)).find((candidate): candidate is HTMLElement => candidate instanceof HTMLElement);
             if (target instanceof HTMLElement) {
                 target.focus({ preventScroll: true });
             }
@@ -86,12 +91,12 @@ export const Accessibility = {
             }
         });
     },
-    focusMain(main: any) {
+    focusMain(main: HTMLElement | null | undefined): void {
         if (!(main instanceof HTMLElement))
             return;
         main.focus({ preventScroll: true });
     },
-    setBusy(element: any, busy: any) {
+    setBusy(element: HTMLElement | null | undefined, busy: boolean): void {
         if (!(element instanceof HTMLElement))
             return;
         if (busy)
