@@ -71,7 +71,7 @@ export class RememberController extends TripScopedController {
 </div>`;
     }
     handleClick(container: HTMLElement, target: Element): boolean {
-        const button = target.closest("[data-remember-action]");
+        const button = target.closest<HTMLElement>("[data-remember-action]");
         if (!button)
             return false;
         const action = button.dataset.rememberAction;
