@@ -487,7 +487,7 @@ export class TripWorkspaceScreen {
                         ? this.returnUI.render(workspace.returns)
                         : route.lifecycle === "remember" && workspace.remember
                             ? this.rememberUI.render(workspace.remember)
-                            : this.renderLifecycleSection(lifecycleSections().find((item: any) => item.id === route.lifecycle) ?? lifecycleSections()[0]);
+                            : this.renderLifecycleSection(lifecycleSections().find((item) => item.id === route.lifecycle) ?? lifecycleSections()[0]!);
             if (window.location.hash !== expectedHash || transition !== this.workspaceTransitionSequence)
                 return;
             const section = lifecycleSections().find((item: any) => item.id === route.lifecycle) ?? lifecycleSections()[0];
@@ -635,7 +635,7 @@ export class TripWorkspaceScreen {
     }
     renderTripWorkspace(trip: any, lifecycle: any, plan: any, travel: any, returns: any, remember: any, tripStatus: any, money: any) {
         const id = escapeHtml(trip.id);
-        const section = lifecycleSections().find((item: any) => item.id === lifecycle) ?? lifecycleSections()[0];
+        const section = lifecycleSections().find((item) => item.id === lifecycle) ?? lifecycleSections()[0]!;
         return `
 <div class="screen trip-detail trip-workspace" data-screen="trip" data-trip-detail="${id}" data-trip-lifecycle="${lifecycle}" data-trip-kind="${trip.kind}">
   <a class="back-link" href="${this.router.routeFor("trips").hash}">← Trips</a>
