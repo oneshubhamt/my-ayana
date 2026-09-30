@@ -1,0 +1,53 @@
+# How Ayana is tested
+
+## Principles
+
+1. **Test what someone relies on, not how the code is arranged.** A test is named for the rule it keeps ("a stay sits on each of its days"), so a failure reads as the rule that broke. Internals, class names and wording that may change are not tested.
+2. **Prefer laws to examples.** Where a rule can be stated for every input, state it and check it over generated inputs: a round trip (write, read back, write again), a partition (every thing is in exactly one place), a sum (money adds up), an identity (add then remove leaves no trace), an ordering (saves run in turn). Where the space is small, check all of it. Keep an example when it documents one specific case: a phrase, a date, a time zone.
+3. **Check relations, not magic numbers.** "As many laid out as there are essentials in the library", not "13". The starter set, the copy and the layout can change without breaking a test that still holds.
+4. **Run the real thing, fake only the edges.** The app's own services and data layer (`composeServices()`, the same wiring the browser uses) over an in-memory IndexedDB that follows the browser's rules; the real app in a real browser. The fakes are IndexedDB in Node and the clock.
+5. **Be deterministic.** A pinned clock and time zone; seeded generators; seeds built the same way byte for byte; waits for conditions, never for time. A failing law prints its seed and case, and reruns the same way.
+6. **A test must fail for the bug it guards.** When adding one, break the code it protects and watch it fail. A test that can't fail protects nothing.
+7. **Fast where it can be.** Logic is tested in Node, in seconds. The browser is for what only a browser shows: layout, touch and mouse, the page's own storage, how it looks.
+
+## Layout
+
+| Where | What it covers |
+| --- | --- |
+| `capture.test.mjs` | What the + bar understands, phrase by phrase; that any text is read as one of its kinds, or as nothing without a letter or digit, and never throws |
+| `journey.test.mjs` | The read models: moments and what a tap means (all 24 cases), belongings, readiness, the timeline and who is expected, each part at a glance, money, trip-local time and the calendar |
+| `services.test.mjs` | What you do, through the real services: the + bar's lines landing where they belong, filling and ticking things, the written list (a round trip), plans and people, money, the inbox and home, adding and removing (16 kinds), and what is refused |
+| `data.test.mjs` | Keeping data safe: the database's shape, all-or-nothing writes under injected failures, deleting a journey, remembered reads, backups (any journey restores exactly; damaged files change nothing), the safety net |
+| `screens.test.mjs` | Helpers the screens rely on: saves in turn, links |
+| `architecture.test.mjs` | Layer boundaries, strictness, the direct-file contract |
+| `browser/things.mjs` | Your things and a journey's belongings: library, taps, holds and carrying, the written page, the sweep, setting off |
+| `browser/journey.mjs` | The + bar, plans and money, every part of the journey, people in plans, the last day, the inbox and the guide |
+| `browser/data.mjs` | Reload, a backup file saved and restored, Settings, unknown links |
+| `browser/devices.mjs` | Every main page fits phone, tablet and desktop; wider layouts; touch, mouse and keyboard; the shortcut |
+| `browser/looks.mjs` | Reference screenshots of the scenes that carry Ayana's character |
+| `perf/budgets.mjs` | Performance with the CPU slowed 4× |
+| `coverage.mjs` | Coverage of the rules, per source file, with a ratchet floor |
+| `support/` | `app.mjs` (the app over in-memory IndexedDB), `indexeddb.mjs`, `property.mjs` (laws), `browser.mjs` (driving Chromium), `seed.mjs` (journeys to start from) |
+
+## Where a new test goes
+
+- A rule about **words, dates, amounts or states**, computable from records: a law (or example) in `capture`, `journey`, or `screens`.
+- Something **you do** that changes what is stored: `services.test.mjs`, through `freshApp()`.
+- Anything about **keeping data**: `data.test.mjs`.
+- Something only a **browser** shows (layout, a gesture, the page's own storage): a scenario in `browser/`, starting from a seed (`seed.mjs`) rather than clicking its way there. Check what is stored with `page.stored()` where it matters.
+- A change to **how Ayana looks**: the reference screenshots will say so; accept it deliberately.
+
+## Commands
+
+~~~bash
+npm test               # build, then unit and integration tests (seconds)
+npm run qa:coverage    # coverage of the rules; fails below the floor
+npm run qa:browser     # the app in Chromium (set CHROME_BIN if Chrome isn't on the path)
+npm run qa:perf        # performance budgets
+npm run qa             # all of it, as CI runs it
+~~~
+
+- `AYANA_SEED=7 AYANA_RUNS=20 npm test` explores the laws with another seed and twenty times the cases.
+- `AYANA_UPDATE_REFERENCES=1 npm run qa:browser` accepts an intended change to how Ayana looks. On a mismatch, the new screenshot and a diff are in `qa/reference/changed/` (and uploaded by CI).
+- The coverage floor is a ratchet: raise it as tests grow; never lower it.
+- Performance budgets are exact (frames, transactions, things out of place) or timed (milliseconds, long tasks). Timed ones get slack on a shared runner: `AYANA_PERF_SLACK`, 3 when `CI` is set.

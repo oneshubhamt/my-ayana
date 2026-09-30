@@ -341,19 +341,13 @@ The canonical development sequence is:
 
 audit → objectives → implementation → objective verification → targeted QA
 
-Tests live in `qa/`. They check behaviour that matters to someone using Ayana, named in plain words, rather than internals or wording that will change. The layers:
+Tests live in `qa/`; [qa/README.md](qa/README.md) sets out their principles (laws over examples, relations over magic numbers, the real thing faked only at the edges, deterministic, each able to fail for the bug it guards), their layout, and where a new test goes. In short:
 
-- `capture.test.mjs` — what the + bar understands, phrase by phrase, and that no input makes it throw;
-- `journey.test.mjs` — the read models: moments and what a tap means in each, belongings, readiness, the timeline and expected people, each part at a glance, money and trip-local time (pure functions over plain records);
-- `services.test.mjs` — what you do, through the app's real services and data layer: the + bar's lines landing where they belong, filling and ticking things, the written list, plans and the people in them, money, and what is refused;
-- `data.test.mjs` — keeping data safe: schema creation and reconciliation, all-or-nothing writes under injected failures, deleting a journey, remembered reads, backups that restore exactly (and damaged ones that change nothing), and the safety net;
-- `architecture.test.mjs` — layer boundaries, strictness and the direct-file contract;
-- `browser-smoke.mjs` — the real app in headless Chromium over the file:// URL: phone, tablet and desktop, a backup saved and restored, and a no-sideways-scroll check on every sheet it opens;
-- `perf-budget.mjs` — performance with the CPU slowed 4×: every tap shows in the same frame and touches at most six stores, an idle page has no long tasks, page changes are quick, and motion starts exactly where things were. Exact budgets hold everywhere; timed ones get slack on a shared CI runner (`AYANA_PERF_SLACK`, 3 when `CI` is set).
+- unit and integration tests (`qa/*.test.mjs`, seconds): the + bar, the read models, the services over an in-memory IndexedDB that follows the browser's rules, keeping data safe, and the architecture;
+- browser scenarios (`qa/browser/`): the real app from index.html in Chromium, each scenario in its own context on a pinned clock, started from journeys the services built; phone, tablet and desktop; reference screenshots;
+- performance budgets (`qa/perf/`) and coverage of the rules with a ratchet floor (`qa/coverage.mjs`).
 
-`qa/support/` holds what the tests share. `app.mjs` builds the app with `composeServices()`, the same wiring the browser uses, over `indexeddb.mjs`, an in-memory IndexedDB that follows the browser's rules where Ayana depends on them (versioned upgrades, transactions that commit all or nothing and run in order, inactive transactions, unique indexes) and can inject failures. It also offers a lived-in journey touching every kind of record, and builders for read-model inputs.
-
-`npm test` builds and runs every `*.test.mjs` in a few seconds. `npm run qa` adds the browser and performance suites; CI runs all three:
+`npm run qa` runs all of it, as CI does:
 
 ~~~bash
 npm run qa

@@ -5,19 +5,31 @@
  * would write it; nothing here is hand-made.
  */
 import { CLOCK } from "./browser.mjs";
-import { freshApp, say } from "./app.mjs";
+import { say } from "./app.mjs";
+import { installIndexedDb } from "./indexeddb.mjs";
 
-/** Runs `work` with `Date` pinned to `clock`, as the browser's is. */
-async function onClock(clock, work) {
+/**
+ * Runs `work` deterministically: the clock starts at `clock` and advances exactly one
+ * millisecond each time it is read, and new ids come from a counter. The same seed is then
+ * the same data, byte for byte, on every run and every machine (a journey's colour comes
+ * from its id; ties in order fall back to it).
+ */
+async function deterministic(clock, work) {
   const Real = Date;
-  const offset = new Real(clock).getTime() - Real.now();
-  class Pinned extends Real {
-    constructor(...args) { if (args.length === 0) super(Real.now() + offset); else super(...args); }
-    static now() { return Real.now() + offset; }
+  let tick = new Real(clock).getTime();
+  class Ticking extends Real {
+    constructor(...args) { if (args.length === 0) super(tick++); else super(...args); }
+    static now() { return tick++; }
   }
-  globalThis.Date = Pinned;
-  try { return await work(new Pinned()); }
-  finally { globalThis.Date = Real; }
+  const randomUUID = crypto.randomUUID;
+  let serial = 0;
+  crypto.randomUUID = () => `00000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`;
+  globalThis.Date = Ticking;
+  try { return await work(new Ticking()); }
+  finally {
+    globalThis.Date = Real;
+    crypto.randomUUID = randomUUID;
+  }
 }
 
 const zone = "Asia/Kolkata";
@@ -28,9 +40,14 @@ export function day(days) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 
+let builds = 0;
 async function build(steps) {
-  return onClock(CLOCK, async (now) => {
-    const app = freshApp();
+  // A fresh copy of the app's module for every build, so nothing it caches (the time zone,
+  // formatters) carries from one build to the next and the clock is read the same way each time.
+  const runtime = await import(new URL(`../../.build/qa-runtime.mjs?seed=${++builds}`, import.meta.url));
+  return deterministic(CLOCK, async (now) => {
+    const idb = installIndexedDb();
+    const app = { ...runtime.composeServices(() => "system"), idb };
     const context = await steps(app, now);
     const backup = await app.backup.exportBackup("system");
     return { data: backup.data, ...context };
@@ -55,7 +72,8 @@ export function away() {
     const trip = await app.trips.create({ name: "Hampi", kind: "short", startDate: day(-2), endDate: day(3), timeZone: zone });
     await app.packing.addEssentials(trip.id);
     const things = (await app.journeys.journey(trip.id)).packing.entries;
-    await app.packing.setStates(trip.id, things.slice(0, 6).map((entry) => entry.tripItem.id), "with-me");
+    const taken = new Set(["Passport", "Wallet", "Phone", "Phone charger", "Socks", "Toothpaste"]);
+    await app.packing.setStates(trip.id, things.filter((entry) => taken.has(entry.item.name)).map((entry) => entry.tripItem.id), "with-me");
     for (const line of [
       "coracle ride today 5pm",
       "meet Ravi at the station today 6pm",

@@ -39,7 +39,7 @@ export async function openBrowser() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ayana-qa-"));
   const chrome = spawn(findChrome(), [
     "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--allow-file-access-from-files",
-    "--hide-scrollbars", "--font-render-hinting=none", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank",
+    "--hide-scrollbars", "--font-render-hinting=none", "--force-color-profile=srgb", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });
   const endpoint = await new Promise((resolve, reject) => {
     let output = "";

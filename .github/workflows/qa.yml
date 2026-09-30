@@ -11,7 +11,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -27,8 +27,19 @@ jobs:
       - name: Build, then unit and integration tests
         run: npm test
 
+      - name: Coverage of the rules (a ratchet)
+        run: npm run qa:coverage
+
       - name: The app in Chromium, opened straight from index.html
         run: npm run qa:browser
+
+      - name: Keep changed screenshots to look at
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: changed-screenshots
+          path: qa/reference/changed/
+          if-no-files-found: ignore
 
       - name: Performance budgets (timed ones with slack for a shared runner)
         run: npm run qa:perf

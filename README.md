@@ -63,7 +63,7 @@ The Node-based build and QA harness uses .mjs files. Those files are development
 
 ## Development
 
-Requires Node.js 20+.
+Requires Node.js 22+.
 
 ~~~bash
 npm ci
@@ -73,9 +73,9 @@ npm run qa
 ~~~
 
 - npm run build performs strict TypeScript checking and regenerates app.js.
-- npm test runs the build, then the unit and integration tests: the app's real services and data layer over an in-memory IndexedDB, in a few seconds.
-- npm run qa adds the app in headless Chromium opened straight from index.html (phone, tablet and desktop, including a backup saved and restored) and the performance budgets with the CPU slowed 4×.
-- CI runs all three and verifies that rebuilding produces no app.js diff.
+- npm test runs the build, then the unit and integration tests: the app's real services and data layer over an in-memory IndexedDB, in seconds.
+- npm run qa adds coverage of the rules, the app in headless Chromium opened straight from index.html (phone, tablet and desktop, reference screenshots) and the performance budgets. See qa/README.md for how the tests are built and where a new one goes.
+- CI runs all of it and verifies that rebuilding produces no app.js diff.
 
 The TypeScript configuration is intentionally strict, including unchecked-index, exact-optional-property, unused-symbol and control-flow checks. Canonical source contains no ts-nocheck compatibility boundary.
 
