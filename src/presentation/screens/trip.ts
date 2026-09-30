@@ -1,4 +1,5 @@
 import {
+  Routes,
   THINGS_MODES,
   captureAs,
   parseHabit,
@@ -16,14 +17,15 @@ import { closestAction, errorMessage, formValue, haptic, html, morph, reducedMot
 import { clock, money, plural, until } from "../format";
 import { icon } from "../icons";
 import { tripHue } from "../sky";
-import { emptyNote, openSheet, toast } from "../ui";
+import { emptyNote, openSheet, tip, toast } from "../ui";
 import { hero } from "../views/hero";
 import { openItemSheet } from "../views/item-sheet";
 import { openLibrarySheet } from "../views/library-sheet";
 import { openMoneySheet } from "../views/money-sheet";
 import { openEventSheet, openPayableSheet, openPrepSheet, openTaskSheet } from "../views/plan-sheets";
-import { openPage, scrollToGroup, spread, suitcase, token } from "../views/spread";
-import { FOCUS_CHAPTER_KEY, chapterIndex, chapterOrder, companyCard, daysCard, defaultDay, journalCard, moneyCard, rhythmCard, ribbonDays, type Chapter } from "../views/chapters";
+import { compartments, openPage, scrollToGroup, spread, suitcase, token } from "../views/spread";
+import { sectionFrame } from "./section";
+import { FOCUS_CHAPTER_KEY, FOCUS_GROUP_KEY, chapterHead, chapterIndex, chapterOrder, companyCard, daysCard, defaultDay, journalCard, moneyCard, rhythmCard, ribbonDays, type Chapter } from "../views/chapters";
 import { openSweep } from "../views/sweep";
 import { openTripEditor } from "../views/trip-editor";
 
@@ -71,7 +73,11 @@ export class TripScreen implements Screen {
     /** A group named but not filled yet. */
     private draftGroup: string | undefined;
 
-    constructor(private readonly context: ScreenContext, private readonly tripId: TripId) {}
+    /**
+     * "journey" is the whole journey with Things as one compact card among equals;
+     * "things" is the full spread, with its moments, the page and suggestions.
+     */
+    constructor(private readonly context: ScreenContext, private readonly tripId: TripId, private readonly view: "journey" | "things" = "journey") {}
 
     async mount(root: HTMLElement): Promise<void> {
         this.root = root;
@@ -90,7 +96,8 @@ export class TripScreen implements Screen {
             }
         });
         this.listenForHolds(root);
-        try { this.openAt = sessionStorage.getItem(FOCUS_CHAPTER_KEY) ?? undefined; sessionStorage.removeItem(FOCUS_CHAPTER_KEY); }
+        const key = this.view === "things" ? FOCUS_GROUP_KEY : FOCUS_CHAPTER_KEY;
+        try { this.openAt = sessionStorage.getItem(key) ?? undefined; sessionStorage.removeItem(key); }
         catch { this.openAt = undefined; }
         root.addEventListener("contextmenu", (event) => {
             if (this.held && Date.now() - this.held.at < 1200) { event.preventDefault(); return; }
@@ -207,13 +214,14 @@ export class TripScreen implements Screen {
     }
 
     settled(): void {
-        if (!this.openAt) return;
-        this.root?.querySelector<HTMLElement>(`#chapter-${this.openAt}`)?.scrollIntoView({ block: "start" });
+        if (!this.openAt || !this.root) return;
+        if (this.view === "things") scrollToGroup(this.root, this.openAt, false);
+        else this.root.querySelector<HTMLElement>(`#chapter-${this.openAt}`)?.scrollIntoView({ block: "start" });
         this.openAt = undefined;
     }
 
     async refresh(): Promise<void> {
-        const journey = await this.context.deps.journeys.journey(this.tripId, new Date(), this.mode);
+        const journey = await this.context.deps.journeys.journey(this.tripId, new Date(), this.view === "things" ? this.mode : undefined);
         this.journey = journey;
         if (!journey) {
             this.missing = true;
@@ -234,6 +242,11 @@ export class TripScreen implements Screen {
             return;
         }
         const journey = this.journey;
+        if (this.view === "things") {
+            morph(this.root, sectionFrame(journey.trip, "Things", html`Everything for this journey, laid out by group. <a class="link" href="#/guide" data-guide="things">How it works</a>`, this.thingsCard(journey)));
+            this.focusAddLine();
+            return;
+        }
         const order = chapterOrder(journey);
         // The rail follows the best day until one is chosen, and lets go of a chosen day once it has passed.
         if (!this.dayChosen || !ribbonDays(journey).some((day) => day.date === this.day)) {
@@ -245,11 +258,16 @@ export class TripScreen implements Screen {
                 ${this.topBar()}
                 ${hero(journey, { size: "full" })}
                 ${chapterIndex(journey, order)}
+                ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey)}
                 ${this.leaving(journey)}
                 ${order.map((chapter) => this.chapter(chapter, journey))}
             </div>`);
-        if (this.adding !== undefined) {
+        this.focusAddLine();
+    }
+
+    private focusAddLine(): void {
+        if (this.adding !== undefined && this.root) {
             const input = this.root.querySelector<HTMLInputElement>("[data-add-line] input");
             if (input && document.activeElement !== input) {
                 input.focus({ preventScroll: true });
@@ -278,6 +296,12 @@ export class TripScreen implements Screen {
                     toast(habit.cadence === "flexible" ? "A goal for this journey" : `A ${habit.cadence} habit`, undefined, "good");
                     break;
                 }
+                case "things": {
+                    const line = parseThingsLine(text);
+                    const result = await deps.packing.addDrafts(tripId, this.draftsFrom(text, journey), line?.group);
+                    toast(result.added + result.updated === 1 && !line ? `${text} · ${result.updated ? "updated" : "to pack"}` : [result.added ? `${result.added} added` : "", result.updated ? `${result.updated} updated` : ""].filter(Boolean).join(", ") + (result.group ? ` · ${result.group}` : ""), undefined, "good");
+                    break;
+                }
                 case "company": {
                     const { name, detail } = splitDetail(text);
                     await deps.remember.createEncounter(tripId, { name, ...(detail ? { context: detail } : {}) });
@@ -294,6 +318,19 @@ export class TripScreen implements Screen {
         catch (error) {
             toast(errorMessage(error), undefined, "bad");
         }
+    }
+
+    /** A typed line as things: a written list ("Toiletries: paste, razor?") or one thing ("3 towels"). */
+    private draftsFrom(text: string, journey: JourneyModel): ThingDraft[] {
+        const line = parseThingsLine(text);
+        return line?.items ?? [captureAs(text, "thing", { now: new Date(), timeZone: journey.trip.timeZone })].map((intent) => ({
+            name: intent.text,
+            ...(intent.quantity ? { quantity: intent.quantity } : {}),
+            ...(intent.maybe ? { maybe: true } : {}),
+            ...(intent.toGet ? { toGet: true } : {}),
+            ...(intent.note ? { note: intent.note } : {}),
+            ...(intent.category ? { category: intent.category } : {}),
+        }));
     }
 
     /** A line typed into a group (or a new group): "3 blankets, 2 towels", "trimmer charger?". */
@@ -314,14 +351,7 @@ export class TripScreen implements Screen {
                 this.paint();
                 return;
             }
-            const drafts: ThingDraft[] = line?.items ?? [captureAs(text, "thing", { now: new Date(), timeZone: journey.trip.timeZone })].map((intent) => ({
-                name: intent.text,
-                ...(intent.quantity ? { quantity: intent.quantity } : {}),
-                ...(intent.maybe ? { maybe: true } : {}),
-                ...(intent.toGet ? { toGet: true } : {}),
-                ...(intent.note ? { note: intent.note } : {}),
-                ...(intent.category ? { category: intent.category } : {}),
-            }));
+            const drafts = this.draftsFrom(text, journey);
             const target = group || line?.group || this.draftGroup;
             const result = await this.context.deps.packing.addDrafts(journey.trip.id, drafts, target);
             input.value = "";
@@ -444,29 +474,53 @@ export class TripScreen implements Screen {
         </div>`;
     }
 
-    private thingsActions(journey: JourneyModel): SafeHtml {
+    /** The one check that fits the moment: pack, leave a place, pack for home, unpack. */
+    private checkPill(journey: JourneyModel): SafeHtml {
         const things = journey.things;
+        const label: Record<ThingsMode, string> = { pack: "Pack one by one", away: "Leaving? Check all", return: "Pack for home", home: "Unpack one by one" };
+        const glyph: Record<ThingsMode, "suitcase" | "leave" | "home"> = { pack: "suitcase", away: "leave", return: "suitcase", home: "home" };
+        const show = journey.packing.entries.length > 0 && (things.mode === "away" ? things.done.length + things.pending.length > 0 : things.pending.length > 0);
+        return show ? html`<button class="btn btn--soft btn--small" type="button" data-act="sweep" data-mode="${things.mode}">${icon(glyph[things.mode], "icon icon--sm")} ${label[things.mode]}</button>` : html``;
+    }
+
+    private thingsActions(journey: JourneyModel): SafeHtml {
         const packedCount = journey.packing.summary.counts.packed;
-        switch (things.mode) {
-            case "pack":
-                return html`<div class="card__actions">
-                    ${things.pending.length ? html`<button class="btn btn--soft" type="button" data-act="sweep" data-mode="pack">${icon("suitcase")} Pack one by one</button>` : ""}
-                    ${packedCount && (journey.phase === "before" || journey.phase === "away") ? html`<button class="btn btn--primary" type="button" data-act="set-off">${icon("leave")} Set off with ${plural(packedCount, "thing")}</button>` : ""}
-                </div>`;
-            case "away":
-                return html`<div class="card__actions"><button class="btn btn--primary" type="button" data-act="sweep" data-mode="away">${icon("leave")} Leaving? Check everything</button></div>`;
-            case "return":
-                return things.pending.length ? html`<div class="card__actions"><button class="btn btn--primary" type="button" data-act="sweep" data-mode="return">${icon("suitcase")} Pack for home, one by one</button></div>` : html``;
-            case "home":
-                return things.pending.length ? html`<div class="card__actions"><button class="btn btn--primary" type="button" data-act="sweep" data-mode="home">${icon("home")} Unpack, one by one</button></div>` : html``;
-        }
+        const setOff = journey.things.mode === "pack" && packedCount > 0 && (journey.phase === "before" || journey.phase === "away");
+        return html`<div class="things__actions">
+            ${this.checkPill(journey)}
+            ${setOff ? html`<button class="btn btn--primary btn--small" type="button" data-act="set-off">${icon("leave", "icon icon--sm")} Set off with ${plural(packedCount, "thing")}</button>` : ""}
+        </div>`;
+    }
+
+    /** Things as one card among equals: where it stands, its groups, a line to add, the check that fits now. */
+    private thingsCompact(journey: JourneyModel): SafeHtml {
+        const things = journey.things;
+        const copy = MODE_COPY[things.mode];
+        const hasAny = journey.packing.entries.length > 0;
+        const essentials = journey.suggestions.filter((suggestion) => suggestion.reason === "essential").length;
+        const allDone = hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0;
+        const sub = hasAny
+            ? html`${allDone ? copy.empty : copy.progress(things.done.length, things.total)}${things.toGet.length ? html` · <span class="card__sub-get">${things.toGet.length} to get</span>` : ""}`
+            : "Nothing on the list yet";
+        return html`<section class="card chapter chapter--things" id="chapter-things" aria-labelledby="chapter-things-title">
+            ${chapterHead("things", copy.title, sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "things")}" aria-label="Open all things">${icon("arrow", "icon icon--sm")}</a>`)}
+            ${hasAny ? compartments(things, journey.trip.id) : this.quickStart(essentials)}
+            ${hasAny ? html`<form class="quick-line" data-form="things" autocomplete="off">
+                <input name="line" maxlength="600" placeholder="3 towels, charger… or Snacks: dates, nuts" aria-label="Add things" enterkeyhint="done">
+                <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
+            </form>
+            <div class="things__actions">
+                ${this.checkPill(journey)}
+                <button class="btn btn--quiet btn--small" type="button" data-act="page">${icon("edit", "icon icon--sm")} Write</button>
+            </div>` : ""}
+        </section>`;
     }
 
     // ------------------------------------------------------------ plan
 
     private chapter(chapter: Chapter, journey: JourneyModel): SafeHtml {
         switch (chapter) {
-            case "things": return this.thingsCard(journey);
+            case "things": return this.thingsCompact(journey);
             case "days": return daysCard(journey, this.day ?? journey.today);
             case "money": return moneyCard(journey);
             case "journal": return journalCard(journey);
@@ -522,6 +576,11 @@ export class TripScreen implements Screen {
         const action = closestAction(event);
         const journey = this.journey;
         if (!action || !journey) return;
+        if (action.dataset.focusGroup) {
+            try { sessionStorage.setItem(FOCUS_GROUP_KEY, action.dataset.focusGroup); }
+            catch { /* It simply opens at the top. */ }
+            return;
+        }
         const heldKey = action.dataset.id ?? action.dataset.groupName;
         if (this.held && heldKey === this.held.key && Date.now() - this.held.at < 1000) { this.held = undefined; return; }
         const deps = this.context.deps;

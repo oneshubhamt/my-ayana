@@ -114,11 +114,12 @@ export type ResolvedRoute =
   | { readonly name: "inbox"; readonly hash: string }
   | { readonly name: "people"; readonly hash: string }
   | { readonly name: "documents"; readonly hash: string }
+  | { readonly name: "guide"; readonly hash: string }
   | { readonly name: "trip"; readonly tripId: TripId; readonly hash: string }
   | { readonly name: "trip-section"; readonly tripId: TripId; readonly section: TripSection; readonly hash: string };
 
 /** The quieter layers of a journey. */
-export type TripSection = "journal" | "rhythm" | "people";
+export type TripSection = "things" | "journal" | "rhythm" | "people";
 
 export type RouteName = ResolvedRoute["name"];
 

@@ -14,6 +14,7 @@ const PATHS = {
     arrow: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
     close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
     trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
+    help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7"/><path d="M12 16.9v.2"/>',
     calendar: '<rect x="4.5" y="6" width="15" height="13.5" rx="2.5"/><path d="M4.5 10.5h15M9 4v4M15 4v4"/>',
     wallet: '<path d="M5 7.5h12.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2H16"/><circle cx="16" cy="13.5" r="1"/>',
     note: '<path d="M6.5 4.5h8l3 3v12h-11z"/><path d="M9.5 11h5M9.5 14.5h5"/>',

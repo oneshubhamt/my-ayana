@@ -16,7 +16,7 @@ Hash-based navigation, bundled fonts and the checked-in browser bundle keep dire
 
 - **Home** shows the journey that matters now under a sky that follows the destination's clock, then every part of it as an equal tile: things, days, money, journal, rhythm, people. Each tile opens the journey right at that part. Other journeys wait on a shelf below.
 - **A journey** has six parts of equal standing, each with its own quiet way of showing itself, and an index under the sky to reach any of them in one tap. Which part leads follows the moment: things before you leave, days while you're away, the journal once you're home.
-  - **Things**: the spread (below). Belongings follow the moment (Pack, Away, Return, Home) and one tap does the right thing for that moment; tapping again undoes it.
+  - **Things**: a compact card: where packing stands, each group as a compartment filling as it's packed (tap one to open that group), a line to add things, the one-by-one check that fits the moment, and Write. Its arrow opens the full spread (below), where belongings follow the moment (Pack, Away, Return, Home) and one tap does the right thing for that moment; tapping again undoes it.
   - **Days**: a ribbon of the journey's days with a dot for each thing planned, and the chosen day as a line in time with “now” marked on it. Loose ends (overdue, before you go, anytime) sit alongside.
   - **Money**: what's spent as one figure, a bar showing where it went by category, a small column for each day, and what's still to pay.
   - **Journal**: the latest words as a quote, and a line to write one more right there.
@@ -27,6 +27,7 @@ Hash-based navigation, bundled fonts and the checked-in browser bundle keep dire
 - **Still to get, and where it is.** “buy sunscreen” (or “adapter (to buy)” in a list) marks a thing still to get; packing it clears the mark. A thing's sheet keeps where it is right now (“hotel desk”), shown beside it and in the sweep, so leaving a place doesn't mean leaving it behind.
 - **The last day** shows one quiet list of what's still open before leaving: things to pack for home, money to pay, open to-dos. When nothing is left, it says so.
 - **Plans, to-dos and money to pay** share one timeline. Tap a plan to add a reminder, people, linked documents or what it cost; “pay homestay ₹3200 by friday” waits there until it's paid.
+- **How Ayana works**: a guide (the ? on Home, or Settings) explains every part and gesture in plain words, with example phrases that go straight into the + bar when tapped. A few one-time tips appear where a hidden gesture lives, then step aside.
 - **Fuller pages** open from each part's arrow: the whole journal with pinned notes and a closing reflection, all goals and habits, and everyone and everywhere, with contact details. People and documents across journeys have their own pages under Settings.
 - **Your things** is the permanent list of belongings. Starred things join every new journey automatically; a new journey can also start as a copy of a past one.
 - **The + bar** takes plain phrases and works out what you meant, locally: “charger”, “3 t-shirts”, “₹450 taxi”, “dinner 8pm tomorrow”, “call the bank friday”, “before I go: renew insurance”, “pay the guide ₹800”, “bought a scarf”. The guess is shown before saving and can be changed with one tap.

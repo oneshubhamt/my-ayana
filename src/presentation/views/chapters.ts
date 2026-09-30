@@ -35,13 +35,18 @@ export function chapterIndex(journey: JourneyModel, order: readonly Chapter[]): 
     const g = journey.glance;
     const currency = journey.money.settings.currency;
     const habitsKept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
+    // A few words each, so the index reads as a sentence about the journey, not a row of numbers.
+    const things = journey.things;
+    const thingsWord: Record<typeof things.mode, string> = { pack: "packed", away: "with you", return: "for home", home: "home" };
+    const planned = g.days.filter((day) => !day.isPast).reduce((sum, day) => sum + day.count, 0);
+    const next = journey.next;
     const detail: Record<Chapter, string> = {
-        things: journey.things.total ? `${journey.things.done.length}/${journey.things.total}` : "",
-        days: g.days.filter((day) => !day.isPast).reduce((sum, day) => sum + day.count, 0) ? `${g.days.filter((day) => !day.isPast).reduce((sum, day) => sum + day.count, 0)}` : "",
-        money: g.money.spent ? money(g.money.spent, currency) : "",
-        journal: journey.more.journal ? `${journey.more.journal}` : "",
-        rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length}` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length}` : "",
-        company: g.company.people.length + g.company.places.length ? `${g.company.people.length + g.company.places.length}` : "",
+        things: things.total ? `${things.done.length}/${things.total} ${thingsWord[things.mode]}` : "",
+        days: next?.at && !next.allDay && next.timeZone ? `next ${clock(next.at, next.timeZone)}` : planned ? `${planned} planned` : "",
+        money: g.money.spent ? `${money(g.money.spent, currency)} spent` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "",
+        journal: journey.more.journal ? plural(journey.more.journal, "entry", "entries") : "",
+        rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length} today` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length} goals` : "",
+        company: g.company.people.length ? `${g.company.people.length} met` : g.company.places.length ? plural(g.company.places.length, "place") : "",
     };
     return html`<nav class="chapters" aria-label="Parts of this journey">
         ${order.map((chapter) => html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="${chapter}" data-key="chapter-${chapter}">
@@ -235,6 +240,8 @@ export function rhythmCard(journey: JourneyModel): SafeHtml {
 
 /** Opening a journey at one of its parts: remembered for the page to scroll to. */
 export const FOCUS_CHAPTER_KEY = "ayana.focus-chapter";
+/** Opening the full Things page at one group, chosen from its compartment. */
+export const FOCUS_GROUP_KEY = "ayana.focus-group";
 
 /**
  * Home: every part of the journey as an equal tile. Each shows its one telling thing:
@@ -273,7 +280,7 @@ export function homeTiles(journey: JourneyModel): SafeHtml {
         money: tile("money",
             money(g.money.spent, currency),
             g.money.budget !== undefined ? `${money(Math.max(0, g.money.budget - g.money.spent), currency)} left` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "spent",
-            g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day) => html`<i class="${day.isToday ? "is-today" : ""}" style="--h:${(day.spent / Math.max(...g.days.map((each) => each.spent), 1)).toFixed(3)}"></i>`)}</span>` : ""),
+            g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "" : "is-ahead"}" style="--h:${(day.spent / Math.max(...g.days.map((each) => each.spent), 1)).toFixed(3)}"></i>`)}</span>` : ""),
         journal: tile("journal",
             latest ? html`<span class="tile__quote">${latest.content}</span>` : "A line",
             latest ? plural(journey.more.journal, "entry", "entries") : journey.phase === "after" ? "How was it?" : "What stayed with you?"),
@@ -290,7 +297,8 @@ export function homeTiles(journey: JourneyModel): SafeHtml {
 
 // ------------------------------------------------------------------ company
 
-const hueOf = (text: string) => [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 360, 17);
+/** A person's own colour, the same wherever their face appears. */
+export const hueOf = (text: string) => [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 360, 17);
 
 export function companyCard(journey: JourneyModel): SafeHtml {
     const { people, places } = journey.glance.company;

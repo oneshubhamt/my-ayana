@@ -249,16 +249,14 @@ try {
     form.requestSubmit();
     return true;
   })()`);
-  await waitFor(`location.hash.startsWith("#/trip/") && Boolean(document.querySelector('[data-screen="trip"] .things'))`, "Creating a journey opens it.");
-  await waitFor(`document.querySelectorAll(".spread .token[data-thing]:not(.is-done)").length === 13`, "The 13 essentials are laid out, waiting to be packed.");
-  check(await count(".suitcase__part") === await count(".pouch"), "The suitcase has a compartment for each group.");
+  await waitFor(`location.hash.startsWith("#/trip/") && Boolean(document.querySelector('[data-screen="trip"] #chapter-things'))`, "Creating a journey opens it.");
   await waitFor(`document.title === "QA Lisbon · Ayana"`, "The trip page is titled after the journey.");
   await noHorizontalScroll("Trip page");
-
-  // One tap packs; the list and progress follow.
-  await click('.spread .token[data-thing]:not(.is-done)');
-  await waitFor(`document.querySelectorAll(".spread .token[data-thing]:not(.is-done)").length === 12`, "Tapping a thing packs it.");
-  await waitFor(`document.querySelector(".card__sub")?.textContent.includes("1 of 13 packed")`, "Progress counts the packed thing.");
+  check(await count("#chapter-things .compartment") > 0 && await count("[data-screen='trip'] .spread") === 0, "On the journey, things are one compact card: a compartment per group.");
+  check(await count('#chapter-things [data-act="sweep"][data-mode="pack"]') === 1, "The card offers the check that fits the moment.");
+  await waitFor(`document.querySelector(".tip")?.textContent.includes("Every part of the journey")`, "A first visit explains the journey's cards, once.");
+  await click('.tip [data-act="tip-close"]');
+  await waitFor(`!document.querySelector(".tip")`, "A tip closes for good.");
 
   // The + bar understands phrases before saving them.
   await capture("₹450 taxi");
@@ -275,6 +273,17 @@ try {
   await click('[data-act="kind"][data-kind="task"]');
   await submitCapture();
   await waitFor(`[...document.querySelectorAll(".moment__title")].some((node) => node.textContent === "Call the bank")`, "The task appears in the timeline.");
+  // A compartment opens the full spread at its group.
+  await click('#chapter-things .compartment');
+  await waitFor(`location.hash.endsWith("/things") && Boolean(document.querySelector('[data-screen="trip-section"] .spread'))`, "A compartment opens the full Things page.");
+  await waitFor(`document.querySelectorAll(".spread .token[data-thing]:not(.is-done)").length === 13`, "The 13 essentials are laid out, waiting to be packed.");
+  check(await count(".suitcase__part") === await count(".pouch"), "The suitcase has a compartment for each group.");
+
+  // One tap packs; the list and progress follow.
+  await click('.spread .token[data-thing]:not(.is-done)');
+  await waitFor(`document.querySelectorAll(".spread .token[data-thing]:not(.is-done)").length === 12`, "Tapping a thing packs it.");
+  await waitFor(`document.querySelector(".card__sub")?.textContent.includes("1 of 13 packed")`, "Progress counts the packed thing.");
+
   await capture("3 socks");
   await submitCapture();
   await waitFor(`[...document.querySelectorAll(".token")].some((token) => token.textContent.includes("Socks") && token.textContent.includes("×3"))`, "Adding something already listed updates its quantity.");
@@ -374,6 +383,11 @@ try {
   await waitFor(`document.querySelector('.segmented__item.is-on')?.textContent.includes("Away")`, "Setting off switches to the Away moment.");
   await waitFor(`document.querySelector(".card__sub")?.textContent.includes("2 of 2 with you")`, "Packed things are now with you.");
 
+  const tripId = await evaluateFor(sessionId, `location.hash.split("/")[2]`);
+  await go(`#/trip/${tripId}`, "trip");
+  await addLine("things", "2 buffs");
+  await waitFor(`document.querySelector(".toast")?.textContent.includes("2 buffs")`, "A thing can be added from the journey's card.");
+
   // Plans open as a sheet with reminders, and money still to pay is kept apart.
   await evaluateFor(sessionId, `[...document.querySelectorAll('[data-act="open-moment"]')].find((node) => node.textContent.includes("Dinner")).click() ?? true`);
   await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing)")?.textContent.includes("Remind me")`, "A plan opens with its reminder choices.");
@@ -427,8 +441,7 @@ try {
   await addLine("company", "Rui - fado singer at the tasca");
   await waitFor(has("#chapter-company .face", "Rui"), "Someone you meet shows as a face.");
 
-  // The quieter pages: journal, rhythm, people and places.
-  const tripId = await evaluateFor(sessionId, `location.hash.split("/")[2]`);
+  // The fuller pages: journal, rhythm, people and places.
   await go(`#/trip/${tripId}/journal`, "trip-section");
   await addLine("entry", "The tram up to the castle was the best part of the day.");
   await waitFor(has(".memory", "tram up to the castle"), "A journal entry is kept.");
@@ -436,10 +449,11 @@ try {
   await addLine("goal", "See the sunset at the miradouro");
   await waitFor(has(".moment__title", "miradouro"), "A goal is added in one line.");
   await addLine("habit", "Walk 5 km daily");
-  await waitFor(`${has(".moment__title", "Walk 5 km")} && ${has(".moment__time", "Daily")}`, "A habit reads its cadence from the words.");
+  await waitFor(`${has(".habit-row", "Walk 5 km")} && ${has(".habit-row small", "Daily")}`, "A habit reads its cadence from the words.");
+  check(await count(".habit-row .habit-day") > 0, "Each habit lays out the journey's days.");
   await go(`#/trip/${tripId}/people`, "trip-section");
   await addLine("person", "Ana - guide at the castle");
-  await waitFor(has(".person-row", "guide at the castle"), "Someone you met is added with how you met.");
+  await waitFor(has(".face-card", "guide at the castle"), "Someone you met is added with how you met.");
   await go("#/", "home");
   await waitFor(`document.querySelectorAll(".tile").length === 6`, "Home shows every part of the journey as an equal tile.");
   await click('.tile__link[data-chapter="money"]');
@@ -450,6 +464,14 @@ try {
   await go("#/documents", "documents");
   await addLine("document", "Passport - Z1234567");
   await waitFor(has(".person-row", "Z1234567"), "A document is added with its number.");
+
+  // The guide: every part, with phrases to try in the + bar.
+  await go("#/guide", "guide");
+  check(await count(".guide__part") === 9, "The guide covers every part of the app.");
+  await click('.guide__part [data-act="try"]');
+  await waitFor(`document.querySelector("[data-capture-input]").value === "charger"`, "An example in the guide goes straight into the + bar.");
+  await evaluateFor(sessionId, `(() => { const input = document.querySelector("[data-capture-input]"); input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true })); input.blur(); return true; })()`);
+  await noHorizontalScroll("The guide");
 
   // Inbox: something with no journey can be moved where it belongs.
   await go("#/inbox", "inbox");

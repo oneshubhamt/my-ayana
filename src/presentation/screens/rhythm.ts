@@ -1,7 +1,7 @@
-import { Temporal, parseHabit, type GoalsHabitsCatalog, type HabitStatus } from "../../application";
+import { Temporal, parseHabit, type DayMark, type GoalsHabitsCatalog, type JourneyGlance, type HabitStatus } from "../../application";
 import type { Habit, HabitCadence, HabitId, ISODate, Trip, TripId, WorkItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
-import { closestAction, errorMessage, formValue, haptic, html, morph } from "../dom";
+import { closestAction, errorMessage, formValue, haptic, html, morph, type SafeHtml } from "../dom";
 import { icon } from "../icons";
 import { confirmSheet, emptyNote, openSheet, toast } from "../ui";
 import { adder, sectionFrame } from "./section";
@@ -18,6 +18,7 @@ export class RhythmScreen implements Screen {
     private trip: Trip | undefined;
     private catalog: GoalsHabitsCatalog | undefined;
     private statuses: HabitStatus[] = [];
+    private glance: JourneyGlance | undefined;
     private today = "";
 
     constructor(private readonly context: ScreenContext, private readonly tripId: TripId) {}
@@ -40,11 +41,13 @@ export class RhythmScreen implements Screen {
             return;
         }
         this.context.setCaptureTarget(this.trip);
-        const [catalog, travel] = await Promise.all([
+        const [catalog, travel, journey] = await Promise.all([
             this.context.deps.goalsHabits.catalog(this.tripId),
             this.context.deps.travel.catalog(this.trip),
+            this.context.deps.journeys.journey(this.tripId),
         ]);
         this.catalog = catalog;
+        this.glance = journey?.glance;
         this.statuses = travel.habits;
         this.today = travel.context.today;
         this.paint();
@@ -54,24 +57,47 @@ export class RhythmScreen implements Screen {
         if (!this.root || !this.trip || !this.catalog) return;
         const trip = this.trip;
         const active = Temporal.classifyTrip(trip, this.today) === "active";
-        morph(this.root, sectionFrame(trip, "Rhythm", "A few goals to reach and habits to keep while you're away.", html`
-            <section class="card">
-                <h2 class="card__title">Goals</h2>
-                ${this.catalog.goals.length ? html`<ul class="timeline__list" role="list">${this.catalog.goals.map((goal) => html`<li class="moment ${goal.completed ? "is-done" : ""}" data-key="${goal.id}">
-                    <button class="moment__tick" type="button" data-act="goal-done" data-id="${goal.id}" data-done="${goal.completed ? "1" : "0"}" aria-pressed="${goal.completed ? "true" : "false"}" aria-label="${goal.completed ? "Reopen" : "Done"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
-                    <button class="moment__body" type="button" data-act="goal" data-id="${goal.id}"><span></span><span class="moment__title">${goal.title}</span></button>
-                </li>`)}</ul>` : html`<p class="muted">Something to do or see before you're back.</p>`}
-                ${adder("goal", "See the sunrise at the ghat", "Add a goal")}
-            </section>
-            <section class="card">
-                <h2 class="card__title">Habits</h2>
-                ${this.statuses.length ? html`<ul class="timeline__list" role="list">${this.statuses.map((status) => html`<li class="moment ${status.satisfied ? "is-done" : ""}" data-key="${status.habit.id}">
-                    <button class="moment__tick" type="button" data-act="check" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" ${active ? "" : "disabled"} aria-pressed="${status.satisfied ? "true" : "false"}" aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
-                    <button class="moment__body" type="button" data-act="habit" data-id="${status.habit.id}"><span class="moment__time">${CADENCES.find((option) => option.cadence === status.habit.cadence)?.label}</span><span class="moment__title">${status.habit.title}</span></button>
-                </li>`)}</ul>${active ? "" : html`<p class="muted small">Check-ins open once the journey starts.</p>`}` : html`<p class="muted">Write the cadence at the end: <em>meditate daily</em>, <em>call home weekly</em>.</p>`}
+        const days = this.glance?.days ?? [];
+        const head = (glyph: "sparkle" | "check", title: string, sub: string) => html`<header class="chapter__head">
+            <span class="chapter__medal" aria-hidden="true">${icon(glyph, "icon icon--sm")}</span>
+            <div class="chapter__titles"><h2 class="card__title">${title}</h2><p class="card__sub">${sub}</p></div>
+        </header>`;
+        const kept = this.statuses.filter((status) => status.satisfied).length;
+        morph(this.root, sectionFrame(trip, "Rhythm", "A few habits to keep and goals to reach while you're away.", html`
+            <section class="card chapter">
+                ${head("sparkle", "Habits", this.statuses.length ? `${kept} of ${this.statuses.length} kept ${active ? "today" : ""}`.trim() : "End a line with daily or weekly")}
+                ${this.statuses.length ? html`<ul class="habit-rows" role="list">${this.statuses.map((status) => this.habitRow(status, days, active))}</ul>
+                    ${active ? "" : html`<p class="muted small">Check-ins open once the journey starts.</p>`}` : html`<p class="muted">For example <em>meditate daily</em>, <em>call home weekly</em>.</p>`}
                 ${adder("habit", "Walk 5 km daily", "Add a habit")}
             </section>
+            <section class="card chapter">
+                ${head("check", "Goals", this.catalog.goals.length ? `${this.catalog.goals.filter((goal) => goal.completed).length} of ${this.catalog.goals.length} reached` : "Something to do or see before you're back")}
+                ${this.catalog.goals.length ? html`<ul class="loose__list" role="list">${this.catalog.goals.map((goal) => html`<li class="moment ${goal.completed ? "is-done" : ""}" data-key="${goal.id}">
+                    <button class="moment__tick" type="button" data-act="goal-done" data-id="${goal.id}" data-done="${goal.completed ? "1" : "0"}" aria-pressed="${goal.completed ? "true" : "false"}" aria-label="${goal.completed ? "Reopen" : "Done"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+                    <button class="moment__body" type="button" data-act="goal" data-id="${goal.id}"><span class="moment__title">${goal.title}</span></button>
+                </li>`)}</ul>` : ""}
+                ${adder("goal", "See the sunrise at the ghat", "Add a goal")}
+            </section>
         `));
+    }
+
+    /** A habit with the whole journey laid out as days: kept, missed, today, still ahead. */
+    private habitRow(status: HabitStatus, days: readonly DayMark[], active: boolean): SafeHtml {
+        const marks = this.glance?.rhythm.habits.find((habit) => habit.status.habit.id === status.habit.id)?.days ?? [];
+        const keptDays = marks.filter(Boolean).length;
+        const letter = (date: string) => ["S", "M", "T", "W", "T", "F", "S"][new Date(`${date}T12:00:00Z`).getUTCDay()] ?? "";
+        return html`<li class="habit-row ${status.satisfied ? "is-kept" : ""}" data-key="${status.habit.id}">
+            <div class="habit-row__top">
+                <button class="moment__tick" type="button" data-act="check" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" ${active ? "" : "disabled"} aria-pressed="${status.satisfied ? "true" : "false"}" aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+                <button class="moment__body" type="button" data-act="habit" data-id="${status.habit.id}">
+                    <span class="beat__title">${status.habit.title}<small>${CADENCES.find((option) => option.cadence === status.habit.cadence)?.label}${marks.length ? ` · kept ${keptDays} of ${marks.length} days` : ""}</small></span>
+                </button>
+            </div>
+            ${days.length > 1 ? html`<div class="habit-row__days" aria-hidden="true">${days.map((day, index) => {
+                const state = day.isToday ? (marks[index] ? "is-kept is-today" : "is-today") : index < marks.length ? (marks[index] ? "is-kept" : "is-missed") : "is-ahead";
+                return html`<span class="habit-day ${state}"><i></i><small>${letter(day.date)}</small></span>`;
+            })}</div>` : ""}
+        </li>`;
     }
 
     private async onSubmit(form: HTMLFormElement): Promise<void> {

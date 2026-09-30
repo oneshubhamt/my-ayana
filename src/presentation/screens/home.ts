@@ -4,7 +4,7 @@ import { closestAction, errorMessage, html, morph, type SafeHtml } from "../dom"
 import { clock, dateRange, plural, until } from "../format";
 import { icon } from "../icons";
 import { skyFor, tripHue } from "../sky";
-import { toast } from "../ui";
+import { tip, toast } from "../ui";
 import { FOCUS_CHAPTER_KEY, homeTiles } from "../views/chapters";
 import { hero } from "../views/hero";
 import { openSweep } from "../views/sweep";
@@ -43,9 +43,13 @@ export class HomeScreen implements Screen {
             <div class="page home">
                 <header class="masthead">
                     <p class="masthead__brand">Ayana</p>
-                    <a class="icon-btn" href="#/settings" aria-label="Settings">${icon("settings")}</a>
+                    <span class="masthead__actions">
+                        <a class="icon-btn" href="#/guide" aria-label="How Ayana works">${icon("help")}</a>
+                        <a class="icon-btn" href="#/settings" aria-label="Settings">${icon("settings")}</a>
+                    </span>
                 </header>
                 ${model.focus ? this.focus(model.focus) : this.welcome(now)}
+                ${model.focus ? "" : tip("welcome", html`New here? <a href="#/guide">See how Ayana works</a>: every part, with examples to try.`)}
                 ${model.libraryCount === 0 ? this.libraryInvite() : ""}
                 ${model.inboxCount ? html`<a class="card card--link inbox-note" href="#/inbox">${icon("inbox")}<span>${plural(model.inboxCount, "thing")} waiting in your inbox</span>${icon("arrow", "icon icon--sm")}</a>` : ""}
                 ${this.shelf(model.shelf, Boolean(model.focus))}
@@ -75,6 +79,7 @@ export class HomeScreen implements Screen {
                 <span class="reminder__time">${entry.at && entry.timeZone ? clock(entry.at, entry.timeZone) : ""}</span>
             </a>`)}
             ${journey.pinned.slice(0, 2).map((note) => html`<blockquote class="pinned" data-key="pinned-${note.id}">${icon("sparkle", "icon icon--xs")}<p>${note.content}</p></blockquote>`)}
+            ${tip("home", html`Each tile opens the journey right at that part. New here? <a href="#/guide">See how Ayana works</a>.`)}
             ${homeTiles(journey)}`;
     }
 

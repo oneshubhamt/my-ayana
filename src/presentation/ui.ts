@@ -138,6 +138,28 @@ export function progressRing(percent: number, size = 56, label?: string): SafeHt
     </svg>`;
 }
 
+const TIP_PREFIX = "ayana.tip.";
+
+function tipSeen(id: string): boolean {
+    try { return localStorage.getItem(TIP_PREFIX + id) === "seen"; }
+    catch { return false; }
+}
+
+/** Closes a tip for good. */
+export function dismissTip(id: string): void {
+    try { localStorage.setItem(TIP_PREFIX + id, "seen"); }
+    catch { /* It may show again; nothing is lost. */ }
+}
+
+/** A tip shown once where a hidden gesture lives, until it's closed. */
+export function tip(id: string, body: SafeHtml): SafeHtml {
+    if (tipSeen(id)) return html``;
+    return html`<aside class="tip" data-key="tip-${id}" data-tip="${id}">
+        ${icon("sparkle", "icon icon--sm")}<p>${body}</p>
+        <button class="icon-btn icon-btn--sm" type="button" data-act="tip-close" data-tip="${id}" aria-label="Got it">${icon("close", "icon icon--sm")}</button>
+    </aside>`;
+}
+
 export function emptyNote(title: string, body: string): SafeHtml {
     return html`<div class="empty"><p class="empty__title">${title}</p><p class="empty__body">${body}</p></div>`;
 }

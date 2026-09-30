@@ -5333,10 +5333,11 @@
     "#/settings": "settings",
     "#/inbox": "inbox",
     "#/people": "people",
-    "#/documents": "documents"
+    "#/documents": "documents",
+    "#/guide": "guide"
   });
   var TRIP_ROUTE = /^#\/trip\/([^/?#]+)$/;
-  var TRIP_SECTION_ROUTE = /^#\/trip\/([^/?#]+)\/(journal|rhythm|people)$/;
+  var TRIP_SECTION_ROUTE = /^#\/trip\/([^/?#]+)\/(things|journal|rhythm|people)$/;
   var Routes = Object.freeze({
     home: "#/",
     journeys: "#/journeys",
@@ -5346,7 +5347,8 @@
     trip: (id) => `#/trip/${encodeURIComponent(id)}`,
     tripSection: (id, section) => `#/trip/${encodeURIComponent(id)}/${section}`,
     people: "#/people",
-    documents: "#/documents"
+    documents: "#/documents",
+    guide: "#/guide"
   });
   function resolveRoute(hash) {
     const normalized = hash === "" || hash === "#" ? "#/" : hash;
@@ -5633,6 +5635,7 @@
     arrow: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
     close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
     trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
+    help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7"/><path d="M12 16.9v.2"/>',
     calendar: '<rect x="4.5" y="6" width="15" height="13.5" rx="2.5"/><path d="M4.5 10.5h15M9 4v4M15 4v4"/>',
     wallet: '<path d="M5 7.5h12.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2H16"/><circle cx="16" cy="13.5" r="1"/>',
     note: '<path d="M6.5 4.5h8l3 3v12h-11z"/><path d="M9.5 11h5M9.5 14.5h5"/>',
@@ -5776,6 +5779,27 @@
         }
       });
     });
+  }
+  var TIP_PREFIX = "ayana.tip.";
+  function tipSeen(id) {
+    try {
+      return localStorage.getItem(TIP_PREFIX + id) === "seen";
+    } catch {
+      return false;
+    }
+  }
+  function dismissTip(id) {
+    try {
+      localStorage.setItem(TIP_PREFIX + id, "seen");
+    } catch {
+    }
+  }
+  function tip(id, body) {
+    if (tipSeen(id)) return html``;
+    return html`<aside class="tip" data-key="tip-${id}" data-tip="${id}">
+        ${icon("sparkle", "icon icon--sm")}<p>${body}</p>
+        <button class="icon-btn icon-btn--sm" type="button" data-act="tip-close" data-tip="${id}" aria-label="Got it">${icon("close", "icon icon--sm")}</button>
+    </aside>`;
   }
   function emptyNote(title, body) {
     return html`<div class="empty"><p class="empty__title">${title}</p><p class="empty__body">${body}</p></div>`;
@@ -6085,13 +6109,17 @@
     const g = journey.glance;
     const currency = journey.money.settings.currency;
     const habitsKept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
+    const things = journey.things;
+    const thingsWord = { pack: "packed", away: "with you", return: "for home", home: "home" };
+    const planned = g.days.filter((day) => !day.isPast).reduce((sum2, day) => sum2 + day.count, 0);
+    const next = journey.next;
     const detail = {
-      things: journey.things.total ? `${journey.things.done.length}/${journey.things.total}` : "",
-      days: g.days.filter((day) => !day.isPast).reduce((sum2, day) => sum2 + day.count, 0) ? `${g.days.filter((day) => !day.isPast).reduce((sum2, day) => sum2 + day.count, 0)}` : "",
-      money: g.money.spent ? money(g.money.spent, currency) : "",
-      journal: journey.more.journal ? `${journey.more.journal}` : "",
-      rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length}` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length}` : "",
-      company: g.company.people.length + g.company.places.length ? `${g.company.people.length + g.company.places.length}` : ""
+      things: things.total ? `${things.done.length}/${things.total} ${thingsWord[things.mode]}` : "",
+      days: next?.at && !next.allDay && next.timeZone ? `next ${clock(next.at, next.timeZone)}` : planned ? `${planned} planned` : "",
+      money: g.money.spent ? `${money(g.money.spent, currency)} spent` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "",
+      journal: journey.more.journal ? plural2(journey.more.journal, "entry", "entries") : "",
+      rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length} today` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length} goals` : "",
+      company: g.company.people.length ? `${g.company.people.length} met` : g.company.places.length ? plural2(g.company.places.length, "place") : ""
     };
     return html`<nav class="chapters" aria-label="Parts of this journey">
         ${order.map((chapter) => html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="${chapter}" data-key="chapter-${chapter}">
@@ -6245,6 +6273,7 @@
     </section>`;
   }
   var FOCUS_CHAPTER_KEY = "ayana.focus-chapter";
+  var FOCUS_GROUP_KEY = "ayana.focus-group";
   function homeTiles(journey) {
     const g = journey.glance;
     const currency = journey.money.settings.currency;
@@ -6283,7 +6312,7 @@
         "money",
         money(g.money.spent, currency),
         g.money.budget !== void 0 ? `${money(Math.max(0, g.money.budget - g.money.spent), currency)} left` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "spent",
-        g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day) => html`<i class="${day.isToday ? "is-today" : ""}" style="--h:${(day.spent / Math.max(...g.days.map((each) => each.spent), 1)).toFixed(3)}"></i>`)}</span>` : ""
+        g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "" : "is-ahead"}" style="--h:${(day.spent / Math.max(...g.days.map((each) => each.spent), 1)).toFixed(3)}"></i>`)}</span>` : ""
       ),
       journal: tile(
         "journal",
@@ -6682,9 +6711,13 @@
             <div class="page home">
                 <header class="masthead">
                     <p class="masthead__brand">Ayana</p>
-                    <a class="icon-btn" href="#/settings" aria-label="Settings">${icon("settings")}</a>
+                    <span class="masthead__actions">
+                        <a class="icon-btn" href="#/guide" aria-label="How Ayana works">${icon("help")}</a>
+                        <a class="icon-btn" href="#/settings" aria-label="Settings">${icon("settings")}</a>
+                    </span>
                 </header>
                 ${model.focus ? this.focus(model.focus) : this.welcome(now)}
+                ${model.focus ? "" : tip("welcome", html`New here? <a href="#/guide">See how Ayana works</a>: every part, with examples to try.`)}
                 ${model.libraryCount === 0 ? this.libraryInvite() : ""}
                 ${model.inboxCount ? html`<a class="card card--link inbox-note" href="#/inbox">${icon("inbox")}<span>${plural2(model.inboxCount, "thing")} waiting in your inbox</span>${icon("arrow", "icon icon--sm")}</a>` : ""}
                 ${this.shelf(model.shelf, Boolean(model.focus))}
@@ -6712,6 +6745,7 @@
                 <span class="reminder__time">${entry.at && entry.timeZone ? clock(entry.at, entry.timeZone) : ""}</span>
             </a>`)}
             ${journey.pinned.slice(0, 2).map((note) => html`<blockquote class="pinned" data-key="pinned-${note.id}">${icon("sparkle", "icon icon--xs")}<p>${note.content}</p></blockquote>`)}
+            ${tip("home", html`Each tile opens the journey right at that part. New here? <a href="#/guide">See how Ayana works</a>.`)}
             ${homeTiles(journey)}`;
     }
     libraryInvite() {
@@ -6836,15 +6870,40 @@
                     <button class="btn btn--primary btn--small" type="submit">Keep it</button>
                 </div>
             </form>
-            ${catalog.journalEntries.length ? html`<div class="memories">${catalog.journalEntries.map((entry) => this.memory(entry, today))}</div>` : html`<p class="muted">Nothing written yet. A line a day is plenty.</p>`}
+            ${catalog.journalEntries.length ? this.days(catalog.journalEntries, today) : html`<p class="muted">Nothing written yet. A line a day is plenty.</p>`}
             ${past ? "" : this.reflection(catalog.finalReflection)}
         `));
     }
-    memory(entry, today) {
+    /** Entries by the day they happened, newest first; anything kept in view sits on top. */
+    days(entries, today) {
+      const trip = this.trip;
+      if (!trip) return html``;
+      const pinned = entries.filter((entry) => entry.pinnedToToday);
+      const byDay = /* @__PURE__ */ new Map();
+      for (const entry of [...entries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))) {
+        const date = Temporal.instantToTripLocal(entry.occurredAt, trip.timeZone).slice(0, 10);
+        byDay.set(date, [...byDay.get(date) ?? [], entry]);
+      }
+      const dayOf = (date) => {
+        const number = Temporal.dayDistance(trip.startDate, date) + 1;
+        return number >= 1 && date <= trip.endDate ? `Day ${number}` : date < trip.startDate ? "Before" : "After";
+      };
+      return html`<div class="memories">
+            ${pinned.length ? html`<section class="journal-day journal-day--pinned" data-key="day-pinned">
+                <h2 class="journal-day__title"><small>${icon("sparkle", "icon icon--xs")} In view</small>Kept at the top</h2>
+                ${pinned.map((entry) => this.memory(entry, today))}
+            </section>` : ""}
+            ${[...byDay.entries()].map(([date, dayEntries]) => html`<section class="journal-day" data-key="day-${date}">
+                <h2 class="journal-day__title"><small>${dayOf(date)}</small>${dayName(date, today)}</h2>
+                ${dayEntries.map((entry) => this.memory(entry, today, false))}
+            </section>`)}
+        </div>`;
+    }
+    memory(entry, today, withDay = true) {
       const local = Temporal.instantToTripLocal(entry.occurredAt, this.trip?.timeZone);
       const type = TYPES.find((candidate) => candidate.type === entry.type)?.label ?? "Entry";
       return html`<button class="memory ${entry.pinnedToToday ? "is-pinned" : ""}" type="button" data-act="edit" data-id="${entry.id}" data-key="${entry.id}">
-            <span class="memory__meta">${type} · ${dayName(local.slice(0, 10), today)}${entry.pinnedToToday ? html` · ${icon("sparkle", "icon icon--xs")} in view` : ""}</span>
+            <span class="memory__meta">${type}${withDay ? ` · ${dayName(local.slice(0, 10), today)}` : ""}${entry.pinnedToToday ? html` · ${icon("sparkle", "icon icon--xs")} in view` : ""}</span>
             <span class="memory__text">${entry.content}</span>
         </button>`;
     }
@@ -6993,26 +7052,31 @@
       if (!this.root || !this.trip || !this.catalog) return;
       const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), this.trip.timeZone);
       const when = (instant) => instant ? dayName(Temporal.instantToTripLocal(instant, this.trip?.timeZone).slice(0, 10), today) : "";
+      const head = (glyph, title, sub) => html`<header class="chapter__head">
+            <span class="chapter__medal" aria-hidden="true">${icon(glyph, "icon icon--sm")}</span>
+            <div class="chapter__titles"><h2 class="card__title">${title}</h2><p class="card__sub">${sub}</p></div>
+        </header>`;
+      const people = this.catalog.encounters;
+      const places = this.catalog.places;
       morph(this.root, sectionFrame(this.trip, "People & places", "Who you met and where you went, so they're easy to find again.", html`
-            <section class="card">
-                <h2 class="card__title">People</h2>
-                ${this.catalog.encounters.length ? html`<ul class="cards-list" role="list">${this.catalog.encounters.map(({ encounter, person }) => html`<li data-key="${encounter.id}">
-                    <button class="person-row" type="button" data-act="encounter" data-id="${encounter.id}">
-                        <span class="avatar" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
-                        <span class="person-row__text"><strong>${person.name}</strong><small>${[encounter.context, encounter.place, when(encounter.occurredAt)].filter(Boolean).join(" · ")}</small>
-                            ${encounter.followUpNote ? html`<em>${icon("arrow", "icon icon--xs")} ${encounter.followUpNote}</em>` : ""}</span>
-                    </button>
-                </li>`)}</ul>` : html`<p class="muted">A name and a detail is enough: <em>Ana - guide at the fort</em>.</p>`}
+            <section class="card chapter">
+                ${head("pin", "People", people.length ? `${people.length === 1 ? "1 person" : `${people.length} people`} met on this journey` : "A name and a detail is enough")}
+                ${people.length ? html`<div class="face-grid">${people.map(({ encounter, person }) => html`<button class="face-card" type="button" data-act="encounter" data-id="${encounter.id}" data-key="${encounter.id}">
+                    <span class="face__avatar face__avatar--large" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
+                    <strong>${person.name}</strong>
+                    <small>${[encounter.context, encounter.place, when(encounter.occurredAt)].filter(Boolean).join(" · ")}</small>
+                    ${encounter.followUpNote ? html`<em>${icon("arrow", "icon icon--xs")} ${encounter.followUpNote}</em>` : ""}
+                </button>`)}</div>` : html`<p class="muted">For example <em>Ana - guide at the fort</em>. Meeting someone again finds the same person.</p>`}
                 ${adder("person", "Name - how you met", "Add someone you met")}
             </section>
-            <section class="card">
-                <h2 class="card__title">Places</h2>
-                ${this.catalog.places.length ? html`<ul class="cards-list" role="list">${this.catalog.places.map(({ visit, place }) => html`<li data-key="${visit.id}">
-                    <button class="person-row" type="button" data-act="visit" data-id="${visit.id}">
-                        <span class="avatar avatar--place" aria-hidden="true">${icon("pin", "icon icon--sm")}</span>
-                        <span class="person-row__text"><strong>${place.name}</strong><small>${[visit.context, when(visit.occurredAt)].filter(Boolean).join(" · ")}</small></span>
+            <section class="card chapter">
+                ${head("home", "Places", places.length ? `${places.length === 1 ? "1 place" : `${places.length} places`} that mattered` : "Cafés, viewpoints, the guesthouse you'd go back to")}
+                ${places.length ? html`<ul class="place-list" role="list">${places.map(({ visit, place }) => html`<li data-key="${visit.id}">
+                    <button class="place-row" type="button" data-act="visit" data-id="${visit.id}">
+                        <span class="place-row__pin" aria-hidden="true">${icon("pin", "icon icon--sm")}</span>
+                        <span class="place-row__text"><strong>${place.name}</strong><small>${[visit.context, when(visit.occurredAt)].filter(Boolean).join(" · ")}</small></span>
                     </button>
-                </li>`)}</ul>` : html`<p class="muted">Cafés, viewpoints, the guesthouse you'd go back to.</p>`}
+                </li>`)}</ul>` : ""}
                 ${adder("place", "Place - why it mattered", "Add a place")}
             </section>
         `));
@@ -7172,11 +7236,13 @@
         return;
       }
       this.context.setCaptureTarget(this.trip);
-      const [catalog, travel] = await Promise.all([
+      const [catalog, travel, journey] = await Promise.all([
         this.context.deps.goalsHabits.catalog(this.tripId),
-        this.context.deps.travel.catalog(this.trip)
+        this.context.deps.travel.catalog(this.trip),
+        this.context.deps.journeys.journey(this.tripId)
       ]);
       this.catalog = catalog;
+      this.glance = journey?.glance;
       this.statuses = travel.habits;
       this.today = travel.context.today;
       this.paint();
@@ -7185,24 +7251,46 @@
       if (!this.root || !this.trip || !this.catalog) return;
       const trip = this.trip;
       const active = Temporal.classifyTrip(trip, this.today) === "active";
-      morph(this.root, sectionFrame(trip, "Rhythm", "A few goals to reach and habits to keep while you're away.", html`
-            <section class="card">
-                <h2 class="card__title">Goals</h2>
-                ${this.catalog.goals.length ? html`<ul class="timeline__list" role="list">${this.catalog.goals.map((goal) => html`<li class="moment ${goal.completed ? "is-done" : ""}" data-key="${goal.id}">
-                    <button class="moment__tick" type="button" data-act="goal-done" data-id="${goal.id}" data-done="${goal.completed ? "1" : "0"}" aria-pressed="${goal.completed ? "true" : "false"}" aria-label="${goal.completed ? "Reopen" : "Done"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
-                    <button class="moment__body" type="button" data-act="goal" data-id="${goal.id}"><span></span><span class="moment__title">${goal.title}</span></button>
-                </li>`)}</ul>` : html`<p class="muted">Something to do or see before you're back.</p>`}
-                ${adder("goal", "See the sunrise at the ghat", "Add a goal")}
-            </section>
-            <section class="card">
-                <h2 class="card__title">Habits</h2>
-                ${this.statuses.length ? html`<ul class="timeline__list" role="list">${this.statuses.map((status) => html`<li class="moment ${status.satisfied ? "is-done" : ""}" data-key="${status.habit.id}">
-                    <button class="moment__tick" type="button" data-act="check" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" ${active ? "" : "disabled"} aria-pressed="${status.satisfied ? "true" : "false"}" aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
-                    <button class="moment__body" type="button" data-act="habit" data-id="${status.habit.id}"><span class="moment__time">${CADENCES.find((option) => option.cadence === status.habit.cadence)?.label}</span><span class="moment__title">${status.habit.title}</span></button>
-                </li>`)}</ul>${active ? "" : html`<p class="muted small">Check-ins open once the journey starts.</p>`}` : html`<p class="muted">Write the cadence at the end: <em>meditate daily</em>, <em>call home weekly</em>.</p>`}
+      const days = this.glance?.days ?? [];
+      const head = (glyph, title, sub) => html`<header class="chapter__head">
+            <span class="chapter__medal" aria-hidden="true">${icon(glyph, "icon icon--sm")}</span>
+            <div class="chapter__titles"><h2 class="card__title">${title}</h2><p class="card__sub">${sub}</p></div>
+        </header>`;
+      const kept = this.statuses.filter((status) => status.satisfied).length;
+      morph(this.root, sectionFrame(trip, "Rhythm", "A few habits to keep and goals to reach while you're away.", html`
+            <section class="card chapter">
+                ${head("sparkle", "Habits", this.statuses.length ? `${kept} of ${this.statuses.length} kept ${active ? "today" : ""}`.trim() : "End a line with daily or weekly")}
+                ${this.statuses.length ? html`<ul class="habit-rows" role="list">${this.statuses.map((status) => this.habitRow(status, days, active))}</ul>
+                    ${active ? "" : html`<p class="muted small">Check-ins open once the journey starts.</p>`}` : html`<p class="muted">For example <em>meditate daily</em>, <em>call home weekly</em>.</p>`}
                 ${adder("habit", "Walk 5 km daily", "Add a habit")}
             </section>
+            <section class="card chapter">
+                ${head("check", "Goals", this.catalog.goals.length ? `${this.catalog.goals.filter((goal) => goal.completed).length} of ${this.catalog.goals.length} reached` : "Something to do or see before you're back")}
+                ${this.catalog.goals.length ? html`<ul class="loose__list" role="list">${this.catalog.goals.map((goal) => html`<li class="moment ${goal.completed ? "is-done" : ""}" data-key="${goal.id}">
+                    <button class="moment__tick" type="button" data-act="goal-done" data-id="${goal.id}" data-done="${goal.completed ? "1" : "0"}" aria-pressed="${goal.completed ? "true" : "false"}" aria-label="${goal.completed ? "Reopen" : "Done"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+                    <button class="moment__body" type="button" data-act="goal" data-id="${goal.id}"><span class="moment__title">${goal.title}</span></button>
+                </li>`)}</ul>` : ""}
+                ${adder("goal", "See the sunrise at the ghat", "Add a goal")}
+            </section>
         `));
+    }
+    /** A habit with the whole journey laid out as days: kept, missed, today, still ahead. */
+    habitRow(status, days, active) {
+      const marks = this.glance?.rhythm.habits.find((habit) => habit.status.habit.id === status.habit.id)?.days ?? [];
+      const keptDays = marks.filter(Boolean).length;
+      const letter = (date) => ["S", "M", "T", "W", "T", "F", "S"][(/* @__PURE__ */ new Date(`${date}T12:00:00Z`)).getUTCDay()] ?? "";
+      return html`<li class="habit-row ${status.satisfied ? "is-kept" : ""}" data-key="${status.habit.id}">
+            <div class="habit-row__top">
+                <button class="moment__tick" type="button" data-act="check" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" ${active ? "" : "disabled"} aria-pressed="${status.satisfied ? "true" : "false"}" aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+                <button class="moment__body" type="button" data-act="habit" data-id="${status.habit.id}">
+                    <span class="beat__title">${status.habit.title}<small>${CADENCES.find((option) => option.cadence === status.habit.cadence)?.label}${marks.length ? ` · kept ${keptDays} of ${marks.length} days` : ""}</small></span>
+                </button>
+            </div>
+            ${days.length > 1 ? html`<div class="habit-row__days" aria-hidden="true">${days.map((day, index) => {
+        const state = day.isToday ? marks[index] ? "is-kept is-today" : "is-today" : index < marks.length ? marks[index] ? "is-kept" : "is-missed" : "is-ahead";
+        return html`<span class="habit-day ${state}"><i></i><small>${letter(day.date)}</small></span>`;
+      })}</div>` : ""}
+        </li>`;
     }
     async onSubmit(form) {
       const text = formValue(form, "line").trim();
@@ -7624,6 +7712,12 @@
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
             <header class="page-head"><h1 class="page-head__title" tabindex="-1" data-focus-target>Settings</h1></header>
 
+            <a class="card card--link guide-link" href="#/guide">
+                <span class="chapter__medal" aria-hidden="true">${icon("help", "icon icon--sm")}</span>
+                <span><strong>How Ayana works</strong><small>Every part, every gesture, with examples to try</small></span>
+                ${icon("arrow", "icon icon--sm")}
+            </a>
+
             <section class="card">
                 <h2 class="card__title">Look</h2>
                 <div class="segmented segmented--full" role="radiogroup" aria-label="Theme">
@@ -7739,6 +7833,198 @@
       } catch (error) {
         toast(errorMessage(error), void 0, "bad");
       }
+    }
+  };
+
+  // src/presentation/screens/guide.ts
+  var FOCUS_GUIDE_KEY = "ayana.focus-guide";
+  var PARTS = [
+    {
+      id: "capture",
+      icon: "plus",
+      title: "The + bar",
+      lead: "Type a few words, the way you'd say them. Ayana shows what it understood before saving.",
+      points: [
+        html`Tap the guess to call it something else (a to-do instead of a plan), or the journey's name to send it to another journey.`,
+        html`A whole line becomes a group: a heading, a colon or dash, then things with commas.`,
+        html`With no journey open, things go to <strong>Your things</strong> and anything else waits in the <strong>Inbox</strong>, to be moved later.`
+      ],
+      tries: ["charger", "3 t-shirts", "Toiletries: toothbrush, paste, razor?", "buy sunscreen", "dinner 8pm tomorrow", "call the bank friday", "before I go: water the plants", "₹450 taxi", "pay homestay 3200 by friday", "bought a scarf", "note: the sunset from the fort is worth the climb"]
+    },
+    {
+      id: "things",
+      icon: "bag",
+      title: "Things",
+      lead: "Everything you carry, from packing to unpacking. One list follows the whole round trip.",
+      points: [
+        html`<strong>Four moments.</strong> Pack (is it in the bag?), Away (did it leave with me?), Return (is it packed for home?), Home (did it make it back?). The journey's dates choose the moment that fits today; the small dot marks it, and you can look at any other.`,
+        html`<strong>The one-by-one check</strong> goes through every thing, yes or no, with undo. It changes with the moment: <em>Pack one by one</em>, <em>Leaving? Check all</em> (use it whenever you leave a place), <em>Pack for home</em>, <em>Unpack</em>.`,
+        html`<strong>Set off</strong> moves everything packed to “with you” in one tap.`,
+        html`<strong>Write</strong> shows the whole list as text, a line per group, like a note. Edit freely; before saving it tells you what will be added, changed or taken off.`,
+        html`On the journey, the card shows each group as a compartment filling as you pack. Tap one to open that group.`,
+        html`<strong>Your things</strong> (in Settings) is the list you keep across journeys. Star what always comes and every new journey starts with it; or start a journey as a copy of an earlier one.`
+      ],
+      gestures: [
+        ["Tap a thing", "Tick it for this moment. Tap again to undo."],
+        ["Tap a group's ring", "Tick the whole group."],
+        ["Hold a thing", "Its details: how many, still to get, not sure yet, bought here, bag, where it is now, its status."],
+        ["Hold, then drag", "Carry it into another group."],
+        ["Hold a group's name", "Rename it (use another group's name to merge them)."]
+      ],
+      tries: ["Snacks: 4 granola bars, dates?", "adapter (to buy)", "trimmer charger?"]
+    },
+    {
+      id: "days",
+      icon: "calendar",
+      title: "Days",
+      lead: "Plans, to-dos and payments, laid on the days they fall.",
+      points: [
+        html`The ribbon shows the days ahead, a dot for each thing on them. Tap a day to see it as a line in time; today marks <em>now</em>.`,
+        html`Tick on the line to mark something done. Tap its name to add a reminder, where, who's with you, documents, what it cost, or its own time zone.`,
+        html`<em>Overdue</em>, <em>Before you go</em> and <em>Anytime</em> gather what has no set time.`,
+        html`On the last day, <em>Before you leave</em> lists what's still open: things to pack for home, money to pay, to-dos.`
+      ],
+      tries: ["coracle ride tomorrow 9am", "remember to book the ferry friday", "before we leave: lock the cycle"]
+    },
+    {
+      id: "money",
+      icon: "wallet",
+      title: "Money",
+      lead: "What's spent, where it went, and what's still to pay.",
+      points: [
+        html`The card shows the total, a bar by category, and a column for each day.`,
+        html`Its arrow opens everything: a budget, the currency, a budget for a category (<em>Food 3000</em>), a line to add spending, and payments still to make.`,
+        html`Tap any entry to change it. <em>Paid, log it</em> marks a payment paid and records it as spending too.`
+      ],
+      tries: ["₹120 chai and pakoras", "dinner €32.50", "pay the guide 800"]
+    },
+    {
+      id: "journal",
+      icon: "note",
+      title: "Journal",
+      lead: "What happened, what you decided, what stayed with you.",
+      points: [
+        html`Write a line right on the journey's card. The full journal (its arrow) keeps entries by day.`,
+        html`<em>Keep in view</em> pins an entry to the top of the journey and home, until a date you choose.`,
+        html`Once the journey is over, a closing reflection asks what it was, in a few lines.`
+      ]
+    },
+    {
+      id: "rhythm",
+      icon: "sparkle",
+      title: "Rhythm",
+      lead: "A few goals to reach and habits to keep while you're away.",
+      points: [
+        html`End a line with <em>daily</em> or <em>weekly</em> and it's a habit; anything else is a goal.`,
+        html`Tick today's habits; the dots show every day so far. Tick a goal when it's done.`
+      ]
+    },
+    {
+      id: "company",
+      icon: "pin",
+      title: "People & places",
+      lead: "Who you met and where you went, so they're easy to find again.",
+      points: [
+        html`Write a name and how you met: <em>Ana - guide at the fort</em>. Meeting someone again finds the same person.`,
+        html`Contact details live in <strong>People</strong> (Settings), across journeys. <strong>Documents</strong> keeps passport and booking numbers, and plans can link to them.`
+      ]
+    },
+    {
+      id: "home",
+      icon: "home",
+      title: "Home & journeys",
+      lead: "Home shows the journey that matters now, under a sky that follows its clock.",
+      points: [
+        html`Each tile is one part of the journey; tap it to open the journey right there.`,
+        html`On a journey, the row under the sky jumps to any part. The part that leads follows the moment: things before you go, days while away, the journal once home.`,
+        html`Other journeys wait on the shelf. Ones happening at the same time come first, with their day and what's next.`
+      ]
+    },
+    {
+      id: "safety",
+      icon: "shield",
+      title: "Keeping it safe",
+      lead: "Everything stays in this browser, on this device. Nothing is uploaded.",
+      points: [
+        html`Ayana keeps quiet snapshots as you go; you can go back to one in Settings.`,
+        html`Save a backup file now and then (to a cloud drive, or email it to yourself). Settings reminds you when it's been a while.`,
+        html`Moving from the original Ayana: save a backup there, then restore it here.`
+      ]
+    }
+  ];
+  var GuideScreen = class {
+    constructor(context) {
+      this.context = context;
+      this.root = null;
+    }
+    async mount(root) {
+      this.root = root;
+      root.addEventListener("click", (event) => {
+        const action = closestAction(event);
+        if (!action) return;
+        if (action.dataset.act === "try" && action.dataset.text) {
+          haptic(4);
+          this.context.prefillCapture(action.dataset.text);
+        }
+        if (action.dataset.act === "guide-part") {
+          this.root?.querySelector(`#guide-${action.dataset.part ?? ""}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+      try {
+        this.openAt = sessionStorage.getItem(FOCUS_GUIDE_KEY) ?? void 0;
+        sessionStorage.removeItem(FOCUS_GUIDE_KEY);
+      } catch {
+        this.openAt = void 0;
+      }
+      await this.refresh();
+    }
+    settled() {
+      if (this.openAt) this.root?.querySelector(`#guide-${this.openAt}`)?.scrollIntoView({ block: "start" });
+      this.openAt = void 0;
+    }
+    async refresh() {
+      this.trip = (await this.context.deps.journeys.home()).focus?.trip;
+      this.context.setCaptureTarget(this.trip);
+      this.paint();
+    }
+    paint() {
+      if (!this.root) return;
+      const trip = this.trip;
+      morph(this.root, html`<div class="page guide" ${trip ? html`style="--hue:${tripHue(trip.id)}"` : ""}>
+            <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
+            <header class="page-head">
+                <p class="page-head__eyebrow">Guide</p>
+                <h1 class="page-head__title" tabindex="-1" data-focus-target>How Ayana works</h1>
+                <p class="page-head__lead">Everything a journey needs, in one calm place. ${trip ? html`Tap any example to put it in the <strong>+</strong> bar for <strong>${trip.name}</strong>, then press enter.` : "Plan a journey, then come back and tap any example to try it."}</p>
+            </header>
+            <section class="card guide__habits" aria-label="Three habits">
+                <ol role="list">
+                    <li><span>1</span><p><strong>Type into +.</strong> A few words are enough; it works out what you mean.</p></li>
+                    <li><span>2</span><p><strong>Tap to tick. Hold for more.</strong> Holding a thing opens it; hold and drag to move it.</p></li>
+                    <li><span>3</span><p><strong>Every part opens with its arrow.</strong> The card is the glance; the arrow is everything.</p></li>
+                </ol>
+            </section>
+            <nav class="chapters" aria-label="Parts of the guide">
+                ${PARTS.map((part) => html`<button class="chapters__item" type="button" data-act="guide-part" data-part="${part.id}">${icon(part.icon, "icon icon--sm")}<span>${part.title}</span></button>`)}
+            </nav>
+            ${PARTS.map((part) => this.part(part))}
+        </div>`);
+    }
+    part(part) {
+      return html`<section class="card chapter guide__part" id="guide-${part.id}" aria-labelledby="guide-${part.id}-title">
+            <header class="chapter__head">
+                <span class="chapter__medal" aria-hidden="true">${icon(part.icon, "icon icon--sm")}</span>
+                <div class="chapter__titles">
+                    <h2 class="card__title" id="guide-${part.id}-title">${part.title}</h2>
+                    <p class="card__sub">${part.lead}</p>
+                </div>
+            </header>
+            <ul class="guide__points" role="list">${part.points.map((point) => html`<li>${point}</li>`)}</ul>
+            ${part.gestures ? html`<dl class="guide__gestures">${part.gestures.map(([gesture, meaning]) => html`<div><dt>${gesture}</dt><dd>${meaning}</dd></div>`)}</dl>` : ""}
+            ${part.tries?.length ? html`<div class="guide__tries"><p class="guide__try-label">Try</p>
+                ${part.tries.map((text) => html`<button class="chip chip--try" type="button" data-act="try" data-text="${text}">${text}</button>`)}
+            </div>` : ""}
+        </section>`;
     }
   };
 
@@ -8760,6 +9046,16 @@
         </button>`)}
     </div>`;
   }
+  function compartments(things, tripId) {
+    const parts = things.groups.filter((group) => group.total > 0);
+    return html`<div class="compartments" role="list" aria-label="Groups">
+        ${parts.map((group) => html`<a class="compartment ${group.complete ? "is-complete" : ""}" role="listitem" href="${Routes.tripSection(tripId, "things")}"
+            data-act="to-things" data-focus-group="${group.name}" data-key="compartment-${slug(group.name)}" style="--fill:${(group.done / group.total).toFixed(3)}"
+            aria-label="${group.name}: ${group.done} of ${group.total}">
+            <span class="compartment__name">${group.name}</span><small>${group.done}/${group.total}</small>
+        </a>`)}
+    </div>`;
+  }
   function scrollToGroup(root, name, smooth) {
     const target = root.querySelector(`#pouch-${slug(name)}`);
     if (!target) return;
@@ -8861,9 +9157,14 @@
     }
   }
   var TripScreen = class {
-    constructor(context, tripId) {
+    /**
+     * "journey" is the whole journey with Things as one compact card among equals;
+     * "things" is the full spread, with its moments, the page and suggestions.
+     */
+    constructor(context, tripId, view = "journey") {
       this.context = context;
       this.tripId = tripId;
+      this.view = view;
       this.root = null;
       this.sources = [];
       this.missing = false;
@@ -8890,9 +9191,10 @@
         }
       });
       this.listenForHolds(root);
+      const key2 = this.view === "things" ? FOCUS_GROUP_KEY : FOCUS_CHAPTER_KEY;
       try {
-        this.openAt = sessionStorage.getItem(FOCUS_CHAPTER_KEY) ?? void 0;
-        sessionStorage.removeItem(FOCUS_CHAPTER_KEY);
+        this.openAt = sessionStorage.getItem(key2) ?? void 0;
+        sessionStorage.removeItem(key2);
       } catch {
         this.openAt = void 0;
       }
@@ -9025,12 +9327,13 @@
       }
     }
     settled() {
-      if (!this.openAt) return;
-      this.root?.querySelector(`#chapter-${this.openAt}`)?.scrollIntoView({ block: "start" });
+      if (!this.openAt || !this.root) return;
+      if (this.view === "things") scrollToGroup(this.root, this.openAt, false);
+      else this.root.querySelector(`#chapter-${this.openAt}`)?.scrollIntoView({ block: "start" });
       this.openAt = void 0;
     }
     async refresh() {
-      const journey = await this.context.deps.journeys.journey(this.tripId, /* @__PURE__ */ new Date(), this.mode);
+      const journey = await this.context.deps.journeys.journey(this.tripId, /* @__PURE__ */ new Date(), this.view === "things" ? this.mode : void 0);
       this.journey = journey;
       if (!journey) {
         this.missing = true;
@@ -9049,6 +9352,11 @@
         return;
       }
       const journey = this.journey;
+      if (this.view === "things") {
+        morph(this.root, sectionFrame(journey.trip, "Things", html`Everything for this journey, laid out by group. <a class="link" href="#/guide" data-guide="things">How it works</a>`, this.thingsCard(journey)));
+        this.focusAddLine();
+        return;
+      }
       const order = chapterOrder(journey);
       if (!this.dayChosen || !ribbonDays(journey).some((day) => day.date === this.day)) {
         this.day = defaultDay(journey);
@@ -9059,11 +9367,15 @@
                 ${this.topBar()}
                 ${hero(journey, { size: "full" })}
                 ${chapterIndex(journey, order)}
+                ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey)}
                 ${this.leaving(journey)}
                 ${order.map((chapter) => this.chapter(chapter, journey))}
             </div>`);
-      if (this.adding !== void 0) {
+      this.focusAddLine();
+    }
+    focusAddLine() {
+      if (this.adding !== void 0 && this.root) {
         const input = this.root.querySelector("[data-add-line] input");
         if (input && document.activeElement !== input) {
           input.focus({ preventScroll: true });
@@ -9091,6 +9403,12 @@
             toast(habit.cadence === "flexible" ? "A goal for this journey" : `A ${habit.cadence} habit`, void 0, "good");
             break;
           }
+          case "things": {
+            const line = parseThingsLine(text);
+            const result = await deps.packing.addDrafts(tripId, this.draftsFrom(text, journey), line?.group);
+            toast(result.added + result.updated === 1 && !line ? `${text} · ${result.updated ? "updated" : "to pack"}` : [result.added ? `${result.added} added` : "", result.updated ? `${result.updated} updated` : ""].filter(Boolean).join(", ") + (result.group ? ` · ${result.group}` : ""), void 0, "good");
+            break;
+          }
           case "company": {
             const { name, detail } = splitDetail(text);
             await deps.remember.createEncounter(tripId, { name, ...detail ? { context: detail } : {} });
@@ -9106,6 +9424,18 @@
       } catch (error) {
         toast(errorMessage(error), void 0, "bad");
       }
+    }
+    /** A typed line as things: a written list ("Toiletries: paste, razor?") or one thing ("3 towels"). */
+    draftsFrom(text, journey) {
+      const line = parseThingsLine(text);
+      return line?.items ?? [captureAs(text, "thing", { now: /* @__PURE__ */ new Date(), timeZone: journey.trip.timeZone })].map((intent) => ({
+        name: intent.text,
+        ...intent.quantity ? { quantity: intent.quantity } : {},
+        ...intent.maybe ? { maybe: true } : {},
+        ...intent.toGet ? { toGet: true } : {},
+        ...intent.note ? { note: intent.note } : {},
+        ...intent.category ? { category: intent.category } : {}
+      }));
     }
     /** A line typed into a group (or a new group): "3 blankets, 2 towels", "trimmer charger?". */
     async onAddLine(form) {
@@ -9124,14 +9454,7 @@
           this.paint();
           return;
         }
-        const drafts = line?.items ?? [captureAs(text, "thing", { now: /* @__PURE__ */ new Date(), timeZone: journey.trip.timeZone })].map((intent) => ({
-          name: intent.text,
-          ...intent.quantity ? { quantity: intent.quantity } : {},
-          ...intent.maybe ? { maybe: true } : {},
-          ...intent.toGet ? { toGet: true } : {},
-          ...intent.note ? { note: intent.note } : {},
-          ...intent.category ? { category: intent.category } : {}
-        }));
+        const drafts = this.draftsFrom(text, journey);
         const target = group || line?.group || this.draftGroup;
         const result = await this.context.deps.packing.addDrafts(journey.trip.id, drafts, target);
         input.value = "";
@@ -9240,28 +9563,48 @@
             <button class="link link--quiet" type="button" data-act="library">Browse all your things</button>
         </div>`;
     }
-    thingsActions(journey) {
+    /** The one check that fits the moment: pack, leave a place, pack for home, unpack. */
+    checkPill(journey) {
       const things = journey.things;
+      const label = { pack: "Pack one by one", away: "Leaving? Check all", return: "Pack for home", home: "Unpack one by one" };
+      const glyph = { pack: "suitcase", away: "leave", return: "suitcase", home: "home" };
+      const show = journey.packing.entries.length > 0 && (things.mode === "away" ? things.done.length + things.pending.length > 0 : things.pending.length > 0);
+      return show ? html`<button class="btn btn--soft btn--small" type="button" data-act="sweep" data-mode="${things.mode}">${icon(glyph[things.mode], "icon icon--sm")} ${label[things.mode]}</button>` : html``;
+    }
+    thingsActions(journey) {
       const packedCount = journey.packing.summary.counts.packed;
-      switch (things.mode) {
-        case "pack":
-          return html`<div class="card__actions">
-                    ${things.pending.length ? html`<button class="btn btn--soft" type="button" data-act="sweep" data-mode="pack">${icon("suitcase")} Pack one by one</button>` : ""}
-                    ${packedCount && (journey.phase === "before" || journey.phase === "away") ? html`<button class="btn btn--primary" type="button" data-act="set-off">${icon("leave")} Set off with ${plural2(packedCount, "thing")}</button>` : ""}
-                </div>`;
-        case "away":
-          return html`<div class="card__actions"><button class="btn btn--primary" type="button" data-act="sweep" data-mode="away">${icon("leave")} Leaving? Check everything</button></div>`;
-        case "return":
-          return things.pending.length ? html`<div class="card__actions"><button class="btn btn--primary" type="button" data-act="sweep" data-mode="return">${icon("suitcase")} Pack for home, one by one</button></div>` : html``;
-        case "home":
-          return things.pending.length ? html`<div class="card__actions"><button class="btn btn--primary" type="button" data-act="sweep" data-mode="home">${icon("home")} Unpack, one by one</button></div>` : html``;
-      }
+      const setOff = journey.things.mode === "pack" && packedCount > 0 && (journey.phase === "before" || journey.phase === "away");
+      return html`<div class="things__actions">
+            ${this.checkPill(journey)}
+            ${setOff ? html`<button class="btn btn--primary btn--small" type="button" data-act="set-off">${icon("leave", "icon icon--sm")} Set off with ${plural2(packedCount, "thing")}</button>` : ""}
+        </div>`;
+    }
+    /** Things as one card among equals: where it stands, its groups, a line to add, the check that fits now. */
+    thingsCompact(journey) {
+      const things = journey.things;
+      const copy = MODE_COPY[things.mode];
+      const hasAny = journey.packing.entries.length > 0;
+      const essentials = journey.suggestions.filter((suggestion) => suggestion.reason === "essential").length;
+      const allDone = hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0;
+      const sub = hasAny ? html`${allDone ? copy.empty : copy.progress(things.done.length, things.total)}${things.toGet.length ? html` · <span class="card__sub-get">${things.toGet.length} to get</span>` : ""}` : "Nothing on the list yet";
+      return html`<section class="card chapter chapter--things" id="chapter-things" aria-labelledby="chapter-things-title">
+            ${chapterHead("things", copy.title, sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "things")}" aria-label="Open all things">${icon("arrow", "icon icon--sm")}</a>`)}
+            ${hasAny ? compartments(things, journey.trip.id) : this.quickStart(essentials)}
+            ${hasAny ? html`<form class="quick-line" data-form="things" autocomplete="off">
+                <input name="line" maxlength="600" placeholder="3 towels, charger… or Snacks: dates, nuts" aria-label="Add things" enterkeyhint="done">
+                <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
+            </form>
+            <div class="things__actions">
+                ${this.checkPill(journey)}
+                <button class="btn btn--quiet btn--small" type="button" data-act="page">${icon("edit", "icon icon--sm")} Write</button>
+            </div>` : ""}
+        </section>`;
     }
     // ------------------------------------------------------------ plan
     chapter(chapter, journey) {
       switch (chapter) {
         case "things":
-          return this.thingsCard(journey);
+          return this.thingsCompact(journey);
         case "days":
           return daysCard(journey, this.day ?? journey.today);
         case "money":
@@ -9315,6 +9658,13 @@
       const action = closestAction(event);
       const journey = this.journey;
       if (!action || !journey) return;
+      if (action.dataset.focusGroup) {
+        try {
+          sessionStorage.setItem(FOCUS_GROUP_KEY, action.dataset.focusGroup);
+        } catch {
+        }
+        return;
+      }
       const heldKey = action.dataset.id ?? action.dataset.groupName;
       if (this.held && heldKey === this.held.key && Date.now() - this.held.at < 1e3) {
         this.held = void 0;
@@ -9530,6 +9880,24 @@
       this.input = root.querySelector("[data-capture-input]");
       setToastHost(root.querySelector("[data-toasts]"));
       this.bindCapture(root);
+      document.addEventListener("click", (event) => {
+        const button = event.target instanceof Element ? event.target.closest('[data-act="tip-close"]') : null;
+        if (!button?.dataset.tip) return;
+        event.stopPropagation();
+        dismissTip(button.dataset.tip);
+        const card = button.closest(".tip");
+        if (!card) return;
+        card.animate?.([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-4px)" }], { duration: reducedMotion() ? 0 : 180, easing: "ease-in" }).finished.then(() => card.remove(), () => card.remove());
+        if (!card.animate) card.remove();
+      }, true);
+      document.addEventListener("click", (event) => {
+        const link = event.target instanceof Element ? event.target.closest("[data-guide]") : null;
+        if (!link?.dataset.guide) return;
+        try {
+          sessionStorage.setItem(FOCUS_GUIDE_KEY, link.dataset.guide);
+        } catch {
+        }
+      }, true);
       this.deps.router.start((route) => {
         void this.show(route);
       });
@@ -9586,11 +9954,13 @@
         case "trip":
           return new TripScreen(this.context, route.tripId);
         case "trip-section":
-          return route.section === "journal" ? new JournalScreen(this.context, route.tripId) : route.section === "rhythm" ? new RhythmScreen(this.context, route.tripId) : new PeopleScreen(this.context, route.tripId);
+          return route.section === "things" ? new TripScreen(this.context, route.tripId, "things") : route.section === "journal" ? new JournalScreen(this.context, route.tripId) : route.section === "rhythm" ? new RhythmScreen(this.context, route.tripId) : new PeopleScreen(this.context, route.tripId);
         case "people":
           return new PeopleDirectoryScreen(this.context);
         case "documents":
           return new DocumentsScreen(this.context);
+        case "guide":
+          return new GuideScreen(this.context);
       }
     }
     titleFor(route, root) {
@@ -9651,7 +10021,7 @@
       }
       this.hint.hidden = false;
       if (!intent) {
-        morph(this.hint, html`<p class="capture-hint__examples">Try ${EXAMPLES.map((example, index) => html`${index ? " · " : ""}<button type="button" class="link" data-act="example" data-text="${example}">${example}</button>`)}</p>
+        morph(this.hint, html`<p class="capture-hint__examples">Try ${EXAMPLES.map((example, index) => html`${index ? " · " : ""}<button type="button" class="link" data-act="example" data-text="${example}">${example}</button>`)} · <a class="link" href="#/guide" data-guide="capture">more</a></p>
                 ${this.target || this.trips.length ? html`<button class="capture-hint__to" type="button" data-act="target">${icon("route", "icon icon--xs")} ${this.destination(void 0)}</button>` : ""}`);
         return;
       }

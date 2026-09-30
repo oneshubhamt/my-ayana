@@ -1,4 +1,4 @@
-import { listText, parseList, THINGS_MODES, type JourneyModel, type ListResult, type PackingEntry, type ThingsGroup, type ThingsMode, type ThingsView } from "../../application";
+import { Routes, listText, parseList, THINGS_MODES, type JourneyModel, type ListResult, type PackingEntry, type ThingsGroup, type ThingsMode, type ThingsView } from "../../application";
 import type { ScreenContext } from "../contracts";
 import { errorMessage, formValue, haptic, html, type SafeHtml } from "../dom";
 import { icon } from "../icons";
@@ -99,6 +99,21 @@ export function suitcase(things: ThingsView): SafeHtml {
             style="flex-grow:${group.total}" aria-label="${group.name}: ${group.done} of ${group.total}" data-key="part-${slug(group.name)}">
             <i style="--fill:${(group.done / group.total).toFixed(3)}"></i>
         </button>`)}
+    </div>`;
+}
+
+/**
+ * The suitcase with its labels: a compartment for each group, filling as it's packed.
+ * On the journey's card it stands in for the whole spread; each opens the spread there.
+ */
+export function compartments(things: ThingsView, tripId: string): SafeHtml {
+    const parts = things.groups.filter((group) => group.total > 0);
+    return html`<div class="compartments" role="list" aria-label="Groups">
+        ${parts.map((group) => html`<a class="compartment ${group.complete ? "is-complete" : ""}" role="listitem" href="${Routes.tripSection(tripId, "things")}"
+            data-act="to-things" data-focus-group="${group.name}" data-key="compartment-${slug(group.name)}" style="--fill:${(group.done / group.total).toFixed(3)}"
+            aria-label="${group.name}: ${group.done} of ${group.total}">
+            <span class="compartment__name">${group.name}</span><small>${group.done}/${group.total}</small>
+        </a>`)}
     </div>`;
 }
 

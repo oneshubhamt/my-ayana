@@ -279,11 +279,13 @@ Canonical hash routes:
 #/                home
 #/journeys        all journeys
 #/trip/:id        one journey
+#/trip/:id/things    all things: the spread, moments, the page
 #/trip/:id/journal   journal and reflection
 #/trip/:id/rhythm    goals and habits
 #/trip/:id/people    people and places met
 #/people          everyone, across journeys
 #/documents       documents
+#/guide           how Ayana works
 #/things          your things
 #/settings        settings, backups, snapshots
 #/inbox           inbox

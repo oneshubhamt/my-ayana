@@ -50,6 +50,12 @@ export class SettingsScreen implements Screen {
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
             <header class="page-head"><h1 class="page-head__title" tabindex="-1" data-focus-target>Settings</h1></header>
 
+            <a class="card card--link guide-link" href="#/guide">
+                <span class="chapter__medal" aria-hidden="true">${icon("help", "icon icon--sm")}</span>
+                <span><strong>How Ayana works</strong><small>Every part, every gesture, with examples to try</small></span>
+                ${icon("arrow", "icon icon--sm")}
+            </a>
+
             <section class="card">
                 <h2 class="card__title">Look</h2>
                 <div class="segmented segmented--full" role="radiogroup" aria-label="Theme">

@@ -1,6 +1,6 @@
 import { CAPTURE_KINDS, Routes, Temporal, captureAs, parseCapture, type CaptureIntent, type CaptureKind, type ResolvedRoute } from "../application";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
-import { closestAction, errorMessage, haptic, html, morph, transition, type SafeHtml } from "./dom";
+import { closestAction, errorMessage, haptic, html, morph, reducedMotion, type SafeHtml, transition } from "./dom";
 import { dayName, localClock } from "./format";
 import { icon, type IconName } from "./icons";
 import { DocumentsScreen, PeopleDirectoryScreen } from "./screens/directory";
@@ -11,10 +11,11 @@ import { RhythmScreen } from "./screens/rhythm";
 import { InboxScreen } from "./screens/inbox";
 import { JourneysScreen } from "./screens/journeys";
 import { SettingsScreen } from "./screens/settings";
+import { FOCUS_GUIDE_KEY, GuideScreen } from "./screens/guide";
 import { ThingsScreen } from "./screens/things";
 import { TripScreen } from "./screens/trip";
 import { tripHue } from "./sky";
-import { setToastHost, toast } from "./ui";
+import { dismissTip, setToastHost, toast } from "./ui";
 
 const KIND_WORDS: Readonly<Record<CaptureKind, { label: string; icon: IconName }>> = {
     thing: { label: "Pack", icon: "bag" },
@@ -90,6 +91,24 @@ export class AppShell {
         this.input = root.querySelector<HTMLInputElement>("[data-capture-input]")!;
         setToastHost(root.querySelector<HTMLElement>("[data-toasts]")!);
         this.bindCapture(root);
+        // A tip closes for good, wherever it is.
+        document.addEventListener("click", (event) => {
+            const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-act="tip-close"]') : null;
+            if (!button?.dataset.tip) return;
+            event.stopPropagation();
+            dismissTip(button.dataset.tip);
+            const card = button.closest<HTMLElement>(".tip");
+            if (!card) return;
+            card.animate?.([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-4px)" }], { duration: reducedMotion() ? 0 : 180, easing: "ease-in" }).finished.then(() => card.remove(), () => card.remove());
+            if (!card.animate) card.remove();
+        }, true);
+        // "How it works" links open the guide at their part.
+        document.addEventListener("click", (event) => {
+            const link = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-guide]") : null;
+            if (!link?.dataset.guide) return;
+            try { sessionStorage.setItem(FOCUS_GUIDE_KEY, link.dataset.guide); }
+            catch { /* The guide opens at the top. */ }
+        }, true);
         this.deps.router.start((route) => { void this.show(route); });
         void this.deps.storage.check();
         window.setTimeout(() => { void this.deps.safety.capture(); }, 1500);
@@ -138,11 +157,13 @@ export class AppShell {
             case "inbox": return new InboxScreen(this.context);
             case "trip": return new TripScreen(this.context, route.tripId);
             case "trip-section":
-                return route.section === "journal" ? new JournalScreen(this.context, route.tripId)
+                return route.section === "things" ? new TripScreen(this.context, route.tripId, "things")
+                    : route.section === "journal" ? new JournalScreen(this.context, route.tripId)
                     : route.section === "rhythm" ? new RhythmScreen(this.context, route.tripId)
                     : new PeopleScreen(this.context, route.tripId);
             case "people": return new PeopleDirectoryScreen(this.context);
             case "documents": return new DocumentsScreen(this.context);
+            case "guide": return new GuideScreen(this.context);
         }
     }
 
@@ -210,7 +231,7 @@ export class AppShell {
         }
         this.hint.hidden = false;
         if (!intent) {
-            morph(this.hint, html`<p class="capture-hint__examples">Try ${EXAMPLES.map((example, index) => html`${index ? " · " : ""}<button type="button" class="link" data-act="example" data-text="${example}">${example}</button>`)}</p>
+            morph(this.hint, html`<p class="capture-hint__examples">Try ${EXAMPLES.map((example, index) => html`${index ? " · " : ""}<button type="button" class="link" data-act="example" data-text="${example}">${example}</button>`)} · <a class="link" href="#/guide" data-guide="capture">more</a></p>
                 ${this.target || this.trips.length ? html`<button class="capture-hint__to" type="button" data-act="target">${icon("route", "icon icon--xs")} ${this.destination(undefined)}</button>` : ""}`);
             return;
         }

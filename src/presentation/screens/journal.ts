@@ -67,17 +67,42 @@ export class JournalScreen implements Screen {
                     <button class="btn btn--primary btn--small" type="submit">Keep it</button>
                 </div>
             </form>
-            ${catalog.journalEntries.length ? html`<div class="memories">${catalog.journalEntries.map((entry) => this.memory(entry, today))}</div>`
-                : html`<p class="muted">Nothing written yet. A line a day is plenty.</p>`}
+            ${catalog.journalEntries.length ? this.days(catalog.journalEntries, today) : html`<p class="muted">Nothing written yet. A line a day is plenty.</p>`}
             ${past ? "" : this.reflection(catalog.finalReflection)}
         `));
     }
 
-    private memory(entry: JournalEntry, today: string): SafeHtml {
+    /** Entries by the day they happened, newest first; anything kept in view sits on top. */
+    private days(entries: readonly JournalEntry[], today: string): SafeHtml {
+        const trip = this.trip;
+        if (!trip) return html``;
+        const pinned = entries.filter((entry) => entry.pinnedToToday);
+        const byDay = new Map<string, JournalEntry[]>();
+        for (const entry of [...entries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))) {
+            const date = Temporal.instantToTripLocal(entry.occurredAt, trip.timeZone).slice(0, 10);
+            byDay.set(date, [...(byDay.get(date) ?? []), entry]);
+        }
+        const dayOf = (date: string) => {
+            const number = Temporal.dayDistance(trip.startDate, date) + 1;
+            return number >= 1 && date <= trip.endDate ? `Day ${number}` : date < trip.startDate ? "Before" : "After";
+        };
+        return html`<div class="memories">
+            ${pinned.length ? html`<section class="journal-day journal-day--pinned" data-key="day-pinned">
+                <h2 class="journal-day__title"><small>${icon("sparkle", "icon icon--xs")} In view</small>Kept at the top</h2>
+                ${pinned.map((entry) => this.memory(entry, today))}
+            </section>` : ""}
+            ${[...byDay.entries()].map(([date, dayEntries]) => html`<section class="journal-day" data-key="day-${date}">
+                <h2 class="journal-day__title"><small>${dayOf(date)}</small>${dayName(date, today)}</h2>
+                ${dayEntries.map((entry) => this.memory(entry, today, false))}
+            </section>`)}
+        </div>`;
+    }
+
+    private memory(entry: JournalEntry, today: string, withDay = true): SafeHtml {
         const local = Temporal.instantToTripLocal(entry.occurredAt, this.trip?.timeZone);
         const type = TYPES.find((candidate) => candidate.type === entry.type)?.label ?? "Entry";
         return html`<button class="memory ${entry.pinnedToToday ? "is-pinned" : ""}" type="button" data-act="edit" data-id="${entry.id}" data-key="${entry.id}">
-            <span class="memory__meta">${type} · ${dayName(local.slice(0, 10), today)}${entry.pinnedToToday ? html` · ${icon("sparkle", "icon icon--xs")} in view` : ""}</span>
+            <span class="memory__meta">${type}${withDay ? ` · ${dayName(local.slice(0, 10), today)}` : ""}${entry.pinnedToToday ? html` · ${icon("sparkle", "icon icon--xs")} in view` : ""}</span>
             <span class="memory__text">${entry.content}</span>
         </button>`;
     }

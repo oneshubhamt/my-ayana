@@ -9,9 +9,10 @@ const SIMPLE_ROUTES = Object.freeze({
     "#/inbox": "inbox",
     "#/people": "people",
     "#/documents": "documents",
+    "#/guide": "guide",
 } as const);
 const TRIP_ROUTE = /^#\/trip\/([^/?#]+)$/;
-const TRIP_SECTION_ROUTE = /^#\/trip\/([^/?#]+)\/(journal|rhythm|people)$/;
+const TRIP_SECTION_ROUTE = /^#\/trip\/([^/?#]+)\/(things|journal|rhythm|people)$/;
 
 export const Routes = Object.freeze({
     home: "#/",
@@ -23,6 +24,7 @@ export const Routes = Object.freeze({
     tripSection: (id: TripId | string, section: TripSection) => `#/trip/${encodeURIComponent(id)}/${section}`,
     people: "#/people",
     documents: "#/documents",
+    guide: "#/guide",
 });
 
 export function resolveRoute(hash: string): ResolvedRoute | null {

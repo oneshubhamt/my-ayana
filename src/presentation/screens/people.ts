@@ -5,6 +5,7 @@ import { closestAction, errorMessage, formValue, haptic, html, morph } from "../
 import { dayName } from "../format";
 import { icon } from "../icons";
 import { confirmSheet, emptyNote, openSheet, toast } from "../ui";
+import { hueOf } from "../views/chapters";
 import { adder, sectionFrame } from "./section";
 
 /** The people you met and the places that mattered, on one journey. */
@@ -41,26 +42,31 @@ export class PeopleScreen implements Screen {
         if (!this.root || !this.trip || !this.catalog) return;
         const today = Temporal.dateInTimeZone(new Date(), this.trip.timeZone);
         const when = (instant: string | undefined) => instant ? dayName(Temporal.instantToTripLocal(instant, this.trip?.timeZone).slice(0, 10), today) : "";
+        const head = (glyph: "pin" | "home", title: string, sub: string) => html`<header class="chapter__head">
+            <span class="chapter__medal" aria-hidden="true">${icon(glyph, "icon icon--sm")}</span>
+            <div class="chapter__titles"><h2 class="card__title">${title}</h2><p class="card__sub">${sub}</p></div>
+        </header>`;
+        const people = this.catalog.encounters;
+        const places = this.catalog.places;
         morph(this.root, sectionFrame(this.trip, "People & places", "Who you met and where you went, so they're easy to find again.", html`
-            <section class="card">
-                <h2 class="card__title">People</h2>
-                ${this.catalog.encounters.length ? html`<ul class="cards-list" role="list">${this.catalog.encounters.map(({ encounter, person }) => html`<li data-key="${encounter.id}">
-                    <button class="person-row" type="button" data-act="encounter" data-id="${encounter.id}">
-                        <span class="avatar" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
-                        <span class="person-row__text"><strong>${person.name}</strong><small>${[encounter.context, encounter.place, when(encounter.occurredAt)].filter(Boolean).join(" · ")}</small>
-                            ${encounter.followUpNote ? html`<em>${icon("arrow", "icon icon--xs")} ${encounter.followUpNote}</em>` : ""}</span>
-                    </button>
-                </li>`)}</ul>` : html`<p class="muted">A name and a detail is enough: <em>Ana - guide at the fort</em>.</p>`}
+            <section class="card chapter">
+                ${head("pin", "People", people.length ? `${people.length === 1 ? "1 person" : `${people.length} people`} met on this journey` : "A name and a detail is enough")}
+                ${people.length ? html`<div class="face-grid">${people.map(({ encounter, person }) => html`<button class="face-card" type="button" data-act="encounter" data-id="${encounter.id}" data-key="${encounter.id}">
+                    <span class="face__avatar face__avatar--large" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
+                    <strong>${person.name}</strong>
+                    <small>${[encounter.context, encounter.place, when(encounter.occurredAt)].filter(Boolean).join(" · ")}</small>
+                    ${encounter.followUpNote ? html`<em>${icon("arrow", "icon icon--xs")} ${encounter.followUpNote}</em>` : ""}
+                </button>`)}</div>` : html`<p class="muted">For example <em>Ana - guide at the fort</em>. Meeting someone again finds the same person.</p>`}
                 ${adder("person", "Name - how you met", "Add someone you met")}
             </section>
-            <section class="card">
-                <h2 class="card__title">Places</h2>
-                ${this.catalog.places.length ? html`<ul class="cards-list" role="list">${this.catalog.places.map(({ visit, place }) => html`<li data-key="${visit.id}">
-                    <button class="person-row" type="button" data-act="visit" data-id="${visit.id}">
-                        <span class="avatar avatar--place" aria-hidden="true">${icon("pin", "icon icon--sm")}</span>
-                        <span class="person-row__text"><strong>${place.name}</strong><small>${[visit.context, when(visit.occurredAt)].filter(Boolean).join(" · ")}</small></span>
+            <section class="card chapter">
+                ${head("home", "Places", places.length ? `${places.length === 1 ? "1 place" : `${places.length} places`} that mattered` : "Cafés, viewpoints, the guesthouse you'd go back to")}
+                ${places.length ? html`<ul class="place-list" role="list">${places.map(({ visit, place }) => html`<li data-key="${visit.id}">
+                    <button class="place-row" type="button" data-act="visit" data-id="${visit.id}">
+                        <span class="place-row__pin" aria-hidden="true">${icon("pin", "icon icon--sm")}</span>
+                        <span class="place-row__text"><strong>${place.name}</strong><small>${[visit.context, when(visit.occurredAt)].filter(Boolean).join(" · ")}</small></span>
                     </button>
-                </li>`)}</ul>` : html`<p class="muted">Cafés, viewpoints, the guesthouse you'd go back to.</p>`}
+                </li>`)}</ul>` : ""}
                 ${adder("place", "Place - why it mattered", "Add a place")}
             </section>
         `));
