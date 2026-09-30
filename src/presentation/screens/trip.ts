@@ -15,8 +15,9 @@ import {
 import type { HabitId, ItemId, ItineraryEventId, PayableId, TripId, TripItemId, WorkItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { anticipate, inTurn } from "../anticipate";
+import { spreadColumns, whenLayoutChanges } from "../device";
 import { marksFor } from "../shortcut";
-import { closestAction, errorMessage, formValue, haptic, html, morph, reducedMotion, type SafeHtml } from "../dom";
+import { closestAction, errorMessage, formValue, haptic, html, morph, reducedMotion, swallowNextClick, type SafeHtml } from "../dom";
 import { clock, money, plural, until } from "../format";
 import { icon } from "../icons";
 import { tripHue } from "../sky";
@@ -102,6 +103,7 @@ export class TripScreen implements Screen {
             }
         });
         this.listenForHolds(root);
+        whenLayoutChanges(root, () => this.paint());
         const key = this.view === "things" ? FOCUS_GROUP_KEY : FOCUS_CHAPTER_KEY;
         try { this.openAt = sessionStorage.getItem(key) ?? undefined; sessionStorage.removeItem(key); }
         catch { this.openAt = undefined; }
@@ -110,8 +112,25 @@ export class TripScreen implements Screen {
             const target = event.target instanceof Element ? event.target : null;
             const row = target?.closest<HTMLElement>("[data-thing]");
             const group = target?.closest<HTMLElement>("[data-group-name]");
-            if (row) { event.preventDefault(); this.openThing(row.dataset.thing as TripItemId); }
+            const moment = target?.closest<HTMLElement>(".moment")?.querySelector<HTMLElement>('[data-act="open-moment"]');
+            if (row) {
+                event.preventDefault();
+                if (this.showHoldHint) { this.showHoldHint = false; rememberHint(); }
+                this.openThing(row.dataset.thing as TripItemId);
+            }
             else if (group?.dataset.groupName) { event.preventDefault(); this.renameGroup(group.dataset.groupName); }
+            // Right-clicking a plan opens it, like tapping its name.
+            else if (moment) { event.preventDefault(); moment.click(); }
+        });
+        // A group's name renames on a double-click too, as names do on a desktop.
+        root.addEventListener("dblclick", (event) => {
+            const group = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-group-name]") : null;
+            if (group?.dataset.groupName) { event.preventDefault(); this.renameGroup(group.dataset.groupName); }
+        });
+        // From the keyboard, Shift+Enter opens a thing's details (the Menu key does too).
+        root.addEventListener("keydown", (event) => {
+            const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-thing]") : null;
+            if (event.key === "Enter" && event.shiftKey && row?.dataset.thing) { event.preventDefault(); this.openThing(row.dataset.thing as TripItemId); }
         });
         await this.refresh();
     }
@@ -128,6 +147,8 @@ export class TripScreen implements Screen {
         let target: HTMLElement | undefined;
         let origin = { x: 0, y: 0 };
         let offset = { x: 0, y: 0 };
+        let byMouse = false;
+        let renamedByHold = false;
         const place = (x: number, y: number) => {
             ghost?.style.setProperty("--x", `${x - offset.x}px`);
             ghost?.style.setProperty("--y", `${y - offset.y}px`);
@@ -147,13 +168,20 @@ export class TripScreen implements Screen {
             reset();
             pressed = element;
             origin = { x: event.clientX, y: event.clientY };
+            // With a mouse there's no hold: a click ticks, a drag carries, a right-click opens.
+            byMouse = event.pointerType === "mouse";
+            if (byMouse) {
+                if (element.dataset.thing) lifted = element;
+                else pressed = undefined;
+                return;
+            }
             element.classList.add("is-holding");
             timer = window.setTimeout(() => {
                 element.classList.remove("is-holding");
                 haptic(12);
                 if (this.showHoldHint) { this.showHoldHint = false; rememberHint(); }
                 this.held = { key: element.dataset.thing ?? element.dataset.groupName ?? "", at: Date.now() };
-                if (element.dataset.groupName) { reset(); this.renameGroup(element.dataset.groupName); return; }
+                if (element.dataset.groupName) { reset(); renamedByHold = true; this.renameGroup(element.dataset.groupName); return; }
                 lifted = element;
             }, 460);
         });
@@ -186,13 +214,19 @@ export class TripScreen implements Screen {
         // While something is lifted, the page must not scroll under the finger.
         root.addEventListener("touchmove", (event) => { if (lifted) event.preventDefault(); }, { passive: false });
         root.addEventListener("pointerup", () => {
+            // The rename sheet opened mid-hold; letting go mustn't close it again.
+            if (renamedByHold) { renamedByHold = false; swallowNextClick(); }
             const thing = lifted?.dataset.thing as TripItemId | undefined;
             const group = target?.dataset.dropGroup;
             const carried = Boolean(ghost);
             reset();
             if (!thing) return;
+            // The click that ends a drag or a hold isn't a tap.
+            if (carried) this.held = { key: thing, at: Date.now() };
+            if (carried || !byMouse) swallowNextClick();
             if (carried && group) void this.moveToGroup(thing, group);
-            else if (!carried) this.openThing(thing);
+            // A mouse click ticks (the click handles it); a finger's hold opens the details.
+            else if (!carried && !byMouse) this.openThing(thing);
         });
         root.addEventListener("pointercancel", reset);
     }
@@ -272,7 +306,7 @@ export class TripScreen implements Screen {
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey)}
                 ${this.leaving(journey)}
-                ${order.map((chapter) => this.chapter(chapter, journey))}
+                <div class="chapter-flow">${order.map((chapter) => this.chapter(chapter, journey))}</div>
             </div>`);
         this.focusAddLine();
     }
@@ -445,7 +479,7 @@ export class TripScreen implements Screen {
                 ${suitcase(things)}
                 ${hasAny ? "" : this.quickStart(essentials, journey.suggestions.length > 0)}
                 ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
-                ${spread(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint })}
+                ${spread(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint, columns: spreadColumns() })}
                 ${things.mode === "pack" ? this.newGroupLine() : ""}
                 ${things.mode === "pack" && hasAny ? this.suggestions(journey) : ""}
                 ${things.aside.length ? html`

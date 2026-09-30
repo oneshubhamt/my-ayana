@@ -1,3 +1,4 @@
+import { whenLayoutChanges } from "../device";
 import { marksFor } from "../shortcut";
 import { Routes, type HomeModel, type JourneyModel, type ShelfTrip, type ThingsMode } from "../../application";
 import type { Screen, ScreenContext } from "../contracts";
@@ -27,6 +28,7 @@ export class HomeScreen implements Screen {
     async mount(root: HTMLElement): Promise<void> {
         this.root = root;
         root.addEventListener("click", (event) => { void this.onClick(event); });
+        whenLayoutChanges(root, () => this.paint());
         await this.refresh();
     }
 

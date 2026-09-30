@@ -306,6 +306,7 @@ Presentation is plain TypeScript with no framework:
 
 - `dom.ts` — the `html` tagged template escapes every interpolated value unless it is trusted markup built in code, so user text can never become HTML; `morph` updates the page in place, keeping unchanged elements and focus, and animates keyed (`data-key`) elements to their new positions. Every new position is read before anything moves, and a keyed element moves only by its own share of the movement (its keyed ancestors carry it the rest), so nested things never travel twice; `MOTION` holds the shared spring and durations;
 - `shortcut.ts` — the shortcut in the bar (Things, People & places, Journal & rhythm; a per-device preference) and the marks a journey shows on it: things' progress, today's habits, someone expected today;
+- `device.ts` — screen and pointer: `mouseFirst()` (hover and a fine pointer: words become click / right-click / drag, and a mouse drags without a hold), `wideScreen()` and `spreadColumns()` (2, 3 or 4), and `whenLayoutChanges` to repaint when a breakpoint or pointer changes. Layouts widen at 760px and 1100px; the horizon uses a wider, lower arc on wide screens;
 - `switcher.ts` — hold the shortcut to switch it: the choices rise as a menu (`menuitemradio`), slide and let go or tap; arrow keys open it; the link can't be dragged or long-pressed into the system menu, and the click that ends a hold is swallowed;
 - `anticipate.ts` — a tick, a thing or a group's ring changes in the same frame as the tap; the change is saved behind it and the screen settles to what was stored (or back, if saving failed);
 - `shell.ts` — routing, screen transitions (View Transitions where supported; the next screen is built and filled first, so the transition never waits on data), the + bar and toasts;
@@ -314,6 +315,8 @@ Presentation is plain TypeScript with no framework:
 - `sky.ts` — time-of-day skies and each journey's hue, which tints the whole app while it is on screen.
 
 `styles.css` holds every design token (paper and ink colours, per-journey accents via `--hue`, radii, shadows, motion), dark theme, reduced motion and forced-colours support. Fonts (Fraunces, Instrument Sans; SIL OFL) are bundled in `fonts/` so the app looks the same offline.
+
+Every hold has a mouse and keyboard equivalent (right-click, double-click on a group's name, Shift+Enter, arrow keys), and the click that ends a hold or a drag is swallowed (`swallowNextClick`) so it never lands on the sheet the hold opened.
 
 Accessibility invariants: every action is a real button or link; sheets are native modal dialogs with focus trapping and Escape; route changes move focus to the page heading; 44px touch targets; no sideways scroll at 390px; motion respects prefers-reduced-motion.
 

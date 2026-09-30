@@ -661,6 +661,30 @@ try {
   await click('[data-act="shortcut"][data-choice="things"]');
   await waitFor(`document.querySelector('[data-act="shortcut"][data-choice="things"]')?.getAttribute("aria-checked") === "true"`, "The shortcut is back to Things.");
 
+  // Desktop: the same app with room, and a mouse's manners.
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }, sessionId);
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false }, sessionId);
+  await go(`#/trip/${weekend}`, "trip");
+  await waitFor(`getComputedStyle(document.querySelector(".chapter-flow")).columnCount === "2"`, "On a desktop the journey's parts flow in two columns.");
+  check(await evaluateFor(sessionId, `document.documentElement.scrollWidth <= innerWidth`), "No sideways scrolling at 1440px.");
+  await go(`#/trip/${weekend}/things`, "trip-section");
+  await waitFor(`getComputedStyle(document.querySelector(".spread")).gridTemplateColumns.split(" ").length === 4`, "On a desktop the spread has four columns.");
+  await waitFor(`!document.getAnimations().some((animation) => String(animation.effect?.pseudoElement ?? "").startsWith("::view-transition"))`, "The things page has settled.");
+  const tokenAt = await center(".spread .token");
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: tokenAt.x, y: tokenAt.y, button: "right", buttons: 2, clickCount: 1 }, sessionId);
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: tokenAt.x, y: tokenAt.y, button: "right", buttons: 0, clickCount: 1 }, sessionId);
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing)")`, "Right-clicking a thing opens its details.");
+  await closeSheet();
+  await evaluateFor(sessionId, `document.activeElement?.blur() ?? true`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "/", text: "/", code: "Slash" }, sessionId);
+  await waitFor(`document.activeElement?.matches("[data-capture-input]")`, "“/” jumps to the + bar.");
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, sessionId);
+  // A tablet: wide, but touch.
+  await send("Emulation.setDeviceMetricsOverride", { width: 834, height: 1194, deviceScaleFactor: 2, mobile: true }, sessionId);
+  await go(`#/trip/${weekend}`, "trip");
+  await waitFor(`getComputedStyle(document.querySelector(".chapter-flow")).columnCount === "2" && document.documentElement.scrollWidth <= innerWidth`, "On a tablet the journey uses two columns, with no sideways scrolling.");
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, sessionId);
+
   // Unknown links recover to home.
   await send("Page.navigate", { url: `${appUrl}#/no-such-place` }, sessionId);
   await waitFor(`location.hash === "#/" && Boolean(document.querySelector('[data-screen="home"]'))`, "Unknown routes recover to home.");

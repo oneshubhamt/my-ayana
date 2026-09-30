@@ -313,13 +313,13 @@
       };
       return typeof key2 === "string" || typeof key2 === "number" ? this.remembered(storeName, `=${typeof key2}:${key2}`, read) : read();
     }
-    async getAllFromIndex(storeName, indexName, query) {
+    async getAllFromIndex(storeName, indexName, query2) {
       const read = async () => {
         const database = await this.open();
-        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).index(indexName).getAll(query);
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).index(indexName).getAll(query2);
         return await this.requestToPromise(request2);
       };
-      const records2 = typeof query === "string" || typeof query === "number" ? await this.remembered(storeName, `${indexName}:${typeof query}:${query}`, read) : await read();
+      const records2 = typeof query2 === "string" || typeof query2 === "number" ? await this.remembered(storeName, `${indexName}:${typeof query2}:${query2}`, read) : await read();
       return records2.slice();
     }
     async putRecord(storeName, record) {
@@ -5845,6 +5845,32 @@
     };
   }
 
+  // src/presentation/device.ts
+  var query = (media) => typeof window !== "undefined" ? window.matchMedia?.(media) : void 0;
+  var MOUSE = query("(hover: hover) and (pointer: fine)");
+  var TABLET = query("(min-width: 760px)");
+  var DESKTOP = query("(min-width: 1100px)");
+  function mouseFirst() {
+    return MOUSE?.matches ?? false;
+  }
+  function wideScreen() {
+    return TABLET?.matches ?? false;
+  }
+  function spreadColumns() {
+    return DESKTOP?.matches ? 4 : TABLET?.matches ? 3 : 2;
+  }
+  function whenLayoutChanges(root, repaint) {
+    const lists = [MOUSE, TABLET, DESKTOP].filter((list) => Boolean(list));
+    const listener = () => {
+      if (!root.isConnected) {
+        lists.forEach((list) => list.removeEventListener("change", listener));
+        return;
+      }
+      repaint();
+    };
+    lists.forEach((list) => list.addEventListener("change", listener));
+  }
+
   // src/presentation/dom.ts
   var SafeHtml = class {
     constructor(value) {
@@ -5996,6 +6022,14 @@
     else root.querySelectorAll("[data-entering]").forEach((element) => {
       delete element.dataset.entering;
     });
+  }
+  function swallowNextClick() {
+    const swallow = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener("click", swallow, { capture: true, once: true });
+    window.setTimeout(() => document.removeEventListener("click", swallow, { capture: true }), 0);
   }
   function haptic(pattern = 8) {
     try {
@@ -6229,14 +6263,6 @@
     let holding = false;
     let moved = false;
     let hovered;
-    const swallowNextClick = () => {
-      const swallow = (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-      };
-      document.addEventListener("click", swallow, { capture: true, once: true });
-      window.setTimeout(() => document.removeEventListener("click", swallow, { capture: true }), 0);
-    };
     const items = () => [...menu.querySelectorAll("[data-switch]")];
     const paint = () => {
       const chosen = shortcut();
@@ -6281,7 +6307,14 @@
       toast(`Shortcut · ${SHORTCUTS.find((option) => option.choice === choice)?.label ?? ""}`);
     };
     button.draggable = false;
-    button.addEventListener("contextmenu", (event) => event.preventDefault());
+    button.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      if (!holding && menu.hidden) {
+        window.clearTimeout(timer);
+        pointer = void 0;
+        open(true);
+      }
+    });
     button.addEventListener("dragstart", (event) => event.preventDefault());
     button.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || !menu.hidden) return;
@@ -6372,7 +6405,7 @@
       const tip2 = document.createElement("button");
       tip2.type = "button";
       tip2.className = "switcher-tip";
-      tip2.textContent = "Hold to switch: things, people, journal";
+      tip2.textContent = `${mouseFirst() ? "Right-click" : "Hold"} to switch: things, people, journal`;
       const leave = () => {
         dismissTip("shortcut");
         if (reducedMotion()) {
@@ -6487,11 +6520,16 @@
     const elapsed = ((dayNumber ?? 1) - 1 + withinDay) / Math.max(1, dayCount);
     return Math.min(0.97, Math.max(0.03, elapsed));
   }
-  function arcPoint(progress) {
+  function arcPoint(progress, width = 320) {
     const t = Math.min(1, Math.max(0, progress));
-    const x = (1 - t) * (1 - t) * 16 + 2 * (1 - t) * t * 160 + t * t * 304;
+    const end = width - 16;
+    const middle = width / 2;
+    const x = (1 - t) * (1 - t) * 16 + 2 * (1 - t) * t * middle + t * t * end;
     const y = (1 - t) * (1 - t) * 104 + 2 * (1 - t) * t * -28 + t * t * 104;
     return { x, y };
+  }
+  function arcPath(width = 320) {
+    return `M16 104 Q${width / 2} -28 ${width - 16} 104`;
   }
 
   // src/presentation/screens/section.ts
@@ -7037,15 +7075,16 @@
   }).join(""));
   function horizon(journey) {
     const progress = journeyProgress(journey.dayNumber, journey.dayCount, journey.phase, journey.localHour + journey.localMinute / 60);
-    const point = arcPoint(progress);
+    const width = wideScreen() ? 640 : 320;
+    const point = arcPoint(progress, width);
     const night = skyFor(journey.localHour) === "night";
-    const path = "M16 104 Q160 -28 304 104";
-    return html`<svg class="horizon" viewBox="0 0 320 120" role="img" aria-label="${Math.round(progress * 100)}% of the way through the journey">
-        <path class="horizon__ground" d="M0 110 H320"/>
+    const path = arcPath(width);
+    return html`<svg class="horizon" viewBox="0 0 ${width} 120" role="img" aria-label="${Math.round(progress * 100)}% of the way through the journey">
+        <path class="horizon__ground" d="M0 110 H${width}"/>
         <path class="horizon__ahead" d="${path}" pathLength="100"/>
         <path class="horizon__done" d="${path}" pathLength="100" style="stroke-dasharray:${(progress * 100).toFixed(2)} 100"/>
         <circle class="horizon__stop" cx="16" cy="104" r="3.5"/>
-        <circle class="horizon__stop" cx="304" cy="104" r="3.5"/>
+        <circle class="horizon__stop" cx="${width - 16}" cy="104" r="3.5"/>
         <g class="horizon__you" style="transform:translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px)">
             <circle class="horizon__glow" r="18"/>
             <circle class="horizon__body ${night ? "is-moon" : ""}" r="8"/>
@@ -7361,6 +7400,7 @@
       root.addEventListener("click", (event) => {
         void this.onClick(event);
       });
+      whenLayoutChanges(root, () => this.paint());
       await this.refresh();
     }
     async refresh() {
@@ -9117,6 +9157,13 @@
         ["Hold, then drag", "Carry it into another group."],
         ["Hold a group's name", "Rename it (use another group's name to merge them)."]
       ],
+      mouseGestures: [
+        ["Click a thing", "Tick it for this moment. Click again to undo."],
+        ["Click a group's ring", "Tick the whole group."],
+        ["Right-click a thing", "Its details: how many, still to get, not sure yet, bought here, bag, where it is now, its status."],
+        ["Drag a thing", "Carry it into another group."],
+        ["Right-click or double-click a group's name", "Rename it (use another group's name to merge them)."]
+      ],
       tries: ["Snacks: 4 granola bars, dates?", "adapter (to buy)", "trimmer charger?"]
     },
     {
@@ -9192,6 +9239,20 @@
       ]
     },
     {
+      id: "keys",
+      icon: "edit",
+      title: "Mouse & keyboard",
+      desktopOnly: true,
+      lead: "On a computer, everything a finger does has a click, a right-click or a key.",
+      points: [
+        html`<kbd>/</kbd> jumps to the <strong>+</strong> bar from anywhere; <kbd>Esc</kbd> clears it, or closes a sheet.`,
+        html`Right-click a thing for its details, or focus it and press <kbd>Shift</kbd> + <kbd>Enter</kbd>. Right-click a plan to open it.`,
+        html`<kbd>←</kbd> <kbd>→</kbd> walk the days, the parts under the sky and Home's tiles. In the one-by-one check, <kbd>→</kbd> is yes and <kbd>←</kbd> is not yet.`,
+        html`Right-click the shortcut at the right of the bar to switch it, or focus it and press <kbd>↑</kbd>.`,
+        html`A mouse wheel scrolls the rows that scroll sideways.`
+      ]
+    },
+    {
       id: "safety",
       icon: "shield",
       title: "Keeping it safe",
@@ -9241,6 +9302,7 @@
     paint() {
       if (!this.root) return;
       const trip = this.trip;
+      const parts = PARTS.filter((part) => !part.desktopOnly || mouseFirst());
       morph(this.root, html`<div class="page guide" ${trip ? html`style="--hue:${tripHue(trip.id)}"` : ""}>
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
             <header class="page-head">
@@ -9251,17 +9313,18 @@
             <section class="card guide__habits" aria-label="Three habits">
                 <ol role="list">
                     <li><span>1</span><p><strong>Type into +.</strong> A few words are enough; it works out what you mean.</p></li>
-                    <li><span>2</span><p><strong>Tap to tick. Hold for more.</strong> Holding a thing opens it; hold and drag to move it.</p></li>
+                    <li><span>2</span><p>${mouseFirst() ? html`<strong>Click to tick. Right-click for more.</strong> Right-clicking a thing opens it; drag it to move it.` : html`<strong>Tap to tick. Hold for more.</strong> Holding a thing opens it; hold and drag to move it.`}</p></li>
                     <li><span>3</span><p><strong>Every part opens with its arrow.</strong> The card is the glance; the arrow is everything.</p></li>
                 </ol>
             </section>
             <nav class="chapters" aria-label="Parts of the guide">
-                ${PARTS.map((part) => html`<button class="chapters__item" type="button" data-act="guide-part" data-part="${part.id}">${icon(part.icon, "icon icon--sm")}<span>${part.title}</span></button>`)}
+                ${parts.map((part) => html`<button class="chapters__item" type="button" data-act="guide-part" data-part="${part.id}">${icon(part.icon, "icon icon--sm")}<span>${part.title}</span></button>`)}
             </nav>
-            ${PARTS.map((part) => this.part(part))}
+            ${parts.map((part) => this.part(part))}
         </div>`);
     }
     part(part) {
+      const gestures = mouseFirst() ? part.mouseGestures ?? part.gestures : part.gestures;
       return html`<section class="card chapter guide__part" id="guide-${part.id}" aria-labelledby="guide-${part.id}-title">
             <header class="chapter__head">
                 <span class="chapter__medal" aria-hidden="true">${icon(part.icon, "icon icon--sm")}</span>
@@ -9271,7 +9334,7 @@
                 </div>
             </header>
             <ul class="guide__points" role="list">${part.points.map((point) => html`<li>${point}</li>`)}</ul>
-            ${part.gestures ? html`<dl class="guide__gestures">${part.gestures.map(([gesture, meaning]) => html`<div><dt>${gesture}</dt><dd>${meaning}</dd></div>`)}</dl>` : ""}
+            ${gestures ? html`<dl class="guide__gestures">${gestures.map(([gesture, meaning]) => html`<div><dt>${gesture}</dt><dd>${meaning}</dd></div>`)}</dl>` : ""}
             ${part.tries?.length ? html`<div class="guide__tries"><p class="guide__try-label">Try</p>
                 ${part.tries.map((text) => html`<button class="chip chip--try" type="button" data-act="try" data-text="${text}">${text}</button>`)}
             </div>` : ""}
@@ -9956,16 +10019,17 @@
     if (state.draftGroup && !groups.some((group) => group.name.toLowerCase() === state.draftGroup?.toLowerCase())) {
       groups.push({ name: state.draftGroup, entries: [], done: 0, total: 0, complete: false });
     }
-    const columns = [[], []];
-    const heights = [0, 0];
+    const count = Math.max(1, state.columns ?? 2);
+    const columns = Array.from({ length: count }, () => []);
+    const heights = Array.from({ length: count }, () => 0);
     for (const group of groups) {
-      const target = (heights[0] ?? 0) <= (heights[1] ?? 0) ? 0 : 1;
-      columns[target].push(group);
+      const target = heights.indexOf(Math.min(...heights));
+      columns[target]?.push(group);
       heights[target] = (heights[target] ?? 0) + group.entries.length + 2.5;
     }
     const done = THINGS_MODES[things.mode].done;
-    return html`${state.showHint && groups.length ? html`<p class="spread__hint" id="hold-hint">Tap to tick · hold for details, or hold and drag</p>` : ""}
-    <div class="spread">
+    return html`${state.showHint && groups.length ? html`<p class="spread__hint" id="hold-hint">${mouseFirst() ? "Click to tick · right-click for details · drag to another group" : "Tap to tick · hold for details, or hold and drag"}</p>` : ""}
+    <div class="spread" style="--columns:${count}">
         ${columns.map((column, index) => html`<div class="spread__col" data-key="col-${index}">${column.map((group) => pouch(group, things.mode, done, state))}</div>`)}
     </div>`;
   }
@@ -10174,6 +10238,7 @@
         }
       });
       this.listenForHolds(root);
+      whenLayoutChanges(root, () => this.paint());
       const key2 = this.view === "things" ? FOCUS_GROUP_KEY : FOCUS_CHAPTER_KEY;
       try {
         this.openAt = sessionStorage.getItem(key2) ?? void 0;
@@ -10189,12 +10254,34 @@
         const target = event.target instanceof Element ? event.target : null;
         const row = target?.closest("[data-thing]");
         const group = target?.closest("[data-group-name]");
+        const moment = target?.closest(".moment")?.querySelector('[data-act="open-moment"]');
         if (row) {
           event.preventDefault();
+          if (this.showHoldHint) {
+            this.showHoldHint = false;
+            rememberHint();
+          }
           this.openThing(row.dataset.thing);
         } else if (group?.dataset.groupName) {
           event.preventDefault();
           this.renameGroup(group.dataset.groupName);
+        } else if (moment) {
+          event.preventDefault();
+          moment.click();
+        }
+      });
+      root.addEventListener("dblclick", (event) => {
+        const group = event.target instanceof Element ? event.target.closest("[data-group-name]") : null;
+        if (group?.dataset.groupName) {
+          event.preventDefault();
+          this.renameGroup(group.dataset.groupName);
+        }
+      });
+      root.addEventListener("keydown", (event) => {
+        const row = event.target instanceof Element ? event.target.closest("[data-thing]") : null;
+        if (event.key === "Enter" && event.shiftKey && row?.dataset.thing) {
+          event.preventDefault();
+          this.openThing(row.dataset.thing);
         }
       });
       await this.refresh();
@@ -10211,6 +10298,8 @@
       let target;
       let origin = { x: 0, y: 0 };
       let offset = { x: 0, y: 0 };
+      let byMouse = false;
+      let renamedByHold = false;
       const place = (x, y) => {
         ghost?.style.setProperty("--x", `${x - offset.x}px`);
         ghost?.style.setProperty("--y", `${y - offset.y}px`);
@@ -10230,6 +10319,12 @@
         reset();
         pressed = element;
         origin = { x: event.clientX, y: event.clientY };
+        byMouse = event.pointerType === "mouse";
+        if (byMouse) {
+          if (element.dataset.thing) lifted = element;
+          else pressed = void 0;
+          return;
+        }
         element.classList.add("is-holding");
         timer = window.setTimeout(() => {
           element.classList.remove("is-holding");
@@ -10241,6 +10336,7 @@
           this.held = { key: element.dataset.thing ?? element.dataset.groupName ?? "", at: Date.now() };
           if (element.dataset.groupName) {
             reset();
+            renamedByHold = true;
             this.renameGroup(element.dataset.groupName);
             return;
           }
@@ -10279,13 +10375,19 @@
         if (lifted) event.preventDefault();
       }, { passive: false });
       root.addEventListener("pointerup", () => {
+        if (renamedByHold) {
+          renamedByHold = false;
+          swallowNextClick();
+        }
         const thing = lifted?.dataset.thing;
         const group = target?.dataset.dropGroup;
         const carried = Boolean(ghost);
         reset();
         if (!thing) return;
+        if (carried) this.held = { key: thing, at: Date.now() };
+        if (carried || !byMouse) swallowNextClick();
         if (carried && group) void this.moveToGroup(thing, group);
-        else if (!carried) this.openThing(thing);
+        else if (!carried && !byMouse) this.openThing(thing);
       });
       root.addEventListener("pointercancel", reset);
     }
@@ -10357,7 +10459,7 @@
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey)}
                 ${this.leaving(journey)}
-                ${order.map((chapter) => this.chapter(chapter, journey))}
+                <div class="chapter-flow">${order.map((chapter) => this.chapter(chapter, journey))}</div>
             </div>`);
       this.focusAddLine();
     }
@@ -10516,7 +10618,7 @@
                 ${suitcase(things)}
                 ${hasAny ? "" : this.quickStart(essentials, journey.suggestions.length > 0)}
                 ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
-                ${spread(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint })}
+                ${spread(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint, columns: spreadColumns() })}
                 ${things.mode === "pack" ? this.newGroupLine() : ""}
                 ${things.mode === "pack" && hasAny ? this.suggestions(journey) : ""}
                 ${things.aside.length ? html`
@@ -10940,6 +11042,7 @@
         }
       }, true);
       document.addEventListener("touchstart", () => void 0, { passive: true });
+      this.forKeyboardAndMouse();
       this.stillWhenHidden();
       this.deps.router.start((route) => {
         void this.show(route);
@@ -10996,6 +11099,56 @@
       this.markCurrent();
       if (previous) next.querySelector("[data-focus-target]")?.focus({ preventScroll: true });
       document.title = this.titleFor(route, next);
+    }
+    /**
+     * Desktop and tablet manners: "/" jumps to the + bar; arrow keys walk a row of days or
+     * parts; a mouse wheel scrolls the rows that scroll sideways; icon-only buttons name
+     * themselves when hovered.
+     */
+    forKeyboardAndMouse() {
+      const typing = (target) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+      document.addEventListener("keydown", (event) => {
+        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.key === "/" && !typing(event.target) && !document.querySelector("dialog[open]:not(.is-closing)")) {
+          event.preventDefault();
+          if (document.querySelector("dialog.is-closing")) window.setTimeout(() => this.input.focus(), 240);
+          else this.input.focus();
+          return;
+        }
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        const current = event.target instanceof HTMLElement ? event.target.closest(".ribbon__day, .chapters__item, .segmented__item, .tile__link") : null;
+        if (!current?.parentElement) return;
+        const kind = [...current.classList].find((name) => /^(ribbon__day|chapters__item|segmented__item|tile__link)$/.test(name)) ?? "";
+        const scope = kind === "tile__link" ? current.closest(".tiles") : current.parentElement;
+        const row = [...scope?.querySelectorAll(`.${kind}`) ?? []];
+        const next = row[row.indexOf(current) + (event.key === "ArrowRight" ? 1 : -1)];
+        if (next) {
+          event.preventDefault();
+          next.focus();
+          next.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      });
+      document.addEventListener("wheel", (event) => {
+        if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+        const wheel = event.deltaMode !== 0 || Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 40;
+        if (!wheel) return;
+        let element = event.target instanceof Element ? event.target : null;
+        while (element && element !== document.body) {
+          if (element instanceof HTMLElement && element.scrollWidth > element.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(element).overflowX)) {
+            const room = event.deltaY > 0 ? element.scrollWidth - element.clientWidth - element.scrollLeft : element.scrollLeft;
+            if (room <= 0) return;
+            event.preventDefault();
+            element.scrollLeft += event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+            return;
+          }
+          element = element.parentElement;
+        }
+      }, { passive: false });
+      document.addEventListener("mouseover", (event) => {
+        const button = event.target instanceof Element ? event.target.closest(".icon-btn, .dock__btn, .capture__plus, .capture__go, .topbar__back") : null;
+        const label = button?.getAttribute("aria-label");
+        if (button && label && !button.hasAttribute("title")) button.title = label;
+      });
     }
     /** A sky out of view stops moving; nothing is drawn for it until it scrolls back. */
     stillWhenHidden() {

@@ -35,11 +35,23 @@ export function journeyProgress(dayNumber: number | undefined, dayCount: number,
     return Math.min(0.97, Math.max(0.03, elapsed));
 }
 
-/** A point on the horizon arc (viewBox 0 0 320 120) for a progress between 0 and 1. */
-export function arcPoint(progress: number): { x: number; y: number } {
+/** The horizon's width in its own units: 320 on a phone; wider (and so lower) on a wide screen. */
+export type ArcWidth = 320 | 640;
+
+/**
+ * A point on the horizon arc (viewBox 0 0 `width` 120) for a progress between 0 and 1.
+ * The wide arc is the same curve stretched sideways, so the sun keeps its place on it.
+ */
+export function arcPoint(progress: number, width: ArcWidth = 320): { x: number; y: number } {
     const t = Math.min(1, Math.max(0, progress));
-    // Quadratic Bézier from (16,104) through control (160,-28) to (304,104).
-    const x = (1 - t) * (1 - t) * 16 + 2 * (1 - t) * t * 160 + t * t * 304;
+    const end = width - 16;
+    const middle = width / 2;
+    // Quadratic Bézier from (16,104) through control (middle,-28) to (end,104).
+    const x = (1 - t) * (1 - t) * 16 + 2 * (1 - t) * t * middle + t * t * end;
     const y = (1 - t) * (1 - t) * 104 + 2 * (1 - t) * t * -28 + t * t * 104;
     return { x, y };
+}
+
+export function arcPath(width: ArcWidth = 320): string {
+    return `M16 104 Q${width / 2} -28 ${width - 16} 104`;
 }

@@ -131,6 +131,7 @@ export class AppShell {
         }, true);
         // iOS shows :active (the pressed look) only once a page listens for touches.
         document.addEventListener("touchstart", () => undefined, { passive: true });
+        this.forKeyboardAndMouse();
         this.stillWhenHidden();
         this.deps.router.start((route) => { void this.show(route); });
         void this.deps.storage.check();
@@ -186,6 +187,57 @@ export class AppShell {
         this.markCurrent();
         if (previous) next.querySelector<HTMLElement>("[data-focus-target]")?.focus({ preventScroll: true });
         document.title = this.titleFor(route, next);
+    }
+
+    /**
+     * Desktop and tablet manners: "/" jumps to the + bar; arrow keys walk a row of days or
+     * parts; a mouse wheel scrolls the rows that scroll sideways; icon-only buttons name
+     * themselves when hovered.
+     */
+    private forKeyboardAndMouse(): void {
+        const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+        document.addEventListener("keydown", (event) => {
+            if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+            if (event.key === "/" && !typing(event.target) && !document.querySelector("dialog[open]:not(.is-closing)")) {
+                event.preventDefault();
+                // A sheet on its way out still holds the page for a moment; focus once it's gone.
+                if (document.querySelector("dialog.is-closing")) window.setTimeout(() => this.input.focus(), 240);
+                else this.input.focus();
+                return;
+            }
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            const current = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>(".ribbon__day, .chapters__item, .segmented__item, .tile__link") : null;
+            if (!current?.parentElement) return;
+            const kind = [...current.classList].find((name) => /^(ribbon__day|chapters__item|segmented__item|tile__link)$/.test(name)) ?? "";
+            const scope = kind === "tile__link" ? current.closest(".tiles") : current.parentElement;
+            const row = [...(scope?.querySelectorAll<HTMLElement>(`.${kind}`) ?? [])];
+            const next = row[row.indexOf(current) + (event.key === "ArrowRight" ? 1 : -1)];
+            if (next) { event.preventDefault(); next.focus(); next.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+        });
+        // A mouse wheel only scrolls up and down; over a row that scrolls sideways, it scrolls the row.
+        document.addEventListener("wheel", (event) => {
+            if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+            // Trackpads already scroll sideways; only a wheel's notches (whole, large steps) are turned.
+            const wheel = event.deltaMode !== 0 || (Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 40);
+            if (!wheel) return;
+            let element = event.target instanceof Element ? event.target : null;
+            while (element && element !== document.body) {
+                if (element instanceof HTMLElement && element.scrollWidth > element.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(element).overflowX)) {
+                    const room = event.deltaY > 0 ? element.scrollWidth - element.clientWidth - element.scrollLeft : element.scrollLeft;
+                    // At either end, the page scrolls on as usual.
+                    if (room <= 0) return;
+                    event.preventDefault();
+                    element.scrollLeft += event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+                    return;
+                }
+                element = element.parentElement;
+            }
+        }, { passive: false });
+        document.addEventListener("mouseover", (event) => {
+            const button = event.target instanceof Element ? event.target.closest<HTMLElement>(".icon-btn, .dock__btn, .capture__plus, .capture__go, .topbar__back") : null;
+            const label = button?.getAttribute("aria-label");
+            if (button && label && !button.hasAttribute("title")) button.title = label;
+        });
     }
 
     /** A sky out of view stops moving; nothing is drawn for it until it scrolls back. */

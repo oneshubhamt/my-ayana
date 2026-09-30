@@ -1,7 +1,8 @@
 import type { JourneyModel } from "../../application";
 import { html, trusted, type SafeHtml } from "../dom";
 import { dateRange, localClock } from "../format";
-import { arcPoint, journeyProgress, skyFor, tripHue } from "../sky";
+import { wideScreen } from "../device";
+import { arcPath, arcPoint, journeyProgress, skyFor, tripHue, type ArcWidth } from "../sky";
 
 export function eyebrow(journey: JourneyModel): string {
     switch (journey.phase) {
@@ -26,15 +27,17 @@ const STARS = trusted(Array.from({ length: 18 }, (_, index) => {
 
 export function horizon(journey: JourneyModel): SafeHtml {
     const progress = journeyProgress(journey.dayNumber, journey.dayCount, journey.phase, journey.localHour + journey.localMinute / 60);
-    const point = arcPoint(progress);
+    // On a wide screen the horizon is wider and lower, so the sky doesn't grow taller than the window.
+    const width: ArcWidth = wideScreen() ? 640 : 320;
+    const point = arcPoint(progress, width);
     const night = skyFor(journey.localHour) === "night";
-    const path = "M16 104 Q160 -28 304 104";
-    return html`<svg class="horizon" viewBox="0 0 320 120" role="img" aria-label="${Math.round(progress * 100)}% of the way through the journey">
-        <path class="horizon__ground" d="M0 110 H320"/>
+    const path = arcPath(width);
+    return html`<svg class="horizon" viewBox="0 0 ${width} 120" role="img" aria-label="${Math.round(progress * 100)}% of the way through the journey">
+        <path class="horizon__ground" d="M0 110 H${width}"/>
         <path class="horizon__ahead" d="${path}" pathLength="100"/>
         <path class="horizon__done" d="${path}" pathLength="100" style="stroke-dasharray:${(progress * 100).toFixed(2)} 100"/>
         <circle class="horizon__stop" cx="16" cy="104" r="3.5"/>
-        <circle class="horizon__stop" cx="304" cy="104" r="3.5"/>
+        <circle class="horizon__stop" cx="${width - 16}" cy="104" r="3.5"/>
         <g class="horizon__you" style="transform:translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px)">
             <circle class="horizon__glow" r="18"/>
             <circle class="horizon__body ${night ? "is-moon" : ""}" r="8"/>

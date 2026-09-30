@@ -1,3 +1,4 @@
+import { mouseFirst } from "../device";
 import type { Trip } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, haptic, html, morph, type SafeHtml } from "../dom";
@@ -17,6 +18,10 @@ interface Part {
     readonly tries?: readonly string[];
     /** Gestures: what each touch does here. */
     readonly gestures?: readonly (readonly [string, string])[];
+    /** The same, with a mouse or trackpad. */
+    readonly mouseGestures?: readonly (readonly [string, string])[];
+    /** Only worth showing with a mouse and keyboard. */
+    readonly desktopOnly?: boolean;
 }
 
 const PARTS: readonly Part[] = [
@@ -49,6 +54,13 @@ const PARTS: readonly Part[] = [
             ["Hold a thing", "Its details: how many, still to get, not sure yet, bought here, bag, where it is now, its status."],
             ["Hold, then drag", "Carry it into another group."],
             ["Hold a group's name", "Rename it (use another group's name to merge them)."],
+        ],
+        mouseGestures: [
+            ["Click a thing", "Tick it for this moment. Click again to undo."],
+            ["Click a group's ring", "Tick the whole group."],
+            ["Right-click a thing", "Its details: how many, still to get, not sure yet, bought here, bag, where it is now, its status."],
+            ["Drag a thing", "Carry it into another group."],
+            ["Right-click or double-click a group's name", "Rename it (use another group's name to merge them)."],
         ],
         tries: ["Snacks: 4 granola bars, dates?", "adapter (to buy)", "trimmer charger?"],
     },
@@ -113,6 +125,17 @@ const PARTS: readonly Part[] = [
         ],
     },
     {
+        id: "keys", icon: "edit", title: "Mouse & keyboard", desktopOnly: true,
+        lead: "On a computer, everything a finger does has a click, a right-click or a key.",
+        points: [
+            html`<kbd>/</kbd> jumps to the <strong>+</strong> bar from anywhere; <kbd>Esc</kbd> clears it, or closes a sheet.`,
+            html`Right-click a thing for its details, or focus it and press <kbd>Shift</kbd> + <kbd>Enter</kbd>. Right-click a plan to open it.`,
+            html`<kbd>←</kbd> <kbd>→</kbd> walk the days, the parts under the sky and Home's tiles. In the one-by-one check, <kbd>→</kbd> is yes and <kbd>←</kbd> is not yet.`,
+            html`Right-click the shortcut at the right of the bar to switch it, or focus it and press <kbd>↑</kbd>.`,
+            html`A mouse wheel scrolls the rows that scroll sideways.`,
+        ],
+    },
+    {
         id: "safety", icon: "shield", title: "Keeping it safe",
         lead: "Everything stays in this browser, on this device. Nothing is uploaded.",
         points: [
@@ -164,6 +187,7 @@ export class GuideScreen implements Screen {
     private paint(): void {
         if (!this.root) return;
         const trip = this.trip;
+        const parts = PARTS.filter((part) => !part.desktopOnly || mouseFirst());
         morph(this.root, html`<div class="page guide" ${trip ? html`style="--hue:${tripHue(trip.id)}"` : ""}>
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
             <header class="page-head">
@@ -174,18 +198,21 @@ export class GuideScreen implements Screen {
             <section class="card guide__habits" aria-label="Three habits">
                 <ol role="list">
                     <li><span>1</span><p><strong>Type into +.</strong> A few words are enough; it works out what you mean.</p></li>
-                    <li><span>2</span><p><strong>Tap to tick. Hold for more.</strong> Holding a thing opens it; hold and drag to move it.</p></li>
+                    <li><span>2</span><p>${mouseFirst()
+                        ? html`<strong>Click to tick. Right-click for more.</strong> Right-clicking a thing opens it; drag it to move it.`
+                        : html`<strong>Tap to tick. Hold for more.</strong> Holding a thing opens it; hold and drag to move it.`}</p></li>
                     <li><span>3</span><p><strong>Every part opens with its arrow.</strong> The card is the glance; the arrow is everything.</p></li>
                 </ol>
             </section>
             <nav class="chapters" aria-label="Parts of the guide">
-                ${PARTS.map((part) => html`<button class="chapters__item" type="button" data-act="guide-part" data-part="${part.id}">${icon(part.icon, "icon icon--sm")}<span>${part.title}</span></button>`)}
+                ${parts.map((part) => html`<button class="chapters__item" type="button" data-act="guide-part" data-part="${part.id}">${icon(part.icon, "icon icon--sm")}<span>${part.title}</span></button>`)}
             </nav>
-            ${PARTS.map((part) => this.part(part))}
+            ${parts.map((part) => this.part(part))}
         </div>`);
     }
 
     private part(part: Part): SafeHtml {
+        const gestures = mouseFirst() ? part.mouseGestures ?? part.gestures : part.gestures;
         return html`<section class="card chapter guide__part" id="guide-${part.id}" aria-labelledby="guide-${part.id}-title">
             <header class="chapter__head">
                 <span class="chapter__medal" aria-hidden="true">${icon(part.icon, "icon icon--sm")}</span>
@@ -195,7 +222,7 @@ export class GuideScreen implements Screen {
                 </div>
             </header>
             <ul class="guide__points" role="list">${part.points.map((point) => html`<li>${point}</li>`)}</ul>
-            ${part.gestures ? html`<dl class="guide__gestures">${part.gestures.map(([gesture, meaning]) => html`<div><dt>${gesture}</dt><dd>${meaning}</dd></div>`)}</dl>` : ""}
+            ${gestures ? html`<dl class="guide__gestures">${gestures.map(([gesture, meaning]) => html`<div><dt>${gesture}</dt><dd>${meaning}</dd></div>`)}</dl>` : ""}
             ${part.tries?.length ? html`<div class="guide__tries"><p class="guide__try-label">Try</p>
                 ${part.tries.map((text) => html`<button class="chip chip--try" type="button" data-act="try" data-text="${text}">${text}</button>`)}
             </div>` : ""}

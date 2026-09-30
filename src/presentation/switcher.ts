@@ -1,4 +1,5 @@
-import { haptic, html, morph, reducedMotion } from "./dom";
+import { mouseFirst } from "./device";
+import { haptic, html, morph, reducedMotion, swallowNextClick } from "./dom";
 import { icon } from "./icons";
 import { SHORTCUTS, shortcut, writeShortcut, type ShortcutChoice } from "./shortcut";
 import { dismissTip, toast } from "./ui";
@@ -30,13 +31,6 @@ export function attachSwitcher(button: HTMLAnchorElement, host: HTMLElement): vo
     let holding = false;
     let moved = false;
     let hovered: HTMLElement | undefined;
-    /** Letting go of a hold also sends a click to whatever is under the finger; it isn't a tap. */
-    const swallowNextClick = () => {
-        const swallow = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); };
-        document.addEventListener("click", swallow, { capture: true, once: true });
-        // That click comes straight after letting go; the next tap is a real one.
-        window.setTimeout(() => document.removeEventListener("click", swallow, { capture: true }), 0);
-    };
 
     const items = () => [...menu.querySelectorAll<HTMLElement>("[data-switch]")];
     const paint = () => {
@@ -82,7 +76,11 @@ export function attachSwitcher(button: HTMLAnchorElement, host: HTMLElement): vo
     // A long press on a link would otherwise bring up the phone's own link menu, and a held
     // link can be dragged away and dropped (into the + bar, say). The shortcut is neither.
     button.draggable = false;
-    button.addEventListener("contextmenu", (event) => event.preventDefault());
+    // With a mouse, a right-click opens the choices, as a long press does with a finger.
+    button.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        if (!holding && menu.hidden) { window.clearTimeout(timer); pointer = undefined; open(true); }
+    });
     button.addEventListener("dragstart", (event) => event.preventDefault());
     button.addEventListener("pointerdown", (event) => {
         if (event.button !== 0 || !menu.hidden) return;
@@ -156,7 +154,7 @@ export function offerSwitcherTip(host: HTMLElement, button: HTMLElement): void {
         const tip = document.createElement("button");
         tip.type = "button";
         tip.className = "switcher-tip";
-        tip.textContent = "Hold to switch: things, people, journal";
+        tip.textContent = `${mouseFirst() ? "Right-click" : "Hold"} to switch: things, people, journal`;
         const leave = () => {
             dismissTip("shortcut");
             if (reducedMotion()) { tip.remove(); return; }

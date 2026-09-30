@@ -798,7 +798,7 @@ small { font-size: .8em; }
 .suitcase__part:only-child i { border-radius: 999px; }
 .suitcase__part.is-complete i { background: var(--accent); }
 
-.spread { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; margin-inline: -6px; }
+.spread { display: grid; grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr)); gap: 10px; align-items: start; margin-inline: -6px; }
 .spread__col { display: grid; gap: 10px; align-content: start; min-width: 0; }
 @media (max-width: 350px) { .spread { grid-template-columns: minmax(0, 1fr); } }
 .spread__hint { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--ink-3); font-size: .8rem; text-align: center; margin: -4px 0 -2px; }
@@ -1425,12 +1425,52 @@ button.ledger__what { text-align: left; min-height: 44px; }
 
 /* ------------------------------------------------------------------ larger screens */
 
-@media (min-width: 900px) {
-  :root { --page: 680px; --gutter: 24px; }
-  .page { padding-top: 32px; gap: 18px; }
-  .hero--full { min-height: 400px; }
+/* A journey's parts, one after another; on a wide screen, the leading one across and the rest in two columns. */
+.chapter-flow { display: flex; flex-direction: column; gap: 14px; }
+
+/* Tablets and up: the same design, given room. */
+@media (min-width: 760px) {
+  :root { --gutter: 24px; }
+  .page { padding-top: 28px; gap: 18px; }
+  .page.home, .page.trip, .page.section-page:has(.spread) { --page: 1040px; }
+  .page.section-page { --page: 860px; }
+  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .chapter-flow { display: block; columns: 2; column-gap: 18px; }
+  .chapter-flow > * { break-inside: avoid; margin-bottom: 18px; }
+  .chapter-flow > :first-child { column-span: all; }
+  .hero--full { min-height: 380px; }
   .postcard { flex-basis: 176px; }
 }
+@media (min-width: 1100px) {
+  .page.home, .page.trip, .page.section-page:has(.spread) { --page: 1120px; }
+  .hero--full { min-height: 420px; }
+  .face-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+}
+
+/* Keys, named where the guide mentions them. */
+kbd {
+  display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; padding: 0 .4em; border-radius: 6px;
+  background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-strong), 0 1px 0 var(--line-strong);
+  font: 600 .8em/1 var(--sans); color: var(--ink-2); vertical-align: .08em;
+}
+
+/* ------------------------------------------------------------------ with a mouse */
+
+/* Hover says "this can be clicked", quietly: a lift for cards, a tint for rows and chips. */
+@media (hover: hover) and (pointer: fine) {
+  .token:not(.is-done):not([disabled]):hover { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .token.is-done:hover { filter: brightness(1.06); }
+  .pouch__tick:hover .pouch__track { stroke: var(--accent-soft); }
+  .pouch__name[data-group-name] { cursor: text; }
+  .tile:hover, .postcard:hover, .card--link:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+  .ribbon__day:hover:not(.is-on), .chapters__item:hover, .face:hover .face__avatar, .face-card:hover { filter: brightness(.97); }
+  .moment__body:hover .moment__title { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  .option:hover, .chip:hover:not(.is-on) { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .leaving__line:hover .icon { transform: translateX(3px); }
+  .token { cursor: pointer; }
+  body.is-dragging .token, body.is-dragging .pouch { cursor: grabbing; }
+}
+.tile, .postcard, .card--link { transition: transform var(--t-swift) var(--ease), box-shadow var(--t-swift) var(--ease); }
 
 /* ------------------------------------------------------------------ comfort & accessibility */
 

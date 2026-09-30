@@ -1,3 +1,4 @@
+import { mouseFirst } from "../device";
 import { Routes, listText, parseList, THINGS_MODES, type JourneyModel, type ListResult, type PackingEntry, type ThingsGroup, type ThingsMode, type ThingsView } from "../../application";
 import type { ScreenContext } from "../contracts";
 import { errorMessage, formValue, haptic, html, type SafeHtml } from "../dom";
@@ -15,6 +16,8 @@ export interface SpreadState {
     readonly adding?: string | undefined;
     /** A group named but not filled yet. */
     readonly draftGroup?: string | undefined;
+    /** How many columns the spread has room for. */
+    readonly columns?: number;
     /** Whether to still show the quiet "hold for details" hint. */
     readonly showHint: boolean;
 }
@@ -26,17 +29,19 @@ export function spread(things: ThingsView, state: SpreadState): SafeHtml {
     if (state.draftGroup && !groups.some((group) => group.name.toLowerCase() === state.draftGroup?.toLowerCase())) {
         groups.push({ name: state.draftGroup, entries: [], done: 0, total: 0, complete: false });
     }
-    // Two columns, each group in the shorter one: balanced, and stable while things are ticked.
-    const columns: [ThingsGroup[], ThingsGroup[]] = [[], []];
-    const heights = [0, 0];
+    // Columns (two on a phone, more on a wide screen), each group in the shortest: balanced,
+    // and stable while things are ticked.
+    const count = Math.max(1, state.columns ?? 2);
+    const columns: ThingsGroup[][] = Array.from({ length: count }, () => []);
+    const heights: number[] = Array.from({ length: count }, () => 0);
     for (const group of groups) {
-        const target = (heights[0] ?? 0) <= (heights[1] ?? 0) ? 0 : 1;
-        columns[target].push(group);
+        const target = heights.indexOf(Math.min(...heights));
+        columns[target]?.push(group);
         heights[target] = (heights[target] ?? 0) + group.entries.length + 2.5;
     }
     const done = THINGS_MODES[things.mode].done;
-    return html`${state.showHint && groups.length ? html`<p class="spread__hint" id="hold-hint">Tap to tick · hold for details, or hold and drag</p>` : ""}
-    <div class="spread">
+    return html`${state.showHint && groups.length ? html`<p class="spread__hint" id="hold-hint">${mouseFirst() ? "Click to tick · right-click for details · drag to another group" : "Tap to tick · hold for details, or hold and drag"}</p>` : ""}
+    <div class="spread" style="--columns:${count}">
         ${columns.map((column, index) => html`<div class="spread__col" data-key="col-${index}">${column.map((group) => pouch(group, things.mode, done, state))}</div>`)}
     </div>`;
 }

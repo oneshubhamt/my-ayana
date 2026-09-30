@@ -181,6 +181,17 @@ export function morph(root: Element, content: SafeHtml): void {
 
 // ---------------------------------------------------------------- small helpers
 
+/**
+ * Letting go of a hold also sends a click to whatever is under the finger by then, which may
+ * be the sheet the hold just opened (and a click on a sheet's backdrop closes it). That click
+ * isn't a tap, so it's swallowed; it arrives straight after letting go, so the next tap is real.
+ */
+export function swallowNextClick(): void {
+    const swallow = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); };
+    document.addEventListener("click", swallow, { capture: true, once: true });
+    window.setTimeout(() => document.removeEventListener("click", swallow, { capture: true }), 0);
+}
+
 /** A tiny tap you can feel, where the device supports it. */
 export function haptic(pattern: number | number[] = 8): void {
     try { navigator.vibrate?.(pattern); }
