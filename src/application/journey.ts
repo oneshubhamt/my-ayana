@@ -80,10 +80,12 @@ export interface TimelineEntry {
     readonly timeZone?: string;
     readonly important?: boolean;
     readonly location?: string;
-    /** A task due on a day rather than at a time (stored at local midnight). */
+    /** Due on a day rather than at a time (stored at local midnight). */
     readonly allDay?: boolean;
     /** Planned payments carry their amount. */
     readonly amount?: number;
+    /** The people in a plan. */
+    readonly people?: readonly { readonly id: string; readonly name: string; readonly met: boolean }[];
 }
 
 export interface TimelineGroup {
@@ -154,14 +156,51 @@ export interface JourneyGlance {
         readonly categories: { readonly name: string; readonly amount: number; readonly budget?: number }[];
     };
     readonly rhythm: {
-        readonly goals: { readonly id: string; readonly title: string; readonly done: boolean }[];
+        readonly goals: { readonly id: string; readonly title: string; readonly done: boolean; readonly completedAt?: ISOInstant }[];
         /** Each habit with a mark for every journey day so far (true when kept). */
         readonly habits: { readonly status: HabitStatus; readonly days: boolean[] }[];
     };
     readonly company: {
         readonly people: { readonly id: string; readonly name: string; readonly context?: string }[];
         readonly places: { readonly id: string; readonly name: string }[];
+        /** People you're going to meet: in this journey's open plans, not met here yet. Soonest first. */
+        readonly expected: ExpectedPerson[];
     };
+}
+
+export interface ExpectedPerson {
+    readonly id: string;
+    readonly name: string;
+    /** The plan they're part of. */
+    readonly planId: string;
+    readonly plan: string;
+    readonly at: ISOInstant;
+    readonly timeZone: string;
+    readonly allDay: boolean;
+    readonly location?: string;
+    readonly isToday: boolean;
+}
+
+/** People in this journey's open plans whom you haven't met here yet, each once, at their soonest plan. */
+export function selectExpected(snapshot: Pick<TripSnapshot, "itineraryEvents" | "people" | "encounters">, trip: Pick<Trip, "timeZone">, today: ISODate): ExpectedPerson[] {
+    const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
+    const met = new Set(snapshot.encounters.map((encounter) => encounter.personId));
+    const soonest = new Map<string, ExpectedPerson>();
+    const plans = snapshot.itineraryEvents.filter((event) => !event.completed && event.personIds.length).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    for (const event of plans) {
+        const zone = Temporal.resolveEventTimeZone(event, trip);
+        for (const personId of event.personIds) {
+            const person = peopleById.get(personId);
+            if (!person || met.has(personId) || soonest.has(personId)) continue;
+            soonest.set(personId, {
+                id: person.id, name: person.name, planId: event.id, plan: event.title, at: event.startsAt, timeZone: zone,
+                allDay: isMidnight(event.startsAt, zone),
+                ...(event.location ? { location: event.location } : {}),
+                isToday: Temporal.dateInTimeZone(new Date(event.startsAt), zone) === today,
+            });
+        }
+    }
+    return [...soonest.values()];
 }
 
 /** The glance for each part of a journey, from one snapshot. */
@@ -205,7 +244,7 @@ export function selectGlance(snapshot: TripSnapshot, trip: Trip, today: ISODate,
                 .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
         },
         rhythm: {
-            goals: snapshot.goals.map((goal) => ({ id: goal.id, title: goal.title, done: goal.completed })),
+            goals: snapshot.goals.map((goal) => ({ id: goal.id, title: goal.title, done: goal.completed, ...(goal.completedAt ? { completedAt: goal.completedAt } : {}) })),
             habits: habits.map((status) => ({ status, days: soFar.map((date) => kept(status.habit.id, date)) })),
         },
         company: {
@@ -225,6 +264,7 @@ export function selectGlance(snapshot: TripSnapshot, trip: Trip, today: ISODate,
                     seenPlaces.add(place.id);
                     return [{ id: place.id, name: place.name }];
                 }),
+            expected: selectExpected(snapshot, trip, today),
         },
     };
 }
@@ -305,7 +345,7 @@ export function toggledState(state: TripItemState, mode: ThingsMode): TripItemSt
     return undefined;
 }
 
-export function selectTimeline(snapshot: Pick<TripSnapshot, "itineraryEvents" | "tasks" | "preparationTasks" | "payables">, trip: Trip, now: Date, phase: JourneyPhase): TimelineGroup[] {
+export function selectTimeline(snapshot: Pick<TripSnapshot, "itineraryEvents" | "tasks" | "preparationTasks" | "payables"> & Partial<Pick<TripSnapshot, "people" | "encounters">>, trip: Trip, now: Date, phase: JourneyPhase): TimelineGroup[] {
     const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
     const today = Temporal.dateInTimeZone(now, timeZone);
     const byDate = new Map<ISODate, TimelineEntry[]>();
@@ -316,13 +356,21 @@ export function selectTimeline(snapshot: Pick<TripSnapshot, "itineraryEvents" | 
         list.push(entry);
         byDate.set(date, list);
     };
+    const peopleById = new Map((snapshot.people ?? []).map((person) => [person.id, person]));
+    const met = new Set((snapshot.encounters ?? []).map((encounter) => encounter.personId));
     for (const event of snapshot.itineraryEvents) {
         const zone = Temporal.resolveEventTimeZone(event, trip);
         const date = Temporal.dateInTimeZone(new Date(event.startsAt), zone);
         if (date < today) continue;
+        const people = event.personIds.flatMap((id) => {
+            const person = peopleById.get(id);
+            return person ? [{ id: person.id, name: person.name, met: met.has(person.id) }] : [];
+        });
         push(date, {
             kind: "event", id: event.id, title: event.title, done: event.completed, at: event.startsAt, timeZone: zone,
             ...(event.location ? { location: event.location } : {}),
+            ...(isMidnight(event.startsAt, zone) ? { allDay: true } : {}),
+            ...(people.length ? { people } : {}),
         });
     }
     const recentlyDone = (updatedAt: string) => Temporal.dateInTimeZone(new Date(updatedAt), timeZone) === today;

@@ -24,6 +24,8 @@ export class ItineraryService {
         private readonly documents: DocumentService,
         private readonly snapshotLoader: TripSnapshotLoader,
         private readonly tripRepository: TripRepository,
+        /** Ticking a plan with people in it records meeting them. */
+        private readonly meetings?: { meetFromPlan(event: ItineraryEvent): Promise<number> },
     ) {}
     async catalog(tripId: TripId): Promise<ItineraryCatalog> {
         const [snapshot, trip] = await Promise.all([
@@ -76,6 +78,7 @@ export class ItineraryService {
             return existing;
         const next = Records.patch(existing, { completed, updatedAt: Records.now() });
         await this.itineraryRepository.save(next);
+        if (completed) await this.meetings?.meetFromPlan(next);
         return next;
     }
     private async normalize(input: ItineraryInput, tripId: TripId): Promise<NormalizedItinerary> {

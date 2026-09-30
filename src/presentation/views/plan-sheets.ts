@@ -146,11 +146,12 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
             ${REMINDERS.map((option) => html`<button class="chip ${option.value === reminder ? "is-on" : ""}" type="button" data-act="reminder" data-value="${option.value}">${option.label}</button>`)}
         </fieldset>
         <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1200" placeholder="Booking number, what to bring…">${event.notes ?? ""}</textarea></label>
-        <details class="disclosure" data-keep-open ${chosenPeople.size || chosenExpenses.size || documentNames || event.timeZone ? "open" : ""}>
-            <summary>People, documents, spending, time zone</summary>
-            ${people.length ? html`<fieldset class="choices"><legend class="field__label">With</legend>
-                ${people.map(({ person }) => html`<button class="chip ${chosenPeople.has(person.id) ? "is-on" : ""}" type="button" data-act="person" data-id="${person.id}">${person.name}</button>`)}
-            </fieldset>` : ""}
+        <fieldset class="choices"><legend class="field__label">With</legend>
+            ${people.map(({ person }) => html`<button class="chip ${chosenPeople.has(person.id) ? "is-on" : ""}" type="button" data-act="person" data-id="${person.id}">${person.name}</button>`)}
+            <input class="choices__new" name="newPeople" maxlength="300" placeholder="${people.length ? "Someone new" : "Who you'll meet: Ravi, Meera"}" aria-label="Add someone to this plan" autocomplete="off">
+        </fieldset>
+        <details class="disclosure" data-keep-open ${chosenExpenses.size || documentNames || event.timeZone ? "open" : ""}>
+            <summary>Documents, spending, time zone</summary>
             <label class="field"><span class="field__label">Documents</span><input name="documents" maxlength="700" placeholder="Train ticket, hotel booking" value="${documentNames}"></label>
             ${moneyCatalog.expenses.length ? html`<fieldset class="choices"><legend class="field__label">Spending for this</legend>
                 ${moneyCatalog.expenses.slice(0, 20).map(({ expense }) => html`<button class="chip ${chosenExpenses.has(expense.id) ? "is-on" : ""}" type="button" data-act="expense" data-id="${expense.id}">${expense.note ?? "Expense"} · ${money(expense.amount, currency)}</button>`)}
@@ -170,6 +171,9 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
         body: body(),
         async onSubmit(form, sheet) {
             try {
+                // Names typed in are found among your people, or added.
+                const newNames = formValue(form, "newPeople").split(/\s*(?:,|&|\band\b)\s*/i).map((name) => name.trim()).filter(Boolean);
+                for (const personId of newNames.length ? await context.deps.people.idsFor(newNames) : []) chosenPeople.add(personId);
                 await context.deps.itinerary.update(id, {
                     title: formValue(form, "title"),
                     startsAtLocal: `${formValue(form, "date")}T${formValue(form, "time")}`,

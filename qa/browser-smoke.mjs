@@ -558,6 +558,54 @@ try {
   await go("#/settings", "settings");
   await waitFor(`document.querySelector("[data-bag]").getAttribute("href") === "#/things" && document.querySelector("[data-bag]").getAttribute("aria-label") === "Your things"`, "With no journey in focus, the bag opens your things.");
 
+  // The + opens the bar and, while open, is an × that clears and closes it.
+  await go(`#/trip/${await evaluateFor(sessionId, `(async () => { const all = await new Promise((resolve) => { const open = indexedDB.open("ayana"); open.onsuccess = () => { const request = open.result.transaction("trips").objectStore("trips").getAll(); request.onsuccess = () => resolve(request.result); }; }); return all.find((trip) => trip.name === "QA Weekend").id; })()`)}`, "trip");
+  const weekend = await evaluateFor(sessionId, `location.hash.split("/")[2]`);
+  check(await evaluateFor(sessionId, `document.querySelector('[data-act="plus"]').getAttribute("aria-label")`) === "Add something", "The + is a real button.");
+  await click('[data-act="plus"]');
+  await waitFor(`document.activeElement?.matches("[data-capture-input]") && document.querySelector(".capture").classList.contains("is-open")`, "Tapping + opens the bar; the + turns into ×.");
+  await capture("half a thought");
+  await click('[data-act="plus"]');
+  await waitFor(`document.querySelector("[data-capture-input]").value === "" && !document.querySelector(".capture").classList.contains("is-open")`, "Tapping × clears the bar and closes it.");
+
+  // The + bar understands intentions, habits and people.
+  await capture("meet Ravi at the station today 11pm");
+  await waitFor(`document.querySelector(".capture-hint__kind")?.textContent.trim() === "To meet"`, "“meet Ravi …” is understood as someone to meet.");
+  await submitCapture();
+  await waitFor(`document.querySelector('#chapter-company .face__avatar.is-expected')`, "Someone expected shows on the journey as a dashed face.");
+  check(await count("#chapter-days .face-mark.is-expected") > 0, "The plan on the Days rail shows who's in it.");
+  await capture("hope to swim in the river");
+  await waitFor(`document.querySelector(".capture-hint__kind")?.textContent.trim() === "Intention"`, "“hope to …” is understood as an intention.");
+  await submitCapture();
+  await capture("stretch daily");
+  await waitFor(`document.querySelector(".capture-hint__kind")?.textContent.trim() === "Habit"`, "“stretch daily” is understood as a habit.");
+  await submitCapture();
+  await waitFor(`document.querySelector("[data-capture-input]").value === ""`, "The habit is saved.");
+
+  // Expected people: listed on the page, filled in once met.
+  await go(`#/trip/${weekend}/people`, "trip-section");
+  await waitFor(`document.querySelector("#expected .face-card--expected")?.textContent.includes("Ravi")`, "The People page lists who you're expecting.");
+  check(await count(".people-everyone") === 1, "“Everyone you've met” is one tap away.");
+  await click('#expected [data-act="met"]');
+  await waitFor(`!document.querySelector("#expected") && document.querySelector(".face-grid")?.textContent.includes("Ravi")`, "Once met, they join the people you met.");
+
+  // The journal, away: today's rhythm first, intentions folded to a count.
+  await go(`#/trip/${weekend}/journal`, "trip-section");
+  await waitFor(`document.querySelector('[data-screen="trip-section"] .page > .card')?.id === "today-rhythm"`, "Away, the journal opens with today's rhythm.");
+  check(await evaluateFor(sessionId, `document.querySelector("details#intentions")?.open === false`), "Away, intentions fold to a count.");
+  await click('#today-rhythm [data-act="check"]');
+  await waitFor(`document.querySelector('#today-rhythm [data-act="check"]')?.getAttribute("aria-pressed") === "true"`, "A habit ticks from the journal.");
+
+  // The shortcut in the bar is chosen in Settings.
+  await go("#/settings", "settings");
+  await click('[data-act="shortcut"][data-choice="journal"]');
+  await waitFor(`document.querySelector('[data-act="shortcut"][data-choice="journal"]')?.getAttribute("aria-checked") === "true"`, "The shortcut can be Journal & rhythm.");
+  await go(`#/trip/${weekend}`, "trip");
+  await waitFor(`document.querySelector("[data-bag]").getAttribute("href") === ${js(`#/trip/${weekend}/journal`)} && document.querySelector("[data-bag]").classList.contains("has-ring")`, "It opens this journey's journal, with a ring for today's habits.");
+  await go("#/settings", "settings");
+  await click('[data-act="shortcut"][data-choice="things"]');
+  await waitFor(`document.querySelector("[data-bag]").getAttribute("href") === "#/things"`, "Back to Things, with nothing in focus it opens your things.");
+
   // Unknown links recover to home.
   await send("Page.navigate", { url: `${appUrl}#/no-such-place` }, sessionId);
   await waitFor(`location.hash === "#/" && Boolean(document.querySelector('[data-screen="home"]'))`, "Unknown routes recover to home.");

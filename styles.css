@@ -638,6 +638,14 @@ small { font-size: .8em; }
 .face-card small { color: var(--ink-3); font-size: .78rem; line-height: 1.35; }
 .face-card em { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: .76rem; font-style: normal; font-weight: 600; }
 .face__avatar--large { width: 64px; height: 64px; font-size: 1.6rem; }
+.face-card--expected { padding-bottom: 10px; box-shadow: inset 0 0 0 1px var(--line); background: transparent; }
+.face-card__open { display: grid; justify-items: center; gap: 4px; width: 100%; text-align: center; }
+.face-card__open strong { font-weight: 600; margin-top: 4px; }
+.face-card__open small { color: var(--ink-3); font-size: .78rem; line-height: 1.35; }
+.choices__new { flex: 1 1 140px; min-width: 0; min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); outline: none; font-size: .9rem; }
+.choices__new:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.chip--met { margin-top: 6px; min-height: 32px; padding: 0 12px; gap: 4px; font-size: .8rem; }
+.people-everyone { display: flex; width: max-content; margin-top: 12px; }
 .place-list { display: grid; }
 .place-list li + li { border-top: 1px solid var(--line); }
 .place-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; text-align: left; }
@@ -654,6 +662,20 @@ small { font-size: .8em; }
   background: hsl(var(--face) 42% var(--face-l, 86%)); color: hsl(var(--face) 45% var(--face-ink, 26%));
   font: 600 1.3rem var(--serif);
 }
+/* Someone expected: a dashed outline in their colour, filled in once you've met. */
+.face__avatar.is-expected, .tile__faces i.is-expected, .face-mark.is-expected {
+  background: transparent; color: hsl(var(--face) 40% 46%);
+  outline: 1.5px dashed hsl(var(--face) 38% 58%); outline-offset: -1.5px; font-style: italic;
+}
+:root[data-theme="dark"] .face__avatar.is-expected, :root[data-theme="dark"] .tile__faces i.is-expected, :root[data-theme="dark"] .face-mark.is-expected { color: hsl(var(--face) 45% 74%); outline-color: hsl(var(--face) 35% 58%); }
+.tile__faces i.is-expected { background: var(--card); }
+.moment__faces { display: inline-flex; margin-left: 2px; vertical-align: middle; }
+.face-mark {
+  width: 22px; height: 22px; margin-right: -5px; border-radius: 50%; display: inline-grid; place-items: center; font-style: normal;
+  background: hsl(var(--face) 42% var(--face-l, 86%)); color: hsl(var(--face) 45% var(--face-ink, 26%));
+  box-shadow: 0 0 0 2px var(--card); font: 600 .7rem var(--serif);
+}
+.face-mark.is-expected { background: var(--card); font-style: italic; }
 .face__name { font-size: .78rem; font-weight: 600; color: var(--ink-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pins { display: flex; flex-wrap: wrap; gap: 6px; }
 .pin-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 12px 0 9px; border-radius: 999px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); font-size: .86rem; font-weight: 560; color: var(--ink-2); }
@@ -889,6 +911,19 @@ body.is-dragging { -webkit-user-select: none; user-select: none; cursor: grabbin
 .fold[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px); }
 .fold__count { min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--paper-deep); font-size: .8rem; display: inline-grid; place-items: center; }
 .fold--quiet > summary { color: var(--ink-3); }
+/* A card that folds to one line: intentions while away. */
+.fold-card > summary { display: flex; align-items: center; gap: 12px; min-height: 40px; cursor: pointer; list-style: none; }
+.fold-card > summary::-webkit-details-marker { display: none; }
+.fold-card > summary::after { content: ""; width: 8px; height: 8px; margin-left: 2px; border-right: 1.75px solid var(--ink-3); border-bottom: 1.75px solid var(--ink-3); transform: rotate(45deg) translate(-2px, -2px); transition: transform var(--t-swift) var(--ease); }
+.fold-card[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px); }
+.fold-card__title { flex: 1; font: 600 1.2rem/1.2 var(--serif); }
+.fold-card[open] > summary { margin-bottom: 10px; }
+/* The look back: what you hoped for, and the day it happened. */
+.achieved { display: grid; gap: 2px; margin: 4px 0 2px; }
+.achieved li { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.achieved li:first-child { border-top: 0; }
+.achieved .icon { color: var(--accent); align-self: center; }
+.achieved small { color: var(--ink-3); font-size: .8rem; white-space: nowrap; }
 
 .quickstart { display: grid; gap: 10px; }
 .quickstart__lead { font-family: var(--serif); font-size: 1.1rem; }
@@ -903,6 +938,9 @@ body.is-dragging { -webkit-user-select: none; user-select: none; cursor: grabbin
 .option > .icon { width: 26px; height: 26px; }
 .option span { display: grid; }
 .option small { opacity: .75; }
+.shortcut-options { display: grid; gap: 8px; margin-top: 4px; }
+.shortcut-options .option { background: var(--paper); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); }
+.shortcut-options .option.is-on { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
 
 .suggest { display: grid; gap: 8px; }
 .suggest__label { font-size: .8rem; font-weight: 600; color: var(--ink-3); }
@@ -1263,15 +1301,26 @@ button.ledger__what { text-align: left; min-height: 44px; }
 .dock__ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; opacity: 0; transition: opacity .3s; }
 .dock__ring circle { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: var(--done, 0) 100; opacity: .7; transition: stroke-dasharray .8s var(--ease-out); }
 .dock__bag.has-ring .dock__ring { opacity: 1; }
+.dock__glyph { display: grid; }
+/* Someone expected today: a small, calm dot. */
+.dock__dot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--card); transform: scale(0); transition: transform var(--t-swift) var(--ease); }
+.dock__bag.has-dot .dock__dot { transform: scale(1); }
 .capture {
   flex: 1; min-width: 0; height: 48px;
-  display: flex; align-items: center; gap: 8px; padding: 0 5px 0 14px;
+  display: flex; align-items: center; gap: 4px; padding: 0 5px 0 4px; cursor: text;
   border-radius: 999px; background: var(--paper);
   box-shadow: inset 0 0 0 1px var(--line);
   transition: box-shadow .2s;
 }
 .capture:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.capture__plus { color: var(--accent); display: grid; }
+/* The + opens the bar; while it's open it turns into × (clear and close). */
+.capture__plus {
+  width: 40px; height: 40px; flex: none; border-radius: 50%;
+  display: grid; place-items: center; color: var(--accent);
+  transition: transform .35s var(--ease), background-color var(--t-quick), color var(--t-quick);
+}
+.capture__plus:active { background: var(--accent-soft); }
+.capture.is-open .capture__plus { transform: rotate(45deg); color: var(--ink-2); }
 .capture__input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 1rem; }
 .capture__input::placeholder { color: var(--ink-3); }
 .capture__go {

@@ -11,6 +11,7 @@ import type {
   EncounterId,
   ISODate,
   ISOInstant,
+  ItineraryEvent,
   JournalEntry,
   JournalEntryId,
   JournalEntryType,
@@ -120,6 +121,26 @@ export class RememberService {
         return encounter;
     }
     deleteEncounter(id: EncounterId): Promise<void> { return this.encounters.delete(id); }
+    /**
+     * A plan with people in it has happened: everyone on it who hasn't been met yet on this
+     * journey is now met, at the plan's time and place. Meeting someone twice stays one face.
+     */
+    async meetFromPlan(event: ItineraryEvent): Promise<number> {
+        if (!event.personIds.length) return 0;
+        const met = new Set((await this.encounters.listForTrip(event.tripId)).map((encounter) => encounter.personId));
+        let added = 0;
+        for (const personId of event.personIds) {
+            if (met.has(personId) || !(await this.people.get(personId))) continue;
+            const timestamp = Records.now();
+            await this.encounters.save(Records.patch<Encounter>(
+                { id: Records.createId<EncounterId>("encounter"), tripId: event.tripId, personId, createdAt: timestamp, updatedAt: timestamp },
+                { occurredAt: event.startsAt, place: event.location, context: event.title },
+            ));
+            met.add(personId);
+            added += 1;
+        }
+        return added;
+    }
     async personForEncounter(id: EncounterId): Promise<Person | undefined> {
         const encounter = await this.encounters.get(id);
         return encounter ? this.people.get(encounter.personId) : undefined;

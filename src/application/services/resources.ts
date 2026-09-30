@@ -41,6 +41,19 @@ export class PeopleService {
         await this.people.save(person);
         return person;
     }
+    /** The people with these names: someone already known is found again, anyone new is added. */
+    async idsFor(names: readonly string[]): Promise<PersonId[]> {
+        const known = await this.people.list();
+        const ids: PersonId[] = [];
+        for (const raw of names) {
+            const name = ResourceValidation.requiredName(raw, 120, "Add the person's name.");
+            const match = known.find((person) => Text.key(person.name) === Text.key(name));
+            const person = match ?? await this.create({ name });
+            if (!match) known.push(person);
+            if (!ids.includes(person.id)) ids.push(person.id);
+        }
+        return ids;
+    }
     async update(id: PersonId, input: PersonInput): Promise<Person> {
         const existing = await Records.require(this.people.get(id), "Person not found.");
         const { name, details } = this.normalize(input);

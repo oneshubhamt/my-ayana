@@ -6,6 +6,10 @@
  *   "₹450 taxi"             → an expense
  *   "dinner 8pm tomorrow"   → a plan (itinerary event)
  *   "call the bank friday"  → a task, due Friday
+ *   "hope to see Hampi at dawn" → an intention (a goal for the journey)
+ *   "stretch daily"         → a habit
+ *   "met Ana at the café"   → someone met
+ *   "meet Ravi friday 5pm"  → someone expected: a plan with them in it
  *   a longer sentence       → a note
  *
  * The guess is always shown before saving and can be changed with one tap.
@@ -14,8 +18,8 @@ import type { DocumentKind, HabitCadence } from "../domain";
 import { Temporal } from "./foundation";
 import { guessItemCategory } from "./item-knowledge";
 
-export type CaptureKind = "thing" | "expense" | "event" | "task" | "note";
-export const CAPTURE_KINDS: readonly CaptureKind[] = ["thing", "task", "event", "expense", "note"];
+export type CaptureKind = "thing" | "expense" | "event" | "task" | "note" | "rhythm" | "person";
+export const CAPTURE_KINDS: readonly CaptureKind[] = ["thing", "task", "event", "expense", "person", "rhythm", "note"];
 
 export interface ThingLine {
     readonly name: string;
@@ -58,6 +62,18 @@ export interface CaptureIntent {
     readonly when?: string;
     /** True when the phrase named a time, not only a day. */
     readonly hasTime?: boolean;
+    /** Rhythm: a habit's cadence. Without one, the words are an intention for the journey. */
+    readonly cadence?: HabitCadence;
+    /** People: the names in the phrase ("dinner with Ravi and Meera"). */
+    readonly names?: readonly string[];
+    /** People: someone you're going to meet, rather than someone already met. */
+    readonly expected?: boolean;
+    /** People: where you met or will meet ("at the café"). */
+    readonly place?: string;
+    /** People: how you met ("guide at the fort"). */
+    readonly detail?: string;
+    /** People expected: the plan's title, "Dinner with Ravi". */
+    readonly planTitle?: string;
 }
 
 const CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb)`;
@@ -85,7 +101,7 @@ const TASK_VERBS = [
     "ask", "tell", "find", "get", "change", "update", "backup", "back up", "remind", "water the", "lock", "drop off",
 ];
 const TASK_PATTERN = new RegExp(String.raw`^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)?\s*(${TASK_VERBS.map((verb) => verb.replace(/[-]/g, "\\-")).join("|")})\b`, "i");
-const EXPLICIT_PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense)\s*[:\-]\s*/i;
+const EXPLICIT_PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person)\s*[:\-]\s*/i;
 
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -379,7 +395,9 @@ export function parseCapture(input: string, context: CaptureContext): CaptureInt
     const prefix = EXPLICIT_PREFIX.exec(text);
     if (prefix) {
         text = tidy(text.slice(prefix[0].length));
-        const forced = ({ note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense" } as const)[prefix[1]?.toLowerCase() as "note"];
+        const word = prefix[1]?.toLowerCase() ?? "";
+        if (word === "goal" || word === "intention") return text ? { kind: "rhythm", text: sentence(text) } : undefined;
+        const forced = ({ note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense", habit: "rhythm", person: "person" } as const)[word as "note"];
         if (text) return captureAs(text, forced, context);
     }
 
@@ -388,6 +406,14 @@ export function parseCapture(input: string, context: CaptureContext): CaptureInt
         const task = tidy((before[1] ?? "") || (before[2] ?? ""));
         if (task) return { ...withWhen("task", task, context), beforeTrip: true };
     }
+
+    const person = asPerson(text, context);
+    if (person) return person;
+
+    const hope = HOPE.exec(text);
+    if (hope?.[1]) return { kind: "rhythm", text: sentence(hope[1]) };
+    const habit = asHabit(text);
+    if (habit) return habit;
 
     if (looksLikeList(text, context) && !TASK_PATTERN.test(text)) {
         const line = parseThingsLine(text);
@@ -425,6 +451,11 @@ export function captureAs(input: string, kind: CaptureKind, context: CaptureCont
             return line ? asThings(line) : asThing(text);
         }
         case "note": return { kind, text: sentence(text) };
+        case "rhythm": {
+            const hope = HOPE.exec(text);
+            return asHabit(text) ?? { kind, text: sentence(hope?.[1] ?? text) };
+        }
+        case "person": return asPerson(text, context) ?? asPersonLoosely(text, context);
         case "task": return withWhen("task", text, context);
         case "event": return withWhen("event", text, context);
         case "expense": {
@@ -437,6 +468,87 @@ export function captureAs(input: string, kind: CaptureKind, context: CaptureCont
     }
 }
 
+// ---------------------------------------------------------------- rhythm and people
+
+/** "hope to see the sunrise", "I'd love to learn a dosa recipe": an intention for the journey. */
+const HOPE = /^(?:i\s*)?(?:hope|wish|would love|['’]d love|really want|dream|dreaming)\s+(?:to|of)\s+(.+)$/i;
+const HABIT_TRAILING = /\s*(?:,\s*)?(daily|every ?day|each day|every (?:morning|evening|night)|weekly|every ?week|once a week)\s*$/i;
+const HABIT_LEADING = /^(?:every|each)\s+(day|morning|evening|night|week)\s*[:,-]?\s+(.+)$/i;
+
+/** A habit's words and cadence, as written: "stretch daily", "every morning: meditate". */
+function habitParts(text: string): { title: string; cadence: HabitCadence } | undefined {
+    const leading = HABIT_LEADING.exec(text);
+    if (leading?.[1] && leading[2]) return { title: tidy(leading[2]), cadence: leading[1].toLowerCase() === "week" ? "weekly" : "daily" };
+    const trailing = HABIT_TRAILING.exec(text);
+    if (trailing?.[1] && trailing.index > 0) return { title: tidy(text.slice(0, trailing.index)), cadence: /week/i.test(trailing[1]) ? "weekly" : "daily" };
+    return undefined;
+}
+
+function asHabit(text: string): CaptureIntent | undefined {
+    const parts = habitParts(text);
+    return parts ? { kind: "rhythm", text: sentence(parts.title), cadence: parts.cadence } : undefined;
+}
+
+const MET = /^(?:met|ran into|bumped into|made friends with)\s+(.+)$/i;
+const EXPECT = /^(meet|meeting|staying with|stay with|(?:breakfast|lunch|dinner|coffee|tea|drinks|chai) with)\s+(.+)$/i;
+/** "the guide", "a friend", "my sister": a description, not a name, so the phrase stays a plain plan. */
+const NOT_A_NAME = /^(?:the|a|an|my|our|your|his|her|their|some|someone|people|everyone)\b/i;
+const NAME_END = /\s+(?:at|in|near|from|by|for|who|about|over|on)\s+|\s[-–—]\s|,\s*(?![A-Z][a-z]*\s*(?:,|and\b|$))|:\s*/;
+
+/** "Ana and Luis at the café" → names, and what follows them. */
+function splitNames(text: string): { names: string[]; rest: string; joiner: string } {
+    const end = NAME_END.exec(text);
+    const head = end ? text.slice(0, end.index) : text;
+    const rest = end ? text.slice(end.index + end[0].length) : "";
+    const names = head.split(/\s*(?:,|&|\band\b)\s*/i).map((name) => tidy(name)).filter(Boolean)
+        .map((name) => name.split(/\s+/).map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1)).join(" "));
+    return { names, rest: tidy(rest), joiner: end ? end[0].trim().toLowerCase() : "" };
+}
+
+function asPerson(text: string, context: CaptureContext): CaptureIntent | undefined {
+    const met = MET.exec(text);
+    if (met?.[1] && !NOT_A_NAME.test(met[1])) {
+        const { names, rest, joiner } = splitNames(met[1]);
+        if (!names.length || names.some((name) => name.split(" ").length > 4)) return undefined;
+        return {
+            kind: "person", text: names.join(", "), names,
+            ...(rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {}),
+        };
+    }
+    const expect = EXPECT.exec(text);
+    if (expect?.[1] && expect[2]) {
+        const found = findWhen(expect[2], context);
+        const body = found?.rest ?? expect[2];
+        if (NOT_A_NAME.test(body)) return undefined;
+        const { names, rest, joiner } = splitNames(body);
+        if (!names.length || names.some((name) => name.split(" ").length > 3)) return undefined;
+        const verb = expect[1].toLowerCase() === "meeting" ? "meet" : expect[1].toLowerCase() === "stay with" ? "staying with" : expect[1].toLowerCase();
+        return {
+            kind: "person", expected: true, text: names.join(", "), names,
+            planTitle: sentence(`${verb} ${names.join(" and ")}`),
+            ...(rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {}),
+            ...(found ? { when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`, hasTime: found.hasTime } : {}),
+        };
+    }
+    return undefined;
+}
+
+/** Chosen as "Person" by hand: with a day it's someone to meet, otherwise someone met ("Ana - guide"). */
+function asPersonLoosely(text: string, context: CaptureContext): CaptureIntent {
+    const found = findWhen(text, context);
+    if (found) {
+        const { names, rest, joiner } = splitNames(found.rest || text);
+        const list = names.length ? names : [sentence(found.rest || text)];
+        return {
+            kind: "person", expected: true, text: list.join(", "), names: list, planTitle: sentence(`meet ${list.join(" and ")}`),
+            ...(rest && joiner === "at" ? { place: rest } : {}),
+            when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`, hasTime: found.hasTime,
+        };
+    }
+    const { name, detail } = splitDetail(text);
+    return { kind: "person", text: sentence(name), names: [sentence(name)], ...(detail ? { detail } : {}) };
+}
+
 /** "Ana - guide at the fort" → a name and a detail. */
 export function splitDetail(text: string): { name: string; detail?: string } {
     const match = /^(.+?)\s*(?:\s[-–—]\s|:|,)\s*(.+)$/.exec(text.trim());
@@ -445,12 +557,8 @@ export function splitDetail(text: string): { name: string; detail?: string } {
 
 /** "Meditate daily" → a daily habit called "Meditate". */
 export function parseHabit(text: string): { title: string; cadence: HabitCadence } {
-    const daily = /\s*(?:,\s*)?(?:daily|every ?day|each day)\s*$/i;
-    const weekly = /\s*(?:,\s*)?(?:weekly|every ?week|once a week)\s*$/i;
     const title = text.trim();
-    if (daily.test(title)) return { title: title.replace(daily, ""), cadence: "daily" };
-    if (weekly.test(title)) return { title: title.replace(weekly, ""), cadence: "weekly" };
-    return { title, cadence: "flexible" };
+    return habitParts(title) ?? { title, cadence: "flexible" };
 }
 
 /** "Passport - Z123" is a passport; "hotel booking" a booking. */

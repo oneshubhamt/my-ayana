@@ -71,6 +71,8 @@ export interface Task extends WorkItemBase {
 
 export interface Goal extends WorkItemBase {
   readonly kind: "goal";
+  /** When it was achieved; cleared if it's opened again. */
+  readonly completedAt?: ISOInstant;
 }
 
 export type WorkItem = Preparation | Task | Goal;

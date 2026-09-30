@@ -1,17 +1,14 @@
+import { marksFor } from "../shortcut";
 import { anticipate } from "../anticipate";
-import { Temporal, parseHabit, type DayMark, type GoalsHabitsCatalog, type JourneyGlance, type HabitStatus } from "../../application";
+import { Temporal, parseHabit, type GoalsHabitsCatalog, type JourneyGlance, type HabitStatus } from "../../application";
 import type { Habit, HabitCadence, HabitId, ISODate, Trip, TripId, WorkItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
-import { closestAction, errorMessage, formValue, haptic, html, morph, type SafeHtml } from "../dom";
+import { closestAction, errorMessage, formValue, haptic, html, morph } from "../dom";
 import { icon } from "../icons";
 import { confirmSheet, emptyNote, openSheet, toast } from "../ui";
 import { adder, sectionFrame } from "./section";
+import { CADENCES, habitRow } from "../views/rhythm";
 
-const CADENCES: ReadonlyArray<{ readonly cadence: HabitCadence; readonly label: string }> = [
-    { cadence: "daily", label: "Daily" },
-    { cadence: "weekly", label: "Weekly" },
-    { cadence: "flexible", label: "When it fits" },
-];
 
 /** Goals to reach and habits to keep while away. Quiet unless you use them. */
 export class RhythmScreen implements Screen {
@@ -51,6 +48,7 @@ export class RhythmScreen implements Screen {
         this.glance = journey?.glance;
         this.statuses = travel.habits;
         this.today = travel.context.today;
+        if (journey) this.context.setCaptureTarget(this.trip, marksFor(journey));
         this.paint();
     }
 
@@ -67,7 +65,7 @@ export class RhythmScreen implements Screen {
         morph(this.root, sectionFrame(trip, "Rhythm", "A few habits to keep and goals to reach while you're away.", html`
             <section class="card chapter">
                 ${head("sparkle", "Habits", this.statuses.length ? `${kept} of ${this.statuses.length} kept ${active ? "today" : ""}`.trim() : "End a line with daily or weekly")}
-                ${this.statuses.length ? html`<ul class="habit-rows" role="list">${this.statuses.map((status) => this.habitRow(status, days, active))}</ul>
+                ${this.statuses.length ? html`<ul class="habit-rows" role="list">${this.statuses.map((status) => habitRow(status, this.glance?.rhythm.habits.find((habit) => habit.status.habit.id === status.habit.id)?.days ?? [], days, active))}</ul>
                     ${active ? "" : html`<p class="muted small">Check-ins open once the journey starts.</p>`}` : html`<p class="muted">For example <em>meditate daily</em>, <em>call home weekly</em>.</p>`}
                 ${adder("habit", "Walk 5 km daily", "Add a habit")}
             </section>
@@ -80,25 +78,6 @@ export class RhythmScreen implements Screen {
                 ${adder("goal", "See the sunrise at the ghat", "Add a goal")}
             </section>
         `));
-    }
-
-    /** A habit with the whole journey laid out as days: kept, missed, today, still ahead. */
-    private habitRow(status: HabitStatus, days: readonly DayMark[], active: boolean): SafeHtml {
-        const marks = this.glance?.rhythm.habits.find((habit) => habit.status.habit.id === status.habit.id)?.days ?? [];
-        const keptDays = marks.filter(Boolean).length;
-        const letter = (date: string) => ["S", "M", "T", "W", "T", "F", "S"][new Date(`${date}T12:00:00Z`).getUTCDay()] ?? "";
-        return html`<li class="habit-row ${status.satisfied ? "is-kept" : ""}" data-key="${status.habit.id}">
-            <div class="habit-row__top">
-                <button class="moment__tick" type="button" data-act="check" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" ${active ? "" : "disabled"} aria-pressed="${status.satisfied ? "true" : "false"}" aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
-                <button class="moment__body" type="button" data-act="habit" data-id="${status.habit.id}">
-                    <span class="beat__title">${status.habit.title}<small>${CADENCES.find((option) => option.cadence === status.habit.cadence)?.label}${marks.length ? ` · kept ${keptDays} of ${marks.length} days` : ""}</small></span>
-                </button>
-            </div>
-            ${days.length > 1 ? html`<div class="habit-row__days" aria-hidden="true">${days.map((day, index) => {
-                const state = day.isToday ? (marks[index] ? "is-kept is-today" : "is-today") : index < marks.length ? (marks[index] ? "is-kept" : "is-missed") : "is-ahead";
-                return html`<span class="habit-day ${state}"><i></i><small>${letter(day.date)}</small></span>`;
-            })}</div>` : ""}
-        </li>`;
     }
 
     private async onSubmit(form: HTMLFormElement): Promise<void> {

@@ -1,7 +1,8 @@
+import { SHORTCUTS, shortcut, writeShortcut, type ShortcutChoice } from "../shortcut";
 import type { CheckpointSummary, SafetyStatus, StorageStatus } from "../../application";
 import type { ThemePreference } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
-import { closestAction, errorMessage, formValue, html, morph } from "../dom";
+import { closestAction, haptic, errorMessage, formValue, html, morph } from "../dom";
 import { ago, plural } from "../format";
 import { icon } from "../icons";
 import { kernel } from "../kernel";
@@ -45,6 +46,7 @@ export class SettingsScreen implements Screen {
     private paint(): void {
         if (!this.root || !this.status) return;
         const theme = kernel.themePreference();
+        const chosen = shortcut();
         const status = this.status;
         morph(this.root, html`<div class="page settings">
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
@@ -60,6 +62,16 @@ export class SettingsScreen implements Screen {
                 <h2 class="card__title">Look</h2>
                 <div class="segmented segmented--full" role="radiogroup" aria-label="Theme">
                     ${(["system", "light", "dark"] as const).map((value) => html`<button class="segmented__item ${theme === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${theme === value ? "true" : "false"}" data-act="theme" data-theme="${value}">${value === "system" ? "Automatic" : value === "light" ? "Light" : "Dark"}</button>`)}
+                </div>
+            </section>
+
+            <section class="card" aria-labelledby="shortcut-title">
+                <h2 class="card__title" id="shortcut-title">Shortcut in the bar</h2>
+                <p class="card__sub">The part you tend most, one tap away. It opens the journey in focus at the moment that fits.</p>
+                <div class="shortcut-options" role="radiogroup" aria-labelledby="shortcut-title">
+                    ${SHORTCUTS.map((option) => html`<button class="option ${chosen === option.choice ? "is-on" : ""}" type="button" role="radio" aria-checked="${chosen === option.choice ? "true" : "false"}" data-act="shortcut" data-choice="${option.choice}">
+                        ${icon(option.icon)}<span><strong>${option.label}</strong><small>${option.hint}</small></span>
+                    </button>`)}
                 </div>
             </section>
 
@@ -148,6 +160,11 @@ export class SettingsScreen implements Screen {
         const deps = this.context.deps;
         try {
             switch (action.dataset.act) {
+                case "shortcut":
+                    haptic(4);
+                    writeShortcut(action.dataset.choice as ShortcutChoice);
+                    this.paint();
+                    return;
                 case "theme":
                     kernel.setThemePreference(action.dataset.theme as ThemePreference);
                     this.paint();

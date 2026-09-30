@@ -272,6 +272,43 @@ check((await inbox.update(capture.id, "Updated recommendation")).content === "Up
 await inbox.delete(capture.id);
 check((await inbox.get(capture.id)) === undefined, "Inbox delete succeeds.");
 
+// Intentions remember when they were reached, and forget it when opened again.
+const intention = await goalsHabits.createGoal(short.id, { title: "See the sunrise" });
+const reached = await goalsHabits.setGoalCompleted(intention.id, true);
+check(reached.completed && typeof reached.completedAt === "string", "Reaching an intention records when.");
+const reopened = await goalsHabits.setGoalCompleted(intention.id, false);
+check(!reopened.completed && !("completedAt" in reopened), "Opening it again clears when it was reached.");
+
+// People by name: someone known is found again (whatever the case); anyone new is added once.
+const known = await people.create({ name: "Meera" });
+const ids = await people.idsFor(["meera", "Ravi", "RAVI"]);
+check(ids.length === 2 && ids[0] === known.id, "Names find known people and add new ones once.");
+check((await personRepo.list()).filter((entry) => entry.name.toLowerCase() === "ravi").length === 1, "A new name is one person, not two.");
+
+// Ticking a plan with people in it records meeting them, once, with the plan's place.
+const meetingLoader = { async load(tripId) { return { tripId, people: await personRepo.list(), expenses: [] }; } };
+const planned = new Application.ItineraryService(itineraryRepo, documents, meetingLoader, tripRepo, remember);
+const meetPlan = await planned.create(short.id, { title: "Dinner with Meera and Ravi", startsAtLocal: "2026-10-01T20:00", location: "Mango Tree", personIds: ids });
+await planned.setCompleted(meetPlan.id, true);
+const met = await encounterRepo.listForTrip(short.id);
+check(met.length === 2 && met.every((entry) => entry.place === "Mango Tree" && entry.context === "Dinner with Meera and Ravi"), "Ticking a plan meets everyone in it, at its place.");
+await planned.setCompleted(meetPlan.id, false);
+await planned.setCompleted(meetPlan.id, true);
+check((await encounterRepo.listForTrip(short.id)).length === 2, "Ticking again doesn't meet anyone twice.");
+
+// Who you're expecting: people in open plans, not met on this journey, each once at their soonest plan.
+const expected = Application.selectExpected({
+  itineraryEvents: [
+    { id: "e2", tripId: "t", title: "Coffee with Ana", startsAt: "2026-10-02T04:30:00.000Z", personIds: ["ana", "joe"], completed: false },
+    { id: "e1", tripId: "t", title: "Meet Ana", startsAt: "2026-10-01T18:30:00.000Z", personIds: ["ana"], completed: false },
+    { id: "e3", tripId: "t", title: "Old plan", startsAt: "2026-09-30T04:30:00.000Z", personIds: ["kim"], completed: true },
+  ],
+  people: [{ id: "ana", name: "Ana" }, { id: "joe", name: "Joe" }, { id: "kim", name: "Kim" }, { id: "lee", name: "Lee" }],
+  encounters: [{ personId: "joe" }],
+}, { timeZone: "Asia/Kolkata" }, "2026-10-02");
+check(expected.map((person) => `${person.id}:${person.planId}`).join(",") === "ana:e1", "Expected: soonest open plan, not yet met, each person once.");
+check(expected[0].allDay === true && expected[0].isToday === true, "A plan at local midnight belongs to the whole day.");
+
 await trips.delete(short.id);
 check((await trips.get(short.id)) === undefined, "Trip delete succeeds.");
 

@@ -1,3 +1,4 @@
+import { marksFor } from "../shortcut";
 import { Routes, type HomeModel, type JourneyModel, type ShelfTrip, type ThingsMode } from "../../application";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, errorMessage, html, morph, type SafeHtml } from "../dom";
@@ -32,7 +33,7 @@ export class HomeScreen implements Screen {
     async refresh(): Promise<void> {
         this.model = await this.context.deps.journeys.home();
         const focus = this.model.focus;
-        this.context.setCaptureTarget(focus?.trip, focus ? { done: focus.things.done.length, total: focus.things.total } : undefined);
+        this.context.setCaptureTarget(focus?.trip, focus ? marksFor(focus) : undefined);
         this.paint();
     }
 

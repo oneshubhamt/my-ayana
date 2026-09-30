@@ -130,12 +130,6 @@ export function composeAyana(): AppShell {
     itineraryRepository,
     tripRepository,
   );
-  const itineraryService = new ItineraryService(
-    itineraryRepository,
-    documentService,
-    snapshotLoader,
-    tripRepository,
-  );
   const rememberService = new RememberService(
     journalRepository,
     personRepository,
@@ -143,6 +137,13 @@ export function composeAyana(): AppShell {
     placeRepository,
     placeVisitRepository,
     tripRepository,
+  );
+  const itineraryService = new ItineraryService(
+    itineraryRepository,
+    documentService,
+    snapshotLoader,
+    tripRepository,
+    rememberService,
   );
   const tripService = new TripService(tripRepository, tripAggregateRepository);
   const peopleService = new PeopleService(personRepository, encounterRepository, itineraryRepository);
@@ -205,6 +206,8 @@ export function composeAyana(): AppShell {
     preparationService,
     rememberService,
     inboxService,
+    goalsHabitsService,
+    peopleService,
   );
 
   return new AppShell({

@@ -10,7 +10,8 @@ import type { MoneyService } from "./money";
 import type { PackingService } from "./packing";
 import type { RememberService } from "./remember";
 import type { TripService } from "./trips";
-import type { PreparationService, TaskService } from "./work-items";
+import type { GoalsHabitsService, PreparationService, TaskService } from "./work-items";
+import type { PeopleService } from "./resources";
 
 export interface ShelfTrip {
     readonly trip: Trip;
@@ -115,6 +116,8 @@ export class CaptureService {
         private readonly preparation: PreparationService,
         private readonly remember: RememberService,
         private readonly inbox: InboxService,
+        private readonly goalsHabits: Pick<GoalsHabitsService, "createGoal" | "createHabit">,
+        private readonly people: Pick<PeopleService, "idsFor">,
     ) {}
 
     async understand(text: string, tripId: TripId | undefined, kind?: CaptureKind, now: Date = new Date()): Promise<CaptureIntent | undefined> {
@@ -185,6 +188,36 @@ export class CaptureService {
             case "note":
                 await this.remember.createJournalEntry(trip.id, { type: "note", content: intent.text });
                 return { kind: "note", label: "Note kept", tripId: trip.id };
+            case "rhythm":
+                if (intent.cadence && intent.cadence !== "flexible") {
+                    await this.goalsHabits.createHabit(trip.id, { title: intent.text, cadence: intent.cadence });
+                    return { kind: "rhythm", label: `A ${intent.cadence} habit · ${intent.text}`, tripId: trip.id };
+                }
+                await this.goalsHabits.createGoal(trip.id, { title: intent.text });
+                return { kind: "rhythm", label: `An intention · ${intent.text}`, tripId: trip.id };
+            case "person": {
+                const names = intent.names?.length ? intent.names : [intent.text];
+                if (!intent.expected) {
+                    for (const name of names) {
+                        await this.remember.createEncounter(trip.id, {
+                            name,
+                            ...(intent.place ? { place: intent.place } : {}),
+                            ...(intent.detail ? { context: intent.detail } : {}),
+                        });
+                    }
+                    return { kind: "person", label: `Met ${names.join(" and ")}`, tripId: trip.id };
+                }
+                // Someone to meet: a plan with them in it. Without a time it belongs to the whole day.
+                const personIds = await this.people.idsFor(names);
+                await this.itinerary.create(trip.id, {
+                    title: intent.planTitle ?? `Meet ${names.join(" and ")}`,
+                    startsAtLocal: intent.when ?? `${defaultWhen(trip, new Date()).slice(0, 10)}T00:00`,
+                    personIds,
+                    ...(intent.place ? { location: intent.place } : {}),
+                    ...(intent.detail ? { notes: intent.detail } : {}),
+                });
+                return { kind: "person", label: `Expecting ${names.join(" and ")}`, tripId: trip.id };
+            }
         }
     }
 }

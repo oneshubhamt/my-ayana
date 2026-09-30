@@ -122,6 +122,14 @@ badTripItemBackup.data.tripItems[0].toGet = "yes";
 assert.throws(() => Data.validateBackup(badTripItemBackup), Data.BackupValidationError);
 checks += 1;
 
+const goalBackup = structuredClone(tripItemBackup);
+goalBackup.data.workItems.push({ id: "goal-1", tripId: "trip-1", kind: "goal", title: "See the sunrise", completed: true, completedAt: stamp, createdAt: stamp, updatedAt: stamp });
+check(Data.validateBackup(goalBackup).data.workItems[0].completedAt === stamp, "An intention's reached date validates.");
+const badGoalBackup = structuredClone(goalBackup);
+badGoalBackup.data.workItems[0].completedAt = "yesterday";
+assert.throws(() => Data.validateBackup(badGoalBackup), Data.BackupValidationError);
+checks += 1;
+
 const danglingBackup = structuredClone(validBackup);
 danglingBackup.data.habits.push({
   id: "habit-1",

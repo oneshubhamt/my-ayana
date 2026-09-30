@@ -211,7 +211,8 @@ export class GoalsHabitsService {
         const existing = await this.requireGoal(id);
         if (existing.completed === completed)
             return existing;
-        const goal = Records.patch(existing, { completed, updatedAt: Records.now() });
+        const now = Records.now();
+        const goal = Records.patch(existing, { completed, completedAt: completed ? now : undefined, updatedAt: now });
         await this.goals.save(goal);
         return goal;
     }

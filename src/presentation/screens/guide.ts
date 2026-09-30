@@ -25,10 +25,12 @@ const PARTS: readonly Part[] = [
         lead: "Type a few words, the way you'd say them. Ayana shows what it understood before saving.",
         points: [
             html`Tap the guess to call it something else (a to-do instead of a plan), or the journey's name to send it to another journey.`,
+            html`The <strong>+</strong> opens the bar; while it's open it turns into <strong>×</strong>, which clears what you wrote and closes it.`,
+            html`It knows people too: <em>met Ana at the café</em> is someone met; <em>meet Ravi friday 5pm</em> is someone to meet, a plan with them in it. <em>hope to…</em> is an intention for the journey; <em>… daily</em> is a habit.`,
             html`A whole line becomes a group: a heading, a colon or dash, then things with commas.`,
             html`With no journey open, things go to <strong>Your things</strong> and anything else waits in the <strong>Inbox</strong>, to be moved later.`,
         ],
-        tries: ["charger", "3 t-shirts", "Toiletries: toothbrush, paste, razor?", "buy sunscreen", "dinner 8pm tomorrow", "call the bank friday", "before I go: water the plants", "₹450 taxi", "pay homestay 3200 by friday", "bought a scarf", "note: the sunset from the fort is worth the climb"],
+        tries: ["charger", "3 t-shirts", "Toiletries: toothbrush, paste, razor?", "buy sunscreen", "dinner 8pm tomorrow", "call the bank friday", "before I go: water the plants", "₹450 taxi", "pay homestay 3200 by friday", "bought a scarf", "meet Ravi at the station friday 5pm", "met Ana at the café", "hope to see the sunrise from the hill", "stretch daily", "note: the sunset from the fort is worth the climb"],
     },
     {
         id: "things", icon: "bag", title: "Things",
@@ -73,26 +75,29 @@ const PARTS: readonly Part[] = [
     },
     {
         id: "journal", icon: "note", title: "Journal",
-        lead: "What happened, what you decided, what stayed with you.",
+        lead: "What happened, what you decided, what stayed with you, with the rhythm you keep woven in.",
         points: [
             html`Write a line right on the journey's card. The full journal (its arrow) keeps entries by day.`,
+            html`It follows the journey: before you leave it asks what you hope for; while away, today's habits come first, one tap each, with today's words; once home, your reflection and the journey in rhythm, each intention with the day you reached it.`,
             html`<em>Keep in view</em> pins an entry to the top of the journey and home, until a date you choose.`,
             html`Once the journey is over, a closing reflection asks what it was, in a few lines.`,
         ],
     },
     {
         id: "rhythm", icon: "sparkle", title: "Rhythm",
-        lead: "A few goals to reach and habits to keep while you're away.",
+        lead: "Intentions to reach and habits to keep while you're away.",
         points: [
-            html`End a line with <em>daily</em> or <em>weekly</em> and it's a habit; anything else is a goal.`,
+            html`End a line with <em>daily</em> or <em>weekly</em> and it's a habit; anything else is an intention. An intention remembers the day you reached it.`,
             html`Tick today's habits; the dots show every day so far. Tick a goal when it's done.`,
         ],
     },
     {
         id: "company", icon: "pin", title: "People & places",
-        lead: "Who you met and where you went, so they're easy to find again.",
+        lead: "Who you'll meet, who you met and where you went, so they're easy to find again.",
         points: [
             html`Write a name and how you met: <em>Ana - guide at the fort</em>. Meeting someone again finds the same person.`,
+            html`Someone you're going to meet belongs in a plan: <em>meet Ravi friday 5pm</em>, or add them in a plan's <em>With</em>. They show as a dashed face until you meet them, then fill in: tap <em>Met</em>, or tick the plan and everyone in it is met, at its place.`,
+            html`<em>Everyone you've met</em>, across journeys, is one tap away on the People page.`,
             html`Contact details live in <strong>People</strong> (Settings), across journeys. <strong>Documents</strong> keeps passport and booking numbers, and plans can link to them.`,
         ],
     },
@@ -103,6 +108,7 @@ const PARTS: readonly Part[] = [
             html`Each tile is one part of the journey; tap it to open the journey right there.`,
             html`On a journey, the row under the sky jumps to any part. The parts always keep the same order (days, people and places, money, things, rhythm, journal), and one card leads when it matters most: things before you go and on the last day, the journal once home.`,
             html`Other journeys wait on the shelf. Ones happening at the same time come first, with their day and what's next.`,
+            html`The button at the right of the bar is your <strong>shortcut</strong>: Things, People & places, or Journal & rhythm, chosen in Settings. It opens the journey in focus at the moment that fits; its thin ring shows how far things or today's habits have come, and a dot means someone is expected today.`,
         ],
     },
     {

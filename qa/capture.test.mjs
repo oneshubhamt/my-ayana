@@ -214,3 +214,63 @@ describe("journey", () => {
     assert.equal(Application.selectFocusTrip([next, recent], now, new Set()).id, "next");
   });
 });
+
+describe("capture: rhythm", () => {
+  test("hoping for something is an intention for the journey", () => {
+    assert.deepEqual(parse("hope to see Vittala at sunset"), { kind: "rhythm", text: "See Vittala at sunset" });
+    assert.deepEqual(parse("I'd love to learn a dosa recipe"), { kind: "rhythm", text: "Learn a dosa recipe" });
+    assert.deepEqual(parse("goal: swim in the river"), { kind: "rhythm", text: "Swim in the river" });
+  });
+  test("something kept every day or week is a habit", () => {
+    assert.deepEqual(parse("stretch daily"), { kind: "rhythm", text: "Stretch", cadence: "daily" });
+    assert.deepEqual(parse("every morning: meditate"), { kind: "rhythm", text: "Meditate", cadence: "daily" });
+    assert.deepEqual(parse("call home weekly"), { kind: "rhythm", text: "Call home", cadence: "weekly" });
+    assert.deepEqual(parseHabit("every evening walk by the river"), { title: "walk by the river", cadence: "daily" });
+  });
+  test("chosen as rhythm by hand, plain words become an intention", () => {
+    assert.deepEqual(captureAs("see the ghats", "rhythm", context), { kind: "rhythm", text: "See the ghats" });
+  });
+});
+
+describe("capture: people", () => {
+  test("someone met, with where", () => {
+    assert.deepEqual(parse("met Ana at the café"), { kind: "person", text: "Ana", names: ["Ana"], place: "the café" });
+    assert.deepEqual(parse("met ana and luis - surfers from Porto"), { kind: "person", text: "Ana, Luis", names: ["Ana", "Luis"], detail: "surfers from Porto" });
+  });
+  test("someone to meet becomes a plan with them in it", () => {
+    const intent = parse("meet Ravi at the station friday 5pm");
+    assert.equal(intent.kind, "person");
+    assert.equal(intent.expected, true);
+    assert.deepEqual(intent.names, ["Ravi"]);
+    assert.equal(intent.planTitle, "Meet Ravi");
+    assert.equal(intent.place, "the station");
+    assert.equal(intent.when, "2026-10-02T17:00");
+    assert.equal(intent.hasTime, true);
+  });
+  test("staying with someone, with no time, belongs to the whole day", () => {
+    const intent = parse("staying with Meera saturday");
+    assert.equal(intent.expected, true);
+    assert.equal(intent.planTitle, "Staying with Meera");
+    assert.equal(intent.when, "2026-10-03T00:00");
+    assert.equal(intent.hasTime, false);
+    assert.equal(parse("dinner with Ravi and Meera tomorrow 8pm").planTitle, "Dinner with Ravi and Meera");
+  });
+  test("descriptions are not names: those stay plain plans", () => {
+    assert.equal(parse("meet the guide at 9am tomorrow").kind, "event");
+    assert.equal(parse("dinner with my sister 8pm").kind, "event");
+    assert.equal(parse("meeting at 5pm").kind, "event");
+    assert.notEqual(parse("met the owner").kind, "person");
+  });
+  test("chosen as a person by hand", () => {
+    assert.deepEqual(captureAs("Ana - guide at the fort", "person", context), { kind: "person", text: "Ana", names: ["Ana"], detail: "guide at the fort" });
+    const later = captureAs("Ravi friday", "person", context);
+    assert.equal(later.expected, true);
+    assert.equal(later.planTitle, "Meet Ravi");
+  });
+  test("existing phrases keep their meaning", () => {
+    assert.equal(parse("call the bank friday").kind, "task");
+    assert.equal(parse("dinner 8pm tomorrow").kind, "event");
+    assert.equal(parse("₹450 taxi").kind, "expense");
+    assert.equal(parse("charger").kind, "thing");
+  });
+});

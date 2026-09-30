@@ -2,6 +2,7 @@ import {
   Routes,
   THINGS_MODES,
   captureAs,
+  parseCapture,
   parseHabit,
   parseThingsLine,
   splitDetail,
@@ -14,6 +15,7 @@ import {
 import type { HabitId, ItemId, ItineraryEventId, PayableId, TripId, TripItemId, WorkItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { anticipate } from "../anticipate";
+import { marksFor } from "../shortcut";
 import { closestAction, errorMessage, formValue, haptic, html, morph, reducedMotion, type SafeHtml } from "../dom";
 import { clock, money, plural, until } from "../format";
 import { icon } from "../icons";
@@ -230,7 +232,7 @@ export class TripScreen implements Screen {
         }
         else {
             this.mode = journey.things.mode;
-            this.context.setCaptureTarget(journey.trip, { done: journey.things.done.length, total: journey.things.total });
+            this.context.setCaptureTarget(journey.trip, marksFor(journey));
             this.sources = journey.packing.entries.length === 0 ? await this.context.deps.journeys.copySources(journey.trip.id) : [];
         }
         this.paint();
@@ -304,6 +306,13 @@ export class TripScreen implements Screen {
                     break;
                 }
                 case "company": {
+                    // "meet Ravi friday 5pm" is someone to meet, a plan with them in it; anything else, someone met.
+                    const intent = parseCapture(text, { now: new Date(), timeZone: journey.trip.timeZone });
+                    if (intent?.kind === "person") {
+                        const outcome = await deps.capture.save(intent, tripId, text);
+                        toast(outcome.label, undefined, "good");
+                        break;
+                    }
                     const { name, detail } = splitDetail(text);
                     await deps.remember.createEncounter(tripId, { name, ...(detail ? { context: detail } : {}) });
                     break;

@@ -55,7 +55,11 @@ export function chapterIndex(journey: JourneyModel, order: readonly Chapter[]): 
         money: g.money.spent ? `${money(g.money.spent, currency)} spent` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "",
         journal: journey.more.journal ? plural(journey.more.journal, "entry", "entries") : "",
         rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length} today` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length} goals` : "",
-        company: g.company.people.length ? `${g.company.people.length} met` : g.company.places.length ? plural(g.company.places.length, "place") : "",
+        company: g.company.expected.some((person) => person.isToday) ? "someone today"
+            : journey.phase === "before" && g.company.expected.length ? `${g.company.expected.length} to meet`
+            : g.company.people.length ? `${g.company.people.length} met`
+            : g.company.expected.length ? `${g.company.expected.length} to meet`
+            : g.company.places.length ? plural(g.company.places.length, "place") : "",
     };
     return html`<nav class="chapters" aria-label="Parts of this journey">
         ${order.map((chapter) => html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="${chapter}" data-key="chapter-${chapter}">
@@ -161,6 +165,7 @@ export function momentRow(entry: TimelineEntry, currency: string, onRail = false
         <button class="moment__body" type="button" data-act="open-moment" data-kind="${entry.kind}" data-id="${entry.id}">
             ${onRail ? (glyph ? html`<span class="moment__time">${glyph}</span>` : "") : html`<span class="moment__time">${time || glyph}</span>`}
             <span class="moment__title">${entry.title}</span>
+            ${entry.people?.length ? html`<span class="moment__faces" aria-label="${entry.people.map((person) => `${person.name}${person.met ? "" : ", not met yet"}`).join("; ")}">${entry.people.slice(0, 4).map((person) => faceMark(person.name, !person.met))}</span>` : ""}
             ${entry.location ? html`<span class="moment__where">${icon("pin", "icon icon--xs")}${entry.location}</span>` : ""}
         </button>
     </li>`;
@@ -298,8 +303,15 @@ export function homeTiles(journey: JourneyModel): SafeHtml {
             g.rhythm.habits.length ? "habits today" : g.rhythm.goals.length ? "goals" : "Goals & habits",
             g.rhythm.habits.length ? html`<span class="tile__dots">${g.rhythm.habits.map((habit) => html`<i class="${habit.status.satisfied ? "is-on" : ""}"></i>`)}</span>` : ""),
         company: tile("company",
-            g.company.people.length ? html`<span class="tile__faces">${g.company.people.slice(0, 4).map((person) => html`<i style="--face:${hueOf(person.name)}">${person.name.charAt(0).toLocaleUpperCase()}</i>`)}</span>` : g.company.places.length ? `${g.company.places.length}` : "Nobody yet",
-            g.company.people.length || g.company.places.length ? [g.company.people.length ? plural(g.company.people.length, "person", "people") : "", g.company.places.length ? plural(g.company.places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet"),
+            g.company.people.length || g.company.expected.length
+                ? html`<span class="tile__faces">${[
+                    ...g.company.people.map((person) => ({ name: person.name, expected: false })),
+                    ...g.company.expected.map((person) => ({ name: person.name, expected: true })),
+                ].slice(0, 4).map((person) => html`<i class="${person.expected ? "is-expected" : ""}" style="--face:${hueOf(person.name)}">${person.name.charAt(0).toLocaleUpperCase()}</i>`)}</span>`
+                : g.company.places.length ? `${g.company.places.length}` : "Nobody yet",
+            g.company.people.length || g.company.places.length || g.company.expected.length
+                ? [g.company.people.length ? plural(g.company.people.length, "person", "people") : "", g.company.expected.length ? `${g.company.expected.length} expected` : "", g.company.places.length ? plural(g.company.places.length, "place") : ""].filter(Boolean).join(" · ")
+                : "Who you meet"),
     };
     return html`<div class="tiles" aria-label="This journey">${CHAPTERS.map((chapter) => tiles[chapter])}</div>`;
 }
@@ -309,20 +321,34 @@ export function homeTiles(journey: JourneyModel): SafeHtml {
 /** A person's own colour, the same wherever their face appears. */
 export const hueOf = (text: string) => [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 360, 17);
 
+/** A small face: filled once met, drawn as a dashed outline while still expected. */
+export function faceMark(name: string, expected = false): SafeHtml {
+    return html`<i class="face-mark ${expected ? "is-expected" : ""}" style="--face:${hueOf(name)}" aria-hidden="true">${name.charAt(0).toLocaleUpperCase()}</i>`;
+}
+
 export function companyCard(journey: JourneyModel): SafeHtml {
-    const { people, places } = journey.glance.company;
-    const sub = people.length || places.length
-        ? [people.length ? plural(people.length, "person", "people") : "", places.length ? plural(places.length, "place") : ""].filter(Boolean).join(" · ")
+    const { people, places, expected } = journey.glance.company;
+    const sub = people.length || places.length || expected.length
+        ? [people.length ? plural(people.length, "person", "people") : "", expected.length ? `${expected.length} expected` : "", places.length ? plural(places.length, "place") : ""].filter(Boolean).join(" · ")
         : "Who you meet, where you linger";
-    return html`<section class="card chapter chapter--company" id="chapter-company" aria-labelledby="chapter-company-title">
-        ${chapterHead("company", "People & places", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "people")}" aria-label="Open people and places">${icon("arrow", "icon icon--sm")}</a>`)}
-        ${people.length ? html`<div class="faces">${people.slice(0, 8).map((person) => html`<a class="face" href="${Routes.tripSection(journey.trip.id, "people")}" data-key="face-${person.id}" title="${person.context ?? person.name}">
+    const href = Routes.tripSection(journey.trip.id, "people");
+    const metFaces = people.slice(0, 8).map((person) => html`<a class="face" href="${href}" data-key="face-${person.id}" title="${person.context ?? person.name}">
             <span class="face__avatar" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
             <span class="face__name">${person.name.split(/\s+/)[0] ?? person.name}</span>
-        </a>`)}</div>` : ""}
+        </a>`);
+    const expectedFaces = expected.slice(0, 8).map((person) => html`<a class="face" href="${href}" data-key="face-${person.id}" title="${person.plan}">
+            <span class="face__avatar is-expected" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
+            <span class="face__name">${person.name.split(/\s+/)[0] ?? person.name}</span>
+            <span class="visually-hidden">, expected ${person.isToday ? "today" : ""}</span>
+        </a>`);
+    // Before leaving, who you'll meet comes first; once away, who you've met.
+    const faces = journey.phase === "before" ? [...expectedFaces, ...metFaces] : [...metFaces, ...expectedFaces];
+    return html`<section class="card chapter chapter--company" id="chapter-company" aria-labelledby="chapter-company-title">
+        ${chapterHead("company", "People & places", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "people")}" aria-label="Open people and places">${icon("arrow", "icon icon--sm")}</a>`)}
+        ${faces.length ? html`<div class="faces">${faces}</div>` : ""}
         ${places.length ? html`<div class="pins">${places.slice(0, 6).map((place) => html`<a class="pin-chip" href="${Routes.tripSection(journey.trip.id, "people")}" data-key="pin-${place.id}">${icon("pin", "icon icon--xs")}${place.name}</a>`)}</div>` : ""}
         <form class="quick-line" data-form="company" autocomplete="off">
-            <input name="line" maxlength="300" placeholder="Someone you met: Ana - guide at the fort" aria-label="Add someone you met" enterkeyhint="done">
+            <input name="line" maxlength="300" placeholder="${journey.phase === "before" ? "Someone to meet: meet Ravi friday 5pm" : "Someone you met: Ana - guide at the fort"}" aria-label="Add someone you met, or someone to meet" enterkeyhint="done">
             <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
         </form>
     </section>`;

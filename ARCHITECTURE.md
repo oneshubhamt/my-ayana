@@ -34,13 +34,15 @@ Permanent entities remain separate from trip-specific state where the distinctio
 - Person → Encounter
 - Place → PlaceVisit
 
-Record IDs define identity; display names are labels. Duplicate Person and Place names are valid.
+Record IDs define identity; display names are labels. Duplicate Person and Place names are valid, but capture reuses a person of the same name rather than creating a second one.
+
+Someone *expected* is derived, not stored: a person linked to one of the journey's open plans (`ItineraryEvent.personIds`) with no Encounter on that journey (`selectExpected`). Ticking a plan records an Encounter for each of its people not yet met there, at the plan's time and place (`RememberService.meetFromPlan`); reopening the plan leaves those meetings in place. A plan stored at local midnight belongs to the whole day.
 
 Operational concepts remain distinct:
 
 - Preparation — work required before departure
 - Task — operational action
-- Goal — finite desired outcome
+- Goal — finite desired outcome (shown as an *intention*); `completedAt` records when it was reached and is cleared if it's reopened
 - Habit — recurring behaviour
 
 Today, Trip Status, readiness, warnings and summaries are derived from source records. They are not stored as duplicate records.
@@ -299,6 +301,7 @@ Unknown routes fall back to home. Route parsing lives in `src/application/router
 Presentation is plain TypeScript with no framework:
 
 - `dom.ts` — the `html` tagged template escapes every interpolated value unless it is trusted markup built in code, so user text can never become HTML; `morph` updates the page in place, keeping unchanged elements and focus, and animates keyed (`data-key`) elements to their new positions. Every new position is read before anything moves, and a keyed element moves only by its own share of the movement (its keyed ancestors carry it the rest), so nested things never travel twice; `MOTION` holds the shared spring and durations;
+- `shortcut.ts` — the shortcut in the bar (Things, People & places, Journal & rhythm; a per-device preference) and the marks a journey shows on it: things' progress, today's habits, someone expected today;
 - `anticipate.ts` — a tick, a thing or a group's ring changes in the same frame as the tap; the change is saved behind it and the screen settles to what was stored (or back, if saving failed);
 - `shell.ts` — routing, screen transitions (View Transitions where supported; the next screen is built and filled first, so the transition never waits on data), the + bar and toasts;
 - `screens/` — home, journey, things, journeys, settings, inbox, the journey sections (journal, rhythm, people) and the people and documents directories;
