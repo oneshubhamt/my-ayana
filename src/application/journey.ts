@@ -1,5 +1,6 @@
 import type { ISODate, ISOInstant, Item, JournalEntry, Trip, TripId, TripItem, TripItemState } from "../domain";
 import type { TripSnapshot } from "./contracts";
+import { writeThing } from "./capture";
 import { Temporal } from "./foundation";
 import { habitStatuses, reminderWindow, selectMoneySummary, selectPacking, selectTripStatus } from "./selectors";
 import type { HabitStatus, MoneyCatalog, PackingCatalog, PackingEntry, TripStatusModel, TripTemporalStatus } from "./services/models";
@@ -364,4 +365,17 @@ export function selectFocusTrip(trips: readonly Trip[], now: Date, unsettled: Re
         .sort((a, b) => b.endDate.localeCompare(a.endDate));
     if (recentPast[0]) return recentPast[0];
     return trips.filter((trip) => status(trip) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+}
+
+/** The whole list as text, one group per line, in written order: what the Page shows. */
+export function listText(packing: PackingCatalog): string {
+    const groups = new Map<string, PackingEntry[]>();
+    for (const entry of packing.entries) groups.set(groupOf(entry), [...(groups.get(groupOf(entry)) ?? []), entry]);
+    return [...groups.entries()].map(([group, entries]) => `${group}: ${entries.map(({ item, tripItem }) => writeThing({
+        name: item.name,
+        quantity: tripItem.quantity,
+        ...(tripItem.maybe ? { maybe: true } : {}),
+        ...(tripItem.notes ? { note: tripItem.notes } : {}),
+        ...(tripItem.toGet && (tripItem.state === "need" || tripItem.state === "ready") ? { toGet: true } : {}),
+    })).join(", ")}`).join("\n");
 }

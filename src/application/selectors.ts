@@ -140,6 +140,19 @@ export function emptyPackingCounts(): Record<TripItemState, number> {
     return { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
 }
 
+/**
+ * The order of a list on paper: a written-out list keeps its positions, and anything
+ * added afterwards follows in the order it was added.
+ */
+function writtenOrder(a: PackingEntry, b: PackingEntry): number {
+    const pa = a.tripItem.position;
+    const pb = b.tripItem.position;
+    if (pa !== undefined && pb !== undefined && pa !== pb) return pa - pb;
+    if (pa !== undefined && pb === undefined) return -1;
+    if (pa === undefined && pb !== undefined) return 1;
+    return a.tripItem.createdAt.localeCompare(b.tripItem.createdAt) || byText(a.item.name, b.item.name);
+}
+
 export function selectPacking(snapshot: PackingSelectorSnapshot): PackingCatalog {
     const itemsById = indexById<ItemId, Item>(snapshot.items);
     const entries: PackingEntry[] = snapshot.tripItems
@@ -149,7 +162,7 @@ export function selectPacking(snapshot: PackingSelectorSnapshot): PackingCatalog
         })
         .filter(present)
         // Kept in the order they were written, the way a list on paper reads.
-        .sort((a, b) => a.tripItem.createdAt.localeCompare(b.tripItem.createdAt) || byText(a.item.name, b.item.name));
+        .sort(writtenOrder);
     const onTripIds = new Set(entries.map((entry) => entry.item.id));
     const counts = emptyPackingCounts();
     const decided = entries.filter((entry) => !entry.tripItem.maybe);

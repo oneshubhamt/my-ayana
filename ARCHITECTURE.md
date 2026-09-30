@@ -18,7 +18,7 @@ Screens:
 
 Belongings keep the six stored states (need, ready, packed, with-me, return-packed, home), but the interface speaks in four moments — Pack, Away, Return, Home — each with one meaningful tap (see `THINGS_MODES` in `src/application/journey.ts`). The moment follows the calendar unless nothing has left home yet.
 
-Belongings are shown in groups (the item category), in the order they were written. Written order is kept with strictly increasing timestamps. A trip item may be a *maybe*: visible, but excluded from counts, progress and sweeps until settled. It may also be marked *to get* (still to buy, borrow or find); the mark clears itself when the thing is packed. `location` records where a thing is right now, separate from the bag it travels in. The item sheet can still set any of the six stored states directly.
+Belongings are shown in groups (the item category), in the order they were written: by `position` once the whole list has been written out on the page, then by strictly increasing creation time for anything added later. The page round-trips through text: `listText` writes the list, `parseList` reads it back, and `PackingService.writeList` makes the trip match in one atomic write (adds, updates, removals and order), or only reports what would change when previewing. A trip item may be a *maybe*: visible, but excluded from counts, progress and sweeps until settled. It may also be marked *to get* (still to buy, borrow or find); the mark clears itself when the thing is packed. `location` records where a thing is right now, separate from the bag it travels in. The item sheet can still set any of the six stored states directly.
 
 On the last day of a journey, `selectLeaving` gathers what is still open before leaving: things with you not yet packed for home, unpaid payments and open to-dos. Home puts other journeys that are under way at the same time at the front of the shelf, each with its day and next moment.
 
@@ -296,7 +296,7 @@ Presentation is plain TypeScript with no framework:
 - `dom.ts` — the `html` tagged template escapes every interpolated value unless it is trusted markup built in code, so user text can never become HTML; `morph` updates the page in place, keeping unchanged elements and focus, and animates keyed (`data-key`) elements to their new positions;
 - `shell.ts` — routing, screen transitions (View Transitions where supported), the + bar and toasts;
 - `screens/` — home, journey, things, journeys, settings, inbox, the journey sections (journal, rhythm, people) and the people and documents directories;
-- `views/` — the sky hero, sheets for a belonging, plans, tasks, preparation, payments, money, the library and journey editing, and the sweep;
+- `views/` — the spread, suitcase and page for belongings (`spread.ts`), the sky hero, sheets for a belonging, plans, tasks, preparation, payments, money, the library and journey editing, and the sweep;
 - `sky.ts` — time-of-day skies and each journey's hue, which tints the whole app while it is on screen.
 
 `styles.css` holds every design token (paper and ink colours, per-journey accents via `--hue`, radii, shadows, motion), dark theme, reduced motion and forced-colours support. Fonts (Fraunces, Instrument Sans; SIL OFL) are bundled in `fonts/` so the app looks the same offline.

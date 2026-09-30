@@ -114,6 +114,8 @@ export interface TripItem extends TimestampedRecord {
   readonly maybe?: boolean;
   /** Still to buy, borrow or find before it can be packed. */
   readonly toGet?: boolean;
+  /** Place in the written list, once the whole list has been written out; otherwise the order added. */
+  readonly position?: number;
 }
 
 export interface Person extends TimestampedRecord {

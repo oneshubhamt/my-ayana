@@ -901,11 +901,13 @@
       super(database, STORES.tripItems);
     }
     /** Saves new permanent items and trip items together: all or nothing. */
-    saveBatch(items, tripItems) {
-      if (items.length === 0 && tripItems.length === 0) return Promise.resolve();
+    /** Library items and trip items written together, with trip items removed, in one transaction. */
+    saveBatch(items, tripItems, removedTripItemIds = []) {
+      if (items.length === 0 && tripItems.length === 0 && removedTripItemIds.length === 0) return Promise.resolve();
       return this.database.writeAtomically([
         ...items.map((item) => persistedPut(STORES.items, item)),
-        ...tripItems.map((tripItem) => persistedPut(STORES.tripItems, tripItem))
+        ...tripItems.map((tripItem) => persistedPut(STORES.tripItems, tripItem)),
+        ...removedTripItemIds.map((key2) => ({ kind: "delete", storeName: STORES.tripItems, key: key2 }))
       ]);
     }
   };
@@ -1131,7 +1133,7 @@
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
     [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity"] },
-    [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe", "toGet"] },
+    [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe", "toGet", "position"] },
     [STORES.people]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: ["phone", "email", "otherContact", "socialLink", "notes"] },
     [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote"] },
     [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone"] },
@@ -1224,6 +1226,7 @@
     if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "maybe", "toGet"].includes(field)) return typeof value === "boolean";
     if (field === "budgetAmount") return isNonNegativeNumber(value);
     if (field === "amount") return isPositiveNumber(value);
+    if (field === "position") return Number.isInteger(value) && Number(value) >= 0 && Number(value) < 1e5;
     if (field === "quantity" || field === "defaultQuantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
     if (field === "reminderMinutesBefore") return [0, 15, 30, 60, 120, 1440].includes(Number(value));
     if (["personIds", "documentIds", "expenseIds"].includes(field)) return isIdArray(value);
@@ -1874,12 +1877,20 @@
   function emptyPackingCounts() {
     return { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
   }
+  function writtenOrder(a, b) {
+    const pa = a.tripItem.position;
+    const pb = b.tripItem.position;
+    if (pa !== void 0 && pb !== void 0 && pa !== pb) return pa - pb;
+    if (pa !== void 0 && pb === void 0) return -1;
+    if (pa === void 0 && pb !== void 0) return 1;
+    return a.tripItem.createdAt.localeCompare(b.tripItem.createdAt) || byText(a.item.name, b.item.name);
+  }
   function selectPacking(snapshot) {
     const itemsById = indexById(snapshot.items);
     const entries = snapshot.tripItems.map((tripItem) => {
       const item = itemsById.get(tripItem.itemId);
       return item ? { item, tripItem } : void 0;
-    }).filter(present).sort((a, b) => a.tripItem.createdAt.localeCompare(b.tripItem.createdAt) || byText(a.item.name, b.item.name));
+    }).filter(present).sort(writtenOrder);
     const onTripIds = new Set(entries.map((entry) => entry.item.id));
     const counts = emptyPackingCounts();
     const decided = entries.filter((entry) => !entry.tripItem.maybe);
@@ -2348,6 +2359,384 @@
     { name: "House keys", category: "Miscellaneous", essential: true }
   ];
 
+  // src/application/capture.ts
+  var CAPTURE_KINDS = ["thing", "task", "event", "expense", "note"];
+  var CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb)`;
+  var NUMBER = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
+  var CURRENCY_WORD = /[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb)(?=\s|\d|$)/i;
+  var MONEY_LEADING = new RegExp(String.raw`^${CURRENCY}\s*${NUMBER}\s+(.+)$`, "i");
+  var MONEY_TRAILING = new RegExp(String.raw`^(.+?)\s+${CURRENCY}\s*${NUMBER}$`, "i");
+  var MONEY_SUFFIX_CURRENCY = new RegExp(String.raw`^${NUMBER}\s*${CURRENCY}\s+(.+)$`, "i");
+  var BARE_NUMBER_LEADING = new RegExp(String.raw`^${NUMBER}\s+(.+)$`);
+  var BARE_NUMBER_TRAILING = new RegExp(String.raw`^(.+?)\s+${NUMBER}$`);
+  var SPENDING = [
+    ["Transport", ["taxi", "cab", "uber", "ola", "lyft", "grab", "metro", "subway", "bus", "train", "flight", "fuel", "petrol", "diesel", "gas", "parking", "toll", "auto", "rickshaw", "tuktuk", "ferry", "tram", "fare", "car"]],
+    ["Food", ["dinner", "lunch", "breakfast", "brunch", "coffee", "tea", "chai", "snack", "snacks", "restaurant", "cafe", "drinks", "beer", "wine", "groceries", "food", "meal", "dessert", "ice cream", "water"]],
+    ["Stay", ["hotel", "hostel", "airbnb", "room", "stay", "lodge", "homestay", "rent", "deposit"]],
+    ["Activities", ["museum", "entry", "tour", "show", "tickets", "ticket", "concert", "park", "guide", "spa", "class"]],
+    ["Shopping", ["souvenir", "souvenirs", "gift", "gifts", "shopping", "clothes", "market"]],
+    ["Other", ["tip", "fee", "sim", "laundry", "atm", "charges", "visa"]]
+  ];
+  var TASK_VERBS = [
+    "call",
+    "email",
+    "mail",
+    "book",
+    "buy",
+    "pay",
+    "confirm",
+    "cancel",
+    "renew",
+    "print",
+    "send",
+    "pick up",
+    "pickup",
+    "return",
+    "collect",
+    "check in",
+    "check-in",
+    "check out",
+    "check-out",
+    "submit",
+    "apply",
+    "message",
+    "text",
+    "whatsapp",
+    "order",
+    "reserve",
+    "exchange",
+    "withdraw",
+    "top up",
+    "recharge",
+    "download",
+    "upload",
+    "fill",
+    "sign",
+    "schedule",
+    "ask",
+    "tell",
+    "find",
+    "get",
+    "change",
+    "update",
+    "backup",
+    "back up",
+    "remind",
+    "water the",
+    "lock",
+    "drop off"
+  ];
+  var TASK_PATTERN = new RegExp(String.raw`^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)?\s*(${TASK_VERBS.map((verb) => verb.replace(/[-]/g, "\\-")).join("|")})\b`, "i");
+  var EXPLICIT_PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense)\s*[:\-]\s*/i;
+  var WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  var MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  var TIME_12H = /\b(?:at\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/i;
+  var TIME_24H = /\b(?:at\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/;
+  var DAY_WORDS = /\b(today|tonight|tomorrow|tmrw|tmr|day after tomorrow)\b/i;
+  var WEEKDAY = new RegExp(String.raw`\b(?:on\s+|this\s+|next\s+)?(${WEEKDAYS.join("|")}|${WEEKDAYS.map((day) => day.slice(0, 3)).join("|")})\b`, "i");
+  var DATE_DAY_MONTH = new RegExp(String.raw`\b(?:on\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(${MONTHS.join("|")})[a-z]*\b`, "i");
+  var DATE_MONTH_DAY = new RegExp(String.raw`\b(?:on\s+)?(${MONTHS.join("|")})[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b`, "i");
+  var PART_OF_DAY = /\b(?:in the\s+)?(morning|afternoon|evening|night)\b/i;
+  var pad = (value) => String(value).padStart(2, "0");
+  var tidy = (text) => text.replace(/\s+/g, " ").replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, "").trim();
+  var sentence = (text) => {
+    const cleaned = tidy(text);
+    return cleaned ? cleaned.charAt(0).toLocaleUpperCase() + cleaned.slice(1) : cleaned;
+  };
+  var parseAmount = (raw) => Number(raw.replace(/,/g, ""));
+  function guessSpendingCategory(text) {
+    const lower = text.toLocaleLowerCase();
+    return SPENDING.find(([, words]) => words.some((word) => new RegExp(String.raw`\b${word}s?\b`).test(lower)))?.[0];
+  }
+  function findWhen(text, context) {
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    let rest = text;
+    let date;
+    let hour;
+    let minute = 0;
+    const take = (pattern) => {
+      const match = pattern.exec(rest);
+      if (match) rest = `${rest.slice(0, match.index)} ${rest.slice(match.index + match[0].length)}`;
+      return match;
+    };
+    const time12 = take(TIME_12H);
+    if (time12) {
+      const base = Number(time12[1]) % 12;
+      hour = time12[3]?.toLowerCase() === "pm" ? base + 12 : base;
+      minute = Number(time12[2] ?? 0);
+    } else {
+      const time24 = take(TIME_24H);
+      if (time24) {
+        hour = Number(time24[1]);
+        minute = Number(time24[2]);
+      }
+    }
+    const dayWord = take(DAY_WORDS);
+    if (dayWord) {
+      const word = dayWord[1]?.toLowerCase() ?? "";
+      const offset = word === "day after tomorrow" ? 2 : word.startsWith("tom") || word.startsWith("tm") ? 1 : 0;
+      date = Temporal.addDays(today, offset);
+      if (word === "tonight" && hour === void 0) hour = 20;
+    }
+    if (!date) {
+      const weekday = take(WEEKDAY);
+      if (weekday) {
+        const name = weekday[1]?.toLowerCase() ?? "";
+        const target = WEEKDAYS.findIndex((day) => day.startsWith(name.slice(0, 3)));
+        const current = Temporal.isoDateAtNoon(today).getDay();
+        let offset = (target - current + 7) % 7;
+        if (/next\s/i.test(weekday[0]) && offset === 0) offset = 7;
+        date = Temporal.addDays(today, offset);
+      }
+    }
+    if (!date) {
+      const dayMonth = take(DATE_DAY_MONTH);
+      const monthDay = dayMonth ? null : take(DATE_MONTH_DAY);
+      const day = Number(dayMonth?.[1] ?? monthDay?.[2]);
+      const monthName = (dayMonth?.[2] ?? monthDay?.[1] ?? "").toLowerCase().slice(0, 3);
+      const month = MONTHS.indexOf(monthName) + 1;
+      if (month > 0 && day >= 1 && day <= 31) {
+        const year = Number(today.slice(0, 4));
+        let candidate = `${year}-${pad(month)}-${pad(day)}`;
+        if (candidate < Temporal.addDays(today, -30)) candidate = `${year + 1}-${pad(month)}-${pad(day)}`;
+        date = candidate;
+      }
+    }
+    if (hour === void 0) {
+      const part = take(PART_OF_DAY);
+      if (part) hour = { morning: 9, afternoon: 14, evening: 18, night: 20 }[part[1]?.toLowerCase()] ?? void 0;
+      else if (!date) return void 0;
+    }
+    const hasTime = hour !== void 0;
+    if (!date) {
+      const clock2 = Temporal.zonedParts(context.now, context.timeZone);
+      const passed = (hour ?? 0) < clock2.hour || (hour ?? 0) === clock2.hour && minute <= clock2.minute;
+      date = passed ? Temporal.addDays(today, 1) : today;
+    }
+    return { date, hour: hour ?? 12, minute, hasTime, rest: tidy(rest.replace(/\s+(at|on|by)\s*$/i, "")) };
+  }
+  var TO_GET_PREFIX = /^(?:buy|get|borrow)\s+(?:a\s+|an\s+|some\s+|new\s+)?/i;
+  var BOOKED = /\b(?:tickets?|pass(?:es)?|visas?|insurance|bookings?|reservations?|sim\s+recharge)\b/i;
+  var TO_GET_NOTE = /^(?:to\s+)?(?:buy|get|borrow|find)$/i;
+  function thingFrom(raw) {
+    let text = tidy(raw.replace(/^(?:pack|bring|take|carry|don'?t forget)\s+(?:my\s+|the\s+)?/i, ""));
+    const getPrefix = TO_GET_PREFIX.exec(text);
+    if (getPrefix) text = tidy(text.slice(getPrefix[0].length));
+    const maybe = /\?+$/.test(text);
+    text = tidy(text.replace(/\?+$/, ""));
+    const noteMatch = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(text);
+    const noteText = noteMatch?.[2] && !/^\d{1,3}$/.test(noteMatch[2].trim()) ? tidy(noteMatch[2]) : void 0;
+    if (noteText !== void 0 && noteMatch?.[1]) text = tidy(noteMatch[1]);
+    const toGet = Boolean(getPrefix) || noteText !== void 0 && TO_GET_NOTE.test(noteText);
+    const leading = /^(\d{1,3})\s*x?\s+(.+)$/i.exec(text);
+    const trailing = leading ? null : /^(.+?)\s*(?:x\s*(\d{1,3})|\((\d{1,3})\))$/i.exec(text);
+    const quantity = Number(leading?.[1] ?? trailing?.[2] ?? trailing?.[3] ?? 1);
+    const name = sentence(leading?.[2] ?? trailing?.[1] ?? text);
+    if (!name) return void 0;
+    const category = guessItemCategory(name);
+    return {
+      name,
+      ...quantity > 1 ? { quantity } : {},
+      ...maybe ? { maybe: true } : {},
+      ...noteText && !TO_GET_NOTE.test(noteText) ? { note: noteText } : {},
+      ...category ? { category } : {},
+      ...toGet ? { toGet: true } : {}
+    };
+  }
+  function asThing(raw) {
+    const thing = thingFrom(raw);
+    if (!thing) return { kind: "thing", text: sentence(raw) };
+    const { name, ...rest } = thing;
+    return { kind: "thing", text: name, ...rest };
+  }
+  var GROUP_HEADING = /^([^,:\d][^,:]{0,38}?)\s*(?::|\s[-–—]\s)\s*(.+)$/;
+  var LIST_SEPARATORS = /\s*[,;]\s*|\s+[-–—]\s+/;
+  function splitThings(body) {
+    const parts = [];
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index < body.length; index += 1) {
+      const char = body[index];
+      if (char === "(") depth += 1;
+      else if (char === ")") depth = Math.max(0, depth - 1);
+      if (depth > 0) continue;
+      const rest = body.slice(index);
+      const separator = /^(?:\s*[,;]\s*|\s+[-–—]\s+)/.exec(rest);
+      if (separator && (char === "," || char === ";" || /\s/.test(char ?? ""))) {
+        parts.push(body.slice(start, index));
+        index += separator[0].length - 1;
+        start = index + 1;
+      }
+    }
+    parts.push(body.slice(start));
+    return parts;
+  }
+  function parseThingsLine(input) {
+    const text = tidy(input);
+    const heading = GROUP_HEADING.exec(text);
+    const group = heading?.[1] && heading[2] ? sentence(heading[1]) : void 0;
+    const body = heading?.[2] && group ? heading[2] : text;
+    const items = splitThings(body).map(thingFrom).filter((item) => item !== void 0);
+    if (!items.length || !group && items.length < 2) return void 0;
+    return { ...group ? { group } : {}, items };
+  }
+  function parseList(text) {
+    return text.split(/\r?\n/).flatMap((raw) => {
+      const line = tidy(raw.replace(/^\s*[-*•]\s+/, ""));
+      if (!line) return [];
+      const heading = GROUP_HEADING.exec(line);
+      const group = heading?.[1] && heading[2] ? sentence(heading[1]) : void 0;
+      const body = group && heading?.[2] ? heading[2] : line;
+      const items = splitThings(body).map(thingFrom).filter((item) => item !== void 0);
+      return items.length ? [{ ...group ? { group } : {}, items }] : [];
+    });
+  }
+  function writeThing(thing) {
+    return [
+      thing.toGet ? "buy " : "",
+      thing.quantity && thing.quantity > 1 ? `${thing.quantity} ` : "",
+      thing.name,
+      thing.note ? ` (${thing.note.replace(/[()]/g, "")})` : "",
+      thing.maybe ? "?" : ""
+    ].join("");
+  }
+  function asThings(line) {
+    const text = line.items.map((item) => item.name).join(", ");
+    return { kind: "thing", text, items: line.items, ...line.group ? { group: line.group } : {} };
+  }
+  var BEFORE_TRIP = /^before\s+(?:i|we)\s+(?:go|leave)\s*[:,-]?\s*(.+)$|^(.+?)\s+before\s+(?:i|we)\s+(?:go|leave)$/i;
+  function asPlannedPayment(text, context) {
+    const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
+    const found = findWhen(body, context);
+    const rest = found?.rest ?? body;
+    const money2 = findMoney(rest) ?? (() => {
+      const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(rest);
+      return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(rest.replace(match[0], "").replace(CURRENCY_WORD, "")) } : void 0;
+    })();
+    const title = sentence((money2?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
+    return {
+      kind: "expense",
+      planned: true,
+      text: title || sentence(body),
+      ...money2 ? { amount: money2.amount } : {},
+      ...found ? { when: found.date } : {}
+    };
+  }
+  function looksLikeList(text, context) {
+    if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
+    if (CURRENCY_WORD.test(text)) return false;
+    const when = findWhen(text, context);
+    if (when?.hasTime) return false;
+    const body = GROUP_HEADING.exec(text)?.[2] ?? text;
+    const parts = body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS);
+    return parts.every((part) => part.trim().split(/\s+/).length <= 5);
+  }
+  function asExpense(amount, text) {
+    const note = sentence(text);
+    const category = guessSpendingCategory(note);
+    return { kind: "expense", text: note, amount, ...category ? { category } : {} };
+  }
+  function withWhen(kind, text, context) {
+    const found = findWhen(text, context);
+    if (!found) return { kind, text: sentence(text) };
+    const hour = kind === "task" && !found.hasTime ? 0 : found.hour;
+    return {
+      kind,
+      text: sentence(found.rest || text),
+      when: `${found.date}T${pad(hour)}:${pad(found.minute)}`,
+      hasTime: found.hasTime
+    };
+  }
+  function findMoney(text) {
+    const leading = MONEY_LEADING.exec(text);
+    if (leading?.[1] && leading[2]) return { amount: parseAmount(leading[1]), rest: leading[2] };
+    const suffix = MONEY_SUFFIX_CURRENCY.exec(text);
+    if (suffix?.[1] && suffix[2]) return { amount: parseAmount(suffix[1]), rest: suffix[2] };
+    const trailing = MONEY_TRAILING.exec(text);
+    if (trailing?.[1] && trailing[2]) return { amount: parseAmount(trailing[2]), rest: trailing[1] };
+    const bareLeading = BARE_NUMBER_LEADING.exec(text);
+    const bareTrailing = BARE_NUMBER_TRAILING.exec(text);
+    const bare = bareLeading?.[1] && bareLeading[2] ? { amount: parseAmount(bareLeading[1]), rest: bareLeading[2] } : bareTrailing?.[1] && bareTrailing[2] ? { amount: parseAmount(bareTrailing[2]), rest: bareTrailing[1] } : void 0;
+    if (bare && guessSpendingCategory(bare.rest) && !guessItemCategory(bare.rest)) return bare;
+    return void 0;
+  }
+  function parseCapture(input, context) {
+    let text = tidy(input);
+    if (!text) return void 0;
+    const prefix = EXPLICIT_PREFIX.exec(text);
+    if (prefix) {
+      text = tidy(text.slice(prefix[0].length));
+      const forced = { note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense" }[prefix[1]?.toLowerCase()];
+      if (text) return captureAs(text, forced, context);
+    }
+    const before = BEFORE_TRIP.exec(text);
+    if (before) {
+      const task = tidy((before[1] ?? "") || (before[2] ?? ""));
+      if (task) return { ...withWhen("task", task, context), beforeTrip: true };
+    }
+    if (looksLikeList(text, context) && !TASK_PATTERN.test(text)) {
+      const line = parseThingsLine(text);
+      if (line) return asThings(line);
+    }
+    if (/^(?:pay|owe)\b/i.test(text)) return asPlannedPayment(text, context);
+    const bought = /^(?:bought|got|picked up)\s+(?:a\s+|an\s+|some\s+)?(.+)$/i.exec(text);
+    if (bought?.[1] && !findMoney(text)) return { ...asThing(bought[1]), acquired: true };
+    const money2 = findMoney(text);
+    if (money2 && money2.amount > 0) return asExpense(money2.amount, money2.rest);
+    const toGet = TO_GET_PREFIX.exec(text);
+    const wanted = toGet ? text.slice(toGet[0].length) : "";
+    if (toGet && !findWhen(text, context) && !BOOKED.test(wanted) && guessItemCategory(wanted)) return asThing(text);
+    const words = text.split(/\s+/).length;
+    if (words >= 9 || text.length > 70) return { kind: "note", text: sentence(text) };
+    if (TASK_PATTERN.test(text)) {
+      return withWhen("task", text.replace(/^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)\s*/i, ""), context);
+    }
+    if (findWhen(text, context)) return withWhen("event", text, context);
+    return asThing(text);
+  }
+  function captureAs(input, kind, context) {
+    const text = tidy(input);
+    switch (kind) {
+      case "thing": {
+        const line = parseThingsLine(text);
+        return line ? asThings(line) : asThing(text);
+      }
+      case "note":
+        return { kind, text: sentence(text) };
+      case "task":
+        return withWhen("task", text, context);
+      case "event":
+        return withWhen("event", text, context);
+      case "expense": {
+        const money2 = findMoney(text) ?? (() => {
+          const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(text);
+          return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(text.replace(match[0], "").replace(new RegExp(CURRENCY, "i"), "")) } : void 0;
+        })();
+        return money2 ? asExpense(money2.amount, money2.rest || text) : { kind, text: sentence(text) };
+      }
+    }
+  }
+  function splitDetail(text) {
+    const match = /^(.+?)\s*(?:\s[-–—]\s|:|,)\s*(.+)$/.exec(text.trim());
+    return match?.[1] && match[2] ? { name: match[1].trim(), detail: match[2].trim() } : { name: text.trim() };
+  }
+  function parseHabit(text) {
+    const daily = /\s*(?:,\s*)?(?:daily|every ?day|each day)\s*$/i;
+    const weekly = /\s*(?:,\s*)?(?:weekly|every ?week|once a week)\s*$/i;
+    const title = text.trim();
+    if (daily.test(title)) return { title: title.replace(daily, ""), cadence: "daily" };
+    if (weekly.test(title)) return { title: title.replace(weekly, ""), cadence: "weekly" };
+    return { title, cadence: "flexible" };
+  }
+  function guessDocumentKind(text) {
+    if (/\bpassport\b/i.test(text)) return "passport";
+    if (/\b(?:ticket|boarding pass|e-?ticket|pnr)\b/i.test(text)) return "ticket";
+    if (/\b(?:booking|reservation|voucher|confirmation)\b/i.test(text)) return "booking";
+    if (/\binsurance\b/i.test(text)) return "insurance";
+    if (/\b(?:permit|visa|licen[cs]e)\b/i.test(text)) return "permit";
+    return "other";
+  }
+
   // src/application/journey.ts
   var THINGS_MODES = Object.freeze({
     pack: { pending: ["need", "ready"], done: ["packed", "with-me", "return-packed", "home"], target: "packed", undo: "need" },
@@ -2566,343 +2955,16 @@
     if (recentPast[0]) return recentPast[0];
     return trips.filter((trip) => status(trip) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
   }
-
-  // src/application/capture.ts
-  var CAPTURE_KINDS = ["thing", "task", "event", "expense", "note"];
-  var CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb)`;
-  var NUMBER = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
-  var CURRENCY_WORD = /[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb)(?=\s|\d|$)/i;
-  var MONEY_LEADING = new RegExp(String.raw`^${CURRENCY}\s*${NUMBER}\s+(.+)$`, "i");
-  var MONEY_TRAILING = new RegExp(String.raw`^(.+?)\s+${CURRENCY}\s*${NUMBER}$`, "i");
-  var MONEY_SUFFIX_CURRENCY = new RegExp(String.raw`^${NUMBER}\s*${CURRENCY}\s+(.+)$`, "i");
-  var BARE_NUMBER_LEADING = new RegExp(String.raw`^${NUMBER}\s+(.+)$`);
-  var BARE_NUMBER_TRAILING = new RegExp(String.raw`^(.+?)\s+${NUMBER}$`);
-  var SPENDING = [
-    ["Transport", ["taxi", "cab", "uber", "ola", "lyft", "grab", "metro", "subway", "bus", "train", "flight", "fuel", "petrol", "diesel", "gas", "parking", "toll", "auto", "rickshaw", "tuktuk", "ferry", "tram", "fare", "car"]],
-    ["Food", ["dinner", "lunch", "breakfast", "brunch", "coffee", "tea", "chai", "snack", "snacks", "restaurant", "cafe", "drinks", "beer", "wine", "groceries", "food", "meal", "dessert", "ice cream", "water"]],
-    ["Stay", ["hotel", "hostel", "airbnb", "room", "stay", "lodge", "homestay", "rent", "deposit"]],
-    ["Activities", ["museum", "entry", "tour", "show", "tickets", "ticket", "concert", "park", "guide", "spa", "class"]],
-    ["Shopping", ["souvenir", "souvenirs", "gift", "gifts", "shopping", "clothes", "market"]],
-    ["Other", ["tip", "fee", "sim", "laundry", "atm", "charges", "visa"]]
-  ];
-  var TASK_VERBS = [
-    "call",
-    "email",
-    "mail",
-    "book",
-    "buy",
-    "pay",
-    "confirm",
-    "cancel",
-    "renew",
-    "print",
-    "send",
-    "pick up",
-    "pickup",
-    "return",
-    "collect",
-    "check in",
-    "check-in",
-    "check out",
-    "check-out",
-    "submit",
-    "apply",
-    "message",
-    "text",
-    "whatsapp",
-    "order",
-    "reserve",
-    "exchange",
-    "withdraw",
-    "top up",
-    "recharge",
-    "download",
-    "upload",
-    "fill",
-    "sign",
-    "schedule",
-    "ask",
-    "tell",
-    "find",
-    "get",
-    "change",
-    "update",
-    "backup",
-    "back up",
-    "remind",
-    "water the",
-    "lock",
-    "drop off"
-  ];
-  var TASK_PATTERN = new RegExp(String.raw`^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)?\s*(${TASK_VERBS.map((verb) => verb.replace(/[-]/g, "\\-")).join("|")})\b`, "i");
-  var EXPLICIT_PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense)\s*[:\-]\s*/i;
-  var WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-  var MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-  var TIME_12H = /\b(?:at\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/i;
-  var TIME_24H = /\b(?:at\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/;
-  var DAY_WORDS = /\b(today|tonight|tomorrow|tmrw|tmr|day after tomorrow)\b/i;
-  var WEEKDAY = new RegExp(String.raw`\b(?:on\s+|this\s+|next\s+)?(${WEEKDAYS.join("|")}|${WEEKDAYS.map((day) => day.slice(0, 3)).join("|")})\b`, "i");
-  var DATE_DAY_MONTH = new RegExp(String.raw`\b(?:on\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(${MONTHS.join("|")})[a-z]*\b`, "i");
-  var DATE_MONTH_DAY = new RegExp(String.raw`\b(?:on\s+)?(${MONTHS.join("|")})[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b`, "i");
-  var PART_OF_DAY = /\b(?:in the\s+)?(morning|afternoon|evening|night)\b/i;
-  var pad = (value) => String(value).padStart(2, "0");
-  var tidy = (text) => text.replace(/\s+/g, " ").replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, "").trim();
-  var sentence = (text) => {
-    const cleaned = tidy(text);
-    return cleaned ? cleaned.charAt(0).toLocaleUpperCase() + cleaned.slice(1) : cleaned;
-  };
-  var parseAmount = (raw) => Number(raw.replace(/,/g, ""));
-  function guessSpendingCategory(text) {
-    const lower = text.toLocaleLowerCase();
-    return SPENDING.find(([, words]) => words.some((word) => new RegExp(String.raw`\b${word}s?\b`).test(lower)))?.[0];
-  }
-  function findWhen(text, context) {
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    let rest = text;
-    let date;
-    let hour;
-    let minute = 0;
-    const take = (pattern) => {
-      const match = pattern.exec(rest);
-      if (match) rest = `${rest.slice(0, match.index)} ${rest.slice(match.index + match[0].length)}`;
-      return match;
-    };
-    const time12 = take(TIME_12H);
-    if (time12) {
-      const base = Number(time12[1]) % 12;
-      hour = time12[3]?.toLowerCase() === "pm" ? base + 12 : base;
-      minute = Number(time12[2] ?? 0);
-    } else {
-      const time24 = take(TIME_24H);
-      if (time24) {
-        hour = Number(time24[1]);
-        minute = Number(time24[2]);
-      }
-    }
-    const dayWord = take(DAY_WORDS);
-    if (dayWord) {
-      const word = dayWord[1]?.toLowerCase() ?? "";
-      const offset = word === "day after tomorrow" ? 2 : word.startsWith("tom") || word.startsWith("tm") ? 1 : 0;
-      date = Temporal.addDays(today, offset);
-      if (word === "tonight" && hour === void 0) hour = 20;
-    }
-    if (!date) {
-      const weekday = take(WEEKDAY);
-      if (weekday) {
-        const name = weekday[1]?.toLowerCase() ?? "";
-        const target = WEEKDAYS.findIndex((day) => day.startsWith(name.slice(0, 3)));
-        const current = Temporal.isoDateAtNoon(today).getDay();
-        let offset = (target - current + 7) % 7;
-        if (/next\s/i.test(weekday[0]) && offset === 0) offset = 7;
-        date = Temporal.addDays(today, offset);
-      }
-    }
-    if (!date) {
-      const dayMonth = take(DATE_DAY_MONTH);
-      const monthDay = dayMonth ? null : take(DATE_MONTH_DAY);
-      const day = Number(dayMonth?.[1] ?? monthDay?.[2]);
-      const monthName = (dayMonth?.[2] ?? monthDay?.[1] ?? "").toLowerCase().slice(0, 3);
-      const month = MONTHS.indexOf(monthName) + 1;
-      if (month > 0 && day >= 1 && day <= 31) {
-        const year = Number(today.slice(0, 4));
-        let candidate = `${year}-${pad(month)}-${pad(day)}`;
-        if (candidate < Temporal.addDays(today, -30)) candidate = `${year + 1}-${pad(month)}-${pad(day)}`;
-        date = candidate;
-      }
-    }
-    if (hour === void 0) {
-      const part = take(PART_OF_DAY);
-      if (part) hour = { morning: 9, afternoon: 14, evening: 18, night: 20 }[part[1]?.toLowerCase()] ?? void 0;
-      else if (!date) return void 0;
-    }
-    const hasTime = hour !== void 0;
-    if (!date) {
-      const clock2 = Temporal.zonedParts(context.now, context.timeZone);
-      const passed = (hour ?? 0) < clock2.hour || (hour ?? 0) === clock2.hour && minute <= clock2.minute;
-      date = passed ? Temporal.addDays(today, 1) : today;
-    }
-    return { date, hour: hour ?? 12, minute, hasTime, rest: tidy(rest.replace(/\s+(at|on|by)\s*$/i, "")) };
-  }
-  var TO_GET_PREFIX = /^(?:buy|get|borrow)\s+(?:a\s+|an\s+|some\s+|new\s+)?/i;
-  var BOOKED = /\b(?:tickets?|pass(?:es)?|visas?|insurance|bookings?|reservations?|sim\s+recharge)\b/i;
-  var TO_GET_NOTE = /^(?:to\s+)?(?:buy|get|borrow|find)$/i;
-  function thingFrom(raw) {
-    let text = tidy(raw.replace(/^(?:pack|bring|take|carry|don'?t forget)\s+(?:my\s+|the\s+)?/i, ""));
-    const getPrefix = TO_GET_PREFIX.exec(text);
-    if (getPrefix) text = tidy(text.slice(getPrefix[0].length));
-    const maybe = /\?+$/.test(text);
-    text = tidy(text.replace(/\?+$/, ""));
-    const noteMatch = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(text);
-    const noteText = noteMatch?.[2] && !/^\d{1,3}$/.test(noteMatch[2].trim()) ? tidy(noteMatch[2]) : void 0;
-    if (noteText !== void 0 && noteMatch?.[1]) text = tidy(noteMatch[1]);
-    const toGet = Boolean(getPrefix) || noteText !== void 0 && TO_GET_NOTE.test(noteText);
-    const leading = /^(\d{1,3})\s*x?\s+(.+)$/i.exec(text);
-    const trailing = leading ? null : /^(.+?)\s*(?:x\s*(\d{1,3})|\((\d{1,3})\))$/i.exec(text);
-    const quantity = Number(leading?.[1] ?? trailing?.[2] ?? trailing?.[3] ?? 1);
-    const name = sentence(leading?.[2] ?? trailing?.[1] ?? text);
-    if (!name) return void 0;
-    const category = guessItemCategory(name);
-    return {
-      name,
-      ...quantity > 1 ? { quantity } : {},
-      ...maybe ? { maybe: true } : {},
-      ...noteText && !TO_GET_NOTE.test(noteText) ? { note: noteText } : {},
-      ...category ? { category } : {},
-      ...toGet ? { toGet: true } : {}
-    };
-  }
-  function asThing(raw) {
-    const thing = thingFrom(raw);
-    if (!thing) return { kind: "thing", text: sentence(raw) };
-    const { name, ...rest } = thing;
-    return { kind: "thing", text: name, ...rest };
-  }
-  var GROUP_HEADING = /^([^,:\d][^,:]{0,38}?)\s*(?::|\s[-–—]\s)\s*(.+)$/;
-  var LIST_SEPARATORS = /\s*[,;]\s*|\s+[-–—]\s+/;
-  function parseThingsLine(input) {
-    const text = tidy(input);
-    const heading = GROUP_HEADING.exec(text);
-    const group = heading?.[1] && heading[2] ? sentence(heading[1]) : void 0;
-    const body = heading?.[2] && group ? heading[2] : text;
-    const items = body.split(LIST_SEPARATORS).map(thingFrom).filter((item) => item !== void 0);
-    if (!items.length || !group && items.length < 2) return void 0;
-    return { ...group ? { group } : {}, items };
-  }
-  function asThings(line) {
-    const text = line.items.map((item) => item.name).join(", ");
-    return { kind: "thing", text, items: line.items, ...line.group ? { group: line.group } : {} };
-  }
-  var BEFORE_TRIP = /^before\s+(?:i|we)\s+(?:go|leave)\s*[:,-]?\s*(.+)$|^(.+?)\s+before\s+(?:i|we)\s+(?:go|leave)$/i;
-  function asPlannedPayment(text, context) {
-    const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
-    const found = findWhen(body, context);
-    const rest = found?.rest ?? body;
-    const money2 = findMoney(rest) ?? (() => {
-      const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(rest);
-      return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(rest.replace(match[0], "").replace(CURRENCY_WORD, "")) } : void 0;
-    })();
-    const title = sentence((money2?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
-    return {
-      kind: "expense",
-      planned: true,
-      text: title || sentence(body),
-      ...money2 ? { amount: money2.amount } : {},
-      ...found ? { when: found.date } : {}
-    };
-  }
-  function looksLikeList(text, context) {
-    if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
-    if (CURRENCY_WORD.test(text)) return false;
-    const when = findWhen(text, context);
-    if (when?.hasTime) return false;
-    const body = GROUP_HEADING.exec(text)?.[2] ?? text;
-    const parts = body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS);
-    return parts.every((part) => part.trim().split(/\s+/).length <= 5);
-  }
-  function asExpense(amount, text) {
-    const note = sentence(text);
-    const category = guessSpendingCategory(note);
-    return { kind: "expense", text: note, amount, ...category ? { category } : {} };
-  }
-  function withWhen(kind, text, context) {
-    const found = findWhen(text, context);
-    if (!found) return { kind, text: sentence(text) };
-    const hour = kind === "task" && !found.hasTime ? 0 : found.hour;
-    return {
-      kind,
-      text: sentence(found.rest || text),
-      when: `${found.date}T${pad(hour)}:${pad(found.minute)}`,
-      hasTime: found.hasTime
-    };
-  }
-  function findMoney(text) {
-    const leading = MONEY_LEADING.exec(text);
-    if (leading?.[1] && leading[2]) return { amount: parseAmount(leading[1]), rest: leading[2] };
-    const suffix = MONEY_SUFFIX_CURRENCY.exec(text);
-    if (suffix?.[1] && suffix[2]) return { amount: parseAmount(suffix[1]), rest: suffix[2] };
-    const trailing = MONEY_TRAILING.exec(text);
-    if (trailing?.[1] && trailing[2]) return { amount: parseAmount(trailing[2]), rest: trailing[1] };
-    const bareLeading = BARE_NUMBER_LEADING.exec(text);
-    const bareTrailing = BARE_NUMBER_TRAILING.exec(text);
-    const bare = bareLeading?.[1] && bareLeading[2] ? { amount: parseAmount(bareLeading[1]), rest: bareLeading[2] } : bareTrailing?.[1] && bareTrailing[2] ? { amount: parseAmount(bareTrailing[2]), rest: bareTrailing[1] } : void 0;
-    if (bare && guessSpendingCategory(bare.rest) && !guessItemCategory(bare.rest)) return bare;
-    return void 0;
-  }
-  function parseCapture(input, context) {
-    let text = tidy(input);
-    if (!text) return void 0;
-    const prefix = EXPLICIT_PREFIX.exec(text);
-    if (prefix) {
-      text = tidy(text.slice(prefix[0].length));
-      const forced = { note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense" }[prefix[1]?.toLowerCase()];
-      if (text) return captureAs(text, forced, context);
-    }
-    const before = BEFORE_TRIP.exec(text);
-    if (before) {
-      const task = tidy((before[1] ?? "") || (before[2] ?? ""));
-      if (task) return { ...withWhen("task", task, context), beforeTrip: true };
-    }
-    if (looksLikeList(text, context) && !TASK_PATTERN.test(text)) {
-      const line = parseThingsLine(text);
-      if (line) return asThings(line);
-    }
-    if (/^(?:pay|owe)\b/i.test(text)) return asPlannedPayment(text, context);
-    const bought = /^(?:bought|got|picked up)\s+(?:a\s+|an\s+|some\s+)?(.+)$/i.exec(text);
-    if (bought?.[1] && !findMoney(text)) return { ...asThing(bought[1]), acquired: true };
-    const money2 = findMoney(text);
-    if (money2 && money2.amount > 0) return asExpense(money2.amount, money2.rest);
-    const toGet = TO_GET_PREFIX.exec(text);
-    const wanted = toGet ? text.slice(toGet[0].length) : "";
-    if (toGet && !findWhen(text, context) && !BOOKED.test(wanted) && guessItemCategory(wanted)) return asThing(text);
-    const words = text.split(/\s+/).length;
-    if (words >= 9 || text.length > 70) return { kind: "note", text: sentence(text) };
-    if (TASK_PATTERN.test(text)) {
-      return withWhen("task", text.replace(/^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)\s*/i, ""), context);
-    }
-    if (findWhen(text, context)) return withWhen("event", text, context);
-    return asThing(text);
-  }
-  function captureAs(input, kind, context) {
-    const text = tidy(input);
-    switch (kind) {
-      case "thing": {
-        const line = parseThingsLine(text);
-        return line ? asThings(line) : asThing(text);
-      }
-      case "note":
-        return { kind, text: sentence(text) };
-      case "task":
-        return withWhen("task", text, context);
-      case "event":
-        return withWhen("event", text, context);
-      case "expense": {
-        const money2 = findMoney(text) ?? (() => {
-          const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(text);
-          return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(text.replace(match[0], "").replace(new RegExp(CURRENCY, "i"), "")) } : void 0;
-        })();
-        return money2 ? asExpense(money2.amount, money2.rest || text) : { kind, text: sentence(text) };
-      }
-    }
-  }
-  function splitDetail(text) {
-    const match = /^(.+?)\s*(?:\s[-–—]\s|:|,)\s*(.+)$/.exec(text.trim());
-    return match?.[1] && match[2] ? { name: match[1].trim(), detail: match[2].trim() } : { name: text.trim() };
-  }
-  function parseHabit(text) {
-    const daily = /\s*(?:,\s*)?(?:daily|every ?day|each day)\s*$/i;
-    const weekly = /\s*(?:,\s*)?(?:weekly|every ?week|once a week)\s*$/i;
-    const title = text.trim();
-    if (daily.test(title)) return { title: title.replace(daily, ""), cadence: "daily" };
-    if (weekly.test(title)) return { title: title.replace(weekly, ""), cadence: "weekly" };
-    return { title, cadence: "flexible" };
-  }
-  function guessDocumentKind(text) {
-    if (/\bpassport\b/i.test(text)) return "passport";
-    if (/\b(?:ticket|boarding pass|e-?ticket|pnr)\b/i.test(text)) return "ticket";
-    if (/\b(?:booking|reservation|voucher|confirmation)\b/i.test(text)) return "booking";
-    if (/\binsurance\b/i.test(text)) return "insurance";
-    if (/\b(?:permit|visa|licen[cs]e)\b/i.test(text)) return "permit";
-    return "other";
+  function listText(packing) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const entry of packing.entries) groups.set(groupOf(entry), [...groups.get(groupOf(entry)) ?? [], entry]);
+    return [...groups.entries()].map(([group, entries]) => `${group}: ${entries.map(({ item, tripItem }) => writeThing({
+      name: item.name,
+      quantity: tripItem.quantity,
+      ...tripItem.maybe ? { maybe: true } : {},
+      ...tripItem.notes ? { note: tripItem.notes } : {},
+      ...tripItem.toGet && (tripItem.state === "need" || tripItem.state === "ready") ? { toGet: true } : {}
+    })).join(", ")}`).join("\n");
   }
 
   // src/application/snapshots.ts
@@ -3520,6 +3582,84 @@
     }
     removeFromTrip(id) {
       return this.tripItemRepository.delete(id);
+    }
+    /**
+     * Makes the trip's list match a written-out list, in one atomic step. The text is the
+     * truth for what is on the list, its groups, quantities, maybes, notes and "to get";
+     * where each thing is on the journey (packed, with you…) is kept. Things no longer
+     * written are taken off this trip. With `preview`, nothing is saved.
+     */
+    async writeList(tripId, lines, preview = false) {
+      const fail = (message) => new PackingValidationError(message);
+      const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
+      const itemsByKey = Reusable.indexByName(items, (item) => item.name);
+      const itemsById = new Map(items.map((item) => [item.id, item]));
+      const onTrip = new Map(tripItems.map((tripItem) => [tripItem.itemId, tripItem]));
+      const wanted = /* @__PURE__ */ new Map();
+      for (const line of lines) {
+        const group = line.group?.trim() ? matchCategory(capitalize(ItemCategories.normalize(line.group, fail)), items) : void 0;
+        for (const draft of line.items) {
+          const key2 = Text.key(draft.name);
+          if (!key2) continue;
+          const previous = wanted.get(key2);
+          wanted.set(key2, previous ? { ...previous, draft: { ...previous.draft, quantity: (previous.draft.quantity ?? 1) + (draft.quantity ?? 1) } } : { draft, ...group ? { group } : {} });
+        }
+      }
+      const times = stamps(wanted.size);
+      const itemWrites = /* @__PURE__ */ new Map();
+      const tripItemWrites = [];
+      const kept = /* @__PURE__ */ new Set();
+      const added = [];
+      const updated = [];
+      let position = 0;
+      for (const { draft, group } of wanted.values()) {
+        const at = times[position] ?? Records.now();
+        const name = this.validateName(draft.name);
+        let item = itemsByKey.get(Text.key(name));
+        let regrouped = false;
+        if (!item) {
+          const category = ItemCategories.normalize(group ?? draft.category ?? guessItemCategory(name), fail);
+          item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
+          itemsByKey.set(Text.key(name), item);
+          itemWrites.set(item.id, item);
+        } else if (group && Text.key(ItemCategories.value(item)) !== Text.key(group)) {
+          item = Records.patch(item, { category: group, updatedAt: at });
+          itemWrites.set(item.id, item);
+          regrouped = true;
+        }
+        const quantity = this.validateQuantity(draft.quantity ?? 1);
+        const notes = this.optional(draft.note, 600, "Keep notes under 600 characters.");
+        const existing = onTrip.get(item.id);
+        if (existing) {
+          const unpacked = existing.state === "need" || existing.state === "ready";
+          const toGet = draft.toGet && unpacked || void 0;
+          const changed = regrouped || existing.quantity !== quantity || Boolean(existing.maybe) !== Boolean(draft.maybe) || (existing.notes ?? "") !== (notes ?? "") || unpacked && Boolean(existing.toGet) !== Boolean(toGet);
+          if (changed) updated.push(item.name);
+          if (changed || existing.position !== position) {
+            tripItemWrites.push(Records.patch(existing, {
+              quantity,
+              maybe: draft.maybe || void 0,
+              notes,
+              toGet: unpacked ? toGet : existing.toGet,
+              position,
+              ...changed ? { updatedAt: at } : {}
+            }));
+          }
+          kept.add(existing.id);
+        } else {
+          tripItemWrites.push(Records.patch(this.createTripItem(tripId, item.id, quantity, false, at), {
+            maybe: draft.maybe || void 0,
+            toGet: draft.toGet || void 0,
+            notes,
+            position
+          }));
+          added.push(item.name);
+        }
+        position += 1;
+      }
+      const removed = tripItems.filter((tripItem) => !kept.has(tripItem.id));
+      if (!preview) await this.tripItemRepository.saveBatch([...itemWrites.values()], tripItemWrites, removed.map((tripItem) => tripItem.id));
+      return { added, updated, removed: removed.map((tripItem) => itemsById.get(tripItem.itemId)?.name ?? "something") };
     }
     createTripItem(tripId, itemId, quantity, acquiredDuringTrip, at) {
       const timestamp = at ?? stamps(1)[0] ?? Records.now();
@@ -8214,6 +8354,152 @@
     });
   }
 
+  // src/presentation/views/spread.ts
+  var slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  function spread(things, state) {
+    const groups = [...things.groups];
+    if (state.draftGroup && !groups.some((group) => group.name.toLowerCase() === state.draftGroup?.toLowerCase())) {
+      groups.push({ name: state.draftGroup, entries: [], done: 0, total: 0, complete: false });
+    }
+    const columns = [[], []];
+    const heights = [0, 0];
+    for (const group of groups) {
+      const target = (heights[0] ?? 0) <= (heights[1] ?? 0) ? 0 : 1;
+      columns[target].push(group);
+      heights[target] = (heights[target] ?? 0) + group.entries.length + 2.5;
+    }
+    const done = THINGS_MODES[things.mode].done;
+    return html`<div class="spread">
+        ${columns.map((column, index) => html`<div class="spread__col" data-key="col-${index}">${column.map((group) => pouch(group, things.mode, done, state))}</div>`)}
+    </div>
+    ${state.showHint && groups.length ? html`<p class="spread__hint" id="hold-hint">Tap to tick. Hold a thing for its details.</p>` : ""}`;
+  }
+  function pouch(group, mode, done, state) {
+    const adding = state.adding === group.name;
+    const percent = group.total ? group.done / group.total : 0;
+    const circumference = 2 * Math.PI * 9;
+    return html`<section class="pouch ${group.complete ? "is-complete" : ""}" data-key="pouch-${slug(group.name)}" id="pouch-${slug(group.name)}" aria-labelledby="pouch-name-${slug(group.name)}">
+        <header class="pouch__head">
+            <button class="pouch__tick" type="button" data-act="group-toggle" data-group="${group.name}" aria-pressed="${group.complete ? "true" : "false"}" aria-label="${group.complete ? `Untick all of ${group.name}` : `Tick all of ${group.name}, ${group.done} of ${group.total} done`}" ${group.total ? "" : "disabled"}>
+                <svg class="pouch__ring" viewBox="0 0 22 22" aria-hidden="true">
+                    <circle class="pouch__track" cx="11" cy="11" r="9"/>
+                    <circle class="pouch__arc" cx="11" cy="11" r="9" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${(circumference * (1 - percent)).toFixed(2)}"/>
+                </svg>
+                ${icon("check", "icon icon--tick")}
+            </button>
+            <h3 class="pouch__name" id="pouch-name-${slug(group.name)}" data-group-name="${group.name}">${group.name}</h3>
+        </header>
+        <div class="pouch__things">
+            ${group.entries.map((entry) => token(entry, done.includes(entry.tripItem.state)))}
+            ${adding ? html`<form class="pouch__add" data-add-line data-group="${group.name}" autocomplete="off">
+                    <input name="line" maxlength="600" placeholder="${group.entries.length ? "walnut, 2 gingers…" : "3 blankets, towel…"}" aria-label="Add to ${group.name}" enterkeyhint="done" autofocus>
+                </form>` : mode === "pack" ? html`<button class="token token--add" type="button" data-act="group-add" data-group="${group.name}" aria-label="Add to ${group.name}">${icon("plus", "icon icon--xs")}</button>` : ""}
+        </div>
+    </section>`;
+  }
+  function token(entry, done, inert = false) {
+    const { item, tripItem } = entry;
+    const maybe = Boolean(tripItem.maybe);
+    const toGet = Boolean(tripItem.toGet) && !done;
+    const label = [
+      item.name,
+      tripItem.quantity > 1 ? `${tripItem.quantity}` : "",
+      maybe ? "not decided yet" : "",
+      toGet ? "still to get" : "",
+      tripItem.location ? `at ${tripItem.location}` : ""
+    ].filter(Boolean).join(", ");
+    return html`<button class="token ${done ? "is-done" : ""} ${maybe ? "is-maybe" : ""} ${toGet ? "is-get" : ""}" type="button"
+        data-key="${tripItem.id}" data-thing="${tripItem.id}" data-act="toggle" data-id="${tripItem.id}"
+        aria-pressed="${done ? "true" : "false"}" aria-label="${label}" aria-describedby="hold-hint" ${inert ? "disabled" : ""}>
+        <span class="token__mark" aria-hidden="true">${icon("check", "icon icon--token")}</span>
+        <span class="token__name">${item.name}</span>
+        ${tripItem.quantity > 1 ? html`<span class="token__qty" aria-hidden="true">×${tripItem.quantity}</span>` : ""}
+        ${tripItem.location ? html`<span class="token__at" aria-hidden="true">${icon("pin", "icon icon--token")}</span>` : ""}
+    </button>`;
+  }
+  function suitcase(things) {
+    const parts = things.groups.filter((group) => group.total > 0);
+    if (parts.length === 0) return html``;
+    return html`<div class="suitcase" role="group" aria-label="Groups at a glance">
+        ${parts.map((group) => html`<button class="suitcase__part ${group.complete ? "is-complete" : ""}" type="button" data-act="to-group" data-group="${group.name}"
+            style="flex-grow:${group.total}" aria-label="${group.name}: ${group.done} of ${group.total}" data-key="part-${slug(group.name)}">
+            <i style="--fill:${(group.done / group.total).toFixed(3)}"></i>
+        </button>`)}
+    </div>`;
+  }
+  function scrollToGroup(root, name, smooth) {
+    const target = root.querySelector(`#pouch-${slug(name)}`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
+    target.classList.remove("is-found");
+    void target.offsetWidth;
+    target.classList.add("is-found");
+  }
+  function openPage(context, journey, onDone) {
+    const tripId = journey.trip.id;
+    const original = listText(journey.packing);
+    let latest = { added: [], updated: [], removed: [] };
+    let timer;
+    const summary = (result) => {
+      const parts = [
+        result.added.length ? `${result.added.length} new` : "",
+        result.updated.length ? `${result.updated.length} changed` : ""
+      ].filter(Boolean);
+      const removed = result.removed.length ? `Takes off ${result.removed.length > 4 ? `${result.removed.slice(0, 3).join(", ")} and ${result.removed.length - 3} more` : result.removed.join(", ")}` : "";
+      return [parts.join(" · "), removed].filter(Boolean).join(". ") || "Nothing changed yet";
+    };
+    const saveLabel = (result) => result.removed.length ? `Save · take off ${result.removed.length}` : "Save";
+    const sheet = openSheet({
+      title: journey.trip.name,
+      className: "sheet--page",
+      body: html`<form class="form page-form">
+            <textarea class="page-form__text" name="list" rows="8" maxlength="20000" spellcheck="false" autocapitalize="sentences"
+                aria-label="Your list, one group per line" placeholder="${"Clothing: 3 t-shirts, socks, jacket?\nToiletries: toothbrush, buy sunscreen\nDocuments: passport, tickets (printed)"}">${original}</textarea>
+            <p class="page-form__legend">One group per line, then its things. <span>3 socks</span> <span>jacket?</span> maybe <span>(a note)</span> <span>buy …</span> to get</p>
+            <div class="sheet__actions">
+                <p class="page-form__changes" aria-live="polite">Nothing changed yet</p>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`,
+      async onSubmit(form) {
+        const lines = parseList(formValue(form, "list"));
+        try {
+          const result = await context.deps.packing.writeList(tripId, lines);
+          context.changed();
+          await onDone();
+          haptic([6, 30, 10]);
+          const changed = result.added.length + result.updated.length + result.removed.length;
+          toast(changed ? summary(result) : "List kept as it was", void 0, "good");
+          return true;
+        } catch (error) {
+          const note2 = sheet.element.querySelector(".page-form__changes");
+          if (note2) note2.textContent = errorMessage(error);
+          return false;
+        }
+      }
+    });
+    const area = sheet.element.querySelector("textarea");
+    const note = sheet.element.querySelector(".page-form__changes");
+    const button = sheet.element.querySelector('button[type="submit"]');
+    area?.addEventListener("input", () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(async () => {
+        try {
+          latest = await context.deps.packing.writeList(tripId, parseList(area.value), true);
+          if (note) note.textContent = summary(latest);
+          if (button) button.textContent = saveLabel(latest);
+          sheet.element.classList.toggle("is-removing", latest.removed.length > 0);
+        } catch (error) {
+          if (note) note.textContent = errorMessage(error);
+        }
+      }, 260);
+    });
+    if (area) {
+      area.focus({ preventScroll: true });
+      area.setSelectionRange(area.value.length, area.value.length);
+    }
+  }
+
   // src/presentation/screens/trip.ts
   var MODES = [
     { mode: "pack", label: "Pack" },
@@ -8227,6 +8513,20 @@
     return: { title: "Pack for home", doneLabel: "Packed for home", progress: (done, total) => `${done} of ${total} packed for home`, empty: "Everything is packed for home." },
     home: { title: "Unpack", doneLabel: "Home", progress: (done, total) => `${done} of ${total} home`, empty: "Everything made it home." }
   };
+  var HINT_KEY = "ayana.hint.hold";
+  function readHint() {
+    try {
+      return localStorage.getItem(HINT_KEY) !== "seen";
+    } catch {
+      return true;
+    }
+  }
+  function rememberHint() {
+    try {
+      localStorage.setItem(HINT_KEY, "seen");
+    } catch {
+    }
+  }
   var TripScreen = class {
     constructor(context, tripId) {
       this.context = context;
@@ -8234,8 +8534,8 @@
       this.root = null;
       this.sources = [];
       this.missing = false;
-      /** Groups the traveller folded or unfolded by hand; otherwise finished groups fold themselves. */
-      this.folded = /* @__PURE__ */ new Map();
+      /** The quiet "hold for details" hint shows until a thing has been held once. */
+      this.showHoldHint = readHint();
     }
     async mount(root) {
       this.root = root;
@@ -8253,7 +8553,12 @@
           this.paint();
         }
       });
+      this.listenForHolds(root);
       root.addEventListener("contextmenu", (event) => {
+        if (this.held && Date.now() - this.held.at < 1200) {
+          event.preventDefault();
+          return;
+        }
         const target = event.target instanceof Element ? event.target : null;
         const row = target?.closest("[data-thing]");
         const group = target?.closest("[data-group-name]");
@@ -8266,6 +8571,41 @@
         }
       });
       await this.refresh();
+    }
+    /** Holding a thing opens its details; holding a group's name renames it. */
+    listenForHolds(root) {
+      let timer;
+      let held;
+      let origin = { x: 0, y: 0 };
+      const cancel = () => {
+        window.clearTimeout(timer);
+        held?.classList.remove("is-holding");
+        held = void 0;
+      };
+      root.addEventListener("pointerdown", (event) => {
+        const target = event.target instanceof Element ? event.target.closest("[data-thing]:not([disabled]), [data-group-name]") : null;
+        if (!target || event.button !== 0) return;
+        cancel();
+        held = target;
+        origin = { x: event.clientX, y: event.clientY };
+        target.classList.add("is-holding");
+        timer = window.setTimeout(() => {
+          target.classList.remove("is-holding");
+          held = void 0;
+          this.held = { key: target.dataset.thing ?? target.dataset.groupName ?? "", at: Date.now() };
+          haptic(12);
+          if (this.showHoldHint) {
+            this.showHoldHint = false;
+            rememberHint();
+          }
+          if (target.dataset.thing) this.openThing(target.dataset.thing);
+          else if (target.dataset.groupName) this.renameGroup(target.dataset.groupName);
+        }, 460);
+      });
+      root.addEventListener("pointermove", (event) => {
+        if (held && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 8) cancel();
+      });
+      for (const type of ["pointerup", "pointercancel", "pointerleave", "scroll"]) root.addEventListener(type, cancel, { passive: true });
     }
     async refresh() {
       const journey = await this.context.deps.journeys.journey(this.tripId, /* @__PURE__ */ new Date(), this.mode);
@@ -8328,6 +8668,7 @@
           name: intent.text,
           ...intent.quantity ? { quantity: intent.quantity } : {},
           ...intent.maybe ? { maybe: true } : {},
+          ...intent.toGet ? { toGet: true } : {},
           ...intent.note ? { note: intent.note } : {},
           ...intent.category ? { category: intent.category } : {}
         }));
@@ -8360,9 +8701,6 @@
           if (!next || next === name) return true;
           try {
             const result = await this.context.deps.library.renameGroup(name, next);
-            const folded = this.folded.get(name);
-            this.folded.delete(name);
-            if (folded !== void 0) this.folded.set(result.group, folded);
             this.context.changed();
             await this.refresh();
             toast(`Now called ${result.group}`, void 0, "good");
@@ -8397,54 +8735,21 @@
                         <h2 class="card__title" id="things-title">${copy.title}</h2>
                         <p class="card__sub">${hasAny ? copy.progress(things.done.length, things.total) : "Nothing on the list yet"}${things.toGet.length ? html` · <span class="card__sub-get">${things.toGet.length} to get</span>` : ""}</p>
                     </div>
-                    ${hasAny ? progressRing(things.percent, 52, copy.progress(things.done.length, things.total)) : ""}
+                    ${hasAny ? html`<button class="btn btn--soft btn--small things__write" type="button" data-act="page">${icon("edit", "icon icon--sm")} Write</button>` : ""}
                 </header>
+                ${suitcase(things)}
                 ${hasAny ? "" : this.quickStart(essentials)}
                 ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
-                <div class="groups">
-                    ${things.groups.map((group) => this.groupBlock(group, things.mode))}
-                    ${this.draftGroup && !things.groups.some((group) => group.name.toLowerCase() === this.draftGroup?.toLowerCase()) ? this.groupBlock({ name: this.draftGroup, entries: [], done: 0, total: 0, complete: false }, things.mode) : ""}
-                </div>
+                ${spread(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint })}
                 ${things.mode === "pack" ? this.newGroupLine() : ""}
                 ${things.mode === "pack" && hasAny ? this.suggestions(journey) : ""}
                 ${things.aside.length ? html`
                     <details class="fold fold--quiet" data-keep-open>
                         <summary>${things.mode === "pack" ? "Already on the way" : "Stayed at home"} <span class="fold__count">${things.aside.length}</span></summary>
-                        <ul class="things__list things__list--aside" role="list">${things.aside.map((entry) => this.thingRow(entry, true, true))}</ul>
+                        <div class="pouch__things pouch__things--aside">${things.aside.map((entry) => token(entry, true, true))}</div>
                     </details>` : ""}
                 ${hasAny ? this.thingsActions(journey) : ""}
             </section>`;
-    }
-    groupBlock(group, mode) {
-      const doneStates = THINGS_MODES[mode].done;
-      const manual = this.folded.get(group.name);
-      const folded = manual ?? group.complete;
-      const adding = this.adding === group.name;
-      const percent = group.total ? group.done / group.total : 0;
-      const circumference = 2 * Math.PI * 12;
-      const slug = group.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-      return html`<section class="group ${group.complete ? "is-complete" : ""} ${folded && !adding ? "is-folded" : ""}" data-key="group-${slug}" aria-labelledby="group-${slug}">
-            <header class="group__head" data-group-name="${group.name}">
-                <button class="group__tick" type="button" data-act="group-toggle" data-group="${group.name}" aria-pressed="${group.complete ? "true" : "false"}" aria-label="${group.complete ? `Untick all of ${group.name}` : `Tick all of ${group.name}`}" ${group.total ? "" : "disabled"}>
-                    <svg class="group__ring" viewBox="0 0 30 30" aria-hidden="true">
-                        <circle class="group__track" cx="15" cy="15" r="12"/>
-                        <circle class="group__arc" cx="15" cy="15" r="12" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${(circumference * (1 - percent)).toFixed(2)}"/>
-                    </svg>
-                    ${icon("check", "icon icon--tick")}
-                </button>
-                <button class="group__name" type="button" id="group-${slug}" data-act="group-fold" data-group="${group.name}" aria-expanded="${folded && !adding ? "false" : "true"}">
-                    <span>${group.name}</span>
-                    <span class="group__count">${group.total ? `${group.done}/${group.total}` : ""}</span>
-                </button>
-                <button class="icon-btn icon-btn--sm group__add" type="button" data-act="group-add" data-group="${group.name}" aria-label="Add to ${group.name}">${icon("plus")}</button>
-            </header>
-            <div class="group__body" ${folded && !adding ? "inert" : ""}>
-                <div class="group__inner">
-                    <ul class="things__list" role="list">${group.entries.map((entry) => this.thingRow(entry, doneStates.includes(entry.tripItem.state)))}</ul>
-                    ${adding ? this.addLine(group.name, group.entries.length ? "More… e.g. walnut, 2 gingers" : "What goes in? e.g. 3 blankets, 2 towels") : ""}
-                </div>
-            </div>
-        </section>`;
     }
     addLine(group, placeholder) {
       return html`<form class="add-thing" data-add-line data-group="${group}" autocomplete="off">
@@ -8455,25 +8760,11 @@
     newGroupLine() {
       return this.adding === "" ? html`<div class="group group--new">${this.addLine("", "Group, then things: Bedding - 3 blankets, 2 towels")}</div>` : html`<button class="group-new" type="button" data-act="group-new">${icon("plus", "icon icon--sm")} New group</button>`;
     }
-    thingRow(entry, done, inert = false) {
-      const maybe = Boolean(entry.tripItem.maybe);
-      const meta = [entry.tripItem.quantity > 1 ? `× ${entry.tripItem.quantity}` : "", entry.tripItem.bag ?? "", entry.tripItem.location ? `at ${entry.tripItem.location}` : "", entry.tripItem.notes ?? ""].filter(Boolean).join(" · ");
-      const toGet = Boolean(entry.tripItem.toGet) && !done;
-      return html`<li class="thing ${done ? "is-done" : ""} ${maybe ? "is-maybe" : ""}" data-key="${entry.tripItem.id}" data-thing="${entry.tripItem.id}">
-            <button class="thing__toggle" type="button" ${inert ? "disabled" : ""} data-act="toggle" data-id="${entry.tripItem.id}" aria-pressed="${done ? "true" : "false"}" ${maybe ? html`aria-label="${entry.item.name}, not decided yet. Tap to pack it."` : ""}>
-                <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>
-                <span class="thing__name">${entry.item.name}</span>
-                ${maybe ? html`<span class="thing__maybe" aria-hidden="true">maybe</span>` : ""}
-                ${toGet ? html`<span class="thing__get">to get</span>` : ""}
-                ${meta ? html`<span class="thing__meta">${meta}</span>` : ""}
-            </button>
-            <button class="icon-btn icon-btn--sm thing__more" type="button" data-act="thing" data-id="${entry.tripItem.id}" aria-label="Details for ${entry.item.name}">${icon("more")}</button>
-        </li>`;
-    }
     quickStart(essentials) {
       return html`<div class="quickstart">
             <p class="quickstart__lead">Start from what you already know.</p>
             <div class="quickstart__options">
+                <button class="option" type="button" data-act="page">${icon("edit")}<span><strong>Write your list</strong><small>A line per group, the way you'd jot it in notes</small></span></button>
                 ${essentials ? html`<button class="option" type="button" data-act="essentials">${icon("starFilled")}<span><strong>Your essentials</strong><small>${plural2(essentials, "thing")} you always bring</small></span></button>` : ""}
                 ${this.sources.map((source) => html`<button class="option" type="button" data-act="copy" data-id="${source.trip.id}" style="--hue:${tripHue(source.trip.id)}">${icon("route")}<span><strong>Same as ${source.trip.name}</strong><small>${plural2(source.itemCount, "thing")}</small></span></button>`)}
                 ${!essentials && this.sources.length === 0 ? html`<button class="option" type="button" data-act="starter">${icon("sparkle")}<span><strong>Common travel things</strong><small>Passport, charger, toothbrush… edit freely</small></span></button>` : ""}
@@ -8621,6 +8912,11 @@
       const action = closestAction(event);
       const journey = this.journey;
       if (!action || !journey) return;
+      const heldKey = action.dataset.id ?? action.dataset.groupName;
+      if (this.held && heldKey === this.held.key && Date.now() - this.held.at < 1e3) {
+        this.held = void 0;
+        return;
+      }
       const deps = this.context.deps;
       const tripId = journey.trip.id;
       try {
@@ -8645,29 +8941,23 @@
             const decided = group.entries.filter((entry) => !entry.tripItem.maybe);
             if (group.complete) {
               await deps.packing.setStates(tripId, decided.filter((entry) => entry.tripItem.state === rule.target).map((entry) => entry.tripItem.id), rule.undo);
-              this.folded.delete(group.name);
               haptic(6);
             } else {
               await deps.packing.setStates(tripId, decided.filter((entry) => rule.pending.includes(entry.tripItem.state)).map((entry) => entry.tripItem.id), rule.target);
-              this.folded.delete(group.name);
               haptic([8, 40, 14]);
             }
             break;
           }
-          case "group-fold": {
-            const name = action.dataset.group ?? "";
-            const group = journey.things.groups.find((candidate) => candidate.name === name);
-            const current = this.folded.get(name) ?? Boolean(group?.complete);
-            this.folded.set(name, !current);
-            if (this.adding === name) this.adding = void 0;
-            haptic(4);
-            this.paint();
-            return;
-          }
           case "group-add":
             this.adding = action.dataset.group ?? "";
-            this.folded.set(this.adding, false);
             this.paint();
+            return;
+          case "page":
+            openPage(this.context, journey, () => this.refresh());
+            return;
+          case "to-group":
+            haptic(4);
+            scrollToGroup(this.root ?? document, action.dataset.group ?? "", !reducedMotion());
             return;
           case "group-new":
             this.adding = "";

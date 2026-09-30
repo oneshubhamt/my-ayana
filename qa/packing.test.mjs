@@ -17,9 +17,10 @@ class MemoryRepo {
 function setup() {
   const items = new MemoryRepo();
   const tripItems = new MemoryRepo();
-  tripItems.saveBatch = async (newItems, newTripItems) => {
+  tripItems.saveBatch = async (newItems, newTripItems, removedIds = []) => {
     for (const item of newItems) await items.save(item);
     for (const tripItem of newTripItems) await tripItems.save(tripItem);
+    for (const id of removedIds) await tripItems.delete(id);
   };
   return {
     items,
@@ -310,5 +311,49 @@ describe("the last day", () => {
     assert.deepEqual(open, { toPack: 1, unpaid: 1, unpaidAmount: 3200, openTasks: 1, clear: false });
     const clear = Application.selectLeaving({ tasks: [], payables: [] }, { entries: [entry("b", "return-packed"), entry("d", "need")] });
     assert.equal(clear.clear, true, "things that never left home don't hold you back");
+  });
+});
+
+describe("the page: the whole list as text", () => {
+  const names = async (packing) => (await packing.catalog("t1")).entries.map((entry) => entry.item.name);
+  const text = async (packing) => Application.listText(await packing.catalog("t1"));
+
+  test("the list reads back as it was written, and saving it unchanged changes nothing", async () => {
+    const { packing } = setup();
+    const written = "Clothing: 3 T-shirts, Socks, Jacket?\nToiletries: Toothbrush, buy Sunscreen, Cream (for the eyes, at night)";
+    const first = await packing.writeList("t1", Application.parseList(written));
+    assert.deepEqual(first.added, ["T-shirts", "Socks", "Jacket", "Toothbrush", "Sunscreen", "Cream"]);
+    assert.equal(await text(packing), written);
+    const again = await packing.writeList("t1", Application.parseList(await text(packing)), true);
+    assert.deepEqual(again, { added: [], updated: [], removed: [] });
+  });
+
+  test("editing the text adds, changes, removes and reorders, keeping where things are", async () => {
+    const { packing } = setup();
+    await packing.writeList("t1", Application.parseList("Clothing: Socks, Jacket\nToiletries: Toothbrush, Razor"));
+    const socks = (await packing.catalog("t1")).entries.find((entry) => entry.item.name === "Socks");
+    await packing.setState(socks.tripItem.id, "packed");
+    const preview = await packing.writeList("t1", Application.parseList("Toiletries: Toothbrush, Soap\nClothing: 2 Socks, Jacket?"), true);
+    assert.deepEqual(preview, { added: ["Soap"], updated: ["Socks", "Jacket"], removed: ["Razor"] });
+    assert.deepEqual(await names(packing), ["Socks", "Jacket", "Toothbrush", "Razor"], "a preview saves nothing");
+    await packing.writeList("t1", Application.parseList("Toiletries: Toothbrush, Soap\nClothing: 2 Socks, Jacket?"));
+    assert.deepEqual(await names(packing), ["Toothbrush", "Soap", "Socks", "Jacket"], "the written order becomes the order");
+    const after = (await packing.catalog("t1")).entries.find((entry) => entry.item.name === "Socks").tripItem;
+    assert.equal(after.state, "packed");
+    assert.equal(after.quantity, 2);
+  });
+
+  test("things added later follow the written list", async () => {
+    const { packing } = setup();
+    await packing.writeList("t1", Application.parseList("Clothing: Socks, Jacket"));
+    await packing.addDrafts("t1", [{ name: "Scarf" }], "Clothing");
+    assert.deepEqual(await names(packing), ["Socks", "Jacket", "Scarf"]);
+  });
+
+  test("a line without a heading keeps each thing's usual group", async () => {
+    const { packing } = setup();
+    await packing.writeList("t1", Application.parseList("passport, phone charger"));
+    const groups = (await packing.catalog("t1")).entries.map((entry) => entry.item.category);
+    assert.deepEqual(groups, ["Books & documents", "Electronics"]);
   });
 });

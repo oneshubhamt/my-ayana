@@ -7,8 +7,6 @@ import {
   toggleThing,
   type JourneyModel,
   type ThingDraft,
-  type ThingsGroup,
-  type PackingEntry,
   type ShelfTrip,
   type ThingsMode,
   type TimelineEntry,
@@ -20,12 +18,13 @@ import { closestAction, errorMessage, formValue, haptic, html, morph, reducedMot
 import { clock, dayName, money, plural, until } from "../format";
 import { icon, type IconName } from "../icons";
 import { tripHue } from "../sky";
-import { emptyNote, openSheet, progressRing, toast } from "../ui";
+import { emptyNote, openSheet, toast } from "../ui";
 import { hero } from "../views/hero";
 import { openItemSheet } from "../views/item-sheet";
 import { openLibrarySheet } from "../views/library-sheet";
 import { openMoneySheet } from "../views/money-sheet";
 import { openEventSheet, openPayableSheet, openPrepSheet, openTaskSheet } from "../views/plan-sheets";
+import { openPage, scrollToGroup, spread, suitcase, token } from "../views/spread";
 import { openSweep } from "../views/sweep";
 import { openTripEditor } from "../views/trip-editor";
 
@@ -43,14 +42,26 @@ const MODE_COPY: Readonly<Record<ThingsMode, { title: string; doneLabel: string;
     home: { title: "Unpack", doneLabel: "Home", progress: (done, total) => `${done} of ${total} home`, empty: "Everything made it home." },
 };
 
+const HINT_KEY = "ayana.hint.hold";
+function readHint(): boolean {
+    try { return localStorage.getItem(HINT_KEY) !== "seen"; }
+    catch { return true; }
+}
+function rememberHint(): void {
+    try { localStorage.setItem(HINT_KEY, "seen"); }
+    catch { /* The hint simply shows again next time. */ }
+}
+
 export class TripScreen implements Screen {
     private root: HTMLElement | null = null;
     private journey: JourneyModel | undefined;
     private mode: ThingsMode | undefined;
     private sources: ShelfTrip[] = [];
     private missing = false;
-    /** Groups the traveller folded or unfolded by hand; otherwise finished groups fold themselves. */
-    private folded = new Map<string, boolean>();
+    /** The quiet "hold for details" hint shows until a thing has been held once. */
+    private showHoldHint = readHint();
+    /** What a hold last opened, and when, so the tap that ends that hold doesn't also tick it. */
+    private held: { readonly key: string; readonly at: number } | undefined;
     /** The group whose "add" line is open, or "" for a new group. */
     private adding: string | undefined;
     /** A group named but not filled yet. */
@@ -72,7 +83,9 @@ export class TripScreen implements Screen {
                 this.paint();
             }
         });
+        this.listenForHolds(root);
         root.addEventListener("contextmenu", (event) => {
+            if (this.held && Date.now() - this.held.at < 1200) { event.preventDefault(); return; }
             const target = event.target instanceof Element ? event.target : null;
             const row = target?.closest<HTMLElement>("[data-thing]");
             const group = target?.closest<HTMLElement>("[data-group-name]");
@@ -80,6 +93,39 @@ export class TripScreen implements Screen {
             else if (group?.dataset.groupName) { event.preventDefault(); this.renameGroup(group.dataset.groupName); }
         });
         await this.refresh();
+    }
+
+    /** Holding a thing opens its details; holding a group's name renames it. */
+    private listenForHolds(root: HTMLElement): void {
+        let timer: number | undefined;
+        let held: HTMLElement | undefined;
+        let origin = { x: 0, y: 0 };
+        const cancel = () => {
+            window.clearTimeout(timer);
+            held?.classList.remove("is-holding");
+            held = undefined;
+        };
+        root.addEventListener("pointerdown", (event) => {
+            const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-thing]:not([disabled]), [data-group-name]") : null;
+            if (!target || event.button !== 0) return;
+            cancel();
+            held = target;
+            origin = { x: event.clientX, y: event.clientY };
+            target.classList.add("is-holding");
+            timer = window.setTimeout(() => {
+                target.classList.remove("is-holding");
+                held = undefined;
+                this.held = { key: target.dataset.thing ?? target.dataset.groupName ?? "", at: Date.now() };
+                haptic(12);
+                if (this.showHoldHint) { this.showHoldHint = false; rememberHint(); }
+                if (target.dataset.thing) this.openThing(target.dataset.thing as TripItemId);
+                else if (target.dataset.groupName) this.renameGroup(target.dataset.groupName);
+            }, 460);
+        });
+        root.addEventListener("pointermove", (event) => {
+            if (held && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 8) cancel();
+        });
+        for (const type of ["pointerup", "pointercancel", "pointerleave", "scroll"] as const) root.addEventListener(type, cancel, { passive: true });
     }
 
     async refresh(): Promise<void> {
@@ -147,6 +193,7 @@ export class TripScreen implements Screen {
                 name: intent.text,
                 ...(intent.quantity ? { quantity: intent.quantity } : {}),
                 ...(intent.maybe ? { maybe: true } : {}),
+                ...(intent.toGet ? { toGet: true } : {}),
                 ...(intent.note ? { note: intent.note } : {}),
                 ...(intent.category ? { category: intent.category } : {}),
             }));
@@ -182,9 +229,6 @@ export class TripScreen implements Screen {
                 if (!next || next === name) return true;
                 try {
                     const result = await this.context.deps.library.renameGroup(name, next);
-                    const folded = this.folded.get(name);
-                    this.folded.delete(name);
-                    if (folded !== undefined) this.folded.set(result.group, folded);
                     this.context.changed();
                     await this.refresh();
                     toast(`Now called ${result.group}`, undefined, "good");
@@ -223,55 +267,21 @@ export class TripScreen implements Screen {
                         <h2 class="card__title" id="things-title">${copy.title}</h2>
                         <p class="card__sub">${hasAny ? copy.progress(things.done.length, things.total) : "Nothing on the list yet"}${things.toGet.length ? html` · <span class="card__sub-get">${things.toGet.length} to get</span>` : ""}</p>
                     </div>
-                    ${hasAny ? progressRing(things.percent, 52, copy.progress(things.done.length, things.total)) : ""}
+                    ${hasAny ? html`<button class="btn btn--soft btn--small things__write" type="button" data-act="page">${icon("edit", "icon icon--sm")} Write</button>` : ""}
                 </header>
+                ${suitcase(things)}
                 ${hasAny ? "" : this.quickStart(essentials)}
                 ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
-                <div class="groups">
-                    ${things.groups.map((group) => this.groupBlock(group, things.mode))}
-                    ${this.draftGroup && !things.groups.some((group) => group.name.toLowerCase() === this.draftGroup?.toLowerCase()) ? this.groupBlock({ name: this.draftGroup, entries: [], done: 0, total: 0, complete: false }, things.mode) : ""}
-                </div>
+                ${spread(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint })}
                 ${things.mode === "pack" ? this.newGroupLine() : ""}
                 ${things.mode === "pack" && hasAny ? this.suggestions(journey) : ""}
                 ${things.aside.length ? html`
                     <details class="fold fold--quiet" data-keep-open>
                         <summary>${things.mode === "pack" ? "Already on the way" : "Stayed at home"} <span class="fold__count">${things.aside.length}</span></summary>
-                        <ul class="things__list things__list--aside" role="list">${things.aside.map((entry) => this.thingRow(entry, true, true))}</ul>
+                        <div class="pouch__things pouch__things--aside">${things.aside.map((entry) => token(entry, true, true))}</div>
                     </details>` : ""}
                 ${hasAny ? this.thingsActions(journey) : ""}
             </section>`;
-    }
-
-    private groupBlock(group: ThingsGroup, mode: ThingsMode): SafeHtml {
-        const doneStates = THINGS_MODES[mode].done;
-        const manual = this.folded.get(group.name);
-        const folded = manual ?? group.complete;
-        const adding = this.adding === group.name;
-        const percent = group.total ? group.done / group.total : 0;
-        const circumference = 2 * Math.PI * 12;
-        const slug = group.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-        return html`<section class="group ${group.complete ? "is-complete" : ""} ${folded && !adding ? "is-folded" : ""}" data-key="group-${slug}" aria-labelledby="group-${slug}">
-            <header class="group__head" data-group-name="${group.name}">
-                <button class="group__tick" type="button" data-act="group-toggle" data-group="${group.name}" aria-pressed="${group.complete ? "true" : "false"}" aria-label="${group.complete ? `Untick all of ${group.name}` : `Tick all of ${group.name}`}" ${group.total ? "" : "disabled"}>
-                    <svg class="group__ring" viewBox="0 0 30 30" aria-hidden="true">
-                        <circle class="group__track" cx="15" cy="15" r="12"/>
-                        <circle class="group__arc" cx="15" cy="15" r="12" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${(circumference * (1 - percent)).toFixed(2)}"/>
-                    </svg>
-                    ${icon("check", "icon icon--tick")}
-                </button>
-                <button class="group__name" type="button" id="group-${slug}" data-act="group-fold" data-group="${group.name}" aria-expanded="${folded && !adding ? "false" : "true"}">
-                    <span>${group.name}</span>
-                    <span class="group__count">${group.total ? `${group.done}/${group.total}` : ""}</span>
-                </button>
-                <button class="icon-btn icon-btn--sm group__add" type="button" data-act="group-add" data-group="${group.name}" aria-label="Add to ${group.name}">${icon("plus")}</button>
-            </header>
-            <div class="group__body" ${folded && !adding ? "inert" : ""}>
-                <div class="group__inner">
-                    <ul class="things__list" role="list">${group.entries.map((entry) => this.thingRow(entry, doneStates.includes(entry.tripItem.state)))}</ul>
-                    ${adding ? this.addLine(group.name, group.entries.length ? "More… e.g. walnut, 2 gingers" : "What goes in? e.g. 3 blankets, 2 towels") : ""}
-                </div>
-            </div>
-        </section>`;
     }
 
     private addLine(group: string, placeholder: string): SafeHtml {
@@ -287,26 +297,11 @@ export class TripScreen implements Screen {
             : html`<button class="group-new" type="button" data-act="group-new">${icon("plus", "icon icon--sm")} New group</button>`;
     }
 
-    private thingRow(entry: PackingEntry, done: boolean, inert = false): SafeHtml {
-        const maybe = Boolean(entry.tripItem.maybe);
-        const meta = [entry.tripItem.quantity > 1 ? `× ${entry.tripItem.quantity}` : "", entry.tripItem.bag ?? "", entry.tripItem.location ? `at ${entry.tripItem.location}` : "", entry.tripItem.notes ?? ""].filter(Boolean).join(" · ");
-        const toGet = Boolean(entry.tripItem.toGet) && !done;
-        return html`<li class="thing ${done ? "is-done" : ""} ${maybe ? "is-maybe" : ""}" data-key="${entry.tripItem.id}" data-thing="${entry.tripItem.id}">
-            <button class="thing__toggle" type="button" ${inert ? "disabled" : ""} data-act="toggle" data-id="${entry.tripItem.id}" aria-pressed="${done ? "true" : "false"}" ${maybe ? html`aria-label="${entry.item.name}, not decided yet. Tap to pack it."` : ""}>
-                <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>
-                <span class="thing__name">${entry.item.name}</span>
-                ${maybe ? html`<span class="thing__maybe" aria-hidden="true">maybe</span>` : ""}
-                ${toGet ? html`<span class="thing__get">to get</span>` : ""}
-                ${meta ? html`<span class="thing__meta">${meta}</span>` : ""}
-            </button>
-            <button class="icon-btn icon-btn--sm thing__more" type="button" data-act="thing" data-id="${entry.tripItem.id}" aria-label="Details for ${entry.item.name}">${icon("more")}</button>
-        </li>`;
-    }
-
     private quickStart(essentials: number): SafeHtml {
         return html`<div class="quickstart">
             <p class="quickstart__lead">Start from what you already know.</p>
             <div class="quickstart__options">
+                <button class="option" type="button" data-act="page">${icon("edit")}<span><strong>Write your list</strong><small>A line per group, the way you'd jot it in notes</small></span></button>
                 ${essentials ? html`<button class="option" type="button" data-act="essentials">${icon("starFilled")}<span><strong>Your essentials</strong><small>${plural(essentials, "thing")} you always bring</small></span></button>` : ""}
                 ${this.sources.map((source) => html`<button class="option" type="button" data-act="copy" data-id="${source.trip.id}" style="--hue:${tripHue(source.trip.id)}">${icon("route")}<span><strong>Same as ${source.trip.name}</strong><small>${plural(source.itemCount, "thing")}</small></span></button>`)}
                 ${!essentials && this.sources.length === 0 ? html`<button class="option" type="button" data-act="starter">${icon("sparkle")}<span><strong>Common travel things</strong><small>Passport, charger, toothbrush… edit freely</small></span></button>` : ""}
@@ -480,6 +475,8 @@ export class TripScreen implements Screen {
         const action = closestAction(event);
         const journey = this.journey;
         if (!action || !journey) return;
+        const heldKey = action.dataset.id ?? action.dataset.groupName;
+        if (this.held && heldKey === this.held.key && Date.now() - this.held.at < 1000) { this.held = undefined; return; }
         const deps = this.context.deps;
         const tripId = journey.trip.id;
         try {
@@ -504,30 +501,24 @@ export class TripScreen implements Screen {
                     const decided = group.entries.filter((entry) => !entry.tripItem.maybe);
                     if (group.complete) {
                         await deps.packing.setStates(tripId, decided.filter((entry) => entry.tripItem.state === rule.target).map((entry) => entry.tripItem.id), rule.undo);
-                        this.folded.delete(group.name);
                         haptic(6);
                     }
                     else {
                         await deps.packing.setStates(tripId, decided.filter((entry) => rule.pending.includes(entry.tripItem.state)).map((entry) => entry.tripItem.id), rule.target);
-                        this.folded.delete(group.name);
                         haptic([8, 40, 14]);
                     }
                     break;
                 }
-                case "group-fold": {
-                    const name = action.dataset.group ?? "";
-                    const group = journey.things.groups.find((candidate) => candidate.name === name);
-                    const current = this.folded.get(name) ?? Boolean(group?.complete);
-                    this.folded.set(name, !current);
-                    if (this.adding === name) this.adding = undefined;
-                    haptic(4);
-                    this.paint();
-                    return;
-                }
                 case "group-add":
                     this.adding = action.dataset.group ?? "";
-                    this.folded.set(this.adding, false);
                     this.paint();
+                    return;
+                case "page":
+                    openPage(this.context, journey, () => this.refresh());
+                    return;
+                case "to-group":
+                    haptic(4);
+                    scrollToGroup(this.root ?? document, action.dataset.group ?? "", !reducedMotion());
                     return;
                 case "group-new":
                     this.adding = "";

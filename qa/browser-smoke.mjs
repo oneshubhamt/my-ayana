@@ -250,13 +250,14 @@ try {
     return true;
   })()`);
   await waitFor(`location.hash.startsWith("#/trip/") && Boolean(document.querySelector('[data-screen="trip"] .things'))`, "Creating a journey opens it.");
-  await waitFor(`document.querySelectorAll(".groups .thing:not(.is-done)").length === 13`, "The 13 essentials are waiting to be packed.");
+  await waitFor(`document.querySelectorAll(".spread .token[data-thing]:not(.is-done)").length === 13`, "The 13 essentials are laid out, waiting to be packed.");
+  check(await count(".suitcase__part") === await count(".pouch"), "The suitcase has a compartment for each group.");
   await waitFor(`document.title === "QA Lisbon · Ayana"`, "The trip page is titled after the journey.");
   await noHorizontalScroll("Trip page");
 
   // One tap packs; the list and progress follow.
-  await click('.groups .thing:not(.is-done) [data-act="toggle"]');
-  await waitFor(`document.querySelectorAll(".groups .thing:not(.is-done)").length === 12`, "Tapping a thing packs it.");
+  await click('.spread .token[data-thing]:not(.is-done)');
+  await waitFor(`document.querySelectorAll(".spread .token[data-thing]:not(.is-done)").length === 12`, "Tapping a thing packs it.");
   await waitFor(`document.querySelector(".card__sub")?.textContent.includes("1 of 13 packed")`, "Progress counts the packed thing.");
 
   // The + bar understands phrases before saving them.
@@ -276,16 +277,24 @@ try {
   await waitFor(`[...document.querySelectorAll(".moment__title")].some((node) => node.textContent === "Call the bank")`, "The task appears in the timeline.");
   await capture("3 socks");
   await submitCapture();
-  await waitFor(`[...document.querySelectorAll(".thing")].some((row) => row.textContent.includes("Socks") && row.textContent.includes("× 3"))`, "Adding something already listed updates its quantity.");
+  await waitFor(`[...document.querySelectorAll(".token")].some((token) => token.textContent.includes("Socks") && token.textContent.includes("×3"))`, "Adding something already listed updates its quantity.");
 
   // "buy …" a belonging marks it still to get; its sheet keeps where it is now.
   await capture("buy sunscreen");
   await waitFor(`document.querySelector('.capture-hint__guess[data-kind="thing"]')?.textContent.includes("To get")`, "“buy sunscreen” is understood as something still to get.");
   await submitCapture();
-  await waitFor(`[...document.querySelectorAll(".thing")].some((row) => row.textContent.includes("Sunscreen") && row.querySelector(".thing__get"))`, "The thing shows it is still to get.");
+  await waitFor(`[...document.querySelectorAll(".token.is-get")].some((token) => token.textContent.includes("Sunscreen"))`, "The thing shows it is still to get.");
   await waitFor(`document.querySelector(".card__sub")?.textContent.includes("1 to get")`, "The list counts what is still to get.");
-  await evaluateFor(sessionId, `[...document.querySelectorAll(".thing")].find((row) => row.textContent.includes("Sunscreen")).querySelector('[data-act="thing"]').click() ?? true`);
-  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing) [data-item-form]")`, "A thing's details open in a sheet.");
+  // Holding a thing opens its details, and the tap that ends the hold doesn't tick it.
+  await evaluateFor(sessionId, `(() => {
+    const token = [...document.querySelectorAll(".token")].find((node) => node.textContent.includes("Sunscreen"));
+    token.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 5, clientY: 5 }));
+    window.__heldToken = token;
+    return true;
+  })()`);
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing) [data-item-form]")`, "Holding a thing opens its details.");
+  await evaluateFor(sessionId, `(() => { window.__heldToken.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); window.__heldToken.click(); return true; })()`);
+  check(await evaluateFor(sessionId, `window.__heldToken.getAttribute("aria-pressed") === "false"`), "The tap ending a hold does not tick the thing.");
   await sheetFits("The item sheet");
   await evaluateFor(sessionId, `(() => {
     const form = document.querySelector("dialog.sheet[open]:not(.is-closing) [data-item-form]");
@@ -293,18 +302,34 @@ try {
     form.requestSubmit();
     return true;
   })()`);
-  await waitFor(`[...document.querySelectorAll(".thing")].some((row) => row.textContent.includes("Sunscreen") && row.textContent.includes("at Hotel desk"))`, "Where a thing is now shows beside it.");
+  await waitFor(`[...document.querySelectorAll(".token")].some((token) => token.getAttribute("aria-label").includes("Sunscreen") && token.getAttribute("aria-label").includes("at Hotel desk") && token.querySelector(".token__at"))`, "A thing shows it has a place right now.");
 
   // A whole written line becomes a group, and a group can be ticked at once.
   await capture("Bedding - 3 blankets, 2 towels, pillow cover?");
   await waitFor(`document.querySelector(".capture-hint__what strong")?.textContent === "Bedding"`, "A written line is understood as a group of things.");
   await submitCapture();
-  await waitFor(`[...document.querySelectorAll(".group__name")].some((node) => node.textContent.includes("Bedding") && node.textContent.includes("0/2"))`, "The group appears, and the maybe is not counted.");
-  check(await evaluateFor(sessionId, `Boolean([...document.querySelectorAll(".thing.is-maybe")].find((row) => row.textContent.includes("Pillow cover")))`), "The undecided thing is shown as a maybe.");
-  await evaluateFor(sessionId, `[...document.querySelectorAll(".group")].find((group) => group.textContent.includes("Bedding")).querySelector('[data-act="group-toggle"]').click() ?? true`);
-  await waitFor(`[...document.querySelectorAll(".group.is-complete.is-folded")].some((group) => group.textContent.includes("Bedding"))`, "Ticking the group packs it and folds it away.");
-  await evaluateFor(sessionId, `[...document.querySelectorAll(".group")].find((group) => group.textContent.includes("Bedding")).querySelector('[data-act="group-toggle"]').click() ?? true`);
-  await waitFor(`[...document.querySelectorAll(".group__name")].some((node) => node.textContent.includes("Bedding") && node.textContent.includes("0/2"))`, "Ticking it again unpacks the group.");
+  await waitFor(`[...document.querySelectorAll(".pouch")].some((pouch) => pouch.textContent.includes("Bedding") && pouch.querySelector(".pouch__tick").getAttribute("aria-label").includes("0 of 2"))`, "The group appears, and the maybe is not counted.");
+  check(await evaluateFor(sessionId, `Boolean([...document.querySelectorAll(".token.is-maybe")].find((token) => token.textContent.includes("Pillow cover")))`), "The undecided thing is shown as a maybe.");
+  await evaluateFor(sessionId, `[...document.querySelectorAll(".pouch")].find((pouch) => pouch.textContent.includes("Bedding")).querySelector('[data-act="group-toggle"]').click() ?? true`);
+  await waitFor(`[...document.querySelectorAll(".pouch.is-complete")].some((pouch) => pouch.textContent.includes("Bedding"))`, "Ticking the group packs all of it.");
+  await evaluateFor(sessionId, `[...document.querySelectorAll(".pouch")].find((pouch) => pouch.textContent.includes("Bedding")).querySelector('[data-act="group-toggle"]').click() ?? true`);
+  await waitFor(`[...document.querySelectorAll(".pouch")].some((pouch) => pouch.textContent.includes("Bedding") && !pouch.classList.contains("is-complete") && pouch.querySelector(".pouch__tick").getAttribute("aria-label").includes("0 of 2"))`, "Ticking it again unpacks the group.");
+
+  // The page: the whole list as text. Editing it previews what changes, then saves.
+  await click('[data-act="page"]');
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing) textarea[name=list]")?.value.includes("Bedding: 3 Blankets, 2 Towels, Pillow cover?")`, "The page shows the list as written lines.");
+  await sheetFits("The page");
+  await evaluateFor(sessionId, `(() => {
+    const area = document.querySelector("dialog.sheet[open]:not(.is-closing) textarea[name=list]");
+    area.value = area.value.replace(", Pillow cover?", "") + "\\nSnacks: 4 granola bars, dates?";
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`);
+  await waitFor(`document.querySelector(".page-form__changes")?.textContent.includes("2 new") && document.querySelector(".page-form__changes")?.textContent.includes("Takes off Pillow cover")`, "Before saving, the page says what will change.");
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing) button[type=submit]")?.textContent.includes("take off 1")`, "Taking things off is named on the save button.");
+  await click('dialog.sheet[open]:not(.is-closing) button[type="submit"]');
+  await waitFor(`[...document.querySelectorAll(".pouch")].some((pouch) => pouch.textContent.includes("Snacks") && pouch.textContent.includes("Granola bars") && pouch.querySelector(".token.is-maybe"))`, "Saving lays out the new group.");
+  check(await evaluateFor(sessionId, `![...document.querySelectorAll(".token")].some((token) => token.textContent.includes("Pillow cover"))`), "A thing no longer written is taken off.");
 
   // The sweep: one thing at a time.
   await click('[data-act="sweep"][data-mode="pack"]');
@@ -315,7 +340,7 @@ try {
   await waitFor(`document.querySelector(".sweep__count")?.textContent.trim().startsWith("1 /")`, "The last decision can be undone.");
   await click('dialog.sweep [data-act="yes"]');
   await click('dialog.sweep [data-act="close"]');
-  await waitFor(`!document.querySelector("dialog.sweep") && document.querySelector(".card__sub")?.textContent.includes("2 of 16 packed")`, "Closing the sweep keeps what was packed.");
+  await waitFor(`!document.querySelector("dialog.sweep") && document.querySelector(".card__sub")?.textContent.includes("2 of 17 packed")`, "Closing the sweep keeps what was packed.");
 
   // Setting off moves packed things to "with me".
   await click('[data-act="set-off"]');

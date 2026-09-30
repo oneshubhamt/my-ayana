@@ -17,6 +17,7 @@ import type {
   StorageHealthProvider,
   Item,
   TripItem,
+  TripItemId,
   WorkItem,
   WorkItemId,
 } from "../domain";
@@ -240,11 +241,13 @@ export class TripItemRepository extends TripScopedRepository<
   }
 
   /** Saves new permanent items and trip items together: all or nothing. */
-  saveBatch(items: readonly Item[], tripItems: readonly TripItem[]): Promise<void> {
-    if (items.length === 0 && tripItems.length === 0) return Promise.resolve();
+  /** Library items and trip items written together, with trip items removed, in one transaction. */
+  saveBatch(items: readonly Item[], tripItems: readonly TripItem[], removedTripItemIds: readonly TripItemId[] = []): Promise<void> {
+    if (items.length === 0 && tripItems.length === 0 && removedTripItemIds.length === 0) return Promise.resolve();
     return this.database.writeAtomically([
       ...items.map((item) => persistedPut(STORES.items, item)),
       ...tripItems.map((tripItem) => persistedPut(STORES.tripItems, tripItem)),
+      ...removedTripItemIds.map((key): AtomicWrite => ({ kind: "delete", storeName: STORES.tripItems, key })),
     ]);
   }
 }

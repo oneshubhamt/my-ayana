@@ -1,6 +1,7 @@
 import { DATA_LIMITS } from "../../data";
 import type { ItemRepository, TripItemRepository } from "../../data";
 import type { ISOInstant, Item, ItemId, TripId, TripItem, TripItemId, TripItemState } from "../../domain";
+import type { ListLine } from "../capture";
 import { ItemCategories, Records, Reusable, Text } from "../foundation";
 import { STARTER_ITEMS, guessItemCategory } from "../item-knowledge";
 import { TripSelectors } from "../selectors";
@@ -24,6 +25,13 @@ export interface ThingDraft {
     readonly category?: string;
     readonly acquired?: boolean;
     readonly toGet?: boolean;
+}
+
+/** What writing out the whole list changes (or would change, for a preview). */
+export interface ListResult {
+    readonly added: readonly string[];
+    readonly updated: readonly string[];
+    readonly removed: readonly string[];
 }
 
 export interface DraftResult {
@@ -279,6 +287,82 @@ export class PackingService {
     }
     removeFromTrip(id: TripItemId): Promise<void> {
         return this.tripItemRepository.delete(id);
+    }
+    /**
+     * Makes the trip's list match a written-out list, in one atomic step. The text is the
+     * truth for what is on the list, its groups, quantities, maybes, notes and "to get";
+     * where each thing is on the journey (packed, with you…) is kept. Things no longer
+     * written are taken off this trip. With `preview`, nothing is saved.
+     */
+    async writeList(tripId: TripId, lines: readonly ListLine[], preview = false): Promise<ListResult> {
+        const fail = (message: string) => new PackingValidationError(message);
+        const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
+        const itemsByKey = Reusable.indexByName(items, (item) => item.name);
+        const itemsById = new Map(items.map((item) => [item.id, item]));
+        const onTrip = new Map(tripItems.map((tripItem) => [tripItem.itemId, tripItem]));
+        // The same thing written twice adds up, and stays where it was first written.
+        const wanted = new Map<string, { draft: ListLine["items"][number]; group?: string }>();
+        for (const line of lines) {
+            const group = line.group?.trim() ? matchCategory(capitalize(ItemCategories.normalize(line.group, fail)), items) : undefined;
+            for (const draft of line.items) {
+                const key = Text.key(draft.name);
+                if (!key) continue;
+                const previous = wanted.get(key);
+                wanted.set(key, previous
+                    ? { ...previous, draft: { ...previous.draft, quantity: (previous.draft.quantity ?? 1) + (draft.quantity ?? 1) } }
+                    : { draft, ...(group ? { group } : {}) });
+            }
+        }
+        const times = stamps(wanted.size);
+        const itemWrites = new Map<ItemId, Item>();
+        const tripItemWrites: TripItem[] = [];
+        const kept = new Set<TripItemId>();
+        const added: string[] = [];
+        const updated: string[] = [];
+        let position = 0;
+        for (const { draft, group } of wanted.values()) {
+            const at = times[position] ?? Records.now();
+            const name = this.validateName(draft.name);
+            let item = itemsByKey.get(Text.key(name));
+            let regrouped = false;
+            if (!item) {
+                const category = ItemCategories.normalize(group ?? draft.category ?? guessItemCategory(name), fail);
+                item = { id: Records.createId<ItemId>("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
+                itemsByKey.set(Text.key(name), item);
+                itemWrites.set(item.id, item);
+            }
+            else if (group && Text.key(ItemCategories.value(item)) !== Text.key(group)) {
+                item = Records.patch(item, { category: group, updatedAt: at });
+                itemWrites.set(item.id, item);
+                regrouped = true;
+            }
+            const quantity = this.validateQuantity(draft.quantity ?? 1);
+            const notes = this.optional(draft.note, 600, "Keep notes under 600 characters.");
+            const existing = onTrip.get(item.id);
+            if (existing) {
+                const unpacked = existing.state === "need" || existing.state === "ready";
+                const toGet = (draft.toGet && unpacked) || undefined;
+                const changed = regrouped || existing.quantity !== quantity || Boolean(existing.maybe) !== Boolean(draft.maybe)
+                    || (existing.notes ?? "") !== (notes ?? "") || (unpacked && Boolean(existing.toGet) !== Boolean(toGet));
+                if (changed) updated.push(item.name);
+                if (changed || existing.position !== position) {
+                    tripItemWrites.push(Records.patch(existing, {
+                        quantity, maybe: draft.maybe || undefined, notes, toGet: unpacked ? toGet : existing.toGet, position, ...(changed ? { updatedAt: at } : {}),
+                    }));
+                }
+                kept.add(existing.id);
+            }
+            else {
+                tripItemWrites.push(Records.patch(this.createTripItem(tripId, item.id, quantity, false, at), {
+                    maybe: draft.maybe || undefined, toGet: draft.toGet || undefined, notes, position,
+                }));
+                added.push(item.name);
+            }
+            position += 1;
+        }
+        const removed = tripItems.filter((tripItem) => !kept.has(tripItem.id));
+        if (!preview) await this.tripItemRepository.saveBatch([...itemWrites.values()], tripItemWrites, removed.map((tripItem) => tripItem.id));
+        return { added, updated, removed: removed.map((tripItem) => itemsById.get(tripItem.itemId)?.name ?? "something") };
     }
     private createTripItem(tripId: TripId, itemId: ItemId, quantity: number, acquiredDuringTrip: boolean, at?: ISOInstant): TripItem {
         const timestamp = at ?? stamps(1)[0] ?? Records.now();
