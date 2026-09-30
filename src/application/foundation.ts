@@ -73,6 +73,7 @@ export interface TemporalApi {
     isoDateAtNoon(value: string): Date;
     addDays(value: string, days: number): ISODate;
     startOfIsoWeek(value: string): ISODate;
+    formatter(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat;
     systemTimeZone(): IanaTimeZone;
     isValidTimeZone(value: unknown): value is IanaTimeZone;
     normalizeTimeZone(value?: string | null, fallback?: string): IanaTimeZone;
@@ -322,14 +323,36 @@ export const Temporal = {} as TemporalApi;
         return localIsoDate(date);
     }
     Temporal.startOfIsoWeek = startOfIsoWeek;
+    // Building an Intl formatter is costly; the same few are reused many times per screen.
+    const formatters = new Map<string, Intl.DateTimeFormat>();
+    function formatter(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+        const key = `${locale ?? ""}|${JSON.stringify(options)}`;
+        let cached = formatters.get(key);
+        if (!cached) {
+            cached = new Intl.DateTimeFormat(locale, options);
+            if (formatters.size > 200) formatters.clear();
+            formatters.set(key, cached);
+        }
+        return cached;
+    }
+    Temporal.formatter = formatter;
+    let systemZone: { readonly zone: IanaTimeZone; readonly at: number } | undefined;
     function systemTimeZone(): IanaTimeZone {
-        try { return (Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC") as IanaTimeZone; }
-        catch { return "UTC" as IanaTimeZone; }
+        // Asked for often; the device's zone rarely changes, so it is read at most once a minute.
+        const now = Date.now();
+        if (systemZone && now - systemZone.at < 60000) return systemZone.zone;
+        let zone: IanaTimeZone;
+        try { zone = (Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC") as IanaTimeZone; }
+        catch { zone = "UTC" as IanaTimeZone; }
+        systemZone = { zone, at: now };
+        return zone;
     }
     Temporal.systemTimeZone = systemTimeZone;
+    const validZones = new Set<string>();
     function isValidTimeZone(value: unknown): value is IanaTimeZone {
         if (!value || typeof value !== "string") return false;
-        try { new Intl.DateTimeFormat("en-US", { timeZone: value }).format(0); return true; }
+        if (validZones.has(value)) return true;
+        try { formatter("en-US", { timeZone: value }).format(0); validZones.add(value); return true; }
         catch { return false; }
     }
     Temporal.isValidTimeZone = isValidTimeZone;
@@ -341,11 +364,10 @@ export const Temporal = {} as TemporalApi;
     }
     Temporal.normalizeTimeZone = normalizeTimeZone;
     function zonedParts(date: Date, timeZone: string): ZonedDateParts {
-        const formatter = new Intl.DateTimeFormat("en-CA", {
+        const parts = Object.fromEntries(formatter("en-CA", {
             timeZone: normalizeTimeZone(timeZone), year: "numeric", month: "2-digit", day: "2-digit",
             hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
-        });
-        const parts = Object.fromEntries(formatter.formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+        }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
         return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
     }
     Temporal.zonedParts = zonedParts;
@@ -397,7 +419,7 @@ export const Temporal = {} as TemporalApi;
     }
     Temporal.resolveEventTimeZone = resolveEventTimeZone;
     function formatTripDateTime(instant: string | Date, timeZone: string, options: Intl.DateTimeFormatOptions): string {
-        return new Intl.DateTimeFormat(undefined, { ...options, timeZone: normalizeTimeZone(timeZone) }).format(new Date(instant));
+        return formatter(undefined, { ...options, timeZone: normalizeTimeZone(timeZone) }).format(new Date(instant));
     }
     Temporal.formatTripDateTime = formatTripDateTime;
 }

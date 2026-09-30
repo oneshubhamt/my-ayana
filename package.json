@@ -9,7 +9,8 @@
     "build": "npm run typecheck && npm run bundle",
     "test": "npm run build && node --test qa/*.test.mjs",
     "qa:browser": "node --experimental-websocket qa/browser-smoke.mjs",
-    "test:full": "npm test && npm run qa:browser"
+    "test:full": "npm test && npm run qa:browser",
+    "qa:perf": "node --experimental-websocket qa/perf-budget.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

@@ -172,7 +172,8 @@ Canonical structured persistence is IndexedDB:
 
 - database: ayana (the redesign keeps its own database so it never touches data from the main app in the same browser; move data across with a JSON backup)
 - current schema version: 15
-- automatic snapshots: a separate `ayana-checkpoints` database holds up to 12 recent snapshots, written only when data changed (see `SafetyNetService`)
+- automatic snapshots: a separate `ayana-checkpoints` database holds up to 12 recent snapshots, written only when data changed (see `SafetyNetService`); a capture with no writes since the last one costs nothing, and captures wait for an idle moment
+- remembered reads: `AppDatabase` keeps each store's last read until a write touches that store (in this tab or, via a BroadcastChannel, another), so a refresh after one change re-reads only what changed. Remembered records are frozen, so a shared copy can never be edited in place.
 
 The Data layer reconciles the current physical schema during upgrade. The current architecture does not maintain a historical migration registry or legacy persisted-shape compatibility layer.
 
@@ -208,7 +209,7 @@ read model / focused query
 Presentation
 ~~~
 
-Snapshot profiles load only the stores required by a surface. Source data should be read once per snapshot load rather than repeatedly through nested service composition.
+Snapshot profiles load only the stores required by a surface. Source data should be read once per snapshot load rather than repeatedly through nested service composition. Reads are remembered by the Data layer until a write touches their store (section 6), so reloading a snapshot after one change is cheap.
 
 Shared derived projections such as the Trip header/status are refreshed by the workspace composition boundary when their source data changes.
 
@@ -297,8 +298,9 @@ Unknown routes fall back to home. Route parsing lives in `src/application/router
 
 Presentation is plain TypeScript with no framework:
 
-- `dom.ts` — the `html` tagged template escapes every interpolated value unless it is trusted markup built in code, so user text can never become HTML; `morph` updates the page in place, keeping unchanged elements and focus, and animates keyed (`data-key`) elements to their new positions;
-- `shell.ts` — routing, screen transitions (View Transitions where supported), the + bar and toasts;
+- `dom.ts` — the `html` tagged template escapes every interpolated value unless it is trusted markup built in code, so user text can never become HTML; `morph` updates the page in place, keeping unchanged elements and focus, and animates keyed (`data-key`) elements to their new positions. Every new position is read before anything moves, and a keyed element moves only by its own share of the movement (its keyed ancestors carry it the rest), so nested things never travel twice; `MOTION` holds the shared spring and durations;
+- `anticipate.ts` — a tick, a thing or a group's ring changes in the same frame as the tap; the change is saved behind it and the screen settles to what was stored (or back, if saving failed);
+- `shell.ts` — routing, screen transitions (View Transitions where supported; the next screen is built and filled first, so the transition never waits on data), the + bar and toasts;
 - `screens/` — home, journey, things, journeys, settings, inbox, the journey sections (journal, rhythm, people) and the people and documents directories;
 - `views/` — the spread, suitcase and page for belongings (`spread.ts`), the sky hero, sheets for a belonging, plans, tasks, preparation, payments, money, the library and journey editing, and the sweep;
 - `sky.ts` — time-of-day skies and each journey's hue, which tints the whole app while it is on screen.
@@ -335,7 +337,8 @@ Tests live in `qa/`:
 - `data-transactions.test.mjs` and `data-schema.test.mjs` — atomic writes, rollback, schema reconciliation and backup validation;
 - `architecture.test.mjs` — layer boundaries, strictness and the direct-file contract;
 - `packing.test.mjs` and `capture.test.mjs` — belongings, groups, maybes and written order; what the + bar understands;
-- `browser-smoke.mjs` — the real app in headless Chromium over the file:// URL, including a no-sideways-scroll check on every sheet it opens.
+- `browser-smoke.mjs` — the real app in headless Chromium over the file:// URL, including a no-sideways-scroll check on every sheet it opens;
+- `perf-budget.mjs` (`npm run qa:perf`) — performance budgets with the CPU slowed 4×: every tap shows in the same frame and touches at most six stores, no long task follows it, an idle page has no long tasks, page changes are quick, and motion starts exactly where things were.
 
 `npm test` builds and runs every `*.test.mjs`. For substantial changes, run the full suite:
 

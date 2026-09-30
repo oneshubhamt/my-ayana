@@ -57,9 +57,22 @@ export class SafetyNetService {
         private readonly checkpoints: CheckpointRepository<CheckpointPayload>,
         private readonly settings: AppSettingsRepository,
         private readonly themePreference: () => ThemePreference,
+        /** A number that changes whenever stored data does; lets an unchanged capture skip all work. */
+        private readonly changes?: () => number,
     ) {}
 
+    private capturedAt: number | undefined;
+
     async capture(now: Date = new Date()): Promise<CaptureResult> {
+        const mark = this.changes?.();
+        if (mark !== undefined && mark === this.capturedAt)
+            return "unchanged";
+        const result = await this.captureNow(now);
+        this.capturedAt = mark;
+        return result;
+    }
+
+    private async captureNow(now: Date): Promise<CaptureResult> {
         const envelope = await this.backups.exportBackup(this.themePreference());
         const recordCount = countRecords(envelope);
         if (recordCount === 0)

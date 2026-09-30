@@ -117,24 +117,54 @@ function measure(root: Element): Map<string, DOMRect> {
     return rects;
 }
 
-const SPRING = "cubic-bezier(.2,.9,.25,1)";
+/**
+ * The motion system: one spring and a few durations, shared with styles.css
+ * (--ease, --ease-out and the --t-* durations), so everything moves alike.
+ */
+export const MOTION = {
+    spring: "cubic-bezier(.2,.9,.25,1)",
+    settle: "cubic-bezier(.16,1,.3,1)",
+    quick: 180,
+    enter: 320,
+    move: 420,
+} as const;
+
+type Offset = { readonly x: number; readonly y: number };
+const STILL: Offset = { x: 0, y: 0 };
 
 function play(root: Element, before: Map<string, DOMRect>): void {
-    root.querySelectorAll<HTMLElement>("[data-key]").forEach((element) => {
+    const viewport = window.innerHeight;
+    const offscreen = (rect: DOMRect) => rect.bottom < -80 || rect.top > viewport + 80;
+    // Every new place is read before anything starts moving, so no reading includes a parent's motion.
+    const elements = [...root.querySelectorAll<HTMLElement>("[data-key]")];
+    const after = elements.map((element) => element.getBoundingClientRect());
+    // Where each keyed element appears to start, including what its keyed ancestors carry it by.
+    const start = new Map<Element, Offset>();
+    elements.forEach((element, index) => {
         const key = element.dataset.key;
-        if (!key) return;
-        if (element.dataset.entering !== undefined) {
-            delete element.dataset.entering;
-            element.animate([{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: SPRING });
+        const now = after[index];
+        if (!key || !now) return;
+        const parent = element.parentElement?.closest("[data-key]");
+        const carried = (parent && root.contains(parent) ? start.get(parent) : undefined) ?? STILL;
+        const previous = before.get(key);
+        const entering = element.dataset.entering !== undefined;
+        if (entering) delete element.dataset.entering;
+        if (!previous) {
+            // New: it appears. (Rebuilt but on screen a moment ago, it is the same thing, so it moves instead.)
+            start.set(element, carried);
+            if (entering && !offscreen(now)) element.animate([{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: MOTION.enter, easing: MOTION.spring });
             return;
         }
-        const previous = before.get(key);
-        if (!previous) return;
-        const now = element.getBoundingClientRect();
-        const dx = previous.left - now.left;
-        const dy = previous.top - now.top;
-        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
-        element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 420, easing: SPRING });
+        // A child moves only by its own share: its ancestors already carry it the rest of the way.
+        const x = previous.left - now.left;
+        const y = previous.top - now.top;
+        const own = { x: x - carried.x, y: y - carried.y };
+        if ((Math.abs(own.x) < 1 && Math.abs(own.y) < 1) || (offscreen(previous) && offscreen(now))) {
+            start.set(element, carried);
+            return;
+        }
+        start.set(element, { x, y });
+        element.animate([{ transform: `translate(${own.x}px, ${own.y}px)` }, { transform: "none" }], { duration: MOTION.move, easing: MOTION.spring });
     });
 }
 

@@ -191,9 +191,77 @@
     } catch {
     }
   }
+  function deepFreeze(value) {
+    if (value && typeof value === "object" && !Object.isFrozen(value)) {
+      Object.freeze(value);
+      for (const inner of Object.values(value)) deepFreeze(inner);
+    }
+    return value;
+  }
+  var CACHE_CHANNEL = "ayana.database";
   var AppDatabase = class {
     constructor() {
       this.db = null;
+      /**
+       * Reads are remembered until a write touches their store, so a screen that
+       * refreshes after one change reads only what changed. Other tabs are told
+       * about every write, so their memory never goes stale.
+       */
+      this.reads = /* @__PURE__ */ new Map();
+      /** Counts writes (here or in another tab), so "has anything changed since…" is one comparison. */
+      this.changes = 0;
+    }
+    get generation() {
+      this.listenForOtherTabs();
+      return this.changes;
+    }
+    remembered(store, key2, read) {
+      this.listenForOtherTabs();
+      const id = `${store}\0${key2}`;
+      let pending = this.reads.get(id);
+      if (!pending) {
+        pending = read().then(deepFreeze);
+        this.reads.set(id, pending);
+        pending.catch(() => {
+          if (this.reads.get(id) === pending) this.reads.delete(id);
+        });
+      }
+      return pending;
+    }
+    forget(stores, tell = true) {
+      this.changes += 1;
+      const names = stores === "all" ? null : new Set(stores);
+      for (const id of [...this.reads.keys()]) {
+        if (!names || names.has(id.slice(0, id.indexOf("\0")))) this.reads.delete(id);
+      }
+      if (tell) {
+        try {
+          this.channel?.postMessage(names ? [...names] : "all");
+        } catch {
+        }
+      }
+    }
+    listenForOtherTabs() {
+      if (this.channel !== void 0) return;
+      this.channel = null;
+      if (typeof window === "undefined" || typeof BroadcastChannel !== "function") return;
+      try {
+        this.channel = new BroadcastChannel(CACHE_CHANNEL);
+        this.channel.onmessage = (event) => {
+          const data = event.data;
+          this.forget(Array.isArray(data) ? data : "all", false);
+        };
+      } catch {
+        this.channel = null;
+      }
+    }
+    /** Runs a write, then forgets what it may have changed, whether it succeeded or not. */
+    async writing(stores, write) {
+      try {
+        return await write();
+      } finally {
+        this.forget(stores);
+      }
     }
     async open() {
       if (this.db) {
@@ -215,6 +283,7 @@
             if (this.db === database) {
               this.db = null;
             }
+            this.forget("all", false);
           };
           resolve(database);
         };
@@ -226,38 +295,56 @@
     close() {
       this.db?.close();
       this.db = null;
+      this.forget("all", false);
     }
     async getAll(storeName) {
-      const database = await this.open();
-      const request2 = database.transaction(storeName, "readonly").objectStore(storeName).getAll();
-      return await this.requestToPromise(request2);
+      const records2 = await this.remembered(storeName, "*", async () => {
+        const database = await this.open();
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).getAll();
+        return await this.requestToPromise(request2);
+      });
+      return records2.slice();
     }
     async getRecord(storeName, key2) {
-      const database = await this.open();
-      const request2 = database.transaction(storeName, "readonly").objectStore(storeName).get(key2);
-      return await this.requestToPromise(request2);
+      const read = async () => {
+        const database = await this.open();
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).get(key2);
+        return await this.requestToPromise(request2);
+      };
+      return typeof key2 === "string" || typeof key2 === "number" ? this.remembered(storeName, `=${typeof key2}:${key2}`, read) : read();
     }
     async getAllFromIndex(storeName, indexName, query) {
-      const database = await this.open();
-      const request2 = database.transaction(storeName, "readonly").objectStore(storeName).index(indexName).getAll(query);
-      return await this.requestToPromise(request2);
+      const read = async () => {
+        const database = await this.open();
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).index(indexName).getAll(query);
+        return await this.requestToPromise(request2);
+      };
+      const records2 = typeof query === "string" || typeof query === "number" ? await this.remembered(storeName, `${indexName}:${typeof query}:${query}`, read) : await read();
+      return records2.slice();
     }
     async putRecord(storeName, record) {
-      const database = await this.open();
-      return this.requestToPromise(
-        database.transaction(storeName, "readwrite").objectStore(storeName).put(record)
-      );
+      return this.writing([storeName], async () => {
+        const database = await this.open();
+        return this.requestToPromise(
+          database.transaction(storeName, "readwrite").objectStore(storeName).put(record)
+        );
+      });
     }
     async deleteRecord(storeName, key2) {
-      const database = await this.open();
-      await this.requestToPromise(
-        database.transaction(storeName, "readwrite").objectStore(storeName).delete(key2)
-      );
+      await this.writing([storeName], async () => {
+        const database = await this.open();
+        await this.requestToPromise(
+          database.transaction(storeName, "readwrite").objectStore(storeName).delete(key2)
+        );
+      });
     }
     async writeAtomically(operations) {
       if (operations.length === 0) {
         return;
       }
+      await this.writing(operations.map((operation) => operation.storeName), () => this.writeAtomicallyNow(operations));
+    }
+    async writeAtomicallyNow(operations) {
       const database = await this.open();
       const storeNames = [
         ...new Set(operations.map((operation) => operation.storeName))
@@ -284,6 +371,9 @@
       await completed;
     }
     async replaceUserDataAtomically(dataByStore, metaRecords = []) {
+      return this.writing("all", () => this.replaceUserDataAtomicallyNow(dataByStore, metaRecords));
+    }
+    async replaceUserDataAtomicallyNow(dataByStore, metaRecords = []) {
       const userStores = Object.keys(dataByStore);
       const storeNames = [
         .../* @__PURE__ */ new Set([
@@ -319,6 +409,9 @@
       await completed;
     }
     async deleteTripAggregate(tripId) {
+      return this.writing("all", () => this.deleteTripAggregateNow(tripId));
+    }
+    async deleteTripAggregateNow(tripId) {
       const database = await this.open();
       const transaction = database.transaction(
         [...TRIP_AGGREGATE_STORES],
@@ -357,6 +450,9 @@
       }
     }
     async savePlaceVisitLifecycle(visit, newPlace, oldPlaceId) {
+      return this.writing([STORES.places, STORES.placeVisits], () => this.savePlaceVisitLifecycleNow(visit, newPlace, oldPlaceId));
+    }
+    async savePlaceVisitLifecycleNow(visit, newPlace, oldPlaceId) {
       const database = await this.open();
       const transaction = database.transaction(
         [STORES.places, STORES.placeVisits],
@@ -395,6 +491,9 @@
       }
     }
     async deletePlaceVisitLifecycle(visit) {
+      return this.writing([STORES.places, STORES.placeVisits], () => this.deletePlaceVisitLifecycleNow(visit));
+    }
+    async deletePlaceVisitLifecycleNow(visit) {
       const database = await this.open();
       const transaction = database.transaction(
         [STORES.places, STORES.placeVisits],
@@ -439,6 +538,9 @@
       return record?.value;
     }
     async healthCheck() {
+      return this.writing([STORES.appMeta], () => this.healthCheckNow());
+    }
+    async healthCheckNow() {
       const database = await this.open();
       const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const key2 = `foundation-health:${marker}`;
@@ -1694,16 +1796,32 @@
       const day = date.getDay() || 7;
       date.setDate(date.getDate() - day + 1);
       return localIsoDate2(date);
-    }, systemTimeZone2 = function() {
-      try {
-        return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-      } catch {
-        return "UTC";
+    }, formatter2 = function(locale, options) {
+      const key2 = `${locale ?? ""}|${JSON.stringify(options)}`;
+      let cached = formatters.get(key2);
+      if (!cached) {
+        cached = new Intl.DateTimeFormat(locale, options);
+        if (formatters.size > 200) formatters.clear();
+        formatters.set(key2, cached);
       }
+      return cached;
+    }, systemTimeZone2 = function() {
+      const now = Date.now();
+      if (systemZone && now - systemZone.at < 6e4) return systemZone.zone;
+      let zone;
+      try {
+        zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      } catch {
+        zone = "UTC";
+      }
+      systemZone = { zone, at: now };
+      return zone;
     }, isValidTimeZone2 = function(value) {
       if (!value || typeof value !== "string") return false;
+      if (validZones.has(value)) return true;
       try {
-        new Intl.DateTimeFormat("en-US", { timeZone: value }).format(0);
+        formatter2("en-US", { timeZone: value }).format(0);
+        validZones.add(value);
         return true;
       } catch {
         return false;
@@ -1714,7 +1832,7 @@
       if (!isValidTimeZone2(normalized)) throw new RangeError("Invalid IANA time zone.");
       return normalized;
     }, zonedParts2 = function(date, timeZone) {
-      const formatter = new Intl.DateTimeFormat("en-CA", {
+      const parts = Object.fromEntries(formatter2("en-CA", {
         timeZone: normalizeTimeZone2(timeZone),
         year: "numeric",
         month: "2-digit",
@@ -1723,8 +1841,7 @@
         minute: "2-digit",
         second: "2-digit",
         hourCycle: "h23"
-      });
-      const parts = Object.fromEntries(formatter.formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+      }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
       return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
     }, dateInTimeZone2 = function(date = /* @__PURE__ */ new Date(), timeZone = systemTimeZone2()) {
       const parts = zonedParts2(date, timeZone);
@@ -1764,16 +1881,20 @@
     }, resolveEventTimeZone2 = function(event, trip) {
       return normalizeTimeZone2(event?.timeZone, normalizeTimeZone2(trip?.timeZone));
     }, formatTripDateTime2 = function(instant, timeZone, options) {
-      return new Intl.DateTimeFormat(void 0, { ...options, timeZone: normalizeTimeZone2(timeZone) }).format(new Date(instant));
+      return formatter2(void 0, { ...options, timeZone: normalizeTimeZone2(timeZone) }).format(new Date(instant));
     };
-    localIsoDate = localIsoDate2, classifyTrip = classifyTrip2, dayDistance = dayDistance2, isoDateAtNoon = isoDateAtNoon2, addDays = addDays2, startOfIsoWeek = startOfIsoWeek2, systemTimeZone = systemTimeZone2, isValidTimeZone = isValidTimeZone2, normalizeTimeZone = normalizeTimeZone2, zonedParts = zonedParts2, dateInTimeZone = dateInTimeZone2, instantToTripLocal = instantToTripLocal2, offsetMilliseconds = offsetMilliseconds2, parseLocalDateTime = parseLocalDateTime2, localDateTimeToInstant = localDateTimeToInstant2, resolveEventTimeZone = resolveEventTimeZone2, formatTripDateTime = formatTripDateTime2;
+    localIsoDate = localIsoDate2, classifyTrip = classifyTrip2, dayDistance = dayDistance2, isoDateAtNoon = isoDateAtNoon2, addDays = addDays2, startOfIsoWeek = startOfIsoWeek2, formatter = formatter2, systemTimeZone = systemTimeZone2, isValidTimeZone = isValidTimeZone2, normalizeTimeZone = normalizeTimeZone2, zonedParts = zonedParts2, dateInTimeZone = dateInTimeZone2, instantToTripLocal = instantToTripLocal2, offsetMilliseconds = offsetMilliseconds2, parseLocalDateTime = parseLocalDateTime2, localDateTimeToInstant = localDateTimeToInstant2, resolveEventTimeZone = resolveEventTimeZone2, formatTripDateTime = formatTripDateTime2;
     Temporal.localIsoDate = localIsoDate2;
     Temporal.classifyTrip = classifyTrip2;
     Temporal.dayDistance = dayDistance2;
     Temporal.isoDateAtNoon = isoDateAtNoon2;
     Temporal.addDays = addDays2;
     Temporal.startOfIsoWeek = startOfIsoWeek2;
+    const formatters = /* @__PURE__ */ new Map();
+    Temporal.formatter = formatter2;
+    let systemZone;
     Temporal.systemTimeZone = systemTimeZone2;
+    const validZones = /* @__PURE__ */ new Set();
     Temporal.isValidTimeZone = isValidTimeZone2;
     Temporal.normalizeTimeZone = normalizeTimeZone2;
     Temporal.zonedParts = zonedParts2;
@@ -1789,6 +1910,7 @@
   var isoDateAtNoon;
   var addDays;
   var startOfIsoWeek;
+  var formatter;
   var systemTimeZone;
   var isValidTimeZone;
   var normalizeTimeZone;
@@ -5100,13 +5222,22 @@
     return (hash >>> 0).toString(16).padStart(8, "0");
   }
   var SafetyNetService = class {
-    constructor(backups, checkpoints, settings, themePreference) {
+    constructor(backups, checkpoints, settings, themePreference, changes) {
       this.backups = backups;
       this.checkpoints = checkpoints;
       this.settings = settings;
       this.themePreference = themePreference;
+      this.changes = changes;
     }
     async capture(now = /* @__PURE__ */ new Date()) {
+      const mark = this.changes?.();
+      if (mark !== void 0 && mark === this.capturedAt)
+        return "unchanged";
+      const result = await this.captureNow(now);
+      this.capturedAt = mark;
+      return result;
+    }
+    async captureNow(now) {
       const envelope = await this.backups.exportBackup(this.themePreference());
       const recordCount = countRecords(envelope);
       if (recordCount === 0)
@@ -5503,23 +5634,43 @@
     });
     return rects;
   }
-  var SPRING = "cubic-bezier(.2,.9,.25,1)";
+  var MOTION = {
+    spring: "cubic-bezier(.2,.9,.25,1)",
+    settle: "cubic-bezier(.16,1,.3,1)",
+    quick: 180,
+    enter: 320,
+    move: 420
+  };
+  var STILL = { x: 0, y: 0 };
   function play(root, before) {
-    root.querySelectorAll("[data-key]").forEach((element) => {
+    const viewport = window.innerHeight;
+    const offscreen = (rect) => rect.bottom < -80 || rect.top > viewport + 80;
+    const elements = [...root.querySelectorAll("[data-key]")];
+    const after = elements.map((element) => element.getBoundingClientRect());
+    const start = /* @__PURE__ */ new Map();
+    elements.forEach((element, index) => {
       const key2 = element.dataset.key;
-      if (!key2) return;
-      if (element.dataset.entering !== void 0) {
-        delete element.dataset.entering;
-        element.animate([{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: SPRING });
+      const now = after[index];
+      if (!key2 || !now) return;
+      const parent = element.parentElement?.closest("[data-key]");
+      const carried = (parent && root.contains(parent) ? start.get(parent) : void 0) ?? STILL;
+      const previous = before.get(key2);
+      const entering = element.dataset.entering !== void 0;
+      if (entering) delete element.dataset.entering;
+      if (!previous) {
+        start.set(element, carried);
+        if (entering && !offscreen(now)) element.animate([{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: MOTION.enter, easing: MOTION.spring });
         return;
       }
-      const previous = before.get(key2);
-      if (!previous) return;
-      const now = element.getBoundingClientRect();
-      const dx = previous.left - now.left;
-      const dy = previous.top - now.top;
-      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
-      element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 420, easing: SPRING });
+      const x = previous.left - now.left;
+      const y = previous.top - now.top;
+      const own = { x: x - carried.x, y: y - carried.y };
+      if (Math.abs(own.x) < 1 && Math.abs(own.y) < 1 || offscreen(previous) && offscreen(now)) {
+        start.set(element, carried);
+        return;
+      }
+      start.set(element, { x, y });
+      element.animate([{ transform: `translate(${own.x}px, ${own.y}px)` }, { transform: "none" }], { duration: MOTION.move, easing: MOTION.spring });
     });
   }
   function morph(root, content) {
@@ -5562,16 +5713,26 @@
 
   // src/presentation/format.ts
   var noon = (date) => Temporal.isoDateAtNoon(date);
+  var numberFormats = /* @__PURE__ */ new Map();
+  function numberFormat(options) {
+    const key2 = JSON.stringify(options);
+    let cached = numberFormats.get(key2);
+    if (!cached) {
+      cached = new Intl.NumberFormat(void 0, options);
+      numberFormats.set(key2, cached);
+    }
+    return cached;
+  }
   function money(amount, currency) {
     const whole = Math.abs(amount % 1) < 5e-3;
     try {
-      return new Intl.NumberFormat(void 0, { style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(amount);
+      return numberFormat({ style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(amount);
     } catch {
       return `${currency} ${amount.toFixed(whole ? 0 : 2)}`;
     }
   }
   function dateRange(start, end) {
-    const format = new Intl.DateTimeFormat(void 0, { day: "numeric", month: "short", year: "numeric" });
+    const format = Temporal.formatter(void 0, { day: "numeric", month: "short", year: "numeric" });
     try {
       const ranged = format;
       return start === end ? format.format(noon(start)) : ranged.formatRange(noon(start), noon(end));
@@ -5585,14 +5746,14 @@
     if (distance === 1) return "Tomorrow";
     if (distance === -1) return "Yesterday";
     const options = distance > 0 && distance < 7 ? { weekday: "long" } : { weekday: "short", day: "numeric", month: "short" };
-    return new Intl.DateTimeFormat(void 0, options).format(noon(date));
+    return Temporal.formatter(void 0, options).format(noon(date));
   }
   function clock(instant, timeZone) {
-    return new Intl.DateTimeFormat(void 0, { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(instant));
+    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(instant));
   }
   function localClock(hour, minute) {
     const date = new Date(2e3, 0, 1, hour, minute);
-    return new Intl.DateTimeFormat(void 0, { hour: "numeric", minute: "2-digit" }).format(date);
+    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit" }).format(date);
   }
   function until(instant, now = /* @__PURE__ */ new Date()) {
     const minutes = Math.round((new Date(instant).getTime() - now.getTime()) / 6e4);
@@ -5615,7 +5776,7 @@
     const days = Math.round(hours / 24);
     if (days === 1) return "yesterday";
     if (days < 7) return `${days} days ago`;
-    return new Intl.DateTimeFormat(void 0, { day: "numeric", month: "short" }).format(new Date(instant));
+    return Temporal.formatter(void 0, { day: "numeric", month: "short" }).format(new Date(instant));
   }
   function plural2(count, one, many = `${one}s`) {
     return `${count} ${count === 1 ? one : many}`;
@@ -7203,6 +7364,59 @@
     }
   };
 
+  // src/presentation/anticipate.ts
+  function flip(element, className, on) {
+    element.classList.toggle(className, on);
+  }
+  function press(button, on) {
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+    if (button.dataset.done !== void 0) button.dataset.done = on ? "1" : "0";
+  }
+  function settlePouch(pouch2) {
+    const tokens = [...pouch2.querySelectorAll('.token[data-act="toggle"]:not(.is-maybe)')];
+    const done = tokens.filter((token2) => token2.classList.contains("is-done")).length;
+    const complete = tokens.length > 0 && done === tokens.length;
+    flip(pouch2, "is-complete", complete);
+    const tick = pouch2.querySelector(".pouch__tick");
+    if (tick) tick.setAttribute("aria-pressed", complete ? "true" : "false");
+    const arc = pouch2.querySelector(".pouch__arc");
+    const length = Number(arc?.getAttribute("stroke-dasharray"));
+    if (arc && length) arc.setAttribute("stroke-dashoffset", (length * (1 - (tokens.length ? done / tokens.length : 0))).toFixed(2));
+  }
+  function anticipate(button) {
+    if (button.classList.contains("token")) {
+      const on = !button.classList.contains("is-done");
+      flip(button, "is-done", on);
+      if (on) {
+        flip(button, "is-maybe", false);
+        flip(button, "is-get", false);
+      }
+      press(button, on);
+      const pouch2 = button.closest(".pouch");
+      if (pouch2) settlePouch(pouch2);
+      return;
+    }
+    if (button.classList.contains("pouch__tick")) {
+      const pouch2 = button.closest(".pouch");
+      if (!pouch2) return;
+      const on = button.getAttribute("aria-pressed") !== "true";
+      pouch2.querySelectorAll('.token[data-act="toggle"]:not(.is-maybe)').forEach((token2) => {
+        flip(token2, "is-done", on);
+        if (on) flip(token2, "is-get", false);
+        press(token2, on);
+      });
+      settlePouch(pouch2);
+      return;
+    }
+    if (button.classList.contains("moment__tick")) {
+      const row = button.closest(".moment, .beat, .habit-row");
+      if (!row) return;
+      const on = button.dataset.done !== "1";
+      flip(row, row.classList.contains("moment") ? "is-done" : "is-kept", on);
+      press(button, on);
+    }
+  }
+
   // src/presentation/screens/rhythm.ts
   var CADENCES = [
     { cadence: "daily", label: "Daily" },
@@ -7368,14 +7582,20 @@
       const id = action.dataset.id ?? "";
       try {
         switch (action.dataset.act) {
-          case "goal-done":
+          case "goal-done": {
             haptic();
-            await this.context.deps.goalsHabits.setGoalCompleted(id, action.dataset.done !== "1");
+            const done = action.dataset.done !== "1";
+            anticipate(action);
+            await this.context.deps.goalsHabits.setGoalCompleted(id, done);
             break;
-          case "check":
+          }
+          case "check": {
             haptic();
-            await this.context.deps.travel.setHabitSatisfied(id, this.tripId, this.today, action.dataset.done !== "1");
+            const done = action.dataset.done !== "1";
+            anticipate(action);
+            await this.context.deps.travel.setHabitSatisfied(id, this.tripId, this.today, done);
             break;
+          }
           case "goal":
             this.openGoal(id);
             return;
@@ -7391,6 +7611,7 @@
         await this.refresh();
       } catch (error) {
         toast(errorMessage(error), void 0, "bad");
+        await this.refresh().catch(() => void 0);
       }
     }
   };
@@ -9681,6 +9902,7 @@
             return;
           case "toggle": {
             haptic();
+            anticipate(action);
             const id = action.dataset.id;
             const entry = journey.packing.entries.find((candidate) => candidate.tripItem.id === id);
             if (entry?.tripItem.maybe) await deps.packing.settle(id, THINGS_MODES[journey.things.mode].target);
@@ -9692,6 +9914,7 @@
             if (!group) return;
             const rule = THINGS_MODES[journey.things.mode];
             const decided = group.entries.filter((entry) => !entry.tripItem.maybe);
+            anticipate(action);
             if (group.complete) {
               await deps.packing.setStates(tripId, decided.filter((entry) => entry.tripItem.state === rule.target).map((entry) => entry.tripItem.id), rule.undo);
               haptic(6);
@@ -9772,6 +9995,7 @@
           case "complete": {
             haptic();
             const done = action.dataset.done !== "1";
+            anticipate(action);
             const id = action.dataset.id ?? "";
             if (action.dataset.kind === "event") await deps.itinerary.setCompleted(id, done);
             else if (action.dataset.kind === "payment") await deps.money.setPayablePaid(id, done);
@@ -9789,10 +10013,13 @@
             else if (action.dataset.kind === "payment") await openPayableSheet(this.context, journey.trip, id, refresh);
             return;
           }
-          case "habit":
+          case "habit": {
             haptic();
-            await deps.travel.setHabitSatisfied(action.dataset.id, tripId, journey.today, action.dataset.done !== "1");
+            const done = action.dataset.done !== "1";
+            anticipate(action);
+            await deps.travel.setHabitSatisfied(action.dataset.id, tripId, journey.today, done);
             break;
+          }
           case "library":
             await openLibrarySheet(this.context, journey.trip.id, new Set(journey.packing.entries.map((entry) => entry.item.id)), () => this.refresh());
             return;
@@ -9814,6 +10041,7 @@
         await this.refresh();
       } catch (error) {
         toast(errorMessage(error), void 0, "bad");
+        await this.refresh().catch(() => void 0);
       }
     }
   };
@@ -9834,14 +10062,13 @@
       this.screen = null;
       this.route = null;
       this.snapshotTimer = 0;
+      this.mounting = false;
       this.trips = [];
       this.context = {
         deps: this.deps,
         setCaptureTarget: (target) => {
           this.target = target;
-          const root = document.documentElement;
-          if (target) root.style.setProperty("--hue", String(tripHue(target.id)));
-          else root.style.removeProperty("--hue");
+          if (!this.mounting) this.applyHue();
           this.chosenTarget = void 0;
           this.paintHint();
         },
@@ -9898,15 +10125,15 @@
         } catch {
         }
       }, true);
+      document.addEventListener("touchstart", () => void 0, { passive: true });
+      this.stillWhenHidden();
       this.deps.router.start((route) => {
         void this.show(route);
       });
       void this.deps.storage.check();
-      window.setTimeout(() => {
-        void this.deps.safety.capture();
-      }, 1500);
+      window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), 1500);
       window.addEventListener("pagehide", () => {
-        void this.deps.safety.capture();
+        void this.deps.safety.capture().catch(() => void 0);
       });
     }
     async show(route) {
@@ -9919,25 +10146,66 @@
       const depth = (name) => name === "home" ? 0 : name === "trip" ? 1 : name === "trip-section" ? 2 : 1;
       const forward = depth(route.name) >= depth(previous?.name);
       document.documentElement.dataset.nav = forward ? "forward" : "back";
+      this.mounting = true;
+      let failure;
       try {
-        await transition(async () => {
-          await screen.mount(next);
-          this.stage.replaceChildren(next);
-          this.screen = screen;
-        });
+        await screen.mount(next);
       } catch (error) {
+        failure = error;
+      } finally {
+        this.mounting = false;
+      }
+      if (this.route !== route) return;
+      const arrive = () => {
+        this.applyHue();
         this.stage.replaceChildren(next);
         this.screen = screen;
-        morph(next, html`<div class="page"><div class="empty"><p class="empty__title">Something went wrong</p><p class="empty__body">${errorMessage(error)}</p><a class="btn btn--soft" href="#/">Go home</a></div></div>`);
+        if (failure) morph(next, html`<div class="page"><div class="empty"><p class="empty__title">Something went wrong</p><p class="empty__body">${errorMessage(failure)}</p><a class="btn btn--soft" href="#/">Go home</a></div></div>`);
+        window.scrollTo({ top: 0 });
+        screen.settled?.();
+      };
+      if (previous) await transition(arrive);
+      else {
+        arrive();
+        performance.mark?.("ayana:first-screen");
+        if (!reducedMotion()) {
+          next.classList.add("is-arriving");
+          const done = (event) => {
+            if (event.target !== next) return;
+            next.classList.remove("is-arriving");
+            next.removeEventListener("animationend", done);
+          };
+          next.addEventListener("animationend", done);
+        }
       }
       this.dock.querySelectorAll("[data-nav]").forEach((link) => {
         if (link.dataset.nav === route.name) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
       });
-      window.scrollTo({ top: 0 });
-      screen.settled?.();
       if (previous) next.querySelector("[data-focus-target]")?.focus({ preventScroll: true });
       document.title = this.titleFor(route, next);
+    }
+    /** A sky out of view stops moving; nothing is drawn for it until it scrolls back. */
+    stillWhenHidden() {
+      if (typeof IntersectionObserver !== "function") return;
+      const watcher = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => entry.target.classList.toggle("is-still", !entry.isIntersecting));
+      });
+      let queued = false;
+      const scan = () => {
+        queued = false;
+        this.stage.querySelectorAll(".hero").forEach((hero2) => watcher.observe(hero2));
+      };
+      new MutationObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(scan);
+      }).observe(this.stage, { childList: true, subtree: true });
+    }
+    applyHue() {
+      const root = document.documentElement;
+      if (this.target) root.style.setProperty("--hue", String(tripHue(this.target.id)));
+      else root.style.removeProperty("--hue");
     }
     screenFor(route) {
       switch (route.name) {
@@ -10120,9 +10388,15 @@
     }
     scheduleSnapshot() {
       window.clearTimeout(this.snapshotTimer);
-      this.snapshotTimer = window.setTimeout(() => {
-        void this.deps.safety.capture().catch(() => void 0);
-      }, SNAPSHOT_DELAY_MS);
+      this.snapshotTimer = window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), SNAPSHOT_DELAY_MS);
+    }
+    /** Background work waits for a quiet moment, so it never lands in the middle of a gesture or an animation. */
+    whenIdle(work) {
+      const run = () => {
+        void work().catch(() => void 0);
+      };
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 3e3 });
+      else window.setTimeout(run, 0);
     }
   };
 
@@ -10266,7 +10540,8 @@
       backupService,
       new IndexedDbCheckpointRepository(),
       appSettingsRepository,
-      () => kernel.themePreference()
+      () => kernel.themePreference(),
+      () => database.generation
     );
     const journeyService = new JourneyService(
       tripService,

@@ -1,3 +1,4 @@
+import { anticipate } from "../anticipate";
 import { Temporal, parseHabit, type DayMark, type GoalsHabitsCatalog, type JourneyGlance, type HabitStatus } from "../../application";
 import type { Habit, HabitCadence, HabitId, ISODate, Trip, TripId, WorkItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
@@ -180,14 +181,20 @@ export class RhythmScreen implements Screen {
         const id = action.dataset.id ?? "";
         try {
             switch (action.dataset.act) {
-                case "goal-done":
+                case "goal-done": {
                     haptic();
-                    await this.context.deps.goalsHabits.setGoalCompleted(id as WorkItemId, action.dataset.done !== "1");
+                    const done = action.dataset.done !== "1";
+                    anticipate(action);
+                    await this.context.deps.goalsHabits.setGoalCompleted(id as WorkItemId, done);
                     break;
-                case "check":
+                }
+                case "check": {
                     haptic();
-                    await this.context.deps.travel.setHabitSatisfied(id as HabitId, this.tripId, this.today as ISODate, action.dataset.done !== "1");
+                    const done = action.dataset.done !== "1";
+                    anticipate(action);
+                    await this.context.deps.travel.setHabitSatisfied(id as HabitId, this.tripId, this.today as ISODate, done);
                     break;
+                }
                 case "goal":
                     this.openGoal(id as WorkItemId);
                     return;
@@ -204,6 +211,7 @@ export class RhythmScreen implements Screen {
         }
         catch (error) {
             toast(errorMessage(error), undefined, "bad");
+            await this.refresh().catch(() => undefined);
         }
     }
 }

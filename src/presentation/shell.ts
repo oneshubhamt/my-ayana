@@ -42,15 +42,15 @@ export class AppShell {
     private forcedKind: CaptureKind | undefined;
     private afterCapture: (() => Promise<void>) | undefined;
     private snapshotTimer = 0;
+    private mounting = false;
     private trips: CaptureTarget[] = [];
 
     private readonly context: ScreenContext = {
         deps: this.deps,
         setCaptureTarget: (target) => {
             this.target = target;
-            const root = document.documentElement;
-            if (target) root.style.setProperty("--hue", String(tripHue(target.id)));
-            else root.style.removeProperty("--hue");
+            // While the next screen is being built off stage, the hue waits to change with it.
+            if (!this.mounting) this.applyHue();
             this.chosenTarget = undefined;
             this.paintHint();
         },
@@ -109,10 +109,13 @@ export class AppShell {
             try { sessionStorage.setItem(FOCUS_GUIDE_KEY, link.dataset.guide); }
             catch { /* The guide opens at the top. */ }
         }, true);
+        // iOS shows :active (the pressed look) only once a page listens for touches.
+        document.addEventListener("touchstart", () => undefined, { passive: true });
+        this.stillWhenHidden();
         this.deps.router.start((route) => { void this.show(route); });
         void this.deps.storage.check();
-        window.setTimeout(() => { void this.deps.safety.capture(); }, 1500);
-        window.addEventListener("pagehide", () => { void this.deps.safety.capture(); });
+        window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), 1500);
+        window.addEventListener("pagehide", () => { void this.deps.safety.capture().catch(() => undefined); });
     }
 
     private async show(route: ResolvedRoute): Promise<void> {
@@ -125,27 +128,69 @@ export class AppShell {
         const depth = (name: ResolvedRoute["name"] | undefined) => name === "home" ? 0 : name === "trip" ? 1 : name === "trip-section" ? 2 : 1;
         const forward = depth(route.name) >= depth(previous?.name);
         document.documentElement.dataset.nav = forward ? "forward" : "back";
-        try {
-            await transition(async () => {
-                await screen.mount(next);
-                this.stage.replaceChildren(next);
-                // Current as soon as it is on stage, not when the animation ends.
-                this.screen = screen;
-            });
-        }
-        catch (error) {
+        // The next screen is built and filled first, while the current one stays live;
+        // only then does the transition run, so it plays without waiting on anything.
+        this.mounting = true;
+        let failure: unknown;
+        try { await screen.mount(next); }
+        catch (error) { failure = error; }
+        finally { this.mounting = false; }
+        if (this.route !== route) return;
+        const arrive = () => {
+            this.applyHue();
             this.stage.replaceChildren(next);
+            // Current as soon as it is on stage, not when the animation ends.
             this.screen = screen;
-            morph(next, html`<div class="page"><div class="empty"><p class="empty__title">Something went wrong</p><p class="empty__body">${errorMessage(error)}</p><a class="btn btn--soft" href="#/">Go home</a></div></div>`);
+            if (failure) morph(next, html`<div class="page"><div class="empty"><p class="empty__title">Something went wrong</p><p class="empty__body">${errorMessage(failure)}</p><a class="btn btn--soft" href="#/">Go home</a></div></div>`);
+            // Arrive already in place, so nothing jumps once the transition ends.
+            window.scrollTo({ top: 0 });
+            screen.settled?.();
+        };
+        if (previous) await transition(arrive);
+        else {
+            // The very first screen has nothing to transition from; it simply arrives.
+            arrive();
+            performance.mark?.("ayana:first-screen");
+            if (!reducedMotion()) {
+                next.classList.add("is-arriving");
+                const done = (event: AnimationEvent) => {
+                    if (event.target !== next) return;
+                    next.classList.remove("is-arriving");
+                    next.removeEventListener("animationend", done);
+                };
+                next.addEventListener("animationend", done);
+            }
         }
         this.dock.querySelectorAll<HTMLElement>("[data-nav]").forEach((link) => {
             if (link.dataset.nav === route.name) link.setAttribute("aria-current", "page");
             else link.removeAttribute("aria-current");
         });
-        window.scrollTo({ top: 0 });
-        screen.settled?.();
         if (previous) next.querySelector<HTMLElement>("[data-focus-target]")?.focus({ preventScroll: true });
         document.title = this.titleFor(route, next);
+    }
+
+    /** A sky out of view stops moving; nothing is drawn for it until it scrolls back. */
+    private stillWhenHidden(): void {
+        if (typeof IntersectionObserver !== "function") return;
+        const watcher = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => entry.target.classList.toggle("is-still", !entry.isIntersecting));
+        });
+        let queued = false;
+        const scan = () => {
+            queued = false;
+            this.stage.querySelectorAll(".hero").forEach((hero) => watcher.observe(hero));
+        };
+        new MutationObserver(() => {
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(scan);
+        }).observe(this.stage, { childList: true, subtree: true });
+    }
+
+    private applyHue(): void {
+        const root = document.documentElement;
+        if (this.target) root.style.setProperty("--hue", String(tripHue(this.target.id)));
+        else root.style.removeProperty("--hue");
     }
 
     private screenFor(route: ResolvedRoute): Screen {
@@ -323,7 +368,14 @@ export class AppShell {
 
     private scheduleSnapshot(): void {
         window.clearTimeout(this.snapshotTimer);
-        this.snapshotTimer = window.setTimeout(() => { void this.deps.safety.capture().catch(() => undefined); }, SNAPSHOT_DELAY_MS);
+        this.snapshotTimer = window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), SNAPSHOT_DELAY_MS);
+    }
+
+    /** Background work waits for a quiet moment, so it never lands in the middle of a gesture or an animation. */
+    private whenIdle(work: () => Promise<unknown>): void {
+        const run = () => { void work().catch(() => undefined); };
+        if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 3000 });
+        else window.setTimeout(run, 0);
     }
 }
 

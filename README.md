@@ -71,6 +71,7 @@ npm run test:full
 - npm run build performs strict TypeScript checking and regenerates app.js.
 - npm test runs the build plus the non-browser regression suite.
 - npm run test:full adds direct-file Chromium/IndexedDB browser regression.
+- npm run qa:perf checks performance budgets in Chromium with the CPU slowed 4×: taps show in the same frame, idle pages stay idle, motion starts where things were.
 - CI runs npm run test:full and verifies that rebuilding produces no app.js diff.
 
 The TypeScript configuration is intentionally strict, including unchecked-index, exact-optional-property, unused-symbol and control-flow checks. Canonical source contains no ts-nocheck compatibility boundary.

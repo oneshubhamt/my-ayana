@@ -13,6 +13,7 @@ import {
 } from "../../application";
 import type { HabitId, ItemId, ItineraryEventId, PayableId, TripId, TripItemId, WorkItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
+import { anticipate } from "../anticipate";
 import { closestAction, errorMessage, formValue, haptic, html, morph, reducedMotion, type SafeHtml } from "../dom";
 import { clock, money, plural, until } from "../format";
 import { icon } from "../icons";
@@ -594,6 +595,7 @@ export class TripScreen implements Screen {
                     return;
                 case "toggle": {
                     haptic();
+                    anticipate(action);
                     const id = action.dataset.id as TripItemId;
                     const entry = journey.packing.entries.find((candidate) => candidate.tripItem.id === id);
                     if (entry?.tripItem.maybe) await deps.packing.settle(id, THINGS_MODES[journey.things.mode].target);
@@ -605,6 +607,7 @@ export class TripScreen implements Screen {
                     if (!group) return;
                     const rule = THINGS_MODES[journey.things.mode];
                     const decided = group.entries.filter((entry) => !entry.tripItem.maybe);
+                    anticipate(action);
                     if (group.complete) {
                         await deps.packing.setStates(tripId, decided.filter((entry) => entry.tripItem.state === rule.target).map((entry) => entry.tripItem.id), rule.undo);
                         haptic(6);
@@ -680,6 +683,7 @@ export class TripScreen implements Screen {
                 case "complete": {
                     haptic();
                     const done = action.dataset.done !== "1";
+                    anticipate(action);
                     const id = action.dataset.id ?? "";
                     if (action.dataset.kind === "event") await deps.itinerary.setCompleted(id as ItineraryEventId, done);
                     else if (action.dataset.kind === "payment") await deps.money.setPayablePaid(id as PayableId, done);
@@ -697,10 +701,13 @@ export class TripScreen implements Screen {
                     else if (action.dataset.kind === "payment") await openPayableSheet(this.context, journey.trip, id as PayableId, refresh);
                     return;
                 }
-                case "habit":
+                case "habit": {
                     haptic();
-                    await deps.travel.setHabitSatisfied(action.dataset.id as HabitId, tripId, journey.today, action.dataset.done !== "1");
+                    const done = action.dataset.done !== "1";
+                    anticipate(action);
+                    await deps.travel.setHabitSatisfied(action.dataset.id as HabitId, tripId, journey.today, done);
                     break;
+                }
                 case "library":
                     await openLibrarySheet(this.context, journey.trip.id, new Set(journey.packing.entries.map((entry) => entry.item.id)), () => this.refresh());
                     return;
@@ -721,6 +728,8 @@ export class TripScreen implements Screen {
         }
         catch (error) {
             toast(errorMessage(error), undefined, "bad");
+            // Put back anything shown ahead of saving.
+            await this.refresh().catch(() => undefined);
         }
     }
 }

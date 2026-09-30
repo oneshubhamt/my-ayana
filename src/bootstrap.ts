@@ -186,6 +186,7 @@ export function composeAyana(): AppShell {
     new IndexedDbCheckpointRepository<CheckpointPayload>(),
     appSettingsRepository,
     () => kernel.themePreference(),
+    () => database.generation,
   );
   const journeyService = new JourneyService(
     tripService,
