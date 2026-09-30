@@ -1,9 +1,3 @@
-export interface AttachmentStorage {
-  write(key: string, data: Uint8Array, mediaType?: string): Promise<void>;
-  read(key: string): Promise<Uint8Array | undefined>;
-  delete(key: string): Promise<void>;
-}
-
 export interface BackupCodec<T> {
   encode(value: T): string;
   decode(serialized: string): unknown;
@@ -21,11 +15,6 @@ export interface BackupWriteReceipt {
 
 export interface BackupDestination {
   write(artifact: BackupArtifact): Promise<BackupWriteReceipt>;
-}
-
-export interface BackupEncryption {
-  encrypt(plaintext: string): Promise<string>;
-  decrypt(ciphertext: string): Promise<string>;
 }
 
 export interface Checkpoint<T = unknown> {
