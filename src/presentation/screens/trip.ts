@@ -26,7 +26,7 @@ import { openMoneySheet } from "../views/money-sheet";
 import { openEventSheet, openPayableSheet, openPrepSheet, openTaskSheet } from "../views/plan-sheets";
 import { compartments, openPage, scrollToGroup, spread, suitcase, token } from "../views/spread";
 import { sectionFrame } from "./section";
-import { FOCUS_CHAPTER_KEY, FOCUS_GROUP_KEY, chapterHead, chapterIndex, chapterOrder, companyCard, daysCard, defaultDay, journalCard, moneyCard, rhythmCard, ribbonDays, type Chapter } from "../views/chapters";
+import { FOCUS_CHAPTER_KEY, FOCUS_GROUP_KEY, CHAPTERS, chapterHead, chapterIndex, chapterOrder, companyCard, daysCard, defaultDay, journalCard, moneyCard, rhythmCard, ribbonDays, type Chapter } from "../views/chapters";
 import { openSweep } from "../views/sweep";
 import { openTripEditor } from "../views/trip-editor";
 
@@ -230,7 +230,7 @@ export class TripScreen implements Screen {
         }
         else {
             this.mode = journey.things.mode;
-            this.context.setCaptureTarget(journey.trip);
+            this.context.setCaptureTarget(journey.trip, { done: journey.things.done.length, total: journey.things.total });
             this.sources = journey.packing.entries.length === 0 ? await this.context.deps.journeys.copySources(journey.trip.id) : [];
         }
         this.paint();
@@ -258,7 +258,7 @@ export class TripScreen implements Screen {
             <div class="page trip" style="--hue:${tripHue(journey.trip.id)}">
                 ${this.topBar()}
                 ${hero(journey, { size: "full" })}
-                ${chapterIndex(journey, order)}
+                ${chapterIndex(journey, CHAPTERS)}
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey)}
                 ${this.leaving(journey)}
@@ -426,7 +426,7 @@ export class TripScreen implements Screen {
                     ${hasAny ? html`<button class="btn btn--soft btn--small things__write" type="button" data-act="page">${icon("edit", "icon icon--sm")} Write</button>` : ""}
                 </header>
                 ${suitcase(things)}
-                ${hasAny ? "" : this.quickStart(essentials)}
+                ${hasAny ? "" : this.quickStart(essentials, journey.suggestions.length > 0)}
                 ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
                 ${spread(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint })}
                 ${things.mode === "pack" ? this.newGroupLine() : ""}
@@ -453,7 +453,7 @@ export class TripScreen implements Screen {
             : html`<button class="group-new" type="button" data-act="group-new">${icon("plus", "icon icon--sm")} New group</button>`;
     }
 
-    private quickStart(essentials: number): SafeHtml {
+    private quickStart(essentials: number, known: boolean): SafeHtml {
         return html`<div class="quickstart">
             <p class="quickstart__lead">Start from what you already know.</p>
             <div class="quickstart__options">
@@ -463,6 +463,7 @@ export class TripScreen implements Screen {
                 ${!essentials && this.sources.length === 0 ? html`<button class="option" type="button" data-act="starter">${icon("sparkle")}<span><strong>Common travel things</strong><small>Passport, charger, toothbrush… edit freely</small></span></button>` : ""}
             </div>
             <p class="quickstart__hint">Or type anything into the <strong>+</strong> bar below: <em>charger</em>, <em>3 t-shirts</em>…</p>
+            ${known ? html`<button class="link link--quiet" type="button" data-act="library">Pick from your things</button>` : ""}
         </div>`;
     }
 
@@ -505,7 +506,7 @@ export class TripScreen implements Screen {
             : "Nothing on the list yet";
         return html`<section class="card chapter chapter--things" id="chapter-things" aria-labelledby="chapter-things-title">
             ${chapterHead("things", copy.title, sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "things")}" aria-label="Open all things">${icon("arrow", "icon icon--sm")}</a>`)}
-            ${hasAny ? compartments(things, journey.trip.id) : this.quickStart(essentials)}
+            ${hasAny ? compartments(things, journey.trip.id) : this.quickStart(essentials, journey.suggestions.length > 0)}
             ${hasAny ? html`<form class="quick-line" data-form="things" autocomplete="off">
                 <input name="line" maxlength="600" placeholder="3 towels, charger… or Snacks: dates, nuts" aria-label="Add things" enterkeyhint="done">
                 <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>

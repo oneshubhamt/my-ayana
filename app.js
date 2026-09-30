@@ -6246,17 +6246,10 @@
   };
 
   // src/presentation/views/chapters.ts
+  var CHAPTERS = ["days", "company", "money", "things", "rhythm", "journal"];
   function chapterOrder(journey) {
-    switch (journey.phase) {
-      case "before":
-        return ["things", "days", "money", "journal", "rhythm", "company"];
-      case "away":
-        return ["days", "things", "money", "journal", "rhythm", "company"];
-      case "return":
-        return ["things", "days", "money", "journal", "rhythm", "company"];
-      case "after":
-        return ["journal", "money", "things", "company", "rhythm", "days"];
-    }
+    const lead = journey.phase === "before" || journey.phase === "return" ? "things" : journey.phase === "after" ? "journal" : void 0;
+    return lead ? [lead, ...CHAPTERS.filter((chapter) => chapter !== lead)] : [...CHAPTERS];
   }
   var CHAPTER_META = {
     things: { label: "Things", icon: "bag" },
@@ -6492,7 +6485,7 @@
         g.company.people.length || g.company.places.length ? [g.company.people.length ? plural2(g.company.people.length, "person", "people") : "", g.company.places.length ? plural2(g.company.places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet"
       )
     };
-    return html`<div class="tiles" aria-label="This journey">${chapterOrder(journey).map((chapter) => tiles[chapter])}</div>`;
+    return html`<div class="tiles" aria-label="This journey">${CHAPTERS.map((chapter) => tiles[chapter])}</div>`;
   }
   var hueOf = (text) => [...text].reduce((sum2, char) => (sum2 * 31 + char.charCodeAt(0)) % 360, 17);
   function companyCard(journey) {
@@ -6861,7 +6854,8 @@
     }
     async refresh() {
       this.model = await this.context.deps.journeys.home();
-      this.context.setCaptureTarget(this.model.focus?.trip);
+      const focus = this.model.focus;
+      this.context.setCaptureTarget(focus?.trip, focus ? { done: focus.things.done.length, total: focus.things.total } : void 0);
       this.paint();
     }
     paint() {
@@ -8083,7 +8077,7 @@
         html`<strong>Set off</strong> moves everything packed to “with you” in one tap.`,
         html`<strong>Write</strong> shows the whole list as text, a line per group, like a note. Edit freely; before saving it tells you what will be added, changed or taken off.`,
         html`On the journey, the card shows each group as a compartment filling as you pack. Tap one to open that group.`,
-        html`<strong>Your things</strong> (in Settings) is the list you keep across journeys. Star what always comes and every new journey starts with it; or start a journey as a copy of an earlier one.`
+        html`The <strong>bag</strong> at the bottom opens this journey's things, at the moment that fits now; its thin ring shows how far along you are. <strong>Your things</strong> (in Settings, or “Pick from your things” while packing) is the list you keep across journeys. Star what always comes and every new journey starts with it; or start a journey as a copy of an earlier one.`
       ],
       gestures: [
         ["Tap a thing", "Tick it for this moment. Tap again to undo."],
@@ -8157,7 +8151,7 @@
       lead: "Home shows the journey that matters now, under a sky that follows its clock.",
       points: [
         html`Each tile is one part of the journey; tap it to open the journey right there.`,
-        html`On a journey, the row under the sky jumps to any part. The part that leads follows the moment: things before you go, days while away, the journal once home.`,
+        html`On a journey, the row under the sky jumps to any part. The parts always keep the same order (days, people and places, money, things, rhythm, journal), and one card leads when it matters most: things before you go and on the last day, the journal once home.`,
         html`Other journeys wait on the shelf. Ones happening at the same time come first, with their day and what's next.`
       ]
     },
@@ -8622,12 +8616,17 @@
                 <h3 class="section-label">${group.name}</h3>
                 <div class="suggest__chips">${group.entries.map(chip)}</div>
             </section>`)}
+            <button class="link link--quiet library-sheet__all" type="button" data-act="all">Edit your things</button>
         </div>`;
     };
     const sheet = openSheet({
       title: "Your things",
       body: body(),
       async onAction(action) {
+        if (action.dataset.act === "all") {
+          context.deps.router.go(Routes.things);
+          return true;
+        }
         if (action.dataset.act !== "add" || !action.dataset.id) return false;
         const id = action.dataset.id;
         haptic(4);
@@ -9561,7 +9560,7 @@
         this.context.setCaptureTarget(void 0);
       } else {
         this.mode = journey.things.mode;
-        this.context.setCaptureTarget(journey.trip);
+        this.context.setCaptureTarget(journey.trip, { done: journey.things.done.length, total: journey.things.total });
         this.sources = journey.packing.entries.length === 0 ? await this.context.deps.journeys.copySources(journey.trip.id) : [];
       }
       this.paint();
@@ -9587,7 +9586,7 @@
             <div class="page trip" style="--hue:${tripHue(journey.trip.id)}">
                 ${this.topBar()}
                 ${hero(journey, { size: "full" })}
-                ${chapterIndex(journey, order)}
+                ${chapterIndex(journey, CHAPTERS)}
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey)}
                 ${this.leaving(journey)}
@@ -9742,7 +9741,7 @@
                     ${hasAny ? html`<button class="btn btn--soft btn--small things__write" type="button" data-act="page">${icon("edit", "icon icon--sm")} Write</button>` : ""}
                 </header>
                 ${suitcase(things)}
-                ${hasAny ? "" : this.quickStart(essentials)}
+                ${hasAny ? "" : this.quickStart(essentials, journey.suggestions.length > 0)}
                 ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
                 ${spread(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint })}
                 ${things.mode === "pack" ? this.newGroupLine() : ""}
@@ -9764,7 +9763,7 @@
     newGroupLine() {
       return this.adding === "" ? html`<div class="group group--new">${this.addLine("", "Group, then things: Bedding - 3 blankets, 2 towels")}</div>` : html`<button class="group-new" type="button" data-act="group-new">${icon("plus", "icon icon--sm")} New group</button>`;
     }
-    quickStart(essentials) {
+    quickStart(essentials, known) {
       return html`<div class="quickstart">
             <p class="quickstart__lead">Start from what you already know.</p>
             <div class="quickstart__options">
@@ -9774,6 +9773,7 @@
                 ${!essentials && this.sources.length === 0 ? html`<button class="option" type="button" data-act="starter">${icon("sparkle")}<span><strong>Common travel things</strong><small>Passport, charger, toothbrush… edit freely</small></span></button>` : ""}
             </div>
             <p class="quickstart__hint">Or type anything into the <strong>+</strong> bar below: <em>charger</em>, <em>3 t-shirts</em>…</p>
+            ${known ? html`<button class="link link--quiet" type="button" data-act="library">Pick from your things</button>` : ""}
         </div>`;
     }
     suggestions(journey) {
@@ -9810,7 +9810,7 @@
       const sub = hasAny ? html`${allDone ? copy.empty : copy.progress(things.done.length, things.total)}${things.toGet.length ? html` · <span class="card__sub-get">${things.toGet.length} to get</span>` : ""}` : "Nothing on the list yet";
       return html`<section class="card chapter chapter--things" id="chapter-things" aria-labelledby="chapter-things-title">
             ${chapterHead("things", copy.title, sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "things")}" aria-label="Open all things">${icon("arrow", "icon icon--sm")}</a>`)}
-            ${hasAny ? compartments(things, journey.trip.id) : this.quickStart(essentials)}
+            ${hasAny ? compartments(things, journey.trip.id) : this.quickStart(essentials, journey.suggestions.length > 0)}
             ${hasAny ? html`<form class="quick-line" data-form="things" autocomplete="off">
                 <input name="line" maxlength="600" placeholder="3 towels, charger… or Snacks: dates, nuts" aria-label="Add things" enterkeyhint="done">
                 <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
@@ -10063,11 +10063,15 @@
       this.route = null;
       this.snapshotTimer = 0;
       this.mounting = false;
+      /** Where each journey's belongings stood when last seen, for the bag's ring. */
+      this.progress = /* @__PURE__ */ new Map();
       this.trips = [];
       this.context = {
         deps: this.deps,
-        setCaptureTarget: (target) => {
+        setCaptureTarget: (target, things) => {
           this.target = target;
+          if (target && things) this.progress.set(target.id, things);
+          this.paintBag();
           if (!this.mounting) this.applyHue();
           this.chosenTarget = void 0;
           this.paintHint();
@@ -10096,7 +10100,10 @@
                         <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add anything: a thing to pack, a plan, a to-do, spending or a note" enterkeyhint="done" data-capture-input>
                         <button class="capture__go" type="submit" aria-label="Add">${icon("arrow")}</button>
                     </form>
-                    <a class="dock__btn" href="#/things" data-nav="things" aria-label="Your things">${icon("bag")}</a>
+                    <a class="dock__btn dock__bag" href="#/things" data-nav="things" data-bag aria-label="Your things">
+                        <svg class="dock__ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22.5" pathLength="100"/></svg>
+                        ${icon("bag")}
+                    </a>
                 </nav>
             </div>
             <div class="toasts" data-toasts aria-live="polite"></div>
@@ -10105,6 +10112,7 @@
       this.dock = root.querySelector(".dock-wrap");
       this.hint = root.querySelector("[data-capture-hint]");
       this.input = root.querySelector("[data-capture-input]");
+      this.bag = root.querySelector("[data-bag]");
       setToastHost(root.querySelector("[data-toasts]"));
       this.bindCapture(root);
       document.addEventListener("click", (event) => {
@@ -10178,10 +10186,7 @@
           next.addEventListener("animationend", done);
         }
       }
-      this.dock.querySelectorAll("[data-nav]").forEach((link) => {
-        if (link.dataset.nav === route.name) link.setAttribute("aria-current", "page");
-        else link.removeAttribute("aria-current");
-      });
+      this.markCurrent();
       if (previous) next.querySelector("[data-focus-target]")?.focus({ preventScroll: true });
       document.title = this.titleFor(route, next);
     }
@@ -10201,6 +10206,32 @@
         queued = true;
         requestAnimationFrame(scan);
       }).observe(this.stage, { childList: true, subtree: true });
+    }
+    /**
+     * The bag follows what you're doing: with a journey in focus it opens that journey's
+     * things, at the moment that fits now; otherwise it opens your things. A thin ring
+     * shows how far that moment has come.
+     */
+    paintBag() {
+      if (!this.bag) return;
+      const target = this.target;
+      const href = target ? Routes.tripSection(target.id, "things") : Routes.things;
+      if (this.bag.getAttribute("href") !== href) this.bag.setAttribute("href", href);
+      this.bag.setAttribute("aria-label", target ? `Things for ${target.name}` : "Your things");
+      const things = target ? this.progress.get(target.id) : void 0;
+      const share = things && things.total > 0 && things.done > 0 ? things.done / things.total : void 0;
+      this.bag.classList.toggle("has-ring", share !== void 0);
+      if (share !== void 0) this.bag.style.setProperty("--done", String(Math.round(share * 100)));
+      this.markCurrent();
+    }
+    markCurrent() {
+      const route = this.route;
+      const target = this.target;
+      this.dock?.querySelectorAll("[data-nav]").forEach((link) => {
+        const current = link.dataset.nav === "things" ? route?.name === "things" || route?.name === "trip-section" && route.section === "things" && route.tripId === target?.id : link.dataset.nav === route?.name;
+        if (current) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+      });
     }
     applyHue() {
       const root = document.documentElement;

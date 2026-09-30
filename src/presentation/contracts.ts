@@ -47,13 +47,22 @@ export interface AppDependencies {
     readonly travel: TravelService;
 }
 
+/** How far a journey's belongings are through the moment that fits now. */
+export interface ThingsProgress {
+    readonly done: number;
+    readonly total: number;
+}
+
 /** What the "+" bar adds to: the trip on screen, if any. */
 export type CaptureTarget = Pick<Trip, "id" | "name" | "timeZone">;
 
 export interface ScreenContext {
     readonly deps: AppDependencies;
-    /** Tell the shell which trip the "+" bar should add to. */
-    setCaptureTarget(target: CaptureTarget | undefined): void;
+    /**
+     * Tell the shell which trip is in focus: the "+" bar adds to it, and the bag opens its
+     * things. `things` is where its belongings stand at the moment, for the bag's quiet ring.
+     */
+    setCaptureTarget(target: CaptureTarget | undefined, things?: ThingsProgress): void;
     /** Ask the shell to take a snapshot soon, after a change. */
     changed(): void;
     /** Pre-fill the "+" bar, e.g. when sorting an inbox item. */

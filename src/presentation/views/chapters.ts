@@ -12,13 +12,22 @@ import { icon, type IconName } from "../icons";
 export type Chapter = "things" | "days" | "money" | "journal" | "rhythm" | "company";
 
 /** Which part leads depends on the moment: packing before, days while away, memories after. */
+/**
+ * Every part of a journey always sits in the same place: the order of a day away.
+ * The index under the sky and the tiles on Home never move.
+ */
+export const CHAPTERS: readonly Chapter[] = ["days", "company", "money", "things", "rhythm", "journal"];
+
+/**
+ * The journey page keeps that order, with at most one card leading because it matters now:
+ * things before leaving and on the last day (packing, then packing for home), the journal
+ * once home. The others keep their places.
+ */
 export function chapterOrder(journey: JourneyModel): Chapter[] {
-    switch (journey.phase) {
-        case "before": return ["things", "days", "money", "journal", "rhythm", "company"];
-        case "away": return ["days", "things", "money", "journal", "rhythm", "company"];
-        case "return": return ["things", "days", "money", "journal", "rhythm", "company"];
-        case "after": return ["journal", "money", "things", "company", "rhythm", "days"];
-    }
+    const lead: Chapter | undefined = journey.phase === "before" || journey.phase === "return" ? "things"
+        : journey.phase === "after" ? "journal"
+        : undefined;
+    return lead ? [lead, ...CHAPTERS.filter((chapter) => chapter !== lead)] : [...CHAPTERS];
 }
 
 const CHAPTER_META: Readonly<Record<Chapter, { readonly label: string; readonly icon: IconName }>> = {
@@ -292,7 +301,7 @@ export function homeTiles(journey: JourneyModel): SafeHtml {
             g.company.people.length ? html`<span class="tile__faces">${g.company.people.slice(0, 4).map((person) => html`<i style="--face:${hueOf(person.name)}">${person.name.charAt(0).toLocaleUpperCase()}</i>`)}</span>` : g.company.places.length ? `${g.company.places.length}` : "Nobody yet",
             g.company.people.length || g.company.places.length ? [g.company.people.length ? plural(g.company.people.length, "person", "people") : "", g.company.places.length ? plural(g.company.places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet"),
     };
-    return html`<div class="tiles" aria-label="This journey">${chapterOrder(journey).map((chapter) => tiles[chapter])}</div>`;
+    return html`<div class="tiles" aria-label="This journey">${CHAPTERS.map((chapter) => tiles[chapter])}</div>`;
 }
 
 // ------------------------------------------------------------------ company

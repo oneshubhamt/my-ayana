@@ -1258,6 +1258,11 @@ button.ledger__what { text-align: left; min-height: 44px; }
 .dock__btn:hover { color: var(--ink); background: var(--line); }
 .dock__btn[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
 :root[data-capturing] .dock__btn { width: 0; opacity: 0; pointer-events: none; }
+/* The bag's ring: how far this journey's things are through the moment that fits now. Quiet, never a badge. */
+.dock__bag { position: relative; }
+.dock__ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; opacity: 0; transition: opacity .3s; }
+.dock__ring circle { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: var(--done, 0) 100; opacity: .7; transition: stroke-dasharray .8s var(--ease-out); }
+.dock__bag.has-ring .dock__ring { opacity: 1; }
 .capture {
   flex: 1; min-width: 0; height: 48px;
   display: flex; align-items: center; gap: 8px; padding: 0 5px 0 14px;

@@ -1,4 +1,4 @@
-import { ItemCategories, type ItemLibraryCatalogEntry } from "../../application";
+import { ItemCategories, Routes, type ItemLibraryCatalogEntry } from "../../application";
 import type { ItemId, TripId } from "../../domain";
 import type { ScreenContext } from "../contracts";
 import { haptic, html } from "../dom";
@@ -28,12 +28,17 @@ export async function openLibrarySheet(context: ScreenContext, tripId: TripId, o
                 <h3 class="section-label">${group.name}</h3>
                 <div class="suggest__chips">${group.entries.map(chip)}</div>
             </section>`)}
+            <button class="link link--quiet library-sheet__all" type="button" data-act="all">Edit your things</button>
         </div>`;
     };
     const sheet = openSheet({
         title: "Your things",
         body: body(),
         async onAction(action) {
+            if (action.dataset.act === "all") {
+                context.deps.router.go(Routes.things);
+                return true;
+            }
             if (action.dataset.act !== "add" || !action.dataset.id) return false;
             const id = action.dataset.id as ItemId;
             haptic(4);

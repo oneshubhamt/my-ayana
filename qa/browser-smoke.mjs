@@ -252,6 +252,8 @@ try {
   await waitFor(`location.hash.startsWith("#/trip/") && Boolean(document.querySelector('[data-screen="trip"] #chapter-things'))`, "Creating a journey opens it.");
   await waitFor(`document.title === "QA Lisbon · Ayana"`, "The trip page is titled after the journey.");
   await noHorizontalScroll("Trip page");
+  check(await evaluateFor(sessionId, `[...document.querySelectorAll('[data-screen="trip"] section.chapter')].map((card) => card.id.replace("chapter-", "")).join(",")`) === "things,days,company,money,rhythm,journal", "Before leaving, Things leads; the other parts keep their fixed order.");
+  check(await evaluateFor(sessionId, `document.querySelector("[data-bag]").getAttribute("href") === "#" + location.hash.slice(1) + "/things"`), "Before leaving, the bag opens this journey's things.");
   check(await count("#chapter-things .compartment") > 0 && await count("[data-screen='trip'] .spread") === 0, "On the journey, things are one compact card: a compartment per group.");
   check(await count('#chapter-things [data-act="sweep"][data-mode="pack"]') === 1, "The card offers the check that fits the moment.");
   await waitFor(`document.querySelector(".tip")?.textContent.includes("Every part of the journey")`, "A first visit explains the journey's cards, once.");
@@ -526,6 +528,8 @@ try {
     return true;
   })()`);
   await waitFor(`document.title === "QA Last day · Ayana"`, "A journey ending today opens.");
+  await waitFor(`${js("things,days,company,money,rhythm,journal")} === [...document.querySelectorAll('[data-screen="trip"] section.chapter')].map((card) => card.id.replace("chapter-", "")).join(",")`, "On the last day Things leads; the other parts keep their fixed order.");
+  await waitFor(`${js("days,company,money,things,rhythm,journal")} === [...document.querySelectorAll('[data-screen="trip"] [data-act="chapter"]')].map((link) => link.dataset.chapter).join(",")`, "The index under the sky keeps the fixed order.");
   await capture("pay guesthouse 1500");
   await submitCapture();
   await waitFor(`document.querySelector(".leaving")?.textContent.includes("still to pay")`, "The last day lists money still to pay before leaving.");
@@ -543,8 +547,16 @@ try {
     return true;
   })()`);
   await waitFor(`document.title === "QA Weekend · Ayana"`, "An overlapping journey opens.");
+  await waitFor(`${js("days,company,money,things,rhythm,journal")} === [...document.querySelectorAll('[data-screen="trip"] section.chapter')].map((card) => card.id.replace("chapter-", "")).join(",")`, "Away, the parts sit in their fixed order: days, people and places, money, things, rhythm, journal.");
+  await waitFor(`(() => {
+    const bag = document.querySelector("[data-bag]");
+    return bag.getAttribute("href") === "#" + location.hash.slice(1) + "/things" && bag.getAttribute("aria-label") === "Things for QA Weekend";
+  })()`, "Inside a journey, the bag opens that journey's things.");
   await go("#/", "home");
   await waitFor(`document.querySelector(".postcard")?.textContent.includes("Day ")`, "A journey under way at the same time leads the shelf with its day.");
+  await waitFor(`${js("days,company,money,things,rhythm,journal")} === [...document.querySelectorAll('[data-screen="home"] .tiles .tile__link')].map((link) => link.dataset.chapter).join(",")`, "Home's tiles keep the fixed order.");
+  await go("#/settings", "settings");
+  await waitFor(`document.querySelector("[data-bag]").getAttribute("href") === "#/things" && document.querySelector("[data-bag]").getAttribute("aria-label") === "Your things"`, "With no journey in focus, the bag opens your things.");
 
   // Unknown links recover to home.
   await send("Page.navigate", { url: `${appUrl}#/no-such-place` }, sessionId);

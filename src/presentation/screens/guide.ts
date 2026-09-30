@@ -39,7 +39,7 @@ const PARTS: readonly Part[] = [
             html`<strong>Set off</strong> moves everything packed to “with you” in one tap.`,
             html`<strong>Write</strong> shows the whole list as text, a line per group, like a note. Edit freely; before saving it tells you what will be added, changed or taken off.`,
             html`On the journey, the card shows each group as a compartment filling as you pack. Tap one to open that group.`,
-            html`<strong>Your things</strong> (in Settings) is the list you keep across journeys. Star what always comes and every new journey starts with it; or start a journey as a copy of an earlier one.`,
+            html`The <strong>bag</strong> at the bottom opens this journey's things, at the moment that fits now; its thin ring shows how far along you are. <strong>Your things</strong> (in Settings, or “Pick from your things” while packing) is the list you keep across journeys. Star what always comes and every new journey starts with it; or start a journey as a copy of an earlier one.`,
         ],
         gestures: [
             ["Tap a thing", "Tick it for this moment. Tap again to undo."],
@@ -101,7 +101,7 @@ const PARTS: readonly Part[] = [
         lead: "Home shows the journey that matters now, under a sky that follows its clock.",
         points: [
             html`Each tile is one part of the journey; tap it to open the journey right there.`,
-            html`On a journey, the row under the sky jumps to any part. The part that leads follows the moment: things before you go, days while away, the journal once home.`,
+            html`On a journey, the row under the sky jumps to any part. The parts always keep the same order (days, people and places, money, things, rhythm, journal), and one card leads when it matters most: things before you go and on the last day, the journal once home.`,
             html`Other journeys wait on the shelf. Ones happening at the same time come first, with their day and what's next.`,
         ],
     },

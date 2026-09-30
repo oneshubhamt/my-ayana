@@ -1,5 +1,5 @@
 import { CAPTURE_KINDS, Routes, Temporal, captureAs, parseCapture, type CaptureIntent, type CaptureKind, type ResolvedRoute } from "../application";
-import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
+import type { AppDependencies, CaptureTarget, Screen, ScreenContext, ThingsProgress } from "./contracts";
 import { closestAction, errorMessage, haptic, html, morph, reducedMotion, type SafeHtml, transition } from "./dom";
 import { dayName, localClock } from "./format";
 import { icon, type IconName } from "./icons";
@@ -43,12 +43,17 @@ export class AppShell {
     private afterCapture: (() => Promise<void>) | undefined;
     private snapshotTimer = 0;
     private mounting = false;
+    private bag!: HTMLAnchorElement;
+    /** Where each journey's belongings stood when last seen, for the bag's ring. */
+    private readonly progress = new Map<string, ThingsProgress>();
     private trips: CaptureTarget[] = [];
 
     private readonly context: ScreenContext = {
         deps: this.deps,
-        setCaptureTarget: (target) => {
+        setCaptureTarget: (target, things) => {
             this.target = target;
+            if (target && things) this.progress.set(target.id, things);
+            this.paintBag();
             // While the next screen is being built off stage, the hue waits to change with it.
             if (!this.mounting) this.applyHue();
             this.chosenTarget = undefined;
@@ -80,7 +85,10 @@ export class AppShell {
                         <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add anything: a thing to pack, a plan, a to-do, spending or a note" enterkeyhint="done" data-capture-input>
                         <button class="capture__go" type="submit" aria-label="Add">${icon("arrow")}</button>
                     </form>
-                    <a class="dock__btn" href="#/things" data-nav="things" aria-label="Your things">${icon("bag")}</a>
+                    <a class="dock__btn dock__bag" href="#/things" data-nav="things" data-bag aria-label="Your things">
+                        <svg class="dock__ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22.5" pathLength="100"/></svg>
+                        ${icon("bag")}
+                    </a>
                 </nav>
             </div>
             <div class="toasts" data-toasts aria-live="polite"></div>
@@ -89,6 +97,7 @@ export class AppShell {
         this.dock = root.querySelector<HTMLElement>(".dock-wrap")!;
         this.hint = root.querySelector<HTMLElement>("[data-capture-hint]")!;
         this.input = root.querySelector<HTMLInputElement>("[data-capture-input]")!;
+        this.bag = root.querySelector<HTMLAnchorElement>("[data-bag]")!;
         setToastHost(root.querySelector<HTMLElement>("[data-toasts]")!);
         this.bindCapture(root);
         // A tip closes for good, wherever it is.
@@ -161,10 +170,7 @@ export class AppShell {
                 next.addEventListener("animationend", done);
             }
         }
-        this.dock.querySelectorAll<HTMLElement>("[data-nav]").forEach((link) => {
-            if (link.dataset.nav === route.name) link.setAttribute("aria-current", "page");
-            else link.removeAttribute("aria-current");
-        });
+        this.markCurrent();
         if (previous) next.querySelector<HTMLElement>("[data-focus-target]")?.focus({ preventScroll: true });
         document.title = this.titleFor(route, next);
     }
@@ -185,6 +191,37 @@ export class AppShell {
             queued = true;
             requestAnimationFrame(scan);
         }).observe(this.stage, { childList: true, subtree: true });
+    }
+
+    /**
+     * The bag follows what you're doing: with a journey in focus it opens that journey's
+     * things, at the moment that fits now; otherwise it opens your things. A thin ring
+     * shows how far that moment has come.
+     */
+    private paintBag(): void {
+        if (!this.bag) return;
+        const target = this.target;
+        const href = target ? Routes.tripSection(target.id, "things") : Routes.things;
+        if (this.bag.getAttribute("href") !== href) this.bag.setAttribute("href", href);
+        this.bag.setAttribute("aria-label", target ? `Things for ${target.name}` : "Your things");
+        const things = target ? this.progress.get(target.id) : undefined;
+        // Nothing done yet shows no ring at all, so it never reads as a notification dot.
+        const share = things && things.total > 0 && things.done > 0 ? things.done / things.total : undefined;
+        this.bag.classList.toggle("has-ring", share !== undefined);
+        if (share !== undefined) this.bag.style.setProperty("--done", String(Math.round(share * 100)));
+        this.markCurrent();
+    }
+
+    private markCurrent(): void {
+        const route = this.route;
+        const target = this.target;
+        this.dock?.querySelectorAll<HTMLElement>("[data-nav]").forEach((link) => {
+            const current = link.dataset.nav === "things"
+                ? route?.name === "things" || (route?.name === "trip-section" && route.section === "things" && route.tripId === target?.id)
+                : link.dataset.nav === route?.name;
+            if (current) link.setAttribute("aria-current", "page");
+            else link.removeAttribute("aria-current");
+        });
     }
 
     private applyHue(): void {

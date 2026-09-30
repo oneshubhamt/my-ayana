@@ -31,7 +31,8 @@ export class HomeScreen implements Screen {
 
     async refresh(): Promise<void> {
         this.model = await this.context.deps.journeys.home();
-        this.context.setCaptureTarget(this.model.focus?.trip);
+        const focus = this.model.focus;
+        this.context.setCaptureTarget(focus?.trip, focus ? { done: focus.things.done.length, total: focus.things.total } : undefined);
         this.paint();
     }
 
