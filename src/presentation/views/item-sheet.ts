@@ -5,7 +5,7 @@ import { errorMessage, formValue, haptic, html } from "../dom";
 import { icon } from "../icons";
 import { openSheet, toast } from "../ui";
 
-export const STATE_WORDS: Readonly<Record<TripItemState, string>> = {
+const STATE_WORDS: Readonly<Record<TripItemState, string>> = {
     need: "To pack",
     ready: "To pack",
     packed: "Packed",

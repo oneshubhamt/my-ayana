@@ -29,7 +29,7 @@ export const THINGS_MODES: Readonly<Record<ThingsMode, ModeRule>> = Object.freez
     home: { pending: ["return-packed", "with-me", "packed"], done: ["home"], target: "home", undo: "return-packed" },
 });
 
-export const DEFAULT_MODE: Readonly<Record<JourneyPhase, ThingsMode>> = Object.freeze({
+const DEFAULT_MODE: Readonly<Record<JourneyPhase, ThingsMode>> = Object.freeze({
     before: "pack", away: "away", return: "return", after: "home",
 });
 
@@ -37,7 +37,7 @@ export const DEFAULT_MODE: Readonly<Record<JourneyPhase, ThingsMode>> = Object.f
  * The mode that fits right now. Mostly the calendar decides, but if nothing has
  * left home yet (a trip added on the day), packing is still the job at hand.
  */
-export function suggestedMode(phase: JourneyPhase, counts: Readonly<Record<TripItemState, number>>): ThingsMode {
+function suggestedMode(phase: JourneyPhase, counts: Readonly<Record<TripItemState, number>>): ThingsMode {
     const leftHome = counts["with-me"] + counts["return-packed"] + counts.home;
     if ((phase === "away" || phase === "return") && leftHome === 0 && counts.need + counts.ready > 0) return "pack";
     return DEFAULT_MODE[phase];
@@ -91,7 +91,7 @@ export interface TimelineEntry {
 }
 
 /** The local days a plan covers: its start day, through its last day if it spans several. */
-export function planDays(event: { readonly startsAt: string; readonly endDate?: ISODate | undefined }, timeZone: string): ISODate[] {
+function planDays(event: { readonly startsAt: string; readonly endDate?: ISODate | undefined }, timeZone: string): ISODate[] {
     const start = Temporal.dateInTimeZone(new Date(event.startsAt), timeZone);
     if (!event.endDate || event.endDate <= start) return [start];
     const days: ISODate[] = [];
@@ -360,7 +360,7 @@ export function toggledState(state: TripItemState, mode: ThingsMode): TripItemSt
     return undefined;
 }
 
-export function selectTimeline(snapshot: Pick<TripSnapshot, "itineraryEvents" | "tasks" | "preparationTasks" | "payables"> & Partial<Pick<TripSnapshot, "people" | "encounters">>, trip: Trip, now: Date, phase: JourneyPhase): TimelineGroup[] {
+function selectTimeline(snapshot: Pick<TripSnapshot, "itineraryEvents" | "tasks" | "preparationTasks" | "payables"> & Partial<Pick<TripSnapshot, "people" | "encounters">>, trip: Trip, now: Date, phase: JourneyPhase): TimelineGroup[] {
     const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
     const today = Temporal.dateInTimeZone(now, timeZone);
     const byDate = new Map<ISODate, TimelineEntry[]>();

@@ -22,7 +22,7 @@ export const SHORTCUTS: ReadonlyArray<{
 const KEY = "ayana.shortcut";
 export const SHORTCUT_EVENT = "ayana:shortcutchange";
 
-export function readShortcut(): ShortcutChoice {
+function readShortcut(): ShortcutChoice {
     try {
         const value = localStorage.getItem(KEY);
         return value === "people" || value === "journal" ? value : "things";

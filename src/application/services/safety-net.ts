@@ -38,7 +38,7 @@ const EXPORT_NUDGE_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** FNV-1a: a fast, stable fingerprint for "has anything changed". Not for security. */
-export function fingerprint(text: string): string {
+function fingerprint(text: string): string {
     let hash = 0x811c9dc5;
     for (let index = 0; index < text.length; index += 1) {
         hash ^= text.charCodeAt(index);

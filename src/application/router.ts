@@ -27,7 +27,7 @@ export const Routes = Object.freeze({
     guide: "#/guide",
 });
 
-export function resolveRoute(hash: string): ResolvedRoute | null {
+function resolveRoute(hash: string): ResolvedRoute | null {
     const normalized = hash === "" || hash === "#" ? "#/" : hash;
     if (normalized in SIMPLE_ROUTES) {
         const name = SIMPLE_ROUTES[normalized as keyof typeof SIMPLE_ROUTES];
@@ -66,9 +66,6 @@ export class HashRouter {
     go(hash: string): void {
         if (window.location.hash === hash) this.emit();
         else window.location.hash = hash;
-    }
-    current(): ResolvedRoute {
-        return resolveRoute(window.location.hash) ?? { name: "home", hash: Routes.home };
     }
     private emit(): void {
         const route = resolveRoute(window.location.hash);

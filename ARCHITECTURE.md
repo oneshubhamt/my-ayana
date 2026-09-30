@@ -176,7 +176,7 @@ Build and QA scripts use Node .mjs tooling. They are not application source.
 
 Canonical structured persistence is IndexedDB:
 
-- database: ayana, its own database, separate from the original app's in the same browser; data moves across with a JSON backup (the backup format is shared with the original app, which is why its name is unchanged)
+- database: ayana; a JSON backup file (`ayana.backup`) moves data between browsers and devices
 - current schema version: 15
 - automatic snapshots: a separate `ayana-checkpoints` database holds up to 12 recent snapshots, written only when data changed (see `SafetyNetService`); a capture with no writes since the last one costs nothing, and captures wait for an idle moment
 - remembered reads: `AppDatabase` keeps each store's last read until a write touches that store (in this tab or, via a BroadcastChannel, another), so a refresh after one change re-reads only what changed. Remembered records are frozen, so a shared copy can never be edited in place.

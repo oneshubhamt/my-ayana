@@ -4,7 +4,7 @@ import type { Checkpoint, CheckpointRepository } from "../domain";
  * Automatic local snapshots live in their own small database, outside the user
  * data schema, so a restore can never erase the snapshots it came from.
  */
-export const CHECKPOINT_DATABASE_NAME = "ayana-checkpoints";
+const CHECKPOINT_DATABASE_NAME = "ayana-checkpoints";
 const CHECKPOINT_STORE = "checkpoints";
 
 function request<T>(req: IDBRequest<T>): Promise<T> {

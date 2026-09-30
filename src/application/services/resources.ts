@@ -99,9 +99,6 @@ export class DocumentService {
     list(): Promise<Document[]> {
         return this.documents.list();
     }
-    get(id: DocumentId): Promise<Document | undefined> {
-        return this.documents.get(id);
-    }
     async catalog(): Promise<DocumentCatalogEntry[]> {
         const [documents, itinerary, trips] = await Promise.all([this.documents.list(), this.itinerary.list(), this.trips.list()]);
         const usage = new Map<DocumentId, { trips: Set<TripId>; itinerary: number }>();
@@ -179,14 +176,6 @@ export class DocumentService {
         if ((await this.itinerary.list()).some((event) => event.documentIds.includes(id)))
             throw new ResourceValidationError("This document is still linked to an itinerary event. Remove that relationship before deleting the document record.");
         await this.documents.delete(id);
-    }
-    kindLabel(kind: DocumentKind | string): string {
-        if (kind === "passport") return "Passport";
-        if (kind === "ticket") return "Ticket";
-        if (kind === "booking") return "Booking";
-        if (kind === "insurance") return "Insurance";
-        if (kind === "permit") return "Permit";
-        return "Reference";
     }
     private normalize(input: DocumentInput): { title: string; kind: DocumentKind; details: { [K in keyof DocumentDetails]: DocumentDetails[K] | undefined } } {
         const kind = oneOf(input.kind ?? "other", DOCUMENT_KINDS, () => new ResourceValidationError("Choose a valid document type."));

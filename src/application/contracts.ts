@@ -41,18 +41,8 @@ import type {
   WorkItemRepository,
 } from "../data";
 
-export type TripSnapshotProfile =
-  | "plan"
-  | "itinerary"
-  | "travel"
-  | "return"
-  | "remember"
-  | "remember-content"
-  | "money"
-  | "today"
-  | "journey";
+export type TripSnapshotProfile = "itinerary" | "travel" | "journey";
 
-export type TripLifecycle = "plan" | "travel" | "return" | "remember";
 
 export type PreparationView = Omit<Preparation, "kind">;
 export type TaskView = Omit<Task, "kind">;
@@ -121,7 +111,6 @@ export type ResolvedRoute =
 /** The quieter layers of a journey. */
 export type TripSection = "things" | "journal" | "rhythm" | "people";
 
-export type RouteName = ResolvedRoute["name"];
 
 export interface StorageStatus {
   readonly databaseOk: boolean;

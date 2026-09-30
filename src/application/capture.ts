@@ -123,7 +123,7 @@ const sentence = (text: string) => {
 };
 const parseAmount = (raw: string) => Number(raw.replace(/,/g, ""));
 
-export function guessSpendingCategory(text: string): string | undefined {
+function guessSpendingCategory(text: string): string | undefined {
     const lower = text.toLocaleLowerCase();
     return SPENDING.find(([, words]) => words.some((word) => new RegExp(String.raw`\b${word}s?\b`).test(lower)))?.[0];
 }
@@ -178,7 +178,7 @@ function findWhenAndUntil(text: string, context: CaptureContext): { found: Found
 }
 
 /** Finds a day and/or time in the phrase, returning it in trip-local terms and the phrase without it. */
-export function findWhen(text: string, context: CaptureContext): FoundWhen | undefined {
+function findWhen(text: string, context: CaptureContext): FoundWhen | undefined {
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     let rest = text;
     let date: string | undefined;

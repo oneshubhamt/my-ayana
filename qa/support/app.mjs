@@ -35,6 +35,11 @@ export async function everything(app) {
   return Object.fromEntries(entries);
 }
 
+/** A journey's belongings, as the journey screen reads them. */
+export async function packingOf(app, tripId) {
+  return (await app.journeys.journey(tripId)).packing;
+}
+
 /** Adds a line through the + bar, as typing it and pressing return does. */
 export async function say(app, tripId, text, now) {
   const intent = await app.capture.understand(text, tripId, undefined, now);
@@ -64,7 +69,7 @@ export async function livedInJourney(app) {
     "hoping to see the sunrise at Matanga",
     "stretch daily",
   ]) await say(app, trip.id, line, now);
-  const things = (await app.packing.catalog(trip.id)).entries;
+  const things = (await packingOf(app, trip.id)).entries;
   const socks = things.find((entry) => entry.item.name === "Socks");
   await app.packing.setState(socks.tripItem.id, "with-me");
   await app.packing.updateTripItem(socks.tripItem.id, { quantity: 5, state: "with-me", acquiredDuringTrip: false, location: "Hotel drawer", bag: "Cabin", notes: "the wool ones" });

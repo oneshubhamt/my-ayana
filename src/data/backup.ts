@@ -11,7 +11,7 @@ import {
 } from "./schema";
 import { DEFAULT_CURRENCY_KEY } from "./repositories";
 
-export const BACKUP_FORMAT = "travel-companion.backup";
+export const BACKUP_FORMAT = "ayana.backup";
 export const BACKUP_FORMAT_VERSION = 1;
 
 export const BackupContract = Object.freeze({
@@ -83,7 +83,7 @@ const BACKUP_TEXT_LIMITS: Readonly<
   [STORES.payables]: { title: 180, notes: 1200 },
 });
 
-export class BackupValidationError extends Error {
+class BackupValidationError extends Error {
   constructor(
     message: string,
     readonly details: readonly string[] = [],
@@ -294,7 +294,7 @@ function validateRecord(
   }
 }
 
-export function validateBackup(value: unknown): BackupEnvelope {
+function validateBackup(value: unknown): BackupEnvelope {
   if (!isObject(value)) {
     throw new BackupValidationError("Backup must be a JSON object.");
   }
@@ -389,9 +389,6 @@ export function validateBackup(value: unknown): BackupEnvelope {
 export class BackupRepository {
   constructor(private readonly database: AppDatabase) {}
 
-  userStores(): UserStoreName[] {
-    return [...USER_STORES];
-  }
 
   async exportData(): Promise<UserData> {
     const entries = await Promise.all(

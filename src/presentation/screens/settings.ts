@@ -95,7 +95,7 @@ export class SettingsScreen implements Screen {
                     <button class="btn btn--primary" type="button" data-act="export">${icon("download")} Save backup file</button>
                     <label class="btn btn--quiet">${icon("upload")} Restore from file<input class="visually-hidden" type="file" accept="application/json,.json" data-restore-file></label>
                 </div>
-                <p class="muted small">Moving from the original Ayana? Save a backup there, then restore it here.</p>
+                <p class="muted small">A backup file also moves Ayana to another browser or device: save it here, restore it there.</p>
                 ${this.snapshots.length ? html`<details class="fold">
                     <summary>Snapshots <span class="fold__count">${this.snapshots.length}</span></summary>
                     <ul class="snapshots" role="list">${this.snapshots.map((snapshot) => html`<li data-key="${snapshot.id}">

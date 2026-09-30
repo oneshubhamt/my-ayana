@@ -39,7 +39,7 @@ function transactionCompletion(
   });
 }
 
-export async function abortTransactionAndDrain(
+async function abortTransactionAndDrain(
   transaction: IDBTransaction,
   completed: Promise<void>,
 ): Promise<void> {

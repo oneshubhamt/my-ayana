@@ -4,8 +4,7 @@ import type { ISOInstant, Item, ItemId, TripId, TripItem, TripItemId, TripItemSt
 import type { ListLine } from "../capture";
 import { ItemCategories, Records, Reusable, Text } from "../foundation";
 import { STARTER_ITEMS, guessItemCategory } from "../item-knowledge";
-import { TripSelectors } from "../selectors";
-import type { ItemInput, ItemLibraryCatalogEntry, PackingAddInput, PackingCatalog, TripItemUpdateInput } from "./models";
+import type { ItemInput, ItemLibraryCatalogEntry, PackingAddInput, TripItemUpdateInput } from "./models";
 import { ResourceValidation, ResourceValidationError } from "./validation";
 
 /** Once a thing is packed, it has been got: the "to get" mark goes. */
@@ -13,8 +12,8 @@ function gotten(state: TripItemState): { toGet?: undefined } {
     return state === "need" || state === "ready" ? {} : { toGet: undefined };
 }
 
-export const PACKING_STATES: readonly TripItemState[] = ["need", "ready", "packed", "with-me", "return-packed", "home"];
-export const isTripItemState = (value: unknown): value is TripItemState => PACKING_STATES.includes(value as TripItemState);
+const PACKING_STATES: readonly TripItemState[] = ["need", "ready", "packed", "with-me", "return-packed", "home"];
+const isTripItemState = (value: unknown): value is TripItemState => PACKING_STATES.includes(value as TripItemState);
 
 /** One thing as written on a list: "2 gingers", "trimmer charger?", "cream (for the eyes)". */
 export interface ThingDraft {
@@ -50,7 +49,7 @@ function stamps(count: number): ISOInstant[] {
     return Array.from({ length: count }, (_, index) => new Date(base + index).toISOString() as ISOInstant);
 }
 
-export class PackingValidationError extends Error {
+class PackingValidationError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "PackingValidationError";
@@ -62,15 +61,8 @@ export class PackingService {
         private readonly itemRepository: ItemRepository,
         private readonly tripItemRepository: TripItemRepository,
     ) {}
-    async catalog(tripId: TripId): Promise<PackingCatalog> {
-        const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
-        return TripSelectors.selectPacking({ items, tripItems });
-    }
     getTripItem(id: TripItemId): Promise<TripItem | undefined> {
         return this.tripItemRepository.get(id);
-    }
-    getItem(id: ItemId): Promise<Item | undefined> {
-        return this.itemRepository.get(id);
     }
     async add(tripId: TripId, input: PackingAddInput): Promise<{ item: Item; tripItem: TripItem }> {
         const name = this.validateName(input.name);
@@ -97,16 +89,6 @@ export class PackingService {
                 await this.itemRepository.delete(item.id);
             throw error;
         }
-        return { item, tripItem };
-    }
-    async addLibraryItem(tripId: TripId, itemId: ItemId): Promise<{ item: Item; tripItem: TripItem }> {
-        const item = await Records.require(this.itemRepository.get(itemId), "Item not found.");
-        const tripItems = await this.tripItemRepository.listForTrip(tripId);
-        if (tripItems.some((candidate) => candidate.itemId === item.id)) {
-            throw new PackingValidationError("That item is already on this trip.");
-        }
-        const tripItem = this.createTripItem(tripId, item.id, item.defaultQuantity ?? 1, false);
-        await this.tripItemRepository.save(tripItem);
         return { item, tripItem };
     }
     /** Adds library items that are not on the trip yet, in one atomic write. Returns how many were added. */
@@ -159,21 +141,6 @@ export class PackingService {
         const validState = this.validateState(state);
         if (existing.state === validState) return existing;
         const next = Records.patch(existing, { state: validState, ...gotten(validState), updatedAt: Records.now() });
-        await this.tripItemRepository.save(next);
-        return next;
-    }
-    /** One step back: the undo for an accidental tap. */
-    async retreat(id: TripItemId): Promise<TripItem> {
-        const existing = await this.requireTripItem(id);
-        const previous = PACKING_STATES[PACKING_STATES.indexOf(existing.state) - 1];
-        if (!previous) return existing;
-        const next = Records.patch(existing, { state: previous, updatedAt: Records.now() });
-        await this.tripItemRepository.save(next);
-        return next;
-    }
-    async setQuantity(id: TripItemId, quantity: number): Promise<TripItem> {
-        const existing = await this.requireTripItem(id);
-        const next = Records.patch(existing, { quantity: this.validateQuantity(quantity), updatedAt: Records.now() });
         await this.tripItemRepository.save(next);
         return next;
     }
@@ -272,16 +239,6 @@ export class PackingService {
             notes: this.optional(input.notes, 600, "Keep notes under 600 characters."),
             updatedAt: Records.now(),
         });
-        await this.tripItemRepository.save(next);
-        return next;
-    }
-    async advance(id: TripItemId): Promise<TripItem> {
-        const existing = await this.requireTripItem(id);
-        const currentIndex = PACKING_STATES.indexOf(existing.state);
-        const state = currentIndex < 0 ? undefined : PACKING_STATES[currentIndex + 1];
-        if (!state)
-            return existing;
-        const next = Records.patch(existing, { state, updatedAt: Records.now() });
         await this.tripItemRepository.save(next);
         return next;
     }

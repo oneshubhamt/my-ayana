@@ -153,9 +153,6 @@ export function composeServices(themePreference: () => ThemePreference = () => k
   const tripService = new TripService(tripRepository, tripAggregateRepository);
   const peopleService = new PeopleService(personRepository, encounterRepository, itineraryRepository);
   const travelService = new TravelService(
-    preparationService,
-    taskService,
-    packingService,
     goalsHabitsService,
     habitCheckInRepository,
     snapshotLoader,

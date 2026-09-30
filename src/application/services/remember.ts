@@ -32,7 +32,7 @@ type RegularJournalType = Exclude<JournalEntryType, "final-reflection">;
 const JOURNAL_TYPES: readonly RegularJournalType[] = ["journal", "note", "decision", "reflection"];
 type Optionals<T, K extends keyof T> = { readonly [P in K]: T[P] | undefined };
 
-export class RememberValidationError extends Error {
+class RememberValidationError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "RememberValidationError";
@@ -66,9 +66,6 @@ export class RememberService {
         ]);
         return TripSelectors.selectRemember({ journalEntries, encounters, people, placeVisits, places }, trip ?? { timeZone: Temporal.systemTimeZone() });
     }
-    journalEntry(id: JournalEntryId): Promise<JournalEntry | undefined> {
-        return this.journal.get(id);
-    }
     async createJournalEntry(tripId: TripId, input: JournalInput): Promise<JournalEntry> {
         const { pinnedToToday, importantUntil, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
         const timestamp = Records.now();
@@ -100,7 +97,6 @@ export class RememberService {
         await this.journal.save(entry);
         return entry;
     }
-    encounterEntry(id: EncounterId): Promise<Encounter | undefined> { return this.encounters.get(id); }
     async createEncounter(tripId: TripId, input: EncounterInput): Promise<Encounter> {
         const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(tripId));
         const personState = await this.resolvePerson(personInput);
@@ -152,11 +148,6 @@ export class RememberService {
         for (const encounter of recorded) await this.encounters.delete(encounter.id);
         return recorded.length;
     }
-    async personForEncounter(id: EncounterId): Promise<Person | undefined> {
-        const encounter = await this.encounters.get(id);
-        return encounter ? this.people.get(encounter.personId) : undefined;
-    }
-    placeVisit(id: PlaceVisitId): Promise<PlaceVisit | undefined> { return this.placeVisits.get(id); }
     async createPlaceVisit(tripId: TripId, input: PlaceVisitInput): Promise<PlaceVisit> {
         const { placeId, name, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
         const placeState = await this.resolvePlace(placeId, name);
@@ -180,17 +171,6 @@ export class RememberService {
         const visit = await this.placeVisits.get(id);
         if (visit)
             await this.placeVisits.deleteWithLifecycle(visit);
-    }
-    async placeForVisit(id: PlaceVisitId): Promise<Place | undefined> {
-        const visit = await this.placeVisits.get(id);
-        return visit ? this.places.get(visit.placeId) : undefined;
-    }
-    journalTypeLabel(type: JournalEntryType | string): string {
-        if (type === "journal") return "Journal";
-        if (type === "note") return "Note";
-        if (type === "decision") return "Decision";
-        if (type === "reflection") return "Reflection";
-        return "Final reflection";
     }
     private async saveEncounter(encounter: Encounter, personState: { record: Person; created: boolean }): Promise<void> {
         if (personState.created)

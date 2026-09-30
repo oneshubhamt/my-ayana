@@ -4,7 +4,7 @@ import { dateRange, localClock } from "../format";
 import { wideScreen } from "../device";
 import { arcPath, arcPoint, journeyProgress, skyFor, tripHue, type ArcWidth } from "../sky";
 
-export function eyebrow(journey: JourneyModel): string {
+function eyebrow(journey: JourneyModel): string {
     switch (journey.phase) {
         case "before":
             return journey.daysUntil === 1 ? "Tomorrow" : `In ${journey.daysUntil ?? 0} days`;
@@ -25,7 +25,7 @@ const STARS = trusted(Array.from({ length: 18 }, (_, index) => {
     return `<i style="left:${x}%;top:${y}%;width:${size}px;height:${size}px;animation-delay:${(index % 6) * 0.7}s"></i>`;
 }).join(""));
 
-export function horizon(journey: JourneyModel): SafeHtml {
+function horizon(journey: JourneyModel): SafeHtml {
     const progress = journeyProgress(journey.dayNumber, journey.dayCount, journey.phase, journey.localHour + journey.localMinute / 60);
     // On a wide screen the horizon is wider and lower, so the sky doesn't grow taller than the window.
     const width: ArcWidth = wideScreen() ? 640 : 320;

@@ -3,12 +3,12 @@ import type { IanaTimeZone, ISODate, ItineraryEvent, ItineraryEventId, ReminderM
 import { Dates, Records, Temporal, Text } from "../foundation";
 import { TripSelectors } from "../selectors";
 import type { TripSnapshotLoader } from "../snapshots";
-import type { ItineraryCatalog, ItineraryEntry, ItineraryInput } from "./models";
+import type { ItineraryCatalog, ItineraryInput } from "./models";
 import type { DocumentService } from "./resources";
 
 const REMINDER_VALUES: readonly ReminderMinutesBefore[] = [0, 15, 30, 60, 120, 1440];
 
-export class ItineraryValidationError extends Error {
+class ItineraryValidationError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "ItineraryValidationError";
@@ -36,13 +36,6 @@ export class ItineraryService {
     }
     get(id: ItineraryEventId): Promise<ItineraryEvent | undefined> {
         return this.itineraryRepository.get(id);
-    }
-    async entry(id: ItineraryEventId): Promise<ItineraryEntry | undefined> {
-        const event = await this.itineraryRepository.get(id);
-        if (!event)
-            return undefined;
-        const catalog = await this.catalog(event.tripId);
-        return catalog.entries.find((entry) => entry.event.id === id);
     }
     async create(tripId: TripId, input: ItineraryInput): Promise<ItineraryEvent> {
         const { title, startsAt, personIds, documentIds, expenseIds, ...optional } = await this.normalize(input, tripId);

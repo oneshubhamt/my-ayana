@@ -10,7 +10,7 @@ import type { RememberService } from "./remember";
 import type { TripService } from "./trips";
 import type { GoalsHabitsService, PreparationService, TaskService } from "./work-items";
 
-export class InboxValidationError extends Error {
+class InboxValidationError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "InboxValidationError";
@@ -119,9 +119,6 @@ export class InboxService {
             items: [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
             trips: tripCatalog.items,
         };
-    }
-    get(id: InboxItemId): Promise<InboxItem | undefined> {
-        return this.repository.get(id);
     }
     async capture(contentValue: string): Promise<InboxItem> {
         const timestamp = Records.now();

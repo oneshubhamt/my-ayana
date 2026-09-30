@@ -46,7 +46,7 @@ const records = (
   store: UserStoreName,
 ): readonly RecordLike[] => (data[store] ?? []).map(asRecord);
 
-export const REFERENCE_RELATIONSHIPS: readonly ReferenceRelationship[] =
+const REFERENCE_RELATIONSHIPS: readonly ReferenceRelationship[] =
   Object.freeze([
     { name: "habits.tripId→trips.id", fromStore: STORES.habits, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "habitCheckIns.tripId→trips.id", fromStore: STORES.habitCheckIns, fromField: "tripId", toStore: STORES.trips, toField: "id" },
@@ -359,5 +359,3 @@ export function analyzeIntegrity(data: IntegrityData = {}): IntegrityResult {
     details,
   };
 }
-
-export const Integrity = Object.freeze({ analyze: analyzeIntegrity });

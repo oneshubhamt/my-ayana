@@ -3,12 +3,6 @@ import type { BackupCodec, ThemePreference } from "../../domain";
 import { Records, normalizeTwoDecimalCurrencyCode } from "../foundation";
 import type { BackupInspection, BackupRestoreResult } from "./models";
 
-export const BackupPrivacyContract = Object.freeze({
-    manualExport: "plaintext-user-initiated",
-    automaticCloudBackup: "encrypted-or-explicit-plaintext-opt-in",
-    localDatabaseEncryptionRequired: false,
-    silentCloudUploadAllowed: false,
-});
 
 export class BackupService {
     constructor(

@@ -845,7 +845,6 @@
       details
     };
   }
-  var Integrity = Object.freeze({ analyze: analyzeIntegrity });
 
   // src/data/repositories.ts
   var EntityRepository = class {
@@ -1222,7 +1221,7 @@
   };
 
   // src/data/backup.ts
-  var BACKUP_FORMAT = "travel-companion.backup";
+  var BACKUP_FORMAT = "ayana.backup";
   var BACKUP_FORMAT_VERSION = 1;
   var BackupContract = Object.freeze({
     format: BACKUP_FORMAT,
@@ -1483,9 +1482,6 @@
   var BackupRepository = class {
     constructor(database) {
       this.database = database;
-    }
-    userStores() {
-      return [...USER_STORES];
     }
     async exportData() {
       const entries = await Promise.all(
@@ -2371,55 +2367,6 @@
       tripStatus
     };
   }
-  function selectReturn(snapshot, trip, now) {
-    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const tasks = selectTasks(snapshot);
-    const packing = selectPacking(snapshot);
-    const itinerary = selectItinerary(snapshot, now, trip);
-    const money2 = selectMoneySummary(snapshot, now, timeZone);
-    const today = Temporal.dateInTimeZone(now, timeZone);
-    const needsReturnPacking = packing.entries.filter(inStates("with-me"));
-    const returnPacked = packing.entries.filter(inStates("return-packed"));
-    const home = packing.entries.filter(inStates("home"));
-    const needsStatus = packing.entries.filter(inStates("packed"));
-    const notCarried = packing.entries.filter(inStates("need", "ready"));
-    const tasksOutstanding = tasks.items.filter((task) => !task.completed);
-    const outstandingPayables = money2.payables.filter(({ payable }) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate));
-    const duePayables = outstandingPayables.filter(({ payable }) => Boolean(payable.dueDate) && (payable.dueDate ?? "") <= trip.endDate);
-    const departureEvents = itinerary.entries.filter((entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === trip.endDate);
-    const trackedItems = needsStatus.length + needsReturnPacking.length + returnPacked.length + home.length;
-    const obligations = tasksOutstanding.length + outstandingPayables.length;
-    const attention = needsStatus.length + needsReturnPacking.length + returnPacked.length + obligations;
-    return {
-      trip,
-      context: { status: Temporal.classifyTrip(trip, today), today, dayOffset: Temporal.dayDistance(today, trip.endDate) },
-      summary: {
-        toPack: needsReturnPacking.length,
-        returnPacked: returnPacked.length,
-        home: home.length,
-        trackedItems,
-        needsStatus: needsStatus.length,
-        obligations,
-        paymentCount: outstandingPayables.length,
-        reconciliationPercent: trackedItems === 0 ? 100 : Math.round(home.length / trackedItems * 100),
-        clear: attention === 0
-      },
-      needsReturnPacking,
-      returnPacked,
-      home,
-      needsStatus,
-      notCarried,
-      tasksOutstanding,
-      tasksCompleted: tasks.items.filter((task) => task.completed),
-      outstandingPayables,
-      duePayables,
-      departureEvents,
-      money: money2
-    };
-  }
-  function selectTripHeader(snapshot, trip, now) {
-    return { tripStatus: selectTripStatus(snapshot, trip, now), money: selectMoneySummary(snapshot, now, trip.timeZone ?? Temporal.systemTimeZone()) };
-  }
   var TripSelectors = Object.freeze({
     selectPreparation,
     selectTasks,
@@ -2429,10 +2376,7 @@
     selectItinerary,
     selectRemember,
     selectTripStatus,
-    selectTravel,
-    selectReturn,
-    selectTripHeader,
-    selectToday: selectTravel
+    selectTravel
   });
 
   // src/application/item-knowledge.ts
@@ -3321,15 +3265,9 @@
 
   // src/application/snapshots.ts
   var TRIP_SNAPSHOT_PROFILES = Object.freeze({
-    plan: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     itinerary: ["itineraryEvents", "people", "documents", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    return: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    remember: ["journalEntries", "encounters", "people", "placeVisits", "places", "preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    "remember-content": ["journalEntries", "encounters", "people", "placeVisits", "places"],
-    money: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    today: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"]
+    journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"]
   });
   var TRIP_SNAPSHOT_SHARED_FIELDS = /* @__PURE__ */ new Set(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);
   var TripSnapshotLoader = class {
@@ -3471,9 +3409,6 @@
     constructor(repository) {
       this.repository = repository;
     }
-    async catalog(tripId) {
-      return TripSelectors.selectPreparation({ preparationTasks: await this.repository.listForTrip(tripId) });
-    }
     get(id) {
       return this.repository.get(id);
     }
@@ -3526,13 +3461,6 @@
     constructor(repository, tripRepository) {
       this.repository = repository;
       this.tripRepository = tripRepository;
-    }
-    async catalog(tripId) {
-      const [tasks, trip] = await Promise.all([this.repository.listForTrip(tripId), this.tripRepository.get(tripId)]);
-      return {
-        ...TripSelectors.selectTasks({ tasks }),
-        timeZone: trip?.timeZone ?? Temporal.systemTimeZone()
-      };
     }
     get(id) {
       return this.repository.get(id);
@@ -3615,9 +3543,6 @@
     async catalog(tripId) {
       const [goals, habits] = await Promise.all([this.goals.listForTrip(tripId), this.habits.listForTrip(tripId)]);
       return TripSelectors.selectGoalsHabits({ goals, habits });
-    }
-    goal(id) {
-      return this.goals.get(id);
     }
     habit(id) {
       return this.habits.get(id);
@@ -3719,15 +3644,8 @@
       this.itemRepository = itemRepository;
       this.tripItemRepository = tripItemRepository;
     }
-    async catalog(tripId) {
-      const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
-      return TripSelectors.selectPacking({ items, tripItems });
-    }
     getTripItem(id) {
       return this.tripItemRepository.get(id);
-    }
-    getItem(id) {
-      return this.itemRepository.get(id);
     }
     async add(tripId, input) {
       const name = this.validateName(input.name);
@@ -3753,16 +3671,6 @@
           await this.itemRepository.delete(item.id);
         throw error;
       }
-      return { item, tripItem };
-    }
-    async addLibraryItem(tripId, itemId) {
-      const item = await Records.require(this.itemRepository.get(itemId), "Item not found.");
-      const tripItems = await this.tripItemRepository.listForTrip(tripId);
-      if (tripItems.some((candidate) => candidate.itemId === item.id)) {
-        throw new PackingValidationError("That item is already on this trip.");
-      }
-      const tripItem = this.createTripItem(tripId, item.id, item.defaultQuantity ?? 1, false);
-      await this.tripItemRepository.save(tripItem);
       return { item, tripItem };
     }
     /** Adds library items that are not on the trip yet, in one atomic write. Returns how many were added. */
@@ -3809,21 +3717,6 @@
       const validState = this.validateState(state);
       if (existing.state === validState) return existing;
       const next = Records.patch(existing, { state: validState, ...gotten(validState), updatedAt: Records.now() });
-      await this.tripItemRepository.save(next);
-      return next;
-    }
-    /** One step back: the undo for an accidental tap. */
-    async retreat(id) {
-      const existing = await this.requireTripItem(id);
-      const previous = PACKING_STATES[PACKING_STATES.indexOf(existing.state) - 1];
-      if (!previous) return existing;
-      const next = Records.patch(existing, { state: previous, updatedAt: Records.now() });
-      await this.tripItemRepository.save(next);
-      return next;
-    }
-    async setQuantity(id, quantity) {
-      const existing = await this.requireTripItem(id);
-      const next = Records.patch(existing, { quantity: this.validateQuantity(quantity), updatedAt: Records.now() });
       await this.tripItemRepository.save(next);
       return next;
     }
@@ -3920,16 +3813,6 @@
         notes: this.optional(input.notes, 600, "Keep notes under 600 characters."),
         updatedAt: Records.now()
       });
-      await this.tripItemRepository.save(next);
-      return next;
-    }
-    async advance(id) {
-      const existing = await this.requireTripItem(id);
-      const currentIndex = PACKING_STATES.indexOf(existing.state);
-      const state = currentIndex < 0 ? void 0 : PACKING_STATES[currentIndex + 1];
-      if (!state)
-        return existing;
-      const next = Records.patch(existing, { state, updatedAt: Records.now() });
       await this.tripItemRepository.save(next);
       return next;
     }
@@ -4159,13 +4042,6 @@
     get(id) {
       return this.itineraryRepository.get(id);
     }
-    async entry(id) {
-      const event = await this.itineraryRepository.get(id);
-      if (!event)
-        return void 0;
-      const catalog = await this.catalog(event.tripId);
-      return catalog.entries.find((entry) => entry.event.id === id);
-    }
     async create(tripId, input) {
       const { title, startsAt, personIds, documentIds, expenseIds, ...optional2 } = await this.normalize(input, tripId);
       const timestamp = Records.now();
@@ -4280,10 +4156,7 @@
 
   // src/application/services/travel.ts
   var TravelService = class {
-    constructor(preparation, tasks, packing, goalsHabits, habitCheckIns, snapshotLoader) {
-      this.preparation = preparation;
-      this.tasks = tasks;
-      this.packing = packing;
+    constructor(goalsHabits, habitCheckIns, snapshotLoader) {
       this.goalsHabits = goalsHabits;
       this.habitCheckIns = habitCheckIns;
       this.snapshotLoader = snapshotLoader;
@@ -4291,18 +4164,6 @@
     async catalog(trip, now = /* @__PURE__ */ new Date()) {
       const snapshot = await this.snapshotLoader.load(trip.id, "travel");
       return TripSelectors.selectTravel(snapshot, trip, now);
-    }
-    setPreparationCompleted(id, completed) {
-      return this.preparation.setCompleted(id, completed);
-    }
-    setTaskCompleted(id, completed) {
-      return this.tasks.setCompleted(id, completed);
-    }
-    setGoalCompleted(id, completed) {
-      return this.goalsHabits.setGoalCompleted(id, completed);
-    }
-    advanceItem(id) {
-      return this.packing.advance(id);
     }
     async setHabitSatisfied(habitId, tripId, date, satisfied) {
       const habit = await this.goalsHabits.habit(habitId);
@@ -4361,9 +4222,6 @@
       ]);
       return TripSelectors.selectRemember({ journalEntries, encounters, people, placeVisits, places }, trip ?? { timeZone: Temporal.systemTimeZone() });
     }
-    journalEntry(id) {
-      return this.journal.get(id);
-    }
     async createJournalEntry(tripId, input) {
       const { pinnedToToday, importantUntil, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
       const timestamp = Records.now();
@@ -4394,9 +4252,6 @@
       const entry = existing ? { ...existing, content, updatedAt: timestamp } : { id: Records.createId("reflection"), tripId, type: "final-reflection", content, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
       await this.journal.save(entry);
       return entry;
-    }
-    encounterEntry(id) {
-      return this.encounters.get(id);
     }
     async createEncounter(tripId, input) {
       const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(tripId));
@@ -4449,13 +4304,6 @@
       for (const encounter of recorded) await this.encounters.delete(encounter.id);
       return recorded.length;
     }
-    async personForEncounter(id) {
-      const encounter = await this.encounters.get(id);
-      return encounter ? this.people.get(encounter.personId) : void 0;
-    }
-    placeVisit(id) {
-      return this.placeVisits.get(id);
-    }
     async createPlaceVisit(tripId, input) {
       const { placeId, name, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
       const placeState = await this.resolvePlace(placeId, name);
@@ -4479,17 +4327,6 @@
       const visit = await this.placeVisits.get(id);
       if (visit)
         await this.placeVisits.deleteWithLifecycle(visit);
-    }
-    async placeForVisit(id) {
-      const visit = await this.placeVisits.get(id);
-      return visit ? this.places.get(visit.placeId) : void 0;
-    }
-    journalTypeLabel(type) {
-      if (type === "journal") return "Journal";
-      if (type === "note") return "Note";
-      if (type === "decision") return "Decision";
-      if (type === "reflection") return "Reflection";
-      return "Final reflection";
     }
     async saveEncounter(encounter, personState) {
       if (personState.created)
@@ -4764,9 +4601,6 @@
         trips: tripCatalog.items
       };
     }
-    get(id) {
-      return this.repository.get(id);
-    }
     async capture(contentValue) {
       const timestamp = Records.now();
       const item = {
@@ -4938,9 +4772,6 @@
         await this.cleanupCategoryIfUnused(existing.categoryId);
       return expense;
     }
-    expense(id) {
-      return this.expenseRepository.get(id);
-    }
     async deleteExpense(id) {
       const expense = await this.expenseRepository.get(id);
       if (!expense)
@@ -4955,10 +4786,6 @@
       await this.expenseRepository.deleteWithReferenceUpdates(id, changedEvents, changedPayables);
       if (expense.categoryId)
         await this.cleanupCategoryIfUnused(expense.categoryId);
-    }
-    async categoryForExpense(id) {
-      const expense = await this.expenseRepository.get(id);
-      return expense?.categoryId ? this.categoryRepository.get(expense.categoryId) : void 0;
     }
     async createPayable(tripId, input) {
       const { categoryName, title, ...details } = this.normalizePayable(input);
@@ -5228,9 +5055,6 @@
     list() {
       return this.documents.list();
     }
-    get(id) {
-      return this.documents.get(id);
-    }
     async catalog() {
       const [documents, itinerary, trips] = await Promise.all([this.documents.list(), this.itinerary.list(), this.trips.list()]);
       const usage = /* @__PURE__ */ new Map();
@@ -5307,14 +5131,6 @@
         throw new ResourceValidationError("This document is still linked to an itinerary event. Remove that relationship before deleting the document record.");
       await this.documents.delete(id);
     }
-    kindLabel(kind) {
-      if (kind === "passport") return "Passport";
-      if (kind === "ticket") return "Ticket";
-      if (kind === "booking") return "Booking";
-      if (kind === "insurance") return "Insurance";
-      if (kind === "permit") return "Permit";
-      return "Reference";
-    }
     normalize(input) {
       const kind = oneOf(input.kind ?? "other", DOCUMENT_KINDS, () => new ResourceValidationError("Choose a valid document type."));
       const title = ResourceValidation.requiredName(input.title, 180, "Add a document title.");
@@ -5379,12 +5195,6 @@
   };
 
   // src/application/services/backup.ts
-  var BackupPrivacyContract = Object.freeze({
-    manualExport: "plaintext-user-initiated",
-    automaticCloudBackup: "encrypted-or-explicit-plaintext-opt-in",
-    localDatabaseEncryptionRequired: false,
-    silentCloudUploadAllowed: false
-  });
   var BackupService = class {
     constructor(backupRepository, settings, codec) {
       this.backupRepository = backupRepository;
@@ -5787,9 +5597,6 @@
     go(hash) {
       if (window.location.hash === hash) this.emit();
       else window.location.hash = hash;
-    }
-    current() {
-      return resolveRoute(window.location.hash) ?? { name: "home", hash: Routes.home };
     }
     emit() {
       const route = resolveRoute(window.location.hash);
@@ -9023,7 +8830,7 @@
                     <button class="btn btn--primary" type="button" data-act="export">${icon("download")} Save backup file</button>
                     <label class="btn btn--quiet">${icon("upload")} Restore from file<input class="visually-hidden" type="file" accept="application/json,.json" data-restore-file></label>
                 </div>
-                <p class="muted small">Moving from the original Ayana? Save a backup there, then restore it here.</p>
+                <p class="muted small">A backup file also moves Ayana to another browser or device: save it here, restore it there.</p>
                 ${this.snapshots.length ? html`<details class="fold">
                     <summary>Snapshots <span class="fold__count">${this.snapshots.length}</span></summary>
                     <ul class="snapshots" role="list">${this.snapshots.map((snapshot) => html`<li data-key="${snapshot.id}">
@@ -9261,7 +9068,7 @@
       points: [
         html`Ayana keeps quiet snapshots as you go; you can go back to one in Settings.`,
         html`Save a backup file now and then (to a cloud drive, or email it to yourself). Settings reminds you when it's been a while.`,
-        html`Moving from the original Ayana: save a backup there, then restore it here.`
+        html`A backup file also moves Ayana to another browser or device: save it here, restore it there.`
       ]
     }
   ];
@@ -11576,9 +11383,6 @@
     const tripService = new TripService(tripRepository, tripAggregateRepository);
     const peopleService = new PeopleService(personRepository, encounterRepository, itineraryRepository);
     const travelService = new TravelService(
-      preparationService,
-      taskService,
-      packingService,
       goalsHabitsService,
       habitCheckInRepository,
       snapshotLoader

@@ -14,15 +14,13 @@ import type {
   GoalRecord,
   GoalsHabitsCatalog,
   HabitInput,
-  PreparationCatalog,
   PreparationInput,
   PreparationRecord,
-  TaskCatalog,
   TaskInput,
   TaskRecord,
 } from "./models";
 
-export class PreparationValidationError extends Error {
+class PreparationValidationError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "PreparationValidationError";
@@ -31,9 +29,6 @@ export class PreparationValidationError extends Error {
 
 export class PreparationService {
     constructor(private readonly repository: PreparationRepository) {}
-    async catalog(tripId: TripId): Promise<PreparationCatalog> {
-        return TripSelectors.selectPreparation({ preparationTasks: await this.repository.listForTrip(tripId) });
-    }
     get(id: WorkItemId): Promise<PreparationRecord | undefined> {
         return this.repository.get(id);
     }
@@ -78,7 +73,7 @@ export class PreparationService {
 const TASK_PRIORITIES: readonly TaskPriority[] = ["normal", "important"];
 const isTaskPriority = (value: unknown): value is TaskPriority => TASK_PRIORITIES.includes(value as TaskPriority);
 
-export class TaskValidationError extends Error {
+class TaskValidationError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "TaskValidationError";
@@ -90,13 +85,6 @@ export class TaskService {
         private readonly repository: TaskRepository,
         private readonly tripRepository: TripRepository,
     ) {}
-    async catalog(tripId: TripId): Promise<TaskCatalog> {
-        const [tasks, trip] = await Promise.all([this.repository.listForTrip(tripId), this.tripRepository.get(tripId)]);
-        return {
-            ...TripSelectors.selectTasks({ tasks }),
-            timeZone: trip?.timeZone ?? Temporal.systemTimeZone(),
-        };
-    }
     get(id: WorkItemId): Promise<TaskRecord | undefined> {
         return this.repository.get(id);
     }
@@ -165,7 +153,7 @@ export class TaskService {
 const HABIT_CADENCES: readonly HabitCadence[] = ["daily", "weekly", "flexible"];
 const isHabitCadence = (value: unknown): value is HabitCadence => HABIT_CADENCES.includes(value as HabitCadence);
 
-export class GoalsHabitsValidationError extends Error {
+class GoalsHabitsValidationError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "GoalsHabitsValidationError";
@@ -181,9 +169,6 @@ export class GoalsHabitsService {
     async catalog(tripId: TripId): Promise<GoalsHabitsCatalog> {
         const [goals, habits] = await Promise.all([this.goals.listForTrip(tripId), this.habits.listForTrip(tripId)]);
         return TripSelectors.selectGoalsHabits({ goals, habits });
-    }
-    goal(id: WorkItemId): Promise<GoalRecord | undefined> {
-        return this.goals.get(id);
     }
     habit(id: HabitId): Promise<Habit | undefined> {
         return this.habits.get(id);

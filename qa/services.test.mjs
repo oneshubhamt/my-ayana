@@ -3,7 +3,7 @@
 // people in them, intentions, money, and the inbox.
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
-import { Application, everything, freshApp, say } from "./support/app.mjs";
+import { Application, everything, freshApp, say, packingOf } from "./support/app.mjs";
 
 // Wednesday 30 September 2026, 09:00 in Kolkata, on the third day of a journey.
 const now = new Date("2026-09-30T03:30:00Z");
@@ -12,7 +12,7 @@ async function journey(overrides = {}) {
   const trip = await app.trips.create({ name: "Hampi", kind: "short", startDate: "2026-09-28", endDate: "2026-10-03", timeZone: "Asia/Kolkata", ...overrides });
   return { app, trip };
 }
-const things = async (app, tripId) => (await app.packing.catalog(tripId)).entries;
+const things = async (app, tripId) => (await packingOf(app, tripId)).entries;
 const named = async (app, tripId) => Object.fromEntries((await things(app, tripId)).map((entry) => [entry.item.name, entry]));
 
 describe("the + bar keeps what it understood, where it belongs", () => {
@@ -191,7 +191,7 @@ describe("the written list", () => {
     const { app, trip } = await journey();
     const written = "Clothing: 3 T-shirts, Socks, Jacket?\nToiletries: Toothbrush, buy Sunscreen, Cream (for the eyes, at night)";
     await app.packing.writeList(trip.id, Application.parseList(written));
-    const text = Application.listText(await app.packing.catalog(trip.id));
+    const text = Application.listText(await packingOf(app, trip.id));
     assert.equal(text, written);
     const before = await everything(app);
     assert.deepEqual(await app.packing.writeList(trip.id, Application.parseList(text)), { added: [], updated: [], removed: [] });

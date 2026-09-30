@@ -152,7 +152,7 @@ function rail(journey: JourneyModel, date: string, entries: readonly TimelineEnt
     </div>`;
 }
 
-export function momentRow(entry: TimelineEntry, currency: string, onRail = false): SafeHtml {
+function momentRow(entry: TimelineEntry, currency: string, onRail = false): SafeHtml {
     // A plan over several days says which of its days this is.
     const time = entry.kind === "payment"
         ? (entry.amount !== undefined ? money(entry.amount, currency) : "")
@@ -324,7 +324,7 @@ export function homeTiles(journey: JourneyModel): SafeHtml {
 export const hueOf = (text: string) => [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 360, 17);
 
 /** A small face: filled once met, drawn as a dashed outline while still expected. */
-export function faceMark(name: string, expected = false): SafeHtml {
+function faceMark(name: string, expected = false): SafeHtml {
     return html`<i class="face-mark ${expected ? "is-expected" : ""}" style="--face:${hueOf(name)}" aria-hidden="true">${name.charAt(0).toLocaleUpperCase()}</i>`;
 }
 

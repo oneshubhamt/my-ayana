@@ -27,7 +27,7 @@ import { Dates, Records, Reusable, Temporal, Text, normalizeCurrencyCode, normal
 import { TripSelectors } from "../selectors";
 import type { CategoryBudgetInput, ExpenseInput, MoneyCatalog, MoneySettingsInput, PayableInput } from "./models";
 
-export class MoneyValidationError extends Error {
+class MoneyValidationError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "MoneyValidationError";
@@ -166,9 +166,6 @@ export class MoneyService {
             await this.cleanupCategoryIfUnused(existing.categoryId);
         return expense;
     }
-    expense(id: ExpenseId): Promise<Expense | undefined> {
-        return this.expenseRepository.get(id);
-    }
     async deleteExpense(id: ExpenseId): Promise<void> {
         const expense = await this.expenseRepository.get(id);
         if (!expense)
@@ -187,10 +184,6 @@ export class MoneyService {
         await this.expenseRepository.deleteWithReferenceUpdates(id, changedEvents, changedPayables);
         if (expense.categoryId)
             await this.cleanupCategoryIfUnused(expense.categoryId);
-    }
-    async categoryForExpense(id: ExpenseId): Promise<ExpenseCategory | undefined> {
-        const expense = await this.expenseRepository.get(id);
-        return expense?.categoryId ? this.categoryRepository.get(expense.categoryId) : undefined;
     }
     async createPayable(tripId: TripId, input: PayableInput): Promise<Payable> {
         const { categoryName, title, ...details } = this.normalizePayable(input);

@@ -3,7 +3,7 @@ import type { ISODate, Trip, TripId, TripKind } from "../../domain";
 import { Dates, Records, Temporal, Text } from "../foundation";
 import type { TripCatalog, TripFilter, TripInput, TripTemporalStatus } from "./models";
 
-export class TripValidationError extends Error {
+class TripValidationError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "TripValidationError";

@@ -20,15 +20,6 @@ export function money(amount: number, currency: string): string {
     }
 }
 
-export function currencySymbol(currency: string): string {
-    try {
-        return numberFormat({ style: "currency", currency, currencyDisplay: "narrowSymbol" })
-            .formatToParts(0).find((part) => part.type === "currency")?.value ?? currency;
-    }
-    catch {
-        return currency;
-    }
-}
 
 export function dateRange(start: string, end: string): string {
     const format = Temporal.formatter(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -41,9 +32,6 @@ export function dateRange(start: string, end: string): string {
     }
 }
 
-export function shortDate(date: string): string {
-    return Temporal.formatter(undefined, { day: "numeric", month: "short" }).format(noon(date));
-}
 
 export function dayName(date: string, today: string): string {
     const distance = Temporal.dayDistance(today, date);

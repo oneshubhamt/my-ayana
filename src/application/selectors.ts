@@ -39,7 +39,6 @@ import type {
   PreparationCatalog,
   PreparationRecord,
   RememberCatalog,
-  ReturnCatalog,
   TaskCatalog,
   TaskRecord,
   TravelCatalog,
@@ -49,10 +48,6 @@ import type {
 
 export type TaskSelectorCatalog = Omit<TaskCatalog, "timeZone">;
 
-export interface TripHeaderReadModel {
-    readonly tripStatus: TripStatusModel;
-    readonly money: MoneyCatalog;
-}
 
 export type PreparationSelectorSnapshot = Pick<TripSnapshot, "preparationTasks">;
 export type TaskSelectorSnapshot = Pick<TripSnapshot, "tasks">;
@@ -77,12 +72,8 @@ export interface TripSelectorsApi {
     selectRemember(snapshot: RememberSelectorSnapshot, trip: Pick<Trip, "timeZone">): RememberCatalog;
     selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, reference?: Date | string): TripStatusModel;
     selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): TravelCatalog;
-    selectReturn(snapshot: TripSnapshot, trip: Trip, now: Date): ReturnCatalog;
-    selectTripHeader(snapshot: TripSnapshot, trip: Trip, now: Date): TripHeaderReadModel;
-    selectToday(snapshot: TripSnapshot, trip: Trip, now: Date): TravelCatalog;
 }
 
-export const PACKING_STATE_ORDER: readonly TripItemState[] = ["need", "ready", "packed", "with-me", "return-packed", "home"];
 const FAR_FUTURE_INSTANT = "9999-12-31T23:59:59.999Z";
 const FAR_FUTURE_DATE = "9999-12-31";
 
@@ -103,7 +94,7 @@ function present<T>(value: T | undefined | null): value is T {
     return value !== undefined && value !== null;
 }
 
-export function selectPreparation(snapshot: PreparationSelectorSnapshot): PreparationCatalog {
+function selectPreparation(snapshot: PreparationSelectorSnapshot): PreparationCatalog {
     const items: PreparationRecord[] = [...snapshot.preparationTasks].sort((a, b) =>
         openFirst(a, b) || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
     const base = Completion.summarize(items);
@@ -113,7 +104,7 @@ export function selectPreparation(snapshot: PreparationSelectorSnapshot): Prepar
     };
 }
 
-export function selectTasks(snapshot: TaskSelectorSnapshot): TaskSelectorCatalog {
+function selectTasks(snapshot: TaskSelectorSnapshot): TaskSelectorCatalog {
     const important = (task: TaskRecord) => task.priority === "important";
     const items: TaskRecord[] = [...snapshot.tasks].sort((a, b) =>
         openFirst(a, b)
@@ -136,7 +127,7 @@ export function selectTasks(snapshot: TaskSelectorSnapshot): TaskSelectorCatalog
     };
 }
 
-export function emptyPackingCounts(): Record<TripItemState, number> {
+function emptyPackingCounts(): Record<TripItemState, number> {
     return { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
 }
 
@@ -182,7 +173,7 @@ export function selectPacking(snapshot: PackingSelectorSnapshot): PackingCatalog
 
 const CADENCE_RANK: Readonly<Record<Habit["cadence"], number>> = { daily: 0, weekly: 1, flexible: 2 };
 
-export function selectGoalsHabits(snapshot: GoalsHabitsSelectorSnapshot): GoalsHabitsCatalog {
+function selectGoalsHabits(snapshot: GoalsHabitsSelectorSnapshot): GoalsHabitsCatalog {
     const goals: GoalRecord[] = [...snapshot.goals].sort((a, b) => openFirst(a, b) || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
     const habits = [...snapshot.habits].sort((a, b) =>
         (CADENCE_RANK[a.cadence] - CADENCE_RANK[b.cadence]) || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
@@ -286,7 +277,7 @@ export function selectMoneySummary(snapshot: MoneySelectorSnapshot, now: Date, t
     };
 }
 
-export function selectItinerary(snapshot: ItinerarySelectorSnapshot, now: Date, trip: Pick<Trip, "timeZone">): ItineraryCatalog {
+function selectItinerary(snapshot: ItinerarySelectorSnapshot, now: Date, trip: Pick<Trip, "timeZone">): ItineraryCatalog {
     const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
     const money = selectMoneySummary(snapshot, now, timeZone);
     const peopleById = indexById<PersonId, Person>(snapshot.people);
@@ -318,7 +309,7 @@ export function selectItinerary(snapshot: ItinerarySelectorSnapshot, now: Date, 
     };
 }
 
-export function selectRemember(snapshot: RememberSelectorSnapshot, trip: Pick<Trip, "timeZone">): RememberCatalog {
+function selectRemember(snapshot: RememberSelectorSnapshot, trip: Pick<Trip, "timeZone">): RememberCatalog {
     const peopleById = indexById<PersonId, Person>(snapshot.people);
     const placesById = indexById<PlaceId, Place>(snapshot.places);
     const journal = [...snapshot.journalEntries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
@@ -386,7 +377,7 @@ function reminderIsActive(event: { readonly completed: boolean; readonly startsA
     return now.getTime() >= window.triggerMs && now.getTime() <= window.visibleUntilMs;
 }
 
-export function inHabitPeriod(checkInDate: string, referenceDate: string, cadence: Habit["cadence"]): boolean {
+function inHabitPeriod(checkInDate: string, referenceDate: string, cadence: Habit["cadence"]): boolean {
     if (cadence === "daily" || cadence === "flexible")
         return checkInDate === referenceDate;
     const start = Temporal.startOfIsoWeek(referenceDate);
@@ -575,49 +566,7 @@ export function selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): Tra
     };
 }
 
-export function selectReturn(snapshot: TripSnapshot, trip: Trip, now: Date): ReturnCatalog {
-    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const tasks = selectTasks(snapshot);
-    const packing = selectPacking(snapshot);
-    const itinerary = selectItinerary(snapshot, now, trip);
-    const money = selectMoneySummary(snapshot, now, timeZone);
-    const today = Temporal.dateInTimeZone(now, timeZone);
-    const needsReturnPacking = packing.entries.filter(inStates("with-me"));
-    const returnPacked = packing.entries.filter(inStates("return-packed"));
-    const home = packing.entries.filter(inStates("home"));
-    const needsStatus = packing.entries.filter(inStates("packed"));
-    const notCarried = packing.entries.filter(inStates("need", "ready"));
-    const tasksOutstanding = tasks.items.filter((task) => !task.completed);
-    const outstandingPayables = money.payables.filter(({ payable }) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate));
-    const duePayables = outstandingPayables.filter(({ payable }) => Boolean(payable.dueDate) && (payable.dueDate ?? "") <= trip.endDate);
-    const departureEvents = itinerary.entries.filter((entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === trip.endDate);
-    const trackedItems = needsStatus.length + needsReturnPacking.length + returnPacked.length + home.length;
-    const obligations = tasksOutstanding.length + outstandingPayables.length;
-    const attention = needsStatus.length + needsReturnPacking.length + returnPacked.length + obligations;
-    return {
-        trip,
-        context: { status: Temporal.classifyTrip(trip, today), today, dayOffset: Temporal.dayDistance(today, trip.endDate) },
-        summary: {
-            toPack: needsReturnPacking.length,
-            returnPacked: returnPacked.length,
-            home: home.length,
-            trackedItems,
-            needsStatus: needsStatus.length,
-            obligations,
-            paymentCount: outstandingPayables.length,
-            reconciliationPercent: trackedItems === 0 ? 100 : Math.round((home.length / trackedItems) * 100),
-            clear: attention === 0,
-        },
-        needsReturnPacking, returnPacked, home, needsStatus, notCarried,
-        tasksOutstanding,
-        tasksCompleted: tasks.items.filter((task) => task.completed),
-        outstandingPayables, duePayables, departureEvents, money,
-    };
-}
 
-export function selectTripHeader(snapshot: TripSnapshot, trip: Trip, now: Date): TripHeaderReadModel {
-    return { tripStatus: selectTripStatus(snapshot, trip, now), money: selectMoneySummary(snapshot, now, trip.timeZone ?? Temporal.systemTimeZone()) };
-}
 
 export const TripSelectors: TripSelectorsApi = Object.freeze({
     selectPreparation,
@@ -629,7 +578,4 @@ export const TripSelectors: TripSelectorsApi = Object.freeze({
     selectRemember,
     selectTripStatus,
     selectTravel,
-    selectReturn,
-    selectTripHeader,
-    selectToday: selectTravel,
 });

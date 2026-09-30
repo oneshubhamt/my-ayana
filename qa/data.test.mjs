@@ -3,7 +3,7 @@
 // layer and services run over an in-memory IndexedDB.
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
-import { Application, Data, everything, freshApp, livedInJourney } from "./support/app.mjs";
+import { Application, Data, everything, freshApp, livedInJourney, packingOf } from "./support/app.mjs";
 import { installIndexedDb } from "./support/indexeddb.mjs";
 
 /** Resolves once pending IndexedDB callbacks and any late rejections have run. */
@@ -143,7 +143,7 @@ describe("deleting a journey", () => {
     // What you own outlives any one journey: your things, the people you know, reusable documents.
     for (const store of ["items", "people", "places", "expenseCategories", "inboxItems"]) assert.deepEqual(after[store], before[store], `${store} is untouched`);
     assert.deepEqual(after.documents, before.documents.filter((document) => document.tripId !== trip.id));
-    assert.equal((await app.packing.catalog(other.id)).entries.length, 1, "the other journey is untouched");
+    assert.equal((await packingOf(app, other.id)).entries.length, 1, "the other journey is untouched");
   });
 });
 

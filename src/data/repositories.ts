@@ -29,7 +29,7 @@ import {
   type UserStoreName,
 } from "./schema";
 
-export class EntityRepository<K extends UserStoreName> {
+class EntityRepository<K extends UserStoreName> {
   constructor(
     protected readonly database: AppDatabase,
     protected readonly store: K,
@@ -61,7 +61,7 @@ export class EntityRepository<K extends UserStoreName> {
   }
 }
 
-export class TripScopedRepository<
+class TripScopedRepository<
   K extends UserStoreName,
 > extends EntityRepository<K> {
   async listForTrip(tripId: TripId): Promise<DomainEntityMap[K][]> {
@@ -520,7 +520,7 @@ export class PayableRepository extends TripScopedRepository<
 }
 
 export const DEFAULT_CURRENCY_KEY = "settings.defaultCurrency";
-export const LAST_EXPORT_KEY = "backup.lastExportedAt";
+const LAST_EXPORT_KEY = "backup.lastExportedAt";
 
 export class AppSettingsRepository {
   constructor(private readonly database: AppDatabase) {}

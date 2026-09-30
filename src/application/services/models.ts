@@ -235,36 +235,6 @@ export interface TravelCatalog {
     readonly tripStatus: TripStatusModel;
 }
 
-export interface ReturnCatalog {
-    readonly trip: Trip;
-    readonly context: {
-        readonly status: TripTemporalStatus;
-        readonly today: ISODate;
-        readonly dayOffset: number;
-    };
-    readonly summary: {
-        readonly toPack: number;
-        readonly returnPacked: number;
-        readonly home: number;
-        readonly trackedItems: number;
-        readonly needsStatus: number;
-        readonly obligations: number;
-        readonly paymentCount: number;
-        readonly reconciliationPercent: number;
-        readonly clear: boolean;
-    };
-    readonly needsReturnPacking: PackingEntry[];
-    readonly returnPacked: PackingEntry[];
-    readonly home: PackingEntry[];
-    readonly needsStatus: PackingEntry[];
-    readonly notCarried: PackingEntry[];
-    readonly tasksOutstanding: TaskRecord[];
-    readonly tasksCompleted: TaskRecord[];
-    readonly outstandingPayables: MoneyPayableEntry[];
-    readonly duePayables: MoneyPayableEntry[];
-    readonly departureEvents: ItineraryEntry[];
-    readonly money: MoneyCatalog;
-}
 
 export interface RememberCatalog {
     readonly timeZone: string;
@@ -319,50 +289,8 @@ export interface DocumentCatalogEntry {
     readonly itineraryCount: number;
 }
 
-export interface GlobalTodayEvent {
-    readonly trip: Trip;
-    readonly entry: ItineraryEntry;
-    readonly timing: "today" | "upcoming";
-}
 
-export interface GlobalTodayFocus {
-    readonly trip: Trip;
-    readonly scope: "active" | "next";
-    readonly catalog: TravelCatalog;
-}
 
-export interface GlobalTodayCatalog {
-    readonly today: ISODate;
-    readonly activeTrips: GlobalTodayFocus[];
-    readonly nextTrip?: GlobalTodayFocus;
-    readonly focusTrips: GlobalTodayFocus[];
-    readonly summary: {
-        readonly taskCount: number;
-        readonly goalCount: number;
-        readonly preparationAttentionCount: number;
-        readonly habitsDue: number;
-        readonly habitsSatisfied: number;
-        readonly itemAttentionCount: number;
-        readonly withMeCount: number;
-        readonly reminderCount: number;
-        readonly importantNoteCount: number;
-        readonly paymentDueCount: number;
-        readonly nextEvent?: GlobalTodayEvent;
-    };
-    readonly todayEvents: GlobalTodayEvent[];
-    readonly upcomingEvents: GlobalTodayEvent[];
-    readonly tasks: Array<{ readonly trip: Trip; readonly task: TaskRecord; readonly completed: false }>;
-    readonly completedTasks: Array<{ readonly trip: Trip; readonly task: TaskRecord; readonly completed: true }>;
-    readonly goals: Array<{ readonly trip: Trip; readonly goal: GoalRecord; readonly completed: false }>;
-    readonly completedGoals: Array<{ readonly trip: Trip; readonly goal: GoalRecord; readonly completed: true }>;
-    readonly preparationAttention: Array<{ readonly trip: Trip; readonly task: PreparationRecord }>;
-    readonly habits: Array<{ readonly trip: Trip; readonly status: HabitStatus; readonly date: ISODate }>;
-    readonly packingAttention: Array<{ readonly trip: Trip; readonly entry: PackingEntry }>;
-    readonly withMe: Array<{ readonly trip: Trip; readonly entry: PackingEntry }>;
-    readonly reminders: Array<{ readonly trip: Trip; readonly reminder: TravelReminder }>;
-    readonly importantNotes: Array<{ readonly trip: Trip; readonly entry: JournalEntry }>;
-    readonly moneySignals: Array<{ readonly trip: Trip; readonly money: MoneyCatalog; readonly duePayables: MoneyPayableEntry[] }>;
-}
 
 export interface BackupInspection {
     readonly backup: BackupEnvelope;

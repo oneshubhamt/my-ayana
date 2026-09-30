@@ -128,16 +128,6 @@ export function confirmSheet(title: string, message: string, confirmLabel: strin
 
 // ---------------------------------------------------------------- shared bits of markup
 
-export function progressRing(percent: number, size = 56, label?: string): SafeHtml {
-    const radius = size / 2 - 4;
-    const circumference = 2 * Math.PI * radius;
-    const offset = circumference * (1 - Math.min(100, Math.max(0, percent)) / 100);
-    return html`<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${label ?? `${percent}%`}">
-        <circle class="ring__track" cx="${size / 2}" cy="${size / 2}" r="${radius}"/>
-        <circle class="ring__value" cx="${size / 2}" cy="${size / 2}" r="${radius}" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"/>
-    </svg>`;
-}
-
 const TIP_PREFIX = "ayana.tip.";
 
 function tipSeen(id: string): boolean {

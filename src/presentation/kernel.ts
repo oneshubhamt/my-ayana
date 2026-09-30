@@ -3,7 +3,7 @@ import type { ThemePreference } from "../domain";
 const DEFAULT_THEME_PREFERENCE: ThemePreference = "system";
 const THEME_STORAGE_KEY = "ayana.theme";
 
-export class PresentationKernel {
+class PresentationKernel {
     declare private mediaQuery: MediaQueryList | null;
     declare private preference: ThemePreference;
     declare private readonly handleSystemThemeChange: () => void;

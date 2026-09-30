@@ -141,7 +141,7 @@ const PARTS: readonly Part[] = [
         points: [
             html`Ayana keeps quiet snapshots as you go; you can go back to one in Settings.`,
             html`Save a backup file now and then (to a cloud drive, or email it to yourself). Settings reminds you when it's been a while.`,
-            html`Moving from the original Ayana: save a backup there, then restore it here.`,
+            html`A backup file also moves Ayana to another browser or device: save it here, restore it there.`,
         ],
     },
 ];

@@ -14,7 +14,7 @@ type Renderable = SafeHtml | string | number | boolean | null | undefined | read
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
-export function escapeText(value: string): string {
+function escapeText(value: string): string {
     return value.replace(/[&<>"']/g, (character) => ESCAPES[character] ?? character);
 }
 
