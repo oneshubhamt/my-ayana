@@ -8,8 +8,8 @@
     "bundle": "node scripts/build.mjs",
     "build": "npm run typecheck && npm run bundle",
     "test": "npm run build && node --test qa/*.test.mjs",
-    "qa:browser": "node --experimental-websocket qa/browser-smoke.mjs",
-    "qa:perf": "node --experimental-websocket qa/perf-budget.mjs",
+    "qa:browser": "node --test --test-concurrency=2 qa/browser/*.mjs",
+    "qa:perf": "node --test qa/perf/*.mjs",
     "qa": "npm test && npm run qa:browser && npm run qa:perf"
   },
   "devDependencies": {
@@ -17,6 +17,6 @@
     "typescript": "7.0.2"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }
