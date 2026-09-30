@@ -1237,8 +1237,8 @@
     [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity"] },
     [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe", "toGet", "position"] },
     [STORES.people]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: ["phone", "email", "otherContact", "socialLink", "notes"] },
-    [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote"] },
-    [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone"] },
+    [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote", "fromPlanId"] },
+    [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone", "allDay", "endDate"] },
     [STORES.documents]: { key: "id", required: ["id", "title", "kind", "reusable", "createdAt", "updatedAt"], optional: ["tripId", "referenceNumber", "externalUrl", "notes"] },
     [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
     [STORES.places]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
@@ -1321,11 +1321,11 @@
     return limit !== void 0 && isText(value) && value.trim().length > 0 && value.length <= limit;
   };
   function fieldIsValid(store, field, value) {
-    if (["id", "tripId", "habitId", "itemId", "personId", "placeId", "categoryId", "expenseId"].includes(field)) return isNonEmptyText(value);
+    if (["id", "tripId", "habitId", "itemId", "personId", "placeId", "categoryId", "expenseId", "fromPlanId"].includes(field)) return isNonEmptyText(value);
     if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt"].includes(field)) return isInstant(value);
     if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
     if (field === "timeZone") return isTimeZone(value);
-    if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "maybe", "toGet"].includes(field)) return typeof value === "boolean";
+    if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "maybe", "toGet", "allDay"].includes(field)) return typeof value === "boolean";
     if (field === "budgetAmount") return isNonNegativeNumber(value);
     if (field === "amount") return isPositiveNumber(value);
     if (field === "position") return Number.isInteger(value) && Number(value) >= 0 && Number(value) < 1e5;
@@ -2570,6 +2570,37 @@
     const lower = text.toLocaleLowerCase();
     return SPENDING.find(([, words]) => words.some((word) => new RegExp(String.raw`\b${word}s?\b`).test(lower)))?.[0];
   }
+  var DAY_TOKEN = String.raw`(?:today|tonight|tomorrow|${WEEKDAYS.join("|")}|${WEEKDAYS.map((day) => day.slice(0, 3)).join("|")}|\d{1,2}(?:st|nd|rd|th)?\s+(?:${MONTHS.join("|")})[a-z]*|(?:${MONTHS.join("|")})[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?)`;
+  var DAY_RANGE = new RegExp(String.raw`\b(?:from\s+)?(?:on\s+)?(${DAY_TOKEN})\s*(?:to|till|until|through|thru|–|—|-)\s*(?:the\s+)?(${DAY_TOKEN})\b`, "i");
+  var FOR_NIGHTS = /\bfor\s+(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+(nights?|days?)\b/i;
+  var COUNTS = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  function findWhenAndUntil(text, context) {
+    let body = text;
+    let lastToken;
+    let nights;
+    const range = DAY_RANGE.exec(body);
+    if (range?.[1] && range[2]) {
+      body = `${body.slice(0, range.index)} ${range[1]} ${body.slice(range.index + range[0].length)}`;
+      lastToken = range[2];
+    } else {
+      const stay = FOR_NIGHTS.exec(body);
+      if (stay?.[1] && stay[2]) {
+        const count = COUNTS[stay[1].toLowerCase()] ?? Number(stay[1]);
+        nights = /night/i.test(stay[2]) ? count : count - 1;
+        body = `${body.slice(0, stay.index)} ${body.slice(stay.index + stay[0].length)}`;
+      }
+    }
+    const found = findWhen(tidy(body), context);
+    if (!found) return { found };
+    let until2;
+    if (lastToken) {
+      const from = { now: new Date(Temporal.localDateTimeToInstant(`${found.date}T12:00`, context.timeZone)), timeZone: context.timeZone };
+      until2 = findWhen(lastToken, from)?.date;
+    } else if (nights && nights > 0) {
+      until2 = Temporal.addDays(found.date, nights);
+    }
+    return { found, ...until2 && until2 > found.date ? { until: until2 } : {} };
+  }
   function findWhen(text, context) {
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     let rest = text;
@@ -2747,6 +2778,7 @@
   function looksLikeList(text, context) {
     if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
     if (CURRENCY_WORD.test(text)) return false;
+    if (DAY_RANGE.test(text)) return false;
     const when = findWhen(text, context);
     if (when?.hasTime) return false;
     const body = GROUP_HEADING.exec(text)?.[2] ?? text;
@@ -2759,14 +2791,15 @@
     return { kind: "expense", text: note, amount, ...category ? { category } : {} };
   }
   function withWhen(kind, text, context) {
-    const found = findWhen(text, context);
+    const { found, until: until2 } = kind === "event" ? findWhenAndUntil(text, context) : { found: findWhen(text, context), until: void 0 };
     if (!found) return { kind, text: sentence(text) };
     const hour = kind === "task" && !found.hasTime ? 0 : found.hour;
     return {
       kind,
       text: sentence(found.rest || text),
       when: `${found.date}T${pad(hour)}:${pad(found.minute)}`,
-      hasTime: found.hasTime
+      hasTime: found.hasTime,
+      ...until2 ? { until: until2 } : {}
     };
   }
   function findMoney(text) {
@@ -2816,6 +2849,7 @@
     const toGet = TO_GET_PREFIX.exec(text);
     const wanted = toGet ? text.slice(toGet[0].length) : "";
     if (toGet && !findWhen(text, context) && !BOOKED.test(wanted) && guessItemCategory(wanted)) return asThing(text);
+    if ((DAY_RANGE.test(text) || FOR_NIGHTS.test(text)) && findWhen(text, context)) return withWhen("event", text, context);
     const words = text.split(/\s+/).length;
     if (words >= 9 || text.length > 70) return { kind: "note", text: sentence(text) };
     if (TASK_PATTERN.test(text)) {
@@ -2891,7 +2925,7 @@
     }
     const expect = EXPECT.exec(text);
     if (expect?.[1] && expect[2]) {
-      const found = findWhen(expect[2], context);
+      const { found, until: until2 } = findWhenAndUntil(expect[2], context);
       const body = found?.rest ?? expect[2];
       if (NOT_A_NAME.test(body)) return void 0;
       const { names, rest, joiner } = splitNames(body);
@@ -2904,13 +2938,14 @@
         names,
         planTitle: sentence(`${verb} ${names.join(" and ")}`),
         ...rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {},
-        ...found ? { when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`, hasTime: found.hasTime } : {}
+        ...found ? { when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`, hasTime: found.hasTime } : {},
+        ...until2 ? { until: until2 } : {}
       };
     }
     return void 0;
   }
   function asPersonLoosely(text, context) {
-    const found = findWhen(text, context);
+    const { found, until: until2 } = findWhenAndUntil(text, context);
     if (found) {
       const { names, rest, joiner } = splitNames(found.rest || text);
       const list = names.length ? names : [sentence(found.rest || text)];
@@ -2922,7 +2957,8 @@
         planTitle: sentence(`meet ${list.join(" and ")}`),
         ...rest && joiner === "at" ? { place: rest } : {},
         when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`,
-        hasTime: found.hasTime
+        hasTime: found.hasTime,
+        ...until2 ? { until: until2 } : {}
       };
     }
     const { name, detail } = splitDetail(text);
@@ -2963,6 +2999,13 @@
     if ((phase === "away" || phase === "return") && leftHome === 0 && counts.need + counts.ready > 0) return "pack";
     return DEFAULT_MODE[phase];
   }
+  function planDays(event, timeZone) {
+    const start = Temporal.dateInTimeZone(new Date(event.startsAt), timeZone);
+    if (!event.endDate || event.endDate <= start) return [start];
+    const days = [];
+    for (let date = start; date <= event.endDate && days.length < 60; date = Temporal.addDays(date, 1)) days.push(date);
+    return days;
+  }
   function selectExpected(snapshot, trip, today) {
     const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
     const met = new Set(snapshot.encounters.map((encounter) => encounter.personId));
@@ -2980,9 +3023,11 @@
           plan: event.title,
           at: event.startsAt,
           timeZone: zone,
-          allDay: isMidnight(event.startsAt, zone),
+          allDay: Boolean(event.allDay),
           ...event.location ? { location: event.location } : {},
-          isToday: Temporal.dateInTimeZone(new Date(event.startsAt), zone) === today
+          ...event.endDate ? { until: event.endDate } : {},
+          // A stay counts on every one of its days.
+          isToday: planDays(event, zone).includes(today)
         });
       }
     }
@@ -2996,7 +3041,7 @@
     const bump = (date) => {
       if (date) counts.set(date, (counts.get(date) ?? 0) + 1);
     };
-    for (const event of snapshot.itineraryEvents) bump(Temporal.dateInTimeZone(new Date(event.startsAt), Temporal.resolveEventTimeZone(event, trip)));
+    for (const event of snapshot.itineraryEvents) planDays(event, Temporal.resolveEventTimeZone(event, trip)).forEach(bump);
     for (const task of snapshot.tasks) if (task.dueAt) bump(Temporal.dateInTimeZone(new Date(task.dueAt), zone));
     for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueDate);
     const spentOn = /* @__PURE__ */ new Map();
@@ -3120,22 +3165,26 @@
     const met = new Set((snapshot.encounters ?? []).map((encounter) => encounter.personId));
     for (const event of snapshot.itineraryEvents) {
       const zone = Temporal.resolveEventTimeZone(event, trip);
-      const date = Temporal.dateInTimeZone(new Date(event.startsAt), zone);
-      if (date < today) continue;
+      const days = planDays(event, zone);
+      if ((days[days.length - 1] ?? "") < today) continue;
       const people = event.personIds.flatMap((id) => {
         const person = peopleById.get(id);
         return person ? [{ id: person.id, name: person.name, met: met.has(person.id) }] : [];
       });
-      push(date, {
-        kind: "event",
-        id: event.id,
-        title: event.title,
-        done: event.completed,
-        at: event.startsAt,
-        timeZone: zone,
-        ...event.location ? { location: event.location } : {},
-        ...isMidnight(event.startsAt, zone) ? { allDay: true } : {},
-        ...people.length ? { people } : {}
+      days.forEach((date, index) => {
+        if (date < today) return;
+        push(date, {
+          kind: "event",
+          id: event.id,
+          title: event.title,
+          done: event.completed,
+          at: event.startsAt,
+          timeZone: zone,
+          ...event.location ? { location: event.location } : {},
+          ...event.allDay || index > 0 ? { allDay: true } : {},
+          ...people.length ? { people } : {},
+          ...days.length > 1 ? { span: { day: index + 1, of: days.length } } : {}
+        });
       });
     }
     const recentlyDone = (updatedAt) => Temporal.dateInTimeZone(new Date(updatedAt), timeZone) === today;
@@ -3204,7 +3253,10 @@
     const packing = selectPacking(snapshot);
     const timeline = selectTimeline(snapshot, trip, now, phase);
     const nowIso = now.toISOString();
-    const next = timeline.flatMap((group) => group.entries).filter((entry) => !entry.done && (entry.kind !== "event" || (entry.at ?? "") >= nowIso)).find((entry) => entry.at !== void 0);
+    const open = (entry) => !entry.done && entry.at !== void 0 && (entry.kind !== "event" || entry.allDay || (entry.at ?? "") >= nowIso);
+    const nextGroup = timeline.find((group) => group.entries.some(open));
+    const nextEntries = nextGroup?.entries.filter(open) ?? [];
+    const next = nextEntries.find((entry) => !entry.allDay) ?? nextEntries[0];
     const clock2 = Temporal.zonedParts(now, timeZone);
     const habits = habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active");
     return {
@@ -4149,6 +4201,7 @@
       const next = Records.patch(existing, { completed, updatedAt: Records.now() });
       await this.itineraryRepository.save(next);
       if (completed) await this.meetings?.meetFromPlan(next);
+      else await this.meetings?.unmeetFromPlan(next);
       return next;
     }
     async normalize(input, tripId) {
@@ -4160,7 +4213,16 @@
       if (override && !Temporal.isValidTimeZone(override))
         throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
       const effectiveTimeZone = override || tripTimeZone;
-      const startsAt = Dates.localDateTimeToIso(input.startsAtLocal ?? "", effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", fail);
+      const allDay = Boolean(input.allDay);
+      const local = input.startsAtLocal ?? "";
+      const startsAt = Dates.localDateTimeToIso(allDay && local.length >= 10 ? `${local.slice(0, 10)}T00:00` : local, effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", fail);
+      const startDate = Temporal.dateInTimeZone(new Date(startsAt), effectiveTimeZone);
+      const rawEnd = input.endDate?.trim();
+      if (rawEnd && !Dates.isIsoDate(rawEnd))
+        throw new ItineraryValidationError("Choose a valid last day.");
+      if (rawEnd && rawEnd < startDate)
+        throw new ItineraryValidationError("The last day can't come before the first.");
+      const endDate = rawEnd && rawEnd > startDate ? rawEnd : void 0;
       const timeZone = override && override !== tripTimeZone ? override : void 0;
       const personIds = [...new Set(input.personIds ?? [])];
       const expenseIds = [...new Set(input.expenseIds ?? [])];
@@ -4183,7 +4245,10 @@
         expenseIds,
         timeZone,
         location: Text.optional(input.location, 180, "Keep the location under 180 characters.", fail),
-        reminderMinutesBefore: this.normalizeReminder(input.reminderMinutesBefore),
+        // A reminder needs a time to count back from.
+        reminderMinutesBefore: allDay ? void 0 : this.normalizeReminder(input.reminderMinutesBefore),
+        allDay: allDay || void 0,
+        endDate,
         notes: Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", fail)
       };
     }
@@ -4348,7 +4413,7 @@
       const existing = await Records.require(this.encounters.get(id), "Encounter not found.");
       const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
       const personState = await this.resolvePerson(personInput);
-      const encounter = Records.patch(existing, { personId: personState.record.id, ...details, updatedAt: Records.now() });
+      const encounter = Records.patch(existing, { personId: personState.record.id, ...details, fromPlanId: void 0, updatedAt: Records.now() });
       await this.saveEncounter(encounter, personState);
       return encounter;
     }
@@ -4368,12 +4433,21 @@
         const timestamp = Records.now();
         await this.encounters.save(Records.patch(
           { id: Records.createId("encounter"), tripId: event.tripId, personId, createdAt: timestamp, updatedAt: timestamp },
-          { occurredAt: event.startsAt, place: event.location, context: event.title }
+          { occurredAt: event.startsAt, place: event.location, context: event.title, fromPlanId: event.id }
         ));
         met.add(personId);
         added += 1;
       }
       return added;
+    }
+    /**
+     * The plan was unticked: the meetings its tick recorded are taken back, so those faces are
+     * expected again. A meeting you've since written into (a note, a follow-up, a change) stays.
+     */
+    async unmeetFromPlan(event) {
+      const recorded = (await this.encounters.listForTrip(event.tripId)).filter((encounter) => encounter.fromPlanId === event.id);
+      for (const encounter of recorded) await this.encounters.delete(encounter.id);
+      return recorded.length;
     }
     async personForEncounter(id) {
       const encounter = await this.encounters.get(id);
@@ -5587,7 +5661,12 @@
           });
           return { kind: "expense", label: `Spent · ${intent.text}`, tripId: trip.id };
         case "event":
-          await this.itinerary.create(trip.id, { title: intent.text, startsAtLocal: intent.when ?? defaultWhen(trip, /* @__PURE__ */ new Date()) });
+          await this.itinerary.create(trip.id, {
+            title: intent.text,
+            startsAtLocal: intent.when ?? defaultWhen(trip, /* @__PURE__ */ new Date()),
+            allDay: !intent.hasTime,
+            ...intent.until ? { endDate: intent.until } : {}
+          });
           return { kind: "event", label: `Planned · ${intent.text}`, tripId: trip.id };
         case "task":
           if (intent.beforeTrip) {
@@ -5622,6 +5701,8 @@
           await this.itinerary.create(trip.id, {
             title: intent.planTitle ?? `Meet ${names.join(" and ")}`,
             startsAtLocal: intent.when ?? `${defaultWhen(trip, /* @__PURE__ */ new Date()).slice(0, 10)}T00:00`,
+            allDay: !intent.hasTime,
+            ...intent.until ? { endDate: intent.until } : {},
             personIds,
             ...intent.place ? { location: intent.place } : {},
             ...intent.detail ? { notes: intent.detail } : {}
@@ -6572,7 +6653,7 @@
     </div>`;
   }
   function momentRow(entry, currency, onRail = false) {
-    const time = entry.kind === "payment" ? entry.amount !== void 0 ? money(entry.amount, currency) : "" : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
+    const time = entry.kind === "payment" ? entry.amount !== void 0 ? money(entry.amount, currency) : "" : entry.span && entry.allDay ? `${entry.span.day} of ${entry.span.of}` : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
     const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
     return html`<li class="moment moment--${entry.kind} ${entry.done ? "is-done" : ""} ${onRail ? "moment--rail" : ""}" data-key="${entry.kind}-${entry.id}">
         ${onRail ? html`<span class="moment__clock">${time || (entry.allDay ? "all day" : "")}</span>` : ""}
@@ -7260,6 +7341,14 @@
       press(button, on);
     }
   }
+  function inTurn() {
+    let last = Promise.resolve();
+    return (work) => {
+      const next = last.then(work, work);
+      last = next.catch(() => void 0);
+      return next;
+    };
+  }
 
   // src/presentation/views/rhythm.ts
   var CADENCES = [
@@ -7299,6 +7388,8 @@
       this.root = null;
       this.type = "journal";
       this.pin = false;
+      /** Quick taps are saved one after another, each as it looked when tapped. */
+      this.saveInTurn = inTurn();
     }
     async mount(root) {
       this.root = root;
@@ -7607,8 +7698,10 @@
           haptic();
           anticipate(action);
           try {
-            if (action.dataset.act === "goal-done") await this.context.deps.goalsHabits.setGoalCompleted(id, done);
-            else await this.context.deps.travel.setHabitSatisfied(id, this.tripId, this.journey?.today ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), this.trip?.timeZone), done);
+            await this.saveInTurn(async () => {
+              if (action.dataset.act === "goal-done") await this.context.deps.goalsHabits.setGoalCompleted(id, done);
+              else await this.context.deps.travel.setHabitSatisfied(id, this.tripId, this.journey?.today ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), this.trip?.timeZone), done);
+            });
             this.context.changed();
             await this.refresh();
           } catch (error) {
@@ -7745,14 +7838,18 @@
     const chosenExpenses = new Set(event.expenseIds);
     const documentNames = documents.filter((document2) => event.documentIds.includes(document2.id)).map((document2) => document2.title).join(", ");
     const currency = moneyCatalog.settings.currency;
-    const body = (message = "") => html`<form class="form">
+    const body = (message = "") => html`<form class="form plan-form">
         <label class="field field--hero"><span class="field__label">What</span><input name="title" maxlength="180" required value="${event.title}"></label>
         <div class="field-row">
             <label class="field"><span class="field__label">Day</span><input type="date" name="date" required value="${when.date}"></label>
-            <label class="field"><span class="field__label">Time</span><input type="time" name="time" required value="${when.time}"></label>
+            <label class="field plan-form__time"><span class="field__label">Time</span><input type="time" name="time" value="${event.allDay ? "" : when.time}"></label>
+        </div>
+        <div class="field-row plan-form__span">
+            <label class="toggle"><input type="checkbox" name="allDay" ${event.allDay ? "checked" : ""}><span>All day</span></label>
+            <label class="field"><span class="field__label">Last day, if longer</span><input type="date" name="until" value="${event.endDate ?? ""}" min="${when.date}"></label>
         </div>
         <label class="field"><span class="field__label">Where</span><input name="location" maxlength="180" placeholder="Optional" value="${event.location ?? ""}"></label>
-        <fieldset class="choices choices--scroll">
+        <fieldset class="choices choices--scroll plan-form__remind">
             <legend class="field__label">Remind me</legend>
             ${REMINDERS.map((option) => html`<button class="chip ${option.value === reminder ? "is-on" : ""}" type="button" data-act="reminder" data-value="${option.value}">${option.label}</button>`)}
         </fieldset>
@@ -7786,7 +7883,10 @@
           for (const personId of newNames.length ? await context.deps.people.idsFor(newNames) : []) chosenPeople.add(personId);
           await context.deps.itinerary.update(id, {
             title: formValue(form, "title"),
-            startsAtLocal: `${formValue(form, "date")}T${formValue(form, "time")}`,
+            // No time given, or "All day": the plan belongs to the whole day.
+            allDay: formChecked(form, "allDay") || !formValue(form, "time"),
+            startsAtLocal: `${formValue(form, "date")}T${formValue(form, "time") || "00:00"}`,
+            endDate: formValue(form, "until"),
             timeZone: formValue(form, "timeZone").trim() || trip.timeZone,
             location: formValue(form, "location"),
             notes: formValue(form, "notes"),
@@ -7996,7 +8096,7 @@
     /** Someone from your plans, not met yet: the plan's when and where, and one tap to say you've met. */
     expectedCard(person, today) {
       const date = Temporal.instantToTripLocal(person.at, person.timeZone).slice(0, 10);
-      const when = `${dayName(date, today)}${person.allDay ? "" : ` · ${clock(person.at, person.timeZone)}`}`;
+      const when = `${dayName(date, today)}${person.until ? ` – ${dayName(person.until, today)}` : ""}${person.allDay ? "" : ` · ${clock(person.at, person.timeZone)}`}`;
       return html`<div class="face-card face-card--expected" data-key="expected-${person.id}">
             <button class="face-card__open" type="button" data-act="plan" data-id="${person.planId}">
                 <span class="face__avatar face__avatar--large is-expected" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
@@ -8162,6 +8262,8 @@
       this.root = null;
       this.statuses = [];
       this.today = "";
+      /** Quick taps are saved one after another, each as it looked when tapped. */
+      this.saveInTurn = inTurn();
     }
     async mount(root) {
       this.root = root;
@@ -8301,14 +8403,14 @@
             haptic();
             const done = action.dataset.done !== "1";
             anticipate(action);
-            await this.context.deps.goalsHabits.setGoalCompleted(id, done);
+            await this.saveInTurn(() => this.context.deps.goalsHabits.setGoalCompleted(id, done));
             break;
           }
           case "check": {
             haptic();
             const done = action.dataset.done !== "1";
             anticipate(action);
-            await this.context.deps.travel.setHabitSatisfied(id, this.tripId, this.today, done);
+            await this.saveInTurn(() => this.context.deps.travel.setHabitSatisfied(id, this.tripId, this.today, done));
             break;
           }
           case "goal":
@@ -8835,10 +8937,11 @@
       points: [
         html`The ribbon shows the days ahead, a dot for each thing on them. Tap a day to see it as a line in time; today marks <em>now</em>.`,
         html`Tick on the line to mark something done. Tap its name to add a reminder, where, who's with you, documents, what it cost, or its own time zone.`,
+        html`A plan written without a time belongs to the whole day. One that lasts longer, <em>staying with Meera sat to mon</em>, <em>hostel friday for 3 nights</em>, sits on each of its days (<em>2 of 3</em>).`,
         html`<em>Overdue</em>, <em>Before you go</em> and <em>Anytime</em> gather what has no set time.`,
         html`On the last day, <em>Before you leave</em> lists what's still open: things to pack for home, money to pay, to-dos.`
       ],
-      tries: ["coracle ride tomorrow 9am", "remember to book the ferry friday", "before we leave: lock the cycle"]
+      tries: ["coracle ride tomorrow 9am", "picnic by the river saturday", "hostel in Porto friday for 3 nights", "remember to book the ferry friday", "before we leave: lock the cycle"]
     },
     {
       id: "money",
@@ -8881,7 +8984,7 @@
       lead: "Who you'll meet, who you met and where you went, so they're easy to find again.",
       points: [
         html`Write a name and how you met: <em>Ana - guide at the fort</em>. Meeting someone again finds the same person.`,
-        html`Someone you're going to meet belongs in a plan: <em>meet Ravi friday 5pm</em>, or add them in a plan's <em>With</em>. They show as a dashed face until you meet them, then fill in: tap <em>Met</em>, or tick the plan and everyone in it is met, at its place.`,
+        html`Someone you're going to meet belongs in a plan: <em>meet Ravi friday 5pm</em>, or add them in a plan's <em>With</em>. They show as a dashed face until you meet them, then fill in: tap <em>Met</em>, or tick the plan and everyone in it is met, at its place. Untick the plan and they're expected again, unless you've written about meeting them.`,
         html`<em>Everyone you've met</em>, across journeys, is one tap away on the People page.`,
         html`Contact details live in <strong>People</strong> (Settings), across journeys. <strong>Documents</strong> keeps passport and booking numbers, and plans can link to them.`
       ]
@@ -9826,6 +9929,7 @@
     return: { title: "Pack for home", doneLabel: "Packed for home", progress: (done, total) => `${done} of ${total} packed for home`, empty: "Everything is packed for home." },
     home: { title: "Unpack", doneLabel: "Home", progress: (done, total) => `${done} of ${total} home`, empty: "Everything made it home." }
   };
+  var TICKS = ["toggle", "group-toggle", "complete", "habit"];
   var HINT_KEY = "ayana.hint.hold";
   function readHint() {
     try {
@@ -9855,6 +9959,11 @@
       this.dayChosen = false;
       /** The quiet "hold for details" hint shows until a thing has been held once. */
       this.showHoldHint = readHint();
+      this.saveInTurn = inTurn();
+      /** Ticks tapped and not yet saved, including the one being saved. */
+      this.ticksWaiting = 0;
+      /** A save landed without reading the journey back, because another tap was waiting. */
+      this.unread = false;
     }
     async mount(root) {
       this.root = root;
@@ -10017,6 +10126,11 @@
       this.openAt = void 0;
     }
     async refresh() {
+      await this.load();
+      this.paint();
+    }
+    /** Reads the journey as it is stored now, without painting it. */
+    async load() {
       const journey = await this.context.deps.journeys.journey(this.tripId, /* @__PURE__ */ new Date(), this.view === "things" ? this.mode : void 0);
       this.journey = journey;
       if (!journey) {
@@ -10027,7 +10141,6 @@
         this.context.setCaptureTarget(journey.trip, marksFor(journey));
         this.sources = journey.packing.entries.length === 0 ? await this.context.deps.journeys.copySources(journey.trip.id) : [];
       }
-      this.paint();
     }
     paint() {
       if (!this.root) return;
@@ -10345,6 +10458,62 @@
       const groups = [.../* @__PURE__ */ new Set([...this.journey.things.groups.map((group) => group.name), ...this.journey.packing.categories])];
       openItemSheet(this.context, entry, groups, () => this.refresh());
     }
+    /**
+     * Saves a tick as it looked when tapped (`wasOn`), against what is stored by now: a thing,
+     * a group's ring, a plan or a habit. Nothing changes if it already is what you asked for.
+     */
+    async saveTick(action, wasOn) {
+      if (this.unread) {
+        await this.load();
+        this.unread = false;
+      }
+      const journey = this.journey;
+      if (!journey) return;
+      const deps = this.context.deps;
+      const rule = THINGS_MODES[journey.things.mode];
+      const id = action.dataset.id ?? "";
+      try {
+        switch (action.dataset.act) {
+          case "toggle": {
+            const entry = journey.packing.entries.find((candidate) => candidate.tripItem.id === id);
+            if (!entry) return;
+            if (entry.tripItem.maybe) {
+              if (!wasOn) await deps.packing.settle(id, rule.target);
+              break;
+            }
+            const state = entry.tripItem.state;
+            if (wasOn ? state === rule.target : rule.pending.includes(state)) await toggleThing(deps.packing, id, journey.things.mode);
+            break;
+          }
+          case "group-toggle": {
+            const group = journey.things.groups.find((candidate) => candidate.name === action.dataset.group);
+            if (!group) return;
+            const decided = group.entries.filter((entry) => !entry.tripItem.maybe);
+            if (wasOn) await deps.packing.setStates(journey.trip.id, decided.filter((entry) => entry.tripItem.state === rule.target).map((entry) => entry.tripItem.id), rule.undo);
+            else await deps.packing.setStates(journey.trip.id, decided.filter((entry) => rule.pending.includes(entry.tripItem.state)).map((entry) => entry.tripItem.id), rule.target);
+            break;
+          }
+          case "complete": {
+            const done = !wasOn;
+            if (action.dataset.kind === "event") await deps.itinerary.setCompleted(id, done);
+            else if (action.dataset.kind === "payment") await deps.money.setPayablePaid(id, done);
+            else if (action.dataset.kind === "prep") await deps.preparation.setCompleted(id, done);
+            else if (action.dataset.kind === "goal") await deps.goalsHabits.setGoalCompleted(id, done);
+            else await deps.tasks.setCompleted(id, done);
+            break;
+          }
+          case "habit":
+            await deps.travel.setHabitSatisfied(id, journey.trip.id, journey.today, !wasOn);
+            break;
+        }
+        this.context.changed();
+        if (this.ticksWaiting <= 1) await this.refresh();
+        else this.unread = true;
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+        await this.refresh().catch(() => void 0);
+      }
+    }
     async onClick(event) {
       const action = closestAction(event);
       const journey = this.journey;
@@ -10361,6 +10530,19 @@
         this.held = void 0;
         return;
       }
+      if (TICKS.includes(action.dataset.act ?? "")) {
+        const wasOn = action.getAttribute("aria-pressed") === "true";
+        if (action.dataset.act === "group-toggle") haptic(wasOn ? 6 : [8, 40, 14]);
+        else haptic();
+        anticipate(action);
+        this.ticksWaiting += 1;
+        try {
+          await this.saveInTurn(() => this.saveTick(action, wasOn));
+        } finally {
+          this.ticksWaiting -= 1;
+        }
+        return;
+      }
       const deps = this.context.deps;
       const tripId = journey.trip.id;
       try {
@@ -10370,30 +10552,6 @@
             haptic(4);
             await this.refresh();
             return;
-          case "toggle": {
-            haptic();
-            anticipate(action);
-            const id = action.dataset.id;
-            const entry = journey.packing.entries.find((candidate) => candidate.tripItem.id === id);
-            if (entry?.tripItem.maybe) await deps.packing.settle(id, THINGS_MODES[journey.things.mode].target);
-            else await toggleThing(deps.packing, id, journey.things.mode);
-            break;
-          }
-          case "group-toggle": {
-            const group = journey.things.groups.find((candidate) => candidate.name === action.dataset.group);
-            if (!group) return;
-            const rule = THINGS_MODES[journey.things.mode];
-            const decided = group.entries.filter((entry) => !entry.tripItem.maybe);
-            anticipate(action);
-            if (group.complete) {
-              await deps.packing.setStates(tripId, decided.filter((entry) => entry.tripItem.state === rule.target).map((entry) => entry.tripItem.id), rule.undo);
-              haptic(6);
-            } else {
-              await deps.packing.setStates(tripId, decided.filter((entry) => rule.pending.includes(entry.tripItem.state)).map((entry) => entry.tripItem.id), rule.target);
-              haptic([8, 40, 14]);
-            }
-            break;
-          }
           case "group-add":
             this.adding = action.dataset.group ?? "";
             this.paint();
@@ -10462,18 +10620,6 @@
               void this.refresh();
             });
             return;
-          case "complete": {
-            haptic();
-            const done = action.dataset.done !== "1";
-            anticipate(action);
-            const id = action.dataset.id ?? "";
-            if (action.dataset.kind === "event") await deps.itinerary.setCompleted(id, done);
-            else if (action.dataset.kind === "payment") await deps.money.setPayablePaid(id, done);
-            else if (action.dataset.kind === "prep") await deps.preparation.setCompleted(id, done);
-            else if (action.dataset.kind === "goal") await deps.goalsHabits.setGoalCompleted(id, done);
-            else await deps.tasks.setCompleted(id, done);
-            break;
-          }
           case "open-moment": {
             const id = action.dataset.id ?? "";
             const refresh = () => this.refresh();
@@ -10482,13 +10628,6 @@
             else if (action.dataset.kind === "prep") await openPrepSheet(this.context, id, refresh);
             else if (action.dataset.kind === "payment") await openPayableSheet(this.context, journey.trip, id, refresh);
             return;
-          }
-          case "habit": {
-            haptic();
-            const done = action.dataset.done !== "1";
-            anticipate(action);
-            await deps.travel.setHabitSatisfied(action.dataset.id, tripId, journey.today, done);
-            break;
           }
           case "library":
             await openLibrarySheet(this.context, journey.trip.id, new Set(journey.packing.entries.map((entry) => entry.item.id)), () => this.refresh());
@@ -10807,7 +10946,7 @@
           const [date = "", time = "12:00"] = intent.when.split("T");
           const [hour = 12, minute = 0] = time.split(":").map(Number);
           const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
-          return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>`;
+          return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : intent.kind === "event" && !intent.until ? " · all day" : ""}</small>`;
         }
         case "note":
           return html`<strong>${intent.text.length > 48 ? `${intent.text.slice(0, 48)}…` : intent.text}</strong>`;
@@ -10819,7 +10958,7 @@
           const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
           const [date = "", time = "00:00"] = (intent.when ?? "").split("T");
           const [hour = 0, minute = 0] = time.split(":").map(Number);
-          return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}`;
+          return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}`;
         }
       }
     }

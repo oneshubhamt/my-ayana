@@ -57,3 +57,17 @@ export function anticipate(button: HTMLElement): void {
         press(button, on);
     }
 }
+
+/**
+ * Saves run one after another, in the order they were tapped. Each shows at once, but a
+ * second tap on the same thing is saved only after the first, so it acts on what you saw
+ * (packed, then unpacked) rather than on what was stored a moment before.
+ */
+export function inTurn(): <T>(work: () => Promise<T>) => Promise<T> {
+    let last: Promise<unknown> = Promise.resolve();
+    return <T>(work: () => Promise<T>) => {
+        const next = last.then(work, work);
+        last = next.catch(() => undefined);
+        return next;
+    };
+}

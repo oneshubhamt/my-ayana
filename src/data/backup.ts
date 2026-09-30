@@ -49,8 +49,8 @@ const BACKUP_RECORD_SCHEMAS: Readonly<Record<UserStoreName, RecordSchema>> =
     [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity"] },
     [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe", "toGet", "position"] },
     [STORES.people]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: ["phone", "email", "otherContact", "socialLink", "notes"] },
-    [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote"] },
-    [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone"] },
+    [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote", "fromPlanId"] },
+    [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone", "allDay", "endDate"] },
     [STORES.documents]: { key: "id", required: ["id", "title", "kind", "reusable", "createdAt", "updatedAt"], optional: ["tripId", "referenceNumber", "externalUrl", "notes"] },
     [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
     [STORES.places]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
@@ -184,11 +184,11 @@ function fieldIsValid(
   field: string,
   value: unknown,
 ): boolean {
-  if (["id", "tripId", "habitId", "itemId", "personId", "placeId", "categoryId", "expenseId"].includes(field)) return isNonEmptyText(value);
+  if (["id", "tripId", "habitId", "itemId", "personId", "placeId", "categoryId", "expenseId", "fromPlanId"].includes(field)) return isNonEmptyText(value);
   if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt"].includes(field)) return isInstant(value);
   if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
   if (field === "timeZone") return isTimeZone(value);
-  if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "maybe", "toGet"].includes(field)) return typeof value === "boolean";
+  if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "maybe", "toGet", "allDay"].includes(field)) return typeof value === "boolean";
   if (field === "budgetAmount") return isNonNegativeNumber(value);
   if (field === "amount") return isPositiveNumber(value);
   if (field === "position") return Number.isInteger(value) && Number(value) >= 0 && Number(value) < 100_000;

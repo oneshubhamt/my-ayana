@@ -334,7 +334,7 @@ export class AppShell {
                 const [date = "", time = "12:00"] = intent.when.split("T");
                 const [hour = 12, minute = 0] = time.split(":").map(Number);
                 const today = Temporal.dateInTimeZone(new Date(), zone);
-                return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>`;
+                return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : intent.kind === "event" && !intent.until ? " · all day" : ""}</small>`;
             }
             case "note":
                 return html`<strong>${intent.text.length > 48 ? `${intent.text.slice(0, 48)}…` : intent.text}</strong>`;
@@ -346,7 +346,7 @@ export class AppShell {
                 const today = Temporal.dateInTimeZone(new Date(), zone);
                 const [date = "", time = "00:00"] = (intent.when ?? "").split("T");
                 const [hour = 0, minute = 0] = time.split(":").map(Number);
-                return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}`;
+                return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}`;
             }
         }
     }

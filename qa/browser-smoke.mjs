@@ -327,6 +327,22 @@ try {
   await waitFor(`[...document.querySelectorAll(".pouch.is-complete")].some((pouch) => pouch.textContent.includes("Bedding"))`, "Ticking the group packs all of it.");
   await evaluateFor(sessionId, `[...document.querySelectorAll(".pouch")].find((pouch) => pouch.textContent.includes("Bedding")).querySelector('[data-act="group-toggle"]').click() ?? true`);
   await waitFor(`[...document.querySelectorAll(".pouch")].some((pouch) => pouch.textContent.includes("Bedding") && !pouch.classList.contains("is-complete") && pouch.querySelector(".pouch__tick").getAttribute("aria-label").includes("0 of 2"))`, "Ticking it again unpacks the group.");
+  // Two quick taps are saved in turn: the second acts on what the first showed, so they cancel out.
+  await evaluateFor(sessionId, `(() => {
+    const ring = () => [...document.querySelectorAll(".pouch")].find((pouch) => pouch.textContent.includes("Bedding")).querySelector('[data-act="group-toggle"]');
+    ring().click();
+    ring().click();
+    const blankets = [...document.querySelectorAll(".token")].find((token) => token.textContent.includes("Blankets"));
+    blankets.click();
+    blankets.click();
+    return true;
+  })()`);
+  await delay(1500);
+  check(await evaluateFor(sessionId, `(() => {
+    const pouch = [...document.querySelectorAll(".pouch")].find((candidate) => candidate.textContent.includes("Bedding"));
+    const blankets = [...document.querySelectorAll(".token")].find((token) => token.textContent.includes("Blankets"));
+    return !pouch.classList.contains("is-complete") && pouch.querySelector(".pouch__tick").getAttribute("aria-label").includes("0 of 2") && blankets.getAttribute("aria-pressed") === "false";
+  })()`), "Two quick taps on a group, or on a thing, cancel out once saved.");
 
   // Hold and carry a thing into another group (a tall screen, so both groups are in view).
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 2600, deviceScaleFactor: 1, mobile: true }, sessionId);
@@ -588,6 +604,24 @@ try {
   check(await count(".people-everyone") === 1, "“Everyone you've met” is one tap away.");
   await click('#expected [data-act="met"]');
   await waitFor(`!document.querySelector("#expected") && document.querySelector(".face-grid")?.textContent.includes("Ravi")`, "Once met, they join the people you met.");
+
+  // Plans without a time are all day; stays span their days; unticking takes meetings back.
+  await go(`#/trip/${weekend}`, "trip");
+  await capture("staying with Mira today to tomorrow");
+  await submitCapture();
+  await waitFor(`[...document.querySelectorAll("#chapter-days .moment")].some((row) => row.textContent.includes("Staying with Mira") && row.querySelector(".moment__clock")?.textContent.trim() === "1 of 2")`, "A stay from today to tomorrow shows on today as 1 of 2.");
+  await capture("picnic by the river today");
+  await waitFor(`document.querySelector(".capture-hint__what")?.textContent.includes("all day")`, "A plan without a time is read as all day.");
+  await submitCapture();
+  await waitFor(`[...document.querySelectorAll("#chapter-days .moment")].some((row) => row.textContent.includes("Picnic by the river") && row.querySelector(".moment__clock")?.textContent.trim() === "all day")`, "It sits on the day as all day.");
+  await capture("meet Kiran today 11:30pm");
+  await submitCapture();
+  const kiran = `[...document.querySelectorAll("#chapter-days .moment")].find((row) => row.textContent.includes("Meet Kiran"))`;
+  await waitFor(`${kiran}?.querySelector('[data-act="complete"]')`, "The plan to meet Kiran is on the rail.");
+  await evaluateFor(sessionId, `${kiran}.querySelector('[data-act="complete"]').click() ?? true`);
+  await waitFor(`[...document.querySelectorAll("#chapter-company .face")].some((face) => face.textContent.includes("Kiran") && !face.querySelector(".is-expected"))`, "Ticking the plan meets Kiran.");
+  await evaluateFor(sessionId, `${kiran}.querySelector('[data-act="complete"]').click() ?? true`);
+  await waitFor(`[...document.querySelectorAll("#chapter-company .face")].some((face) => face.textContent.includes("Kiran") && face.querySelector(".is-expected"))`, "Unticking it takes the meeting back: Kiran is expected again.");
 
   // The journal, away: today's rhythm first, intentions folded to a count.
   await go(`#/trip/${weekend}/journal`, "trip-section");

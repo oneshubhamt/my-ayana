@@ -134,14 +134,18 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
     const chosenExpenses = new Set<ExpenseId>(event.expenseIds);
     const documentNames = documents.filter((document) => event.documentIds.includes(document.id)).map((document) => document.title).join(", ");
     const currency = moneyCatalog.settings.currency;
-    const body = (message = "") => html`<form class="form">
+    const body = (message = "") => html`<form class="form plan-form">
         <label class="field field--hero"><span class="field__label">What</span><input name="title" maxlength="180" required value="${event.title}"></label>
         <div class="field-row">
             <label class="field"><span class="field__label">Day</span><input type="date" name="date" required value="${when.date}"></label>
-            <label class="field"><span class="field__label">Time</span><input type="time" name="time" required value="${when.time}"></label>
+            <label class="field plan-form__time"><span class="field__label">Time</span><input type="time" name="time" value="${event.allDay ? "" : when.time}"></label>
+        </div>
+        <div class="field-row plan-form__span">
+            <label class="toggle"><input type="checkbox" name="allDay" ${event.allDay ? "checked" : ""}><span>All day</span></label>
+            <label class="field"><span class="field__label">Last day, if longer</span><input type="date" name="until" value="${event.endDate ?? ""}" min="${when.date}"></label>
         </div>
         <label class="field"><span class="field__label">Where</span><input name="location" maxlength="180" placeholder="Optional" value="${event.location ?? ""}"></label>
-        <fieldset class="choices choices--scroll">
+        <fieldset class="choices choices--scroll plan-form__remind">
             <legend class="field__label">Remind me</legend>
             ${REMINDERS.map((option) => html`<button class="chip ${option.value === reminder ? "is-on" : ""}" type="button" data-act="reminder" data-value="${option.value}">${option.label}</button>`)}
         </fieldset>
@@ -176,7 +180,10 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
                 for (const personId of newNames.length ? await context.deps.people.idsFor(newNames) : []) chosenPeople.add(personId);
                 await context.deps.itinerary.update(id, {
                     title: formValue(form, "title"),
-                    startsAtLocal: `${formValue(form, "date")}T${formValue(form, "time")}`,
+                    // No time given, or "All day": the plan belongs to the whole day.
+                    allDay: formChecked(form, "allDay") || !formValue(form, "time"),
+                    startsAtLocal: `${formValue(form, "date")}T${formValue(form, "time") || "00:00"}`,
+                    endDate: formValue(form, "until"),
                     timeZone: formValue(form, "timeZone").trim() || trip.timeZone,
                     location: formValue(form, "location"),
                     notes: formValue(form, "notes"),

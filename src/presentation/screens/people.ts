@@ -100,7 +100,7 @@ export class PeopleScreen implements Screen {
     /** Someone from your plans, not met yet: the plan's when and where, and one tap to say you've met. */
     private expectedCard(person: ExpectedPerson, today: string): SafeHtml {
         const date = Temporal.instantToTripLocal(person.at, person.timeZone).slice(0, 10);
-        const when = `${dayName(date, today)}${person.allDay ? "" : ` · ${clock(person.at, person.timeZone)}`}`;
+        const when = `${dayName(date, today)}${person.until ? ` – ${dayName(person.until, today)}` : ""}${person.allDay ? "" : ` · ${clock(person.at, person.timeZone)}`}`;
         return html`<div class="face-card face-card--expected" data-key="expected-${person.id}">
             <button class="face-card__open" type="button" data-act="plan" data-id="${person.planId}">
                 <span class="face__avatar face__avatar--large is-expected" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>

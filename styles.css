@@ -1133,6 +1133,10 @@ body.is-dragging { -webkit-user-select: none; user-select: none; cursor: grabbin
 .field input, .field select, .field textarea { min-width: 0; max-width: 100%; }
 .toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
+/* A plan for the whole day has no time and nothing to count a reminder back from. */
+.plan-form:has(input[name="allDay"]:checked) :is(.plan-form__time, .plan-form__remind) { display: none; }
+.plan-form__span { align-items: end; }
+.plan-form:has(input[name="allDay"]:checked) .field-row:has(.plan-form__time) { grid-template-columns: minmax(0, 1fr); }
 .disclosure > summary { cursor: pointer; color: var(--ink-2); font-weight: 600; min-height: 40px; display: flex; align-items: center; }
 .disclosure[open] { display: grid; gap: 16px; }
 .choices { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; }

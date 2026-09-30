@@ -1,5 +1,5 @@
 import type { ItineraryRepository, TripRepository } from "../../data";
-import type { IanaTimeZone, ItineraryEvent, ItineraryEventId, ReminderMinutesBefore, TripId } from "../../domain";
+import type { IanaTimeZone, ISODate, ItineraryEvent, ItineraryEventId, ReminderMinutesBefore, TripId } from "../../domain";
 import { Dates, Records, Temporal, Text } from "../foundation";
 import { TripSelectors } from "../selectors";
 import type { TripSnapshotLoader } from "../snapshots";
@@ -16,7 +16,7 @@ export class ItineraryValidationError extends Error {
 }
 
 type NormalizedItinerary = Pick<ItineraryEvent, "title" | "startsAt" | "personIds" | "documentIds" | "expenseIds">
-    & { readonly [K in "location" | "timeZone" | "reminderMinutesBefore" | "notes"]: ItineraryEvent[K] | undefined };
+    & { readonly [K in "location" | "timeZone" | "reminderMinutesBefore" | "notes" | "allDay" | "endDate"]: ItineraryEvent[K] | undefined };
 
 export class ItineraryService {
     constructor(
@@ -25,7 +25,7 @@ export class ItineraryService {
         private readonly snapshotLoader: TripSnapshotLoader,
         private readonly tripRepository: TripRepository,
         /** Ticking a plan with people in it records meeting them. */
-        private readonly meetings?: { meetFromPlan(event: ItineraryEvent): Promise<number> },
+        private readonly meetings?: { meetFromPlan(event: ItineraryEvent): Promise<number>; unmeetFromPlan(event: ItineraryEvent): Promise<number> },
     ) {}
     async catalog(tripId: TripId): Promise<ItineraryCatalog> {
         const [snapshot, trip] = await Promise.all([
@@ -79,6 +79,7 @@ export class ItineraryService {
         const next = Records.patch(existing, { completed, updatedAt: Records.now() });
         await this.itineraryRepository.save(next);
         if (completed) await this.meetings?.meetFromPlan(next);
+        else await this.meetings?.unmeetFromPlan(next);
         return next;
     }
     private async normalize(input: ItineraryInput, tripId: TripId): Promise<NormalizedItinerary> {
@@ -90,7 +91,17 @@ export class ItineraryService {
         if (override && !Temporal.isValidTimeZone(override))
             throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
         const effectiveTimeZone = override || tripTimeZone;
-        const startsAt = Dates.localDateTimeToIso(input.startsAtLocal ?? "", effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", fail);
+        // A plan for the whole day keeps only its date, at local midnight.
+        const allDay = Boolean(input.allDay);
+        const local = input.startsAtLocal ?? "";
+        const startsAt = Dates.localDateTimeToIso(allDay && local.length >= 10 ? `${local.slice(0, 10)}T00:00` : local, effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", fail);
+        const startDate = Temporal.dateInTimeZone(new Date(startsAt), effectiveTimeZone);
+        const rawEnd = input.endDate?.trim();
+        if (rawEnd && !Dates.isIsoDate(rawEnd))
+            throw new ItineraryValidationError("Choose a valid last day.");
+        if (rawEnd && rawEnd < startDate)
+            throw new ItineraryValidationError("The last day can't come before the first.");
+        const endDate = rawEnd && rawEnd > startDate ? rawEnd as ISODate : undefined;
         const timeZone = override && override !== tripTimeZone ? override as IanaTimeZone : undefined;
         const personIds = [...new Set(input.personIds ?? [])];
         const expenseIds = [...new Set(input.expenseIds ?? [])];
@@ -113,7 +124,10 @@ export class ItineraryService {
             expenseIds,
             timeZone,
             location: Text.optional(input.location, 180, "Keep the location under 180 characters.", fail),
-            reminderMinutesBefore: this.normalizeReminder(input.reminderMinutesBefore),
+            // A reminder needs a time to count back from.
+            reminderMinutesBefore: allDay ? undefined : this.normalizeReminder(input.reminderMinutesBefore),
+            allDay: allDay || undefined,
+            endDate,
             notes: Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", fail),
         };
     }

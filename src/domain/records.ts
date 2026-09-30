@@ -139,6 +139,8 @@ export interface Encounter extends TimestampedRecord {
   readonly context?: string;
   readonly notes?: string;
   readonly followUpNote?: string;
+  /** The plan whose tick recorded this meeting; unticking it takes the meeting back if it's untouched. */
+  readonly fromPlanId?: ItineraryEventId;
 }
 
 export interface ItineraryEvent extends TimestampedRecord {
@@ -154,6 +156,10 @@ export interface ItineraryEvent extends TimestampedRecord {
   readonly reminderMinutesBefore?: ReminderMinutesBefore;
   readonly notes?: string;
   readonly timeZone?: IanaTimeZone;
+  /** Belongs to the whole day rather than a time (stored at local midnight). */
+  readonly allDay?: boolean;
+  /** The last day of a plan that spans several days ("staying with Meera sat to mon"), inclusive. */
+  readonly endDate?: ISODate;
 }
 
 interface DocumentBase extends TimestampedRecord {

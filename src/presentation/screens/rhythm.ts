@@ -1,5 +1,5 @@
 import { marksFor } from "../shortcut";
-import { anticipate } from "../anticipate";
+import { anticipate, inTurn } from "../anticipate";
 import { Temporal, parseHabit, type GoalsHabitsCatalog, type JourneyGlance, type HabitStatus } from "../../application";
 import type { Habit, HabitCadence, HabitId, ISODate, Trip, TripId, WorkItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
@@ -18,6 +18,9 @@ export class RhythmScreen implements Screen {
     private statuses: HabitStatus[] = [];
     private glance: JourneyGlance | undefined;
     private today = "";
+
+    /** Quick taps are saved one after another, each as it looked when tapped. */
+    private readonly saveInTurn = inTurn();
 
     constructor(private readonly context: ScreenContext, private readonly tripId: TripId) {}
 
@@ -164,14 +167,14 @@ export class RhythmScreen implements Screen {
                     haptic();
                     const done = action.dataset.done !== "1";
                     anticipate(action);
-                    await this.context.deps.goalsHabits.setGoalCompleted(id as WorkItemId, done);
+                    await this.saveInTurn(() => this.context.deps.goalsHabits.setGoalCompleted(id as WorkItemId, done));
                     break;
                 }
                 case "check": {
                     haptic();
                     const done = action.dataset.done !== "1";
                     anticipate(action);
-                    await this.context.deps.travel.setHabitSatisfied(id as HabitId, this.tripId, this.today as ISODate, done);
+                    await this.saveInTurn(() => this.context.deps.travel.setHabitSatisfied(id as HabitId, this.tripId, this.today as ISODate, done));
                     break;
                 }
                 case "goal":

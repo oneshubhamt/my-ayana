@@ -407,6 +407,10 @@ export interface TripItemUpdateInput {
 export interface ItineraryInput {
     readonly title?: string;
     readonly startsAtLocal?: string;
+    /** The whole day: only the date of startsAtLocal counts. */
+    readonly allDay?: boolean;
+    /** Last day, for a plan that spans several days ("YYYY-MM-DD"); empty for one day. */
+    readonly endDate?: string;
     readonly timeZone?: string;
     readonly location?: string;
     readonly notes?: string;

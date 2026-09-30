@@ -176,7 +176,13 @@ export class CaptureService {
                 });
                 return { kind: "expense", label: `Spent · ${intent.text}`, tripId: trip.id };
             case "event":
-                await this.itinerary.create(trip.id, { title: intent.text, startsAtLocal: intent.when ?? defaultWhen(trip, new Date()) });
+                // Written without a time, a plan belongs to the whole day.
+                await this.itinerary.create(trip.id, {
+                    title: intent.text,
+                    startsAtLocal: intent.when ?? defaultWhen(trip, new Date()),
+                    allDay: !intent.hasTime,
+                    ...(intent.until ? { endDate: intent.until } : {}),
+                });
                 return { kind: "event", label: `Planned · ${intent.text}`, tripId: trip.id };
             case "task":
                 if (intent.beforeTrip) {
@@ -212,6 +218,8 @@ export class CaptureService {
                 await this.itinerary.create(trip.id, {
                     title: intent.planTitle ?? `Meet ${names.join(" and ")}`,
                     startsAtLocal: intent.when ?? `${defaultWhen(trip, new Date()).slice(0, 10)}T00:00`,
+                    allDay: !intent.hasTime,
+                    ...(intent.until ? { endDate: intent.until } : {}),
                     personIds,
                     ...(intent.place ? { location: intent.place } : {}),
                     ...(intent.detail ? { notes: intent.detail } : {}),

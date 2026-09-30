@@ -130,6 +130,17 @@ badGoalBackup.data.workItems[0].completedAt = "yesterday";
 assert.throws(() => Data.validateBackup(badGoalBackup), Data.BackupValidationError);
 checks += 1;
 
+const planBackup = structuredClone(goalBackup);
+planBackup.data.people.push({ id: "person-1", name: "Meera", createdAt: stamp, updatedAt: stamp });
+planBackup.data.itineraryEvents.push({ id: "plan-1", tripId: "trip-1", title: "Staying with Meera", startsAt: stamp, personIds: ["person-1"], documentIds: [], expenseIds: [], completed: true, allDay: true, endDate: "2026-10-03", createdAt: stamp, updatedAt: stamp });
+planBackup.data.encounters.push({ id: "encounter-1", tripId: "trip-1", personId: "person-1", fromPlanId: "plan-1", createdAt: stamp, updatedAt: stamp });
+const plans = Data.validateBackup(planBackup).data;
+check(plans.itineraryEvents[0].allDay === true && plans.itineraryEvents[0].endDate === "2026-10-03" && plans.encounters[0].fromPlanId === "plan-1", "All-day and multi-day plans, and meetings from a plan, validate.");
+const badPlanBackup = structuredClone(planBackup);
+badPlanBackup.data.itineraryEvents[0].endDate = "next week";
+assert.throws(() => Data.validateBackup(badPlanBackup), Data.BackupValidationError);
+checks += 1;
+
 const danglingBackup = structuredClone(validBackup);
 danglingBackup.data.habits.push({
   id: "habit-1",

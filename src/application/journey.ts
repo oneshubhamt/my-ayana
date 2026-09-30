@@ -86,6 +86,17 @@ export interface TimelineEntry {
     readonly amount?: number;
     /** The people in a plan. */
     readonly people?: readonly { readonly id: string; readonly name: string; readonly met: boolean }[];
+    /** A plan over several days: which of its days this is. */
+    readonly span?: { readonly day: number; readonly of: number };
+}
+
+/** The local days a plan covers: its start day, through its last day if it spans several. */
+export function planDays(event: { readonly startsAt: string; readonly endDate?: ISODate | undefined }, timeZone: string): ISODate[] {
+    const start = Temporal.dateInTimeZone(new Date(event.startsAt), timeZone);
+    if (!event.endDate || event.endDate <= start) return [start];
+    const days: ISODate[] = [];
+    for (let date = start; date <= event.endDate && days.length < 60; date = Temporal.addDays(date, 1)) days.push(date);
+    return days;
 }
 
 export interface TimelineGroup {
@@ -178,6 +189,8 @@ export interface ExpectedPerson {
     readonly timeZone: string;
     readonly allDay: boolean;
     readonly location?: string;
+    /** The last day, for a plan over several days. */
+    readonly until?: ISODate;
     readonly isToday: boolean;
 }
 
@@ -194,9 +207,11 @@ export function selectExpected(snapshot: Pick<TripSnapshot, "itineraryEvents" | 
             if (!person || met.has(personId) || soonest.has(personId)) continue;
             soonest.set(personId, {
                 id: person.id, name: person.name, planId: event.id, plan: event.title, at: event.startsAt, timeZone: zone,
-                allDay: isMidnight(event.startsAt, zone),
+                allDay: Boolean(event.allDay),
                 ...(event.location ? { location: event.location } : {}),
-                isToday: Temporal.dateInTimeZone(new Date(event.startsAt), zone) === today,
+                ...(event.endDate ? { until: event.endDate } : {}),
+                // A stay counts on every one of its days.
+                isToday: planDays(event, zone).includes(today),
             });
         }
     }
@@ -210,7 +225,7 @@ export function selectGlance(snapshot: TripSnapshot, trip: Trip, today: ISODate,
     const dates = Array.from({ length: Math.min(dayCount, 120) }, (_, index) => Temporal.addDays(trip.startDate, index));
     const counts = new Map<string, number>();
     const bump = (date: string | undefined) => { if (date) counts.set(date, (counts.get(date) ?? 0) + 1); };
-    for (const event of snapshot.itineraryEvents) bump(Temporal.dateInTimeZone(new Date(event.startsAt), Temporal.resolveEventTimeZone(event, trip)));
+    for (const event of snapshot.itineraryEvents) planDays(event, Temporal.resolveEventTimeZone(event, trip)).forEach(bump);
     for (const task of snapshot.tasks) if (task.dueAt) bump(Temporal.dateInTimeZone(new Date(task.dueAt), zone));
     for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueDate);
     const spentOn = new Map<string, number>();
@@ -360,17 +375,22 @@ export function selectTimeline(snapshot: Pick<TripSnapshot, "itineraryEvents" | 
     const met = new Set((snapshot.encounters ?? []).map((encounter) => encounter.personId));
     for (const event of snapshot.itineraryEvents) {
         const zone = Temporal.resolveEventTimeZone(event, trip);
-        const date = Temporal.dateInTimeZone(new Date(event.startsAt), zone);
-        if (date < today) continue;
+        const days = planDays(event, zone);
+        if ((days[days.length - 1] ?? "") < today) continue;
         const people = event.personIds.flatMap((id) => {
             const person = peopleById.get(id);
             return person ? [{ id: person.id, name: person.name, met: met.has(person.id) }] : [];
         });
-        push(date, {
-            kind: "event", id: event.id, title: event.title, done: event.completed, at: event.startsAt, timeZone: zone,
-            ...(event.location ? { location: event.location } : {}),
-            ...(isMidnight(event.startsAt, zone) ? { allDay: true } : {}),
-            ...(people.length ? { people } : {}),
+        // A plan over several days sits on each of them; on later days it belongs to the whole day.
+        days.forEach((date, index) => {
+            if (date < today) return;
+            push(date, {
+                kind: "event", id: event.id, title: event.title, done: event.completed, at: event.startsAt, timeZone: zone,
+                ...(event.location ? { location: event.location } : {}),
+                ...(event.allDay || index > 0 ? { allDay: true } : {}),
+                ...(people.length ? { people } : {}),
+                ...(days.length > 1 ? { span: { day: index + 1, of: days.length } } : {}),
+            });
         });
     }
     const recentlyDone = (updatedAt: string) => Temporal.dateInTimeZone(new Date(updatedAt), timeZone) === today;
@@ -447,10 +467,12 @@ export function selectJourney(
     const packing = selectPacking(snapshot);
     const timeline = selectTimeline(snapshot, trip, now, phase);
     const nowIso = now.toISOString();
-    const next = timeline
-        .flatMap((group) => group.entries)
-        .filter((entry) => !entry.done && (entry.kind !== "event" || (entry.at ?? "") >= nowIso))
-        .find((entry) => entry.at !== undefined);
+    // What's next: the first open thing with a time, on its day; a plan for the whole day
+    // still counts while its day lasts, though a timed plan that day comes first.
+    const open = (entry: TimelineEntry) => !entry.done && entry.at !== undefined && (entry.kind !== "event" || entry.allDay || (entry.at ?? "") >= nowIso);
+    const nextGroup = timeline.find((group) => group.entries.some(open));
+    const nextEntries = nextGroup?.entries.filter(open) ?? [];
+    const next = nextEntries.find((entry) => !entry.allDay) ?? nextEntries[0];
     const clock = Temporal.zonedParts(now, timeZone);
     const habits = habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active");
     return {

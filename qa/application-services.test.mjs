@@ -296,18 +296,50 @@ await planned.setCompleted(meetPlan.id, false);
 await planned.setCompleted(meetPlan.id, true);
 check((await encounterRepo.listForTrip(short.id)).length === 2, "Ticking again doesn't meet anyone twice.");
 
+// Unticking takes back the meetings the tick recorded, unless you've written into one since.
+await planned.setCompleted(meetPlan.id, false);
+check((await encounterRepo.listForTrip(short.id)).length === 0, "Unticking a plan takes back the meetings its tick recorded.");
+await planned.setCompleted(meetPlan.id, true);
+const [kept] = await encounterRepo.listForTrip(short.id);
+await remember.updateEncounter(kept.id, { personId: kept.personId, context: kept.context, place: kept.place, notes: "Brought mangoes" });
+await planned.setCompleted(meetPlan.id, false);
+const left = await encounterRepo.listForTrip(short.id);
+check(left.length === 1 && left[0].notes === "Brought mangoes", "A meeting you wrote into stays when the plan is unticked.");
+
+// Plans for the whole day, and plans over several days.
+const allDay = await planned.create(short.id, { title: "Temple day", startsAtLocal: "2026-10-01T15:30", allDay: true, reminderMinutesBefore: 60 });
+check(allDay.allDay === true && allDay.startsAt === "2026-09-30T18:30:00.000Z" && allDay.reminderMinutesBefore === undefined, "A plan for the whole day sits at local midnight, with no reminder.");
+const timed = await planned.update(allDay.id, { title: "Temple day", startsAtLocal: "2026-10-01T15:30", allDay: false });
+check(!("allDay" in timed) && timed.startsAt === "2026-10-01T10:00:00.000Z", "Turning all-day off gives it back its time.");
+const stay = await planned.create(short.id, { title: "Staying with Meera", startsAtLocal: "2026-09-30T00:00", allDay: true, endDate: "2026-10-02" });
+check(stay.endDate === "2026-10-02", "A plan can span several days.");
+check((await planned.create(short.id, { title: "One day", startsAtLocal: "2026-09-30T10:00", endDate: "2026-09-30" })).endDate === undefined, "A last day equal to the first is just one day.");
+await assert.rejects(() => planned.create(short.id, { title: "Backwards", startsAtLocal: "2026-10-02T10:00", endDate: "2026-10-01" }), /can't come before/);
+checks += 1;
+
+// On the timeline, a stay sits on each of its days; what's next prefers a timed plan that day.
+const trip = { id: "t", name: "T", kind: "short", startDate: "2026-09-29", endDate: "2026-10-04", timeZone: "Asia/Kolkata" };
+const timeline = Application.selectTimeline({
+  itineraryEvents: [
+    { id: "s", tripId: "t", title: "Staying with Meera", startsAt: "2026-09-29T18:30:00.000Z", allDay: true, endDate: "2026-10-02", personIds: [], documentIds: [], expenseIds: [], completed: false },
+  ],
+  tasks: [], preparationTasks: [], payables: [],
+}, trip, new Date("2026-09-30T06:30:00.000Z"), "away");
+const spans = timeline.filter((group) => group.key === "day").map((group) => `${group.date}:${group.entries[0].span?.day}/${group.entries[0].span?.of}:${group.entries[0].allDay}`);
+check(spans.join(",") === "2026-09-30:1/3:true,2026-10-01:2/3:true,2026-10-02:3/3:true", `A stay sits on each of its days (${spans.join(",")}).`);
+
 // Who you're expecting: people in open plans, not met on this journey, each once at their soonest plan.
 const expected = Application.selectExpected({
   itineraryEvents: [
     { id: "e2", tripId: "t", title: "Coffee with Ana", startsAt: "2026-10-02T04:30:00.000Z", personIds: ["ana", "joe"], completed: false },
-    { id: "e1", tripId: "t", title: "Meet Ana", startsAt: "2026-10-01T18:30:00.000Z", personIds: ["ana"], completed: false },
+    { id: "e1", tripId: "t", title: "Meet Ana", startsAt: "2026-10-01T18:30:00.000Z", allDay: true, personIds: ["ana"], completed: false },
     { id: "e3", tripId: "t", title: "Old plan", startsAt: "2026-09-30T04:30:00.000Z", personIds: ["kim"], completed: true },
   ],
   people: [{ id: "ana", name: "Ana" }, { id: "joe", name: "Joe" }, { id: "kim", name: "Kim" }, { id: "lee", name: "Lee" }],
   encounters: [{ personId: "joe" }],
 }, { timeZone: "Asia/Kolkata" }, "2026-10-02");
 check(expected.map((person) => `${person.id}:${person.planId}`).join(",") === "ana:e1", "Expected: soonest open plan, not yet met, each person once.");
-check(expected[0].allDay === true && expected[0].isToday === true, "A plan at local midnight belongs to the whole day.");
+check(expected[0].allDay === true && expected[0].isToday === true, "A plan for the whole day, expected today.");
 
 await trips.delete(short.id);
 check((await trips.get(short.id)) === undefined, "Trip delete succeeds.");

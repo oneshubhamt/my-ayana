@@ -36,7 +36,11 @@ Permanent entities remain separate from trip-specific state where the distinctio
 
 Record IDs define identity; display names are labels. Duplicate Person and Place names are valid, but capture reuses a person of the same name rather than creating a second one.
 
-Someone *expected* is derived, not stored: a person linked to one of the journey's open plans (`ItineraryEvent.personIds`) with no Encounter on that journey (`selectExpected`). Ticking a plan records an Encounter for each of its people not yet met there, at the plan's time and place (`RememberService.meetFromPlan`); reopening the plan leaves those meetings in place. A plan stored at local midnight belongs to the whole day.
+Someone *expected* is derived, not stored: a person linked to one of the journey's open plans (`ItineraryEvent.personIds`) with no Encounter on that journey (`selectExpected`). Ticking a plan records an Encounter for each of its people not yet met there, at the plan's time and place, remembering the plan (`fromPlanId`, via `RememberService.meetFromPlan`). Unticking takes those meetings back (`unmeetFromPlan`); editing a meeting makes it yours (clears `fromPlanId`), so it stays.
+
+A plan is `allDay` when it belongs to a day rather than a time (stored at local midnight, never with a reminder); the + bar makes any plan written without a time all day. `endDate` (inclusive) lets a plan span several days: `planDays` lists them, and the timeline, the day counts and expected people treat it as present on each one.
+
+Ticks show at once (`anticipate`) and are saved in turn (`inTurn`), each as it looked when tapped, so quick repeated taps can't act on stale data.
 
 Operational concepts remain distinct:
 

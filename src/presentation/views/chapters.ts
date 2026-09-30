@@ -153,8 +153,10 @@ function rail(journey: JourneyModel, date: string, entries: readonly TimelineEnt
 }
 
 export function momentRow(entry: TimelineEntry, currency: string, onRail = false): SafeHtml {
+    // A plan over several days says which of its days this is.
     const time = entry.kind === "payment"
         ? (entry.amount !== undefined ? money(entry.amount, currency) : "")
+        : entry.span && entry.allDay ? `${entry.span.day} of ${entry.span.of}`
         : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
     const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
     return html`<li class="moment moment--${entry.kind} ${entry.done ? "is-done" : ""} ${onRail ? "moment--rail" : ""}" data-key="${entry.kind}-${entry.id}">

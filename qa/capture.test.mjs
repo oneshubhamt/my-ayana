@@ -274,3 +274,41 @@ describe("capture: people", () => {
     assert.equal(parse("charger").kind, "thing");
   });
 });
+
+describe("capture: plans over days, and plans without a time", () => {
+  test("a plan without a time says so", () => {
+    const intent = parse("dinner at the river friday");
+    assert.equal(intent.kind, "event");
+    assert.equal(intent.hasTime, false);
+    assert.equal(intent.until, undefined);
+  });
+  test("a stay from one day to another has a last day", () => {
+    const stay = parse("staying with Meera sat to mon");
+    assert.equal(stay.kind, "person");
+    assert.equal(stay.when, "2026-10-03T00:00");
+    assert.equal(stay.until, "2026-10-05");
+    const fair = parse("book fair from friday till sunday");
+    assert.equal(fair.kind, "event");
+    assert.equal(fair.text, "Book fair");
+    assert.equal(fair.when.slice(0, 10), "2026-10-02");
+    assert.equal(fair.until, "2026-10-04");
+  });
+  test("a dash between days is a span, not a list", () => {
+    const festival = parse("jazz festival fri - sun");
+    assert.equal(festival.kind, "event");
+    assert.equal(festival.until, "2026-10-04");
+  });
+  test("so many nights from a day", () => {
+    const hostel = parse("hostel in Porto friday for 3 nights");
+    assert.equal(hostel.kind, "event");
+    assert.equal(hostel.when.slice(0, 10), "2026-10-02");
+    assert.equal(hostel.until, "2026-10-05");
+    assert.equal(parse("retreat saturday for 2 days").until, "2026-10-04");
+  });
+  test("travelling to a place is not mistaken for a span", () => {
+    const drive = parse("drive to Sintra friday 9am");
+    assert.equal(drive.kind, "event");
+    assert.equal(drive.until, undefined);
+    assert.equal(drive.hasTime, true);
+  });
+});

@@ -116,7 +116,8 @@ export class RememberService {
         const existing = await Records.require(this.encounters.get(id), "Encounter not found.");
         const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
         const personState = await this.resolvePerson(personInput);
-        const encounter = Records.patch(existing, { personId: personState.record.id, ...details, updatedAt: Records.now() });
+        // Once you've written into a meeting it's yours: unticking its plan no longer takes it back.
+        const encounter = Records.patch(existing, { personId: personState.record.id, ...details, fromPlanId: undefined, updatedAt: Records.now() });
         await this.saveEncounter(encounter, personState);
         return encounter;
     }
@@ -134,12 +135,22 @@ export class RememberService {
             const timestamp = Records.now();
             await this.encounters.save(Records.patch<Encounter>(
                 { id: Records.createId<EncounterId>("encounter"), tripId: event.tripId, personId, createdAt: timestamp, updatedAt: timestamp },
-                { occurredAt: event.startsAt, place: event.location, context: event.title },
+                { occurredAt: event.startsAt, place: event.location, context: event.title, fromPlanId: event.id },
             ));
             met.add(personId);
             added += 1;
         }
         return added;
+    }
+    /**
+     * The plan was unticked: the meetings its tick recorded are taken back, so those faces are
+     * expected again. A meeting you've since written into (a note, a follow-up, a change) stays.
+     */
+    async unmeetFromPlan(event: ItineraryEvent): Promise<number> {
+        const recorded = (await this.encounters.listForTrip(event.tripId))
+            .filter((encounter) => encounter.fromPlanId === event.id);
+        for (const encounter of recorded) await this.encounters.delete(encounter.id);
+        return recorded.length;
     }
     async personForEncounter(id: EncounterId): Promise<Person | undefined> {
         const encounter = await this.encounters.get(id);

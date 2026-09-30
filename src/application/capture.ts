@@ -74,6 +74,8 @@ export interface CaptureIntent {
     readonly detail?: string;
     /** People expected: the plan's title, "Dinner with Ravi". */
     readonly planTitle?: string;
+    /** A plan over several days: its last day ("YYYY-MM-DD"), as in "sat to mon" or "for 3 nights". */
+    readonly until?: string;
 }
 
 const CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb)`;
@@ -132,6 +134,47 @@ interface FoundWhen {
     readonly minute: number;
     readonly hasTime: boolean;
     readonly rest: string;
+}
+
+const DAY_TOKEN = String.raw`(?:today|tonight|tomorrow|${WEEKDAYS.join("|")}|${WEEKDAYS.map((day) => day.slice(0, 3)).join("|")}|\d{1,2}(?:st|nd|rd|th)?\s+(?:${MONTHS.join("|")})[a-z]*|(?:${MONTHS.join("|")})[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?)`;
+const DAY_RANGE = new RegExp(String.raw`\b(?:from\s+)?(?:on\s+)?(${DAY_TOKEN})\s*(?:to|till|until|through|thru|–|—|-)\s*(?:the\s+)?(${DAY_TOKEN})\b`, "i");
+const FOR_NIGHTS = /\bfor\s+(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+(nights?|days?)\b/i;
+const COUNTS: Readonly<Record<string, number>> = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+
+/**
+ * A day and time, and for a plan over several days its last day: "sat to mon",
+ * "from friday till sunday", "for 3 nights". The range stays in the phrase as its first
+ * day, so the rest of the reading is unchanged.
+ */
+function findWhenAndUntil(text: string, context: CaptureContext): { found: FoundWhen | undefined; until?: string } {
+    let body = text;
+    let lastToken: string | undefined;
+    let nights: number | undefined;
+    const range = DAY_RANGE.exec(body);
+    if (range?.[1] && range[2]) {
+        body = `${body.slice(0, range.index)} ${range[1]} ${body.slice(range.index + range[0].length)}`;
+        lastToken = range[2];
+    }
+    else {
+        const stay = FOR_NIGHTS.exec(body);
+        if (stay?.[1] && stay[2]) {
+            const count = COUNTS[stay[1].toLowerCase()] ?? Number(stay[1]);
+            nights = /night/i.test(stay[2]) ? count : count - 1;
+            body = `${body.slice(0, stay.index)} ${body.slice(stay.index + stay[0].length)}`;
+        }
+    }
+    const found = findWhen(tidy(body), context);
+    if (!found) return { found };
+    let until: string | undefined;
+    if (lastToken) {
+        // The last day is read from the first: "fri to mon" is the Monday after that Friday.
+        const from = { now: new Date(Temporal.localDateTimeToInstant(`${found.date}T12:00`, context.timeZone)), timeZone: context.timeZone };
+        until = findWhen(lastToken, from)?.date;
+    }
+    else if (nights && nights > 0) {
+        until = Temporal.addDays(found.date, nights);
+    }
+    return { found, ...(until && until > found.date ? { until } : {}) };
 }
 
 /** Finds a day and/or time in the phrase, returning it in trip-local terms and the phrase without it. */
@@ -345,6 +388,8 @@ function asPlannedPayment(text: string, context: CaptureContext): CaptureIntent 
 function looksLikeList(text: string, context: CaptureContext): boolean {
     if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
     if (CURRENCY_WORD.test(text)) return false;
+    // "fri - sun" is a span of days, not a list.
+    if (DAY_RANGE.test(text)) return false;
     const when = findWhen(text, context);
     if (when?.hasTime) return false;
     // A list is short names; a sentence with a comma in it is prose.
@@ -360,7 +405,7 @@ function asExpense(amount: number, text: string): CaptureIntent {
 }
 
 function withWhen(kind: "event" | "task", text: string, context: CaptureContext): CaptureIntent {
-    const found = findWhen(text, context);
+    const { found, until } = kind === "event" ? findWhenAndUntil(text, context) : { found: findWhen(text, context), until: undefined };
     if (!found) return { kind, text: sentence(text) };
     // A task given only a day is due that day; midnight marks "no particular time".
     const hour = kind === "task" && !found.hasTime ? 0 : found.hour;
@@ -369,6 +414,7 @@ function withWhen(kind: "event" | "task", text: string, context: CaptureContext)
         text: sentence(found.rest || text),
         when: `${found.date}T${pad(hour)}:${pad(found.minute)}`,
         hasTime: found.hasTime,
+        ...(until ? { until } : {}),
     };
 }
 
@@ -432,6 +478,9 @@ export function parseCapture(input: string, context: CaptureContext): CaptureInt
     const toGet = TO_GET_PREFIX.exec(text);
     const wanted = toGet ? text.slice(toGet[0].length) : "";
     if (toGet && !findWhen(text, context) && !BOOKED.test(wanted) && guessItemCategory(wanted)) return asThing(text);
+
+    // Something lasting several days is a plan, never a to-do: "book fair fri to sun".
+    if ((DAY_RANGE.test(text) || FOR_NIGHTS.test(text)) && findWhen(text, context)) return withWhen("event", text, context);
 
     const words = text.split(/\s+/).length;
     if (words >= 9 || text.length > 70) return { kind: "note", text: sentence(text) };
@@ -517,7 +566,7 @@ function asPerson(text: string, context: CaptureContext): CaptureIntent | undefi
     }
     const expect = EXPECT.exec(text);
     if (expect?.[1] && expect[2]) {
-        const found = findWhen(expect[2], context);
+        const { found, until } = findWhenAndUntil(expect[2], context);
         const body = found?.rest ?? expect[2];
         if (NOT_A_NAME.test(body)) return undefined;
         const { names, rest, joiner } = splitNames(body);
@@ -528,6 +577,7 @@ function asPerson(text: string, context: CaptureContext): CaptureIntent | undefi
             planTitle: sentence(`${verb} ${names.join(" and ")}`),
             ...(rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {}),
             ...(found ? { when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`, hasTime: found.hasTime } : {}),
+            ...(until ? { until } : {}),
         };
     }
     return undefined;
@@ -535,7 +585,7 @@ function asPerson(text: string, context: CaptureContext): CaptureIntent | undefi
 
 /** Chosen as "Person" by hand: with a day it's someone to meet, otherwise someone met ("Ana - guide"). */
 function asPersonLoosely(text: string, context: CaptureContext): CaptureIntent {
-    const found = findWhen(text, context);
+    const { found, until } = findWhenAndUntil(text, context);
     if (found) {
         const { names, rest, joiner } = splitNames(found.rest || text);
         const list = names.length ? names : [sentence(found.rest || text)];
@@ -543,6 +593,7 @@ function asPersonLoosely(text: string, context: CaptureContext): CaptureIntent {
             kind: "person", expected: true, text: list.join(", "), names: list, planTitle: sentence(`meet ${list.join(" and ")}`),
             ...(rest && joiner === "at" ? { place: rest } : {}),
             when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`, hasTime: found.hasTime,
+            ...(until ? { until } : {}),
         };
     }
     const { name, detail } = splitDetail(text);

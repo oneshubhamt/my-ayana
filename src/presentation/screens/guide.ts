@@ -58,10 +58,11 @@ const PARTS: readonly Part[] = [
         points: [
             html`The ribbon shows the days ahead, a dot for each thing on them. Tap a day to see it as a line in time; today marks <em>now</em>.`,
             html`Tick on the line to mark something done. Tap its name to add a reminder, where, who's with you, documents, what it cost, or its own time zone.`,
+            html`A plan written without a time belongs to the whole day. One that lasts longer, <em>staying with Meera sat to mon</em>, <em>hostel friday for 3 nights</em>, sits on each of its days (<em>2 of 3</em>).`,
             html`<em>Overdue</em>, <em>Before you go</em> and <em>Anytime</em> gather what has no set time.`,
             html`On the last day, <em>Before you leave</em> lists what's still open: things to pack for home, money to pay, to-dos.`,
         ],
-        tries: ["coracle ride tomorrow 9am", "remember to book the ferry friday", "before we leave: lock the cycle"],
+        tries: ["coracle ride tomorrow 9am", "picnic by the river saturday", "hostel in Porto friday for 3 nights", "remember to book the ferry friday", "before we leave: lock the cycle"],
     },
     {
         id: "money", icon: "wallet", title: "Money",
@@ -96,7 +97,7 @@ const PARTS: readonly Part[] = [
         lead: "Who you'll meet, who you met and where you went, so they're easy to find again.",
         points: [
             html`Write a name and how you met: <em>Ana - guide at the fort</em>. Meeting someone again finds the same person.`,
-            html`Someone you're going to meet belongs in a plan: <em>meet Ravi friday 5pm</em>, or add them in a plan's <em>With</em>. They show as a dashed face until you meet them, then fill in: tap <em>Met</em>, or tick the plan and everyone in it is met, at its place.`,
+            html`Someone you're going to meet belongs in a plan: <em>meet Ravi friday 5pm</em>, or add them in a plan's <em>With</em>. They show as a dashed face until you meet them, then fill in: tap <em>Met</em>, or tick the plan and everyone in it is met, at its place. Untick the plan and they're expected again, unless you've written about meeting them.`,
             html`<em>Everyone you've met</em>, across journeys, is one tap away on the People page.`,
             html`Contact details live in <strong>People</strong> (Settings), across journeys. <strong>Documents</strong> keeps passport and booking numbers, and plans can link to them.`,
         ],

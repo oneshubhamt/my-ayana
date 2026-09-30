@@ -14,7 +14,7 @@ import {
 } from "../../application";
 import type { HabitId, ItemId, ItineraryEventId, PayableId, TripId, TripItemId, WorkItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
-import { anticipate } from "../anticipate";
+import { anticipate, inTurn } from "../anticipate";
 import { marksFor } from "../shortcut";
 import { closestAction, errorMessage, formValue, haptic, html, morph, reducedMotion, type SafeHtml } from "../dom";
 import { clock, money, plural, until } from "../format";
@@ -45,6 +45,9 @@ const MODE_COPY: Readonly<Record<ThingsMode, { title: string; doneLabel: string;
     return: { title: "Pack for home", doneLabel: "Packed for home", progress: (done, total) => `${done} of ${total} packed for home`, empty: "Everything is packed for home." },
     home: { title: "Unpack", doneLabel: "Home", progress: (done, total) => `${done} of ${total} home`, empty: "Everything made it home." },
 };
+
+/** Taps that tick something: shown at once, saved in turn. */
+const TICKS = ["toggle", "group-toggle", "complete", "habit"];
 
 const HINT_KEY = "ayana.hint.hold";
 function readHint(): boolean {
@@ -224,6 +227,12 @@ export class TripScreen implements Screen {
     }
 
     async refresh(): Promise<void> {
+        await this.load();
+        this.paint();
+    }
+
+    /** Reads the journey as it is stored now, without painting it. */
+    private async load(): Promise<void> {
         const journey = await this.context.deps.journeys.journey(this.tripId, new Date(), this.view === "things" ? this.mode : undefined);
         this.journey = journey;
         if (!journey) {
@@ -235,7 +244,6 @@ export class TripScreen implements Screen {
             this.context.setCaptureTarget(journey.trip, marksFor(journey));
             this.sources = journey.packing.entries.length === 0 ? await this.context.deps.journeys.copySources(journey.trip.id) : [];
         }
-        this.paint();
     }
 
     private paint(): void {
@@ -583,6 +591,70 @@ export class TripScreen implements Screen {
         openItemSheet(this.context, entry, groups, () => this.refresh());
     }
 
+    private readonly saveInTurn = inTurn();
+    /** Ticks tapped and not yet saved, including the one being saved. */
+    private ticksWaiting = 0;
+    /** A save landed without reading the journey back, because another tap was waiting. */
+    private unread = false;
+
+    /**
+     * Saves a tick as it looked when tapped (`wasOn`), against what is stored by now: a thing,
+     * a group's ring, a plan or a habit. Nothing changes if it already is what you asked for.
+     */
+    private async saveTick(action: HTMLElement, wasOn: boolean): Promise<void> {
+        // Decide against what is stored now, which includes any tap saved just before this one.
+        if (this.unread) { await this.load(); this.unread = false; }
+        const journey = this.journey;
+        if (!journey) return;
+        const deps = this.context.deps;
+        const rule = THINGS_MODES[journey.things.mode];
+        const id = action.dataset.id ?? "";
+        try {
+            switch (action.dataset.act) {
+                case "toggle": {
+                    const entry = journey.packing.entries.find((candidate) => candidate.tripItem.id === id);
+                    if (!entry) return;
+                    if (entry.tripItem.maybe) {
+                        if (!wasOn) await deps.packing.settle(id as TripItemId, rule.target);
+                        break;
+                    }
+                    const state = entry.tripItem.state;
+                    if (wasOn ? state === rule.target : rule.pending.includes(state)) await toggleThing(deps.packing, id as TripItemId, journey.things.mode);
+                    break;
+                }
+                case "group-toggle": {
+                    const group = journey.things.groups.find((candidate) => candidate.name === action.dataset.group);
+                    if (!group) return;
+                    const decided = group.entries.filter((entry) => !entry.tripItem.maybe);
+                    if (wasOn) await deps.packing.setStates(journey.trip.id, decided.filter((entry) => entry.tripItem.state === rule.target).map((entry) => entry.tripItem.id), rule.undo);
+                    else await deps.packing.setStates(journey.trip.id, decided.filter((entry) => rule.pending.includes(entry.tripItem.state)).map((entry) => entry.tripItem.id), rule.target);
+                    break;
+                }
+                case "complete": {
+                    const done = !wasOn;
+                    if (action.dataset.kind === "event") await deps.itinerary.setCompleted(id as ItineraryEventId, done);
+                    else if (action.dataset.kind === "payment") await deps.money.setPayablePaid(id as PayableId, done);
+                    else if (action.dataset.kind === "prep") await deps.preparation.setCompleted(id as WorkItemId, done);
+                    else if (action.dataset.kind === "goal") await deps.goalsHabits.setGoalCompleted(id as WorkItemId, done);
+                    else await deps.tasks.setCompleted(id as WorkItemId, done);
+                    break;
+                }
+                case "habit":
+                    await deps.travel.setHabitSatisfied(id as HabitId, journey.trip.id, journey.today, !wasOn);
+                    break;
+            }
+            this.context.changed();
+            // Only the last of several quick taps repaints, so earlier saves don't flicker later ticks back.
+            if (this.ticksWaiting <= 1) await this.refresh();
+            else this.unread = true;
+        }
+        catch (error) {
+            toast(errorMessage(error), undefined, "bad");
+            // Put back anything shown ahead of saving.
+            await this.refresh().catch(() => undefined);
+        }
+    }
+
     private async onClick(event: Event): Promise<void> {
         const action = closestAction(event);
         const journey = this.journey;
@@ -594,6 +666,17 @@ export class TripScreen implements Screen {
         }
         const heldKey = action.dataset.id ?? action.dataset.groupName;
         if (this.held && heldKey === this.held.key && Date.now() - this.held.at < 1000) { this.held = undefined; return; }
+        // A tick shows at once; its save waits its turn behind any earlier one.
+        if (TICKS.includes(action.dataset.act ?? "")) {
+            const wasOn = action.getAttribute("aria-pressed") === "true";
+            if (action.dataset.act === "group-toggle") haptic(wasOn ? 6 : [8, 40, 14]);
+            else haptic();
+            anticipate(action);
+            this.ticksWaiting += 1;
+            try { await this.saveInTurn(() => this.saveTick(action, wasOn)); }
+            finally { this.ticksWaiting -= 1; }
+            return;
+        }
         const deps = this.context.deps;
         const tripId = journey.trip.id;
         try {
@@ -603,31 +686,6 @@ export class TripScreen implements Screen {
                     haptic(4);
                     await this.refresh();
                     return;
-                case "toggle": {
-                    haptic();
-                    anticipate(action);
-                    const id = action.dataset.id as TripItemId;
-                    const entry = journey.packing.entries.find((candidate) => candidate.tripItem.id === id);
-                    if (entry?.tripItem.maybe) await deps.packing.settle(id, THINGS_MODES[journey.things.mode].target);
-                    else await toggleThing(deps.packing, id, journey.things.mode);
-                    break;
-                }
-                case "group-toggle": {
-                    const group = journey.things.groups.find((candidate) => candidate.name === action.dataset.group);
-                    if (!group) return;
-                    const rule = THINGS_MODES[journey.things.mode];
-                    const decided = group.entries.filter((entry) => !entry.tripItem.maybe);
-                    anticipate(action);
-                    if (group.complete) {
-                        await deps.packing.setStates(tripId, decided.filter((entry) => entry.tripItem.state === rule.target).map((entry) => entry.tripItem.id), rule.undo);
-                        haptic(6);
-                    }
-                    else {
-                        await deps.packing.setStates(tripId, decided.filter((entry) => rule.pending.includes(entry.tripItem.state)).map((entry) => entry.tripItem.id), rule.target);
-                        haptic([8, 40, 14]);
-                    }
-                    break;
-                }
                 case "group-add":
                     this.adding = action.dataset.group ?? "";
                     this.paint();
@@ -690,18 +748,6 @@ export class TripScreen implements Screen {
                 case "sweep":
                     openSweep(this.context, journey, action.dataset.mode as ThingsMode, () => { void this.refresh(); });
                     return;
-                case "complete": {
-                    haptic();
-                    const done = action.dataset.done !== "1";
-                    anticipate(action);
-                    const id = action.dataset.id ?? "";
-                    if (action.dataset.kind === "event") await deps.itinerary.setCompleted(id as ItineraryEventId, done);
-                    else if (action.dataset.kind === "payment") await deps.money.setPayablePaid(id as PayableId, done);
-                    else if (action.dataset.kind === "prep") await deps.preparation.setCompleted(id as WorkItemId, done);
-                    else if (action.dataset.kind === "goal") await deps.goalsHabits.setGoalCompleted(id as WorkItemId, done);
-                    else await deps.tasks.setCompleted(id as WorkItemId, done);
-                    break;
-                }
                 case "open-moment": {
                     const id = action.dataset.id ?? "";
                     const refresh = () => this.refresh();
@@ -710,13 +756,6 @@ export class TripScreen implements Screen {
                     else if (action.dataset.kind === "prep") await openPrepSheet(this.context, id as WorkItemId, refresh);
                     else if (action.dataset.kind === "payment") await openPayableSheet(this.context, journey.trip, id as PayableId, refresh);
                     return;
-                }
-                case "habit": {
-                    haptic();
-                    const done = action.dataset.done !== "1";
-                    anticipate(action);
-                    await deps.travel.setHabitSatisfied(action.dataset.id as HabitId, tripId, journey.today, done);
-                    break;
                 }
                 case "library":
                     await openLibrarySheet(this.context, journey.trip.id, new Set(journey.packing.entries.map((entry) => entry.item.id)), () => this.refresh());

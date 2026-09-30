@@ -1,7 +1,7 @@
 import { marksFor } from "../shortcut";
 import { Routes, Temporal, parseHabit, type JourneyModel, type RememberCatalog } from "../../application";
 import type { HabitId, ISODate, JournalEntry, JournalEntryId, JournalEntryType, Trip, TripId, WorkItemId } from "../../domain";
-import { anticipate } from "../anticipate";
+import { anticipate, inTurn } from "../anticipate";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, errorMessage, formChecked, formValue, haptic, html, morph, type SafeHtml } from "../dom";
 import { dayName } from "../format";
@@ -27,6 +27,9 @@ export class JournalScreen implements Screen {
     private journey: JourneyModel | undefined;
     private type: RegularType = "journal";
     private pin = false;
+
+    /** Quick taps are saved one after another, each as it looked when tapped. */
+    private readonly saveInTurn = inTurn();
 
     constructor(private readonly context: ScreenContext, private readonly tripId: TripId) {}
 
@@ -359,8 +362,10 @@ export class JournalScreen implements Screen {
                 haptic();
                 anticipate(action);
                 try {
-                    if (action.dataset.act === "goal-done") await this.context.deps.goalsHabits.setGoalCompleted(id as WorkItemId, done);
-                    else await this.context.deps.travel.setHabitSatisfied(id as HabitId, this.tripId, (this.journey?.today ?? Temporal.dateInTimeZone(new Date(), this.trip?.timeZone)) as ISODate, done);
+                    await this.saveInTurn(async () => {
+                        if (action.dataset.act === "goal-done") await this.context.deps.goalsHabits.setGoalCompleted(id as WorkItemId, done);
+                        else await this.context.deps.travel.setHabitSatisfied(id as HabitId, this.tripId, (this.journey?.today ?? Temporal.dateInTimeZone(new Date(), this.trip?.timeZone)) as ISODate, done);
+                    });
                     this.context.changed();
                     await this.refresh();
                 }
