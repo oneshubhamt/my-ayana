@@ -260,3 +260,55 @@ describe("written lists", () => {
     assert.deepEqual((await items.list()).map((item) => item.category), ["Clothing", "Clothing"]);
   });
 });
+
+describe("still to get, and where it is", () => {
+  test("a written line can mark things to get, and packing clears the mark", async () => {
+    const { packing, tripItems } = setup();
+    const line = Application.parseThingsLine("Toiletries: buy razor, paste (to buy), soap (the lavender one)");
+    await packing.addDrafts("t1", line.items, line.group);
+    const byName = async () => {
+      const catalog = await packing.catalog("t1");
+      return Object.fromEntries(catalog.entries.map((entry) => [entry.item.name, entry.tripItem]));
+    };
+    let things = await byName();
+    assert.equal(things.Razor.toGet, true);
+    assert.equal(things.Paste.toGet, true);
+    assert.equal(things.Soap.toGet, undefined);
+    assert.equal(things.Soap.notes, "the lavender one", "an ordinary note stays a note");
+    await packing.setState(things.Razor.id, "packed");
+    things = await byName();
+    assert.equal(things.Razor.toGet, undefined, "packed means got");
+    await packing.setToGet(things.Soap.id, true);
+    assert.equal((await tripItems.get(things.Soap.id)).toGet, true);
+  });
+
+  test("editing one detail never drops another", async () => {
+    const { packing } = setup();
+    const { tripItem } = await packing.add("t1", { name: "Charger", quantity: 1, acquiredDuringTrip: false });
+    const placed = await packing.updateTripItem(tripItem.id, { quantity: 1, state: "with-me", acquiredDuringTrip: false, location: "Hotel desk", bag: "", notes: "" });
+    assert.equal(placed.location, "Hotel desk");
+    const cleared = await packing.updateTripItem(tripItem.id, { quantity: 2, state: "with-me", acquiredDuringTrip: false, location: "", bag: "", notes: "" });
+    assert.equal(cleared.location, undefined, "an emptied field is removed");
+  });
+
+  test("the pack view counts what is still to get", () => {
+    const entry = (id, state, extra = {}) => ({ item: { id, name: id, category: "Misc" }, tripItem: { id, itemId: id, state, quantity: 1, createdAt: id, ...extra } });
+    const packingModel = { entries: [entry("a", "need", { toGet: true }), entry("b", "ready"), entry("c", "packed")] };
+    assert.equal(Application.selectThings(packingModel, "pack").toGet.length, 1);
+    assert.equal(Application.selectThings(packingModel, "away").toGet.length, 0);
+  });
+});
+
+describe("the last day", () => {
+  test("what is still open before leaving, and a calm all-clear", () => {
+    const entry = (id, state, extra = {}) => ({ item: { id, name: id, category: "Misc" }, tripItem: { id, itemId: id, state, quantity: 1, createdAt: id, ...extra } });
+    const packing = { entries: [entry("a", "with-me"), entry("b", "return-packed"), entry("c", "with-me", { maybe: true }), entry("d", "need")] };
+    const open = Application.selectLeaving({
+      tasks: [{ id: "t", completed: false }, { id: "u", completed: true }],
+      payables: [{ id: "p", paid: false, amount: 3200 }, { id: "q", paid: true, amount: 50 }],
+    }, packing);
+    assert.deepEqual(open, { toPack: 1, unpaid: 1, unpaidAmount: 3200, openTasks: 1, clear: false });
+    const clear = Application.selectLeaving({ tasks: [], payables: [] }, { entries: [entry("b", "return-packed"), entry("d", "need")] });
+    assert.equal(clear.clear, true, "things that never left home don't hold you back");
+  });
+});

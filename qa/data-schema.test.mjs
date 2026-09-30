@@ -112,6 +112,16 @@ badItemBackup.data.items[0].defaultQuantity = 0;
 assert.throws(() => Data.validateBackup(badItemBackup), Data.BackupValidationError);
 checks += 1;
 
+const tripItemBackup = structuredClone(itemBackup);
+const stamp = "2026-09-29T00:00:00.000Z";
+tripItemBackup.data.trips.push({ id: "trip-1", name: "Hampi", kind: "short", startDate: "2026-10-01", endDate: "2026-10-05", timeZone: "Asia/Kolkata", createdAt: stamp, updatedAt: stamp });
+tripItemBackup.data.tripItems.push({ id: "ti-1", tripId: "trip-1", itemId: "item-1", state: "need", quantity: 1, acquiredDuringTrip: false, maybe: true, toGet: true, location: "Hotel desk", createdAt: stamp, updatedAt: stamp });
+check(Data.validateBackup(tripItemBackup).data.tripItems[0].toGet === true, "Trip items with maybe, toGet and location validate.");
+const badTripItemBackup = structuredClone(tripItemBackup);
+badTripItemBackup.data.tripItems[0].toGet = "yes";
+assert.throws(() => Data.validateBackup(badTripItemBackup), Data.BackupValidationError);
+checks += 1;
+
 const danglingBackup = structuredClone(validBackup);
 danglingBackup.data.habits.push({
   id: "habit-1",

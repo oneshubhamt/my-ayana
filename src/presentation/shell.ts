@@ -217,6 +217,7 @@ export class AppShell {
         const kind = intent.planned ? { ...base, label: "To pay" }
             : intent.beforeTrip ? { ...base, label: "Before you go" }
             : intent.acquired ? { ...base, label: "Bought here" }
+            : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" }
             : base;
         morph(this.hint, html`
             <div class="capture-hint__guess" data-kind="${intent.kind}">

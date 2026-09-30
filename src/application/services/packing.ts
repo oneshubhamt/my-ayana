@@ -7,6 +7,11 @@ import { TripSelectors } from "../selectors";
 import type { ItemInput, ItemLibraryCatalogEntry, PackingAddInput, PackingCatalog, TripItemUpdateInput } from "./models";
 import { ResourceValidation, ResourceValidationError } from "./validation";
 
+/** Once a thing is packed, it has been got: the "to get" mark goes. */
+function gotten(state: TripItemState): { toGet?: undefined } {
+    return state === "need" || state === "ready" ? {} : { toGet: undefined };
+}
+
 export const PACKING_STATES: readonly TripItemState[] = ["need", "ready", "packed", "with-me", "return-packed", "home"];
 export const isTripItemState = (value: unknown): value is TripItemState => PACKING_STATES.includes(value as TripItemState);
 
@@ -18,6 +23,7 @@ export interface ThingDraft {
     readonly note?: string;
     readonly category?: string;
     readonly acquired?: boolean;
+    readonly toGet?: boolean;
 }
 
 export interface DraftResult {
@@ -136,7 +142,7 @@ export class PackingService {
         const timestamp = Records.now();
         const changed = (await this.tripItemRepository.listForTrip(tripId))
             .filter((tripItem) => wanted.has(tripItem.id) && tripItem.state !== validState)
-            .map((tripItem) => Records.patch(tripItem, { state: validState, updatedAt: timestamp }));
+            .map((tripItem) => Records.patch(tripItem, { state: validState, ...gotten(validState), updatedAt: timestamp }));
         await this.tripItemRepository.saveBatch([], changed);
         return changed.length;
     }
@@ -144,7 +150,7 @@ export class PackingService {
         const existing = await this.requireTripItem(id);
         const validState = this.validateState(state);
         if (existing.state === validState) return existing;
-        const next = Records.patch(existing, { state: validState, updatedAt: Records.now() });
+        const next = Records.patch(existing, { state: validState, ...gotten(validState), updatedAt: Records.now() });
         await this.tripItemRepository.save(next);
         return next;
     }
@@ -207,6 +213,7 @@ export class PackingService {
                 tripItemWrites.push(Records.patch(existing, {
                     quantity: draft.quantity ? this.validateQuantity(draft.quantity) : existing.quantity,
                     maybe: draft.maybe || undefined,
+                    toGet: draft.toGet || existing.toGet,
                     notes: note ?? existing.notes,
                     updatedAt: at,
                 }));
@@ -215,7 +222,7 @@ export class PackingService {
             }
             const created = Records.patch(
                 this.createTripItem(tripId, item.id, this.validateQuantity(draft.quantity ?? item.defaultQuantity ?? 1), Boolean(draft.acquired), at),
-                { maybe: draft.maybe || undefined, notes: note },
+                { maybe: draft.maybe || undefined, toGet: draft.toGet || undefined, notes: note },
             );
             onTrip.set(item.id, created);
             tripItemWrites.push(created);
@@ -223,6 +230,12 @@ export class PackingService {
         });
         await this.tripItemRepository.saveBatch([...itemWrites.values()], tripItemWrites);
         return { added, updated, ...(groupName ? { group: groupName } : {}) };
+    }
+    async setToGet(id: TripItemId, toGet: boolean): Promise<TripItem> {
+        const existing = await this.requireTripItem(id);
+        const next = Records.patch(existing, { toGet: toGet || undefined, updatedAt: Records.now() });
+        await this.tripItemRepository.save(next);
+        return next;
     }
     async setMaybe(id: TripItemId, maybe: boolean): Promise<TripItem> {
         const existing = await this.requireTripItem(id);
@@ -233,15 +246,18 @@ export class PackingService {
     /** Decides a "maybe" by packing it: sets the state and clears the doubt in one step. */
     async settle(id: TripItemId, state: TripItemState): Promise<TripItem> {
         const existing = await this.requireTripItem(id);
-        const next = Records.patch(existing, { state: this.validateState(state), maybe: undefined, updatedAt: Records.now() });
+        const valid = this.validateState(state);
+        const next = Records.patch(existing, { state: valid, maybe: undefined, ...gotten(valid), updatedAt: Records.now() });
         await this.tripItemRepository.save(next);
         return next;
     }
     async updateTripItem(id: TripItemId, input: TripItemUpdateInput): Promise<TripItem> {
         const existing = await this.requireTripItem(id);
+        const state = this.validateState(input.state);
         const next = Records.patch(existing, {
             quantity: this.validateQuantity(input.quantity),
-            state: this.validateState(input.state),
+            state,
+            ...gotten(state),
             acquiredDuringTrip: input.acquiredDuringTrip,
             bag: this.optional(input.bag, 100, "Keep the bag name under 100 characters."),
             location: this.optional(input.location, 120, "Keep the location under 120 characters."),

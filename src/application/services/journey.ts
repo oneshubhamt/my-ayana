@@ -2,7 +2,7 @@ import type { InboxRepository, ItemRepository, TripItemRepository } from "../../
 import type { Item, Trip, TripId, TripItem, TripItemId } from "../../domain";
 import { captureAs, parseCapture, type CaptureIntent, type CaptureKind } from "../capture";
 import { Temporal } from "../foundation";
-import { selectFocusTrip, selectJourney, toggledState, type JourneyModel, type ThingsMode } from "../journey";
+import { selectFocusTrip, selectJourney, toggledState, type JourneyModel, type ThingsMode, type TimelineEntry } from "../journey";
 import type { TripSnapshotLoader } from "../snapshots";
 import type { ItineraryService } from "./itinerary";
 import type { InboxService } from "./inbox";
@@ -16,6 +16,8 @@ export interface ShelfTrip {
     readonly trip: Trip;
     readonly status: "active" | "upcoming" | "past";
     readonly itemCount: number;
+    /** For another journey under way at the same time: where it stands today. */
+    readonly now?: { readonly dayNumber?: number; readonly dayCount: number; readonly next?: TimelineEntry };
 }
 
 export interface HomeModel {
@@ -55,11 +57,18 @@ export class JourneyService {
         const focusTrip = selectFocusTrip(catalog.items, now, unsettled);
         const itemCounts = countBy(allTripItems, (entry) => entry.tripId);
         const focus = focusTrip ? await this.journeyFor(focusTrip, now, allTripItems) : undefined;
+        const others = catalog.items.filter((trip) => trip.id !== focusTrip?.id);
+        // Journeys overlapping the focus one come first, each with its day and next moment.
+        const shelf = await Promise.all(others.map(async (trip): Promise<ShelfTrip> => {
+            const status = this.trips.classify(trip, now);
+            const base = { trip, status, itemCount: itemCounts.get(trip.id) ?? 0 };
+            if (status !== "active") return base;
+            const journey = await this.journeyFor(trip, now, allTripItems);
+            return { ...base, now: { dayCount: journey.dayCount, ...(journey.dayNumber ? { dayNumber: journey.dayNumber } : {}), ...(journey.next ? { next: journey.next } : {}) } };
+        }));
         return {
             ...(focus ? { focus } : {}),
-            shelf: catalog.items
-                .filter((trip) => trip.id !== focusTrip?.id)
-                .map((trip) => ({ trip, status: this.trips.classify(trip, now), itemCount: itemCounts.get(trip.id) ?? 0 })),
+            shelf: [...shelf.filter((entry) => entry.status === "active"), ...shelf.filter((entry) => entry.status !== "active")],
             libraryCount: items.length,
             inboxCount: inboxItems.length,
         };
@@ -127,7 +136,8 @@ export class CaptureService {
                 }
                 return { kind: "thing", label: drafts.length === 1 ? `${intent.text} added to your things` : `${added} added to your things` };
             }
-            await this.inbox.capture(original);
+            // "note: …" was only a hint to the + bar; the inbox keeps the words themselves.
+            await this.inbox.capture(original.replace(/^\s*(?:note|task|todo|pack|thing|plan|event|spent|expense)\s*[:\-]\s*/i, "") || original);
             return { kind: "inbox", label: "Saved to your inbox" };
         }
         switch (intent.kind) {
@@ -137,13 +147,14 @@ export class CaptureService {
                     ...(intent.acquired ? { acquired: true } : {}),
                     ...(intent.quantity ? { quantity: intent.quantity } : {}),
                     ...(intent.maybe ? { maybe: true } : {}),
+                    ...(intent.toGet ? { toGet: true } : {}),
                     ...(intent.note ? { note: intent.note } : {}),
                     ...(intent.category ? { category: intent.category } : {}),
                 }];
                 const result = await this.packing.addDrafts(trip.id, drafts, intent.group);
                 const where = result.group ? ` · ${result.group}` : "";
                 if (drafts.length === 1 && result.updated) return { kind: "thing", label: `${intent.text} updated${where}`, tripId: trip.id };
-                if (drafts.length === 1) return { kind: "thing", label: `${intent.text}${intent.maybe ? " (maybe)" : ""} · to pack${where}`, tripId: trip.id };
+                if (drafts.length === 1) return { kind: "thing", label: `${intent.text}${intent.maybe ? " (maybe)" : ""} · ${intent.toGet ? "to get" : "to pack"}${where}`, tripId: trip.id };
                 const parts = [result.added ? `${result.added} added` : "", result.updated ? `${result.updated} updated` : ""].filter(Boolean).join(", ");
                 return { kind: "thing", label: `${parts}${where}`, tripId: trip.id };
             }

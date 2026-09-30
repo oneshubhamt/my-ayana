@@ -10,7 +10,7 @@
  *
  * The guess is always shown before saving and can be changed with one tap.
  */
-import type { HabitCadence } from "../domain";
+import type { DocumentKind, HabitCadence } from "../domain";
 import { Temporal } from "./foundation";
 import { guessItemCategory } from "./item-knowledge";
 
@@ -23,6 +23,8 @@ export interface ThingLine {
     readonly maybe?: boolean;
     readonly note?: string;
     readonly category?: string;
+    /** Still to buy, borrow or find: "buy sunscreen", "adapter (to buy)". */
+    readonly toGet?: boolean;
 }
 
 export interface CaptureContext {
@@ -44,6 +46,8 @@ export interface CaptureIntent {
     readonly group?: string;
     /** A thing bought or picked up during the trip. */
     readonly acquired?: boolean;
+    /** A thing still to buy, borrow or find before packing. */
+    readonly toGet?: boolean;
     /** A to-do that belongs before leaving ("before I go: …"). */
     readonly beforeTrip?: boolean;
     /** Money still to pay ("pay the hotel ₹5000 by friday"), rather than spent. */
@@ -184,14 +188,22 @@ export function findWhen(text: string, context: CaptureContext): FoundWhen | und
     return { date, hour: hour ?? 12, minute, hasTime, rest: tidy(rest.replace(/\s+(at|on|by)\s*$/i, "")) };
 }
 
+const TO_GET_PREFIX = /^(?:buy|get|borrow)\s+(?:a\s+|an\s+|some\s+|new\s+)?/i;
+/** Bought as bookings, not belongings: "buy tickets" stays a to-do. */
+const BOOKED = /\b(?:tickets?|pass(?:es)?|visas?|insurance|bookings?|reservations?|sim\s+recharge)\b/i;
+const TO_GET_NOTE = /^(?:to\s+)?(?:buy|get|borrow|find)$/i;
+
 /** One written thing: "3 pajamas", "socks x4", "trimmer charger?", "cream (for the eyes)". */
 function thingFrom(raw: string): ThingLine | undefined {
     let text = tidy(raw.replace(/^(?:pack|bring|take|carry|don'?t forget)\s+(?:my\s+|the\s+)?/i, ""));
+    const getPrefix = TO_GET_PREFIX.exec(text);
+    if (getPrefix) text = tidy(text.slice(getPrefix[0].length));
     const maybe = /\?+$/.test(text);
     text = tidy(text.replace(/\?+$/, ""));
     const noteMatch = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(text);
     const noteText = noteMatch?.[2] && !/^\d{1,3}$/.test(noteMatch[2].trim()) ? tidy(noteMatch[2]) : undefined;
     if (noteText !== undefined && noteMatch?.[1]) text = tidy(noteMatch[1]);
+    const toGet = Boolean(getPrefix) || (noteText !== undefined && TO_GET_NOTE.test(noteText));
     const leading = /^(\d{1,3})\s*x?\s+(.+)$/i.exec(text);
     const trailing = leading ? null : /^(.+?)\s*(?:x\s*(\d{1,3})|\((\d{1,3})\))$/i.exec(text);
     const quantity = Number(leading?.[1] ?? trailing?.[2] ?? trailing?.[3] ?? 1);
@@ -202,8 +214,9 @@ function thingFrom(raw: string): ThingLine | undefined {
         name,
         ...(quantity > 1 ? { quantity } : {}),
         ...(maybe ? { maybe: true } : {}),
-        ...(noteText ? { note: noteText } : {}),
+        ...(noteText && !TO_GET_NOTE.test(noteText) ? { note: noteText } : {}),
         ...(category ? { category } : {}),
+        ...(toGet ? { toGet: true } : {}),
     };
 }
 
@@ -330,6 +343,11 @@ export function parseCapture(input: string, context: CaptureContext): CaptureInt
     const money = findMoney(text);
     if (money && money.amount > 0) return asExpense(money.amount, money.rest);
 
+    // "buy sunscreen" is a belonging still to get; "buy tickets" stays a to-do.
+    const toGet = TO_GET_PREFIX.exec(text);
+    const wanted = toGet ? text.slice(toGet[0].length) : "";
+    if (toGet && !findWhen(text, context) && !BOOKED.test(wanted) && guessItemCategory(wanted)) return asThing(text);
+
     const words = text.split(/\s+/).length;
     if (words >= 9 || text.length > 70) return { kind: "note", text: sentence(text) };
     if (TASK_PATTERN.test(text)) {
@@ -374,4 +392,14 @@ export function parseHabit(text: string): { title: string; cadence: HabitCadence
     if (daily.test(title)) return { title: title.replace(daily, ""), cadence: "daily" };
     if (weekly.test(title)) return { title: title.replace(weekly, ""), cadence: "weekly" };
     return { title, cadence: "flexible" };
+}
+
+/** "Passport - Z123" is a passport; "hotel booking" a booking. */
+export function guessDocumentKind(text: string): DocumentKind {
+    if (/\bpassport\b/i.test(text)) return "passport";
+    if (/\b(?:ticket|boarding pass|e-?ticket|pnr)\b/i.test(text)) return "ticket";
+    if (/\b(?:booking|reservation|voucher|confirmation)\b/i.test(text)) return "booking";
+    if (/\binsurance\b/i.test(text)) return "insurance";
+    if (/\b(?:permit|visa|licen[cs]e)\b/i.test(text)) return "permit";
+    return "other";
 }

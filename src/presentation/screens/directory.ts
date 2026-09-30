@@ -1,4 +1,4 @@
-import { splitDetail, type DocumentCatalogEntry, type PeopleCatalogEntry } from "../../application";
+import { guessDocumentKind, splitDetail, type DocumentCatalogEntry, type PeopleCatalogEntry } from "../../application";
 import type { DocumentId, DocumentKind, PersonId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, errorMessage, formValue, haptic, html, morph, type SafeHtml } from "../dom";
@@ -151,7 +151,7 @@ export class DocumentsScreen implements Screen {
             if (!(form instanceof HTMLFormElement)) return;
             const { name, detail } = splitDetail(formValue(form, "line"));
             if (!name) return;
-            const kind = KINDS.find((option) => name.toLocaleLowerCase().includes(option.label.toLocaleLowerCase()))?.kind ?? "other";
+            const kind = guessDocumentKind(name);
             try {
                 await this.context.deps.documents.create({ title: name, kind, reusable: true, ...(detail ? { referenceNumber: detail } : {}) });
                 haptic(6);

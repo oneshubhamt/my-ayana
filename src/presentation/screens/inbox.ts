@@ -1,7 +1,7 @@
-import { Temporal, parseCapture, type InboxCatalog, type InboxDestination } from "../../application";
+import { Temporal, guessDocumentKind, parseCapture, type InboxCatalog, type InboxDestination } from "../../application";
 import type { HabitCadence, InboxItemId, TripId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
-import { closestAction, errorMessage, formValue, haptic, html, morph } from "../dom";
+import { closestAction, errorMessage, formValue, haptic, html, morph, type SafeHtml } from "../dom";
 import { ago } from "../format";
 import { icon } from "../icons";
 import { emptyNote, openSheet, toast } from "../ui";
@@ -60,7 +60,7 @@ export class InboxScreen implements Screen {
         </div>`);
     }
 
-    /** Send an inbox note where it belongs, with a sensible first guess. */
+    /** Send an inbox note where it belongs, with a sensible first guess. The text can be tidied on the way. */
     private organize(id: InboxItemId, content: string): void {
         const trips = this.catalog?.trips ?? [];
         let tripId = trips[0]?.id;
@@ -68,12 +68,21 @@ export class InboxScreen implements Screen {
         const fromKind: Record<string, InboxDestination> = { thing: "packing", task: "task", event: "itinerary", expense: "expense", note: "note" };
         let destination: InboxDestination = guess?.beforeTrip ? "preparation" : fromKind[guess?.kind ?? "note"] ?? "note";
         let cadence: HabitCadence = "flexible";
+        // A document belongs to every journey unless one is chosen.
+        let documentTrip: TripId | undefined;
         const body = (message = "") => html`<form class="form">
-            <p class="sheet__lead">${content}</p>
+            <label class="field"><span class="field__label">Note</span><textarea name="content" rows="2" maxlength="2000" required>${content}</textarea></label>
             <fieldset class="choices"><legend class="field__label">What is it</legend>
                 ${DESTINATIONS.map((option) => html`<button class="chip ${destination === option.value ? "is-on" : ""}" type="button" data-act="dest" data-value="${option.value}">${option.label}</button>`)}
             </fieldset>
-            ${destination === "document" ? "" : html`<fieldset class="choices choices--scroll"><legend class="field__label">Journey</legend>
+            ${destination === "document" ? html`<fieldset class="choices choices--scroll"><legend class="field__label">Keep it for</legend>
+                <button class="chip ${documentTrip ? "" : "is-on"}" type="button" data-act="doc-trip" data-value="">Every journey</button>
+                ${trips.map((trip) => html`<button class="chip ${documentTrip === trip.id ? "is-on" : ""}" type="button" data-act="doc-trip" data-value="${trip.id}">${trip.name}</button>`)}
+            </fieldset>
+            <div class="field-row">
+                <label class="field"><span class="field__label">Number</span><input name="reference" maxlength="180" autocomplete="off"></label>
+                <label class="field"><span class="field__label">Link</span><input name="url" type="url" maxlength="1000" placeholder="https://"></label>
+            </div>` : html`<fieldset class="choices choices--scroll"><legend class="field__label">Journey</legend>
                 ${trips.map((trip) => html`<button class="chip ${tripId === trip.id ? "is-on" : ""}" type="button" data-act="trip" data-value="${trip.id}">${trip.name}</button>`)}
             </fieldset>`}
             ${destination === "itinerary" ? html`<label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" required value="${guess?.when ?? ""}"></label>` : ""}
@@ -83,6 +92,15 @@ export class InboxScreen implements Screen {
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions"><button class="btn btn--primary" type="submit">Move it</button></div>
         </form>`;
+        // Chips repaint the sheet; whatever was typed stays.
+        const repaint = (sheet: { element: HTMLElement; update(body: SafeHtml): void }, message = "") => {
+            const typed = [...sheet.element.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[name], textarea[name]")].map((field) => [field.name, field.value] as const);
+            sheet.update(body(message));
+            for (const [name, value] of typed) {
+                const field = sheet.element.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`);
+                if (field) field.value = value;
+            }
+        };
         openSheet({
             title: "Move to…",
             body: body(),
@@ -90,18 +108,29 @@ export class InboxScreen implements Screen {
                 const value = action.dataset.value ?? "";
                 if (action.dataset.act === "dest") destination = value as InboxDestination;
                 else if (action.dataset.act === "trip") tripId = value as TripId;
+                else if (action.dataset.act === "doc-trip") documentTrip = value ? value as TripId : undefined;
                 else if (action.dataset.act === "cadence") cadence = value as HabitCadence;
                 else return false;
                 haptic(4);
-                sheet.update(body());
+                repaint(sheet);
                 return false;
             },
             onSubmit: async (form, sheet) => {
                 const amount = Number(formValue(form, "amount").replace(/[^\d.]/g, ""));
+                const text = formValue(form, "content").trim();
                 try {
+                    if (text && text !== content) await this.context.deps.inbox.update(id, text);
                     await this.context.deps.inbox.organize(id, {
                         destination,
-                        ...(tripId && destination !== "document" ? { tripId } : {}),
+                        ...(destination === "document"
+                            ? {
+                                documentKind: guessDocumentKind(text),
+                                documentScope: documentTrip ? "trip" : "global",
+                                ...(documentTrip ? { tripId: documentTrip } : {}),
+                                documentReference: formValue(form, "reference"),
+                                documentUrl: formValue(form, "url"),
+                            }
+                            : tripId ? { tripId } : {}),
                         ...(destination === "itinerary" ? { startsAtLocal: formValue(form, "when") } : {}),
                         ...(destination === "expense" && amount ? { amount, categoryName: formValue(form, "category") } : {}),
                         ...(destination === "habit" ? { cadence } : {}),
@@ -112,7 +141,7 @@ export class InboxScreen implements Screen {
                     return true;
                 }
                 catch (error) {
-                    sheet.update(body(errorMessage(error)));
+                    repaint(sheet, errorMessage(error));
                     return false;
                 }
             },

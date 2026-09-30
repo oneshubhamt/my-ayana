@@ -98,7 +98,9 @@ export function openSweep(context: ScreenContext, journey: JourneyModel, mode: T
                     })()}</p>
                     <h2 class="sweep-card__name">${entry.item.name}</h2>
                     ${entry.tripItem.quantity > 1 ? html`<p class="sweep-card__qty">× ${entry.tripItem.quantity}</p>` : ""}
-                    ${entry.tripItem.bag || entry.tripItem.location ? html`<p class="sweep-card__where">${icon("pin", "icon icon--sm")} ${entry.tripItem.bag ?? entry.tripItem.location}</p>` : ""}
+                    ${entry.tripItem.location ? html`<p class="sweep-card__where">${icon("pin", "icon icon--sm")} at ${entry.tripItem.location}</p>` : ""}
+                    ${entry.tripItem.bag ? html`<p class="sweep-card__where">${icon("bag", "icon icon--sm")} in ${entry.tripItem.bag}</p>` : ""}
+                    ${entry.tripItem.toGet ? html`<p class="sweep-card__where sweep-card__where--get">Still to get</p>` : ""}
                     <span class="sweep-card__stamp sweep-card__stamp--yes" aria-hidden="true">${copy.yes}</span>
                     <span class="sweep-card__stamp sweep-card__stamp--no" aria-hidden="true">${copy.no}</span>
                 </article>

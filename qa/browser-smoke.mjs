@@ -185,14 +185,14 @@ const noHorizontalScroll = async (label) => {
 };
 const sheetFits = async (label) => {
   const overflow = await evaluateFor(sessionId, `(() => {
-    const sheet = document.querySelector("dialog.sheet[open]");
+    const sheet = document.querySelector("dialog.sheet[open]:not(.is-closing)");
     return sheet ? sheet.scrollWidth - sheet.clientWidth : -1;
   })()`);
   check(overflow === 0, `${label} fits the phone without sideways scrolling (overflow ${overflow}).`);
 };
 const closeSheet = async () => {
-  await click('dialog.sheet[open] [data-act="sheet-close"]');
-  await waitFor(`!document.querySelector("dialog.sheet[open]")`, "The sheet closes.");
+  await click('dialog.sheet[open]:not(.is-closing) [data-act="sheet-close"]');
+  await waitFor(`!document.querySelector("dialog.sheet[open]:not(.is-closing)")`, "The sheet closes.");
 };
 const addLine = async (form, text) => {
   await waitFor(`Boolean(document.querySelector(${js(`[data-form="${form}"]`)}))`, `The ${form} line is ready.`);
@@ -240,7 +240,7 @@ try {
   // A new journey starts with the essentials already on the list.
   await go("#/", "home");
   await click('[data-act="new-trip"]');
-  await waitFor(`document.querySelector("dialog.sheet[open] [data-trip-form]")`, "The journey sheet opens.");
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing) [data-trip-form]")`, "The journey sheet opens.");
   await evaluateFor(sessionId, `(() => {
     const form = document.querySelector("[data-trip-form]");
     form.elements.namedItem("name").value = "QA Lisbon";
@@ -278,6 +278,23 @@ try {
   await submitCapture();
   await waitFor(`[...document.querySelectorAll(".thing")].some((row) => row.textContent.includes("Socks") && row.textContent.includes("× 3"))`, "Adding something already listed updates its quantity.");
 
+  // "buy …" a belonging marks it still to get; its sheet keeps where it is now.
+  await capture("buy sunscreen");
+  await waitFor(`document.querySelector('.capture-hint__guess[data-kind="thing"]')?.textContent.includes("To get")`, "“buy sunscreen” is understood as something still to get.");
+  await submitCapture();
+  await waitFor(`[...document.querySelectorAll(".thing")].some((row) => row.textContent.includes("Sunscreen") && row.querySelector(".thing__get"))`, "The thing shows it is still to get.");
+  await waitFor(`document.querySelector(".card__sub")?.textContent.includes("1 to get")`, "The list counts what is still to get.");
+  await evaluateFor(sessionId, `[...document.querySelectorAll(".thing")].find((row) => row.textContent.includes("Sunscreen")).querySelector('[data-act="thing"]').click() ?? true`);
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing) [data-item-form]")`, "A thing's details open in a sheet.");
+  await sheetFits("The item sheet");
+  await evaluateFor(sessionId, `(() => {
+    const form = document.querySelector("dialog.sheet[open]:not(.is-closing) [data-item-form]");
+    form.elements.namedItem("location").value = "Hotel desk";
+    form.requestSubmit();
+    return true;
+  })()`);
+  await waitFor(`[...document.querySelectorAll(".thing")].some((row) => row.textContent.includes("Sunscreen") && row.textContent.includes("at Hotel desk"))`, "Where a thing is now shows beside it.");
+
   // A whole written line becomes a group, and a group can be ticked at once.
   await capture("Bedding - 3 blankets, 2 towels, pillow cover?");
   await waitFor(`document.querySelector(".capture-hint__what strong")?.textContent === "Bedding"`, "A written line is understood as a group of things.");
@@ -298,7 +315,7 @@ try {
   await waitFor(`document.querySelector(".sweep__count")?.textContent.trim().startsWith("1 /")`, "The last decision can be undone.");
   await click('dialog.sweep [data-act="yes"]');
   await click('dialog.sweep [data-act="close"]');
-  await waitFor(`!document.querySelector("dialog.sweep") && document.querySelector(".card__sub")?.textContent.includes("2 of 15 packed")`, "Closing the sweep keeps what was packed.");
+  await waitFor(`!document.querySelector("dialog.sweep") && document.querySelector(".card__sub")?.textContent.includes("2 of 16 packed")`, "Closing the sweep keeps what was packed.");
 
   // Setting off moves packed things to "with me".
   await click('[data-act="set-off"]');
@@ -307,16 +324,19 @@ try {
 
   // Plans open as a sheet with reminders, and money still to pay is kept apart.
   await evaluateFor(sessionId, `[...document.querySelectorAll('[data-act="open-moment"]')].find((node) => node.textContent.includes("Dinner")).click() ?? true`);
-  await waitFor(`document.querySelector("dialog.sheet[open]")?.textContent.includes("Remind me")`, "A plan opens with its reminder choices.");
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing)")?.textContent.includes("Remind me")`, "A plan opens with its reminder choices.");
   await sheetFits("The plan sheet");
+  check(await evaluateFor(sessionId, `document.querySelector('dialog.sheet[open]:not(.is-closing) input[name="timeZone"]')?.value.includes("/")`), "A plan can keep its own time zone.");
   await closeSheet();
   await capture("pay homestay ₹3200 by friday");
   await waitFor(`document.querySelector('.capture-hint__guess[data-kind="expense"]')?.textContent.includes("To pay")`, "“pay …” is understood as money still to pay.");
   await submitCapture();
   await waitFor(has(".moment__title", "Homestay"), "The payment waits in the timeline.");
   await click('[data-act="money"]');
-  await waitFor(`document.querySelector("dialog.sheet[open]")?.textContent.includes("To pay") && document.querySelector("dialog.sheet[open]")?.textContent.includes("Homestay")`, "The money sheet lists what's still to pay.");
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing)")?.textContent.includes("To pay") && document.querySelector("dialog.sheet[open]:not(.is-closing)")?.textContent.includes("Homestay")`, "The money sheet lists what's still to pay.");
   await sheetFits("The money sheet");
+  await addLine("expense", "120 chai");
+  await waitFor(`${has("dialog.sheet[open]:not(.is-closing) .ledger__what", "Chai")} && document.querySelector(".money__figure")?.textContent.includes("570")`, "Spending can be added right in the money sheet.");
   await closeSheet();
 
   // The quieter pages: journal, rhythm, people and places.
@@ -345,10 +365,27 @@ try {
   await submitCapture();
   await waitFor(`document.querySelectorAll(".inbox__row").length === 1`, "With no journey in view, a note waits in the inbox.");
   await click('[data-act="sort"]');
-  await waitFor(`document.querySelector("dialog.sheet[open]")?.textContent.includes("What is it")`, "The inbox offers somewhere to move it.");
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing)")?.textContent.includes("What is it")`, "The inbox offers somewhere to move it.");
   await sheetFits("The move sheet");
-  await evaluateFor(sessionId, `document.querySelector("dialog.sheet[open] form").requestSubmit() ?? true`);
+  await evaluateFor(sessionId, `document.querySelector("dialog.sheet[open]:not(.is-closing) form").requestSubmit() ?? true`);
   await waitFor(`document.querySelectorAll(".inbox__row").length === 0`, "Moving it clears the inbox.");
+  await capture("note: Travel insurance policy for the whole year");
+  await submitCapture();
+  await waitFor(`document.querySelectorAll(".inbox__row").length === 1`, "Another note waits in the inbox.");
+  await click('[data-act="sort"]');
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing) textarea[name=content]")`, "The note can be tidied while moving it.");
+  await click('dialog.sheet[open]:not(.is-closing) [data-act="dest"][data-value="document"]');
+  await waitFor(`document.querySelector('dialog.sheet[open]:not(.is-closing) input[name="reference"]')`, "Moving to documents asks for its number.");
+  await evaluateFor(sessionId, `(() => {
+    const form = document.querySelector("dialog.sheet[open]:not(.is-closing) form");
+    form.elements.namedItem("content").value = "Travel insurance";
+    form.elements.namedItem("reference").value = "POL-7781";
+    form.querySelector('button[type="submit"]').click();
+    return true;
+  })()`);
+  await waitFor(`document.querySelectorAll(".inbox__row").length === 0`, "The document leaves the inbox.");
+  await go("#/documents", "documents");
+  await waitFor(`${has(".person-row", "Travel insurance")} && ${has(".person-row", "POL-7781")} && ${has(".person-row", "Insurance")}`, "It arrives as an insurance document with its number.");
   await go(`#/trip/${tripId}`, "trip");
 
   // Data survives a full reload of the file.
@@ -361,6 +398,39 @@ try {
   await go("#/settings", "settings");
   await waitFor(`document.querySelector(".safety")?.textContent.includes("snapshot")`, "Settings explains the safety net.");
   await waitFor(`(async () => { document.querySelector('[data-act="theme"][data-theme="dark"]')?.click(); await new Promise((r) => setTimeout(r, 50)); return document.documentElement.dataset.theme === "dark"; })()`, "Dark theme can be chosen.");
+
+  // On the last day, one quiet list of what's still open.
+  await go("#/", "home");
+  await click('[data-act="new-trip"]');
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing) [data-trip-form]")`, "The journey sheet opens again.");
+  await evaluateFor(sessionId, `(() => {
+    const form = document.querySelector("[data-trip-form]");
+    form.elements.namedItem("name").value = "QA Last day";
+    form.elements.namedItem("startDate").value = ${js(day(-2))};
+    form.elements.namedItem("endDate").value = ${js(day(0))};
+    form.requestSubmit();
+    return true;
+  })()`);
+  await waitFor(`document.title === "QA Last day · Ayana"`, "A journey ending today opens.");
+  await capture("pay guesthouse 1500");
+  await submitCapture();
+  await waitFor(`document.querySelector(".leaving")?.textContent.includes("still to pay")`, "The last day lists money still to pay before leaving.");
+  await evaluateFor(sessionId, `[...document.querySelectorAll('[data-act="complete"]')].find((node) => node.closest(".moment")?.textContent.includes("Guesthouse")).click() ?? true`);
+  await waitFor(`document.querySelector(".leaving--clear")`, "Once it's paid, the page says it's clear to leave.");
+  await go("#/", "home");
+  await click('[data-act="new-trip"]');
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing) [data-trip-form]")`, "A third journey can start.");
+  await evaluateFor(sessionId, `(() => {
+    const form = document.querySelector("[data-trip-form]");
+    form.elements.namedItem("name").value = "QA Weekend";
+    form.elements.namedItem("startDate").value = ${js(day(-1))};
+    form.elements.namedItem("endDate").value = ${js(day(1))};
+    form.requestSubmit();
+    return true;
+  })()`);
+  await waitFor(`document.title === "QA Weekend · Ayana"`, "An overlapping journey opens.");
+  await go("#/", "home");
+  await waitFor(`document.querySelector(".postcard")?.textContent.includes("Day ")`, "A journey under way at the same time leads the shelf with its day.");
 
   // Unknown links recover to home.
   await send("Page.navigate", { url: `${appUrl}#/no-such-place` }, sessionId);

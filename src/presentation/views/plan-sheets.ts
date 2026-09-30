@@ -111,6 +111,13 @@ export async function openPrepSheet(context: ScreenContext, id: WorkItemId, done
     });
 }
 
+let zones: readonly string[] | undefined;
+function zoneOptions(): readonly string[] {
+    const intl = Intl as typeof Intl & { supportedValuesOf?: (key: "timeZone") => string[] };
+    zones ??= intl.supportedValuesOf?.("timeZone") ?? [];
+    return zones;
+}
+
 /** A plan: what, when, where, a reminder, and who or what it involves. */
 export async function openEventSheet(context: ScreenContext, trip: Trip, id: ItineraryEventId, done: Done): Promise<void> {
     const [event, people, documents, moneyCatalog] = await Promise.all([
@@ -139,8 +146,8 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
             ${REMINDERS.map((option) => html`<button class="chip ${option.value === reminder ? "is-on" : ""}" type="button" data-act="reminder" data-value="${option.value}">${option.label}</button>`)}
         </fieldset>
         <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1200" placeholder="Booking number, what to bring…">${event.notes ?? ""}</textarea></label>
-        <details class="disclosure" data-keep-open ${chosenPeople.size || chosenExpenses.size || documentNames ? "open" : ""}>
-            <summary>People, documents and spending</summary>
+        <details class="disclosure" data-keep-open ${chosenPeople.size || chosenExpenses.size || documentNames || event.timeZone ? "open" : ""}>
+            <summary>People, documents, spending, time zone</summary>
             ${people.length ? html`<fieldset class="choices"><legend class="field__label">With</legend>
                 ${people.map(({ person }) => html`<button class="chip ${chosenPeople.has(person.id) ? "is-on" : ""}" type="button" data-act="person" data-id="${person.id}">${person.name}</button>`)}
             </fieldset>` : ""}
@@ -148,6 +155,9 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
             ${moneyCatalog.expenses.length ? html`<fieldset class="choices"><legend class="field__label">Spending for this</legend>
                 ${moneyCatalog.expenses.slice(0, 20).map(({ expense }) => html`<button class="chip ${chosenExpenses.has(expense.id) ? "is-on" : ""}" type="button" data-act="expense" data-id="${expense.id}">${expense.note ?? "Expense"} · ${money(expense.amount, currency)}</button>`)}
             </fieldset>` : ""}
+            <label class="field"><span class="field__label">Time zone</span><input name="timeZone" list="time-zones" maxlength="64" autocomplete="off" spellcheck="false" value="${zone}"></label>
+            <p class="muted small">The day and time above are read in this zone, so a flight can keep the clock of where it lands.</p>
+            <datalist id="time-zones">${zoneOptions().map((name) => html`<option value="${name}"></option>`)}</datalist>
         </details>
         <p class="form__error" role="alert">${message}</p>
         <div class="sheet__actions">
@@ -163,7 +173,7 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
                 await context.deps.itinerary.update(id, {
                     title: formValue(form, "title"),
                     startsAtLocal: `${formValue(form, "date")}T${formValue(form, "time")}`,
-                    ...(event.timeZone ? { timeZone: event.timeZone } : {}),
+                    timeZone: formValue(form, "timeZone").trim() || trip.timeZone,
                     location: formValue(form, "location"),
                     notes: formValue(form, "notes"),
                     reminderMinutesBefore: reminder === "" ? null : reminder,
@@ -194,7 +204,7 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
             haptic(4);
             // Keep what was typed while the chips change.
             const form = sheet.element.querySelector("form");
-            const values = form ? Object.fromEntries(["title", "date", "time", "location", "notes", "documents"].map((name) => [name, formValue(form, name)])) : {};
+            const values = form ? Object.fromEntries(["title", "date", "time", "location", "notes", "documents", "timeZone"].map((name) => [name, formValue(form, name)])) : {};
             sheet.update(body());
             const next = sheet.element.querySelector("form");
             if (next) for (const [name, value] of Object.entries(values)) {

@@ -16,7 +16,7 @@ import {
 } from "../../application";
 import type { HabitId, ItemId, ItineraryEventId, PayableId, TripId, TripItemId, WorkItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
-import { closestAction, errorMessage, formValue, haptic, html, morph, type SafeHtml } from "../dom";
+import { closestAction, errorMessage, formValue, haptic, html, morph, reducedMotion, type SafeHtml } from "../dom";
 import { clock, dayName, money, plural, until } from "../format";
 import { icon, type IconName } from "../icons";
 import { tripHue } from "../sky";
@@ -109,6 +109,7 @@ export class TripScreen implements Screen {
                 ${this.topBar()}
                 ${hero(journey, { size: "full" })}
                 ${this.attention(journey)}
+                ${this.leaving(journey)}
                 ${this.thingsCard(journey)}
                 ${this.planCard(journey)}
                 ${this.moneyCard(journey)}
@@ -220,7 +221,7 @@ export class TripScreen implements Screen {
                 <header class="card__head">
                     <div>
                         <h2 class="card__title" id="things-title">${copy.title}</h2>
-                        <p class="card__sub">${hasAny ? copy.progress(things.done.length, things.total) : "Nothing on the list yet"}</p>
+                        <p class="card__sub">${hasAny ? copy.progress(things.done.length, things.total) : "Nothing on the list yet"}${things.toGet.length ? html` · <span class="card__sub-get">${things.toGet.length} to get</span>` : ""}</p>
                     </div>
                     ${hasAny ? progressRing(things.percent, 52, copy.progress(things.done.length, things.total)) : ""}
                 </header>
@@ -288,12 +289,14 @@ export class TripScreen implements Screen {
 
     private thingRow(entry: PackingEntry, done: boolean, inert = false): SafeHtml {
         const maybe = Boolean(entry.tripItem.maybe);
-        const meta = [entry.tripItem.quantity > 1 ? `× ${entry.tripItem.quantity}` : "", entry.tripItem.bag ?? "", entry.tripItem.notes ?? ""].filter(Boolean).join(" · ");
+        const meta = [entry.tripItem.quantity > 1 ? `× ${entry.tripItem.quantity}` : "", entry.tripItem.bag ?? "", entry.tripItem.location ? `at ${entry.tripItem.location}` : "", entry.tripItem.notes ?? ""].filter(Boolean).join(" · ");
+        const toGet = Boolean(entry.tripItem.toGet) && !done;
         return html`<li class="thing ${done ? "is-done" : ""} ${maybe ? "is-maybe" : ""}" data-key="${entry.tripItem.id}" data-thing="${entry.tripItem.id}">
             <button class="thing__toggle" type="button" ${inert ? "disabled" : ""} data-act="toggle" data-id="${entry.tripItem.id}" aria-pressed="${done ? "true" : "false"}" ${maybe ? html`aria-label="${entry.item.name}, not decided yet. Tap to pack it."` : ""}>
                 <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>
                 <span class="thing__name">${entry.item.name}</span>
                 ${maybe ? html`<span class="thing__maybe" aria-hidden="true">maybe</span>` : ""}
+                ${toGet ? html`<span class="thing__get">to get</span>` : ""}
                 ${meta ? html`<span class="thing__meta">${meta}</span>` : ""}
             </button>
             <button class="icon-btn icon-btn--sm thing__more" type="button" data-act="thing" data-id="${entry.tripItem.id}" aria-label="Details for ${entry.item.name}">${icon("more")}</button>
@@ -387,7 +390,8 @@ export class TripScreen implements Screen {
     /** What needs noticing right now: reminders that are due, pinned notes, anything else the trip flags. */
     private attention(journey: JourneyModel): SafeHtml {
         // Belongings, habits and reminders already have their own place on this page.
-        const otherIssues = journey.status.issues.filter((issue) => !/item|habit|reminder/.test(issue));
+        // On the last day, "Before you leave" already speaks for payments and to-dos.
+        const otherIssues = journey.status.issues.filter((issue) => !/item|habit|reminder/.test(issue) && !(journey.leaving && /payment|task|to-do|paid/i.test(issue)));
         if (!journey.reminders.length && !journey.pinned.length && !otherIssues.length) return html``;
         return html`<div class="attention">
             ${journey.reminders.map((entry) => html`<button class="reminder" type="button" data-act="open-moment" data-kind="event" data-id="${entry.id}" data-key="reminder-${entry.id}">
@@ -398,6 +402,23 @@ export class TripScreen implements Screen {
             ${journey.pinned.map((note) => html`<blockquote class="pinned" data-key="pinned-${note.id}">${icon("sparkle", "icon icon--xs")}<p>${note.content}</p></blockquote>`)}
             ${otherIssues.length ? html`<p class="notice notice--quiet">${otherIssues.join(" · ")}</p>` : ""}
         </div>`;
+    }
+
+    /** The last day: one quiet list of what's still open, or a calm all-clear. */
+    private leaving(journey: JourneyModel): SafeHtml {
+        const check = journey.leaving;
+        if (!check) return html``;
+        if (check.clear) return html`<p class="leaving leaving--clear">${icon("check", "icon icon--sm")} All clear to leave. Safe travels home.</p>`;
+        const currency = journey.money.settings.currency;
+        const line = (act: string, text: string, mode?: string) => html`<li><button class="leaving__line" type="button" data-act="${act}" ${mode ? html`data-mode="${mode}"` : ""}>${text}${icon("arrow", "icon icon--xs")}</button></li>`;
+        return html`<section class="card leaving" aria-labelledby="leaving-title">
+            <h2 class="leaving__title" id="leaving-title">Before you leave</h2>
+            <ul role="list">
+                ${check.toPack ? line("sweep", `${plural(check.toPack, "thing")} to pack for home`, "return") : ""}
+                ${check.unpaid ? line("money", check.unpaidAmount ? `${money(check.unpaidAmount, currency)} still to pay` : `${plural(check.unpaid, "payment")} to make`) : ""}
+                ${check.openTasks ? line("to-plan", `${plural(check.openTasks, "to-do")} still open`) : ""}
+            </ul>
+        </section>`;
     }
 
     // ------------------------------------------------------------ money & notes
@@ -574,6 +595,9 @@ export class TripScreen implements Screen {
                     break;
                 case "library":
                     await openLibrarySheet(this.context, journey.trip.id, new Set(journey.packing.entries.map((entry) => entry.item.id)), () => this.refresh());
+                    return;
+                case "to-plan":
+                    this.root?.querySelector(".plan")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
                     return;
                 case "money":
                     openMoneySheet(this.context, journey.trip, journey.today, () => this.refresh());

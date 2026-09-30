@@ -160,7 +160,10 @@ export class HomeScreen implements Screen {
                 ${trips.slice(0, 8).map((entry) => html`<a class="postcard" data-key="${entry.trip.id}" href="${Routes.trip(entry.trip.id)}" style="--hue:${tripHue(entry.trip.id)}">
                     <span class="postcard__status">${label(entry)}</span>
                     <strong class="postcard__name">${entry.trip.name}</strong>
-                    <span class="postcard__dates">${dateRange(entry.trip.startDate, entry.trip.endDate)}</span>
+                    ${entry.now
+                        ? html`<span class="postcard__dates">Day ${entry.now.dayNumber ?? 1} of ${entry.now.dayCount}</span>
+                            ${entry.now.next ? html`<span class="postcard__next">${entry.now.next.at && entry.now.next.timeZone && !entry.now.next.allDay ? `${clock(entry.now.next.at, entry.now.next.timeZone)} · ` : ""}${entry.now.next.title}</span>` : ""}`
+                        : html`<span class="postcard__dates">${dateRange(entry.trip.startDate, entry.trip.endDate)}</span>`}
                 </a>`)}
                 <button class="postcard postcard--new" type="button" data-act="new-trip">${icon("plus")}<span>New journey</span></button>
             </div>

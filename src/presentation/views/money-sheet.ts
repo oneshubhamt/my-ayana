@@ -64,8 +64,12 @@ export function openMoneySheet(context: ScreenContext, trip: Trip, today: string
 
                 <section class="money-block">
                     <h3 class="section-label">Spending</h3>
+                    <form class="add-thing add-thing--flush" data-form="expense" autocomplete="off">
+                        <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
+                        <input name="line" maxlength="200" inputmode="text" placeholder="450 taxi" aria-label="Add spending">
+                    </form>
                     ${catalog.expenses.length === 0
-                        ? html`<p class="muted">Nothing yet. Type something like <em>“₹450 taxi”</em> into the + bar.</p>`
+                        ? ""
                         : [...byDay.entries()].map(([day, entries]) => html`
                             <div class="ledger-day" data-key="day-${day}">
                                 <p class="ledger-day__label">${dayName(day, today)}<span>${money(entries.reduce((sum, entry) => sum + entry.expense.amount, 0), currency)}</span></p>
@@ -193,6 +197,17 @@ export function openMoneySheet(context: ScreenContext, trip: Trip, today: string
             body: body(catalog),
             async onSubmit(form) {
                 try {
+                    if (form.dataset.form === "expense") {
+                        const text = formValue(form, "line").trim();
+                        if (!text) return false;
+                        const intent = await context.deps.capture.understand(text, trip.id, "expense");
+                        if (intent?.kind === "expense" && intent.amount) await context.deps.capture.save(intent, trip.id, text);
+                        else throw new Error("Add an amount, like “450 taxi”.");
+                        haptic(6);
+                        await refresh();
+                        sheet?.element.querySelector<HTMLInputElement>('[data-form="expense"] input')?.focus();
+                        return false;
+                    }
                     if (form.dataset.form === "payable") {
                         const input = form.querySelector("input");
                         const text = input?.value.trim() ?? "";

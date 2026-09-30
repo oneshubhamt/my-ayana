@@ -18,7 +18,9 @@ Screens:
 
 Belongings keep the six stored states (need, ready, packed, with-me, return-packed, home), but the interface speaks in four moments — Pack, Away, Return, Home — each with one meaningful tap (see `THINGS_MODES` in `src/application/journey.ts`). The moment follows the calendar unless nothing has left home yet.
 
-Belongings are shown in groups (the item category), in the order they were written. Written order is kept with strictly increasing timestamps. A trip item may be a *maybe*: visible, but excluded from counts, progress and sweeps until settled.
+Belongings are shown in groups (the item category), in the order they were written. Written order is kept with strictly increasing timestamps. A trip item may be a *maybe*: visible, but excluded from counts, progress and sweeps until settled. It may also be marked *to get* (still to buy, borrow or find); the mark clears itself when the thing is packed. `location` records where a thing is right now, separate from the bag it travels in. The item sheet can still set any of the six stored states directly.
+
+On the last day of a journey, `selectLeaving` gathers what is still open before leaving: things with you not yet packed for home, unpaid payments and open to-dos. Home puts other journeys that are under way at the same time at the front of the shelf, each with its day and next moment.
 
 The + bar parses short phrases locally (`src/application/capture.ts`) into a thing (or a whole group line of things), task, before-trip preparation, plan, expense, payment still to make, or note; shows the guess; and saves it to the journey on screen. A sentence stays a note even when it has a comma in it: list parts must be short names.
 

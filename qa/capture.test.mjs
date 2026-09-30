@@ -83,6 +83,14 @@ describe("capture: before, paying, bought", () => {
     assert.equal(parse("got 2 postcards").quantity, 2);
     assert.equal(parse("picked up a sim card").acquired, true);
   });
+  test("'buy' a belonging means it is still to get; bookings stay to-dos", () => {
+    assert.deepEqual(parse("buy sunscreen"), { kind: "thing", text: "Sunscreen", category: "Personal care", toGet: true });
+    assert.equal(parse("borrow a raincoat").toGet, true);
+    assert.equal(parse("buy tickets").kind, "task");
+    assert.equal(parse("buy travel insurance").kind, "task");
+    assert.equal(parse("get the car washed").kind, "task");
+    assert.equal(parse("buy sunscreen tomorrow").kind, "task", "a day makes it an errand");
+  });
   test("'rs' inside a word is not rupees", () => {
     assert.equal(parse("covers").kind, "thing");
     assert.equal(parse("gingers").kind, "thing");

@@ -60,6 +60,8 @@ export interface ThingsView {
     readonly maybe: PackingEntry[];
     /** Items waiting for this mode's tap. */
     readonly pending: PackingEntry[];
+    /** Pending things still to buy, borrow or find (only while packing). */
+    readonly toGet: PackingEntry[];
     /** Items this mode considers finished. */
     readonly done: PackingEntry[];
     /** Items outside this mode, e.g. things that never left home when returning. */
@@ -123,8 +125,33 @@ export interface JourneyModel {
     readonly suggestions: ItemSuggestion[];
     /** Habits and whether each is done for today (or this week). */
     readonly habits: HabitStatus[];
+    /** On the last day: what is still open before leaving. */
+    readonly leaving?: LeavingCheck;
     /** Sizes of the quieter layers, for their doorways. */
     readonly more: { readonly journal: number; readonly goals: number; readonly habits: number; readonly people: number; readonly places: number; readonly reflection: boolean };
+}
+
+export interface LeavingCheck {
+    /** Things with you that are not packed for home yet. */
+    readonly toPack: number;
+    readonly unpaid: number;
+    readonly unpaidAmount: number;
+    readonly openTasks: number;
+    readonly clear: boolean;
+}
+
+/** The departure-day wrap-up: belongings, money and to-dos, in one glance. */
+export function selectLeaving(snapshot: Pick<TripSnapshot, "tasks" | "payables">, packing: PackingCatalog): LeavingCheck {
+    const toPack = selectThings(packing, "return").pending.length;
+    const unpaid = (snapshot.payables ?? []).filter((payable) => !payable.paid);
+    const openTasks = snapshot.tasks.filter((task) => !task.completed).length;
+    return {
+        toPack,
+        unpaid: unpaid.length,
+        unpaidAmount: unpaid.reduce((sum, payable) => sum + (payable.amount ?? 0), 0),
+        openTasks,
+        clear: toPack === 0 && unpaid.length === 0 && openTasks === 0,
+    };
 }
 
 export function journeyPhase(trip: Pick<Trip, "startDate" | "endDate">, today: ISODate): JourneyPhase {
@@ -160,6 +187,7 @@ export function selectThings(packing: PackingCatalog, mode: ThingsMode): ThingsV
         }),
         maybe,
         pending,
+        toGet: mode === "pack" ? [...pending, ...maybe].filter((entry) => entry.tripItem.toGet) : [],
         done,
         aside,
         total,
@@ -294,6 +322,7 @@ export function selectJourney(
         things: selectThings(packing, context.mode ?? suggestedMode(phase, packing.summary.counts)),
         timeline,
         ...(next ? { next } : {}),
+        ...(phase === "return" ? { leaving: selectLeaving(snapshot, packing) } : {}),
         money: selectMoneySummary(snapshot, now, timeZone),
         notes: [...snapshot.journalEntries]
             .filter((entry) => entry.type !== "final-reflection")

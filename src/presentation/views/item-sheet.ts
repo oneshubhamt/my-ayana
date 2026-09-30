@@ -19,6 +19,8 @@ const STATE_CHOICES: readonly TripItemState[] = ["need", "packed", "with-me", "r
 /** Everything about one belonging on one trip, without leaving the list. */
 export function openItemSheet(context: ScreenContext, entry: PackingEntry, groups: readonly string[], onChange: () => Promise<void>): void {
     let current = entry;
+    // "To get" belongs before packing; "Bought here" once it's travelling.
+    const atHome = () => current.tripItem.state === "need" || current.tripItem.state === "ready";
     const body = (message = "") => html`
         <form class="form" data-item-form>
             <div class="item-sheet__top">
@@ -30,7 +32,8 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
                 <div class="item-sheet__flags">
                     <button class="chip ${current.item.essential ? "is-on" : ""}" type="button" data-act="essential" aria-pressed="${current.item.essential ? "true" : "false"}">${icon(current.item.essential ? "starFilled" : "star", "icon icon--xs")} Always</button>
                     <button class="chip ${current.tripItem.maybe ? "is-on" : ""}" type="button" data-act="maybe" aria-pressed="${current.tripItem.maybe ? "true" : "false"}">Not sure yet</button>
-                    <button class="chip ${current.tripItem.acquiredDuringTrip ? "is-on" : ""}" type="button" data-act="bought" aria-pressed="${current.tripItem.acquiredDuringTrip ? "true" : "false"}">Bought here</button>
+                    ${atHome() ? html`<button class="chip ${current.tripItem.toGet ? "is-on" : ""}" type="button" data-act="to-get" aria-pressed="${current.tripItem.toGet ? "true" : "false"}">To get</button>` : ""}
+                    ${!atHome() || current.tripItem.acquiredDuringTrip ? html`<button class="chip ${current.tripItem.acquiredDuringTrip ? "is-on" : ""}" type="button" data-act="bought" aria-pressed="${current.tripItem.acquiredDuringTrip ? "true" : "false"}">Bought here</button>` : ""}
                 </div>
             </div>
             <fieldset class="choices choices--scroll">
@@ -39,11 +42,14 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
                     <button class="chip ${group === current.item.category ? "is-on" : ""}" type="button" data-act="group" data-group="${group}">${group}</button>`)}
             </fieldset>
             <fieldset class="choices">
-                <legend class="field__label">Where it is</legend>
+                <legend class="field__label">Status</legend>
                 ${STATE_CHOICES.map((state) => html`
                     <button class="chip ${STATE_WORDS[current.tripItem.state] === STATE_WORDS[state] ? "is-on" : ""}" type="button" data-act="state" data-state="${state}">${STATE_WORDS[state]}</button>`)}
             </fieldset>
-            <label class="field"><span class="field__label">Bag or pocket</span><input name="bag" maxlength="100" autocomplete="off" placeholder="Cabin bag, backpack…" value="${current.tripItem.bag ?? ""}"></label>
+            <div class="field-row">
+                <label class="field"><span class="field__label">Bag or pocket</span><input name="bag" maxlength="100" autocomplete="off" placeholder="Cabin bag…" value="${current.tripItem.bag ?? ""}"></label>
+                <label class="field"><span class="field__label">Where it is now</span><input name="location" maxlength="120" autocomplete="off" placeholder="Hotel desk…" value="${current.tripItem.location ?? ""}"></label>
+            </div>
             <label class="field"><span class="field__label">Note</span><input name="notes" maxlength="600" autocomplete="off" placeholder="Anything to remember" value="${current.tripItem.notes ?? ""}"></label>
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
@@ -51,14 +57,16 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
                 <button class="btn btn--primary" type="submit">Done</button>
             </div>
         </form>`;
-    const save = async (patch: { quantity?: number; state?: TripItemState; bag?: string; notes?: string }) => {
+    // Every field goes back on each save, so nothing unseen (like a location) is lost.
+    const save = async (patch: { quantity?: number; state?: TripItemState; acquiredDuringTrip?: boolean; bag?: string; location?: string; notes?: string }) => {
         current = {
             item: current.item,
             tripItem: await context.deps.packing.updateTripItem(current.tripItem.id, {
                 quantity: patch.quantity ?? current.tripItem.quantity,
                 state: patch.state ?? current.tripItem.state,
-                acquiredDuringTrip: current.tripItem.acquiredDuringTrip,
+                acquiredDuringTrip: patch.acquiredDuringTrip ?? current.tripItem.acquiredDuringTrip,
                 bag: patch.bag ?? current.tripItem.bag ?? "",
+                location: patch.location ?? current.tripItem.location ?? "",
                 notes: patch.notes ?? current.tripItem.notes ?? "",
             }),
         };
@@ -69,6 +77,15 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
         title: entry.item.name,
         body: body(),
         async onAction(action, sheet) {
+            // Chips repaint the sheet; keep whatever is half-typed in the fields.
+            const typed = [...sheet.element.querySelectorAll<HTMLInputElement>("input[name]")].map((input) => [input.name, input.value] as const);
+            const repaint = (message = "") => {
+                sheet.update(body(message));
+                for (const [name, value] of typed) {
+                    const input = sheet.element.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+                    if (input) input.value = value;
+                }
+            };
             try {
                 switch (action.dataset.act) {
                     case "less": await save({ quantity: Math.max(1, current.tripItem.quantity - 1) }); break;
@@ -79,14 +96,9 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
                         context.changed();
                         await onChange();
                         break;
-                    case "bought":
-                        current = {
-                            ...current,
-                            tripItem: await context.deps.packing.updateTripItem(current.tripItem.id, {
-                                quantity: current.tripItem.quantity, state: current.tripItem.state, acquiredDuringTrip: !current.tripItem.acquiredDuringTrip,
-                                bag: current.tripItem.bag ?? "", notes: current.tripItem.notes ?? "",
-                            }),
-                        };
+                    case "bought": await save({ acquiredDuringTrip: !current.tripItem.acquiredDuringTrip }); break;
+                    case "to-get":
+                        current = { ...current, tripItem: await context.deps.packing.setToGet(current.tripItem.id, !current.tripItem.toGet) };
                         context.changed();
                         await onChange();
                         break;
@@ -120,16 +132,16 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
                         });
                         return true;
                 }
-                sheet.update(body());
+                repaint();
             }
             catch (error) {
-                sheet.update(body(errorMessage(error)));
+                repaint(errorMessage(error));
             }
             return false;
         },
         async onSubmit(form, sheet) {
             try {
-                await save({ bag: formValue(form, "bag"), notes: formValue(form, "notes") });
+                await save({ bag: formValue(form, "bag"), location: formValue(form, "location"), notes: formValue(form, "notes") });
                 return true;
             }
             catch (error) {

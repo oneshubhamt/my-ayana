@@ -419,6 +419,7 @@ small { font-size: .8em; }
 .postcard__status { position: absolute; top: 14px; left: 16px; font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; opacity: .7; }
 .postcard__name { font: 600 1.35rem/1.05 var(--serif); font-variation-settings: "SOFT" 100; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .postcard__dates { font-size: .8rem; opacity: .75; }
+.postcard__next { font-size: .8rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .postcard--new {
   align-items: center; justify-content: center; gap: 8px;
   background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1.5px var(--line-strong);
@@ -517,6 +518,13 @@ small { font-size: .8em; }
   font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
 }
 
+.thing__get {
+  flex: none; padding: 1px 8px; border-radius: 999px;
+  color: var(--warn); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--warn) 45%, transparent);
+  font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+}
+.card__sub-get, .sweep-card__where--get { color: var(--warn); }
+
 .add-thing {
   display: flex; align-items: center; gap: 10px;
   margin: 2px 0 10px 14px; padding: 0 14px; min-height: 48px;
@@ -607,6 +615,17 @@ small { font-size: .8em; }
 
 /* attention: reminders due now, pinned notes, other flags */
 .attention { display: grid; gap: 10px; }
+.leaving { padding-block: 18px 10px; }
+.leaving__title { font: 600 1.15rem var(--serif); font-variation-settings: "SOFT" 100; margin-bottom: 4px; }
+.leaving ul { display: grid; }
+.leaving li + li { border-top: 1px solid var(--line); }
+.leaving__line {
+  width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  color: var(--ink); font-weight: 560; text-align: left;
+}
+.leaving__line .icon { color: var(--ink-3); transition: transform .2s var(--ease); }
+.leaving__line:active .icon { transform: translateX(3px); }
+.leaving--clear { display: flex; align-items: center; gap: 8px; padding: 4px 6px; color: var(--good); font-weight: 600; }
 .reminder {
   display: flex; align-items: center; gap: 14px; padding: 14px 16px; text-align: left;
   border-radius: 20px; background: var(--accent); color: var(--on-accent);
@@ -787,7 +806,7 @@ small { font-size: .8em; }
 .toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
 .disclosure > summary { cursor: pointer; color: var(--ink-2); font-weight: 600; min-height: 40px; display: flex; align-items: center; }
-.disclosure[open] { display: grid; gap: 12px; }
+.disclosure[open] { display: grid; gap: 16px; }
 .choices { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .choices legend { margin-bottom: 8px; }
 .stepper { display: inline-flex; align-items: center; gap: 6px; padding: 4px; border-radius: 999px; background: var(--paper-deep); width: max-content; }

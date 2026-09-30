@@ -79,6 +79,8 @@ export function openSheet(options: SheetOptions): SheetHandle {
         close() {
             if (closed) return;
             closed = true;
+            // Leaving: it slides away, but no longer takes taps or focus.
+            dialog.inert = true;
             dialog.classList.add("is-closing");
             window.setTimeout(() => { dialog.close(); dialog.remove(); options.onClose?.(); }, reducedMotion() ? 0 : 200);
         },
