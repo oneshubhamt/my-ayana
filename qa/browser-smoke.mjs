@@ -640,6 +640,27 @@ try {
   await click('[data-act="shortcut"][data-choice="things"]');
   await waitFor(`document.querySelector("[data-bag]").getAttribute("href") === "#/things"`, "Back to Things, with nothing in focus it opens your things.");
 
+  // Hold the shortcut to switch it: the choices rise, slide onto one and let go.
+  const center = (selector) => evaluateFor(sessionId, `(() => { const r = document.querySelector(${js(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const mouse = (type, point) => send("Input.dispatchMouseEvent", { type, x: point.x, y: point.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 }, sessionId);
+  await go(`#/trip/${weekend}`, "trip");
+  // Wait for the page change to finish: while a view transition runs, taps go to the page as a whole.
+  await waitFor(`!document.getAnimations().some((animation) => String(animation.effect?.pseudoElement ?? "").startsWith("::view-transition"))`, "The journey has settled.");
+  const shortcutAt = await center("[data-bag]");
+  await mouse("mouseMoved", shortcutAt);
+  await mouse("mousePressed", shortcutAt);
+  await delay(650);
+  check(await evaluateFor(sessionId, `!document.querySelector(".switcher").hidden && document.querySelectorAll(".switcher__item").length === 3`), "Holding the shortcut raises its three choices.");
+  const journalAt = await center('[data-switch="journal"]');
+  for (let step = 1; step <= 6; step += 1) {
+    await mouse("mouseMoved", { x: shortcutAt.x + (journalAt.x - shortcutAt.x) * step / 6, y: shortcutAt.y + (journalAt.y - shortcutAt.y) * step / 6 });
+  }
+  await mouse("mouseReleased", journalAt);
+  await waitFor(`document.querySelector(".switcher").hidden && document.querySelector("[data-bag]").getAttribute("href") === ${js(`#/trip/${weekend}/journal`)} && location.hash === ${js(`#/trip/${weekend}`)}`, "Sliding onto Journal & rhythm and letting go switches the shortcut, without opening it.");
+  await go("#/settings", "settings");
+  await click('[data-act="shortcut"][data-choice="things"]');
+  await waitFor(`document.querySelector('[data-act="shortcut"][data-choice="things"]')?.getAttribute("aria-checked") === "true"`, "The shortcut is back to Things.");
+
   // Unknown links recover to home.
   await send("Page.navigate", { url: `${appUrl}#/no-such-place` }, sessionId);
   await waitFor(`location.hash === "#/" && Boolean(document.querySelector('[data-screen="home"]'))`, "Unknown routes recover to home.");

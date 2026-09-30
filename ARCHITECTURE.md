@@ -306,6 +306,7 @@ Presentation is plain TypeScript with no framework:
 
 - `dom.ts` — the `html` tagged template escapes every interpolated value unless it is trusted markup built in code, so user text can never become HTML; `morph` updates the page in place, keeping unchanged elements and focus, and animates keyed (`data-key`) elements to their new positions. Every new position is read before anything moves, and a keyed element moves only by its own share of the movement (its keyed ancestors carry it the rest), so nested things never travel twice; `MOTION` holds the shared spring and durations;
 - `shortcut.ts` — the shortcut in the bar (Things, People & places, Journal & rhythm; a per-device preference) and the marks a journey shows on it: things' progress, today's habits, someone expected today;
+- `switcher.ts` — hold the shortcut to switch it: the choices rise as a menu (`menuitemradio`), slide and let go or tap; arrow keys open it; the link can't be dragged or long-pressed into the system menu, and the click that ends a hold is swallowed;
 - `anticipate.ts` — a tick, a thing or a group's ring changes in the same frame as the tap; the change is saved behind it and the screen settles to what was stored (or back, if saving failed);
 - `shell.ts` — routing, screen transitions (View Transitions where supported; the next screen is built and filled first, so the transition never waits on data), the + bar and toasts;
 - `screens/` — home, journey, things, journeys, settings, inbox, the journey sections (journal, rhythm, people) and the people and documents directories;

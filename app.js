@@ -5829,6 +5829,13 @@
     remembered ?? (remembered = readShortcut());
     return remembered;
   }
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", (event) => {
+      if (event.key !== KEY) return;
+      remembered = void 0;
+      window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: shortcut() }));
+    });
+  }
   function marksFor(journey) {
     const habits = journey.glance.rhythm.habits;
     return {
@@ -6017,77 +6024,6 @@
     return error instanceof Error && error.message ? error.message : "Something went wrong. Please try again.";
   }
 
-  // src/presentation/format.ts
-  var noon = (date) => Temporal.isoDateAtNoon(date);
-  var numberFormats = /* @__PURE__ */ new Map();
-  function numberFormat(options) {
-    const key2 = JSON.stringify(options);
-    let cached = numberFormats.get(key2);
-    if (!cached) {
-      cached = new Intl.NumberFormat(void 0, options);
-      numberFormats.set(key2, cached);
-    }
-    return cached;
-  }
-  function money(amount, currency) {
-    const whole = Math.abs(amount % 1) < 5e-3;
-    try {
-      return numberFormat({ style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(amount);
-    } catch {
-      return `${currency} ${amount.toFixed(whole ? 0 : 2)}`;
-    }
-  }
-  function dateRange(start, end) {
-    const format = Temporal.formatter(void 0, { day: "numeric", month: "short", year: "numeric" });
-    try {
-      const ranged = format;
-      return start === end ? format.format(noon(start)) : ranged.formatRange(noon(start), noon(end));
-    } catch {
-      return `${format.format(noon(start))} – ${format.format(noon(end))}`;
-    }
-  }
-  function dayName(date, today) {
-    const distance = Temporal.dayDistance(today, date);
-    if (distance === 0) return "Today";
-    if (distance === 1) return "Tomorrow";
-    if (distance === -1) return "Yesterday";
-    const options = distance > 0 && distance < 7 ? { weekday: "long" } : { weekday: "short", day: "numeric", month: "short" };
-    return Temporal.formatter(void 0, options).format(noon(date));
-  }
-  function clock(instant, timeZone) {
-    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(instant));
-  }
-  function localClock(hour, minute) {
-    const date = new Date(2e3, 0, 1, hour, minute);
-    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit" }).format(date);
-  }
-  function until(instant, now = /* @__PURE__ */ new Date()) {
-    const minutes = Math.round((new Date(instant).getTime() - now.getTime()) / 6e4);
-    if (minutes < -1) return "now";
-    if (minutes < 1) return "now";
-    if (minutes < 60) return `in ${minutes} min`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) {
-      const rest = minutes % 60;
-      return rest && hours < 4 ? `in ${hours} h ${rest} min` : `in ${hours} h`;
-    }
-    return "";
-  }
-  function ago(instant, now = /* @__PURE__ */ new Date()) {
-    const minutes = Math.round((now.getTime() - new Date(instant).getTime()) / 6e4);
-    if (minutes < 1) return "just now";
-    if (minutes < 60) return `${minutes} min ago`;
-    const hours = Math.round(minutes / 60);
-    if (hours < 24) return `${hours} h ago`;
-    const days = Math.round(hours / 24);
-    if (days === 1) return "yesterday";
-    if (days < 7) return `${days} days ago`;
-    return Temporal.formatter(void 0, { day: "numeric", month: "short" }).format(new Date(instant));
-  }
-  function plural2(count, one, many = `${one}s`) {
-    return `${count} ${count === 1 ? one : many}`;
-  }
-
   // src/presentation/icons.ts
   var PATHS = {
     home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><path d="M10 19v-5h4v5"/>',
@@ -6270,6 +6206,260 @@
   }
   function emptyNote(title, body) {
     return html`<div class="empty"><p class="empty__title">${title}</p><p class="empty__body">${body}</p></div>`;
+  }
+
+  // src/presentation/switcher.ts
+  var HOLD_MS = 450;
+  var SLOP = 10;
+  var TIP = "ayana.tip.shortcut";
+  function attachSwitcher(button, host) {
+    const menu = document.createElement("div");
+    menu.className = "switcher";
+    menu.id = "shortcut-switcher";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Shortcut in the bar");
+    menu.hidden = true;
+    host.append(menu);
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-controls", menu.id);
+    button.setAttribute("aria-expanded", "false");
+    let timer = 0;
+    let pointer;
+    let origin = { x: 0, y: 0 };
+    let holding = false;
+    let moved = false;
+    let hovered;
+    const swallowNextClick = () => {
+      const swallow = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      document.addEventListener("click", swallow, { capture: true, once: true });
+      window.setTimeout(() => document.removeEventListener("click", swallow, { capture: true }), 0);
+    };
+    const items = () => [...menu.querySelectorAll("[data-switch]")];
+    const paint = () => {
+      const chosen = shortcut();
+      morph(menu, html`${[...SHORTCUTS].reverse().map((option, index) => html`<button class="switcher__item ${option.choice === chosen ? "is-current" : ""}" type="button" role="menuitemradio" aria-checked="${option.choice === chosen ? "true" : "false"}" data-switch="${option.choice}" style="--i:${index}" tabindex="-1">
+            <span class="switcher__glyph">${icon(option.icon)}</span><span class="switcher__label">${option.label}</span>
+        </button>`)}`);
+    };
+    const hover = (item) => {
+      if (item === hovered) return;
+      hovered?.classList.remove("is-hovered");
+      hovered = item;
+      if (item) {
+        item.classList.add("is-hovered");
+        haptic(4);
+      }
+    };
+    const open = (focus) => {
+      if (!menu.hidden) return;
+      dismissTip("shortcut");
+      document.querySelector(".switcher-tip")?.remove();
+      paint();
+      menu.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      document.documentElement.dataset.switching = "";
+      if (focus) (items().find((item) => item.classList.contains("is-current")) ?? items()[0])?.focus();
+    };
+    const close = (refocus = false) => {
+      window.clearTimeout(timer);
+      holding = false;
+      hover(void 0);
+      if (menu.hidden) return;
+      menu.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+      delete document.documentElement.dataset.switching;
+      if (refocus) button.focus();
+    };
+    const choose = (choice) => {
+      close();
+      if (choice === shortcut()) return;
+      haptic([6, 30, 10]);
+      writeShortcut(choice);
+      toast(`Shortcut · ${SHORTCUTS.find((option) => option.choice === choice)?.label ?? ""}`);
+    };
+    button.draggable = false;
+    button.addEventListener("contextmenu", (event) => event.preventDefault());
+    button.addEventListener("dragstart", (event) => event.preventDefault());
+    button.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !menu.hidden) return;
+      pointer = event.pointerId;
+      origin = { x: event.clientX, y: event.clientY };
+      moved = false;
+      timer = window.setTimeout(() => {
+        holding = true;
+        haptic(12);
+        try {
+          button.setPointerCapture(event.pointerId);
+        } catch {
+        }
+        open(false);
+      }, HOLD_MS);
+    });
+    button.addEventListener("pointermove", (event) => {
+      if (event.pointerId !== pointer) return;
+      const far = Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > SLOP;
+      if (!holding) {
+        if (far) window.clearTimeout(timer);
+        return;
+      }
+      if (far) moved = true;
+      const under = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-switch]") ?? void 0;
+      hover(under && menu.contains(under) ? under : void 0);
+    });
+    const release = (event) => {
+      if (event.pointerId !== pointer) return;
+      pointer = void 0;
+      window.clearTimeout(timer);
+      if (!holding) return;
+      holding = false;
+      swallowNextClick();
+      const choice = hovered?.dataset.switch;
+      if (choice) choose(choice);
+      else if (moved) close();
+      else hover(void 0);
+    };
+    button.addEventListener("pointerup", release);
+    button.addEventListener("pointercancel", (event) => {
+      release(event);
+      close();
+    });
+    button.addEventListener("click", (event) => {
+      if (!menu.hidden) {
+        event.preventDefault();
+        close();
+      }
+    });
+    button.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        open(true);
+      }
+    });
+    menu.addEventListener("click", (event) => {
+      const item = event.target instanceof Element ? event.target.closest("[data-switch]") : null;
+      if (item?.dataset.switch) choose(item.dataset.switch);
+    });
+    menu.addEventListener("keydown", (event) => {
+      const list = items();
+      const index = list.indexOf(document.activeElement);
+      if (event.key === "Escape" || event.key === "Tab") {
+        event.preventDefault();
+        close(true);
+      }
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        list[(index + (event.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
+      }
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (!menu.hidden && !holding && event.target instanceof Node && !menu.contains(event.target) && !button.contains(event.target)) close();
+    }, true);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !menu.hidden) close(true);
+    });
+  }
+  function offerSwitcherTip(host, button) {
+    try {
+      if (localStorage.getItem(TIP) === "seen") return;
+    } catch {
+      return;
+    }
+    window.setTimeout(() => {
+      if (document.querySelector(".switcher-tip") || document.documentElement.dataset.capturing !== void 0) return;
+      const tip2 = document.createElement("button");
+      tip2.type = "button";
+      tip2.className = "switcher-tip";
+      tip2.textContent = "Hold to switch: things, people, journal";
+      const leave = () => {
+        dismissTip("shortcut");
+        if (reducedMotion()) {
+          tip2.remove();
+          return;
+        }
+        tip2.classList.add("is-leaving");
+        window.setTimeout(() => tip2.remove(), 220);
+      };
+      tip2.addEventListener("click", leave);
+      button.addEventListener("pointerdown", leave, { once: true });
+      host.append(tip2);
+      window.setTimeout(() => {
+        if (tip2.isConnected) leave();
+      }, 6500);
+    }, 2500);
+  }
+
+  // src/presentation/format.ts
+  var noon = (date) => Temporal.isoDateAtNoon(date);
+  var numberFormats = /* @__PURE__ */ new Map();
+  function numberFormat(options) {
+    const key2 = JSON.stringify(options);
+    let cached = numberFormats.get(key2);
+    if (!cached) {
+      cached = new Intl.NumberFormat(void 0, options);
+      numberFormats.set(key2, cached);
+    }
+    return cached;
+  }
+  function money(amount, currency) {
+    const whole = Math.abs(amount % 1) < 5e-3;
+    try {
+      return numberFormat({ style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(amount);
+    } catch {
+      return `${currency} ${amount.toFixed(whole ? 0 : 2)}`;
+    }
+  }
+  function dateRange(start, end) {
+    const format = Temporal.formatter(void 0, { day: "numeric", month: "short", year: "numeric" });
+    try {
+      const ranged = format;
+      return start === end ? format.format(noon(start)) : ranged.formatRange(noon(start), noon(end));
+    } catch {
+      return `${format.format(noon(start))} – ${format.format(noon(end))}`;
+    }
+  }
+  function dayName(date, today) {
+    const distance = Temporal.dayDistance(today, date);
+    if (distance === 0) return "Today";
+    if (distance === 1) return "Tomorrow";
+    if (distance === -1) return "Yesterday";
+    const options = distance > 0 && distance < 7 ? { weekday: "long" } : { weekday: "short", day: "numeric", month: "short" };
+    return Temporal.formatter(void 0, options).format(noon(date));
+  }
+  function clock(instant, timeZone) {
+    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(instant));
+  }
+  function localClock(hour, minute) {
+    const date = new Date(2e3, 0, 1, hour, minute);
+    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit" }).format(date);
+  }
+  function until(instant, now = /* @__PURE__ */ new Date()) {
+    const minutes = Math.round((new Date(instant).getTime() - now.getTime()) / 6e4);
+    if (minutes < -1) return "now";
+    if (minutes < 1) return "now";
+    if (minutes < 60) return `in ${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) {
+      const rest = minutes % 60;
+      return rest && hours < 4 ? `in ${hours} h ${rest} min` : `in ${hours} h`;
+    }
+    return "";
+  }
+  function ago(instant, now = /* @__PURE__ */ new Date()) {
+    const minutes = Math.round((now.getTime() - new Date(instant).getTime()) / 6e4);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} h ago`;
+    const days = Math.round(hours / 24);
+    if (days === 1) return "yesterday";
+    if (days < 7) return `${days} days ago`;
+    return Temporal.formatter(void 0, { day: "numeric", month: "short" }).format(new Date(instant));
+  }
+  function plural2(count, one, many = `${one}s`) {
+    return `${count} ${count === 1 ? one : many}`;
   }
 
   // src/presentation/sky.ts
@@ -8998,7 +9188,7 @@
         html`Each tile is one part of the journey; tap it to open the journey right there.`,
         html`On a journey, the row under the sky jumps to any part. The parts always keep the same order (days, people and places, money, things, rhythm, journal), and one card leads when it matters most: things before you go and on the last day, the journal once home.`,
         html`Other journeys wait on the shelf. Ones happening at the same time come first, with their day and what's next.`,
-        html`The button at the right of the bar is your <strong>shortcut</strong>: Things, People & places, or Journal & rhythm, chosen in Settings. It opens the journey in focus at the moment that fits; its thin ring shows how far things or today's habits have come, and a dot means someone is expected today.`
+        html`The button at the right of the bar is your <strong>shortcut</strong>: Things, People & places, or Journal & rhythm. <strong>Hold it</strong> and the three rise above it: slide onto one and let go to switch, or let go and tap one. Settings has the same choice. It opens the journey in focus at the moment that fits; its thin ring shows how far things or today's habits have come, and a dot means someone is expected today.`
       ]
     },
     {
@@ -10726,6 +10916,9 @@
       this.input = root.querySelector("[data-capture-input]");
       this.bag = root.querySelector("[data-bag]");
       window.addEventListener(SHORTCUT_EVENT, () => this.paintShortcut());
+      const dock = root.querySelector(".dock");
+      attachSwitcher(this.bag, dock);
+      offerSwitcherTip(dock, this.bag);
       setToastHost(root.querySelector("[data-toasts]"));
       this.bindCapture(root);
       document.addEventListener("click", (event) => {
@@ -10833,9 +11026,13 @@
       const meta = SHORTCUTS.find((option) => option.choice === choice) ?? SHORTCUTS[0];
       const target = this.target;
       if (this.bag.dataset.choice !== choice) {
+        const first = this.bag.dataset.choice === void 0;
         this.bag.dataset.choice = choice;
         const glyph = this.bag.querySelector("[data-shortcut-glyph]");
-        if (glyph) glyph.innerHTML = icon(meta.icon).value;
+        if (glyph) {
+          glyph.innerHTML = icon(meta.icon).value;
+          if (!first && !reducedMotion()) glyph.animate([{ transform: "rotate(-120deg) scale(.5)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 380, easing: MOTION.spring });
+        }
       }
       const href = this.shortcutHref(choice, target);
       if (this.bag.getAttribute("href") !== href) this.bag.setAttribute("href", href);
@@ -11092,8 +11289,10 @@
       try {
         const outcome = await this.deps.capture.save(intent, target?.id, original);
         haptic([6, 30, 10]);
-        this.input.value = "";
-        this.forcedKind = void 0;
+        if (this.input.value === original) {
+          this.input.value = "";
+          this.forcedKind = void 0;
+        }
         this.paintHint();
         const after = this.afterCapture;
         this.afterCapture = void 0;

@@ -1,7 +1,8 @@
 import { CAPTURE_KINDS, Routes, Temporal, captureAs, parseCapture, type CaptureIntent, type CaptureKind, type ResolvedRoute } from "../application";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
-import { closestAction, errorMessage, haptic, html, morph, reducedMotion, type SafeHtml, transition } from "./dom";
+import { attachSwitcher, offerSwitcherTip } from "./switcher";
+import { MOTION, closestAction, errorMessage, haptic, html, morph, reducedMotion, type SafeHtml, transition } from "./dom";
 import { dayName, localClock } from "./format";
 import { icon, type IconName } from "./icons";
 import { DocumentsScreen, PeopleDirectoryScreen } from "./screens/directory";
@@ -105,6 +106,9 @@ export class AppShell {
         this.input = root.querySelector<HTMLInputElement>("[data-capture-input]")!;
         this.bag = root.querySelector<HTMLAnchorElement>("[data-bag]")!;
         window.addEventListener(SHORTCUT_EVENT, () => this.paintShortcut());
+        const dock = root.querySelector<HTMLElement>(".dock")!;
+        attachSwitcher(this.bag, dock);
+        offerSwitcherTip(dock, this.bag);
         setToastHost(root.querySelector<HTMLElement>("[data-toasts]")!);
         this.bindCapture(root);
         // A tip closes for good, wherever it is.
@@ -214,9 +218,14 @@ export class AppShell {
         const meta = SHORTCUTS.find((option) => option.choice === choice) ?? SHORTCUTS[0]!;
         const target = this.target;
         if (this.bag.dataset.choice !== choice) {
+            const first = this.bag.dataset.choice === undefined;
             this.bag.dataset.choice = choice;
             const glyph = this.bag.querySelector<HTMLElement>("[data-shortcut-glyph]");
-            if (glyph) glyph.innerHTML = icon(meta.icon).value;
+            if (glyph) {
+                glyph.innerHTML = icon(meta.icon).value;
+                // Switched: the new icon turns into place.
+                if (!first && !reducedMotion()) glyph.animate([{ transform: "rotate(-120deg) scale(.5)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 380, easing: MOTION.spring });
+            }
         }
         const href = this.shortcutHref(choice, target);
         if (this.bag.getAttribute("href") !== href) this.bag.setAttribute("href", href);
@@ -480,8 +489,11 @@ export class AppShell {
         try {
             const outcome = await this.deps.capture.save(intent, target?.id, original);
             haptic([6, 30, 10]);
-            this.input.value = "";
-            this.forcedKind = undefined;
+            // Clear what was sent, but never words typed since.
+            if (this.input.value === original) {
+                this.input.value = "";
+                this.forcedKind = undefined;
+            }
             this.paintHint();
             const after = this.afterCapture;
             this.afterCapture = undefined;

@@ -40,10 +40,17 @@ export function writeShortcut(choice: ShortcutChoice): void {
 }
 
 let remembered: ShortcutChoice | undefined;
-/** The choice, read once and then remembered. */
+/** The choice, read once and then remembered (and read again when another tab changes it). */
 export function shortcut(): ShortcutChoice {
     remembered ??= readShortcut();
     return remembered;
+}
+if (typeof window !== "undefined") {
+    window.addEventListener("storage", (event) => {
+        if (event.key !== KEY) return;
+        remembered = undefined;
+        window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: shortcut() }));
+    });
 }
 
 /** What a journey shows on the shortcut, without opening anything. */
