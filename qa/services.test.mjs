@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 import { Application, everything, freshApp, say, packingOf } from "./support/app.mjs";
+import { forAll } from "./support/property.mjs";
 
 // Wednesday 30 September 2026, 09:00 in Kolkata, on the third day of a journey.
 const now = new Date("2026-09-30T03:30:00Z");
@@ -223,6 +224,41 @@ describe("the written list", () => {
   });
 });
 
+describe("the written list, as a law", () => {
+  // Writing a list and reading it back is a round trip: what is read back means what was
+  // written, and writing that again changes nothing at all.
+  const GROUPS = ["Clothing", "Toiletries", "Snacks", "Documents", "Bedding", "Kitchen"];
+  const THINGS = ["socks", "hat", "scarf", "charger", "towel", "soap", "dates", "walnuts", "passport", "tickets", "blanket", "torch", "umbrella", "sandals", "cap", "mug"];
+  const NOTES = ["the blue one", "for the eyes, at night", "spare"];
+  const generate = (gen) => {
+    const names = gen.distinct((g) => g.pick(THINGS), 1, 10);
+    const groups = gen.distinct((g) => g.pick(GROUPS), 1, 4);
+    const lines = groups.map((group) => ({ group, things: [] }));
+    for (const name of names) gen.pick(lines).things.push({
+      name, quantity: gen.bool(0.3) ? gen.int(2, 9) : 1, maybe: gen.bool(0.2), toGet: gen.bool(0.2), note: gen.bool(0.2) ? gen.pick(NOTES) : undefined,
+    });
+    return lines.filter((line) => line.things.length);
+  };
+  const write = (lines) => lines.map(({ group, things }) => `${group}: ${things.map((t) => `${t.toGet ? "buy " : ""}${t.quantity > 1 ? `${t.quantity} ` : ""}${t.name}${t.note ? ` (${t.note})` : ""}${t.maybe ? "?" : ""}`).join(", ")}`).join("\n");
+  const meaning = (text) => Application.parseList(text).map((line) => ({
+    group: line.group,
+    things: line.items.map((thing) => ({ name: thing.name, quantity: thing.quantity ?? 1, maybe: Boolean(thing.maybe), toGet: Boolean(thing.toGet), note: thing.note ?? "" })),
+  }));
+
+  test("read back, a list means what was written; written again, nothing changes", async () => {
+    await forAll(generate, async (lines) => {
+      const { app, trip } = await journey();
+      const text = write(lines);
+      await app.packing.writeList(trip.id, Application.parseList(text));
+      const readBack = Application.listText(await packingOf(app, trip.id));
+      assert.deepEqual(meaning(readBack), meaning(text), "it means what was written");
+      const before = await everything(app);
+      assert.deepEqual(await app.packing.writeList(trip.id, Application.parseList(readBack)), { added: [], updated: [], removed: [] });
+      assert.deepEqual(await everything(app), before, "and changes nothing");
+    }, { runs: 60 });
+  });
+});
+
 describe("plans and the people in them", () => {
   async function dinner() {
     const { app, trip } = await journey();
@@ -326,6 +362,123 @@ describe("intentions, money and settings", () => {
     await say(app, trip.id, "₹450 taxi", now);
     await assert.rejects(app.money.saveSettings(trip.id, { currency: "USD" }));
     assert.equal((await app.money.saveSettings(trip.id, { currency: "INR", budgetAmount: 10000 })).budgetAmount, 10000);
+  });
+});
+
+describe("the inbox and home", () => {
+  // Moving a note out of the inbox puts its words in exactly one new record where it was
+  // sent, and empties the inbox; a move that can't be made changes nothing.
+  // destination: [the store that gains a record, where the note's words land, extra input]
+  const destinations = {
+    preparation: ["workItems", "workItems", {}], task: ["workItems", "workItems", {}], goal: ["workItems", "workItems", {}],
+    packing: ["tripItems", "items", {}], habit: ["habits", "habits", { cadence: "daily" }], note: ["journalEntries", "journalEntries", {}],
+    person: ["encounters", "people", {}], place: ["placeVisits", "places", {}], itinerary: ["itineraryEvents", "itineraryEvents", { startsAtLocal: "2026-10-01T09:00" }],
+    expense: ["expenses", "expenses", { amount: 45 }], document: ["documents", "documents", { documentReference: "Z1" }],
+  };
+  for (const [destination, [store, words, extra]] of Object.entries(destinations)) {
+    test(`a note moved to ${destination}`, async () => {
+      const { app, trip } = await journey();
+      const note = await app.inbox.capture("Night bus");
+      const before = await everything(app);
+      await app.inbox.organize(note.id, { destination, tripId: trip.id, ...extra });
+      const after = await everything(app);
+      assert.deepEqual(after.inboxItems, [], "the inbox is empty");
+      assert.equal(after[store].length, before[store].length + 1, `one new record in ${store}`);
+      const added = after[words].filter((record) => !before[words].some((old) => old.id === record.id));
+      assert.ok(added.some((record) => Object.values(record).includes("Night bus")), `the note's words are in ${words}`);
+    });
+  }
+
+  test("a move that can't be made changes nothing", async () => {
+    const { app, trip } = await journey();
+    const note = await app.inbox.capture("Night bus");
+    const before = await everything(app);
+    for (const input of [{ destination: "itinerary", tripId: trip.id }, { destination: "expense", tripId: trip.id }, { destination: "task" }, { destination: "task", tripId: "no-such-trip" }, { destination: "nowhere", tripId: trip.id }]) {
+      await assert.rejects(app.inbox.organize(note.id, input), JSON.stringify(input));
+      assert.deepEqual(await everything(app), before);
+    }
+  });
+
+  test("home focuses on one journey; every other is on the shelf once, those under way first", async () => {
+    const { app, trip } = await journey();
+    const later = await app.trips.create({ name: "Kochi", kind: "short", startDate: "2026-12-01", endDate: "2026-12-04" });
+    const overlapping = await app.trips.create({ name: "Weekend", kind: "short", startDate: "2026-09-29", endDate: "2026-10-01" });
+    const past = await app.trips.create({ name: "Goa", kind: "short", startDate: "2026-06-01", endDate: "2026-06-05" });
+    await app.packing.add(past.id, { name: "Hat", quantity: 1, acquiredDuringTrip: false });
+    await app.inbox.capture("Night bus");
+    const home = await app.journeys.home(now);
+    const shelved = home.shelf.map((entry) => entry.trip.id);
+    assert.deepEqual([home.focus.trip.id, ...shelved].sort(), [trip.id, later.id, overlapping.id, past.id].sort(), "each journey once");
+    assert.equal(home.shelf[0].status, "active", "one under way at the same time comes first");
+    assert.ok(home.shelf[0].now.dayNumber >= 1, "with its day");
+    assert.deepEqual([home.libraryCount, home.inboxCount], [1, 1]);
+    assert.deepEqual((await app.journeys.copySources(trip.id)).map((entry) => entry.trip.id), [past.id], "only journeys with things can seed another");
+  });
+});
+
+describe("adding and removing", () => {
+  // Whatever can be added can be removed without a trace. Some records deliberately outlive
+  // what made them (a person you met, a place, a spending category, a journey's money
+  // settings), so each kind is added and removed once first; after that, adding and then
+  // removing it must leave the database exactly as it was.
+  const kinds = {
+    "a thing on the journey": [(app, trip) => app.packing.add(trip.id, { name: "Kite", quantity: 1, acquiredDuringTrip: false }).then((added) => added.tripItem.id), (app, id) => app.packing.removeFromTrip(id)],
+    "something spent": [(app, trip) => app.money.createExpense(trip.id, { amount: 120, categoryName: "Food", note: "chai" }).then((expense) => expense.id), (app, id) => app.money.deleteExpense(id)],
+    "something owed": [(app, trip) => app.money.createPayable(trip.id, { title: "Guide", amount: 800, categoryName: "Stay", dueDate: "2026-10-02" }).then((payable) => payable.id), (app, id) => app.money.deletePayable(id)],
+    "a category's budget": [(app, trip) => app.money.saveCategoryBudget(trip.id, { categoryName: "Food", amount: 3000 }).then((budget) => budget.id), (app, id) => app.money.deleteCategoryBudget(id)],
+    "a plan": [(app, trip) => app.itinerary.create(trip.id, { title: "Coracle", startsAtLocal: "2026-10-01T09:00", location: "the ghat" }).then((event) => event.id), (app, id) => app.itinerary.delete(id)],
+    "a plan with people, ticked": [async (app, trip) => {
+      const event = await app.itinerary.create(trip.id, { title: "Dinner", startsAtLocal: "2026-10-01T20:00", personIds: await app.people.idsFor(["Meera"]) });
+      await app.itinerary.setCompleted(event.id, true);
+      return event.id;
+    }, (app, id) => app.itinerary.delete(id)],
+    "a to-do": [(app, trip) => app.tasks.create(trip.id, { title: "Call the bank", dueAtLocal: "2026-10-01T10:00" }).then((task) => task.id), (app, id) => app.tasks.delete(id)],
+    "something to do before leaving": [(app, trip) => app.preparation.create(trip.id, { title: "Get cash" }).then((prep) => prep.id), (app, id) => app.preparation.delete(id)],
+    "an intention": [(app, trip) => app.goalsHabits.createGoal(trip.id, { title: "See the sunrise" }).then((goal) => goal.id), (app, id) => app.goalsHabits.deleteGoal(id)],
+    "a habit, kept": [async (app, trip) => {
+      const habit = await app.goalsHabits.createHabit(trip.id, { title: "Stretch", cadence: "daily" });
+      await app.travel.setHabitSatisfied(habit.id, trip.id, "2026-09-30", true);
+      return habit.id;
+    }, (app, id) => app.goalsHabits.deleteHabit(id)],
+    "a journal entry": [(app, trip) => app.remember.createJournalEntry(trip.id, { type: "note", content: "Loud river." }).then((entry) => entry.id), (app, id) => app.remember.deleteJournalEntry(id)],
+    "someone met": [(app, trip) => app.remember.createEncounter(trip.id, { name: "Lakshmi", context: "the homestay" }).then((encounter) => encounter.id), (app, id) => app.remember.deleteEncounter(id)],
+    "a place visited": [(app, trip) => app.remember.createPlaceVisit(trip.id, { name: "Vittala temple" }).then((visit) => visit.id), (app, id) => app.remember.deletePlaceVisit(id)],
+    "a document": [(app) => app.documents.create({ title: "Passport", kind: "passport", reusable: true, referenceNumber: "Z1" }).then((document) => document.id), (app, id) => app.documents.delete(id)],
+    "an inbox note": [(app) => app.inbox.capture("Ask about the night bus").then((note) => note.id), (app, id) => app.inbox.delete(id)],
+    "a journey": [(app) => app.trips.create({ name: "Kochi", kind: "short", startDate: "2026-12-01", endDate: "2026-12-04" }).then((trip) => trip.id), (app, id) => app.trips.delete(id)],
+  };
+  for (const [name, [add, remove]] of Object.entries(kinds)) {
+    test(name, async () => {
+      const { app, trip } = await journey();
+      await remove(app, await add(app, trip));
+      const before = await everything(app);
+      const id = await add(app, trip);
+      assert.notDeepEqual(await everything(app), before, "adding it changes something");
+      await remove(app, id);
+      assert.deepEqual(await everything(app), before, "removing it leaves no trace");
+    });
+  }
+
+  test("a place visited twice stays until its last visit is removed", async () => {
+    const { app, trip } = await journey();
+    const first = await app.remember.createPlaceVisit(trip.id, { name: "Vittala temple" });
+    const second = await app.remember.createPlaceVisit(trip.id, { placeId: first.placeId });
+    await app.remember.deletePlaceVisit(first.id);
+    assert.equal((await everything(app)).places.length, 1);
+    await app.remember.deletePlaceVisit(second.id);
+    assert.equal((await everything(app)).places.length, 0);
+  });
+
+  test("a spending category can't take another's name, nor be removed while in use; it goes with its last use", async () => {
+    const { app, trip } = await journey();
+    const chai = await app.money.createExpense(trip.id, { amount: 120, categoryName: "Tea" });
+    await app.money.createExpense(trip.id, { amount: 300, categoryName: "Meals" });
+    const before = await everything(app);
+    await assert.rejects(app.money.renameCategory(chai.categoryId, "meals"), /already exists/);
+    await assert.rejects(app.money.deleteCategory(chai.categoryId), /still used/);
+    assert.deepEqual(await everything(app), before, "refused, nothing changes");
+    await app.money.deleteExpense(chai.id);
+    assert.deepEqual((await everything(app)).expenseCategories.map((category) => category.name), ["Meals"], "with its last spending gone, Tea goes too");
   });
 });
 

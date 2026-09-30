@@ -436,7 +436,8 @@ function findMoney(text: string): { amount: number; rest: string } | undefined {
 
 export function parseCapture(input: string, context: CaptureContext): CaptureIntent | undefined {
     let text = tidy(input);
-    if (!text) return undefined;
+    // Words or numbers make a line mean something; punctuation alone ("?", "-") does not.
+    if (!MEANINGFUL.test(text)) return undefined;
 
     const prefix = EXPLICIT_PREFIX.exec(text);
     if (prefix) {
@@ -520,6 +521,7 @@ export function captureAs(input: string, kind: CaptureKind, context: CaptureCont
 // ---------------------------------------------------------------- rhythm and people
 
 /** "hope to see the sunrise", "I'd love to learn a dosa recipe": an intention for the journey. */
+const MEANINGFUL = /[\p{L}\p{N}]/u;
 const HOPE = /^(?:i\s*|i['’]?m\s+|i\s+am\s+)?(?:hope|hoping|wish|wishing|would love|['’]d love|really want|dream|dreaming)\s+(?:to|of)\s+(.+)$/i;
 const HABIT_TRAILING = /\s*(?:,\s*)?(daily|every ?day|each day|every (?:morning|evening|night)|weekly|every ?week|once a week)\s*$/i;
 const HABIT_LEADING = /^(?:every|each)\s+(day|morning|evening|night|week)\s*[:,-]?\s+(.+)$/i;

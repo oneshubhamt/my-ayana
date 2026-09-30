@@ -66,7 +66,7 @@ export function anticipate(button: HTMLElement): void {
 export function inTurn(): <T>(work: () => Promise<T>) => Promise<T> {
     let last: Promise<unknown> = Promise.resolve();
     return <T>(work: () => Promise<T>) => {
-        const next = last.then(work, work);
+        const next = last.then(work);
         last = next.catch(() => undefined);
         return next;
     };

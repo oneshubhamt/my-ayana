@@ -2761,7 +2761,7 @@
   }
   function parseCapture(input, context) {
     let text = tidy(input);
-    if (!text) return void 0;
+    if (!MEANINGFUL.test(text)) return void 0;
     const prefix = EXPLICIT_PREFIX.exec(text);
     if (prefix) {
       text = tidy(text.slice(prefix[0].length));
@@ -2830,6 +2830,7 @@
       }
     }
   }
+  var MEANINGFUL = /[\p{L}\p{N}]/u;
   var HOPE = /^(?:i\s*|i['’]?m\s+|i\s+am\s+)?(?:hope|hoping|wish|wishing|would love|['’]d love|really want|dream|dreaming)\s+(?:to|of)\s+(.+)$/i;
   var HABIT_TRAILING = /\s*(?:,\s*)?(daily|every ?day|each day|every (?:morning|evening|night)|weekly|every ?week|once a week)\s*$/i;
   var HABIT_LEADING = /^(?:every|each)\s+(day|morning|evening|night|week)\s*[:,-]?\s+(.+)$/i;
@@ -3278,15 +3279,6 @@
       const fields = this.fields(profile);
       const shared = await this.loadShared(fields);
       return this.loadTrip(tripId, fields, shared);
-    }
-    async loadMany(tripIds, profile) {
-      const uniqueTripIds = [...new Set(tripIds)];
-      if (uniqueTripIds.length === 0)
-        return /* @__PURE__ */ new Map();
-      const fields = this.fields(profile);
-      const shared = await this.loadShared(fields);
-      const snapshots = await Promise.all(uniqueTripIds.map((tripId) => this.loadTrip(tripId, fields, shared)));
-      return new Map(snapshots.map((snapshot) => [snapshot.tripId, snapshot]));
     }
     fields(profile) {
       const configured = TRIP_SNAPSHOT_PROFILES[profile];
@@ -7382,7 +7374,7 @@
   function inTurn() {
     let last = Promise.resolve();
     return (work) => {
-      const next = last.then(work, work);
+      const next = last.then(work);
       last = next.catch(() => void 0);
       return next;
     };

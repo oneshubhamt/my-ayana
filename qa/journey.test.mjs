@@ -4,21 +4,18 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 import { Application, at, belongings, item, noon, plan, snapshot, task, trip, tripItem } from "./support/app.mjs";
+import { forAll } from "./support/property.mjs";
 
 const S = Application.TripSelectors;
+const STATES = ["need", "ready", "packed", "with-me", "return-packed", "home"];
+const MODES = ["pack", "away", "return", "home"];
+const ZONES = ["Asia/Kolkata", "Europe/Lisbon", "America/Los_Angeles", "Pacific/Kiritimati", "Pacific/Pago_Pago", "Asia/Kathmandu", "Australia/Lord_Howe", "UTC"];
 const journey = (records, date, onTrip = trip()) => Application.selectJourney(snapshot(records), onTrip, noon(date), { allTripItems: records.tripItems ?? [] });
 
 describe("moments", () => {
   test("the phase follows the journey's calendar, with the last day as the return", () => {
     const lisbon = trip();
     assert.deepEqual(["2026-10-01", "2026-10-10", "2026-10-12", "2026-10-14", "2026-10-15"].map((date) => Application.journeyPhase(lisbon, date)), ["before", "away", "away", "return", "after"]);
-  });
-
-  test("each moment has one meaningful tap, and tapping again undoes it", () => {
-    const taps = [["need", "pack", "packed"], ["packed", "pack", "need"], ["packed", "away", "with-me"], ["with-me", "away", "packed"],
-      ["with-me", "return", "return-packed"], ["return-packed", "return", "with-me"], ["packed", "return", "return-packed"], ["return-packed", "home", "home"], ["home", "home", "return-packed"]];
-    for (const [from, mode, to] of taps) assert.equal(Application.toggledState(from, mode), to, `${from} in ${mode}`);
-    assert.equal(Application.toggledState("need", "return"), undefined, "things that never left home are left alone");
   });
 
   test("the day and the countdown follow the journey's time zone, not the device's", () => {
@@ -220,9 +217,128 @@ describe("money and rhythm over time", () => {
     assert.equal(money.summary.spentToday, 10);
   });
 
-  test("a weekly habit, kept on Monday, stays kept for the whole week", () => {
-    const habit = { id: "h", tripId: "trip-1", title: "Call home", cadence: "weekly" };
-    const travel = S.selectTravel(snapshot({ habits: [habit], habitCheckIns: [{ id: "c", tripId: "trip-1", habitId: "h", date: "2026-10-12" }] }), trip({ endDate: "2026-10-20" }), noon("2026-10-16"));
-    assert.equal(travel.habits[0].satisfied, true);
+});
+
+describe("laws", () => {
+  // The journey's belongings move along one line: need, ready, packed, with me, packed for
+  // home, home. Each moment splits that line at its target: what is before it is still to
+  // do, the target and after are done. A tap crosses the split one way, the next tap back.
+  test("in every moment, a tap moves a thing across the split and the next tap undoes it (all 24 cases)", () => {
+    const rank = (state) => STATES.indexOf(state);
+    for (const mode of MODES) {
+      const { target, undo, pending, done } = Application.THINGS_MODES[mode];
+      assert.deepEqual(done, STATES.filter((state) => rank(state) >= rank(target)), `${mode}: done is everything from the target on`);
+      assert.ok(pending.every((state) => rank(state) < rank(target)), `${mode}: pending comes before the target`);
+      assert.ok(pending.includes(undo), `${mode}: undoing lands back among what is pending`);
+      for (const state of STATES) {
+        const next = Application.toggledState(state, mode);
+        if (pending.includes(state)) assert.equal(next, target, `${mode}: ${state} is done by one tap`);
+        else if (state === target) assert.equal(next, undo, `${mode}: the target is undone by one tap`);
+        else assert.equal(next, undefined, `${mode}: ${state} is not this moment's to change`);
+        if (next !== undefined) assert.equal(Application.toggledState(Application.toggledState(next, mode), mode), next, `${mode}: taps alternate`);
+      }
+    }
+  });
+
+  test("the belongings view partitions the list, and its counts add up", async () => {
+    await forAll((gen) => ({
+      mode: gen.pick(MODES),
+      entries: gen.list((g) => ({ state: g.pick(STATES), group: g.pick(["Clothing", "Bedding", "Food", ""]), maybe: g.bool(0.2) }), 0),
+    }), ({ mode, entries }) => {
+      const catalog = { entries: entries.map((entry, index) => ({ item: item(`i${index}`, { category: entry.group }), tripItem: tripItem(`i${index}`, entry.state, entry.maybe ? { maybe: true } : {}) })) };
+      const view = Application.selectThings(catalog, mode);
+      const ids = (list) => list.map((entry) => entry.item.id);
+      const inView = view.groups.flatMap((group) => ids(group.entries));
+      assert.deepEqual([...inView, ...ids(view.aside)].sort(), ids(catalog.entries).sort(), "every thing is in a group or set aside, once");
+      assert.equal(view.total, view.pending.length + view.done.length);
+      assert.equal(view.groups.reduce((sum, group) => sum + group.total, 0), view.total, "group totals add up to the total");
+      assert.equal(view.groups.reduce((sum, group) => sum + group.done, 0), view.done.length);
+      assert.ok(view.percent >= 0 && view.percent <= 100 && (view.total > 0 || view.percent === 0));
+      assert.ok(![...view.pending, ...view.done].some((entry) => entry.tripItem.maybe), "a maybe is never counted");
+    });
+  });
+
+  test("a plan sits on each of its days from today on, once, with its place in the span", async () => {
+    const lisbon = trip({ startDate: "2026-10-10", endDate: "2026-10-20", timeZone: "Europe/Lisbon" });
+    await forAll((gen) => ({
+      today: gen.date("2026-10-10", "2026-10-20"),
+      plans: gen.list((g) => {
+        const start = g.date("2026-10-08", "2026-10-20");
+        const allDay = g.bool();
+        const hour = String(g.int(0, 23)).padStart(2, "0");
+        const end = g.bool(0.4) ? g.date(start, "2026-10-22") : undefined;
+        return { start, allDay, hour, end };
+      }),
+    }), ({ today, plans }) => {
+      const events = plans.map((p, index) => plan(`p${index}`, Application.Temporal.localDateTimeToInstant(`${p.start}T${p.allDay ? "00" : p.hour}:00`, "Europe/Lisbon"), {
+        ...(p.allDay ? { allDay: true } : {}), ...(p.end && p.end > p.start ? { endDate: p.end } : {}),
+      }));
+      const now = Application.Temporal.localDateTimeToInstant(`${today}T12:00`, "Europe/Lisbon");
+      const days = Application.selectJourney(snapshot({ itineraryEvents: events }), lisbon, new Date(now), { allTripItems: [] }).timeline.filter((group) => group.key === "day");
+      assert.deepEqual(days.map((group) => group.date), [...new Set(days.map((group) => group.date))].sort(), "days are distinct and in order");
+      events.forEach((event, index) => {
+        const p = plans[index];
+        const last = event.endDate ?? p.start;
+        const expected = [];
+        for (let date = p.start; date <= last; date = Application.Temporal.addDays(date, 1)) if (date >= today) expected.push(date);
+        const found = days.flatMap((group) => group.entries.filter((entry) => entry.id === event.id).map((entry) => ({ date: group.date, span: entry.span })));
+        assert.deepEqual(found.map((entry) => entry.date), expected, `${event.id} is on each of its days from today, once`);
+        const length = Math.round((Date.parse(last) - Date.parse(p.start)) / 86_400_000) + 1;
+        for (const { date, span } of found) {
+          if (length === 1) assert.equal(span, undefined);
+          else assert.deepEqual(span, { day: Math.round((Date.parse(date) - Date.parse(p.start)) / 86_400_000) + 1, of: length });
+        }
+      });
+    });
+  });
+
+  test("money adds up: by category, overall, today, and against the budget", async () => {
+    const categories = ["food", "stay", "transport"].map((id) => ({ id, name: id, createdAt: at, updatedAt: at }));
+    await forAll((gen) => ({
+      budget: gen.bool(0.7) ? gen.int(0, 50_000) : undefined,
+      today: gen.date("2026-10-10", "2026-10-14"),
+      expenses: gen.list((g) => ({ cents: g.int(1, 500_000), date: g.date("2026-10-08", "2026-10-16"), category: g.pick([...categories.map((c) => c.id), undefined]) })),
+    }), ({ budget, today, expenses }) => {
+      const records = expenses.map((e, index) => ({ id: `e${index}`, tripId: "trip-1", amount: e.cents / 100, occurredOn: e.date, ...(e.category ? { categoryId: e.category } : {}), createdAt: at, updatedAt: at }));
+      const money = S.selectMoneySummary(snapshot({
+        expenses: records, expenseCategories: categories,
+        ...(budget !== undefined ? { moneySettings: { tripId: "trip-1", currency: "EUR", budgetAmount: budget, createdAt: at, updatedAt: at } } : {}),
+      }), new Date(`${today}T12:00:00Z`), "UTC");
+      const cents = (value) => Math.round(value * 100);
+      const total = expenses.reduce((sum, e) => sum + e.cents, 0);
+      assert.equal(cents(money.summary.actual), total, "spent is the sum of what was spent");
+      assert.equal(money.categorySummaries.reduce((sum, c) => sum + cents(c.actual), 0) + cents(money.uncategorizedActual), total, "categories and the uncategorised make up the whole");
+      assert.equal(cents(money.summary.spentToday), expenses.filter((e) => e.date === today).reduce((sum, e) => sum + e.cents, 0));
+      if (budget === undefined) assert.equal(money.summary.remaining, undefined);
+      else assert.equal(cents(money.summary.remaining), budget * 100 - total, "what remains is the budget less what was spent");
+    });
+  });
+
+  test("a journey's today is the date on a clock in its time zone, wherever the device is", async () => {
+    await forAll((gen) => ({ instant: gen.int(Date.UTC(2020, 0, 1), Date.UTC(2032, 0, 1)), zone: gen.pick(ZONES) }), ({ instant, zone }) => {
+      const oracle = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(instant));
+      assert.equal(Application.Temporal.dateInTimeZone(new Date(instant), zone), oracle);
+    }, { runs: 400 });
+  });
+
+  test("calendar arithmetic: days add up, and a week starts on the Monday on or before", async () => {
+    await forAll((gen) => ({ date: gen.date("2020-01-01", "2032-12-31"), a: gen.int(-400, 400), b: gen.int(-400, 400) }), ({ date, a, b }) => {
+      const T = Application.Temporal;
+      assert.equal(T.addDays(T.addDays(date, a), b), T.addDays(date, a + b));
+      const monday = T.startOfIsoWeek(date);
+      assert.equal(new Date(`${monday}T00:00:00Z`).getUTCDay(), 1, "a Monday");
+      const gap = (Date.parse(date) - Date.parse(monday)) / 86_400_000;
+      assert.ok(gap >= 0 && gap <= 6, "on or before, within the week");
+    }, { runs: 300 });
+  });
+
+  test("a weekly habit kept once is kept for exactly the days of that week", async () => {
+    const long = trip({ startDate: "2026-10-01", endDate: "2026-11-30" });
+    await forAll((gen) => ({ kept: gen.date("2026-10-01", "2026-11-30"), asked: gen.date("2026-10-01", "2026-11-30") }), ({ kept, asked }) => {
+      const habit = { id: "h", tripId: "trip-1", title: "Call home", cadence: "weekly", createdAt: at, updatedAt: at };
+      const travel = S.selectTravel(snapshot({ habits: [habit], habitCheckIns: [{ id: "c", tripId: "trip-1", habitId: "h", date: kept, createdAt: at }] }), long, noon(asked));
+      const sameWeek = Application.Temporal.startOfIsoWeek(kept) === Application.Temporal.startOfIsoWeek(asked);
+      assert.equal(travel.habits[0].satisfied, sameWeek);
+    }, { runs: 300 });
   });
 });

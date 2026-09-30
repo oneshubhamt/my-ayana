@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 import { Application, Data, everything, freshApp, livedInJourney, packingOf } from "./support/app.mjs";
 import { installIndexedDb } from "./support/indexeddb.mjs";
+import { forAll } from "./support/property.mjs";
+import { say } from "./support/app.mjs";
 
 /** Resolves once pending IndexedDB callbacks and any late rejections have run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -176,6 +178,25 @@ describe("backups", () => {
     const [journey] = (await target.trips.catalog("all")).items;
     const read = async (app) => JSON.stringify(await app.journeys.journey(journey.id, new Date("2026-09-30T06:00:00Z")));
     assert.equal(await read(target), await read(source));
+  });
+
+  test("any journey, however it was written, restores exactly", async () => {
+    const PHRASES = ["3 t-shirts", "socks x5", "buy razor", "Snacks: dates, walnuts?", "₹450 taxi", "€12 coffee", "dinner 8pm tomorrow", "picnic on friday",
+      "staying with Meera from thu to sat", "meet Ravi at the station tomorrow 6pm", "met Lakshmi at the homestay", "call the bank", "get cash before we leave",
+      "pay homestay ₹3200 by friday", "hope to see the sunrise", "stretch daily", "the river was loud all night and the stars were out"];
+    await forAll((gen) => ({ phrases: gen.list((g) => g.pick(PHRASES), 1), ticks: gen.list((g) => g.int(0, 99)), theme: gen.pick(["light", "dark", "system"]) }), async ({ phrases, ticks, theme }) => {
+      const source = freshApp();
+      const trip = await source.trips.create({ name: "Hampi", kind: "short", startDate: "2026-09-28", endDate: "2026-10-03", timeZone: "Asia/Kolkata" });
+      const now = new Date("2026-09-30T03:30:00Z");
+      for (const phrase of phrases) await say(source, trip.id, phrase, now);
+      const things = (await packingOf(source, trip.id)).entries;
+      for (const pick of ticks) if (things.length) await Application.toggleThing(source.packing, things[pick % things.length].tripItem.id, "pack");
+      const written = await everything(source);
+      const file = source.backup.encodeBackup(await source.backup.exportBackup(theme));
+      const target = freshApp();
+      assert.equal((await target.backup.restoreBackup(file)).themePreference, theme);
+      assert.deepEqual(await everything(target), written);
+    }, { runs: 25 });
   });
 
   test("a damaged or foreign file is refused, and nothing is touched", async (context) => {

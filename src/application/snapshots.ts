@@ -23,15 +23,6 @@ export class TripSnapshotLoader {
         const shared = await this.loadShared(fields);
         return this.loadTrip(tripId, fields, shared);
     }
-    async loadMany(tripIds: readonly Trip["id"][], profile: TripSnapshotProfile): Promise<Map<Trip["id"], TripSnapshot>> {
-        const uniqueTripIds = [...new Set(tripIds)];
-        if (uniqueTripIds.length === 0)
-            return new Map();
-        const fields = this.fields(profile);
-        const shared = await this.loadShared(fields);
-        const snapshots = await Promise.all(uniqueTripIds.map((tripId) => this.loadTrip(tripId, fields, shared)));
-        return new Map(snapshots.map((snapshot) => [snapshot.tripId, snapshot]));
-    }
     fields(profile: TripSnapshotProfile): Set<TripSnapshotField> {
         const configured = TRIP_SNAPSHOT_PROFILES[profile];
         if (!configured)

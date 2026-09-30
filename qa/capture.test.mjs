@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
 import { Application } from "./support/app.mjs";
+import { forAll } from "./support/property.mjs";
 const { parseCapture, captureAs, splitDetail, parseHabit } = Application;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC).
@@ -259,12 +260,27 @@ describe("written lists", () => {
 });
 
 describe("odd input", () => {
-  test("anything typed is understood as something, or nothing, and never throws", () => {
-    const odd = ["", " ", "?", "₹", "-", ":", "::", "- , -", "x5", "0", "999999999999", "rs", "₹₹₹", "(((", "a".repeat(2000), "🙂", "at 25:99", "from mon to", "meet", "met", "with", "pay", "buy", "every", "hope to", "Clothes:", "\n\n", "<b>x</b>", "null", "undefined"];
-    for (const text of odd) {
-      for (const kind of [undefined, ...Application.CAPTURE_KINDS]) {
-        assert.doesNotThrow(() => (kind ? captureAs(text, kind, context) : parse(text)), `${JSON.stringify(text.slice(0, 20))} as ${kind ?? "anything"}`);
-      }
-    }
+  // Totality: whatever is typed, the + bar reads it as one of its kinds, or as nothing when
+  // it holds no letter or digit, and it never throws.
+  const alphabet = [..."abcdefghijklmnopqrstuvwxyz ABCDEFGHIJ 0123456789 ,.:;-–?!()₹$€£×x@#/\\'\"\n\t🙂é"];
+  const words = ["pay", "buy", "met", "meet", "with", "hope to", "every", "daily", "at", "from", "to", "tomorrow", "mon", "8pm", "25:99", "₹", "rs", "x5", "3", "Clothes:", "-", ",", "?", "(note)", "before we leave", "for 3 nights", "sat to mon"];
+  const check = (text) => {
+    const read = parse(text);
+    if (!/[\p{L}\p{N}]/u.test(text)) assert.equal(read, undefined, "without a letter or a digit, a line means nothing");
+    else assert.ok(read && Application.CAPTURE_KINDS.includes(read.kind), `${JSON.stringify(text)} is read as one of the kinds`);
+    for (const kind of Application.CAPTURE_KINDS) assert.doesNotThrow(() => captureAs(text, kind, context));
+  };
+
+  test("random characters", async () => {
+    await forAll((gen) => gen.string(alphabet, 0, 60), check, { runs: 600 });
+  });
+
+  test("random phrases made of the words the + bar looks for", async () => {
+    await forAll((gen) => gen.list((g) => g.pick(words), 0, 10).join(" "), check, { runs: 600 });
+  });
+
+  test("very long lines", () => {
+    check("a".repeat(5000));
+    check("socks, ".repeat(400));
   });
 });

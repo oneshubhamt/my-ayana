@@ -27,7 +27,7 @@ export const Routes = Object.freeze({
     guide: "#/guide",
 });
 
-function resolveRoute(hash: string): ResolvedRoute | null {
+export function resolveRoute(hash: string): ResolvedRoute | null {
     const normalized = hash === "" || hash === "#" ? "#/" : hash;
     if (normalized in SIMPLE_ROUTES) {
         const name = SIMPLE_ROUTES[normalized as keyof typeof SIMPLE_ROUTES];
