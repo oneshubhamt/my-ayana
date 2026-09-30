@@ -1,16 +1,16 @@
 {
   "name": "my-ayana",
-  "version": "17.19.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "Ayana \u2014 local-first personal travel operating system",
+  "description": "Ayana — a calm, local-first companion for your journeys",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "bundle": "node scripts/build.mjs",
     "build": "npm run typecheck && npm run bundle",
     "test": "npm run build && node --test qa/*.test.mjs",
     "qa:browser": "node --experimental-websocket qa/browser-smoke.mjs",
-    "test:full": "npm test && npm run qa:browser",
-    "qa:perf": "node --experimental-websocket qa/perf-budget.mjs"
+    "qa:perf": "node --experimental-websocket qa/perf-budget.mjs",
+    "qa": "npm test && npm run qa:browser && npm run qa:perf"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

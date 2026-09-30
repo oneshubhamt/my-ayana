@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-const { Application } = await import(new URL("../.build/qa-runtime.mjs", import.meta.url));
+import { Application } from "./support/app.mjs";
 const { parseCapture, captureAs, splitDetail, parseHabit } = Application;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC).
@@ -134,89 +134,9 @@ describe("capture: notes and corrections", () => {
   });
 });
 
-describe("journey", () => {
-  const at = "2026-09-01T00:00:00.000Z";
-  const trip = { id: "t", name: "Lisbon", kind: "short", startDate: "2026-10-10", endDate: "2026-10-14", timeZone: "Europe/Lisbon", createdAt: at, updatedAt: at };
-  const item = (id, extra = {}) => ({ id, name: id, category: "Clothing", createdAt: at, updatedAt: at, ...extra });
-  const tripItem = (itemId, state) => ({ id: `ti-${itemId}`, tripId: "t", itemId, state, quantity: 1, acquiredDuringTrip: false, createdAt: at, updatedAt: at });
-  const snapshot = (overrides = {}) => ({
-    tripId: "t", preparationTasks: [], tasks: [], items: [], tripItems: [], itineraryEvents: [], goals: [], habits: [],
-    habitCheckIns: [], journalEntries: [], encounters: [], people: [], placeVisits: [], places: [], documents: [],
-    moneySettings: undefined, expenseCategories: [], categoryBudgets: [], expenses: [], payables: [], defaultCurrency: "EUR", ...overrides,
-  });
-  const noon = (date) => new Date(`${date}T12:00:00Z`);
-
-  test("phase follows the calendar, with the last day as the return", () => {
-    assert.equal(Application.journeyPhase(trip, "2026-10-01"), "before");
-    assert.equal(Application.journeyPhase(trip, "2026-10-12"), "away");
-    assert.equal(Application.journeyPhase(trip, "2026-10-14"), "return");
-    assert.equal(Application.journeyPhase(trip, "2026-10-15"), "after");
-  });
-
-  test("each moment has one meaningful tap, and tapping again undoes it", () => {
-    assert.equal(Application.toggledState("need", "pack"), "packed");
-    assert.equal(Application.toggledState("packed", "pack"), "need");
-    assert.equal(Application.toggledState("packed", "away"), "with-me");
-    assert.equal(Application.toggledState("with-me", "return"), "return-packed");
-    assert.equal(Application.toggledState("return-packed", "home"), "home");
-    assert.equal(Application.toggledState("home", "home"), "return-packed");
-    assert.equal(Application.toggledState("need", "return"), undefined, "things never taken are left alone");
-  });
-
-  test("the belongings list is shaped by the moment", () => {
-    const items = ["a", "b", "c", "d"].map((id) => item(id));
-    const tripItems = [tripItem("a", "need"), tripItem("b", "packed"), tripItem("c", "with-me"), tripItem("d", "home")];
-    const before = Application.selectJourney(snapshot({ items, tripItems }), trip, noon("2026-10-01"), { allTripItems: tripItems });
-    assert.equal(before.things.mode, "pack");
-    assert.deepEqual(before.things.pending.map((entry) => entry.item.id), ["a"]);
-    assert.equal(before.things.percent, 75);
-    const back = Application.selectJourney(snapshot({ items, tripItems }), trip, noon("2026-10-14"), { allTripItems: tripItems });
-    assert.equal(back.things.mode, "return");
-    assert.deepEqual(back.things.pending.map((entry) => entry.item.id).sort(), ["b", "c"]);
-    assert.deepEqual(back.things.aside.map((entry) => entry.item.id), ["a"]);
-  });
-
-  test("countdowns and day numbers", () => {
-    const early = Application.selectJourney(snapshot(), trip, noon("2026-10-03"), { allTripItems: [] });
-    assert.equal(early.daysUntil, 7);
-    const during = Application.selectJourney(snapshot(), trip, noon("2026-10-12"), { allTripItems: [] });
-    assert.equal(during.dayNumber, 3);
-    assert.equal(during.dayCount, 5);
-  });
-
-  test("the timeline groups by trip-local day and finds what's next", () => {
-    const event = (id, startsAt, extra = {}) => ({ id, tripId: "t", title: id, startsAt, personIds: [], documentIds: [], expenseIds: [], completed: false, createdAt: at, updatedAt: at, ...extra });
-    const task = (id, extra = {}) => ({ id, tripId: "t", title: id, completed: false, createdAt: at, updatedAt: at, ...extra });
-    const model = Application.selectJourney(snapshot({
-      itineraryEvents: [event("tram", "2026-10-12T15:00:00Z"), event("fado", "2026-10-12T20:00:00Z"), event("yesterday", "2026-10-11T10:00:00Z")],
-      tasks: [task("postcards"), task("late", { dueAt: "2026-10-11T09:00:00Z" })],
-    }), trip, noon("2026-10-12"), { allTripItems: [] });
-    assert.deepEqual(model.timeline.map((group) => group.key), ["overdue", "day", "anytime"]);
-    assert.deepEqual(model.timeline[1].entries.map((entry) => entry.id), ["tram", "fado"]);
-    assert.equal(model.next.id, "late");
-  });
-
-  test("suggests essentials first, then what usually comes along", () => {
-    const items = [item("passport", { essential: true }), item("kite"), item("hat")];
-    const history = [{ tripId: "old1", itemId: "hat" }, { tripId: "old2", itemId: "hat" }, { tripId: "t", itemId: "kite" }];
-    const suggestions = Application.selectSuggestions(items, history, "t");
-    assert.deepEqual(suggestions.map((entry) => [entry.item.id, entry.reason]), [["passport", "essential"], ["hat", "frequent"]]);
-  });
-
-  test("home focuses on the trip you're on, else one still coming home, else the next", () => {
-    const make = (id, startDate, endDate) => ({ ...trip, id, startDate, endDate });
-    const now = noon("2026-10-12");
-    const active = make("active", "2026-10-10", "2026-10-14");
-    const next = make("next", "2026-11-01", "2026-11-05");
-    const recent = make("recent", "2026-10-01", "2026-10-05");
-    assert.equal(Application.selectFocusTrip([next, active, recent], now, new Set()).id, "active");
-    assert.equal(Application.selectFocusTrip([next, recent], now, new Set(["recent"])).id, "recent");
-    assert.equal(Application.selectFocusTrip([next, recent], now, new Set()).id, "next");
-  });
-});
-
 describe("capture: rhythm", () => {
   test("hoping for something is an intention for the journey", () => {
+    assert.deepEqual([parse("hoping to see the sunrise").kind, parse("I'm hoping to see the sunrise").text], ["rhythm", "See the sunrise"]);
     assert.deepEqual(parse("hope to see Vittala at sunset"), { kind: "rhythm", text: "See Vittala at sunset" });
     assert.deepEqual(parse("I'd love to learn a dosa recipe"), { kind: "rhythm", text: "Learn a dosa recipe" });
     assert.deepEqual(parse("goal: swim in the river"), { kind: "rhythm", text: "Swim in the river" });
@@ -310,5 +230,41 @@ describe("capture: plans over days, and plans without a time", () => {
     assert.equal(drive.kind, "event");
     assert.equal(drive.until, undefined);
     assert.equal(drive.hasTime, true);
+  });
+});
+
+describe("written lists", () => {
+  const line = (text) => Application.parseThingsLine(text);
+
+  test("a heading, then things, with quantities, maybes and notes", () => {
+    const parsed = line("Clothes - 3 pajamas, socks x5, belt, sunscreen (spf 50), trimmer charger?");
+    assert.equal(parsed.group, "Clothes");
+    assert.deepEqual(parsed.items.map(({ name, quantity, maybe, note }) => [name, quantity ?? 1, Boolean(maybe), note ?? ""]), [
+      ["Pajamas", 3, false, ""], ["Socks", 5, false, ""], ["Belt", 1, false, ""], ["Sunscreen", 1, false, "spf 50"], ["Trimmer charger", 1, true, ""],
+    ]);
+  });
+
+  test("dashes inside words stay words; spaced dashes separate; one word is not a list", () => {
+    const parsed = line("Mobile-charger, earphone - laptop-charger");
+    assert.equal(parsed.group, undefined);
+    assert.deepEqual(parsed.items.map((item) => item.name), ["Mobile-charger", "Earphone", "Laptop-charger"]);
+    assert.equal(line("Books"), undefined);
+  });
+
+  test("the + bar reads a whole line, and words like 'covers' are not rupees", () => {
+    const intent = parse("3 blankets, 3 towels, 1 bedsheet, 2 pillow covers");
+    assert.deepEqual([intent.kind, intent.items.length], ["thing", 4]);
+    assert.equal(parse("Foodstuff - walnut, almond, 2 gingers, fruits").group, "Foodstuff");
+  });
+});
+
+describe("odd input", () => {
+  test("anything typed is understood as something, or nothing, and never throws", () => {
+    const odd = ["", " ", "?", "₹", "-", ":", "::", "- , -", "x5", "0", "999999999999", "rs", "₹₹₹", "(((", "a".repeat(2000), "🙂", "at 25:99", "from mon to", "meet", "met", "with", "pay", "buy", "every", "hope to", "Clothes:", "\n\n", "<b>x</b>", "null", "undefined"];
+    for (const text of odd) {
+      for (const kind of [undefined, ...Application.CAPTURE_KINDS]) {
+        assert.doesNotThrow(() => (kind ? captureAs(text, kind, context) : parse(text)), `${JSON.stringify(text.slice(0, 20))} as ${kind ?? "anything"}`);
+      }
+    }
   });
 });

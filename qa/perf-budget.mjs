@@ -190,9 +190,17 @@ const capture = async (text) => {
 const reset = () => evaluateFor(sessionId, `(() => { window.__perf.tx = 0; window.__perf.long = []; return true; })()`);
 const counters = () => evaluateFor(sessionId, `({ tx: window.__perf.tx, longest: Math.max(0, ...window.__perf.long), long: window.__perf.long.length })`);
 const results = [];
+/**
+ * Budgets are of two kinds. Exact ones (frames until a tap shows, stores touched, things out
+ * of place) hold on any machine. Timed ones (milliseconds, long tasks) depend on the machine,
+ * so a shared CI runner gets slack: AYANA_PERF_SLACK, or 3 when CI is set, else 1.
+ */
+const SLACK = Number(process.env.AYANA_PERF_SLACK ?? (process.env.CI ? 3 : 1));
 const budget = (label, value, limit, unit = "ms") => {
-  results.push(`${label.padEnd(46)} ${String(value).padStart(5)} ${unit.padEnd(3)} (budget ${limit})`);
-  check(value <= limit, `${label}: ${value} ${unit} is within the budget of ${limit}.`);
+  const timed = unit === "ms" || unit === "long";
+  const allowed = !timed ? limit : unit === "ms" ? Math.round(limit * SLACK) : limit + SLACK - 1;
+  results.push(`${label.padEnd(50)} ${String(value).padStart(5)} ${unit.padEnd(4)} (budget ${allowed}${allowed !== limit ? `, ${limit} on a quiet machine` : ""})`);
+  check(value <= allowed, `${label}: ${value} ${unit} is within the budget of ${allowed}.`);
 };
 
 /**
@@ -266,7 +274,7 @@ try {
   await reset();
   await delay(2500);
   const idle = await counters();
-  budget("Idle journey: long tasks in 2.5 s", idle.long, 0, "");
+  budget("Idle journey: long tasks in 2.5 s", idle.long, 0, "long");
 
   // Changing page, without the transition's own animation (reduced motion), is only the work.
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }, sessionId);
@@ -361,5 +369,5 @@ try {
   }
 }
 
-console.log(`Performance at ${RATE}× slower CPU:\n  ${results.join("\n  ")}`);
+console.log(`Performance at ${RATE}× slower CPU${SLACK !== 1 ? `, timed budgets ×${SLACK}` : ""}:\n  ${results.join("\n  ")}`);
 console.log(`PASS: ${checks} performance budget checks`);

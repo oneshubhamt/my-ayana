@@ -56,10 +56,15 @@ import {
   TripSnapshotLoader,
   type CheckpointPayload,
 } from "./application";
+import type { ThemePreference } from "./domain";
 import { AppShell, kernel } from "./presentation";
 import { BrowserDownloadBackupDestination } from "./presentation/backup-destination";
 
-export function composeAyana(): AppShell {
+/**
+ * Wires the data layer and services, exactly as the app uses them. The tests build the
+ * same wiring over an in-memory IndexedDB, so what they check is what ships.
+ */
+export function composeServices(themePreference: () => ThemePreference = () => kernel.themePreference()) {
   const database = new AppDatabase();
   const tripRepository = new TripRepository(database);
   const tripAggregateRepository = new TripAggregateRepository(database);
@@ -186,7 +191,7 @@ export function composeAyana(): AppShell {
     backupService,
     new IndexedDbCheckpointRepository<CheckpointPayload>(),
     appSettingsRepository,
-    () => kernel.themePreference(),
+    themePreference,
     () => database.generation,
   );
   const journeyService = new JourneyService(
@@ -210,8 +215,8 @@ export function composeAyana(): AppShell {
     peopleService,
   );
 
-  return new AppShell({
-    router: new HashRouter(),
+  return {
+    database,
     journeys: journeyService,
     capture: captureService,
     trips: tripService,
@@ -224,7 +229,6 @@ export function composeAyana(): AppShell {
     remember: rememberService,
     inbox: inboxService,
     backup: backupService,
-    backupDestination: new BrowserDownloadBackupDestination(),
     safety: backupSafety,
     settings: settingsService,
     storage: storageStatusService,
@@ -232,6 +236,17 @@ export function composeAyana(): AppShell {
     documents: documentService,
     goalsHabits: goalsHabitsService,
     travel: travelService,
+  };
+}
+
+export type AyanaServices = ReturnType<typeof composeServices>;
+
+export function composeAyana(): AppShell {
+  const { database: _database, ...services } = composeServices();
+  return new AppShell({
+    ...services,
+    router: new HashRouter(),
+    backupDestination: new BrowserDownloadBackupDestination(),
   });
 }
 

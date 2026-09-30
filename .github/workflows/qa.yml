@@ -24,8 +24,14 @@ jobs:
       - name: Install development toolchain
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Build and run full regression QA
-        run: npm run test:full
+      - name: Build, then unit and integration tests
+        run: npm test
+
+      - name: The app in Chromium, opened straight from index.html
+        run: npm run qa:browser
+
+      - name: Performance budgets (timed ones with slack for a shared runner)
+        run: npm run qa:perf
 
       - name: Verify generated browser artifact is current
         run: git diff --exit-code -- app.js

@@ -127,7 +127,7 @@ export class CaptureService {
         return kind ? captureAs(text, kind, context) : parseCapture(text, context);
     }
 
-    async save(intent: CaptureIntent, tripId: TripId | undefined, original: string): Promise<CaptureOutcome> {
+    async save(intent: CaptureIntent, tripId: TripId | undefined, original: string, now: Date = new Date()): Promise<CaptureOutcome> {
         const trip = tripId ? await this.trips.get(tripId) : undefined;
         if (!trip) {
             if (intent.kind === "thing") {
@@ -171,7 +171,7 @@ export class CaptureService {
                     return { kind: "expense", label: `To pay · ${intent.text}`, tripId: trip.id };
                 }
                 await this.money.createExpense(trip.id, {
-                    amount: intent.amount ?? 0, note: intent.text,
+                    amount: intent.amount ?? 0, note: intent.text, occurredOn: Temporal.dateInTimeZone(now, trip.timeZone),
                     ...(intent.category ? { categoryName: intent.category } : {}),
                 });
                 return { kind: "expense", label: `Spent · ${intent.text}`, tripId: trip.id };
@@ -179,7 +179,7 @@ export class CaptureService {
                 // Written without a time, a plan belongs to the whole day.
                 await this.itinerary.create(trip.id, {
                     title: intent.text,
-                    startsAtLocal: intent.when ?? defaultWhen(trip, new Date()),
+                    startsAtLocal: intent.when ?? defaultWhen(trip, now),
                     allDay: !intent.hasTime,
                     ...(intent.until ? { endDate: intent.until } : {}),
                 });
@@ -217,7 +217,7 @@ export class CaptureService {
                 const personIds = await this.people.idsFor(names);
                 await this.itinerary.create(trip.id, {
                     title: intent.planTitle ?? `Meet ${names.join(" and ")}`,
-                    startsAtLocal: intent.when ?? `${defaultWhen(trip, new Date()).slice(0, 10)}T00:00`,
+                    startsAtLocal: intent.when ?? `${defaultWhen(trip, now).slice(0, 10)}T00:00`,
                     allDay: !intent.hasTime,
                     ...(intent.until ? { endDate: intent.until } : {}),
                     personIds,

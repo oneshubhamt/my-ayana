@@ -2886,7 +2886,7 @@
       }
     }
   }
-  var HOPE = /^(?:i\s*)?(?:hope|wish|would love|['’]d love|really want|dream|dreaming)\s+(?:to|of)\s+(.+)$/i;
+  var HOPE = /^(?:i\s*|i['’]?m\s+|i\s+am\s+)?(?:hope|hoping|wish|wishing|would love|['’]d love|really want|dream|dreaming)\s+(?:to|of)\s+(.+)$/i;
   var HABIT_TRAILING = /\s*(?:,\s*)?(daily|every ?day|each day|every (?:morning|evening|night)|weekly|every ?week|once a week)\s*$/i;
   var HABIT_LEADING = /^(?:every|each)\s+(day|morning|evening|night|week)\s*[:,-]?\s+(.+)$/i;
   function habitParts(text) {
@@ -5610,7 +5610,7 @@
       if (!text.trim()) return void 0;
       return kind ? captureAs(text, kind, context) : parseCapture(text, context);
     }
-    async save(intent, tripId, original) {
+    async save(intent, tripId, original, now = /* @__PURE__ */ new Date()) {
       const trip = tripId ? await this.trips.get(tripId) : void 0;
       if (!trip) {
         if (intent.kind === "thing") {
@@ -5657,13 +5657,14 @@
           await this.money.createExpense(trip.id, {
             amount: intent.amount ?? 0,
             note: intent.text,
+            occurredOn: Temporal.dateInTimeZone(now, trip.timeZone),
             ...intent.category ? { categoryName: intent.category } : {}
           });
           return { kind: "expense", label: `Spent · ${intent.text}`, tripId: trip.id };
         case "event":
           await this.itinerary.create(trip.id, {
             title: intent.text,
-            startsAtLocal: intent.when ?? defaultWhen(trip, /* @__PURE__ */ new Date()),
+            startsAtLocal: intent.when ?? defaultWhen(trip, now),
             allDay: !intent.hasTime,
             ...intent.until ? { endDate: intent.until } : {}
           });
@@ -5700,7 +5701,7 @@
           const personIds = await this.people.idsFor(names);
           await this.itinerary.create(trip.id, {
             title: intent.planTitle ?? `Meet ${names.join(" and ")}`,
-            startsAtLocal: intent.when ?? `${defaultWhen(trip, /* @__PURE__ */ new Date()).slice(0, 10)}T00:00`,
+            startsAtLocal: intent.when ?? `${defaultWhen(trip, now).slice(0, 10)}T00:00`,
             allDay: !intent.hasTime,
             ...intent.until ? { endDate: intent.until } : {},
             personIds,
@@ -11488,7 +11489,7 @@
   };
 
   // src/bootstrap.ts
-  function composeAyana() {
+  function composeServices(themePreference = () => kernel.themePreference()) {
     const database = new AppDatabase();
     const tripRepository = new TripRepository(database);
     const tripAggregateRepository = new TripAggregateRepository(database);
@@ -11612,7 +11613,7 @@
       backupService,
       new IndexedDbCheckpointRepository(),
       appSettingsRepository,
-      () => kernel.themePreference(),
+      themePreference,
       () => database.generation
     );
     const journeyService = new JourneyService(
@@ -11635,8 +11636,8 @@
       goalsHabitsService,
       peopleService
     );
-    return new AppShell({
-      router: new HashRouter(),
+    return {
+      database,
       journeys: journeyService,
       capture: captureService,
       trips: tripService,
@@ -11649,7 +11650,6 @@
       remember: rememberService,
       inbox: inboxService,
       backup: backupService,
-      backupDestination: new BrowserDownloadBackupDestination(),
       safety: backupSafety,
       settings: settingsService,
       storage: storageStatusService,
@@ -11657,6 +11657,14 @@
       documents: documentService,
       goalsHabits: goalsHabitsService,
       travel: travelService
+    };
+  }
+  function composeAyana() {
+    const { database: _database, ...services } = composeServices();
+    return new AppShell({
+      ...services,
+      router: new HashRouter(),
+      backupDestination: new BrowserDownloadBackupDestination()
     });
   }
   function renderFatalStartupError(error) {

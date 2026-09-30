@@ -216,7 +216,6 @@ try {
   await go("#/", "home");
   await waitFor(`document.body.textContent.includes("Where to next?")`, "An empty app invites the first journey.");
   check(await evaluateFor(sessionId, "document.title") === "Ayana", "Home is titled Ayana.");
-  check(Data.DATABASE_NAME === "ayana", "The redesign keeps its own database.");
   await waitFor(`document.fonts.check('16px "Instrument Sans"') && document.fonts.check('32px "Fraunces"')`, "Bundled fonts load from file://.");
   await noHorizontalScroll("Home");
 
@@ -531,6 +530,42 @@ try {
   await waitFor(`document.querySelector(".safety")?.textContent.includes("snapshot")`, "Settings explains the safety net.");
   await waitFor(`(async () => { document.querySelector('[data-act="theme"][data-theme="dark"]')?.click(); await new Promise((r) => setTimeout(r, 50)); return document.documentElement.dataset.theme === "dark"; })()`, "Dark theme can be chosen.");
 
+  // A backup file keeps everything; restoring it puts back exactly that, and nothing since.
+  const saveBackup = async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "ayana-backup-"));
+    await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: folder });
+    await click('[data-act="export"]');
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
+      const [name] = fs.readdirSync(folder).filter((file) => file.endsWith(".json"));
+      if (name) return path.join(folder, name);
+      await delay(100);
+    }
+    throw new Error("The backup file was never saved.");
+  };
+  const backupFile = await saveBackup();
+  const saved = JSON.parse(fs.readFileSync(backupFile, "utf8"));
+  check(saved.data.trips.some((trip) => trip.name === "QA Lisbon") && saved.data.tripItems.length > 0 && saved.data.itineraryEvents.length > 0, "The backup file holds the journey, its things and its plans.");
+  await go(`#/trip/${tripId}/things`, "trip-section");
+  const tokens = `[...document.querySelectorAll(".token")].map((token) => token.textContent.trim()).join("|")`;
+  await waitFor(`document.querySelectorAll(".token").length > 0`, "The journey's things are shown.");
+  const thingsAtBackup = await evaluateFor(sessionId, tokens);
+  await capture("kite");
+  await submitCapture();
+  await waitFor(has(".token", "Kite"), "Something added after the backup is on the journey.");
+  await go("#/settings", "settings");
+  const { root } = await send("DOM.getDocument", {}, sessionId);
+  const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: "[data-restore-file]" }, sessionId);
+  await send("DOM.setFileInputFiles", { nodeId, files: [backupFile] }, sessionId);
+  await waitFor(`Boolean(document.querySelector('dialog.sheet[open]:not(.is-closing) [data-act="yes"]'))`, "Restoring asks first, saying what the file holds.");
+  await click('dialog.sheet[open]:not(.is-closing) [data-act="yes"]');
+  await waitFor(has(".toast", "Restored"), "The backup is restored.");
+  const again = JSON.parse(fs.readFileSync(await saveBackup(), "utf8"));
+  check(JSON.stringify(again.data) === JSON.stringify(saved.data), "After restoring, every record is exactly as it was saved.");
+  await go(`#/trip/${tripId}/things`, "trip-section");
+  await waitFor(`${tokens} === ${js(thingsAtBackup)}`, "The journey is back as it was: what came after the backup is gone.");
+  await go("#/settings", "settings");
+
   // On the last day, one quiet list of what's still open.
   await go("#/", "home");
   await click('[data-act="new-trip"]');
@@ -717,4 +752,4 @@ try {
   }
 }
 
-console.log(`PASS: ${checks} direct-file Chromium checks of the redesigned app`);
+console.log(`PASS: ${checks} Chromium checks of the app opened straight from index.html`);

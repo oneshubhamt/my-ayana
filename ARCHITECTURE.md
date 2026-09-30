@@ -176,7 +176,7 @@ Build and QA scripts use Node .mjs tooling. They are not application source.
 
 Canonical structured persistence is IndexedDB:
 
-- database: ayana (the redesign keeps its own database so it never touches data from the main app in the same browser; move data across with a JSON backup)
+- database: ayana, its own database, separate from the original app's in the same browser; data moves across with a JSON backup (the backup format is shared with the original app, which is why its name is unchanged)
 - current schema version: 15
 - automatic snapshots: a separate `ayana-checkpoints` database holds up to 12 recent snapshots, written only when data changed (see `SafetyNetService`); a capture with no writes since the last one costs nothing, and captures wait for an idle moment
 - remembered reads: `AppDatabase` keeps each store's last read until a write touches that store (in this tab or, via a BroadcastChannel, another), so a refresh after one change re-reads only what changed. Remembered records are frozen, so a shared copy can never be edited in place.
@@ -341,20 +341,22 @@ The canonical development sequence is:
 
 audit → objectives → implementation → objective verification → targeted QA
 
-Tests live in `qa/`:
+Tests live in `qa/`. They check behaviour that matters to someone using Ayana, named in plain words, rather than internals or wording that will change. The layers:
 
-- `selectors.test.mjs` — unit tests for derived values, including trip-local dates;
-- `application-services.test.mjs` — service behaviour against in-memory repositories;
-- `data-transactions.test.mjs` and `data-schema.test.mjs` — atomic writes, rollback, schema reconciliation and backup validation;
+- `capture.test.mjs` — what the + bar understands, phrase by phrase, and that no input makes it throw;
+- `journey.test.mjs` — the read models: moments and what a tap means in each, belongings, readiness, the timeline and expected people, each part at a glance, money and trip-local time (pure functions over plain records);
+- `services.test.mjs` — what you do, through the app's real services and data layer: the + bar's lines landing where they belong, filling and ticking things, the written list, plans and the people in them, money, and what is refused;
+- `data.test.mjs` — keeping data safe: schema creation and reconciliation, all-or-nothing writes under injected failures, deleting a journey, remembered reads, backups that restore exactly (and damaged ones that change nothing), and the safety net;
 - `architecture.test.mjs` — layer boundaries, strictness and the direct-file contract;
-- `packing.test.mjs` and `capture.test.mjs` — belongings, groups, maybes and written order; what the + bar understands;
-- `browser-smoke.mjs` — the real app in headless Chromium over the file:// URL, including a no-sideways-scroll check on every sheet it opens;
-- `perf-budget.mjs` (`npm run qa:perf`) — performance budgets with the CPU slowed 4×: every tap shows in the same frame and touches at most six stores, no long task follows it, an idle page has no long tasks, page changes are quick, and motion starts exactly where things were.
+- `browser-smoke.mjs` — the real app in headless Chromium over the file:// URL: phone, tablet and desktop, a backup saved and restored, and a no-sideways-scroll check on every sheet it opens;
+- `perf-budget.mjs` — performance with the CPU slowed 4×: every tap shows in the same frame and touches at most six stores, an idle page has no long tasks, page changes are quick, and motion starts exactly where things were. Exact budgets hold everywhere; timed ones get slack on a shared CI runner (`AYANA_PERF_SLACK`, 3 when `CI` is set).
 
-`npm test` builds and runs every `*.test.mjs`. For substantial changes, run the full suite:
+`qa/support/` holds what the tests share. `app.mjs` builds the app with `composeServices()`, the same wiring the browser uses, over `indexeddb.mjs`, an in-memory IndexedDB that follows the browser's rules where Ayana depends on them (versioned upgrades, transactions that commit all or nothing and run in order, inactive transactions, unique indexes) and can inject failures. It also offers a lived-in journey touching every kind of record, and builders for read-model inputs.
+
+`npm test` builds and runs every `*.test.mjs` in a few seconds. `npm run qa` adds the browser and performance suites; CI runs all three:
 
 ~~~bash
-npm run test:full
+npm run qa
 ~~~
 
 CI must also confirm that rebuilding leaves the checked-in generated app.js unchanged.
