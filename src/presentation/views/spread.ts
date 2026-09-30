@@ -35,17 +35,19 @@ export function spread(things: ThingsView, state: SpreadState): SafeHtml {
         heights[target] = (heights[target] ?? 0) + group.entries.length + 2.5;
     }
     const done = THINGS_MODES[things.mode].done;
-    return html`<div class="spread">
+    return html`${state.showHint && groups.length ? html`<p class="spread__hint" id="hold-hint">Tap to tick · hold for details, or hold and drag</p>` : ""}
+    <div class="spread">
         ${columns.map((column, index) => html`<div class="spread__col" data-key="col-${index}">${column.map((group) => pouch(group, things.mode, done, state))}</div>`)}
-    </div>
-    ${state.showHint && groups.length ? html`<p class="spread__hint" id="hold-hint">Tap to tick. Hold a thing for its details.</p>` : ""}`;
+    </div>`;
 }
 
 function pouch(group: ThingsGroup, mode: ThingsMode, done: readonly string[], state: SpreadState): SafeHtml {
     const adding = state.adding === group.name;
     const percent = group.total ? group.done / group.total : 0;
     const circumference = 2 * Math.PI * 9;
-    return html`<section class="pouch ${group.complete ? "is-complete" : ""}" data-key="pouch-${slug(group.name)}" id="pouch-${slug(group.name)}" aria-labelledby="pouch-name-${slug(group.name)}">
+    // Long names get a touch smaller, so they break between words rather than inside them.
+    const long = group.name.length > 13 || group.name.split(/\s+/).some((word) => word.length > 11);
+    return html`<section class="pouch ${group.complete ? "is-complete" : ""} ${long ? "pouch--long" : ""}" data-key="pouch-${slug(group.name)}" id="pouch-${slug(group.name)}" data-drop-group="${group.name}" aria-labelledby="pouch-name-${slug(group.name)}">
         <header class="pouch__head">
             <button class="pouch__tick" type="button" data-act="group-toggle" data-group="${group.name}" aria-pressed="${group.complete ? "true" : "false"}" aria-label="${group.complete ? `Untick all of ${group.name}` : `Tick all of ${group.name}, ${group.done} of ${group.total} done`}" ${group.total ? "" : "disabled"}>
                 <svg class="pouch__ring" viewBox="0 0 22 22" aria-hidden="true">

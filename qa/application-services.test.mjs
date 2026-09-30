@@ -222,6 +222,12 @@ check((await money.expense(expense.id)) === undefined, "Expense delete succeeds.
 await money.deleteCategoryBudget(budget.id);
 const payable = await money.createPayable(short.id, { title: "Hotel balance", amount: 500 });
 check(payable.paid === false, "Payable create succeeds.");
+const payableEdited = await money.updatePayable(payable.id, { title: "Homestay balance", amount: 3200, dueDate: "2026-10-02", categoryName: "Stay", notes: "UPI to Lakshmi" });
+check(payableEdited.title === "Homestay balance" && payableEdited.amount === 3200 && payableEdited.dueDate === "2026-10-02" && payableEdited.notes === "UPI to Lakshmi", "Payable edit keeps what, how much, when and notes.");
+check((await categoryRepo.get(payableEdited.categoryId))?.name === "Stay", "Payable edit can file it under a category.");
+const payableCleared = await money.updatePayable(payable.id, { title: "Homestay balance" });
+check(payableCleared.amount === undefined && payableCleared.dueDate === undefined && payableCleared.categoryId === undefined, "Emptied payable details are removed.");
+await money.updatePayable(payable.id, { title: "Homestay balance", amount: 500 });
 check((await money.setPayablePaid(payable.id, true, true)).paid === true, "Payable paid transition succeeds.");
 await money.deletePayable(payable.id);
 check((await payableRepo.get(payable.id)) === undefined, "Payable delete succeeds.");

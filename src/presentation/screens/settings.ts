@@ -1,4 +1,4 @@
-import type { CheckpointSummary, SafetyStatus } from "../../application";
+import type { CheckpointSummary, SafetyStatus, StorageStatus } from "../../application";
 import type { ThemePreference } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, errorMessage, formValue, html, morph } from "../dom";
@@ -12,6 +12,7 @@ export class SettingsScreen implements Screen {
     private status: SafetyStatus | undefined;
     private snapshots: CheckpointSummary[] = [];
     private currency = "INR";
+    private storage: StorageStatus | undefined;
 
     constructor(private readonly context: ScreenContext) {}
 
@@ -28,11 +29,13 @@ export class SettingsScreen implements Screen {
     }
 
     async refresh(): Promise<void> {
-        const [status, snapshots, currency] = await Promise.all([
+        const [status, snapshots, currency, storage] = await Promise.all([
             this.context.deps.safety.status(),
             this.context.deps.safety.list(),
             this.context.deps.settings.getDefaultCurrency(),
+            this.context.deps.storage.check().catch((): StorageStatus => ({ databaseOk: false, persistenceStatus: "unsupported" })),
         ]);
+        this.storage = storage;
         this.status = status;
         this.snapshots = snapshots;
         this.currency = currency;
@@ -66,6 +69,9 @@ export class SettingsScreen implements Screen {
                 <h2 class="card__title">${icon("shield")} Keeping your data safe</h2>
                 <p class="card__sub">Everything lives only in this browser. Ayana quietly keeps ${plural(this.snapshots.length, "snapshot")} here${status.lastCheckpointAt ? `, the latest ${ago(status.lastCheckpointAt)}` : ""}.
                 ${status.lastExportedAt ? ` Last file backup ${ago(status.lastExportedAt)}.` : " You haven't saved a backup file yet."}</p>
+                ${this.storage ? html`<p class="storage-line ${this.storage.databaseOk ? "" : "is-bad"}">${this.storage.databaseOk
+                    ? this.storage.persistenceStatus === "granted" ? "This browser has promised to keep it, even when space runs low." : "This browser may clear it if space runs low, so a backup file matters."
+                    : "This browser couldn't read or write its storage just now. Save a backup file if you can."}</p>` : ""}
                 ${status.suggestExport ? html`<p class="notice">Save a backup file somewhere safe (a cloud drive or email to yourself), so clearing this browser can't erase your journeys.</p>` : ""}
                 <div class="card__actions">
                     <button class="btn btn--primary" type="button" data-act="export">${icon("download")} Save backup file</button>

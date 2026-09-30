@@ -128,8 +128,105 @@ export interface JourneyModel {
     readonly habits: HabitStatus[];
     /** On the last day: what is still open before leaving. */
     readonly leaving?: LeavingCheck;
+    /** Each part of the journey at a glance: days, money, rhythm, company, journal. */
+    readonly glance: JourneyGlance;
     /** Sizes of the quieter layers, for their doorways. */
     readonly more: { readonly journal: number; readonly goals: number; readonly habits: number; readonly people: number; readonly places: number; readonly reflection: boolean };
+}
+
+/** One day of the journey on the day ribbon. */
+export interface DayMark {
+    readonly date: ISODate;
+    /** Plans, to-dos and payments that fall on this day. */
+    readonly count: number;
+    readonly spent: number;
+    readonly isToday: boolean;
+    readonly isPast: boolean;
+}
+
+export interface JourneyGlance {
+    readonly days: DayMark[];
+    readonly money: {
+        readonly spent: number;
+        readonly budget?: number;
+        readonly toPay: number;
+        /** Spending by category, largest first. */
+        readonly categories: { readonly name: string; readonly amount: number; readonly budget?: number }[];
+    };
+    readonly rhythm: {
+        readonly goals: { readonly id: string; readonly title: string; readonly done: boolean }[];
+        /** Each habit with a mark for every journey day so far (true when kept). */
+        readonly habits: { readonly status: HabitStatus; readonly days: boolean[] }[];
+    };
+    readonly company: {
+        readonly people: { readonly id: string; readonly name: string; readonly context?: string }[];
+        readonly places: { readonly id: string; readonly name: string }[];
+    };
+}
+
+/** The glance for each part of a journey, from one snapshot. */
+export function selectGlance(snapshot: TripSnapshot, trip: Trip, today: ISODate, habits: readonly HabitStatus[]): JourneyGlance {
+    const zone = trip.timeZone ?? Temporal.systemTimeZone();
+    const dayCount = Math.max(1, Temporal.dayDistance(trip.startDate, trip.endDate) + 1);
+    const dates = Array.from({ length: Math.min(dayCount, 120) }, (_, index) => Temporal.addDays(trip.startDate, index));
+    const counts = new Map<string, number>();
+    const bump = (date: string | undefined) => { if (date) counts.set(date, (counts.get(date) ?? 0) + 1); };
+    for (const event of snapshot.itineraryEvents) bump(Temporal.dateInTimeZone(new Date(event.startsAt), Temporal.resolveEventTimeZone(event, trip)));
+    for (const task of snapshot.tasks) if (task.dueAt) bump(Temporal.dateInTimeZone(new Date(task.dueAt), zone));
+    for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueDate);
+    const spentOn = new Map<string, number>();
+    for (const expense of snapshot.expenses) spentOn.set(expense.occurredOn, (spentOn.get(expense.occurredOn) ?? 0) + expense.amount);
+
+    const names = new Map(snapshot.expenseCategories.map((category) => [category.id, category.name]));
+    const byCategory = new Map<string, number>();
+    for (const expense of snapshot.expenses) {
+        const name = (expense.categoryId && names.get(expense.categoryId)) || "Other";
+        byCategory.set(name, (byCategory.get(name) ?? 0) + expense.amount);
+    }
+    const budgets = new Map(snapshot.categoryBudgets.map((budget) => [names.get(budget.categoryId) ?? "", budget.amount]));
+    for (const name of budgets.keys()) if (name && !byCategory.has(name)) byCategory.set(name, 0);
+
+    const lastDay = today < trip.startDate ? undefined : today > trip.endDate ? trip.endDate : today;
+    const soFar = lastDay ? dates.filter((date) => date <= lastDay) : [];
+    const kept = (habitId: string, date: string) => snapshot.habitCheckIns.some((checkIn) => checkIn.habitId === habitId && checkIn.date === date);
+
+    const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
+    const placesById = new Map(snapshot.places.map((place) => [place.id, place]));
+    const seenPeople = new Set<string>();
+    const seenPlaces = new Set<string>();
+    return {
+        days: dates.map((date) => ({ date, count: counts.get(date) ?? 0, spent: spentOn.get(date) ?? 0, isToday: date === today, isPast: date < today })),
+        money: {
+            spent: snapshot.expenses.reduce((sum, expense) => sum + expense.amount, 0),
+            ...(snapshot.moneySettings?.budgetAmount !== undefined ? { budget: snapshot.moneySettings.budgetAmount } : {}),
+            toPay: (snapshot.payables ?? []).filter((payable) => !payable.paid).reduce((sum, payable) => sum + (payable.amount ?? 0), 0),
+            categories: [...byCategory.entries()]
+                .map(([name, amount]) => ({ name, amount, ...(budgets.has(name) ? { budget: budgets.get(name) ?? 0 } : {}) }))
+                .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
+        },
+        rhythm: {
+            goals: snapshot.goals.map((goal) => ({ id: goal.id, title: goal.title, done: goal.completed })),
+            habits: habits.map((status) => ({ status, days: soFar.map((date) => kept(status.habit.id, date)) })),
+        },
+        company: {
+            people: [...snapshot.encounters]
+                .sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt))
+                .flatMap((encounter) => {
+                    const person = peopleById.get(encounter.personId);
+                    if (!person || seenPeople.has(person.id)) return [];
+                    seenPeople.add(person.id);
+                    return [{ id: person.id, name: person.name, ...(encounter.context ? { context: encounter.context } : {}) }];
+                }),
+            places: [...snapshot.placeVisits]
+                .sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt))
+                .flatMap((visit) => {
+                    const place = placesById.get(visit.placeId);
+                    if (!place || seenPlaces.has(place.id)) return [];
+                    seenPlaces.add(place.id);
+                    return [{ id: place.id, name: place.name }];
+                }),
+        },
+    };
 }
 
 export interface LeavingCheck {
@@ -307,6 +404,7 @@ export function selectJourney(
         .filter((entry) => !entry.done && (entry.kind !== "event" || (entry.at ?? "") >= nowIso))
         .find((entry) => entry.at !== undefined);
     const clock = Temporal.zonedParts(now, timeZone);
+    const habits = habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active");
     return {
         trip,
         temporal,
@@ -342,7 +440,8 @@ export function selectJourney(
             .map((event): TimelineEntry => ({ kind: "event", id: event.id, title: event.title, done: false, at: event.startsAt, timeZone: Temporal.resolveEventTimeZone(event, trip), ...(event.location ? { location: event.location } : {}) })),
         status: selectTripStatus(snapshot, trip, now),
         suggestions: selectSuggestions(snapshot.items, context.allTripItems, trip.id),
-        habits: habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active"),
+        habits,
+        glance: selectGlance(snapshot, trip, today, habits),
         more: {
             journal: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection").length,
             goals: snapshot.goals.length,

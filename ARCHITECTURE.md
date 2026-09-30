@@ -8,12 +8,14 @@ Ayana is organised around journeys and the belongings that travel on them.
 
 Screens:
 
-- Home — the focus journey (the one you're on, else one still coming home, else the next), its current moment, what's next, money, and a shelf of other journeys
-- Journey — one scrolling page: belongings, plan (itinerary, tasks, preparation as one timeline), money, notes
+- Home — the focus journey (the one you're on, else one still coming home, else the next) and every part of it as an equal tile, then a shelf of other journeys
+- Journey — one scrolling page of six parts of equal standing (things, days, money, journal, rhythm, people & places), with an index to each; the order follows the phase (`chapterOrder` in `src/presentation/views/chapters.ts`)
 - Your things — the permanent belongings library; starred ("always bring") items seed every new journey
 - Settings — look, default currency, backups and snapshots
 - Inbox — captures that had no journey to go to; each can be moved to any destination
-- Journey sections — Journal, Rhythm (goals and habits), People & places: the quieter layer, reached from the journey page
+- Journey sections — Journal, Rhythm (goals and habits), People & places in full, reached from each part's arrow
+
+Each part's glance comes from one pure selector, `selectGlance` in `src/application/journey.ts`: the journey's days with what falls on each and what was spent, money by category and budget, habits with a mark for every day so far, and each person and place once.
 - People and Documents — the cross-journey directories
 
 Belongings keep the six stored states (need, ready, packed, with-me, return-packed, home), but the interface speaks in four moments — Pack, Away, Return, Home — each with one meaningful tap (see `THINGS_MODES` in `src/application/journey.ts`). The moment follows the calendar unless nothing has left home yet.

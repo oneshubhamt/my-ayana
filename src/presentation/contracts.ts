@@ -63,4 +63,6 @@ export interface ScreenContext {
 export interface Screen {
     mount(root: HTMLElement): Promise<void>;
     refresh(): Promise<void>;
+    /** Called once the screen is on stage and scrolled to the top, for anything that needs its final place. */
+    settled?(): void;
 }

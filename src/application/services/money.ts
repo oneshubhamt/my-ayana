@@ -206,6 +206,23 @@ export class MoneyService {
         await this.settingsRepository.savePayable(this.createdOnly(settingsState), this.createdOnly(categoryState), payable);
         return payable;
     }
+    /** Changes a payment still to make (or already made): what, how much, when, its category and notes. */
+    async updatePayable(id: PayableId, input: PayableInput): Promise<Payable> {
+        const existing = await Records.require(this.payableRepository.get(id), "Payment not found.");
+        const { categoryName, title, ...details } = this.normalizePayable(input);
+        const categoryState = categoryName ? await this.prepareCategory(categoryName) : undefined;
+        const next = Records.patch(existing, {
+            title,
+            amount: details.amount,
+            dueDate: details.dueDate,
+            notes: details.notes,
+            categoryId: categoryState?.record.id,
+            updatedAt: Records.now(),
+        });
+        await this.settingsRepository.savePayable(undefined, this.createdOnly(categoryState), next);
+        if (existing.categoryId && existing.categoryId !== next.categoryId) await this.cleanupCategoryIfUnused(existing.categoryId);
+        return next;
+    }
     async deletePayable(id: PayableId): Promise<void> {
         const payable = await this.payableRepository.get(id);
         if (!payable) return;

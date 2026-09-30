@@ -264,11 +264,11 @@ try {
   await capture("₹450 taxi");
   await waitFor(`document.querySelector('.capture-hint__guess[data-kind="expense"]')`, "“₹450 taxi” is understood as spending.");
   await submitCapture();
-  await waitFor(`document.querySelector(".money__figure")?.textContent.includes("450")`, "The expense shows on the trip.");
+  await waitFor(`document.querySelector(".purse__figure")?.textContent.includes("450")`, "The expense shows on the trip.");
   await capture("dinner 8pm tomorrow");
   await waitFor(`document.querySelector('.capture-hint__guess[data-kind="event"]')`, "“dinner 8pm tomorrow” is understood as a plan.");
   await submitCapture();
-  await waitFor(`[...document.querySelectorAll(".moment__title")].some((node) => node.textContent === "Dinner")`, "The plan appears in the timeline.");
+  await waitFor(`[...document.querySelectorAll("#chapter-days .moment__title")].some((node) => node.textContent === "Dinner")`, "The plan appears on its day in Days.");
   await capture("call the bank");
   await click('[data-act="kind"][data-kind="note"]');
   await waitFor(`document.querySelector('.capture-hint__guess[data-kind="note"]')`, "The guess can be changed with one tap.");
@@ -286,14 +286,16 @@ try {
   await waitFor(`[...document.querySelectorAll(".token.is-get")].some((token) => token.textContent.includes("Sunscreen"))`, "The thing shows it is still to get.");
   await waitFor(`document.querySelector(".card__sub")?.textContent.includes("1 to get")`, "The list counts what is still to get.");
   // Holding a thing opens its details, and the tap that ends the hold doesn't tick it.
-  await evaluateFor(sessionId, `(() => {
+  await evaluateFor(sessionId, `(async () => {
     const token = [...document.querySelectorAll(".token")].find((node) => node.textContent.includes("Sunscreen"));
     token.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 5, clientY: 5 }));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    token.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    token.click();
     window.__heldToken = token;
     return true;
   })()`);
-  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing) [data-item-form]")`, "Holding a thing opens its details.");
-  await evaluateFor(sessionId, `(() => { window.__heldToken.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); window.__heldToken.click(); return true; })()`);
+  await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing) [data-item-form]")`, "Holding a thing, then letting go, opens its details.");
   check(await evaluateFor(sessionId, `window.__heldToken.getAttribute("aria-pressed") === "false"`), "The tap ending a hold does not tick the thing.");
   await sheetFits("The item sheet");
   await evaluateFor(sessionId, `(() => {
@@ -314,6 +316,31 @@ try {
   await waitFor(`[...document.querySelectorAll(".pouch.is-complete")].some((pouch) => pouch.textContent.includes("Bedding"))`, "Ticking the group packs all of it.");
   await evaluateFor(sessionId, `[...document.querySelectorAll(".pouch")].find((pouch) => pouch.textContent.includes("Bedding")).querySelector('[data-act="group-toggle"]').click() ?? true`);
   await waitFor(`[...document.querySelectorAll(".pouch")].some((pouch) => pouch.textContent.includes("Bedding") && !pouch.classList.contains("is-complete") && pouch.querySelector(".pouch__tick").getAttribute("aria-label").includes("0 of 2"))`, "Ticking it again unpacks the group.");
+
+  // Hold and carry a thing into another group (a tall screen, so both groups are in view).
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 2600, deviceScaleFactor: 1, mobile: true }, sessionId);
+  await evaluateFor(sessionId, `document.querySelector(".spread").scrollIntoView({ block: "start" }) ?? true`);
+  await evaluateFor(sessionId, `(async () => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const token = [...document.querySelectorAll(".token")].find((node) => node.textContent.includes("Pillow cover"));
+    const from = token.getBoundingClientRect();
+    const x = from.left + 8, y = from.top + 8;
+    token.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: x, clientY: y }));
+    await wait(600);
+    const target = [...document.querySelectorAll(".pouch")].find((pouch) => pouch.textContent.includes("Clothing"));
+    const to = target.getBoundingClientRect();
+    for (const step of [0.25, 0.6, 1]) {
+      token.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x + (to.left + 30 - x) * step, clientY: y + (to.top + 20 - y) * step }));
+      await wait(40);
+    }
+    token.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    return true;
+  })()`);
+  await waitFor(`[...document.querySelectorAll(".pouch")].find((pouch) => pouch.textContent.includes("Clothing"))?.textContent.includes("Pillow cover")`, "Holding and dragging carries a thing into another group.");
+  await waitFor(`document.querySelector(".toast")?.textContent.includes("Undo")`, "Moving a thing can be undone.");
+  await click('.toast [data-act="toast-action"], .toast button');
+  await waitFor(`[...document.querySelectorAll(".pouch")].find((pouch) => pouch.textContent.includes("Bedding"))?.textContent.includes("Pillow cover")`, "Undo brings it back.");
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, sessionId);
 
   // The page: the whole list as text. Editing it previews what changes, then saves.
   await click('[data-act="page"]');
@@ -356,13 +383,49 @@ try {
   await capture("pay homestay ₹3200 by friday");
   await waitFor(`document.querySelector('.capture-hint__guess[data-kind="expense"]')?.textContent.includes("To pay")`, "“pay …” is understood as money still to pay.");
   await submitCapture();
-  await waitFor(has(".moment__title", "Homestay"), "The payment waits in the timeline.");
+  await waitFor(`document.querySelectorAll(".ribbon__day .ribbon__dots i").length >= 2`, "Days with plans carry dots on the ribbon.");
+  await evaluateFor(sessionId, `(async () => {
+    const dates = [...document.querySelectorAll(".ribbon__day")].map((day) => day.dataset.date);
+    for (const date of dates) {
+      document.querySelector('.ribbon__day[data-date="' + date + '"]')?.click();
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      if ([...document.querySelectorAll("#chapter-days .moment__title")].some((node) => node.textContent.includes("Homestay"))) return true;
+    }
+    return false;
+  })()`);
+  await waitFor(has("#chapter-days .moment__title", "Homestay"), "The payment waits on its day.");
+  await evaluateFor(sessionId, `[...document.querySelectorAll('#chapter-days [data-act="open-moment"]')].find((node) => node.textContent.includes("Homestay")).click() ?? true`);
+  await waitFor(`document.querySelector('dialog.sheet[open]:not(.is-closing) input[name="category"]')`, "A payment opens as something that can be edited.");
+  await evaluateFor(sessionId, `(() => {
+    const form = document.querySelector("dialog.sheet[open]:not(.is-closing) form");
+    form.elements.namedItem("category").value = "Stay";
+    form.elements.namedItem("notes").value = "Pay Lakshmi by UPI";
+    form.querySelector('button[type="submit"]').click();
+    return true;
+  })()`);
+  await waitFor(`!document.querySelector("dialog.sheet[open]:not(.is-closing)")`, "Saving a payment closes its sheet.");
   await click('[data-act="money"]');
   await waitFor(`document.querySelector("dialog.sheet[open]:not(.is-closing)")?.textContent.includes("To pay") && document.querySelector("dialog.sheet[open]:not(.is-closing)")?.textContent.includes("Homestay")`, "The money sheet lists what's still to pay.");
   await sheetFits("The money sheet");
   await addLine("expense", "120 chai");
-  await waitFor(`${has("dialog.sheet[open]:not(.is-closing) .ledger__what", "Chai")} && document.querySelector(".money__figure")?.textContent.includes("570")`, "Spending can be added right in the money sheet.");
+  await waitFor(`${has("dialog.sheet[open]:not(.is-closing) .ledger__what", "Chai")} && document.querySelector(".purse__figure")?.textContent.includes("570")`, "Spending can be added right in the money sheet.");
+  await evaluateFor(sessionId, `document.querySelector("dialog.sheet[open]:not(.is-closing) details.fold").open = true`);
+  await addLine("category", "Food 3000");
+  await waitFor(`${has("dialog.sheet[open]:not(.is-closing) .ledger__what", "Food")} && ${has("dialog.sheet[open]:not(.is-closing) .ledger__what", "of ₹3,000")}`, "A category can be budgeted in one line.");
   await closeSheet();
+
+  // Every part of the journey, on its page, with the same standing.
+  check(await count(".chapters__item") === 6, "The journey's index names all six parts.");
+  await click('[data-act="chapter"][data-chapter="company"]');
+  await waitFor(`(() => { const box = document.querySelector("#chapter-company").getBoundingClientRect(); return box.top >= 0 && box.top < innerHeight - 120 && scrollY > 200; })()`, "The index takes you straight to a part.");
+  await addLine("journal", "Pasteis de nata warm from the oven.");
+  await waitFor(has("#chapter-journal .leaf__entry", "Pasteis de nata"), "A journal line can be written right on the journey.");
+  await addLine("rhythm", "Stretch daily");
+  await waitFor(has("#chapter-rhythm .beat", "Stretch"), "A line ending in daily becomes a habit.");
+  await addLine("rhythm", "Ride tram 28");
+  await waitFor(has("#chapter-rhythm .moment__title", "Ride tram 28"), "Any other line becomes a goal.");
+  await addLine("company", "Rui - fado singer at the tasca");
+  await waitFor(has("#chapter-company .face", "Rui"), "Someone you meet shows as a face.");
 
   // The quieter pages: journal, rhythm, people and places.
   const tripId = await evaluateFor(sessionId, `location.hash.split("/")[2]`);
@@ -377,6 +440,10 @@ try {
   await go(`#/trip/${tripId}/people`, "trip-section");
   await addLine("person", "Ana - guide at the castle");
   await waitFor(has(".person-row", "guide at the castle"), "Someone you met is added with how you met.");
+  await go("#/", "home");
+  await waitFor(`document.querySelectorAll(".tile").length === 6`, "Home shows every part of the journey as an equal tile.");
+  await click('.tile__link[data-chapter="money"]');
+  await waitFor(`location.hash.startsWith("#/trip/") && document.querySelector("#chapter-money") && Math.abs(document.querySelector("#chapter-money").getBoundingClientRect().top) < 80`, "A tile opens the journey at that part.");
   await noHorizontalScroll("People & places");
   await go("#/people", "people");
   await waitFor(has(".person-row", "Ana"), "People you meet join your People.");

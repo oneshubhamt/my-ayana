@@ -1,10 +1,11 @@
 import { Routes, type HomeModel, type JourneyModel, type ShelfTrip, type ThingsMode } from "../../application";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, errorMessage, html, morph, type SafeHtml } from "../dom";
-import { clock, dateRange, dayName, money, plural, until } from "../format";
+import { clock, dateRange, plural, until } from "../format";
 import { icon } from "../icons";
 import { skyFor, tripHue } from "../sky";
-import { progressRing, toast } from "../ui";
+import { toast } from "../ui";
+import { FOCUS_CHAPTER_KEY, homeTiles } from "../views/chapters";
 import { hero } from "../views/hero";
 import { openSweep } from "../views/sweep";
 import { openTripEditor } from "../views/trip-editor";
@@ -44,7 +45,7 @@ export class HomeScreen implements Screen {
                     <p class="masthead__brand">Ayana</p>
                     <a class="icon-btn" href="#/settings" aria-label="Settings">${icon("settings")}</a>
                 </header>
-                ${model.focus ? this.focus(model.focus, now) : this.welcome(now)}
+                ${model.focus ? this.focus(model.focus) : this.welcome(now)}
                 ${model.libraryCount === 0 ? this.libraryInvite() : ""}
                 ${model.inboxCount ? html`<a class="card card--link inbox-note" href="#/inbox">${icon("inbox")}<span>${plural(model.inboxCount, "thing")} waiting in your inbox</span>${icon("arrow", "icon icon--sm")}</a>` : ""}
                 ${this.shelf(model.shelf, Boolean(model.focus))}
@@ -64,7 +65,7 @@ export class HomeScreen implements Screen {
         </section>`;
     }
 
-    private focus(journey: JourneyModel, now: Date): SafeHtml {
+    private focus(journey: JourneyModel): SafeHtml {
         return html`
             <h1 class="visually-hidden" tabindex="-1" data-focus-target>${journey.trip.name}</h1>
             ${hero(journey, { size: "card", href: Routes.trip(journey.trip.id) })}
@@ -74,67 +75,7 @@ export class HomeScreen implements Screen {
                 <span class="reminder__time">${entry.at && entry.timeZone ? clock(entry.at, entry.timeZone) : ""}</span>
             </a>`)}
             ${journey.pinned.slice(0, 2).map((note) => html`<blockquote class="pinned" data-key="pinned-${note.id}">${icon("sparkle", "icon icon--xs")}<p>${note.content}</p></blockquote>`)}
-            ${this.moment(journey)}
-            ${journey.next ? this.next(journey, now) : ""}
-            ${this.moneyLine(journey)}`;
-    }
-
-    /** The one thing that matters right now, depending on where you are in the journey. */
-    private moment(journey: JourneyModel): SafeHtml {
-        const things = journey.things;
-        const total = journey.packing.entries.length;
-        const withMe = journey.packing.summary.counts["with-me"];
-        const card = (title: string, sub: string, action: SafeHtml, ring?: SafeHtml) => html`
-            <section class="card moment-card" style="--hue:${tripHue(journey.trip.id)}">
-                <div class="moment-card__text">
-                    <h2 class="card__title">${title}</h2>
-                    <p class="card__sub">${sub}</p>
-                </div>
-                ${ring ?? ""}
-                <div class="moment-card__action">${action}</div>
-            </section>`;
-        const sweep = (mode: ThingsMode, label: string) => html`<button class="btn btn--primary" type="button" data-act="sweep" data-mode="${mode}" data-trip="${journey.trip.id}">${label}</button>`;
-        const open = (label: string) => html`<a class="btn btn--primary" href="${Routes.trip(journey.trip.id)}">${label}</a>`;
-        if (total === 0) {
-            return card("Nothing to pack yet", "Start from your essentials or a past trip, in one tap.", open("Start the list"));
-        }
-        switch (things.mode) {
-            case "pack":
-                return things.pending.length
-                    ? card("Pack", `${things.done.length} of ${things.total} packed`, sweep("pack", "Pack one by one"), progressRing(things.percent, 64))
-                    : card("All packed", `${plural(total, "thing")} ready to go`, open("Review"), progressRing(100, 64));
-            case "away":
-                return card("With you", `${plural(withMe, "thing")} travelling with you`, sweep("away", "Leaving somewhere? Check"));
-            case "return":
-                return card("Pack for home", `${things.done.length} of ${things.total} packed`, sweep("return", "Start"), progressRing(things.percent, 64));
-            case "home":
-                return things.pending.length
-                    ? card("Unpack", `${things.done.length} of ${things.total} home`, sweep("home", "Start"), progressRing(things.percent, 64))
-                    : card("Home", "Everything made it back.", open("Look back"), progressRing(100, 64));
-        }
-    }
-
-    private next(journey: JourneyModel, now: Date): SafeHtml {
-        const entry = journey.next;
-        if (!entry?.at) return html``;
-        const zone = entry.timeZone ?? journey.trip.timeZone;
-        const day = dayName(new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(entry.at)), journey.today);
-        return html`<a class="card card--link next" href="${Routes.trip(journey.trip.id)}">
-            <span class="next__icon" aria-hidden="true">${icon(entry.kind === "event" ? "calendar" : "task")}</span>
-            <span class="next__text"><small>Next · ${day} ${clock(entry.at, zone)}</small><strong>${entry.title}</strong></span>
-            <span class="next__when">${until(entry.at, now)}</span>
-        </a>`;
-    }
-
-    private moneyLine(journey: JourneyModel): SafeHtml {
-        const { summary, settings } = journey.money;
-        if (summary.actual === 0 && summary.planned === undefined) return html``;
-        const figure = summary.remaining !== undefined
-            ? `${money(Math.abs(summary.remaining), settings.currency)} ${summary.remaining < 0 ? "over" : "left"}`
-            : `${money(summary.actual, settings.currency)} spent`;
-        return html`<a class="card card--link money-line" href="${Routes.trip(journey.trip.id)}">
-            ${icon("wallet")}<span><strong>${figure}</strong>${summary.spentToday ? ` · ${money(summary.spentToday, settings.currency)} today` : ""}</span>
-        </a>`;
+            ${homeTiles(journey)}`;
     }
 
     private libraryInvite(): SafeHtml {
@@ -171,6 +112,12 @@ export class HomeScreen implements Screen {
     }
 
     private async onClick(event: Event): Promise<void> {
+        // A tile opens its journey at that part.
+        const tile = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-chapter]") : null;
+        if (tile?.dataset.chapter) {
+            try { sessionStorage.setItem(FOCUS_CHAPTER_KEY, tile.dataset.chapter); }
+            catch { /* The journey simply opens at the top. */ }
+        }
         const action = closestAction(event);
         if (!action) return;
         try {

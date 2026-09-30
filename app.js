@@ -2479,13 +2479,13 @@
       if (word === "tonight" && hour === void 0) hour = 20;
     }
     if (!date) {
-      const weekday = take(WEEKDAY);
-      if (weekday) {
-        const name = weekday[1]?.toLowerCase() ?? "";
+      const weekday2 = take(WEEKDAY);
+      if (weekday2) {
+        const name = weekday2[1]?.toLowerCase() ?? "";
         const target = WEEKDAYS.findIndex((day) => day.startsWith(name.slice(0, 3)));
         const current = Temporal.isoDateAtNoon(today).getDay();
         let offset = (target - current + 7) % 7;
-        if (/next\s/i.test(weekday[0]) && offset === 0) offset = 7;
+        if (/next\s/i.test(weekday2[0]) && offset === 0) offset = 7;
         date = Temporal.addDays(today, offset);
       }
     }
@@ -2755,6 +2755,62 @@
     if ((phase === "away" || phase === "return") && leftHome === 0 && counts.need + counts.ready > 0) return "pack";
     return DEFAULT_MODE[phase];
   }
+  function selectGlance(snapshot, trip, today, habits) {
+    const zone = trip.timeZone ?? Temporal.systemTimeZone();
+    const dayCount = Math.max(1, Temporal.dayDistance(trip.startDate, trip.endDate) + 1);
+    const dates = Array.from({ length: Math.min(dayCount, 120) }, (_, index) => Temporal.addDays(trip.startDate, index));
+    const counts = /* @__PURE__ */ new Map();
+    const bump = (date) => {
+      if (date) counts.set(date, (counts.get(date) ?? 0) + 1);
+    };
+    for (const event of snapshot.itineraryEvents) bump(Temporal.dateInTimeZone(new Date(event.startsAt), Temporal.resolveEventTimeZone(event, trip)));
+    for (const task of snapshot.tasks) if (task.dueAt) bump(Temporal.dateInTimeZone(new Date(task.dueAt), zone));
+    for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueDate);
+    const spentOn = /* @__PURE__ */ new Map();
+    for (const expense of snapshot.expenses) spentOn.set(expense.occurredOn, (spentOn.get(expense.occurredOn) ?? 0) + expense.amount);
+    const names = new Map(snapshot.expenseCategories.map((category) => [category.id, category.name]));
+    const byCategory = /* @__PURE__ */ new Map();
+    for (const expense of snapshot.expenses) {
+      const name = expense.categoryId && names.get(expense.categoryId) || "Other";
+      byCategory.set(name, (byCategory.get(name) ?? 0) + expense.amount);
+    }
+    const budgets = new Map(snapshot.categoryBudgets.map((budget) => [names.get(budget.categoryId) ?? "", budget.amount]));
+    for (const name of budgets.keys()) if (name && !byCategory.has(name)) byCategory.set(name, 0);
+    const lastDay = today < trip.startDate ? void 0 : today > trip.endDate ? trip.endDate : today;
+    const soFar = lastDay ? dates.filter((date) => date <= lastDay) : [];
+    const kept = (habitId, date) => snapshot.habitCheckIns.some((checkIn) => checkIn.habitId === habitId && checkIn.date === date);
+    const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
+    const placesById = new Map(snapshot.places.map((place) => [place.id, place]));
+    const seenPeople = /* @__PURE__ */ new Set();
+    const seenPlaces = /* @__PURE__ */ new Set();
+    return {
+      days: dates.map((date) => ({ date, count: counts.get(date) ?? 0, spent: spentOn.get(date) ?? 0, isToday: date === today, isPast: date < today })),
+      money: {
+        spent: snapshot.expenses.reduce((sum2, expense) => sum2 + expense.amount, 0),
+        ...snapshot.moneySettings?.budgetAmount !== void 0 ? { budget: snapshot.moneySettings.budgetAmount } : {},
+        toPay: (snapshot.payables ?? []).filter((payable) => !payable.paid).reduce((sum2, payable) => sum2 + (payable.amount ?? 0), 0),
+        categories: [...byCategory.entries()].map(([name, amount]) => ({ name, amount, ...budgets.has(name) ? { budget: budgets.get(name) ?? 0 } : {} })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
+      },
+      rhythm: {
+        goals: snapshot.goals.map((goal) => ({ id: goal.id, title: goal.title, done: goal.completed })),
+        habits: habits.map((status) => ({ status, days: soFar.map((date) => kept(status.habit.id, date)) }))
+      },
+      company: {
+        people: [...snapshot.encounters].sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt)).flatMap((encounter) => {
+          const person = peopleById.get(encounter.personId);
+          if (!person || seenPeople.has(person.id)) return [];
+          seenPeople.add(person.id);
+          return [{ id: person.id, name: person.name, ...encounter.context ? { context: encounter.context } : {} }];
+        }),
+        places: [...snapshot.placeVisits].sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt)).flatMap((visit) => {
+          const place = placesById.get(visit.placeId);
+          if (!place || seenPlaces.has(place.id)) return [];
+          seenPlaces.add(place.id);
+          return [{ id: place.id, name: place.name }];
+        })
+      }
+    };
+  }
   function selectLeaving(snapshot, packing) {
     const toPack = selectThings(packing, "return").pending.length;
     const unpaid = (snapshot.payables ?? []).filter((payable) => !payable.paid);
@@ -2908,6 +2964,7 @@
     const nowIso = now.toISOString();
     const next = timeline.flatMap((group) => group.entries).filter((entry) => !entry.done && (entry.kind !== "event" || (entry.at ?? "") >= nowIso)).find((entry) => entry.at !== void 0);
     const clock2 = Temporal.zonedParts(now, timeZone);
+    const habits = habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active");
     return {
       trip,
       temporal,
@@ -2935,7 +2992,8 @@
       }).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((event) => ({ kind: "event", id: event.id, title: event.title, done: false, at: event.startsAt, timeZone: Temporal.resolveEventTimeZone(event, trip), ...event.location ? { location: event.location } : {} })),
       status: selectTripStatus(snapshot, trip, now),
       suggestions: selectSuggestions(snapshot.items, context.allTripItems, trip.id),
-      habits: habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active"),
+      habits,
+      glance: selectGlance(snapshot, trip, today, habits),
       more: {
         journal: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection").length,
         goals: snapshot.goals.length,
@@ -4155,6 +4213,8 @@
           throw new RememberValidationError("Choose a valid saved person or create a new one.");
         return { record: person2, created: false };
       }
+      const known = name ? (await this.people.list()).find((person2) => Text.key(person2.name) === Text.key(name)) : void 0;
+      if (known) return { record: known, created: false };
       const timestamp = Records.now();
       const person = Records.patch({ id: Records.createId("person"), name: name ?? "", createdAt: timestamp, updatedAt: timestamp }, details);
       return { record: person, created: true };
@@ -4574,6 +4634,23 @@
       );
       await this.settingsRepository.savePayable(this.createdOnly(settingsState), this.createdOnly(categoryState), payable);
       return payable;
+    }
+    /** Changes a payment still to make (or already made): what, how much, when, its category and notes. */
+    async updatePayable(id, input) {
+      const existing = await Records.require(this.payableRepository.get(id), "Payment not found.");
+      const { categoryName, title, ...details } = this.normalizePayable(input);
+      const categoryState = categoryName ? await this.prepareCategory(categoryName) : void 0;
+      const next = Records.patch(existing, {
+        title,
+        amount: details.amount,
+        dueDate: details.dueDate,
+        notes: details.notes,
+        categoryId: categoryState?.record.id,
+        updatedAt: Records.now()
+      });
+      await this.settingsRepository.savePayable(void 0, this.createdOnly(categoryState), next);
+      if (existing.categoryId && existing.categoryId !== next.categoryId) await this.cleanupCategoryIfUnused(existing.categoryId);
+      return next;
     }
     async deletePayable(id) {
       const payable = await this.payableRepository.get(id);
@@ -5700,15 +5777,6 @@
       });
     });
   }
-  function progressRing(percent, size = 56, label) {
-    const radius = size / 2 - 4;
-    const circumference = 2 * Math.PI * radius;
-    const offset = circumference * (1 - Math.min(100, Math.max(0, percent)) / 100);
-    return html`<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${label ?? `${percent}%`}">
-        <circle class="ring__track" cx="${size / 2}" cy="${size / 2}" r="${radius}"/>
-        <circle class="ring__value" cx="${size / 2}" cy="${size / 2}" r="${radius}" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"/>
-    </svg>`;
-  }
   function emptyNote(title, body) {
     return html`<div class="empty"><p class="empty__title">${title}</p><p class="empty__body">${body}</p></div>`;
   }
@@ -5991,6 +6059,268 @@
       });
     }
   };
+
+  // src/presentation/views/chapters.ts
+  function chapterOrder(journey) {
+    switch (journey.phase) {
+      case "before":
+        return ["things", "days", "money", "journal", "rhythm", "company"];
+      case "away":
+        return ["days", "things", "money", "journal", "rhythm", "company"];
+      case "return":
+        return ["things", "days", "money", "journal", "rhythm", "company"];
+      case "after":
+        return ["journal", "money", "things", "company", "rhythm", "days"];
+    }
+  }
+  var CHAPTER_META = {
+    things: { label: "Things", icon: "bag" },
+    days: { label: "Days", icon: "calendar" },
+    money: { label: "Money", icon: "wallet" },
+    journal: { label: "Journal", icon: "note" },
+    rhythm: { label: "Rhythm", icon: "sparkle" },
+    company: { label: "People", icon: "pin" }
+  };
+  function chapterIndex(journey, order) {
+    const g = journey.glance;
+    const currency = journey.money.settings.currency;
+    const habitsKept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
+    const detail = {
+      things: journey.things.total ? `${journey.things.done.length}/${journey.things.total}` : "",
+      days: g.days.filter((day) => !day.isPast).reduce((sum2, day) => sum2 + day.count, 0) ? `${g.days.filter((day) => !day.isPast).reduce((sum2, day) => sum2 + day.count, 0)}` : "",
+      money: g.money.spent ? money(g.money.spent, currency) : "",
+      journal: journey.more.journal ? `${journey.more.journal}` : "",
+      rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length}` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length}` : "",
+      company: g.company.people.length + g.company.places.length ? `${g.company.people.length + g.company.places.length}` : ""
+    };
+    return html`<nav class="chapters" aria-label="Parts of this journey">
+        ${order.map((chapter) => html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="${chapter}" data-key="chapter-${chapter}">
+            ${icon(CHAPTER_META[chapter].icon, "icon icon--sm")}<span>${CHAPTER_META[chapter].label}</span>${detail[chapter] ? html`<small>${detail[chapter]}</small>` : ""}
+        </button>`)}
+    </nav>`;
+  }
+  function chapterHead(chapter, title, sub, action) {
+    return html`<header class="chapter__head">
+        <span class="chapter__medal" aria-hidden="true">${icon(CHAPTER_META[chapter].icon, "icon icon--sm")}</span>
+        <div class="chapter__titles">
+            <h2 class="card__title" id="chapter-${chapter}-title">${title}</h2>
+            <p class="card__sub">${sub}</p>
+        </div>
+        ${action ?? ""}
+    </header>`;
+  }
+  var WEEKDAY2 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var weekday = (date) => WEEKDAY2[(/* @__PURE__ */ new Date(`${date}T12:00:00Z`)).getUTCDay()] ?? "";
+  function defaultDay(journey) {
+    const days = ribbonDays(journey);
+    return days.find((day) => day.isToday)?.date ?? days.find((day) => day.count > 0)?.date ?? days[0]?.date ?? journey.today;
+  }
+  function ribbonDays(journey) {
+    const ahead = journey.glance.days.filter((day) => !day.isPast);
+    const known = new Set(ahead.map((day) => day.date));
+    const extra = journey.timeline.filter((group) => group.key === "day" && group.date && !known.has(group.date)).map((group) => ({ date: group.date ?? journey.today, count: group.entries.length, spent: 0, isToday: group.date === journey.today, isPast: false }));
+    const days = [...ahead, ...extra].sort((a, b) => a.date.localeCompare(b.date));
+    return days.length ? days : journey.glance.days.slice(-1);
+  }
+  function daysCard(journey, selected) {
+    const days = ribbonDays(journey);
+    const currency = journey.money.settings.currency;
+    const dayGroup = journey.timeline.find((group) => group.key === "day" && group.date === selected);
+    const loose = (key2) => journey.timeline.find((group) => group.key === key2);
+    const next = journey.next;
+    const left = days.filter((day) => !day.isToday).length;
+    const sub = next ? html`Next · ${next.title}${next.at && !next.allDay ? html` <span class="card__sub-soft">${until(next.at) || ""}</span>` : ""}` : journey.phase === "after" ? "The journey is done" : journey.timeline.length ? "All caught up" : "Nothing planned yet";
+    return html`<section class="card chapter chapter--days" id="chapter-days" aria-labelledby="chapter-days-title">
+        ${chapterHead("days", "Days", sub, journey.phase === "away" && left ? html`<span class="chapter__aside">${plural2(left, "day")} left</span>` : void 0)}
+        ${days.length > 1 ? html`<div class="ribbon" role="tablist" aria-label="Days">
+            ${days.map((day) => html`<button class="ribbon__day ${day.date === selected ? "is-on" : ""} ${day.isToday ? "is-today" : ""}" type="button" role="tab"
+                aria-selected="${day.date === selected ? "true" : "false"}" data-act="day" data-date="${day.date}" data-key="day-${day.date}"
+                aria-label="${dayName(day.date, journey.today)}${day.count ? `, ${plural2(day.count, "thing")}` : ""}">
+                <small>${day.isToday ? "Today" : weekday(day.date)}</small>
+                <strong>${Number(day.date.slice(8))}</strong>
+                <span class="ribbon__dots" aria-hidden="true">${Array.from({ length: Math.min(day.count, 3) }, () => html`<i></i>`)}</span>
+            </button>`)}
+        </div>` : ""}
+        ${loose("overdue") ? looseEnds("Overdue", loose("overdue"), currency, true) : ""}
+        ${rail(journey, selected, dayGroup?.entries ?? [], currency)}
+        ${loose("before") ? looseEnds("Before you go", loose("before"), currency) : ""}
+        ${loose("anytime") ? looseEnds("Anytime", loose("anytime"), currency) : ""}
+    </section>`;
+  }
+  function looseEnds(label, group, currency, urgent = false) {
+    if (!group) return html``;
+    return html`<div class="loose" data-key="loose-${group.key}">
+        <p class="loose__label ${urgent ? "is-urgent" : ""}">${label}</p>
+        <ul class="loose__list" role="list">${group.entries.map((entry) => momentRow(entry, currency))}</ul>
+    </div>`;
+  }
+  function rail(journey, date, entries, currency) {
+    const isToday = date === journey.today;
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const nowIndex = isToday ? entries.findIndex((entry) => !entry.allDay && entry.at !== void 0 && entry.at > nowIso) : -1;
+    const rows = entries.map((entry) => momentRow(entry, currency, true));
+    if (isToday && entries.length) rows.splice(nowIndex === -1 ? rows.length : nowIndex, 0, html`<li class="rail__now" data-key="now" aria-label="Now"><span>now</span></li>`);
+    return html`<div class="rail-wrap" data-key="rail-${date}">
+        ${entries.length ? html`<ol class="rail" role="list">${rows}</ol>` : html`<p class="rail__empty">${isToday ? "Nothing planned today." : `A free ${weekday(date)}.`} Type a plan into <strong>+</strong>, like <em>dinner 8pm</em>.</p>`}
+    </div>`;
+  }
+  function momentRow(entry, currency, onRail = false) {
+    const time = entry.kind === "payment" ? entry.amount !== void 0 ? money(entry.amount, currency) : "" : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
+    const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
+    return html`<li class="moment moment--${entry.kind} ${entry.done ? "is-done" : ""} ${onRail ? "moment--rail" : ""}" data-key="${entry.kind}-${entry.id}">
+        ${onRail ? html`<span class="moment__clock">${time || (entry.allDay ? "all day" : "")}</span>` : ""}
+        <button class="moment__tick" type="button" data-act="complete" data-kind="${entry.kind}" data-id="${entry.id}" data-done="${entry.done ? "1" : "0"}" aria-pressed="${entry.done ? "true" : "false"}" aria-label="${entry.done ? "Mark not done" : entry.kind === "payment" ? "Mark paid" : "Mark done"}: ${entry.title}">
+            <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>
+        </button>
+        <button class="moment__body" type="button" data-act="open-moment" data-kind="${entry.kind}" data-id="${entry.id}">
+            ${onRail ? glyph ? html`<span class="moment__time">${glyph}</span>` : "" : html`<span class="moment__time">${time || glyph}</span>`}
+            <span class="moment__title">${entry.title}</span>
+            ${entry.location ? html`<span class="moment__where">${icon("pin", "icon icon--xs")}${entry.location}</span>` : ""}
+        </button>
+    </li>`;
+  }
+  function moneyCard(journey) {
+    const g = journey.glance.money;
+    const currency = journey.money.settings.currency;
+    const remaining = g.budget !== void 0 ? g.budget - g.spent : void 0;
+    const sub = remaining !== void 0 ? remaining < 0 ? html`<span class="is-over">${money(-remaining, currency)} over budget</span>` : `${money(remaining, currency)} left of ${money(g.budget ?? 0, currency)}` : g.spent ? `Spent over ${plural2(journey.glance.days.filter((day) => day.spent > 0).length, "day")}` : "Log spending, or set a budget";
+    const spentCategories = g.categories.filter((category) => category.amount > 0);
+    const scale = Math.max(g.spent, g.budget ?? 0) || 1;
+    const days = journey.glance.days.length <= 21 ? journey.glance.days : journey.glance.days.filter((day) => day.spent > 0 || day.isToday);
+    const peak = Math.max(...days.map((day) => day.spent), 1);
+    return html`<section class="card chapter chapter--money ${remaining !== void 0 && remaining < 0 ? "is-over" : ""}" id="chapter-money" aria-labelledby="chapter-money-title">
+        ${chapterHead("money", "Money", sub, html`<button class="icon-btn icon-btn--sm" type="button" data-act="money" aria-label="Open money">${icon("arrow", "icon icon--sm")}</button>`)}
+        <button class="purse" type="button" data-act="money" aria-label="Open money: ${money(g.spent, currency)} spent">
+            <span class="purse__figure">${money(g.spent, currency)}<small>spent</small></span>
+            ${spentCategories.length || g.budget !== void 0 ? html`<span class="spendbar" aria-hidden="true">
+                ${spentCategories.map((category, index) => html`<i style="flex-grow:${category.amount / scale};--shift:${index * 47}"></i>`)}
+                ${remaining !== void 0 && remaining > 0 ? html`<i class="spendbar__rest" style="flex-grow:${remaining / scale}"></i>` : ""}
+            </span>` : ""}
+            ${spentCategories.length ? html`<span class="purse__legend">${spentCategories.slice(0, 3).map((category, index) => html`<span style="--shift:${index * 47}"><i></i>${category.name} <b>${money(category.amount, currency)}</b></span>`)}</span>` : ""}
+            ${g.spent > 0 && days.length > 1 ? html`<span class="spenddays" aria-hidden="true">
+                ${days.map((day) => html`<span class="spenddays__day ${day.isToday ? "is-today" : ""} ${day.isPast || day.isToday ? "" : "is-ahead"}"><i style="--h:${(day.spent / peak).toFixed(3)}"></i><small>${weekday(day.date).charAt(0)}</small></span>`)}
+            </span>` : ""}
+            ${g.toPay ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${money(g.toPay, currency)} still to pay</span>` : ""}
+        </button>
+    </section>`;
+  }
+  function journalCard(journey) {
+    const entries = [...journey.pinned, ...journey.notes.filter((note) => !journey.pinned.some((pinned) => pinned.id === note.id))].slice(0, 2);
+    const count = journey.more.journal;
+    const when = (instant) => dayName(Temporal.instantToTripLocal(instant, journey.trip.timeZone).slice(0, 10), journey.today);
+    const sub = count ? plural2(count, "entry", "entries") : journey.phase === "after" ? "How was it?" : "A line a day is plenty";
+    return html`<section class="card chapter chapter--journal" id="chapter-journal" aria-labelledby="chapter-journal-title">
+        ${chapterHead("journal", "Journal", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "journal")}" aria-label="Open journal">${icon("arrow", "icon icon--sm")}</a>`)}
+        ${entries.length ? html`<div class="leaf">
+            ${entries.map((entry, index) => html`<a class="leaf__entry ${index === 0 ? "is-first" : ""}" href="${Routes.tripSection(journey.trip.id, "journal")}" data-key="leaf-${entry.id}">
+                <p>${entry.content}</p><small>${entry.pinnedToToday ? html`${icon("sparkle", "icon icon--xs")} ` : ""}${when(entry.occurredAt)}</small>
+            </a>`)}
+        </div>` : ""}
+        <form class="quick-line" data-form="journal" autocomplete="off">
+            <input name="line" maxlength="2000" placeholder="${journey.phase === "after" ? "What will you remember?" : "What stayed with you today?"}" aria-label="Write in the journal" enterkeyhint="send">
+            <button class="icon-btn icon-btn--sm" type="submit" aria-label="Keep it">${icon("arrow", "icon icon--sm")}</button>
+        </form>
+    </section>`;
+  }
+  function rhythmCard(journey) {
+    const { habits, goals } = journey.glance.rhythm;
+    const active = journey.temporal === "active";
+    const kept = habits.filter((habit) => habit.status.satisfied).length;
+    const sub = habits.length || goals.length ? [habits.length ? `${kept} of ${plural2(habits.length, "habit")} ${active ? "today" : ""}`.trim() : "", goals.length ? `${goals.filter((goal) => goal.done).length}/${goals.length} goals` : ""].filter(Boolean).join(" · ") : "A goal to reach, a habit to keep";
+    return html`<section class="card chapter chapter--rhythm" id="chapter-rhythm" aria-labelledby="chapter-rhythm-title">
+        ${chapterHead("rhythm", "Rhythm", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "rhythm")}" aria-label="Open rhythm">${icon("arrow", "icon icon--sm")}</a>`)}
+        ${habits.length ? html`<ul class="beats" role="list">${habits.map(({ status, days }) => html`<li class="beat ${status.satisfied ? "is-kept" : ""}" data-key="beat-${status.habit.id}">
+            <button class="moment__tick" type="button" data-act="habit" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" aria-pressed="${status.satisfied ? "true" : "false"}" ${active ? "" : "disabled"} aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+            <span class="beat__title">${status.habit.title}<small>${status.habit.cadence === "daily" ? "daily" : status.habit.cadence === "weekly" ? "weekly" : "when it fits"}</small></span>
+            ${days.length ? html`<span class="beat__dots" aria-label="${days.filter(Boolean).length} of ${days.length} days kept">${days.slice(-10).map((keptDay) => html`<i class="${keptDay ? "is-on" : ""}"></i>`)}</span>` : ""}
+        </li>`)}</ul>` : ""}
+        ${goals.length ? html`<ul class="loose__list" role="list">${goals.slice(0, 4).map((goal) => html`<li class="moment ${goal.done ? "is-done" : ""}" data-key="goal-${goal.id}">
+            <button class="moment__tick" type="button" data-act="complete" data-kind="goal" data-id="${goal.id}" data-done="${goal.done ? "1" : "0"}" aria-pressed="${goal.done ? "true" : "false"}" aria-label="${goal.done ? "Reopen" : "Done"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+            <a class="moment__body" href="${Routes.tripSection(journey.trip.id, "rhythm")}"><span class="moment__title">${goal.title}</span></a>
+        </li>`)}</ul>` : ""}
+        <form class="quick-line" data-form="rhythm" autocomplete="off">
+            <input name="line" maxlength="180" placeholder="${habits.length || goals.length ? "Another… (end with daily for a habit)" : "See the sunrise · stretch daily"}" aria-label="Add a goal, or a habit ending in daily or weekly" enterkeyhint="done">
+            <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
+        </form>
+    </section>`;
+  }
+  var FOCUS_CHAPTER_KEY = "ayana.focus-chapter";
+  function homeTiles(journey) {
+    const g = journey.glance;
+    const currency = journey.money.settings.currency;
+    const things = journey.things;
+    const tile = (chapter, value, detail, visual = "", action = "") => html`
+        <article class="tile tile--${chapter}" data-key="tile-${chapter}">
+            <a class="tile__link" href="${Routes.trip(journey.trip.id)}" data-chapter="${chapter}">
+                <span class="tile__label">${icon(CHAPTER_META[chapter].icon, "icon icon--xs")} ${CHAPTER_META[chapter].label}</span>
+                <span class="tile__value">${value}</span>
+                <span class="tile__detail">${detail}</span>
+                ${visual}
+            </a>
+            ${action}
+        </article>`;
+    const sweepFor = { pack: "Pack one by one", away: "Leaving? Check", return: "Pack for home", home: "Unpack" };
+    const sweepLabel = sweepFor[things.mode];
+    const showSweep = journey.packing.entries.length > 0 && (things.mode === "away" || things.pending.length > 0);
+    const kept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
+    const latest = journey.pinned[0] ?? journey.notes[0];
+    const next = journey.next;
+    const tiles = {
+      things: tile(
+        "things",
+        journey.packing.entries.length ? `${things.done.length}/${things.total}` : "Empty",
+        journey.packing.entries.length ? things.mode === "pack" ? "packed" : things.mode === "away" ? "with you" : things.mode === "return" ? "packed for home" : "home" : "Start the list",
+        journey.packing.entries.length ? html`<span class="tile__suitcase">${things.groups.filter((group) => group.total).map((group) => html`<i style="flex-grow:${group.total};--fill:${(group.done / group.total).toFixed(3)}"></i>`)}</span>` : "",
+        showSweep && sweepLabel ? html`<button class="tile__act" type="button" data-act="sweep" data-mode="${things.mode}">${sweepLabel}</button>` : ""
+      ),
+      days: tile(
+        "days",
+        next ? html`<span class="tile__title">${next.title}</span>` : g.days.some((day) => day.count) ? "Caught up" : "Open",
+        next?.at ? `${next.allDay ? dayName(Temporal.instantToTripLocal(next.at, journey.trip.timeZone).slice(0, 10), journey.today) : `${clock(next.at, next.timeZone ?? journey.trip.timeZone)} · ${until(next.at) || "now"}`}` : journey.phase === "away" ? `${plural2(g.days.filter((day) => !day.isPast && !day.isToday).length, "day")} left` : "Nothing planned",
+        html`<span class="tile__days">${g.days.slice(0, 14).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "is-past" : ""} ${day.count ? "has" : ""}"></i>`)}</span>`
+      ),
+      money: tile(
+        "money",
+        money(g.money.spent, currency),
+        g.money.budget !== void 0 ? `${money(Math.max(0, g.money.budget - g.money.spent), currency)} left` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "spent",
+        g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day) => html`<i class="${day.isToday ? "is-today" : ""}" style="--h:${(day.spent / Math.max(...g.days.map((each) => each.spent), 1)).toFixed(3)}"></i>`)}</span>` : ""
+      ),
+      journal: tile(
+        "journal",
+        latest ? html`<span class="tile__quote">${latest.content}</span>` : "A line",
+        latest ? plural2(journey.more.journal, "entry", "entries") : journey.phase === "after" ? "How was it?" : "What stayed with you?"
+      ),
+      rhythm: tile(
+        "rhythm",
+        g.rhythm.habits.length ? `${kept}/${g.rhythm.habits.length}` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length}` : "Rhythm",
+        g.rhythm.habits.length ? "habits today" : g.rhythm.goals.length ? "goals" : "Goals & habits",
+        g.rhythm.habits.length ? html`<span class="tile__dots">${g.rhythm.habits.map((habit) => html`<i class="${habit.status.satisfied ? "is-on" : ""}"></i>`)}</span>` : ""
+      ),
+      company: tile(
+        "company",
+        g.company.people.length ? html`<span class="tile__faces">${g.company.people.slice(0, 4).map((person) => html`<i style="--face:${hueOf(person.name)}">${person.name.charAt(0).toLocaleUpperCase()}</i>`)}</span>` : g.company.places.length ? `${g.company.places.length}` : "Nobody yet",
+        g.company.people.length || g.company.places.length ? [g.company.people.length ? plural2(g.company.people.length, "person", "people") : "", g.company.places.length ? plural2(g.company.places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet"
+      )
+    };
+    return html`<div class="tiles" aria-label="This journey">${chapterOrder(journey).map((chapter) => tiles[chapter])}</div>`;
+  }
+  var hueOf = (text) => [...text].reduce((sum2, char) => (sum2 * 31 + char.charCodeAt(0)) % 360, 17);
+  function companyCard(journey) {
+    const { people, places } = journey.glance.company;
+    const sub = people.length || places.length ? [people.length ? plural2(people.length, "person", "people") : "", places.length ? plural2(places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet, where you linger";
+    return html`<section class="card chapter chapter--company" id="chapter-company" aria-labelledby="chapter-company-title">
+        ${chapterHead("company", "People & places", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "people")}" aria-label="Open people and places">${icon("arrow", "icon icon--sm")}</a>`)}
+        ${people.length ? html`<div class="faces">${people.slice(0, 8).map((person) => html`<a class="face" href="${Routes.tripSection(journey.trip.id, "people")}" data-key="face-${person.id}" title="${person.context ?? person.name}">
+            <span class="face__avatar" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
+            <span class="face__name">${person.name.split(/\s+/)[0] ?? person.name}</span>
+        </a>`)}</div>` : ""}
+        ${places.length ? html`<div class="pins">${places.slice(0, 6).map((place) => html`<a class="pin-chip" href="${Routes.tripSection(journey.trip.id, "people")}" data-key="pin-${place.id}">${icon("pin", "icon icon--xs")}${place.name}</a>`)}</div>` : ""}
+        <form class="quick-line" data-form="company" autocomplete="off">
+            <input name="line" maxlength="300" placeholder="Someone you met: Ana - guide at the fort" aria-label="Add someone you met" enterkeyhint="done">
+            <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
+        </form>
+    </section>`;
+  }
 
   // src/presentation/views/hero.ts
   function eyebrow(journey) {
@@ -6354,7 +6684,7 @@
                     <p class="masthead__brand">Ayana</p>
                     <a class="icon-btn" href="#/settings" aria-label="Settings">${icon("settings")}</a>
                 </header>
-                ${model.focus ? this.focus(model.focus, now) : this.welcome(now)}
+                ${model.focus ? this.focus(model.focus) : this.welcome(now)}
                 ${model.libraryCount === 0 ? this.libraryInvite() : ""}
                 ${model.inboxCount ? html`<a class="card card--link inbox-note" href="#/inbox">${icon("inbox")}<span>${plural2(model.inboxCount, "thing")} waiting in your inbox</span>${icon("arrow", "icon icon--sm")}</a>` : ""}
                 ${this.shelf(model.shelf, Boolean(model.focus))}
@@ -6372,7 +6702,7 @@
             <button class="btn btn--on-sky" type="button" data-act="new-trip">${icon("plus")} Plan a journey</button>
         </section>`;
     }
-    focus(journey, now) {
+    focus(journey) {
       return html`
             <h1 class="visually-hidden" tabindex="-1" data-focus-target>${journey.trip.name}</h1>
             ${hero(journey, { size: "card", href: Routes.trip(journey.trip.id) })}
@@ -6382,58 +6712,7 @@
                 <span class="reminder__time">${entry.at && entry.timeZone ? clock(entry.at, entry.timeZone) : ""}</span>
             </a>`)}
             ${journey.pinned.slice(0, 2).map((note) => html`<blockquote class="pinned" data-key="pinned-${note.id}">${icon("sparkle", "icon icon--xs")}<p>${note.content}</p></blockquote>`)}
-            ${this.moment(journey)}
-            ${journey.next ? this.next(journey, now) : ""}
-            ${this.moneyLine(journey)}`;
-    }
-    /** The one thing that matters right now, depending on where you are in the journey. */
-    moment(journey) {
-      const things = journey.things;
-      const total = journey.packing.entries.length;
-      const withMe = journey.packing.summary.counts["with-me"];
-      const card = (title, sub, action, ring) => html`
-            <section class="card moment-card" style="--hue:${tripHue(journey.trip.id)}">
-                <div class="moment-card__text">
-                    <h2 class="card__title">${title}</h2>
-                    <p class="card__sub">${sub}</p>
-                </div>
-                ${ring ?? ""}
-                <div class="moment-card__action">${action}</div>
-            </section>`;
-      const sweep = (mode, label) => html`<button class="btn btn--primary" type="button" data-act="sweep" data-mode="${mode}" data-trip="${journey.trip.id}">${label}</button>`;
-      const open = (label) => html`<a class="btn btn--primary" href="${Routes.trip(journey.trip.id)}">${label}</a>`;
-      if (total === 0) {
-        return card("Nothing to pack yet", "Start from your essentials or a past trip, in one tap.", open("Start the list"));
-      }
-      switch (things.mode) {
-        case "pack":
-          return things.pending.length ? card("Pack", `${things.done.length} of ${things.total} packed`, sweep("pack", "Pack one by one"), progressRing(things.percent, 64)) : card("All packed", `${plural2(total, "thing")} ready to go`, open("Review"), progressRing(100, 64));
-        case "away":
-          return card("With you", `${plural2(withMe, "thing")} travelling with you`, sweep("away", "Leaving somewhere? Check"));
-        case "return":
-          return card("Pack for home", `${things.done.length} of ${things.total} packed`, sweep("return", "Start"), progressRing(things.percent, 64));
-        case "home":
-          return things.pending.length ? card("Unpack", `${things.done.length} of ${things.total} home`, sweep("home", "Start"), progressRing(things.percent, 64)) : card("Home", "Everything made it back.", open("Look back"), progressRing(100, 64));
-      }
-    }
-    next(journey, now) {
-      const entry = journey.next;
-      if (!entry?.at) return html``;
-      const zone = entry.timeZone ?? journey.trip.timeZone;
-      const day = dayName(new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(entry.at)), journey.today);
-      return html`<a class="card card--link next" href="${Routes.trip(journey.trip.id)}">
-            <span class="next__icon" aria-hidden="true">${icon(entry.kind === "event" ? "calendar" : "task")}</span>
-            <span class="next__text"><small>Next · ${day} ${clock(entry.at, zone)}</small><strong>${entry.title}</strong></span>
-            <span class="next__when">${until(entry.at, now)}</span>
-        </a>`;
-    }
-    moneyLine(journey) {
-      const { summary, settings } = journey.money;
-      if (summary.actual === 0 && summary.planned === void 0) return html``;
-      const figure = summary.remaining !== void 0 ? `${money(Math.abs(summary.remaining), settings.currency)} ${summary.remaining < 0 ? "over" : "left"}` : `${money(summary.actual, settings.currency)} spent`;
-      return html`<a class="card card--link money-line" href="${Routes.trip(journey.trip.id)}">
-            ${icon("wallet")}<span><strong>${figure}</strong>${summary.spentToday ? ` · ${money(summary.spentToday, settings.currency)} today` : ""}</span>
-        </a>`;
+            ${homeTiles(journey)}`;
     }
     libraryInvite() {
       return html`<section class="card invite">
@@ -6465,6 +6744,13 @@
         </section>`;
     }
     async onClick(event) {
+      const tile = event.target instanceof Element ? event.target.closest("[data-chapter]") : null;
+      if (tile?.dataset.chapter) {
+        try {
+          sessionStorage.setItem(FOCUS_CHAPTER_KEY, tile.dataset.chapter);
+        } catch {
+        }
+      }
       const action = closestAction(event);
       if (!action) return;
       try {
@@ -7318,11 +7604,13 @@
       await this.refresh();
     }
     async refresh() {
-      const [status, snapshots, currency] = await Promise.all([
+      const [status, snapshots, currency, storage] = await Promise.all([
         this.context.deps.safety.status(),
         this.context.deps.safety.list(),
-        this.context.deps.settings.getDefaultCurrency()
+        this.context.deps.settings.getDefaultCurrency(),
+        this.context.deps.storage.check().catch(() => ({ databaseOk: false, persistenceStatus: "unsupported" }))
       ]);
+      this.storage = storage;
       this.status = status;
       this.snapshots = snapshots;
       this.currency = currency;
@@ -7355,6 +7643,7 @@
                 <h2 class="card__title">${icon("shield")} Keeping your data safe</h2>
                 <p class="card__sub">Everything lives only in this browser. Ayana quietly keeps ${plural2(this.snapshots.length, "snapshot")} here${status.lastCheckpointAt ? `, the latest ${ago(status.lastCheckpointAt)}` : ""}.
                 ${status.lastExportedAt ? ` Last file backup ${ago(status.lastExportedAt)}.` : " You haven't saved a backup file yet."}</p>
+                ${this.storage ? html`<p class="storage-line ${this.storage.databaseOk ? "" : "is-bad"}">${this.storage.databaseOk ? this.storage.persistenceStatus === "granted" ? "This browser has promised to keep it, even when space runs low." : "This browser may clear it if space runs low, so a backup file matters." : "This browser couldn't read or write its storage just now. Save a backup file if you can."}</p>` : ""}
                 ${status.suggestExport ? html`<p class="notice">Save a backup file somewhere safe (a cloud drive or email to yourself), so clearing this browser can't erase your journeys.</p>` : ""}
                 <div class="card__actions">
                     <button class="btn btn--primary" type="button" data-act="export">${icon("download")} Save backup file</button>
@@ -8059,20 +8348,48 @@
     const catalog = await context.deps.money.catalog(trip.id);
     const entry = catalog.payables.find((candidate) => candidate.payable.id === id);
     if (!entry) return;
-    const { payable } = entry;
+    const { payable, category } = entry;
     const currency = catalog.settings.currency;
+    const body = (message = "") => html`<form class="form">
+        <div class="pay-now">
+            ${payable.paid ? html`<p class="pay-now__done">${icon("check", "icon icon--sm")} Paid</p><button class="btn btn--quiet btn--small" type="button" data-act="unpaid">Mark unpaid</button>` : html`<button class="btn btn--primary btn--small" type="button" data-act="paid">Paid</button>
+                    ${payable.amount !== void 0 ? html`<button class="btn btn--soft btn--small" type="button" data-act="paid-log">${icon("wallet", "icon icon--sm")} Paid, log ${money(payable.amount, currency)}</button>` : ""}`}
+        </div>
+        <label class="field field--hero"><span class="field__label">To pay</span><input name="title" maxlength="180" required value="${payable.title}"></label>
+        <div class="field-row">
+            <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" value="${payable.amount ?? ""}" placeholder="${currency}"></label>
+            <label class="field"><span class="field__label">Due</span><input type="date" name="due" value="${payable.dueDate ?? ""}"></label>
+        </div>
+        <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="pay-categories" value="${category?.name ?? ""}" placeholder="Stay, Transport…"></label>
+        <datalist id="pay-categories">${catalog.categories.map((option) => html`<option value="${option.name}"></option>`)}</datalist>
+        <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="2" maxlength="1200" placeholder="Account, reference…">${payable.notes ?? ""}</textarea></label>
+        <p class="form__error" role="alert">${message}</p>
+        <div class="sheet__actions">
+            <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+            <button class="btn btn--quiet" type="submit">Save</button>
+        </div>
+    </form>`;
     openSheet({
-      title: payable.title,
-      className: "sheet--compact",
-      body: html`<div class="form">
-            <p class="sheet__lead">${payable.amount !== void 0 ? money(payable.amount, currency) : "No amount yet"}${payable.dueDate ? ` · due ${payable.dueDate}` : ""}${payable.paid ? " · paid" : ""}</p>
-            ${payable.notes ? html`<p class="muted">${payable.notes}</p>` : ""}
-            <div class="sheet__actions">
-                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
-                ${payable.paid ? html`<button class="btn btn--quiet" type="button" data-act="unpaid">Mark unpaid</button>` : html`${payable.amount !== void 0 ? html`<button class="btn btn--soft" type="button" data-act="paid-log">${icon("wallet", "icon icon--sm")} Paid, log it</button>` : ""}
-                        <button class="btn btn--primary" type="button" data-act="paid">Paid</button>`}
-            </div>
-        </div>`,
+      title: "Payment",
+      body: body(),
+      async onSubmit(form, sheet) {
+        const raw = formValue(form, "amount").replace(/[^\d.]/g, "");
+        try {
+          await context.deps.money.updatePayable(id, {
+            title: formValue(form, "title"),
+            ...raw ? { amount: Number(raw) } : {},
+            dueDate: formValue(form, "due"),
+            categoryName: formValue(form, "category"),
+            notes: formValue(form, "notes")
+          });
+          context.changed();
+          await done();
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      },
       async onAction(action) {
         try {
           switch (action.dataset.act) {
@@ -8171,8 +8488,8 @@
                             </div>`)}
                 </section>
 
-                ${catalog.categoryManagement.length ? html`<details class="fold" data-keep-open>
-                    <summary>Categories <span class="fold__count">${catalog.categoryManagement.length}</span></summary>
+                <details class="fold" data-keep-open>
+                    <summary>Categories & budgets <span class="fold__count">${catalog.categoryManagement.length}</span></summary>
                     <ul class="ledger">${catalog.categoryManagement.map(({ category, referenceCount }) => {
         const summaryRow = catalog.categorySummaries.find((row) => row.category.id === category.id);
         return html`<li class="ledger__row" data-key="cat-${category.id}">
@@ -8180,7 +8497,11 @@
                             ${summaryRow?.remaining !== void 0 ? html`<span class="ledger__amount ${summaryRow.remaining < 0 ? "is-over" : ""}">${money(summaryRow.remaining, currency)} left</span>` : ""}
                         </li>`;
       })}</ul>
-                </details>` : ""}
+                    <form class="add-thing add-thing--flush" data-form="category" autocomplete="off">
+                        <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
+                        <input name="line" maxlength="120" placeholder="Budget a category: Food 3000" aria-label="Budget a category">
+                    </form>
+                </details>
             </div>`;
     };
     const openExpense = (id) => {
@@ -8283,6 +8604,17 @@
         body: body(catalog),
         async onSubmit(form) {
           try {
+            if (form.dataset.form === "category") {
+              const text = formValue(form, "line").trim();
+              const match = /^(.*?)[\s:–-]*([\d][\d,]*(?:\.\d{1,2})?)\s*$/.exec(text.replace(/[₹$€£¥]/g, ""));
+              const name = match?.[1]?.trim();
+              if (!name || !match?.[2]) throw new Error("A category and an amount, like “Food 3000”.");
+              await context.deps.money.saveCategoryBudget(trip.id, { categoryName: name, amount: Number(match[2].replace(/,/g, "")) });
+              haptic(6);
+              await refresh();
+              sheet?.element.querySelector('[data-form="category"] input')?.focus();
+              return false;
+            }
             if (form.dataset.form === "expense") {
               const text = formValue(form, "line").trim();
               if (!text) return false;
@@ -8369,16 +8701,17 @@
       heights[target] = (heights[target] ?? 0) + group.entries.length + 2.5;
     }
     const done = THINGS_MODES[things.mode].done;
-    return html`<div class="spread">
+    return html`${state.showHint && groups.length ? html`<p class="spread__hint" id="hold-hint">Tap to tick · hold for details, or hold and drag</p>` : ""}
+    <div class="spread">
         ${columns.map((column, index) => html`<div class="spread__col" data-key="col-${index}">${column.map((group) => pouch(group, things.mode, done, state))}</div>`)}
-    </div>
-    ${state.showHint && groups.length ? html`<p class="spread__hint" id="hold-hint">Tap to tick. Hold a thing for its details.</p>` : ""}`;
+    </div>`;
   }
   function pouch(group, mode, done, state) {
     const adding = state.adding === group.name;
     const percent = group.total ? group.done / group.total : 0;
     const circumference = 2 * Math.PI * 9;
-    return html`<section class="pouch ${group.complete ? "is-complete" : ""}" data-key="pouch-${slug(group.name)}" id="pouch-${slug(group.name)}" aria-labelledby="pouch-name-${slug(group.name)}">
+    const long = group.name.length > 13 || group.name.split(/\s+/).some((word) => word.length > 11);
+    return html`<section class="pouch ${group.complete ? "is-complete" : ""} ${long ? "pouch--long" : ""}" data-key="pouch-${slug(group.name)}" id="pouch-${slug(group.name)}" data-drop-group="${group.name}" aria-labelledby="pouch-name-${slug(group.name)}">
         <header class="pouch__head">
             <button class="pouch__tick" type="button" data-act="group-toggle" data-group="${group.name}" aria-pressed="${group.complete ? "true" : "false"}" aria-label="${group.complete ? `Untick all of ${group.name}` : `Tick all of ${group.name}, ${group.done} of ${group.total} done`}" ${group.total ? "" : "disabled"}>
                 <svg class="pouch__ring" viewBox="0 0 22 22" aria-hidden="true">
@@ -8534,6 +8867,7 @@
       this.root = null;
       this.sources = [];
       this.missing = false;
+      this.dayChosen = false;
       /** The quiet "hold for details" hint shows until a thing has been held once. */
       this.showHoldHint = readHint();
     }
@@ -8544,7 +8878,9 @@
       });
       root.addEventListener("submit", (event) => {
         event.preventDefault();
-        if (event.target instanceof HTMLFormElement) void this.onAddLine(event.target);
+        if (!(event.target instanceof HTMLFormElement)) return;
+        if (event.target.hasAttribute("data-add-line")) void this.onAddLine(event.target);
+        else void this.onQuickLine(event.target);
       });
       root.addEventListener("keydown", (event) => {
         if (event.key === "Escape" && event.target instanceof HTMLInputElement && event.target.closest("[data-add-line]")) {
@@ -8554,6 +8890,12 @@
         }
       });
       this.listenForHolds(root);
+      try {
+        this.openAt = sessionStorage.getItem(FOCUS_CHAPTER_KEY) ?? void 0;
+        sessionStorage.removeItem(FOCUS_CHAPTER_KEY);
+      } catch {
+        this.openAt = void 0;
+      }
       root.addEventListener("contextmenu", (event) => {
         if (this.held && Date.now() - this.held.at < 1200) {
           event.preventDefault();
@@ -8572,40 +8914,120 @@
       });
       await this.refresh();
     }
-    /** Holding a thing opens its details; holding a group's name renames it. */
+    /**
+     * Holding a thing lifts it: let go and its details open; move and it can be carried
+     * into another group. Holding a group's name renames it.
+     */
     listenForHolds(root) {
       let timer;
-      let held;
+      let pressed;
+      let lifted;
+      let ghost;
+      let target;
       let origin = { x: 0, y: 0 };
-      const cancel = () => {
+      let offset = { x: 0, y: 0 };
+      const place = (x, y) => {
+        ghost?.style.setProperty("--x", `${x - offset.x}px`);
+        ghost?.style.setProperty("--y", `${y - offset.y}px`);
+      };
+      const reset = () => {
         window.clearTimeout(timer);
-        held?.classList.remove("is-holding");
-        held = void 0;
+        pressed?.classList.remove("is-holding");
+        lifted?.classList.remove("is-lifted");
+        target?.classList.remove("is-target");
+        ghost?.remove();
+        document.body.classList.remove("is-dragging");
+        pressed = lifted = ghost = target = void 0;
       };
       root.addEventListener("pointerdown", (event) => {
-        const target = event.target instanceof Element ? event.target.closest("[data-thing]:not([disabled]), [data-group-name]") : null;
-        if (!target || event.button !== 0) return;
-        cancel();
-        held = target;
+        const element = event.target instanceof Element ? event.target.closest("[data-thing]:not([disabled]), [data-group-name]") : null;
+        if (!element || event.button !== 0) return;
+        reset();
+        pressed = element;
         origin = { x: event.clientX, y: event.clientY };
-        target.classList.add("is-holding");
+        element.classList.add("is-holding");
         timer = window.setTimeout(() => {
-          target.classList.remove("is-holding");
-          held = void 0;
-          this.held = { key: target.dataset.thing ?? target.dataset.groupName ?? "", at: Date.now() };
+          element.classList.remove("is-holding");
           haptic(12);
           if (this.showHoldHint) {
             this.showHoldHint = false;
             rememberHint();
           }
-          if (target.dataset.thing) this.openThing(target.dataset.thing);
-          else if (target.dataset.groupName) this.renameGroup(target.dataset.groupName);
+          this.held = { key: element.dataset.thing ?? element.dataset.groupName ?? "", at: Date.now() };
+          if (element.dataset.groupName) {
+            reset();
+            this.renameGroup(element.dataset.groupName);
+            return;
+          }
+          lifted = element;
         }, 460);
       });
       root.addEventListener("pointermove", (event) => {
-        if (held && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 8) cancel();
+        if (!pressed) return;
+        const distance = Math.hypot(event.clientX - origin.x, event.clientY - origin.y);
+        if (!lifted) {
+          if (distance > 8) reset();
+          return;
+        }
+        if (!ghost && distance > 6) {
+          const box = lifted.getBoundingClientRect();
+          offset = { x: origin.x - box.left, y: origin.y - box.top };
+          ghost = lifted.cloneNode(true);
+          ghost.classList.add("token-ghost");
+          ghost.removeAttribute("id");
+          ghost.setAttribute("aria-hidden", "true");
+          document.body.append(ghost);
+          lifted.classList.add("is-lifted");
+          document.body.classList.add("is-dragging");
+        }
+        if (!ghost) return;
+        place(event.clientX, event.clientY);
+        const over = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-drop-group]") ?? void 0;
+        if (over !== target) {
+          target?.classList.remove("is-target");
+          target = over;
+          target?.classList.add("is-target");
+          if (target) haptic(4);
+        }
       });
-      for (const type of ["pointerup", "pointercancel", "pointerleave", "scroll"]) root.addEventListener(type, cancel, { passive: true });
+      root.addEventListener("touchmove", (event) => {
+        if (lifted) event.preventDefault();
+      }, { passive: false });
+      root.addEventListener("pointerup", () => {
+        const thing = lifted?.dataset.thing;
+        const group = target?.dataset.dropGroup;
+        const carried = Boolean(ghost);
+        reset();
+        if (!thing) return;
+        if (carried && group) void this.moveToGroup(thing, group);
+        else if (!carried) this.openThing(thing);
+      });
+      root.addEventListener("pointercancel", reset);
+    }
+    /** Carries a thing into another group (its group everywhere, like renaming a heading). */
+    async moveToGroup(id, group) {
+      const entry = this.journey?.packing.entries.find((candidate) => candidate.tripItem.id === id);
+      if (!entry || entry.item.category === group) return;
+      try {
+        await this.context.deps.library.update(entry.item.id, { name: entry.item.name, category: group });
+        haptic([6, 30, 10]);
+        this.context.changed();
+        await this.refresh();
+        toast(`${entry.item.name} → ${group}`, {
+          label: "Undo",
+          run: async () => {
+            await this.context.deps.library.update(entry.item.id, { name: entry.item.name, category: entry.item.category });
+            await this.refresh();
+          }
+        });
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    settled() {
+      if (!this.openAt) return;
+      this.root?.querySelector(`#chapter-${this.openAt}`)?.scrollIntoView({ block: "start" });
+      this.openAt = void 0;
     }
     async refresh() {
       const journey = await this.context.deps.journeys.journey(this.tripId, /* @__PURE__ */ new Date(), this.mode);
@@ -8627,17 +9049,19 @@
         return;
       }
       const journey = this.journey;
+      const order = chapterOrder(journey);
+      if (!this.dayChosen || !ribbonDays(journey).some((day) => day.date === this.day)) {
+        this.day = defaultDay(journey);
+        this.dayChosen = false;
+      }
       morph(this.root, html`
             <div class="page trip" style="--hue:${tripHue(journey.trip.id)}">
                 ${this.topBar()}
                 ${hero(journey, { size: "full" })}
+                ${chapterIndex(journey, order)}
                 ${this.attention(journey)}
                 ${this.leaving(journey)}
-                ${this.thingsCard(journey)}
-                ${this.planCard(journey)}
-                ${this.moneyCard(journey)}
-                ${this.notesCard(journey)}
-                ${this.doorways(journey)}
+                ${order.map((chapter) => this.chapter(chapter, journey))}
             </div>`);
       if (this.adding !== void 0) {
         const input = this.root.querySelector("[data-add-line] input");
@@ -8645,6 +9069,42 @@
           input.focus({ preventScroll: true });
           input.scrollIntoView({ block: "nearest", behavior: "smooth" });
         }
+      }
+    }
+    /** One line typed straight into a part of the journey: the journal, rhythm, or someone met. */
+    async onQuickLine(form) {
+      const journey = this.journey;
+      const text = formValue(form, "line").trim();
+      if (!journey || !text) return;
+      const deps = this.context.deps;
+      const tripId = journey.trip.id;
+      try {
+        switch (form.dataset.form) {
+          case "journal":
+            await deps.remember.createJournalEntry(tripId, { type: "journal", content: text });
+            toast("Kept in the journal", void 0, "good");
+            break;
+          case "rhythm": {
+            const habit = parseHabit(text);
+            if (habit.cadence === "flexible") await deps.goalsHabits.createGoal(tripId, { title: text });
+            else await deps.goalsHabits.createHabit(tripId, habit);
+            toast(habit.cadence === "flexible" ? "A goal for this journey" : `A ${habit.cadence} habit`, void 0, "good");
+            break;
+          }
+          case "company": {
+            const { name, detail } = splitDetail(text);
+            await deps.remember.createEncounter(tripId, { name, ...detail ? { context: detail } : {} });
+            break;
+          }
+          default:
+            return;
+        }
+        haptic(6);
+        form.reset();
+        this.context.changed();
+        await this.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
       }
     }
     /** A line typed into a group (or a new group): "3 blankets, 2 towels", "trimmer charger?". */
@@ -8726,7 +9186,7 @@
       const essentials = journey.suggestions.filter((suggestion) => suggestion.reason === "essential").length;
       const hasAny = journey.packing.entries.length > 0;
       return html`
-            <section class="card things" aria-labelledby="things-title">
+            <section class="card things chapter" id="chapter-things" aria-labelledby="things-title">
                 <div class="segmented" role="tablist" aria-label="Moment">
                     ${MODES.map(({ mode, label }) => html`<button class="segmented__item ${mode === things.mode ? "is-on" : ""}" type="button" role="tab" aria-selected="${mode === things.mode ? "true" : "false"}" data-act="mode" data-mode="${mode}">${label}${mode === recommended ? html`<i class="segmented__now" aria-label="now"></i>` : ""}</button>`)}
                 </div>
@@ -8798,38 +9258,21 @@
       }
     }
     // ------------------------------------------------------------ plan
-    planCard(journey) {
-      const groups = journey.timeline;
-      return html`<section class="card plan" aria-labelledby="plan-title">
-            <header class="card__head">
-                <div>
-                    <h2 class="card__title" id="plan-title">Plan</h2>
-                    <p class="card__sub">${journey.next ? html`Next: ${journey.next.title}` : groups.length ? "All caught up" : "Nothing planned yet"}</p>
-                </div>
-            </header>
-            ${groups.length ? groups.map((group) => this.timelineGroup(group, journey)) : html`<p class="muted">Type <em>train 9am friday</em>, <em>book the museum</em> or <em>dinner tomorrow 8pm</em> into the <strong>+</strong> bar.</p>`}
-        </section>`;
-    }
-    timelineGroup(group, journey) {
-      const label = group.key === "overdue" ? "Overdue" : group.key === "before" ? "Before you go" : group.key === "anytime" ? "Anytime" : dayName(group.date ?? journey.today, journey.today);
-      return html`<div class="timeline" data-key="group-${group.key}-${group.date ?? ""}">
-            <p class="timeline__day ${group.key === "overdue" ? "is-overdue" : ""}">${label}</p>
-            <ul class="timeline__list" role="list">${group.entries.map((entry) => this.timelineRow(entry, journey.money.settings.currency))}</ul>
-        </div>`;
-    }
-    timelineRow(entry, currency) {
-      const time = entry.kind === "payment" ? entry.amount !== void 0 ? money(entry.amount, currency) : "" : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
-      const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
-      return html`<li class="moment moment--${entry.kind} ${entry.done ? "is-done" : ""}" data-key="${entry.kind}-${entry.id}">
-            <button class="moment__tick" type="button" data-act="complete" data-kind="${entry.kind}" data-id="${entry.id}" data-done="${entry.done ? "1" : "0"}" aria-pressed="${entry.done ? "true" : "false"}" aria-label="${entry.done ? "Mark not done" : entry.kind === "payment" ? "Mark paid" : "Mark done"}: ${entry.title}">
-                <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>
-            </button>
-            <button class="moment__body" type="button" data-act="open-moment" data-kind="${entry.kind}" data-id="${entry.id}">
-                <span class="moment__time">${time || glyph}</span>
-                <span class="moment__title">${entry.title}</span>
-                ${entry.location ? html`<span class="moment__where">${icon("pin", "icon icon--xs")}${entry.location}</span>` : ""}
-            </button>
-        </li>`;
+    chapter(chapter, journey) {
+      switch (chapter) {
+        case "things":
+          return this.thingsCard(journey);
+        case "days":
+          return daysCard(journey, this.day ?? journey.today);
+        case "money":
+          return moneyCard(journey);
+        case "journal":
+          return journalCard(journey);
+        case "rhythm":
+          return rhythmCard(journey);
+        case "company":
+          return companyCard(journey);
+      }
     }
     /** What needs noticing right now: reminders that are due, pinned notes, anything else the trip flags. */
     attention(journey) {
@@ -8859,46 +9302,6 @@
                 ${check.unpaid ? line("money", check.unpaidAmount ? `${money(check.unpaidAmount, currency)} still to pay` : `${plural2(check.unpaid, "payment")} to make`) : ""}
                 ${check.openTasks ? line("to-plan", `${plural2(check.openTasks, "to-do")} still open`) : ""}
             </ul>
-        </section>`;
-    }
-    // ------------------------------------------------------------ money & notes
-    moneyCard(journey) {
-      const { summary, settings } = journey.money;
-      const hasMoney = summary.actual > 0 || summary.planned !== void 0;
-      const figure = summary.remaining ?? summary.actual;
-      const label = summary.remaining !== void 0 ? summary.remaining < 0 ? "over budget" : "left" : "spent";
-      return html`<section class="card money ${summary.remaining !== void 0 && summary.remaining < 0 ? "is-over" : ""}">
-            <button class="money__open" type="button" data-act="money">
-                <span class="money__icon" aria-hidden="true">${icon("wallet")}</span>
-                <span class="money__text">
-                    ${hasMoney ? html`<span class="money__figure">${money(Math.abs(figure), settings.currency)}</span><span class="money__label">${label}${summary.spentToday ? ` · ${money(summary.spentToday, settings.currency)} today` : ""}</span>` : html`<span class="money__label money__label--empty">Money · set a budget, or just log spending</span>`}
-                </span>
-                ${icon("arrow", "icon icon--sm money__arrow")}
-            </button>
-        </section>`;
-    }
-    /** The quieter layers of the journey, one tap away. */
-    doorways(journey) {
-      const more = journey.more;
-      const active = journey.temporal === "active";
-      const door = (section, name, title, detail) => html`<a class="doorway" href="${Routes.tripSection(journey.trip.id, section)}">${icon(name)}<span><strong>${title}</strong><small>${detail}</small></span></a>`;
-      return html`<section class="more-of" aria-label="More of this journey">
-            ${active && journey.habits.length ? html`<div class="habit-strip" aria-label="Habits today">
-                ${journey.habits.map((status) => html`<button class="habit-chip ${status.satisfied ? "is-on" : ""}" type="button" data-act="habit" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" aria-pressed="${status.satisfied ? "true" : "false"}" data-key="habit-${status.habit.id}">
-                    <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>${status.habit.title}<small>${status.periodLabel}</small></button>`)}
-            </div>` : ""}
-            <div class="doorways">
-                ${door("journal", "note", "Journal", more.journal ? plural2(more.journal, "entry", "entries") : journey.phase === "after" && !more.reflection ? "Look back" : "Write a line")}
-                ${door("rhythm", "sparkle", "Rhythm", more.goals || more.habits ? [more.goals ? plural2(more.goals, "goal") : "", more.habits ? plural2(more.habits, "habit") : ""].filter(Boolean).join(" · ") : "Goals & habits")}
-                ${door("people", "pin", "People & places", more.people || more.places ? [more.people ? plural2(more.people, "person", "people") : "", more.places ? plural2(more.places, "place") : ""].filter(Boolean).join(" · ") : "Who & where")}
-            </div>
-        </section>`;
-    }
-    notesCard(journey) {
-      if (!journey.notes.length) return html``;
-      return html`<section class="card notes" aria-labelledby="notes-title">
-            <h2 class="card__title" id="notes-title">Notes</h2>
-            <ul class="notes__list" role="list">${journey.notes.map((note) => html`<li data-key="${note.id}"><p>${note.content}</p><time>${dayName(Temporal.instantToTripLocal(note.occurredAt, journey.trip.timeZone).slice(0, 10), journey.today)}</time></li>`)}</ul>
         </section>`;
     }
     // ------------------------------------------------------------ actions
@@ -8951,6 +9354,16 @@
           case "group-add":
             this.adding = action.dataset.group ?? "";
             this.paint();
+            return;
+          case "day":
+            this.day = action.dataset.date;
+            this.dayChosen = true;
+            haptic(4);
+            this.paint();
+            return;
+          case "chapter":
+            haptic(4);
+            this.root?.querySelector(`#chapter-${action.dataset.chapter ?? ""}`)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
             return;
           case "page":
             openPage(this.context, journey, () => this.refresh());
@@ -9013,6 +9426,7 @@
             if (action.dataset.kind === "event") await deps.itinerary.setCompleted(id, done);
             else if (action.dataset.kind === "payment") await deps.money.setPayablePaid(id, done);
             else if (action.dataset.kind === "prep") await deps.preparation.setCompleted(id, done);
+            else if (action.dataset.kind === "goal") await deps.goalsHabits.setGoalCompleted(id, done);
             else await deps.tasks.setCompleted(id, done);
             break;
           }
@@ -9033,7 +9447,7 @@
             await openLibrarySheet(this.context, journey.trip.id, new Set(journey.packing.entries.map((entry) => entry.item.id)), () => this.refresh());
             return;
           case "to-plan":
-            this.root?.querySelector(".plan")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+            this.root?.querySelector("#chapter-days")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
             return;
           case "money":
             openMoneySheet(this.context, journey.trip, journey.today, () => this.refresh());
@@ -9153,6 +9567,7 @@
         else link.removeAttribute("aria-current");
       });
       window.scrollTo({ top: 0 });
+      screen.settled?.();
       if (previous) next.querySelector("[data-focus-target]")?.focus({ preventScroll: true });
       document.title = this.titleFor(route, next);
     }

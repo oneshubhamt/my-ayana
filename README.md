@@ -14,14 +14,20 @@ Hash-based navigation, bundled fonts and the checked-in browser bundle keep dire
 
 ## How it works
 
-- **Home** shows the journey that matters now under a sky that follows the destination's clock, the one thing to do next, and a shelf of other journeys.
-- **A journey** is one scrolling page: belongings, plan, money and notes. Belongings follow the moment (Pack, Away, Return, Home) and one tap does the right thing for that moment; tapping again undoes it.
+- **Home** shows the journey that matters now under a sky that follows the destination's clock, then every part of it as an equal tile: things, days, money, journal, rhythm, people. Each tile opens the journey right at that part. Other journeys wait on a shelf below.
+- **A journey** has six parts of equal standing, each with its own quiet way of showing itself, and an index under the sky to reach any of them in one tap. Which part leads follows the moment: things before you leave, days while you're away, the journal once you're home.
+  - **Things**: the spread (below). Belongings follow the moment (Pack, Away, Return, Home) and one tap does the right thing for that moment; tapping again undoes it.
+  - **Days**: a ribbon of the journey's days with a dot for each thing planned, and the chosen day as a line in time with “now” marked on it. Loose ends (overdue, before you go, anytime) sit alongside.
+  - **Money**: what's spent as one figure, a bar showing where it went by category, a small column for each day, and what's still to pay.
+  - **Journal**: the latest words as a quote, and a line to write one more right there.
+  - **Rhythm**: habits with a dot for every day so far, goals to tick, and one line to add either (“stretch daily” is a habit, anything else a goal).
+  - **People & places**: the faces you met and the places that mattered, with a line to add someone.
 - **The spread.** Belongings are laid out all at once, like things on a bed before they go in the bag: each group a small pouch, each thing a word inside it. Tap a word to tick it, tap a pouch's ring to tick the whole group, hold a word for its details, hold a group's name to rename it. A slim bar above (the suitcase) has a compartment per group that fills as you pack; tap one to jump to it.
 - **The page.** “Write” shows the whole list as plain text, one group per line, the way you'd keep it in a notes app: `Toiletries: toothbrush, buy sunscreen, cream (for the eyes), trimmer?`. A “?” is a maybe, “3 towels” a quantity, “(…)” a note, “buy …” still to get. Edit freely; before saving it says what will be added, changed or taken off, and saving keeps where each thing is on the journey.
 - **Still to get, and where it is.** “buy sunscreen” (or “adapter (to buy)” in a list) marks a thing still to get; packing it clears the mark. A thing's sheet keeps where it is right now (“hotel desk”), shown beside it and in the sweep, so leaving a place doesn't mean leaving it behind.
 - **The last day** shows one quiet list of what's still open before leaving: things to pack for home, money to pay, open to-dos. When nothing is left, it says so.
 - **Plans, to-dos and money to pay** share one timeline. Tap a plan to add a reminder, people, linked documents or what it cost; “pay homestay ₹3200 by friday” waits there until it's paid.
-- **Quieter pages** open from the bottom of a journey: a journal with pinned notes and a closing reflection, goals and habits (“walk 5 km daily”), and the people and places you met. People and documents also have their own pages under Settings.
+- **Fuller pages** open from each part's arrow: the whole journal with pinned notes and a closing reflection, all goals and habits, and everyone and everywhere, with contact details. People and documents across journeys have their own pages under Settings.
 - **Your things** is the permanent list of belongings. Starred things join every new journey automatically; a new journey can also start as a copy of a past one.
 - **The + bar** takes plain phrases and works out what you meant, locally: “charger”, “3 t-shirts”, “₹450 taxi”, “dinner 8pm tomorrow”, “call the bank friday”, “before I go: renew insurance”, “pay the guide ₹800”, “bought a scarf”. The guess is shown before saving and can be changed with one tap.
 - **The sweep** goes through belongings one at a time, for packing, leaving a place, packing for home and unpacking. Anything missing can become a reminder.

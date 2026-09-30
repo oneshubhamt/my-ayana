@@ -124,6 +124,7 @@ export class AppShell {
             else link.removeAttribute("aria-current");
         });
         window.scrollTo({ top: 0 });
+        screen.settled?.();
         if (previous) next.querySelector<HTMLElement>("[data-focus-target]")?.focus({ preventScroll: true });
         document.title = this.titleFor(route, next);
     }

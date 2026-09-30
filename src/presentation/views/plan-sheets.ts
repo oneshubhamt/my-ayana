@@ -221,22 +221,51 @@ export async function openPayableSheet(context: ScreenContext, trip: Trip, id: P
     const catalog = await context.deps.money.catalog(trip.id);
     const entry = catalog.payables.find((candidate) => candidate.payable.id === id);
     if (!entry) return;
-    const { payable } = entry;
+    const { payable, category } = entry;
     const currency = catalog.settings.currency;
+    const body = (message = "") => html`<form class="form">
+        <div class="pay-now">
+            ${payable.paid
+                ? html`<p class="pay-now__done">${icon("check", "icon icon--sm")} Paid</p><button class="btn btn--quiet btn--small" type="button" data-act="unpaid">Mark unpaid</button>`
+                : html`<button class="btn btn--primary btn--small" type="button" data-act="paid">Paid</button>
+                    ${payable.amount !== undefined ? html`<button class="btn btn--soft btn--small" type="button" data-act="paid-log">${icon("wallet", "icon icon--sm")} Paid, log ${money(payable.amount, currency)}</button>` : ""}`}
+        </div>
+        <label class="field field--hero"><span class="field__label">To pay</span><input name="title" maxlength="180" required value="${payable.title}"></label>
+        <div class="field-row">
+            <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" value="${payable.amount ?? ""}" placeholder="${currency}"></label>
+            <label class="field"><span class="field__label">Due</span><input type="date" name="due" value="${payable.dueDate ?? ""}"></label>
+        </div>
+        <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="pay-categories" value="${category?.name ?? ""}" placeholder="Stay, Transport…"></label>
+        <datalist id="pay-categories">${catalog.categories.map((option) => html`<option value="${option.name}"></option>`)}</datalist>
+        <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="2" maxlength="1200" placeholder="Account, reference…">${payable.notes ?? ""}</textarea></label>
+        <p class="form__error" role="alert">${message}</p>
+        <div class="sheet__actions">
+            <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+            <button class="btn btn--quiet" type="submit">Save</button>
+        </div>
+    </form>`;
     openSheet({
-        title: payable.title,
-        className: "sheet--compact",
-        body: html`<div class="form">
-            <p class="sheet__lead">${payable.amount !== undefined ? money(payable.amount, currency) : "No amount yet"}${payable.dueDate ? ` · due ${payable.dueDate}` : ""}${payable.paid ? " · paid" : ""}</p>
-            ${payable.notes ? html`<p class="muted">${payable.notes}</p>` : ""}
-            <div class="sheet__actions">
-                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
-                ${payable.paid
-                    ? html`<button class="btn btn--quiet" type="button" data-act="unpaid">Mark unpaid</button>`
-                    : html`${payable.amount !== undefined ? html`<button class="btn btn--soft" type="button" data-act="paid-log">${icon("wallet", "icon icon--sm")} Paid, log it</button>` : ""}
-                        <button class="btn btn--primary" type="button" data-act="paid">Paid</button>`}
-            </div>
-        </div>`,
+        title: "Payment",
+        body: body(),
+        async onSubmit(form, sheet) {
+            const raw = formValue(form, "amount").replace(/[^\d.]/g, "");
+            try {
+                await context.deps.money.updatePayable(id, {
+                    title: formValue(form, "title"),
+                    ...(raw ? { amount: Number(raw) } : {}),
+                    dueDate: formValue(form, "due"),
+                    categoryName: formValue(form, "category"),
+                    notes: formValue(form, "notes"),
+                });
+                context.changed();
+                await done();
+                return true;
+            }
+            catch (error) {
+                sheet.update(body(errorMessage(error)));
+                return false;
+            }
+        },
         async onAction(action) {
             try {
                 switch (action.dataset.act) {

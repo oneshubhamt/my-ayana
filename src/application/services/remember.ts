@@ -227,6 +227,9 @@ export class RememberService {
                 throw new RememberValidationError("Choose a valid saved person or create a new one.");
             return { record: person, created: false };
         }
+        // Meeting someone again: the same name is the same person, not a second copy.
+        const known = name ? (await this.people.list()).find((person) => Text.key(person.name) === Text.key(name)) : undefined;
+        if (known) return { record: known, created: false };
         const timestamp = Records.now();
         const person = Records.patch<Person>({ id: Records.createId<PersonId>("person"), name: name ?? "", createdAt: timestamp, updatedAt: timestamp }, details);
         return { record: person, created: true };

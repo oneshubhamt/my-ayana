@@ -314,6 +314,62 @@ describe("the last day", () => {
   });
 });
 
+describe("each part of a journey at a glance", () => {
+  const trip = { id: "t1", name: "Hampi", startDate: "2026-09-28", endDate: "2026-10-03", timeZone: "Asia/Kolkata", kind: "short" };
+  const stamp = "2026-09-28T04:00:00.000Z";
+  const snapshot = {
+    itineraryEvents: [{ id: "e1", tripId: "t1", title: "Coracle", startsAt: "2026-10-01T03:30:00.000Z", personIds: [], documentIds: [], expenseIds: [], completed: false }],
+    tasks: [{ id: "k1", title: "Call home", completed: false, dueAt: "2026-09-30T18:30:00.000Z" }],
+    payables: [{ id: "p1", tripId: "t1", title: "Homestay", amount: 3200, dueDate: "2026-10-02", paid: false }],
+    expenses: [
+      { id: "x1", tripId: "t1", amount: 450, occurredOn: "2026-09-30", categoryId: "c1" },
+      { id: "x2", tripId: "t1", amount: 120, occurredOn: "2026-09-29", categoryId: "c2" },
+      { id: "x3", tripId: "t1", amount: 800, occurredOn: "2026-09-30", categoryId: "c1" },
+    ],
+    expenseCategories: [{ id: "c1", name: "Transport" }, { id: "c2", name: "Food" }, { id: "c3", name: "Stay" }],
+    categoryBudgets: [{ id: "b1", tripId: "t1", categoryId: "c3", amount: 5000 }],
+    moneySettings: { tripId: "t1", currency: "INR", budgetAmount: 10000 },
+    goals: [{ id: "g1", title: "Vittala at sunset", completed: true }],
+    habitCheckIns: [{ id: "h1c", habitId: "h1", date: "2026-09-28" }, { id: "h2c", habitId: "h1", date: "2026-09-30" }],
+    people: [{ id: "n1", name: "Lakshmi" }],
+    encounters: [{ id: "en1", personId: "n1", context: "runs the homestay", createdAt: stamp }, { id: "en2", personId: "n1", createdAt: stamp }],
+    places: [{ id: "pl1", name: "Mango Tree" }],
+    placeVisits: [{ id: "pv1", placeId: "pl1", createdAt: stamp }],
+  };
+  const habits = [{ habit: { id: "h1", title: "Stretch", cadence: "daily" }, satisfied: true, due: true, periodLabel: "Today" }];
+  const glance = Application.selectGlance(snapshot, trip, "2026-09-30", habits);
+
+  test("days carry what falls on them and what was spent", () => {
+    assert.equal(glance.days.length, 6);
+    const byDate = Object.fromEntries(glance.days.map((day) => [day.date, day]));
+    assert.equal(byDate["2026-10-01"].count, 2, "a plan and a to-do due at local midnight, on their local day");
+    assert.equal(byDate["2026-10-02"].count, 1, "a payment on its due day");
+    assert.equal(byDate["2026-10-01"].isPast, false);
+    assert.equal(byDate["2026-10-01"].spent, 0);
+    assert.equal(byDate["2026-09-30"].spent, 1250);
+    assert.equal(byDate["2026-09-30"].isToday, true);
+    assert.equal(byDate["2026-09-29"].isPast, true);
+  });
+
+  test("money: spent, budget, still to pay, and where it went", () => {
+    assert.equal(glance.money.spent, 1370);
+    assert.equal(glance.money.budget, 10000);
+    assert.equal(glance.money.toPay, 3200);
+    assert.deepEqual(glance.money.categories.map((category) => [category.name, category.amount]), [["Transport", 1250], ["Food", 120], ["Stay", 0]]);
+    assert.equal(glance.money.categories.find((category) => category.name === "Stay").budget, 5000, "a budgeted category shows before any spending");
+  });
+
+  test("rhythm: a dot for each day so far", () => {
+    assert.deepEqual(glance.rhythm.habits[0].days, [true, false, true]);
+    assert.deepEqual(glance.rhythm.goals, [{ id: "g1", title: "Vittala at sunset", done: true }]);
+  });
+
+  test("company: each person once, with how you met", () => {
+    assert.deepEqual(glance.company.people, [{ id: "n1", name: "Lakshmi", context: "runs the homestay" }]);
+    assert.deepEqual(glance.company.places, [{ id: "pl1", name: "Mango Tree" }]);
+  });
+});
+
 describe("the page: the whole list as text", () => {
   const names = async (packing) => (await packing.catalog("t1")).entries.map((entry) => entry.item.name);
   const text = async (packing) => Application.listText(await packing.catalog("t1"));

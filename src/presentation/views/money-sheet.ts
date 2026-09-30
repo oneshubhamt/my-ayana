@@ -80,8 +80,8 @@ export function openMoneySheet(context: ScreenContext, trip: Trip, today: string
                             </div>`)}
                 </section>
 
-                ${catalog.categoryManagement.length ? html`<details class="fold" data-keep-open>
-                    <summary>Categories <span class="fold__count">${catalog.categoryManagement.length}</span></summary>
+                <details class="fold" data-keep-open>
+                    <summary>Categories & budgets <span class="fold__count">${catalog.categoryManagement.length}</span></summary>
                     <ul class="ledger">${catalog.categoryManagement.map(({ category, referenceCount }) => {
                         const summaryRow = catalog.categorySummaries.find((row) => row.category.id === category.id);
                         return html`<li class="ledger__row" data-key="cat-${category.id}">
@@ -89,7 +89,11 @@ export function openMoneySheet(context: ScreenContext, trip: Trip, today: string
                             ${summaryRow?.remaining !== undefined ? html`<span class="ledger__amount ${summaryRow.remaining < 0 ? "is-over" : ""}">${money(summaryRow.remaining, currency)} left</span>` : ""}
                         </li>`;
                     })}</ul>
-                </details>` : ""}
+                    <form class="add-thing add-thing--flush" data-form="category" autocomplete="off">
+                        <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
+                        <input name="line" maxlength="120" placeholder="Budget a category: Food 3000" aria-label="Budget a category">
+                    </form>
+                </details>
             </div>`;
     };
 
@@ -197,6 +201,17 @@ export function openMoneySheet(context: ScreenContext, trip: Trip, today: string
             body: body(catalog),
             async onSubmit(form) {
                 try {
+                    if (form.dataset.form === "category") {
+                        const text = formValue(form, "line").trim();
+                        const match = /^(.*?)[\s:–-]*([\d][\d,]*(?:\.\d{1,2})?)\s*$/.exec(text.replace(/[₹$€£¥]/g, ""));
+                        const name = match?.[1]?.trim();
+                        if (!name || !match?.[2]) throw new Error("A category and an amount, like “Food 3000”.");
+                        await context.deps.money.saveCategoryBudget(trip.id, { categoryName: name, amount: Number(match[2].replace(/,/g, "")) });
+                        haptic(6);
+                        await refresh();
+                        sheet?.element.querySelector<HTMLInputElement>('[data-form="category"] input')?.focus();
+                        return false;
+                    }
                     if (form.dataset.form === "expense") {
                         const text = formValue(form, "line").trim();
                         if (!text) return false;
