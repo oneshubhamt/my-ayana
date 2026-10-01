@@ -85,7 +85,30 @@ Each reading's cost is a pair, compared tier first:
 - **The "or"** is the cheapest reading that *differs* from it, offered only if its cost is within a margin θ of the guess. The k cheapest paths fall out of the same pass (k-best Viterbi), so the runner-up costs nothing extra.
 - **Picks**: when the best readings differ only in *which record* they name, at the same cost, the bar lists them to pick from rather than choosing.
 
-**As probabilities.** If a reading's probability is taken as proportional to e^(−cost), the cheapest path is the most probable reading, and the margin test becomes "offer the runner-up when it's at least e^(−θ) as likely". The costs then mean something: they can be read, compared and, later, fitted to data.
+**As probabilities.** If a reading's probability is taken as proportional to e^(−cost), the cheapest path is the most probable reading, and the margin test becomes "offer the runner-up when it's at least e^(−θ) as likely". The costs then mean something: they can be read, compared and fitted to data.
+
+## One statistical model under it all
+
+The cost table, the probabilities, entropy and learning are one model, not four mechanisms:
+
+- Every piece and frame has **features** (a time was found; the amount had a currency; the words matched a record by sound; the frame is *spending*), and each feature has a **weight**. A reading's cost is the sum of its features' weights. The weights *are* the cost table: one readable number per feature.
+- The probability of a reading given the line is e^(−cost) divided by the sum over every reading of the line. Over a lattice of pieces this is a **semi-Markov conditional random field**, a standard and well-understood model for exactly this task: splitting a line into labelled pieces.
+- Two passes over the same lattice give everything:
+  - the **Viterbi** pass (the tropical semiring: add, take the smaller) finds the best readings: the guess, the "or";
+  - the **forward** pass (the log semiring: add, then log-sum-exp) gives the total over all readings, so each reading's probability, and so **entropy**.
+- Because the model gives true probabilities, **learning** is just fitting the weights so the labelled lines' right readings are as probable as possible (maximum likelihood), and **calibration** comes with it.
+
+## Learning the cost table
+
+The weights start as hand-set numbers and are then **learned**, in two ways:
+
+1. **Shipped, frozen.** At test time, the weights are fitted to the labelled lines in `qa/reference/phrases.json` by gradient descent on the log-likelihood, with a penalty that keeps them small and smooth (L2 regularisation). The learned table is checked in as a constant. At runtime nothing learns: the bar is predictable, and every number in the table was earned from examples. **Cross-validation** (fit on most lines, test on the rest, in turn) shows whether it generalises rather than memorises.
+2. **Adaptive, if you switch it on.** In Settings, *Learn from my corrections* (off by default). Every time you change the guess (a chip, the "or", a pick), that is a labelled line, and the bar nudges the weights a little toward your reading.
+   - It learns **only an adjustment** on top of the shipped table, pulled back toward it (a Gaussian prior centred on the shipped weights: Bayesian, so a few corrections can't overturn what thousands of examples established).
+   - The adjustment is small per correction and capped overall, so it drifts slowly and can't run away.
+   - It is **visible**: Settings shows what it has learned in plain words ("you mean *money* more often when a line ends in a small number"), with *Forget what it learned*.
+   - It stays on this device with the rest of your data, goes into backups, and is never uploaded.
+   - Given the same learned adjustments, readings are still deterministic: it changes only when you correct it.
 
 ## The records index
 
@@ -140,7 +163,7 @@ It is used in five places:
 
 ## Where it lives
 
-- `src/application/reader/`: `scan.ts` (scanners), `lattice.ts`, `frames.ts`, `costs.ts` (the one table), `rank.ts` (shortest and k-best paths), `index.ts` (records), `read.ts` (the function).
+- `src/application/reader/`: `scan.ts` (scanners), `lattice.ts`, `frames.ts`, `costs.ts` (the one table: features and weights), `rank.ts` (Viterbi and k-best, forward pass, entropy), `index.ts` (records), `learn.ts` (fitting the weights, offline and adaptive), `read.ts` (the function).
 - Both engines answer the same `read()` interface. The rules engine becomes an adapter around today's reader, so the screen's ordering code goes away for both.
 - A setting, *Reading engine: rules / lattice (experimental)*, in Settings.
 
@@ -149,18 +172,20 @@ It is used in five places:
 0. **Done**: today's reader preserved; undo restores records with their own identity.
 1. **One reading function**: the `Reading` interface, the rules engine behind it, the decision moved out of the screen, and the Settings switch. Behaviour unchanged, proved by the phrase list.
 2. **Pieces and lattice**: scanners and stage 1, each scanner tested on its own.
-3. **Frames, ranking and entropy**: stages 2 and 3, the cost table, k-best, entropy for the "or" and for "not sure". Shadow comparison with the rules engine begins.
+3. **Frames, ranking and entropy**: stages 2 and 3, features and weights, Viterbi and k-best, the forward pass, entropy for the "or" and for "not sure". Shadow comparison with the rules engine begins.
 4. **The records index**: exact, spelling, sound and meaning; Record and Name pieces; entropy for one record or a list; acts through the lattice.
-5. **Laws, measures, calibration and budgets**: the laws above as tests, the held-out corpus, temperature scaling, the hardest-lines report, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
-6. **Live**: both engines switchable in the app; tune costs; decide.
+5. **Learning and calibration**: the shipped table fitted to the corpus with cross-validation; temperature scaling; the hardest-lines report.
+6. **Laws, measures and budgets**: the laws above as tests, the held-out corpus, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
+7. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
+8. **Live**: both engines switchable in the app; decide.
 
 ## Later
 
-Learning the cost table from labelled lines, and the journey's phase as a prior, are noted in [LATER.md](LATER.md).
+The journey's phase as a prior is noted in [LATER.md](LATER.md).
 
 ## What it will not use
 
 - **A graph database** (Neo4j and the like). The lattice is a graph, but a small one in memory for one line; a database would need a server and break *offline, nothing uploaded*.
 - **A neural language model in the reader.** Tens of megabytes, harder to predict and explain, and at odds with an app that opens from a file. Meaning comes from the small, fixed word vectors above instead.
-- **Silent learning.** Tomorrow's reading must not change without a reason the person can see.
+- **Silent learning.** Tomorrow's reading must not change without a reason the person can see: learning is off until switched on, and shows what it has learned.
 - **A web worker, for now.** A keystroke is read in about 0.1 ms today; record matching is the only growing cost, and the index removes it. A performance budget will say if that ever changes.
