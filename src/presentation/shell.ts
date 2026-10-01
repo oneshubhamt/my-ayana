@@ -2,7 +2,7 @@ import { CAPTURE_KINDS, Routes, Temporal, captureAs, parseCapture, type CaptureI
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
 import { attachSwitcher, offerSwitcherTip } from "./switcher";
-import { MOTION, closestAction, errorMessage, haptic, html, morph, reducedMotion, type SafeHtml, transition } from "./dom";
+import { MOTION, cascade, closestAction, errorMessage, haptic, html, morph, reducedMotion, type SafeHtml, transition } from "./dom";
 import { dayName, localClock } from "./format";
 import { icon, type IconName } from "./icons";
 import { DocumentsScreen, PeopleDirectoryScreen } from "./screens/directory";
@@ -47,6 +47,8 @@ export class AppShell {
     private afterCapture: (() => Promise<void>) | undefined;
     private snapshotTimer = 0;
     private mounting = false;
+    /** Journeys opened from Home during this visit: their cards arrive one after another only the first time. */
+    private readonly entered = new Set<string>();
     private bag!: HTMLAnchorElement;
     /** What each journey showed on the shortcut when last seen: its ring or its dot. */
     private readonly marks = new Map<string, JourneyMarks>();
@@ -168,6 +170,11 @@ export class AppShell {
             // Arrive already in place, so nothing jumps once the transition ends.
             window.scrollTo({ top: 0 });
             screen.settled?.();
+            // Entering a journey from Home, its first cards arrive one after another.
+            if (previous?.name === "home" && route.name === "trip" && !failure && !this.entered.has(route.tripId)) {
+                this.entered.add(route.tripId);
+                cascade([...next.querySelectorAll(".chapter")]);
+            }
         };
         if (previous) await transition(arrive);
         else {

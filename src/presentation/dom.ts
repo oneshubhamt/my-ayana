@@ -118,15 +118,41 @@ function measure(root: Element): Map<string, DOMRect> {
 }
 
 /**
+ * A damped spring as a CSS `linear()` easing: it rises, passes its rest point by
+ * `overshoot` (0.02 is 2%), and comes back to rest exactly at 1 by the end.
+ */
+export function springEasing(overshoot: number, points = 32): string {
+    const log = Math.log(overshoot);
+    const damping = -log / Math.sqrt(Math.PI ** 2 + log ** 2);
+    // Fast enough that what is left of the swing by the end is under a fifth of a percent.
+    const natural = 6.5 / damping;
+    const damped = natural * Math.sqrt(1 - damping ** 2);
+    const at = (t: number) => 1 - Math.exp(-damping * natural * t) * (Math.cos(damped * t) + (damping * natural / damped) * Math.sin(damped * t));
+    const values = Array.from({ length: points + 1 }, (_, index) => (index === points ? 1 : Number(at(index / points).toFixed(4))));
+    return `linear(${values.join(", ")})`;
+}
+
+const SPRING = "cubic-bezier(.2,.9,.25,1)";
+const springs = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("animation-timing-function", "linear(0, 1)");
+
+/**
  * The motion system: one spring and a few durations, shared with styles.css
  * (--ease, --ease-out and the --t-* durations), so everything moves alike.
+ * The three refinements each have one setting here:
+ * - `land`: things moving into place settle with a slight overshoot, as a real spring does;
+ * - `pop`: what you tick swells a touch and settles, where your finger is;
+ * - `cascade`: opening a journey, its first cards arrive one after another,
+ *   all within the page transition, so nothing takes longer.
  */
 export const MOTION = {
-    spring: "cubic-bezier(.2,.9,.25,1)",
+    spring: SPRING,
     settle: "cubic-bezier(.16,1,.3,1)",
+    land: springs ? springEasing(0.02) : SPRING,
     quick: 180,
     enter: 320,
     move: 420,
+    pop: { duration: 190, scale: 1.14 },
+    cascade: { cards: 4, step: 30, duration: 260, rise: 12 },
 } as const;
 
 type Offset = { readonly x: number; readonly y: number };
@@ -164,7 +190,7 @@ function play(root: Element, before: Map<string, DOMRect>): void {
             return;
         }
         start.set(element, { x, y });
-        element.animate([{ transform: `translate(${own.x}px, ${own.y}px)` }, { transform: "none" }], { duration: MOTION.move, easing: MOTION.spring });
+        element.animate([{ transform: `translate(${own.x}px, ${own.y}px)` }, { transform: "none" }], { duration: MOTION.move, easing: MOTION.land });
     });
 }
 
@@ -196,6 +222,22 @@ export function swallowNextClick(): void {
 export function haptic(pattern: number | number[] = 8): void {
     try { navigator.vibrate?.(pattern); }
     catch { /* not supported */ }
+}
+
+/** What was just ticked swells a touch and settles, so the tap is felt where the finger is. */
+export function pop(element: Element | null | undefined): void {
+    if (!element || reducedMotion() || typeof element.animate !== "function") return;
+    element.animate([{ transform: "scale(.86)" }, { transform: `scale(${MOTION.pop.scale})`, offset: 0.45 }, { transform: "none" }], { duration: MOTION.pop.duration, easing: "ease-out" });
+}
+
+/** The first few cards on screen arrive one after another, finishing within the page transition. */
+export function cascade(cards: readonly Element[]): void {
+    if (reducedMotion()) return;
+    const { cards: most, step, duration, rise } = MOTION.cascade;
+    cards
+        .filter((card) => card.getBoundingClientRect().top < window.innerHeight)
+        .slice(0, most)
+        .forEach((card, index) => card.animate?.([{ opacity: 0, transform: `translateY(${rise}px)` }, { opacity: 1, transform: "none" }], { duration, delay: index * step, easing: MOTION.settle, fill: "backwards" }));
 }
 
 /** Runs a DOM update inside a view transition when the browser supports it. */

@@ -1,3 +1,5 @@
+import { pop } from "./dom";
+
 /**
  * Instant answers to a tap. A tick shows in the same frame as the finger, then the
  * change is saved and the screen settles to what was stored (which is the same,
@@ -31,7 +33,7 @@ export function anticipate(button: HTMLElement): void {
     if (button.classList.contains("token")) {
         const on = !button.classList.contains("is-done");
         flip(button, "is-done", on);
-        if (on) { flip(button, "is-maybe", false); flip(button, "is-get", false); }
+        if (on) { flip(button, "is-maybe", false); flip(button, "is-get", false); pop(button.querySelector(".token__mark")); }
         press(button, on);
         const pouch = button.closest(".pouch");
         if (pouch) settlePouch(pouch);
@@ -47,6 +49,7 @@ export function anticipate(button: HTMLElement): void {
             press(token, on);
         });
         settlePouch(pouch);
+        if (on) pop(button);
         return;
     }
     if (button.classList.contains("moment__tick")) {
@@ -55,6 +58,7 @@ export function anticipate(button: HTMLElement): void {
         const on = button.dataset.done !== "1";
         flip(row, row.classList.contains("moment") ? "is-done" : "is-kept", on);
         press(button, on);
+        if (on) pop(button.querySelector(".tick") ?? button);
     }
 }
 

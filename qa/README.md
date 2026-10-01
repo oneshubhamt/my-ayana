@@ -18,12 +18,13 @@
 | `journey.test.mjs` | The read models: moments and what a tap means (all 24 cases), belongings, readiness, the timeline and who is expected, each part at a glance, money, trip-local time and the calendar |
 | `services.test.mjs` | What you do, through the real services: the + bar's lines landing where they belong, filling and ticking things, the written list (a round trip), plans and people, money, the inbox and home, adding and removing (16 kinds), and what is refused |
 | `data.test.mjs` | Keeping data safe: the database's shape, all-or-nothing writes under injected failures, deleting a journey, remembered reads, backups (any journey restores exactly; damaged files change nothing), the safety net |
-| `screens.test.mjs` | Helpers the screens rely on: saves in turn, links |
+| `screens.test.mjs` | Helpers the screens rely on: saves in turn, links, the spring's easing |
 | `architecture.test.mjs` | Layer boundaries, strictness, the direct-file contract |
 | `browser/things.mjs` | Your things and a journey's belongings: library, taps, holds and carrying, the written page, the sweep, setting off |
 | `browser/journey.mjs` | The + bar, plans and money, every part of the journey, people in plans, the last day, editing, deleting and copying journeys, all journeys, the inbox and the guide |
 | `browser/data.mjs` | Reload, a backup file saved and restored, going back to a snapshot, Settings, unknown links |
 | `browser/devices.mjs` | Every main page fits phone, tablet and desktop; every control on every screen and sheet has a name; wider layouts; touch, mouse and keyboard; the shortcut |
+| `browser/motion.mjs` | Motion that explains: a tick springs (and only a tick), moves settle with a slight overshoot, a journey's cards arrive the first time it is entered from Home and within the page transition; none of it with reduced motion |
 | `browser/looks.mjs` | Reference screenshots of the scenes that carry Ayana's character |
 | `perf/budgets.mjs` | Performance with the CPU slowed 4× |
 | `coverage.mjs` | Coverage of the rules, per source file, with a ratchet floor |
