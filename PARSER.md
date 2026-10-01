@@ -159,7 +159,7 @@ It is used in five places:
   - the right reading among the guess and the "or";
   - an "or" offered when a line is genuinely ambiguous, and *not* offered when it isn't;
   - time per keystroke.
-- **Shadow comparison**: both engines read every phrase, and every disagreement is listed. The lattice engine becomes the default only if it is at least as good on every measure and better on some.
+- **Shadow comparison**: both engines read every phrase, and every disagreement is listed. The lattice engine becomes the default only if it is **decisively** better: never worse on any measure, clearly better on the ones that matter, and better to use, judged by living with both through the Settings switch, not by the numbers alone. Otherwise the rules engine stays, and the lattice stays an experiment.
 
 ## Where it lives
 
