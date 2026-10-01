@@ -1,0 +1,4 @@
+# Ayana keeps everything in each visitor's own browser; the site holds no personal data.
+# Anyone may fetch it, including assistants asked to look at the app.
+User-agent: *
+Allow: /

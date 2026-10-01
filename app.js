@@ -1331,7 +1331,7 @@
     if (field === "quantity" || field === "defaultQuantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
     if (field === "reminderMinutesBefore") return [0, 15, 30, 60, 120, 1440].includes(Number(value));
     if (["personIds", "documentIds", "expenseIds"].includes(field)) return isIdArray(value);
-    if (field === "currency") return isCurrencyCode(value);
+    if (field === "currency") return isTwoDecimalCurrency(value);
     if (field === "kind") {
       if (store === STORES.trips) return value === "short" || value === "extended";
       if (store === STORES.workItems) return value === "preparation" || value === "task" || value === "goal";
@@ -4690,22 +4690,11 @@
         this.payableRepository.listForTrip(tripId)
       ]);
       const hasMoneyData = existing?.budgetAmount !== void 0 || categoryBudgets.length > 0 || expenses.length > 0 || payables.length > 0;
-      const existingCurrency = existing ? normalizeCurrencyCode(existing.currency) : null;
-      const legacyCurrency = existingCurrency && !normalizeTwoDecimalCurrencyCode(existingCurrency) ? existingCurrency : null;
-      let currency;
-      if (legacyCurrency && hasMoneyData) {
-        if (normalizeCurrencyCode(input.currency) !== legacyCurrency)
-          throw new MoneyValidationError(`Trip currency is locked to legacy ${legacyCurrency} while Money records exist. Clear those records first, then choose a supported two-decimal currency.`);
-        if (input.budgetAmount !== void 0 && input.budgetAmount !== existing?.budgetAmount)
-          throw new MoneyValidationError(`Historical ${legacyCurrency} Money is read-only. Clear the existing trip budget before changing monetary values.`);
-        currency = legacyCurrency;
-      } else {
-        currency = this.validateCurrency(input.currency);
-        if (hasMoneyData) {
-          const canonicalCurrency = existing?.currency ?? this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
-          if (currency !== canonicalCurrency)
-            throw new MoneyValidationError(`Trip currency is locked to ${canonicalCurrency} while Money records exist. Clear the trip budget, category budgets, expenses and planned payments before changing it.`);
-        }
+      const currency = this.validateCurrency(input.currency);
+      if (hasMoneyData) {
+        const canonicalCurrency = existing?.currency ?? this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
+        if (currency !== canonicalCurrency)
+          throw new MoneyValidationError(`Trip currency is locked to ${canonicalCurrency} while Money records exist. Clear the trip budget, category budgets, expenses and planned payments before changing it.`);
       }
       const timestamp = Records.now();
       const next = Records.patch(
@@ -4873,11 +4862,7 @@
     }
     async ensureCanonicalSettingsForWrite(tripId) {
       const existing = await this.settingsRepository.get(tripId);
-      if (existing) {
-        if (!normalizeTwoDecimalCurrencyCode(existing.currency))
-          throw new MoneyValidationError(`This trip uses legacy currency ${existing.currency}. Historical Money is preserved read-only; clear its Money records, then choose a supported two-decimal currency before adding or editing Money.`);
-        return { record: existing, created: false };
-      }
+      if (existing) return { record: existing, created: false };
       const currency = this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
       const timestamp = Records.now();
       return { record: { tripId, currency, createdAt: timestamp, updatedAt: timestamp }, created: true };

@@ -40,6 +40,38 @@ describe("every screen size", () => {
   }
 });
 
+describe("every control says what it is", () => {
+  // A control a screen reader can't name is a control some people can't use: every visible
+  // button, link and field needs a name (its text, a label, aria-label or a title).
+  const unnamed = `[...document.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=menuitemradio]")]
+    .filter((control) => control.getClientRects().length && getComputedStyle(control).visibility !== "hidden")
+    .filter((control) => !(control.textContent.trim() || control.getAttribute("aria-label") || control.getAttribute("aria-labelledby") || control.title || control.labels?.length || control.closest("label")))
+    .map((control) => control.outerHTML.slice(0, 90))`;
+  for (const device of ["phone", "desktop"]) {
+    test(`on every screen and sheet, on a ${device}`, async () => {
+      const { page, trip } = await seeded(device);
+      const screens = [["#/", "home"], ["#/journeys", "journeys"], [`#/trip/${trip.id}`, "trip"], [`#/trip/${trip.id}/things`, "trip-section"], [`#/trip/${trip.id}/journal`, "trip-section"],
+        [`#/trip/${trip.id}/rhythm`, "trip-section"], [`#/trip/${trip.id}/people`, "trip-section"], ["#/things", "things"], ["#/people", "people"], ["#/documents", "documents"],
+        ["#/inbox", "inbox"], ["#/settings", "settings"], ["#/guide", "guide"]];
+      const missing = [];
+      for (const [hash, screen] of screens) {
+        await page.go(hash, screen);
+        missing.push(...(await page.evaluate(unnamed)).map((control) => `${hash}: ${control}`));
+      }
+      const sheets = [[`#/trip/${trip.id}`, "trip", '[data-act="money"]'], [`#/trip/${trip.id}`, "trip", '[data-act="edit-trip"]'], [`#/trip/${trip.id}`, "trip", ["#chapter-days [data-act=\"open-moment\"]", "Coracle"]],
+        [`#/trip/${trip.id}/things`, "trip-section", '[data-act="page"]']];
+      for (const [hash, screen, opener] of sheets) {
+        await page.go(hash, screen);
+        await page.click(opener);
+        await page.sheetOpen();
+        missing.push(...(await page.evaluate(unnamed)).map((control) => `${hash} sheet: ${control}`));
+        await page.closeSheet();
+      }
+      assert.deepEqual(missing, []);
+    });
+  }
+});
+
 describe("touch on a tablet", () => {
   test("holding a thing with a finger opens its details, and lifting the finger leaves them open", async () => {
     const { page, trip } = await seeded("tablet");
@@ -70,11 +102,6 @@ describe("a mouse and a keyboard", () => {
     await page.waitFor(`document.activeElement?.matches("[data-capture-input]")`, "“/” jumps to the + bar.");
   });
 
-  test("buttons that show only an icon say what they do on hover", async () => {
-    const { page } = await seeded("desktop");
-    const unnamed = await page.evaluate(`[...document.querySelectorAll("button, a")].filter((control) => control.offsetParent && !control.textContent.trim() && !control.title && !control.getAttribute("aria-label")).map((control) => control.outerHTML.slice(0, 80))`);
-    assert.deepEqual(unnamed, [], "every icon-only control is named");
-  });
 });
 
 describe("the shortcut in the bar", () => {

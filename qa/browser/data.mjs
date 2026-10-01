@@ -44,6 +44,30 @@ describe("keeping your data", () => {
     assert.deepEqual(await page.stored(), atBackup, "every record is as it was saved; the kite is gone");
   });
 
+  test("a snapshot in Settings takes the data back to that moment, and keeps today's as a snapshot too", async () => {
+    const page = await pages.open();
+    const { data, trip } = await away();
+    await page.seed(data, "#/settings", "settings");
+    // The app takes a snapshot soon after it opens, into its own small database.
+    const snapshots = `new Promise((resolve) => { const o = indexedDB.open("ayana-checkpoints"); o.onsuccess = () => { const d = o.result; if (!d.objectStoreNames.contains("checkpoints")) { d.close(); resolve(0); return; } const r = d.transaction("checkpoints").objectStore("checkpoints").count(); r.onsuccess = () => { d.close(); resolve(r.result); }; }; })`;
+    await page.until(async () => (await page.evaluate(snapshots)) > 0, "A snapshot is taken after opening.", 15_000);
+    await page.go("#/", "home");
+    await page.go("#/settings", "settings");
+    const atSnapshot = await page.stored();
+    await page.go(`#/trip/${trip.id}`, "trip");
+    await page.say("₹80 lassi");
+    await page.until(async () => (await page.stored()).expenses.length === atSnapshot.expenses.length + 1, "Something changes after the snapshot.");
+    await page.go("#/settings", "settings");
+    await page.evaluate(`(document.querySelector(".safety details").open = true, [...document.querySelectorAll('[data-act="restore-snapshot"]')].at(-1).click(), true)`);
+    await page.waitFor(`Boolean(document.querySelector('${page.sheet} [data-act="yes"]'))`, "Going back asks first.");
+    await page.click(`${page.sheet} [data-act="yes"]`);
+    await page.waitFor(`${find([".toast", "Restored"])} !== undefined`, "It is restored.");
+    assert.deepEqual(await page.stored(), atSnapshot, "the data is as it was at the snapshot");
+    // Going back first kept today's state, so it can be undone: the newest snapshot has the lassi.
+    const newest = await page.evaluate(`new Promise((resolve) => { const o = indexedDB.open("ayana-checkpoints"); o.onsuccess = () => { const r = o.result.transaction("checkpoints").objectStore("checkpoints").getAll(); r.onsuccess = () => resolve(r.result.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0].payload.envelope.data.expenses.length); }; })`);
+    assert.equal(newest, atSnapshot.expenses.length + 1, "today's state is kept as a snapshot");
+  });
+
   test("Settings explains the safety net and keeps a snapshot; the theme can be chosen", async () => {
     const page = await pages.open();
     const { data } = await away();

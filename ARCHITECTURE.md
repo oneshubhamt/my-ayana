@@ -74,7 +74,8 @@ A view loads one snapshot of just the stores it needs, and pure functions derive
 ## 6. Backup, restore and snapshots
 
 - A backup is a JSON file (`format: "ayana.backup"`, with its own version, independent of the schema's), saved by the person, never uploaded. It moves Ayana between browsers and devices.
-- Restoring replaces everything; it never merges. The file is parsed and validated whole (structure, each record, relationships, currency) before one atomic write; if anything fails, nothing changes.
+- A backup must match the current shape of the data exactly: the same format and schema versions, only the fields each record can have, each of the right kind, every reference resolving, and currencies with two decimals. There is no migration path; the current shape is the only one.
+- Restoring replaces everything; it never merges. The file is validated whole before one atomic write; if anything fails, nothing changes.
 - The safety net (`SafetyNetService`) keeps up to 12 snapshots in their own database (`ayana-checkpoints`), so a restore can never erase them. A snapshot is taken only when data has changed, at an idle moment; changes within an hour refresh the newest. Restoring one first saves the present, so it can be undone. Settings suggests saving a file when none has been, or two weeks after the last one if things have changed.
 - Any future cloud backup needs an explicit privacy and encryption contract; Ayana never syncs silently.
 

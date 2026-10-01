@@ -204,6 +204,60 @@ describe("moments", () => {
   });
 });
 
+describe("journeys", () => {
+  test("a journey can be renamed and moved; deleting it asks first and takes only what it owns", async () => {
+    const { page, trip } = await journeyPage();
+    await page.click('[data-act="edit-trip"]');
+    await page.waitFor(`Boolean(document.querySelector("${page.sheet} [data-trip-form]"))`, "The journey opens for editing.");
+    await page.fits("The journey editor");
+    await page.submitForm(`${page.sheet} [data-trip-form]`, { name: "Hampi & Badami", startDate: day(-2), endDate: day(5) });
+    await page.waitFor(`document.querySelector(".hero__title")?.textContent === "Hampi & Badami"`, "The new name shows.");
+    const [edited] = (await page.stored()).trips;
+    assert.deepEqual([edited.name, edited.endDate], ["Hampi & Badami", day(5)]);
+    const before = await page.stored();
+    await page.click('[data-act="edit-trip"]');
+    await page.waitFor(`Boolean(document.querySelector('${page.sheet} [data-act="delete"]'))`, "The editor offers to delete it.");
+    await page.click(`${page.sheet} [data-act="delete"]`);
+    await page.waitFor(`document.querySelector("${page.sheet}")?.textContent.includes("Delete this journey?")`, "Deleting asks first.");
+    await page.click(`${page.sheet} [data-act="yes"]`);
+    await page.waitFor(`location.hash === "#/"`, "Deleting it goes home.");
+    const after = await page.stored();
+    for (const [store, records] of Object.entries(after)) assert.ok(!records.some((record) => record.tripId === trip.id || record.id === trip.id), `${store} keeps nothing of it`);
+    assert.deepEqual([after.items, after.people], [before.items, before.people], "your things and people stay");
+  });
+
+  test("a new journey can start as a copy of an earlier one", async () => {
+    const page = await pages.open();
+    const { data, trip: earlier } = await lastDay();
+    await page.seed(data);
+    await page.click('[data-act="new-trip"]');
+    await page.sheetOpen("The journey sheet opens.");
+    await page.submitForm("[data-trip-form]", { name: "Goa", startDate: day(10), endDate: day(14) });
+    await page.waitFor(`document.title === "Goa · Ayana"`, "The new journey opens.");
+    await page.click(["[data-act=\"copy\"]", earlier.name]);
+    await page.until(async () => {
+      const { trips, tripItems } = await page.stored();
+      const goa = trips.find((trip) => trip.name === "Goa");
+      return tripItems.filter((entry) => entry.tripId === goa.id).length > 0;
+    }, "Its things are copied.");
+    const { trips, tripItems } = await page.stored();
+    const goa = trips.find((trip) => trip.name === "Goa");
+    const copied = tripItems.filter((entry) => entry.tripId === goa.id);
+    assert.deepEqual(copied.map((entry) => entry.itemId).sort(), tripItems.filter((entry) => entry.tripId === earlier.id && !entry.acquiredDuringTrip).map((entry) => entry.itemId).sort(), "the same things");
+    assert.ok(copied.every((entry) => entry.state === "need"), "each still to pack");
+  });
+
+  test("all journeys are listed, each opening its journey", async () => {
+    const page = await pages.open();
+    const { data, trip } = await lastDay();
+    await page.seed(data, "#/journeys", "journeys");
+    assert.equal(await page.count(".postcard"), data.trips.length, "one card per journey");
+    await page.fits("All journeys");
+    await page.click(`.postcard[href="#/trip/${trip.id}"]`);
+    await page.waitFor(`location.hash === "#/trip/${trip.id}" && Boolean(document.querySelector('[data-screen="trip"]'))`, "A card opens its journey.");
+  });
+});
+
 describe("the inbox and the guide", () => {
   test("with no journey in view a note waits in the inbox, and moves where it belongs", async () => {
     const page = await pages.open();

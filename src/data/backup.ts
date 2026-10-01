@@ -195,7 +195,8 @@ function fieldIsValid(
   if (field === "quantity" || field === "defaultQuantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
   if (field === "reminderMinutesBefore") return [0, 15, 30, 60, 120, 1440].includes(Number(value));
   if (["personIds", "documentIds", "expenseIds"].includes(field)) return isIdArray(value);
-  if (field === "currency") return isCurrencyCode(value);
+  // Amounts are kept to two decimals, so a currency must have two (as the default must too).
+  if (field === "currency") return isTwoDecimalCurrency(value);
 
   if (field === "kind") {
     if (store === STORES.trips) return value === "short" || value === "extended";

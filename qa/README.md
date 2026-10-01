@@ -21,9 +21,9 @@
 | `screens.test.mjs` | Helpers the screens rely on: saves in turn, links |
 | `architecture.test.mjs` | Layer boundaries, strictness, the direct-file contract |
 | `browser/things.mjs` | Your things and a journey's belongings: library, taps, holds and carrying, the written page, the sweep, setting off |
-| `browser/journey.mjs` | The + bar, plans and money, every part of the journey, people in plans, the last day, the inbox and the guide |
-| `browser/data.mjs` | Reload, a backup file saved and restored, Settings, unknown links |
-| `browser/devices.mjs` | Every main page fits phone, tablet and desktop; wider layouts; touch, mouse and keyboard; the shortcut |
+| `browser/journey.mjs` | The + bar, plans and money, every part of the journey, people in plans, the last day, editing, deleting and copying journeys, all journeys, the inbox and the guide |
+| `browser/data.mjs` | Reload, a backup file saved and restored, going back to a snapshot, Settings, unknown links |
+| `browser/devices.mjs` | Every main page fits phone, tablet and desktop; every control on every screen and sheet has a name; wider layouts; touch, mouse and keyboard; the shortcut |
 | `browser/looks.mjs` | Reference screenshots of the scenes that carry Ayana's character |
 | `perf/budgets.mjs` | Performance with the CPU slowed 4× |
 | `coverage.mjs` | Coverage of the rules, per source file, with a ratchet floor |

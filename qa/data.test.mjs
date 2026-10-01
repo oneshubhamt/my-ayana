@@ -213,6 +213,7 @@ describe("backups", () => {
       "a field of the wrong kind": JSON.stringify({ ...good, data: { ...good.data, tripItems: good.data.tripItems.map((entry, index) => (index ? entry : { ...entry, quantity: "two" })) } }),
       "a date that isn't one": JSON.stringify({ ...good, data: { ...good.data, itineraryEvents: good.data.itineraryEvents.map((event) => ({ ...event, endDate: "next week" })) } }),
       "an unsupported currency": JSON.stringify({ ...good, settings: { ...good.settings, defaultCurrency: "JPY" } }),
+      "a journey in a currency without two decimals": JSON.stringify({ ...good, data: { ...good.data, tripMoneySettings: good.data.tripMoneySettings.map((settings) => ({ ...settings, currency: "JPY" })) } }),
     };
     for (const [name, file] of Object.entries(damaged)) {
       await context.test(name, async () => {

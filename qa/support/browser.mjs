@@ -132,6 +132,16 @@ export class Page {
         static now() { return Real.now() + offset; }
       }
       globalThis.Date = Pinned;
+      // Page transitions: counted from the moment one is asked for until it has finished,
+      // so a test never acts in the gap before its animation starts.
+      window.__transitions = 0;
+      const start = document.startViewTransition?.bind(document);
+      if (start) document.startViewTransition = (...args) => {
+        window.__transitions += 1;
+        const transition = start(...args);
+        transition.finished.finally(() => { window.__transitions -= 1; });
+        return transition;
+      };
     })();\n${instrument}` });
     if (reducedMotion) await this.motion(false);
     await this.device(device);
@@ -183,9 +193,9 @@ export class Page {
     }
   }
 
-  /** Waits until everything that moves has arrived: every animation with an end has ended. */
+  /** Waits until everything that moves has arrived: no page transition under way, and every animation with an end has ended. */
   settle() {
-    return this.waitFor(`!document.getAnimations().some((animation) => animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime))`, "The page settles.");
+    return this.waitFor(`!window.__transitions && !document.getAnimations().some((animation) => animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime))`, "The page settles.");
   }
 
   async go(hash, screen) {
@@ -253,7 +263,8 @@ export class Page {
     })()`);
   }
 
-  get sheet() { return "dialog.sheet[open]:not(.is-closing)"; }
+  /** The sheet on top (a confirmation can open over another sheet). */
+  get sheet() { return "dialog.sheet[open]:not(.is-closing):not(:has(~ dialog.sheet[open]:not(.is-closing)))"; }
   sheetOpen(message = "A sheet opens.") { return this.waitFor(`Boolean(document.querySelector(${js(this.sheet)}))`, message); }
   async closeSheet() {
     await this.click(`${this.sheet} [data-act="sheet-close"]`);
