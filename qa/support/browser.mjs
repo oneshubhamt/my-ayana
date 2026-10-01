@@ -40,7 +40,8 @@ export async function openBrowser() {
   const chrome = spawn(findChrome(), [
     "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--allow-file-access-from-files",
     "--hide-scrollbars", "--font-render-hinting=none", "--force-color-profile=srgb", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank",
-  ], { stdio: ["ignore", "ignore", "pipe"] });
+  // In its own process group, so closing stops Chrome's helper processes too.
+  ], { stdio: ["ignore", "ignore", "pipe"], detached: true });
   const endpoint = await new Promise((resolve, reject) => {
     let output = "";
     const timer = setTimeout(() => reject(new Error(`Chromium did not start: ${output}`)), 15_000);
@@ -86,10 +87,18 @@ export async function openBrowser() {
     },
     async close() {
       try { socket.close(); } catch { /* Closing anyway. */ }
-      const exited = new Promise((resolve) => (chrome.exitCode !== null ? resolve() : chrome.once("exit", resolve)));
-      chrome.kill("SIGTERM");
-      await Promise.race([exited, delay(3_000)]);
-      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      // Stop the whole group, wait until Chrome has really gone (it keeps writing to its
+      // profile until then), and only then remove the profile.
+      const exited = new Promise((resolve) => (chrome.exitCode !== null || chrome.signalCode !== null ? resolve() : chrome.once("exit", resolve)));
+      const stop = (signal) => { try { process.kill(-chrome.pid, signal); } catch { /* Already gone. */ } };
+      stop("SIGTERM");
+      if (await Promise.race([exited.then(() => true), delay(5_000).then(() => false)]) === false) {
+        stop("SIGKILL");
+        await exited;
+      }
+      stop("SIGKILL");
+      await delay(100);
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };
 }
