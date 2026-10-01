@@ -4,7 +4,11 @@ How the + bar should read a line, designed from first principles. Phases 0 to 3 
 
 The reader in use today is rule-based: an ordered list of patterns where the first match wins, with questions, acts and new kinds added as gates. It is kept, unchanged, as the **rules** engine (its last commit before this design is `2ec7bef`, tagged `parser-rules-v1` locally). The new **lattice** engine is built beside it, and a setting chooses between them, so both can be tried live and compared phrase by phrase.
 
-## What it must be
+The document is in four parts: the principles, the mathematical foundations, the engineering and architecture, and the plan.
+
+## Part 1: Principles
+
+### What it must be
 
 - **Simple on the surface.** One guess, at most one "or", a short list only when several of your records match, the chips. The design below changes nothing a person has to learn.
 - **Generic.** It reads by the rules of language, not by knowing particular words. A word it has never seen ("pack a blicket", "zorp 450") reads as well as one it has (see *Grammar, not word lists*).
@@ -13,15 +17,15 @@ The reader in use today is rule-based: an ordered list of patterns where the fir
 - **Superior, measurably.** Not just different: better on lines labelled by reasoning, by the measures in *Proving it's better*, and never worse on the lines that already read well.
 - **Local, small, fast.** Offline, no network, no large model files; a keystroke read in under 2 ms with 10,000 records.
 
-## Reasoning over precedent
+### Reasoning over precedent
 
 Neither the rules engine's behaviour nor this design's own earlier choices are kept because they exist. Each is kept when it is right, and the reason is written down. Agreeing with the rules engine is not the goal; reading well is.
 
-## Grammar, not word lists
+### Grammar, not word lists
 
 The reader exists so that anyone, with any vocabulary, can write a line and have it understood within what the app does, including words nobody thought to list. So it must not depend on knowing what *sunscreen* or *museum* means. It depends on how language works, plus what it can learn.
 
-### What may be listed, and what may not
+#### What may be listed, and what may not
 
 Words fall into three groups:
 
@@ -31,7 +35,7 @@ Words fall into three groups:
 | **The app's own words** (finite, because what the app does is finite) | its kinds and acts: *pack, pay, owe, meet, met, remind, budget, journey, document, packed, paid, done, cancel, hope to, daily* | **Yes**, as the words for its features |
 | **The world** (open classes: never-ending) | things, places, foods, activities, brands: *charger, museum, taxi, kayaking* | **Never to decide a kind.** At most a soft hint for a detail (a category), which structure, your records and your corrections all override |
 
-### What decides the kind: structure
+#### What decides the kind: structure
 
 | Evidence | Reads as | Works on unseen words because |
 | --- | --- | --- |
@@ -41,7 +45,7 @@ Words fall into three groups:
 | **Days and times** | a plan, or a due day | the days and times are themselves grammar |
 | **Names and the app's words** | a person (*met Priya*), an act (*packed the charger*) | names are matched to your people, the app's words are its own |
 
-### Where knowledge of the world comes from
+#### Where knowledge of the world comes from
 
 Some details do need world knowledge: which spending group *zorp* belongs in, whether *dinner* means the evening. It comes from general sources, in this order:
 
@@ -52,7 +56,7 @@ Some details do need world knowledge: which spending group *zorp* belongs in, wh
 
 When none of these knows a word, structure decides alone. When structure can't decide either (*kayak tomorrow*: a plan, or a to-do?), the honest answer is the "or". That is the design working, not a gap.
 
-### Tolerant by design
+#### Tolerant by design
 
 The reader is written for how people actually write a quick line, not for textbook English:
 
@@ -70,14 +74,14 @@ So the rules of grammar are **costs, never prohibitions**:
 
 A line that half-fits a frame still reads by that frame, just less surely, and entropy says so.
 
-### Not flattening
+#### Not flattening
 
 The rules engine has many subtle behaviours, and the lattice must not lose them in the name of uniformity. Each one gets one question: *is it a general rule, or a fact about one word?*
 
 - **A general rule is kept**, made explicit as a feature with a cost, and given a test. For example, *spent* plus a duration is not money; a ₹ amount is money wherever it sits; a bare number after a meal is likelier an hour.
 - **A fact about one word goes**, replaced by the structure it stood in for. For example, *sun cream* is not Sunday (a weekday is a day only where a day can stand); *hat* is a belonging, so *bought a hat* is packing (a past verb plus an amount is spending).
 
-### Grammar and data, balanced
+#### Grammar and data, balanced
 
 Like a person reading, the reader uses both:
 - **Structure:** the frames and the evidence above, written as rules a person can read.
@@ -85,7 +89,7 @@ Like a person reading, the reader uses both:
 
 The statistical model below is exactly this split: its features are generic and structural, and its weights are learned. So what it learns about *taxi 450* carries over to *zorp 450*.
 
-## The five shortfalls it answers
+### The five shortfalls it answers
 
 | Today | In the lattice design |
 | --- | --- |
@@ -97,7 +101,73 @@ The statistical model below is exactly this split: its features are generic and 
 
 And a sixth, found once the lattice could read: both engines lean on lists of world words, so a word missing from a list is misread (*zorp 450* as a thing to pack). *Grammar, not word lists* answers it.
 
-## The function
+## Part 2: Mathematical foundations
+
+### The models, and what each must earn
+
+Each model is here because it does a job a simpler means does worse, and each must show that in the measures (see *Proving it's better*). **A model that shows no measured gain is removed**, however elegant: utility and simplicity come first, and none of this is a theoretical exercise.
+
+| Model | Its job here | The measured benefit it must show | Status |
+| --- | --- | --- | --- |
+| **Weighted lattice** (a directed acyclic graph of pieces) | Every reading of a line held at once, each word read once | Totality (every line reads); one reading pass instead of many; time per keystroke | Built |
+| **Weighted finite-state automata** | Each kind's frame: what it reads, what it expects, what it needs | Kinds right; new kinds added as frames, not as edits to an ordered rule list | Built |
+| **Semirings**: tropical (add, take the smaller) and log (add, log-sum-exp) | One walk, two answers: the best reading, and the total over all readings | Exact against brute force (tested) | Built |
+| **Viterbi algorithm** (and k-best) | The cheapest reading, and the runner-up for the "or", in one left-to-right pass. On a graph that only goes forward this solves the shortest-path problem Dijkstra's algorithm solves on general graphs, more simply | The right reading among the guess and the "or" | Built (k-best: as needed) |
+| **Forward algorithm** | Totals every path; the check behind the probabilities, and the quantity learning maximises | Exact against brute force (tested) | Built |
+| **Softmax with a temperature** (a Boltzmann distribution) | Costs become probabilities: e^(−cost / T) over their sum | Calibration (below) | Built |
+| **Shannon entropy**, normalised | How sure the bar is: whether to offer the "or", say "not sure", list records, and report the hardest lines | An "or" offered on genuinely ambiguous lines and not on clear ones | Built |
+| **Semi-Markov conditional random field** | The one statistical model the lattice, frames, costs and probabilities form together: it labels runs of words, with generic features and learned weights | Weights learned from examples beat hand-set ones on the held-out lines | Form built; learning in phase 6 |
+| **Maximum likelihood, L2 regularisation, gradient descent, cross-validation** | Fitting the cost table to labelled lines without memorising them | Held-out accuracy at least the hand-set table's | Phase 6 |
+| **Temperature scaling, expected calibration error** | When the bar is 90% sure, it is right about 90% of the time | Lower calibration error | Phase 6 |
+| **A Gaussian prior** (Bayesian adaptation) | *Learn from my corrections*: a capped adjustment pulled back toward the shipped table | Fewer corrections needed over time, with no drift | Phase 8 |
+| **Damerau–Levenshtein distance; a Levenshtein automaton or BK-tree** | Matching records through typing slips, without comparing against every record | Records found despite slips; time with 10,000 records | Phase 5 |
+| **Double Metaphone**, after Indian spelling rules | Matching names by sound, also for misheard dictation | Names found across spellings | Phase 5 |
+| **Word vectors from word fragments; cosine similarity** | Meaning for any word, even unseen: matching records, guessing a spending group | Better on made-up and unseen words, worth their size | Phase 5 (kept only if earned) |
+| **BM25 weighting; exponential decay** | Rarer words count more in a match; recent records rank a little higher | Better record picks | Phase 5 |
+
+Alongside the mathematics, **linguistics** supplies the structure: closed and open word classes, morphology (word endings), part of speech by form and position, and the shapes of lines. And **property-based and metamorphic testing** supply the proof: laws checked over generated and rewritten lines.
+
+### One statistical model under it all
+
+The cost table, the probabilities, entropy and learning are one model, not four mechanisms:
+
+- Every piece and frame has **features** (a time was found; the amount had a currency; the number is too large for an hour; the word ends in *-ed*; the line has a subject and a verb; the words matched a record by sound; the frame is *spending*), and each feature has a **weight**. A reading's cost is the sum of its features' weights. The weights *are* the cost table: one readable number per feature.
+- **Features describe structure, not particular world words**, so a weight learned from one line applies to every line of the same shape.
+- The probability of a reading given the line is e^(−cost) divided by the sum over every reading of the line. Over a lattice of pieces this is a **semi-Markov conditional random field**, a standard and well-understood model for exactly this task: splitting a line into labelled pieces.
+- Two passes over the same lattice give everything:
+  - the **Viterbi** pass (the tropical semiring: add, take the smaller) finds the best readings: the guess, the "or";
+  - the **forward** pass (the log semiring: add, then log-sum-exp) gives the total over all readings, so each reading's probability, and so **entropy**.
+- Because the model gives true probabilities, **learning** is just fitting the weights so the labelled lines' right readings are as probable as possible (maximum likelihood), and **calibration** comes with it.
+
+### Learning the cost table
+
+The weights start as hand-set numbers and are then **learned**, in two ways:
+
+1. **Shipped, frozen.** At test time, the weights are fitted to the labelled lines (see *Proving it's better*) by gradient descent on the log-likelihood, with a penalty that keeps them small and smooth (L2 regularisation). The learned table is checked in as a constant. At runtime nothing learns: the bar is predictable, and every number in the table was earned from examples. **Cross-validation** (fit on most lines, test on the rest, in turn) shows whether it generalises rather than memorises.
+2. **Adaptive, if you switch it on.** In Settings, *Learn from my corrections* (off by default). Every time you change the guess (a chip, the "or", a pick), that is a labelled line, and the bar nudges the weights a little toward your reading.
+   - It learns **only an adjustment** on top of the shipped table, pulled back toward it (a Gaussian prior centred on the shipped weights: Bayesian, so a few corrections can't overturn what thousands of examples established).
+   - The adjustment is small per correction and capped overall, so it drifts slowly and can't run away.
+   - It is **visible**: Settings shows what it has learned in plain words ("you mean *money* more often when a line ends in a small number"), with *Forget what it learned*.
+   - It stays on this device with the rest of your data, goes into backups, and is never uploaded.
+   - Given the same learned adjustments, readings are still deterministic: it changes only when you correct it.
+
+### How sure is the bar: entropy
+
+Reading costs as probabilities (each reading's probability proportional to e^(−cost / T), where T, a *temperature*, sets how sharply costs separate) gives the bar a measure of its own uncertainty: the **entropy** of the top few readings,
+
+H = −Σ p·log₂ p, scaled by the most it could be so that 0 means certain and 1 means no idea.
+
+It is used in five places:
+
+1. **Whether to offer the "or".** Not only when the runner-up is close, but whenever the readings are spread: three nearly equal readings are less certain than two, and entropy sees that where a two-way margin cannot.
+2. **One record or a list.** Over the records a line could mean: low entropy, one guess with its before → after; high, the short list to pick from. *Charger* among *Phone charger* and *Laptop charger* is decided by how spread the matches are, not by a fixed rule.
+3. **Saying it isn't sure.** When entropy is very high, the bar doesn't hide behind a confident guess: the kind in the preview is asked rather than stated ("Plan?"), and the "or" is shown. Quiet, and only when it matters.
+4. **Calibration.** On the labelled lines, check that when the bar is 90% sure it is right about 90% of the time (the *expected calibration error*), and choose T so it is: *temperature scaling*. Then "sure" means something.
+5. **Where to improve.** A test lists the lines read with the highest entropy: the lines the bar finds hardest, and so where the next scanner, frame or cost is most worth adding.
+
+## Part 3: Engineering and architecture
+
+### The function
 
 ```
 read(line, context, index) → { guess, alternative?, picks?, why }
@@ -109,7 +179,7 @@ read(line, context, index) → { guess, alternative?, picks?, why }
 
 It has three stages.
 
-### Stage 1: the pieces, found once
+#### Stage 1: the pieces, found once
 
 The line is split into words, and **scanners** each look for one kind of piece:
 
@@ -136,7 +206,7 @@ Each piece covers a run of words and carries a **cost**: how much it would take 
 
 Every word always has a plain *word* edge, so there is always at least one path from start to end. That is what makes the reader **total**: any line has a reading.
 
-### Stage 2: every candidate reading
+#### Stage 2: every candidate reading
 
 A **frame** is the shape of a kind of line, written as a small grammar over pieces, by structure rather than by particular words:
 
@@ -152,7 +222,7 @@ A **frame** is the shape of a kind of line, written as a small grammar over piec
 
 Each frame is a **weighted finite-state automaton**. Running it along the lattice yields every path the frame accepts, each with a total cost. A reading is a path plus its frame. Every frame may read any word, at a cost, wherever it is: a frame's expectations (what usually comes first, what it needs) make a reading cheaper or dearer, not possible or impossible.
 
-### Stage 3: one ranking
+#### Stage 3: one ranking
 
 Costs combine in the **tropical semiring**: along a path they add, and between paths the smaller wins. The best reading is the **shortest path** through the lattice under the frames. Because the lattice only goes forward, this is a single left-to-right pass (the Viterbi algorithm), the same problem Dijkstra's algorithm solves on general graphs.
 
@@ -167,31 +237,7 @@ Each reading's cost is a pair, compared tier first:
 
 **As probabilities.** If a reading's probability is taken as proportional to e^(−cost), the cheapest path is the most probable reading, and the margin test becomes "offer the runner-up when it's at least e^(−θ) as likely". The costs then mean something: they can be read, compared and fitted to data.
 
-## One statistical model under it all
-
-The cost table, the probabilities, entropy and learning are one model, not four mechanisms:
-
-- Every piece and frame has **features** (a time was found; the amount had a currency; the number is too large for an hour; the word ends in *-ed*; the line has a subject and a verb; the words matched a record by sound; the frame is *spending*), and each feature has a **weight**. A reading's cost is the sum of its features' weights. The weights *are* the cost table: one readable number per feature.
-- **Features describe structure, not particular world words**, so a weight learned from one line applies to every line of the same shape.
-- The probability of a reading given the line is e^(−cost) divided by the sum over every reading of the line. Over a lattice of pieces this is a **semi-Markov conditional random field**, a standard and well-understood model for exactly this task: splitting a line into labelled pieces.
-- Two passes over the same lattice give everything:
-  - the **Viterbi** pass (the tropical semiring: add, take the smaller) finds the best readings: the guess, the "or";
-  - the **forward** pass (the log semiring: add, then log-sum-exp) gives the total over all readings, so each reading's probability, and so **entropy**.
-- Because the model gives true probabilities, **learning** is just fitting the weights so the labelled lines' right readings are as probable as possible (maximum likelihood), and **calibration** comes with it.
-
-## Learning the cost table
-
-The weights start as hand-set numbers and are then **learned**, in two ways:
-
-1. **Shipped, frozen.** At test time, the weights are fitted to the labelled lines (see *Proving it's better*) by gradient descent on the log-likelihood, with a penalty that keeps them small and smooth (L2 regularisation). The learned table is checked in as a constant. At runtime nothing learns: the bar is predictable, and every number in the table was earned from examples. **Cross-validation** (fit on most lines, test on the rest, in turn) shows whether it generalises rather than memorises.
-2. **Adaptive, if you switch it on.** In Settings, *Learn from my corrections* (off by default). Every time you change the guess (a chip, the "or", a pick), that is a labelled line, and the bar nudges the weights a little toward your reading.
-   - It learns **only an adjustment** on top of the shipped table, pulled back toward it (a Gaussian prior centred on the shipped weights: Bayesian, so a few corrections can't overturn what thousands of examples established).
-   - The adjustment is small per correction and capped overall, so it drifts slowly and can't run away.
-   - It is **visible**: Settings shows what it has learned in plain words ("you mean *money* more often when a line ends in a small number"), with *Forget what it learned*.
-   - It stays on this device with the rest of your data, goes into backups, and is never uploaded.
-   - Given the same learned adjustments, readings are still deterministic: it changes only when you correct it.
-
-## The records index
+### The records index
 
 Your words are matched to your records (things, spending, payments, plans, to-dos, people) in four ways, each a little costlier than the one before, so a closer kind of match always wins:
 
@@ -210,21 +256,7 @@ Your words are matched to your records (things, spending, payments, plans, to-do
   - **Size against benefit, measured:** a whole-word table (GloVe, a few thousand words, about 150–300 KB) or a fragment table (somewhat larger, but covers any word). Whichever stays must improve the measures; if neither does, they go.
 - Built when the journey's records are first read and updated incrementally, so a keystroke never waits on it.
 
-## How sure is the bar: entropy
-
-Reading costs as probabilities (each reading's probability proportional to e^(−cost / T), where T, a *temperature*, sets how sharply costs separate) gives the bar a measure of its own uncertainty: the **entropy** of the top few readings,
-
-H = −Σ p·log₂ p, scaled by the most it could be so that 0 means certain and 1 means no idea.
-
-It is used in five places:
-
-1. **Whether to offer the "or".** Not only when the runner-up is close, but whenever the readings are spread: three nearly equal readings are less certain than two, and entropy sees that where a two-way margin cannot.
-2. **One record or a list.** Over the records a line could mean: low entropy, one guess with its before → after; high, the short list to pick from. *Charger* among *Phone charger* and *Laptop charger* is decided by how spread the matches are, not by a fixed rule.
-3. **Saying it isn't sure.** When entropy is very high, the bar doesn't hide behind a confident guess: the kind in the preview is asked rather than stated ("Plan?"), and the "or" is shown. Quiet, and only when it matters.
-4. **Calibration.** On the labelled lines, check that when the bar is 90% sure it is right about 90% of the time (the *expected calibration error*), and choose T so it is: *temperature scaling*. Then "sure" means something.
-5. **Where to improve.** A test lists the lines read with the highest entropy: the lines the bar finds hardest, and so where the next scanner, frame or cost is most worth adding.
-
-## Laws the tests will state
+### Laws the tests will state
 
 - **Totality**: every line has a reading, or none only when it holds no letter or digit.
 - **Determinism**: the same line and context always give the same reading.
@@ -241,7 +273,7 @@ It is used in five places:
 - **Invariances**: `friday 8pm` reads as `8pm friday`; `₹450`, `450 rs` and `rs 450` are the same amount.
 - **Generated lines**: frames are grammars, so tests can *generate* lines from them (a plan with a random day and time, say) and check each is read back as that frame with those values.
 
-## Proving it's better
+### Proving it's better
 
 - **The labelled lines**, each with the reading it *should* give, decided by reasoning, not copied from either engine:
   - the 301 phrases in `qa/reference/phrases.json`; where the rules engine reads one wrongly, its label says what is right;
@@ -257,7 +289,7 @@ It is used in five places:
 - **Shadow comparison**: both engines read every phrase, and every disagreement is listed for review. It is a report, not a target: a disagreement is fine when the lattice is the one that's right.
 - **The decision**: the lattice engine becomes the default only if it is **decisively** better: never worse on any measure, clearly better on the ones that matter, and better to use, judged by living with both through the Settings switch, not by the numbers alone. Otherwise the rules engine stays, and the lattice stays an experiment.
 
-## Where it lives
+### Where it lives
 
 - `src/application/reader/`:
   - `scan.ts`: the scanners;
@@ -271,7 +303,9 @@ It is used in five places:
 - *Reading the + bar* in Settings: Rules, or Lattice (experimental). *(Built in phases 1 and 3.)*
 - *Learn from my corrections* in Settings, off by default (phase 8).
 
-## Phases
+## Part 4: The plan
+
+### Phases
 
 0. **Done**: today's reader preserved; undo restores records with their own identity.
 1. **Done: one reading function**: `LineReading` and `settle` in `src/application/reader/`, the rules engine behind them, the decision moved out of the screen, and the Settings switch. Behaviour unchanged: the rules engine reads every reference phrase exactly as recorded.
@@ -298,7 +332,7 @@ It is used in five places:
 8. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
 9. **Live**: both engines switchable in the app; decide.
 
-## Built so far: decisions and their reasons
+### Built so far: decisions and their reasons
 
 - **Kinds are scored by their best reading, not the forward total.** The same reading can be built from pieces in several equivalent ways (a word as itself, or as a cue over the same word; "friday 8pm" as one piece or two). Summing every path counts such a reading several times, so kinds with more equivalent spellings looked likelier than they were (this made "buy tickets" a thing). Each kind's probability is therefore e^(−best cost / T) over the sum; the forward total is kept, and tested exact, to show the difference.
 - **For now the model decides the kind and the rules engine's builders fill in the details.** Once the kind is chosen, its title, day and category come from the builders the rules engine uses to read a line as a given kind. That kept the phase 3 comparison about what the model decides, but it also carries the rules engine's word lists along. Phase 4 moves the details onto the lattice's own pieces.
@@ -315,11 +349,11 @@ It is used in five places:
 
   These are phase 4's first test cases.
 
-## Later
+### Later
 
 The journey's phase as a prior is noted in [LATER.md](LATER.md).
 
-## What it will not use
+### What it will not use
 
 - **A graph database** (Neo4j and the like). The lattice is a graph, but a small one in memory for one line; a database would need a server and break *offline, nothing uploaded*.
 - **A neural language model in the reader.** Tens of megabytes, harder to predict and explain, and at odds with an app that opens from a file. Meaning comes from the small, fixed word vectors above instead.
