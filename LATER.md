@@ -15,3 +15,8 @@ Ideas to come back to, kept here so they aren't lost. None of this has been audi
 - A **+** inside Days (and on a day) to add a plan, a to-do, a reminder or money to pay at that day and time, alongside the + bar. Work out what each of those asks for and keep it to one step where possible.
 - Seeing other journeys' plans, or the days before and after a journey, when they matter.
 - Whatever else a calendar does that a traveller would miss: invitations and people in plans, places with directions, time zones when a plan crosses one.
+
+## The + bar's surface
+
+- The kind chips have grown from seven to nine and the row now scrolls. Find a calmer way to offer every kind without a longer row.
+- Much of what the bar can do (questions, jumps, new kinds, acting on what's kept) is invisible unless you read the guide, so many people will never find it. Find a quiet way for the bar to show what it can do, where and when it's useful.
