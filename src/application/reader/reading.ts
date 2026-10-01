@@ -14,8 +14,11 @@ export type LineReading =
     | { readonly as: "act"; readonly act: Act; readonly otherwise?: CaptureIntent }
     | { readonly as: "keep"; readonly intent: CaptureIntent };
 
-/** Everything a reader needs besides the words: the clock, the journey in view, its habits, the journeys by name. */
-export type ReaderContext = AskContext;
+/** Everything a reader needs besides the words: the clock, the journey in view, its habits and people, the journeys by name. */
+export interface ReaderContext extends AskContext {
+    /** The names of people you know, so a name in a line can be recognised as theirs. */
+    readonly names?: readonly string[];
+}
 
 export interface ReadOptions {
     /** A kind chosen by hand from the chips. */

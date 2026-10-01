@@ -172,7 +172,7 @@ It is used in five places:
 
 0. **Done**: today's reader preserved; undo restores records with their own identity.
 1. **Done: one reading function**: `LineReading` and `settle` in `src/application/reader/`, the rules engine behind them, the decision moved out of the screen, and the Settings switch (the lattice choice waits until it is built). Behaviour unchanged: the rules engine reads every reference phrase exactly as recorded.
-2. **Pieces and lattice**: scanners and stage 1, each scanner tested on its own.
+2. **Done: pieces and lattice**: `reader/scan.ts` (tokens; scanners for days and times, spans, amounts, counts, cues, names and words), `reader/costs.ts` (the table, hand-set), `reader/vocabulary.ts` (cue words and their roles). Competing readings are all kept; every lattice is whole, within the line and deterministic, over every reference phrase and generated text. About 0.2 ms a line.
 3. **Frames, ranking and entropy**: stages 2 and 3, features and weights, Viterbi and k-best, the forward pass, entropy for the "or" and for "not sure". Shadow comparison with the rules engine begins.
 4. **The records index**: exact, spelling, sound and meaning; Record and Name pieces; entropy for one record or a list; acts through the lattice.
 5. **Learning and calibration**: the shipped table fitted to the corpus with cross-validation; temperature scaling; the hardest-lines report.

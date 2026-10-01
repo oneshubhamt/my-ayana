@@ -222,7 +222,7 @@ function slipReadings(text: string): [string, string?] {
     return second === undefined ? [fixed] : [fixed, fixSlips(second)];
 }
 
-function fixSlips(text: string): string {
+export function fixSlips(text: string): string {
     return slipReadings(text)[0];
 }
 
@@ -484,10 +484,21 @@ export function dayIn(text: string, context: CaptureContext): { readonly date: s
 }
 
 /** A day and/or a time in the words ("friday 9pm", "9pm", "tomorrow"), for moving a plan. */
-export function whenIn(text: string, context: CaptureContext): { readonly date?: string; readonly hour?: number; readonly minute?: number; readonly rest: string } | undefined {
+export function whenIn(text: string, context: CaptureContext): { readonly date?: string; readonly hour?: number; readonly minute?: number; readonly dayFrom?: "weekday" | "named"; readonly otherDate?: string; readonly rest: string } | undefined {
     const found = findWhen(text, context);
     if (!found) return undefined;
-    return { ...(found.dayFrom ? { date: found.date } : {}), ...(found.hasTime ? { hour: found.hour, minute: found.minute } : {}), rest: found.rest };
+    return {
+        ...(found.dayFrom ? { date: found.date, dayFrom: found.dayFrom } : {}),
+        ...(found.hasTime ? { hour: found.hour, minute: found.minute } : {}),
+        ...(found.otherDate ? { otherDate: found.otherDate } : {}),
+        rest: found.rest,
+    };
+}
+
+/** Several days ("12-18 oct", "fri to sun", "friday for 3 nights"): the first and the last, and the words without them. */
+export function daysIn(text: string, context: CaptureContext): { readonly date: string; readonly until: string; readonly rest: string } | undefined {
+    const { found, until } = findWhenAndUntil(text, context);
+    return found && until ? { date: found.date, until, rest: found.rest } : undefined;
 }
 
 /** The kind of spending some words are about: "taxis" are Transport. */

@@ -15,6 +15,7 @@
 | Where | What it covers |
 | --- | --- |
 | `capture.test.mjs` | What the + bar understands, phrase by phrase, and which lines are questions or jumps; that any text is read as one of its kinds, or as nothing without a letter or digit, never throws, and can be kept as any kind; and that every line in `reference/phrases.json` reads exactly as recorded |
+| `reader.test.mjs` | The lattice reader, stage by stage: tokens, each scanner on its own, competing readings kept side by side, and the laws every lattice keeps (whole, within the line, the same every time) over every reference phrase and generated text |
 | `journey.test.mjs` | The read models: moments and what a tap means (all 24 cases), belongings, readiness, the timeline and who is expected, each part at a glance, money, trip-local time and the calendar |
 | `services.test.mjs` | What you do, through the real services: the + bar's lines landing where they belong, filling and ticking things, the written list (a round trip), plans and people, money, the inbox and home, adding and removing (16 kinds), and what is refused |
 | `data.test.mjs` | Keeping data safe: the database's shape, all-or-nothing writes under injected failures, deleting a journey, remembered reads, backups (any journey restores exactly; damaged files change nothing), the safety net |
