@@ -5758,12 +5758,26 @@
     });
     return rects;
   }
+  function springEasing(overshoot, points = 32) {
+    const log = Math.log(overshoot);
+    const damping = -log / Math.sqrt(Math.PI ** 2 + log ** 2);
+    const natural = 6.5 / damping;
+    const damped = natural * Math.sqrt(1 - damping ** 2);
+    const at = (t) => 1 - Math.exp(-damping * natural * t) * (Math.cos(damped * t) + damping * natural / damped * Math.sin(damped * t));
+    const values = Array.from({ length: points + 1 }, (_, index) => index === points ? 1 : Number(at(index / points).toFixed(4)));
+    return `linear(${values.join(", ")})`;
+  }
+  var SPRING = "cubic-bezier(.2,.9,.25,1)";
+  var springs = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("animation-timing-function", "linear(0, 1)");
   var MOTION = {
-    spring: "cubic-bezier(.2,.9,.25,1)",
+    spring: SPRING,
     settle: "cubic-bezier(.16,1,.3,1)",
+    land: springs ? springEasing(0.02) : SPRING,
     quick: 180,
     enter: 320,
-    move: 420
+    move: 420,
+    pop: { duration: 190, scale: 1.14 },
+    cascade: { cards: 4, step: 30, duration: 260, rise: 12 }
   };
   var STILL = { x: 0, y: 0 };
   function play(root, before) {
@@ -5794,7 +5808,7 @@
         return;
       }
       start.set(element, { x, y });
-      element.animate([{ transform: `translate(${own.x}px, ${own.y}px)` }, { transform: "none" }], { duration: MOTION.move, easing: MOTION.spring });
+      element.animate([{ transform: `translate(${own.x}px, ${own.y}px)` }, { transform: "none" }], { duration: MOTION.move, easing: MOTION.land });
     });
   }
   function morph(root, content) {
@@ -5821,6 +5835,15 @@
       navigator.vibrate?.(pattern);
     } catch {
     }
+  }
+  function pop(element) {
+    if (!element || reducedMotion() || typeof element.animate !== "function") return;
+    element.animate([{ transform: "scale(.86)" }, { transform: `scale(${MOTION.pop.scale})`, offset: 0.45 }, { transform: "none" }], { duration: MOTION.pop.duration, easing: "ease-out" });
+  }
+  function cascade(cards) {
+    if (reducedMotion()) return;
+    const { cards: most, step, duration, rise } = MOTION.cascade;
+    cards.filter((card) => card.getBoundingClientRect().top < window.innerHeight).slice(0, most).forEach((card, index) => card.animate?.([{ opacity: 0, transform: `translateY(${rise}px)` }, { opacity: 1, transform: "none" }], { duration, delay: index * step, easing: MOTION.settle, fill: "backwards" }));
   }
   function transition(update) {
     const start = document.startViewTransition;
@@ -7330,6 +7353,7 @@
       if (on) {
         flip(button, "is-maybe", false);
         flip(button, "is-get", false);
+        pop(button.querySelector(".token__mark"));
       }
       press(button, on);
       const pouch2 = button.closest(".pouch");
@@ -7346,6 +7370,7 @@
         press(token2, on);
       });
       settlePouch(pouch2);
+      if (on) pop(button);
       return;
     }
     if (button.classList.contains("moment__tick")) {
@@ -7354,6 +7379,7 @@
       const on = button.dataset.done !== "1";
       flip(row, row.classList.contains("moment") ? "is-done" : "is-kept", on);
       press(button, on);
+      if (on) pop(button.querySelector(".tick") ?? button);
     }
   }
   function inTurn() {
@@ -10751,6 +10777,8 @@
       this.route = null;
       this.snapshotTimer = 0;
       this.mounting = false;
+      /** Journeys opened from Home during this visit: their cards arrive one after another only the first time. */
+      this.entered = /* @__PURE__ */ new Set();
       /** What each journey showed on the shortcut when last seen: its ring or its dot. */
       this.marks = /* @__PURE__ */ new Map();
       this.trips = [];
@@ -10866,6 +10894,10 @@
         if (failure) morph(next, html`<div class="page"><div class="empty"><p class="empty__title">Something went wrong</p><p class="empty__body">${errorMessage(failure)}</p><a class="btn btn--soft" href="#/">Go home</a></div></div>`);
         window.scrollTo({ top: 0 });
         screen.settled?.();
+        if (previous?.name === "home" && route.name === "trip" && !failure && !this.entered.has(route.tripId)) {
+          this.entered.add(route.tripId);
+          cascade([...next.querySelectorAll(".chapter")]);
+        }
       };
       if (previous) await transition(arrive);
       else {

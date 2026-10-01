@@ -64,3 +64,18 @@ describe("links", () => {
     for (const hash of ["#/nowhere", "#/trip/", "#/trip/a/b", "#/trip/a/money", "#/trip/%E0%A4%A"]) assert.equal(resolveRoute(hash), null, hash);
   });
 });
+
+describe("motion", () => {
+  // Things moving into place settle as a damped spring does: from rest, past the mark by the
+  // overshoot asked for and no more, and back to rest exactly at the end.
+  test("a spring easing starts at 0, overshoots by what is asked, and ends exactly at 1", async () => {
+    await forAll((gen) => gen.int(5, 60) / 1000, (overshoot) => {
+      const values = runtime.springEasing(overshoot).replace(/^linear\(|\)$/g, "").split(",").map(Number);
+      assert.equal(values[0], 0);
+      assert.equal(values.at(-1), 1);
+      const peak = Math.max(...values);
+      assert.ok(peak > 1 && Math.abs(peak - 1 - overshoot) < overshoot * 0.25 + 0.002, `peak ${peak} for an overshoot of ${overshoot}`);
+      assert.ok(values.every((value) => value >= 0 && Number.isFinite(value)));
+    }, { runs: 60 });
+  });
+});

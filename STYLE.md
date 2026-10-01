@@ -18,7 +18,7 @@ Ayana talks like a calm friend who travels well.
 - **Calm by default, detail on demand.** Each screen shows the one thing that matters now; everything else is a tap away. Empty parts stay quiet.
 - **Tap, don't type; type, don't fill in forms.** One meaningful tap for the common thing, one line (the + bar) for anything new. A form is the last resort.
 - **Everything comes from the tokens** in `styles.css`: paper and ink, the journey's hue, radii, shadows, the easing and durations. *Why:* one small set of values is what makes screens belong together, in light and dark.
-- **Motion explains, never decorates.** Things move from where they were to where they now are, so you can see what changed (`morph`, `MOTION`). If motion doesn't explain something, it goes. It always respects reduced motion.
+- **Motion explains, never decorates.** Things move from where they were to where they now are, so you can see what changed (`morph`, `MOTION`). If motion doesn't explain something, it goes. Quick, never slower than the app already is: a small spring where a tick lands, a slight settle at the end of a move, cards arriving as you enter. It always respects reduced motion.
 - **Instant, then true.** A tap shows in the same frame, is saved behind it, and the screen settles to what was stored. *Why:* waiting for a database makes an app feel heavy.
 - **Phone first, at home everywhere.** Design for one hand on a phone; give wider screens room, and mouse and keyboard their own manners, never an afterthought.
 - **Every element earns its place.** Before adding something, ask what it is for and what it replaces.
