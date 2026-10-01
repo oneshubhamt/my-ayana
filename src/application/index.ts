@@ -4,6 +4,7 @@ export * from "./selectors";
 export * from "./item-knowledge";
 export * from "./journey";
 export * from "./capture";
+export * from "./ask";
 export * from "./snapshots";
 export * from "./services";
 export * from "./router";

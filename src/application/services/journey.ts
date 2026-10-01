@@ -1,8 +1,9 @@
 import type { InboxRepository, ItemRepository, TripItemRepository } from "../../data";
 import type { Item, Trip, TripId, TripItem, TripItemId } from "../../domain";
-import { captureAs, parseCapture, type CaptureIntent, type CaptureKind } from "../capture";
+import type { Ask } from "../ask";
+import { captureAs, parseCapture, spendingCategoryOf, type CaptureIntent, type CaptureKind } from "../capture";
 import { Temporal } from "../foundation";
-import { selectFocusTrip, selectJourney, toggledState, type JourneyModel, type ThingsMode, type TimelineEntry } from "../journey";
+import { selectFocusTrip, selectJourney, toggledState, type ExpectedPerson, type JourneyModel, type ThingsMode, type TimelineEntry } from "../journey";
 import type { TripSnapshotLoader } from "../snapshots";
 import type { ItineraryService } from "./itinerary";
 import type { InboxService } from "./inbox";
@@ -27,6 +28,16 @@ export interface HomeModel {
     readonly libraryCount: number;
     readonly inboxCount: number;
 }
+
+/** What a question in the + bar is answered with, from the journey's own read model. */
+export type Answer =
+    | { readonly kind: "spent"; readonly total: number; readonly currency: string; readonly count: number; readonly on?: string; readonly day?: string; readonly categories: readonly { readonly name: string; readonly amount: number }[] }
+    | { readonly kind: "day"; readonly date: string; readonly past: boolean; readonly entries: readonly TimelineEntry[] }
+    | { readonly kind: "next"; readonly entry?: TimelineEntry }
+    | { readonly kind: "left"; readonly mode: ThingsMode; readonly names: readonly string[]; readonly total: number }
+    | { readonly kind: "owed"; readonly currency: string; readonly total: number; readonly entries: readonly { readonly title: string; readonly amount?: number; readonly dueDate?: string }[] }
+    | { readonly kind: "todo"; readonly entries: readonly TimelineEntry[] }
+    | { readonly kind: "meeting"; readonly people: readonly ExpectedPerson[] };
 
 const UNSETTLED_STATES = new Set(["packed", "with-me", "return-packed"]);
 
@@ -75,6 +86,12 @@ export class JourneyService {
         };
     }
 
+    /** Answers a question from the + bar about one journey. Nothing is changed. */
+    async answer(ask: Exclude<Ask, { kind: "go" }>, tripId: TripId, now: Date = new Date()): Promise<Answer | undefined> {
+        const journey = await this.journey(tripId, now);
+        return journey ? answerFrom(journey, ask) : undefined;
+    }
+
     /** Trips with belongings that can seed another trip, most recent first. */
     async copySources(tripId: TripId): Promise<ShelfTrip[]> {
         const [catalog, allTripItems] = await Promise.all([this.trips.catalog("all"), this.tripItems.list()]);
@@ -89,6 +106,58 @@ export class JourneyService {
     private async journeyFor(trip: Trip, now: Date, allTripItems: readonly TripItem[]): Promise<JourneyModel> {
         const snapshot = await this.loader.load(trip.id, "journey");
         return selectJourney(snapshot, trip, now, { allTripItems });
+    }
+}
+
+function answerFrom(journey: JourneyModel, ask: Exclude<Ask, { kind: "go" }>): Answer {
+    const { money } = journey;
+    switch (ask.kind) {
+        case "spent": {
+            // "on food" is a category by name, else the kind of spending ("taxis"), else words in the notes ("chai").
+            const words = ask.on?.toLocaleLowerCase();
+            const byName = words ? money.categories.find((category) => category.name.toLocaleLowerCase().startsWith(words)) : undefined;
+            const guessed = words && !byName ? spendingCategoryOf(words) : undefined;
+            const category = byName ?? (guessed ? money.categories.find((entry) => entry.name === guessed) : undefined);
+            const expenses = money.expenses.filter(({ expense, category: filed }) =>
+                (!ask.day || expense.occurredOn === ask.day)
+                && (!words || (category ? filed?.id === category.id : (expense.note ?? "").toLocaleLowerCase().includes(words))));
+            const sums = new Map<string, number>();
+            for (const { expense, category: filed } of expenses) sums.set(filed?.name ?? "Other", (sums.get(filed?.name ?? "Other") ?? 0) + expense.amount);
+            return {
+                kind: "spent",
+                total: expenses.reduce((sum, { expense }) => sum + expense.amount, 0),
+                currency: money.settings.currency,
+                count: expenses.length,
+                ...(ask.on ? { on: category?.name ?? ask.on } : {}),
+                ...(ask.day ? { day: ask.day } : {}),
+                categories: [...sums].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount),
+            };
+        }
+        case "day":
+            return {
+                kind: "day", date: ask.date, past: ask.date < journey.today,
+                entries: journey.timeline.find((group) => group.key === "day" && group.date === ask.date)?.entries ?? [],
+            };
+        case "next":
+            return { kind: "next", ...(journey.next ? { entry: journey.next } : {}) };
+        case "left":
+            return { kind: "left", mode: journey.things.mode, names: journey.things.pending.map((entry) => entry.item.name), total: journey.things.total };
+        case "owed": {
+            const open = money.payables.filter(({ payable }) => !payable.paid);
+            return {
+                kind: "owed", currency: money.settings.currency,
+                total: open.reduce((sum, { payable }) => sum + (payable.amount ?? 0), 0),
+                entries: open.map(({ payable }) => ({ title: payable.title, ...(payable.amount !== undefined ? { amount: payable.amount } : {}), ...(payable.dueDate ? { dueDate: payable.dueDate } : {}) })),
+            };
+        }
+        case "todo": {
+            const seen = new Set<string>();
+            const entries = journey.timeline.flatMap((group) => group.entries)
+                .filter((entry) => (entry.kind === "task" || entry.kind === "prep") && !entry.done && !seen.has(entry.id) && seen.add(entry.id));
+            return { kind: "todo", entries };
+        }
+        case "meeting":
+            return { kind: "meeting", people: journey.glance.company.expected };
     }
 }
 

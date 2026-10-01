@@ -1,4 +1,4 @@
-import { CAPTURE_KINDS, Routes, Temporal, captureAs, parseCapture, type CaptureIntent, type CaptureKind, type ResolvedRoute } from "../application";
+import { CAPTURE_KINDS, Routes, Temporal, captureAs, parseAsk, parseCapture, type Answer, type Ask, type CaptureIntent, type CaptureKind, type ResolvedRoute } from "../application";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
 import { attachSwitcher, offerSwitcherTip } from "./switcher";
@@ -17,6 +17,8 @@ import { FOCUS_GUIDE_KEY, GuideScreen } from "./screens/guide";
 import { ThingsScreen } from "./screens/things";
 import { TripScreen } from "./screens/trip";
 import { tripHue } from "./sky";
+import { ASK_LOADING, ASK_WITHOUT_JOURNEY, answerView, goView, whereTo, type AskView } from "./views/answers";
+import { FOCUS_CHAPTER_KEY } from "./views/chapters";
 import { dismissTip, setToastHost, toast } from "./ui";
 
 const KIND_WORDS: Readonly<Record<CaptureKind, { label: string; icon: IconName }>> = {
@@ -44,6 +46,8 @@ export class AppShell {
     private target: CaptureTarget | undefined;
     private chosenTarget: CaptureTarget | null | undefined;
     private forcedKind: CaptureKind | undefined;
+    /** The last answer to a question in the bar, for the words and journey it was asked about. */
+    private answered: { readonly key: string; readonly answer: Answer | undefined } | undefined;
     /** The other reading, once tapped: it holds while the words stay the same. */
     private chosenReading: { readonly text: string; readonly intent: CaptureIntent } | undefined;
     private afterCapture: (() => Promise<void>) | undefined;
@@ -92,7 +96,7 @@ export class AppShell {
                     <a class="dock__btn" href="#/" data-nav="home" aria-label="Home">${icon("home")}</a>
                     <form class="capture" data-capture autocomplete="off">
                         <button class="capture__plus" type="button" data-act="plus" aria-label="Add something">${icon("plus")}</button>
-                        <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note" enterkeyhint="done" data-capture-input>
+                        <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add or ask anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note; or a question, or where to go" enterkeyhint="done" data-capture-input>
                         <button class="capture__go" type="submit" aria-label="Add">${icon("arrow")}</button>
                     </form>
                     <a class="dock__btn dock__bag" href="#/things" data-nav="shortcut" data-bag aria-label="Your things">
@@ -385,6 +389,42 @@ export class AppShell {
         return this.forcedKind ? captureAs(text, this.forcedKind, this.captureContext()) : parseCapture(text, this.captureContext());
     }
 
+    /** A question or jump ("how much did I spend", "open Goa"), unless a kind was chosen to keep it as. */
+    private ask(): Ask | undefined {
+        const text = this.input.value;
+        if (!text.trim() || this.forcedKind || this.chosenReading?.text === text) return undefined;
+        return parseAsk(text, { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(this.activeTarget()) });
+    }
+
+    private askView(ask: Ask): AskView {
+        if (ask.kind === "go") return goView(ask, this.trips.find((trip) => trip.id === (ask.tripId ?? this.activeTarget()?.id))?.name);
+        const target = this.activeTarget();
+        if (!target) return ASK_WITHOUT_JOURNEY;
+        const key = `${target.id}|${this.input.value}`;
+        if (this.answered?.key !== key) {
+            void this.deps.journeys.answer(ask, target.id).then((answer) => {
+                this.answered = { key, answer };
+                if (`${this.activeTarget()?.id}|${this.input.value}` === key) this.paintHint();
+            }, () => undefined);
+            return ASK_LOADING;
+        }
+        return this.answered.answer ? answerView(this.answered.answer, Temporal.dateInTimeZone(new Date(), target.timeZone ?? Temporal.systemTimeZone())) : ASK_WITHOUT_JOURNEY;
+    }
+
+    /** Enter on a question or jump goes where it lives; nothing is saved. */
+    private go(ask: Ask): void {
+        const where = whereTo(ask, this.activeTarget()?.id);
+        if (!where) { this.input.focus(); return; }
+        if (where.chapter) {
+            try { sessionStorage.setItem(FOCUS_CHAPTER_KEY, where.chapter); }
+            catch { /* The journey simply opens at the top. */ }
+        }
+        haptic(4);
+        this.closeCapture();
+        this.input.blur();
+        this.deps.router.go(where.hash);
+    }
+
     private describe(intent: CaptureIntent): SafeHtml {
         const target = this.activeTarget();
         const zone = target?.timeZone ?? Temporal.systemTimeZone();
@@ -434,6 +474,21 @@ export class AppShell {
         if (!this.hint) return;
         const focused = document.activeElement === this.input;
         this.paintPlus(focused || Boolean(this.input.value));
+        const ask = this.ask();
+        if (ask) {
+            const view = this.askView(ask);
+            morph(this.hint, html`
+                <div class="capture-hint__guess" data-kind="ask" data-ask="${ask.kind}">
+                    <span class="capture-hint__icon">${icon(view.icon)}</span>
+                    <span class="capture-hint__what"><span class="capture-hint__kind">${view.label}</span>${view.body}</span>
+                    ${ask.kind !== "go" && this.trips.length > 1 ? html`<button class="capture-hint__to" type="button" data-act="target" aria-label="Ask about another journey">${icon("route", "icon icon--xs")} ${this.destination(undefined)}</button>` : ""}
+                </div>
+                <div class="capture-hint__kinds" role="radiogroup" aria-label="Keep it instead as">
+                    ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind" type="button" role="radio" aria-checked="false" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
+                </div>`);
+            this.hint.hidden = false;
+            return;
+        }
         const intent = this.intent();
         if (!focused && !intent) {
             this.hint.hidden = true;
@@ -510,7 +565,7 @@ export class AppShell {
             if (!this.input.value.trim()) this.forcedKind = undefined;
             this.paintHint();
         });
-        this.input.addEventListener("focus", () => { document.documentElement.dataset.capturing = ""; this.paintHint(); });
+        this.input.addEventListener("focus", () => { document.documentElement.dataset.capturing = ""; this.answered = undefined; this.paintHint(); });
         this.input.addEventListener("blur", () => {
             window.setTimeout(() => {
                 if (this.hint.contains(document.activeElement) || document.activeElement === this.input) return;
@@ -556,6 +611,8 @@ export class AppShell {
     }
 
     private async save(): Promise<void> {
+        const ask = this.ask();
+        if (ask) { this.go(ask); return; }
         const intent = this.intent();
         if (!intent) { this.input.focus(); return; }
         const original = this.input.value;

@@ -2770,6 +2770,13 @@
     }
     return { date, hour: hour ?? 12, minute, hasTime, ...dayFrom ? { dayFrom } : {}, ...otherDate ? { otherDate } : {}, rest: tidy(rest.replace(/\s+(at|on|by|around)\s*$/i, "")) };
   }
+  function dayIn(text, context) {
+    const found = findWhen(text, context);
+    return found?.dayFrom && !found.hasTime ? { date: found.date, rest: found.rest } : void 0;
+  }
+  function spendingCategoryOf(words) {
+    return guessSpendingCategory(words);
+  }
   function dayGone(found, context) {
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     if (found.date <= today) return found.date;
@@ -2886,8 +2893,8 @@
     if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
     if (CURRENCY_WORD.test(text)) return false;
     if (spansDays(text)) return false;
-    const when = findWhen(text, context);
-    if (when?.hasTime) return false;
+    const when2 = findWhen(text, context);
+    if (when2?.hasTime) return false;
     const body = GROUP_HEADING.exec(text)?.[2] ?? text;
     const parts = body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS);
     return parts.every((part) => part.trim().split(/\s+/).length <= 5);
@@ -3007,9 +3014,9 @@
     if ((spansDays(text) || FOR_NIGHTS.test(text)) && findWhen(text, context)) return withWhen("event", text, context);
     const words = text.split(/\s+/).length;
     if (words >= 9 || text.length > 70) return { kind: "note", text: sentence(text) };
-    const when = findWhen(text, context);
-    if (TASK_PATTERN.test(text) || when && TASK_PATTERN.test(when.rest)) return withWhen("task", text, context);
-    if (when) return withWhen("event", text, context);
+    const when2 = findWhen(text, context);
+    if (TASK_PATTERN.test(text) || when2 && TASK_PATTERN.test(when2.rest)) return withWhen("task", text, context);
+    if (when2) return withWhen("event", text, context);
     return asThing(text);
   }
   function captureAs(input, kind, context) {
@@ -3476,6 +3483,136 @@
       ...tripItem.notes ? { note: tripItem.notes } : {},
       ...tripItem.toGet && (tripItem.state === "need" || tripItem.state === "ready") ? { toGet: true } : {}
     })).join(", ")}`).join("\n");
+  }
+
+  // src/application/ask.ts
+  var PARTS = {
+    days: "days",
+    plans: "days",
+    timeline: "days",
+    schedule: "days",
+    itinerary: "days",
+    calendar: "days",
+    people: "company",
+    places: "company",
+    "people and places": "company",
+    "people & places": "company",
+    company: "company",
+    money: "money",
+    spending: "money",
+    expenses: "money",
+    budget: "money",
+    things: "things",
+    packing: "things",
+    "packing list": "things",
+    bag: "things",
+    rhythm: "rhythm",
+    habits: "rhythm",
+    intentions: "rhythm",
+    journal: "journal",
+    notes: "journal",
+    diary: "journal"
+  };
+  var PLACES = {
+    home: "home",
+    journeys: "journeys",
+    "all journeys": "journeys",
+    trips: "journeys",
+    "your things": "library",
+    "my things": "library",
+    library: "library",
+    settings: "settings",
+    inbox: "inbox",
+    "everyone": "people",
+    documents: "documents",
+    docs: "documents",
+    guide: "guide",
+    help: "guide",
+    "how ayana works": "guide"
+  };
+  var ALONE = /* @__PURE__ */ new Set([
+    "days",
+    "plans",
+    "timeline",
+    "schedule",
+    "itinerary",
+    "people",
+    "places",
+    "money",
+    "spending",
+    "expenses",
+    "budget",
+    "things",
+    "packing",
+    "rhythm",
+    "habits",
+    "intentions",
+    "home",
+    "journeys",
+    "all journeys",
+    "your things",
+    "my things",
+    "settings",
+    "inbox",
+    "help"
+  ]);
+  var GO = /^(?:open|go to|goto|go|show me|show|take me to|jump to|switch to|see)\s+(?:the\s+|my\s+)?(.+)$/i;
+  var SPENT2 = /^(?:how much|what(?:'s|s| is| did| have)?|total|show me)\b.*\b(?:spen[dt]|spending|paid|cost)\b|^how much\s+(?:on|for)\b/i;
+  var SPENT_ALONE = /^(?:total\s+)?spen(?:t|ding)(?:\s+(?:so far|today|yesterday))?(?:\s+on\s+[a-z][a-z &'-]{0,30}?)?(?:\s+(?:so far|today|yesterday))?$/i;
+  var FILLER = /\b(?:so far|in total|altogether|this (?:trip|journey)|on this (?:trip|journey)|here)\b/gi;
+  var ON = /\b(?:on|for)\s+(?:the\s+|my\s+)?([a-z][a-z &'-]*?)\s*$/i;
+  var DAY = /^(?:what(?:'s|s| is)?\s+(?:on\s+|happening\s+|planned\s+|up\s+|the plan\s+)?(?:for\s+)?|what am i doing\s+|what do i have\s+|anything\s+(?:on\s+)?|plans?\s+(?:for\s+)?|agenda\s+(?:for\s+)?|show me\s+|show\s+)(.+)$/i;
+  var NEXT = /^(?:what(?:'s|s| is)\s+next|next|what now|what's coming up|whats coming up|coming up)$/i;
+  var LEFT = /^(?:what(?:'s|s| is)\s+)?(?:still\s+)?(?:left|remaining)(?:\s+to\s+(?:pack|get))?$|^what (?:haven't i|have i not|do i still need to|still needs to be) pack(?:ed)?$|^(?:anything|what(?:'s|s| is)?)\s+(?:still\s+)?(?:left\s+)?to pack$|^(?:still\s+)?to pack$|^what(?:'s|s| is) not packed$/i;
+  var OWED = /^(?:what|how much)\s+(?:do|does|did)\s+(?:i|we)\s+(?:still\s+)?(?:owe|have to pay|need to pay)\b|^(?:what(?:'s|s| is)\s+)?(?:still\s+)?(?:to pay|owed|unpaid|due)$|^who (?:do|does) (?:i|we) (?:still\s+)?(?:owe|have to pay)\b/i;
+  var TODO = /^(?:what(?:'s|s| is)\s+)?(?:left\s+|still\s+)?to do$|^what do i (?:still\s+)?(?:have|need) to do\b|^(?:my|open|any)\s+to-?dos?$|^to-?dos$|^what(?:'s|s| is) overdue$/i;
+  var MEETING = /^who(?:'s|s| is| am i| are we| do i| will i)?\s+(?:meeting|seeing|expected|coming|meet|see)\b/i;
+  var normalize = (text) => text.toLowerCase().replace(/[’]/g, "'").replace(/[?!.]+$/, "").replace(/\s+/g, " ").trim();
+  function parseAsk(input, context) {
+    const text = normalize(input);
+    if (!text) return void 0;
+    if (NEXT.test(text)) return { kind: "next" };
+    if (LEFT.test(text)) return { kind: "left" };
+    if (OWED.test(text)) return { kind: "owed" };
+    if (TODO.test(text)) return { kind: "todo" };
+    if (MEETING.test(text)) return { kind: "meeting" };
+    if (SPENT2.test(text) || SPENT_ALONE.test(text)) return spentAsk(text, context);
+    const asked = DAY.exec(text)?.[1] ?? text;
+    const day = dayIn(asked, context);
+    if (day && !day.rest) return { kind: "day", date: day.date };
+    const go = GO.exec(text);
+    return destination(go?.[1] ?? text, context, Boolean(go));
+  }
+  function spentAsk(text, context) {
+    const plain = text.replace(FILLER, " ").replace(/\s+/g, " ").trim();
+    const day = dayIn(plain, context);
+    const words = day?.rest ?? plain;
+    const on = ON.exec(words)?.[1]?.trim();
+    return { kind: "spent", ...on ? { on } : {}, ...day ? { day: day.date } : {} };
+  }
+  function destination(words, context, asked) {
+    const known = (phrase, alone) => {
+      if (!asked && !alone) return void 0;
+      const part = PARTS[phrase];
+      if (part === "company" && !context.inJourney && (phrase === "people" || phrase === "company")) return { kind: "go", place: "people" };
+      if (part) return { kind: "go", part };
+      const place = PLACES[phrase];
+      return place ? { kind: "go", place } : void 0;
+    };
+    const page = known(words, ALONE.has(words));
+    if (page) return page;
+    const journeys = [...context.journeys].sort((a, b) => b.name.length - a.name.length);
+    for (const journey of journeys) {
+      const name = normalize(journey.name);
+      if (!name || !(words === name || words.startsWith(`${name} `) || words.startsWith(`${name}'s `))) continue;
+      const rest = words.slice(name.length).replace(/^'s/, "").trim();
+      if (!rest) return asked || !guessItemCategory(words) ? { kind: "go", tripId: journey.id } : void 0;
+      const part = PARTS[rest];
+      if (part) return { kind: "go", tripId: journey.id, part };
+    }
+    if (!asked) return void 0;
+    const partial = context.journeys.find((journey) => normalize(journey.name).startsWith(words) || normalize(journey.name).includes(` ${words}`));
+    return partial ? { kind: "go", tripId: partial.id } : void 0;
   }
 
   // src/application/snapshots.ts
@@ -4775,20 +4912,20 @@
         }]
       ]);
     }
-    has(destination) {
-      return this.handlers.has(destination);
+    has(destination2) {
+      return this.handlers.has(destination2);
     }
-    requiresTrip(destination) {
-      return this.require(destination).tripRequired;
+    requiresTrip(destination2) {
+      return this.require(destination2).tripRequired;
     }
-    move(destination, item, input, trip) {
-      return this.require(destination).move(item, input, trip);
+    move(destination2, item, input, trip) {
+      return this.require(destination2).move(item, input, trip);
     }
-    label(destination) {
-      return this.require(destination).label;
+    label(destination2) {
+      return this.require(destination2).label;
     }
-    require(destination) {
-      const handler = this.handlers.get(destination);
+    require(destination2) {
+      const handler = this.handlers.get(destination2);
       if (!handler)
         throw new InboxValidationError("Choose where this Inbox item belongs.");
       return handler;
@@ -4842,8 +4979,8 @@
       await this.destinations.move(input.destination, item, input, trip);
       await this.repository.delete(item.id);
     }
-    destinationLabel(destination) {
-      return this.destinations.label(destination);
+    destinationLabel(destination2) {
+      return this.destinations.label(destination2);
     }
     validateContent(value) {
       const content = value.replace(/\r\n?/g, "\n").trim();
@@ -5575,6 +5712,11 @@
         inboxCount: inboxItems.length
       };
     }
+    /** Answers a question from the + bar about one journey. Nothing is changed. */
+    async answer(ask, tripId, now = /* @__PURE__ */ new Date()) {
+      const journey = await this.journey(tripId, now);
+      return journey ? answerFrom(journey, ask) : void 0;
+    }
     /** Trips with belongings that can seed another trip, most recent first. */
     async copySources(tripId) {
       const [catalog, allTripItems] = await Promise.all([this.trips.catalog("all"), this.tripItems.list()]);
@@ -5586,6 +5728,56 @@
       return selectJourney(snapshot, trip, now, { allTripItems });
     }
   };
+  function answerFrom(journey, ask) {
+    const { money: money2 } = journey;
+    switch (ask.kind) {
+      case "spent": {
+        const words = ask.on?.toLocaleLowerCase();
+        const byName2 = words ? money2.categories.find((category2) => category2.name.toLocaleLowerCase().startsWith(words)) : void 0;
+        const guessed = words && !byName2 ? spendingCategoryOf(words) : void 0;
+        const category = byName2 ?? (guessed ? money2.categories.find((entry) => entry.name === guessed) : void 0);
+        const expenses = money2.expenses.filter(({ expense, category: filed }) => (!ask.day || expense.occurredOn === ask.day) && (!words || (category ? filed?.id === category.id : (expense.note ?? "").toLocaleLowerCase().includes(words))));
+        const sums = /* @__PURE__ */ new Map();
+        for (const { expense, category: filed } of expenses) sums.set(filed?.name ?? "Other", (sums.get(filed?.name ?? "Other") ?? 0) + expense.amount);
+        return {
+          kind: "spent",
+          total: expenses.reduce((sum2, { expense }) => sum2 + expense.amount, 0),
+          currency: money2.settings.currency,
+          count: expenses.length,
+          ...ask.on ? { on: category?.name ?? ask.on } : {},
+          ...ask.day ? { day: ask.day } : {},
+          categories: [...sums].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount)
+        };
+      }
+      case "day":
+        return {
+          kind: "day",
+          date: ask.date,
+          past: ask.date < journey.today,
+          entries: journey.timeline.find((group) => group.key === "day" && group.date === ask.date)?.entries ?? []
+        };
+      case "next":
+        return { kind: "next", ...journey.next ? { entry: journey.next } : {} };
+      case "left":
+        return { kind: "left", mode: journey.things.mode, names: journey.things.pending.map((entry) => entry.item.name), total: journey.things.total };
+      case "owed": {
+        const open = money2.payables.filter(({ payable }) => !payable.paid);
+        return {
+          kind: "owed",
+          currency: money2.settings.currency,
+          total: open.reduce((sum2, { payable }) => sum2 + (payable.amount ?? 0), 0),
+          entries: open.map(({ payable }) => ({ title: payable.title, ...payable.amount !== void 0 ? { amount: payable.amount } : {}, ...payable.dueDate ? { dueDate: payable.dueDate } : {} }))
+        };
+      }
+      case "todo": {
+        const seen = /* @__PURE__ */ new Set();
+        const entries = journey.timeline.flatMap((group) => group.entries).filter((entry) => (entry.kind === "task" || entry.kind === "prep") && !entry.done && !seen.has(entry.id) && seen.add(entry.id));
+        return { kind: "todo", entries };
+      }
+      case "meeting":
+        return { kind: "meeting", people: journey.glance.company.expected };
+    }
+  }
   function countBy(values, key2) {
     const counts = /* @__PURE__ */ new Map();
     for (const value of values) counts.set(key2(value), (counts.get(key2(value)) ?? 0) + 1);
@@ -6947,13 +7139,13 @@
   function journalCard(journey) {
     const entries = [...journey.pinned, ...journey.notes.filter((note) => !journey.pinned.some((pinned) => pinned.id === note.id))].slice(0, 2);
     const count = journey.more.journal;
-    const when = (instant) => dayName(Temporal.instantToTripLocal(instant, journey.trip.timeZone).slice(0, 10), journey.today);
+    const when2 = (instant) => dayName(Temporal.instantToTripLocal(instant, journey.trip.timeZone).slice(0, 10), journey.today);
     const sub = count ? plural2(count, "entry", "entries") : journey.phase === "after" ? "How was it?" : "A line a day is plenty";
     return html`<section class="card chapter chapter--journal" id="chapter-journal" aria-labelledby="chapter-journal-title">
         ${chapterHead("journal", "Journal", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "journal")}" aria-label="Open journal">${icon("arrow", "icon icon--sm")}</a>`)}
         ${entries.length ? html`<div class="leaf">
             ${entries.map((entry, index) => html`<a class="leaf__entry ${index === 0 ? "is-first" : ""}" href="${Routes.tripSection(journey.trip.id, "journal")}" data-key="leaf-${entry.id}">
-                <p>${entry.content}</p><small>${entry.pinnedToToday ? html`${icon("sparkle", "icon icon--xs")} ` : ""}${when(entry.occurredAt)}</small>
+                <p>${entry.content}</p><small>${entry.pinnedToToday ? html`${icon("sparkle", "icon icon--xs")} ` : ""}${when2(entry.occurredAt)}</small>
             </a>`)}
         </div>` : ""}
         <form class="quick-line" data-form="journal" autocomplete="off">
@@ -8088,7 +8280,7 @@
     ]);
     if (!event) return;
     const zone = event.timeZone ?? trip.timeZone;
-    const when = splitLocal(Temporal.instantToTripLocal(event.startsAt, zone));
+    const when2 = splitLocal(Temporal.instantToTripLocal(event.startsAt, zone));
     let reminder = event.reminderMinutesBefore ?? "";
     const chosenPeople = new Set(event.personIds);
     const chosenExpenses = new Set(event.expenseIds);
@@ -8097,12 +8289,12 @@
     const body = (message = "") => html`<form class="form plan-form">
         <label class="field field--hero"><span class="field__label">What</span><input name="title" maxlength="180" required value="${event.title}"></label>
         <div class="field-row">
-            <label class="field"><span class="field__label">Day</span><input type="date" name="date" required value="${when.date}"></label>
-            <label class="field plan-form__time"><span class="field__label">Time</span><input type="time" name="time" value="${event.allDay ? "" : when.time}"></label>
+            <label class="field"><span class="field__label">Day</span><input type="date" name="date" required value="${when2.date}"></label>
+            <label class="field plan-form__time"><span class="field__label">Time</span><input type="time" name="time" value="${event.allDay ? "" : when2.time}"></label>
         </div>
         <div class="field-row plan-form__span">
             <label class="toggle"><input type="checkbox" name="allDay" ${event.allDay ? "checked" : ""}><span>All day</span></label>
-            <label class="field"><span class="field__label">Last day, if longer</span><input type="date" name="until" value="${event.endDate ?? ""}" min="${when.date}"></label>
+            <label class="field"><span class="field__label">Last day, if longer</span><input type="date" name="until" value="${event.endDate ?? ""}" min="${when2.date}"></label>
         </div>
         <label class="field"><span class="field__label">Where</span><input name="location" maxlength="180" placeholder="Optional" value="${event.location ?? ""}"></label>
         <fieldset class="choices choices--scroll plan-form__remind">
@@ -8309,7 +8501,7 @@
     paint() {
       if (!this.root || !this.trip || !this.catalog) return;
       const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), this.trip.timeZone);
-      const when = (instant) => instant ? dayName(Temporal.instantToTripLocal(instant, this.trip?.timeZone).slice(0, 10), today) : "";
+      const when2 = (instant) => instant ? dayName(Temporal.instantToTripLocal(instant, this.trip?.timeZone).slice(0, 10), today) : "";
       const head = (glyph, title, sub) => html`<header class="chapter__head">
             <span class="chapter__medal" aria-hidden="true">${icon(glyph, "icon icon--sm")}</span>
             <div class="chapter__titles"><h2 class="card__title">${title}</h2><p class="card__sub">${sub}</p></div>
@@ -8331,7 +8523,7 @@
                 ${people.length ? html`<div class="face-grid">${people.map(({ encounter, person }) => html`<button class="face-card" type="button" data-act="encounter" data-id="${encounter.id}" data-key="${encounter.id}">
                     <span class="face__avatar face__avatar--large" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
                     <strong>${person.name}</strong>
-                    <small>${[encounter.context, encounter.place, when(encounter.occurredAt)].filter(Boolean).join(" · ")}</small>
+                    <small>${[encounter.context, encounter.place, when2(encounter.occurredAt)].filter(Boolean).join(" · ")}</small>
                     ${encounter.followUpNote ? html`<em>${icon("arrow", "icon icon--xs")} ${encounter.followUpNote}</em>` : ""}
                 </button>`)}</div>` : html`<p class="muted">For example <em>Ana - guide at the fort</em>. Meeting someone again finds the same person.</p>`}
                 ${adder("person", "Name - how you met", "Add someone you met")}
@@ -8341,7 +8533,7 @@
                 ${places.length ? html`<ul class="place-list" role="list">${places.map(({ visit, place }) => html`<li data-key="${visit.id}">
                     <button class="place-row" type="button" data-act="visit" data-id="${visit.id}">
                         <span class="place-row__pin" aria-hidden="true">${icon("pin", "icon icon--sm")}</span>
-                        <span class="place-row__text"><strong>${place.name}</strong><small>${[visit.context, when(visit.occurredAt)].filter(Boolean).join(" · ")}</small></span>
+                        <span class="place-row__text"><strong>${place.name}</strong><small>${[visit.context, when2(visit.occurredAt)].filter(Boolean).join(" · ")}</small></span>
                     </button>
                 </li>`)}</ul>` : ""}
                 ${adder("place", "Place - why it mattered", "Add a place")}
@@ -8352,12 +8544,12 @@
     /** Someone from your plans, not met yet: the plan's when and where, and one tap to say you've met. */
     expectedCard(person, today) {
       const date = Temporal.instantToTripLocal(person.at, person.timeZone).slice(0, 10);
-      const when = `${dayName(date, today)}${person.until ? ` – ${dayName(person.until, today)}` : ""}${person.allDay ? "" : ` · ${clock(person.at, person.timeZone)}`}`;
+      const when2 = `${dayName(date, today)}${person.until ? ` – ${dayName(person.until, today)}` : ""}${person.allDay ? "" : ` · ${clock(person.at, person.timeZone)}`}`;
       return html`<div class="face-card face-card--expected" data-key="expected-${person.id}">
             <button class="face-card__open" type="button" data-act="plan" data-id="${person.planId}">
                 <span class="face__avatar face__avatar--large is-expected" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
                 <strong>${person.name}</strong>
-                <small>${[plainMeeting(person) ? "" : person.plan, when, person.location ? `at ${person.location}` : ""].filter(Boolean).join(" · ")}</small>
+                <small>${[plainMeeting(person) ? "" : person.plan, when2, person.location ? `at ${person.location}` : ""].filter(Boolean).join(" · ")}</small>
             </button>
             <button class="chip chip--met" type="button" data-act="met" data-id="${person.id}" aria-label="Met ${person.name}">${icon("check", "icon icon--xs")} Met</button>
         </div>`;
@@ -8746,15 +8938,15 @@
       let tripId = trips[0]?.id;
       const guess = parseCapture(content, { now: /* @__PURE__ */ new Date(), timeZone: trips[0]?.timeZone ?? Temporal.systemTimeZone() });
       const fromKind = { thing: "packing", task: "task", event: "itinerary", expense: "expense", note: "note" };
-      let destination = guess?.beforeTrip ? "preparation" : fromKind[guess?.kind ?? "note"] ?? "note";
+      let destination2 = guess?.beforeTrip ? "preparation" : fromKind[guess?.kind ?? "note"] ?? "note";
       let cadence = "flexible";
       let documentTrip;
       const body = (message = "") => html`<form class="form">
             <label class="field"><span class="field__label">Note</span><textarea name="content" rows="2" maxlength="2000" required>${content}</textarea></label>
             <fieldset class="choices"><legend class="field__label">What is it</legend>
-                ${DESTINATIONS.map((option) => html`<button class="chip ${destination === option.value ? "is-on" : ""}" type="button" data-act="dest" data-value="${option.value}">${option.label}</button>`)}
+                ${DESTINATIONS.map((option) => html`<button class="chip ${destination2 === option.value ? "is-on" : ""}" type="button" data-act="dest" data-value="${option.value}">${option.label}</button>`)}
             </fieldset>
-            ${destination === "document" ? html`<fieldset class="choices choices--scroll"><legend class="field__label">Keep it for</legend>
+            ${destination2 === "document" ? html`<fieldset class="choices choices--scroll"><legend class="field__label">Keep it for</legend>
                 <button class="chip ${documentTrip ? "" : "is-on"}" type="button" data-act="doc-trip" data-value="">Every journey</button>
                 ${trips.map((trip) => html`<button class="chip ${documentTrip === trip.id ? "is-on" : ""}" type="button" data-act="doc-trip" data-value="${trip.id}">${trip.name}</button>`)}
             </fieldset>
@@ -8764,10 +8956,10 @@
             </div>` : html`<fieldset class="choices choices--scroll"><legend class="field__label">Journey</legend>
                 ${trips.map((trip) => html`<button class="chip ${tripId === trip.id ? "is-on" : ""}" type="button" data-act="trip" data-value="${trip.id}">${trip.name}</button>`)}
             </fieldset>`}
-            ${destination === "itinerary" ? html`<label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" required value="${guess?.when ?? ""}"></label>` : ""}
-            ${destination === "expense" ? html`<div class="field-row"><label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" required value="${guess?.amount ?? ""}"></label>
+            ${destination2 === "itinerary" ? html`<label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" required value="${guess?.when ?? ""}"></label>` : ""}
+            ${destination2 === "expense" ? html`<div class="field-row"><label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" required value="${guess?.amount ?? ""}"></label>
                 <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" value="${guess?.category ?? ""}"></label></div>` : ""}
-            ${destination === "habit" ? html`<fieldset class="choices"><legend class="field__label">How often</legend>${["daily", "weekly", "flexible"].map((value) => html`<button class="chip ${cadence === value ? "is-on" : ""}" type="button" data-act="cadence" data-value="${value}">${value === "flexible" ? "When it fits" : value === "daily" ? "Daily" : "Weekly"}</button>`)}</fieldset>` : ""}
+            ${destination2 === "habit" ? html`<fieldset class="choices"><legend class="field__label">How often</legend>${["daily", "weekly", "flexible"].map((value) => html`<button class="chip ${cadence === value ? "is-on" : ""}" type="button" data-act="cadence" data-value="${value}">${value === "flexible" ? "When it fits" : value === "daily" ? "Daily" : "Weekly"}</button>`)}</fieldset>` : ""}
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions"><button class="btn btn--primary" type="submit">Move it</button></div>
         </form>`;
@@ -8784,7 +8976,7 @@
         body: body(),
         onAction: (action, sheet) => {
           const value = action.dataset.value ?? "";
-          if (action.dataset.act === "dest") destination = value;
+          if (action.dataset.act === "dest") destination2 = value;
           else if (action.dataset.act === "trip") tripId = value;
           else if (action.dataset.act === "doc-trip") documentTrip = value ? value : void 0;
           else if (action.dataset.act === "cadence") cadence = value;
@@ -8799,21 +8991,21 @@
           try {
             if (text && text !== content) await this.context.deps.inbox.update(id, text);
             await this.context.deps.inbox.organize(id, {
-              destination,
-              ...destination === "document" ? {
+              destination: destination2,
+              ...destination2 === "document" ? {
                 documentKind: guessDocumentKind(text),
                 documentScope: documentTrip ? "trip" : "global",
                 ...documentTrip ? { tripId: documentTrip } : {},
                 documentReference: formValue(form, "reference"),
                 documentUrl: formValue(form, "url")
               } : tripId ? { tripId } : {},
-              ...destination === "itinerary" ? { startsAtLocal: formValue(form, "when") } : {},
-              ...destination === "expense" && amount ? { amount, categoryName: formValue(form, "category") } : {},
-              ...destination === "habit" ? { cadence } : {}
+              ...destination2 === "itinerary" ? { startsAtLocal: formValue(form, "when") } : {},
+              ...destination2 === "expense" && amount ? { amount, categoryName: formValue(form, "category") } : {},
+              ...destination2 === "habit" ? { cadence } : {}
             });
             this.context.changed();
             await this.refresh();
-            toast(`Moved to ${this.context.deps.inbox.destinationLabel(destination)}`, void 0, "good");
+            toast(`Moved to ${this.context.deps.inbox.destinationLabel(destination2)}`, void 0, "good");
             return true;
           } catch (error) {
             repaint(sheet, errorMessage(error));
@@ -9148,7 +9340,7 @@
 
   // src/presentation/screens/guide.ts
   var FOCUS_GUIDE_KEY = "ayana.focus-guide";
-  var PARTS = [
+  var PARTS2 = [
     {
       id: "home",
       icon: "home",
@@ -9172,9 +9364,10 @@
         html`It knows people too: <em>met Ana at the café</em> is someone met; <em>meet Ravi friday 5pm</em> is someone to meet, a plan with them in it. <em>hope to…</em> is an intention for the journey; <em>… daily</em> is a habit.`,
         html`A whole line becomes a group: a heading, a colon or dash, then things with commas.`,
         html`Write times and days loosely: <em>dinner at 8</em>, <em>lunch at noon</em>, <em>in 2 days</em>, <em>the 12th</em>, <em>next week</em>, <em>spent 450 on taxi yesterday</em>. A small slip like <em>fridya</em> is fine. When a line could mean two things, like <em>dinner 8</em> (eight o'clock or eight spent) or <em>next friday</em> said early in the week (this Friday or the one after), the other reading waits under the guess, one tap away.`,
+        html`Ask it, too: <em>how much did I spend on food</em>, <em>what's tomorrow</em>, <em>what's left to pack</em>, <em>what do I still owe</em>, <em>who am I meeting</em>. The answer shows in the bar and nothing is saved; Enter opens the part it came from. A name or a page takes you there: <em>open Goa</em>, <em>money</em>, <em>settings</em>.`,
         html`With no journey open, things go to <strong>Your things</strong> and anything else waits in the <strong>Inbox</strong>, to be moved later.`
       ],
-      tries: ["charger", "3 t-shirts", "Toiletries: toothbrush, paste, razor?", "buy sunscreen", "dinner 8pm tomorrow", "call the bank friday", "before I go: water the plants", "₹450 taxi", "spent 300 on lunch yesterday", "dinner tmrw at 8", "pay homestay 3200 by friday", "bought a scarf", "meet Ravi at the station friday 5pm", "met Ana at the café", "hope to see the sunrise from the hill", "stretch daily", "note: the sunset from the fort is worth the climb"]
+      tries: ["charger", "3 t-shirts", "Toiletries: toothbrush, paste, razor?", "buy sunscreen", "dinner 8pm tomorrow", "call the bank friday", "before I go: water the plants", "₹450 taxi", "spent 300 on lunch yesterday", "dinner tmrw at 8", "pay homestay 3200 by friday", "bought a scarf", "meet Ravi at the station friday 5pm", "met Ana at the café", "hope to see the sunrise from the hill", "stretch daily", "note: the sunset from the fort is worth the climb", "how much did I spend on food", "what's tomorrow", "what's left to pack"]
     },
     {
       id: "days",
@@ -9329,7 +9522,7 @@
     paint() {
       if (!this.root) return;
       const trip = this.trip;
-      const parts = PARTS.filter((part) => !part.desktopOnly || mouseFirst());
+      const parts = PARTS2.filter((part) => !part.desktopOnly || mouseFirst());
       morph(this.root, html`<div class="page guide" ${trip ? html`style="--hue:${tripHue(trip.id)}"` : ""}>
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
             <header class="page-head">
@@ -10974,6 +11167,104 @@
     }
   };
 
+  // src/presentation/views/answers.ts
+  var PART_NAMES = {
+    days: "Days",
+    company: "People & places",
+    money: "Money",
+    things: "Things",
+    rhythm: "Rhythm",
+    journal: "Journal"
+  };
+  var PART_ICONS = {
+    days: "calendar",
+    company: "pin",
+    money: "wallet",
+    things: "bag",
+    rhythm: "sparkle",
+    journal: "note"
+  };
+  var PLACES2 = {
+    home: { name: "Home", hash: Routes.home, icon: "home" },
+    journeys: { name: "All journeys", hash: Routes.journeys, icon: "suitcase" },
+    library: { name: "Your things", hash: Routes.things, icon: "bag" },
+    settings: { name: "Settings", hash: Routes.settings, icon: "settings" },
+    inbox: { name: "Inbox", hash: Routes.inbox, icon: "inbox" },
+    people: { name: "People", hash: Routes.people, icon: "pin" },
+    documents: { name: "Documents", hash: Routes.documents, icon: "passport" },
+    guide: { name: "How Ayana works", hash: Routes.guide, icon: "help" }
+  };
+  var LEFT_LABELS = {
+    pack: "Still to pack",
+    away: "Not yet with you",
+    return: "Still to pack for home",
+    home: "Still to unpack"
+  };
+  function whereTo(ask, tripId) {
+    if (ask.kind === "go") {
+      if (ask.place) return { hash: PLACES2[ask.place].hash };
+      const id = ask.tripId ?? tripId;
+      return id ? { hash: Routes.trip(id), ...ask.part ? { chapter: ask.part } : {} } : void 0;
+    }
+    if (!tripId) return void 0;
+    const chapter = ask.kind === "spent" || ask.kind === "owed" ? "money" : ask.kind === "left" ? "things" : ask.kind === "meeting" ? "company" : "days";
+    return { hash: Routes.trip(tripId), chapter };
+  }
+  function goView(ask, journeyName) {
+    if (ask.place) return { icon: PLACES2[ask.place].icon, label: "Go to", body: html`<strong>${PLACES2[ask.place].name}</strong>` };
+    const part = ask.part ? PART_NAMES[ask.part] : void 0;
+    return {
+      icon: ask.part ? PART_ICONS[ask.part] : "suitcase",
+      label: "Go to",
+      body: journeyName ? html`<strong>${journeyName}</strong>${part ? html`<small>${part}</small>` : ""}` : html`<strong>${part ?? "Journey"}</strong><small>open a journey first</small>`
+    };
+  }
+  var ASK_WITHOUT_JOURNEY = { icon: "help", label: "Ask", body: html`<strong>Open a journey to ask about it</strong>` };
+  var ASK_LOADING = { icon: "help", label: "Ask", body: html`<strong>…</strong>` };
+  var few = (titles, count = 3) => titles.slice(0, count).join(", ") + (titles.length > count ? `, +${titles.length - count}` : "");
+  function when(entry) {
+    return entry.at && !entry.allDay ? `${clock(entry.at, entry.timeZone ?? Temporal.systemTimeZone())} ${entry.title}` : entry.title;
+  }
+  function answerView(answer, today) {
+    switch (answer.kind) {
+      case "spent": {
+        const label = ["Spent", answer.on ? `on ${answer.on.toLocaleLowerCase()}` : "", answer.day ? `· ${dayName(answer.day, today).toLocaleLowerCase()}` : ""].filter(Boolean).join(" ");
+        if (!answer.count) return { icon: "wallet", label, body: html`<strong>Nothing yet</strong>` };
+        const shape = !answer.on && answer.categories.length > 1 ? few(answer.categories.map((entry) => `${entry.name} ${money(entry.amount, answer.currency)}`), 2) : plural2(answer.count, "payment");
+        return { icon: "wallet", label, body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${shape}</small>` };
+      }
+      case "day": {
+        const label = dayName(answer.date, today);
+        if (answer.past) return { icon: "calendar", label, body: html`<strong>That day has passed</strong>` };
+        if (!answer.entries.length) return { icon: "calendar", label, body: html`<strong>Nothing planned</strong>` };
+        return { icon: "calendar", label, body: html`<strong>${plural2(answer.entries.length, "thing")}</strong><small>${few(answer.entries.map(when))}</small>` };
+      }
+      case "next": {
+        const entry = answer.entry;
+        if (!entry) return { icon: "clock", label: "Next", body: html`<strong>Nothing coming up</strong>` };
+        const day = entry.at ? dayName(Temporal.dateInTimeZone(new Date(entry.at), entry.timeZone ?? Temporal.systemTimeZone()), today) : "";
+        return { icon: "clock", label: "Next", body: html`<strong>${entry.title}</strong><small>${[day, entry.at && !entry.allDay ? clock(entry.at, entry.timeZone ?? Temporal.systemTimeZone()) : ""].filter(Boolean).join(" · ")}</small>` };
+      }
+      case "left": {
+        const label = LEFT_LABELS[answer.mode];
+        if (!answer.names.length) return { icon: "bag", label, body: html`<strong>Nothing left</strong>` };
+        return { icon: "bag", label, body: html`<strong>${answer.names.length} of ${answer.total}</strong><small>${few(answer.names, 4)}</small>` };
+      }
+      case "owed":
+        if (!answer.entries.length) return { icon: "wallet", label: "Still to pay", body: html`<strong>Nothing to pay</strong>` };
+        return { icon: "wallet", label: "Still to pay", body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
+      case "todo":
+        if (!answer.entries.length) return { icon: "task", label: "To do", body: html`<strong>Nothing to do</strong>` };
+        return { icon: "task", label: "To do", body: html`<strong>${plural2(answer.entries.length, "to-do")}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
+      case "meeting": {
+        const [first] = answer.people;
+        if (!first) return { icon: "pin", label: "Expecting", body: html`<strong>No one expected</strong>` };
+        const soonest = `${dayName(Temporal.dateInTimeZone(new Date(first.at), first.timeZone), today)} · ${first.plan}`;
+        return { icon: "pin", label: "Expecting", body: html`<strong>${few(answer.people.map((person) => person.name))}</strong><small>${soonest}</small>` };
+      }
+    }
+  }
+
   // src/presentation/shell.ts
   var KIND_WORDS = {
     thing: { label: "Pack", icon: "bag" },
@@ -11029,7 +11320,7 @@
                     <a class="dock__btn" href="#/" data-nav="home" aria-label="Home">${icon("home")}</a>
                     <form class="capture" data-capture autocomplete="off">
                         <button class="capture__plus" type="button" data-act="plus" aria-label="Add something">${icon("plus")}</button>
-                        <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note" enterkeyhint="done" data-capture-input>
+                        <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add or ask anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note; or a question, or where to go" enterkeyhint="done" data-capture-input>
                         <button class="capture__go" type="submit" aria-label="Add">${icon("arrow")}</button>
                     </form>
                     <a class="dock__btn dock__bag" href="#/things" data-nav="shortcut" data-bag aria-label="Your things">
@@ -11309,6 +11600,44 @@
       if (this.chosenReading?.text === text) return this.chosenReading.intent;
       return this.forcedKind ? captureAs(text, this.forcedKind, this.captureContext()) : parseCapture(text, this.captureContext());
     }
+    /** A question or jump ("how much did I spend", "open Goa"), unless a kind was chosen to keep it as. */
+    ask() {
+      const text = this.input.value;
+      if (!text.trim() || this.forcedKind || this.chosenReading?.text === text) return void 0;
+      return parseAsk(text, { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(this.activeTarget()) });
+    }
+    askView(ask) {
+      if (ask.kind === "go") return goView(ask, this.trips.find((trip) => trip.id === (ask.tripId ?? this.activeTarget()?.id))?.name);
+      const target = this.activeTarget();
+      if (!target) return ASK_WITHOUT_JOURNEY;
+      const key2 = `${target.id}|${this.input.value}`;
+      if (this.answered?.key !== key2) {
+        void this.deps.journeys.answer(ask, target.id).then((answer) => {
+          this.answered = { key: key2, answer };
+          if (`${this.activeTarget()?.id}|${this.input.value}` === key2) this.paintHint();
+        }, () => void 0);
+        return ASK_LOADING;
+      }
+      return this.answered.answer ? answerView(this.answered.answer, Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), target.timeZone ?? Temporal.systemTimeZone())) : ASK_WITHOUT_JOURNEY;
+    }
+    /** Enter on a question or jump goes where it lives; nothing is saved. */
+    go(ask) {
+      const where = whereTo(ask, this.activeTarget()?.id);
+      if (!where) {
+        this.input.focus();
+        return;
+      }
+      if (where.chapter) {
+        try {
+          sessionStorage.setItem(FOCUS_CHAPTER_KEY, where.chapter);
+        } catch {
+        }
+      }
+      haptic(4);
+      this.closeCapture();
+      this.input.blur();
+      this.deps.router.go(where.hash);
+    }
     describe(intent) {
       const target = this.activeTarget();
       const zone = target?.timeZone ?? Temporal.systemTimeZone();
@@ -11356,6 +11685,21 @@
       if (!this.hint) return;
       const focused = document.activeElement === this.input;
       this.paintPlus(focused || Boolean(this.input.value));
+      const ask = this.ask();
+      if (ask) {
+        const view = this.askView(ask);
+        morph(this.hint, html`
+                <div class="capture-hint__guess" data-kind="ask" data-ask="${ask.kind}">
+                    <span class="capture-hint__icon">${icon(view.icon)}</span>
+                    <span class="capture-hint__what"><span class="capture-hint__kind">${view.label}</span>${view.body}</span>
+                    ${ask.kind !== "go" && this.trips.length > 1 ? html`<button class="capture-hint__to" type="button" data-act="target" aria-label="Ask about another journey">${icon("route", "icon icon--xs")} ${this.destination(void 0)}</button>` : ""}
+                </div>
+                <div class="capture-hint__kinds" role="radiogroup" aria-label="Keep it instead as">
+                    ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind" type="button" role="radio" aria-checked="false" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
+                </div>`);
+        this.hint.hidden = false;
+        return;
+      }
       const intent = this.intent();
       if (!focused && !intent) {
         this.hint.hidden = true;
@@ -11422,6 +11766,7 @@
       });
       this.input.addEventListener("focus", () => {
         document.documentElement.dataset.capturing = "";
+        this.answered = void 0;
         this.paintHint();
       });
       this.input.addEventListener("blur", () => {
@@ -11477,6 +11822,11 @@
       });
     }
     async save() {
+      const ask = this.ask();
+      if (ask) {
+        this.go(ask);
+        return;
+      }
       const intent = this.intent();
       if (!intent) {
         this.input.focus();

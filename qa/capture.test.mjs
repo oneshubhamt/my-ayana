@@ -390,6 +390,55 @@ describe("capture: a line that could mean two things", () => {
   });
 });
 
+describe("the + bar's questions and jumps", () => {
+  const journeys = [{ id: "goa", name: "Goa" }, { id: "hampi", name: "Hampi with Meera" }];
+  const ask = (text, inJourney = true) => Application.parseAsk(text, { ...context, journeys, inJourney });
+  test("how much was spent, on what, on which day", () => {
+    assert.deepEqual(ask("how much did I spend"), { kind: "spent" });
+    assert.deepEqual(ask("How much have we spent on food so far?"), { kind: "spent", on: "food" });
+    assert.deepEqual(ask("what did I spend yesterday"), { kind: "spent", day: "2026-09-29" });
+    assert.deepEqual(ask("spent on taxis today"), { kind: "spent", on: "taxis", day: "2026-09-30" });
+    assert.deepEqual(ask("total spent"), { kind: "spent" });
+  });
+  test("what's on a day, and what's next", () => {
+    assert.deepEqual(ask("what's tomorrow"), { kind: "day", date: "2026-10-01" });
+    assert.deepEqual(ask("what's on friday?"), { kind: "day", date: "2026-10-02" });
+    assert.deepEqual(ask("plans for the 12th"), { kind: "day", date: "2026-10-12" });
+    assert.deepEqual(ask("tomorrow"), { kind: "day", date: "2026-10-01" }, "a day alone is a question about it");
+    assert.deepEqual(ask("what's next"), { kind: "next" });
+  });
+  test("what's left, owed, to do, and who's expected", () => {
+    for (const text of ["what's left to pack", "what's left", "anything left to pack?", "what haven't I packed"]) assert.deepEqual(ask(text), { kind: "left" }, text);
+    for (const text of ["what do I still owe", "what's still to pay", "to pay"]) assert.deepEqual(ask(text), { kind: "owed" }, text);
+    for (const text of ["what's left to do", "what do I need to do", "any to-dos", "what's overdue"]) assert.deepEqual(ask(text), { kind: "todo" }, text);
+    for (const text of ["who am I meeting today", "who's expected"]) assert.deepEqual(ask(text), { kind: "meeting" }, text);
+  });
+  test("going somewhere: a page, a journey by name, or a part of one", () => {
+    assert.deepEqual(ask("money"), { kind: "go", part: "money" });
+    assert.deepEqual(ask("open the journal"), { kind: "go", part: "journal" });
+    assert.deepEqual(ask("settings"), { kind: "go", place: "settings" });
+    assert.deepEqual(ask("go to your things"), { kind: "go", place: "library" });
+    assert.deepEqual(ask("Goa"), { kind: "go", tripId: "goa" });
+    assert.deepEqual(ask("open goa money"), { kind: "go", tripId: "goa", part: "money" });
+    assert.deepEqual(ask("open hampi"), { kind: "go", tripId: "hampi" }, "the start of a name is enough after 'open'");
+    assert.deepEqual(ask("people"), { kind: "go", part: "company" });
+    assert.deepEqual(ask("people", false), { kind: "go", place: "people" }, "with no journey in view, people means everyone");
+  });
+  test("a line to keep is never taken for a question", () => {
+    const keep = ["charger", "journal", "notes", "3 t-shirts", "₹450 taxi", "spent 450 on taxi", "spent the day at the beach", "dinner 8", "dinner 8pm tomorrow",
+      "call the bank friday", "todo: passport photos", "pay rent by the 2nd", "met Ana at the café", "meet Ravi friday 5pm", "hope to see the sunrise",
+      "stretch daily", "what a view from the fort", "Toiletries: toothbrush, paste", "buy sunscreen", "money belt", "home made pickle"];
+    for (const text of keep) assert.equal(ask(text), undefined, text);
+  });
+  test("any text is read as a question, a jump or nothing, and never throws", async () => {
+    const words = ["how much", "what's", "spent", "on", "food", "tomorrow", "left", "to pack", "open", "goa", "money", "who", "meeting", "?", "next", "the 12th", "₹", "3"];
+    await forAll((gen) => gen.list((g) => g.pick(words), 0, 8).join(" "), (text) => {
+      const read = ask(text);
+      assert.ok(read === undefined || ["go", "spent", "day", "next", "left", "owed", "todo", "meeting"].includes(read.kind), text);
+    }, { runs: 400 });
+  });
+});
+
 describe("written lists", () => {
   const line = (text) => Application.parseThingsLine(text);
 

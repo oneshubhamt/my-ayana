@@ -461,6 +461,17 @@ function readWhen(text: string, context: CaptureContext, options: WhenOptions): 
     return { date, hour: hour ?? 12, minute, hasTime, ...(dayFrom ? { dayFrom } : {}), ...(otherDate ? { otherDate } : {}), rest: tidy(rest.replace(/\s+(at|on|by|around)\s*$/i, "")) };
 }
 
+/** A day named in the words ("tomorrow", "on friday", "the 12th"), and the words without it. For questions to the + bar. */
+export function dayIn(text: string, context: CaptureContext): { readonly date: string; readonly rest: string } | undefined {
+    const found = findWhen(text, context);
+    return found?.dayFrom && !found.hasTime ? { date: found.date, rest: found.rest } : undefined;
+}
+
+/** The kind of spending some words are about: "taxis" are Transport. */
+export function spendingCategoryOf(words: string): string | undefined {
+    return guessSpendingCategory(words);
+}
+
 /** The day money was spent or someone was met: a bare weekday is the last one; a day still to come is not a past day. */
 function dayGone(found: FoundWhen, context: CaptureContext): string | undefined {
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);

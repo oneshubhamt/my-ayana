@@ -48,6 +48,33 @@ describe("the + bar", () => {
     await page.until(async () => (await page.stored()).expenses.some((expense) => expense.amount === 8 && expense.note === "Dinner"), "It is saved as money spent.");
   });
 
+  test("a question is answered in the bar, and Enter goes where the answer lives, saving nothing", async () => {
+    const { page, trip } = await journeyPage();
+    const before = await page.stored();
+    await page.type("how much did I spend");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.ask === "spent" && /[0-9]/.test(document.querySelector(".capture-hint__what strong")?.textContent ?? "")`, "What was spent shows in the bar.");
+    await page.type("what's tomorrow");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.ask === "day"`, "A day is a question about it.");
+    await page.type("money");
+    await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
+    await page.waitFor(`location.hash === ${JSON.stringify(`#/trip/${trip.id}`)} && Math.abs(document.querySelector("#chapter-money")?.getBoundingClientRect().top ?? 999) < 160 && document.querySelector("[data-capture-input]").value === ""`, "“money” opens the journey at its money.");
+    await page.type("settings");
+    await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
+    await page.waitFor(`location.hash === "#/settings"`, "“settings” goes to Settings.");
+    const after = await page.stored();
+    for (const store of ["expenses", "itineraryEvents", "workItems", "tripItems", "journalEntries", "inbox"]) assert.equal(after[store]?.length, before[store]?.length, `nothing added to ${store}`);
+  });
+
+  test("a question can still be kept as something, with one tap", async () => {
+    const { page } = await journeyPage();
+    await page.type("journal");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "thing"`, "“journal” is a thing to pack, not the journal page.");
+    await page.type("money");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "ask"`, "“money” goes to the money.");
+    await page.click('[data-act="kind"][data-kind="thing"]');
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "thing"`, "One tap keeps it as a thing instead.");
+  });
+
   test("what is saved lands where it belongs, on the journey's own clock", async () => {
     const { page } = await journeyPage();
     const before = await page.stored();

@@ -94,6 +94,30 @@ describe("the + bar keeps what it understood, where it belongs", () => {
   });
 });
 
+describe("the + bar answers questions from what is kept, and changes nothing", () => {
+  test("spending, a day, what's left, what's owed, to-dos and who's expected", async () => {
+    const { app, trip } = await journey();
+    for (const line of ["₹120 chai", "₹450 taxi", "₹300 lunch", "₹200 tea yesterday", "dinner 8pm tomorrow", "charger", "3 t-shirts",
+      "pay homestay ₹3200 on friday", "call the homestay tomorrow 6pm", "meet Ravi friday 5pm"]) await say(app, trip.id, line, now);
+    const before = await everything(app);
+    const answer = (ask) => app.journeys.answer(ask, trip.id, now);
+
+    const all = await answer({ kind: "spent" });
+    assert.deepEqual([all.total, all.count, all.categories[0]], [1070, 4, { name: "Food", amount: 620 }]);
+    assert.deepEqual([(await answer({ kind: "spent", on: "food" })).total, (await answer({ kind: "spent", on: "taxis" })).on], [620, "Transport"]);
+    assert.equal((await answer({ kind: "spent", day: "2026-09-29" })).total, 200, "only what was spent that day");
+    assert.deepEqual((await answer({ kind: "day", date: "2026-10-01" })).entries.map((entry) => entry.title), ["Call the homestay", "Dinner"], "in time order");
+    assert.equal((await answer({ kind: "day", date: "2026-09-29" })).past, true);
+    assert.deepEqual((await answer({ kind: "left" })).names.sort(), ["Charger", "T-shirts"]);
+    assert.equal((await answer({ kind: "owed" })).total, 3200);
+    assert.deepEqual((await answer({ kind: "todo" })).entries.map((entry) => entry.title), ["Call the homestay"]);
+    assert.deepEqual((await answer({ kind: "meeting" })).people.map((person) => person.name), ["Ravi"]);
+    assert.equal((await answer({ kind: "next" })).entry.title, "Call the homestay");
+
+    assert.deepEqual(await everything(app), before, "asking changed nothing");
+  });
+});
+
 describe("filling a journey with things", () => {
   test("the starter set is added once, with essentials marked", async () => {
     const { app } = await journey();
