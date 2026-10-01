@@ -1,15 +1,89 @@
 # The + bar's reader: the lattice design
 
-How the + bar should read a line, designed from first principles. This is a plan to agree on before building; nothing here is built yet.
+How the + bar should read a line, designed from first principles. Phases 0 to 3 are built (see *Phases*); the rest is the plan.
 
 The reader in use today is rule-based: an ordered list of patterns where the first match wins, with questions, acts and new kinds added as gates. It is kept, unchanged, as the **rules** engine (its last commit before this design is `2ec7bef`, tagged `parser-rules-v1` locally). The new **lattice** engine is built beside it, and a setting chooses between them, so both can be tried live and compared phrase by phrase.
 
 ## What it must be
 
 - **Simple on the surface.** One guess, at most one "or", a short list only when several of your records match, the chips. The design below changes nothing a person has to learn.
+- **Generic.** It reads by the rules of language, not by knowing particular words. A word it has never seen ("pack a blicket", "zorp 450") reads as well as one it has (see *Grammar, not word lists*).
+- **Tolerant.** People write in fragments, in their own English, and more and more by dictation. Grammar is evidence, never a gate: a line that breaks the rules is still read.
 - **Well defined.** One pure function: the same line and context always give the same reading, and every reading can say why.
-- **Superior, measurably.** Not just different: better on a labelled corpus, by the measures in *Proving it's better*, and never worse on the lines that already read well.
-- **Local, small, fast.** Offline, no network, no model files; a keystroke read in under 2 ms with 10,000 records.
+- **Superior, measurably.** Not just different: better on lines labelled by reasoning, by the measures in *Proving it's better*, and never worse on the lines that already read well.
+- **Local, small, fast.** Offline, no network, no large model files; a keystroke read in under 2 ms with 10,000 records.
+
+## Reasoning over precedent
+
+Neither the rules engine's behaviour nor this design's own earlier choices are kept because they exist. Each is kept when it is right, and the reason is written down. Agreeing with the rules engine is not the goal; reading well is.
+
+## Grammar, not word lists
+
+The reader exists so that anyone, with any vocabulary, can write a line and have it understood within what the app does, including words nobody thought to list. So it must not depend on knowing what *sunscreen* or *museum* means. It depends on how language works, plus what it can learn.
+
+### What may be listed, and what may not
+
+Words fall into three groups:
+
+| Group | Examples | Listed? |
+| --- | --- | --- |
+| **Grammar** (closed classes: small, finite, the same for everyone) | pronouns (*I, we, my*), articles (*a, the*), prepositions (*at, for, with*), helper verbs (*was, will, need to*), question words, numbers, weekdays, months, currencies, units (*hours, km, x3*), fillers (*um, okay so*) | **Yes**: listing these *is* the grammar |
+| **The app's own words** (finite, because what the app does is finite) | its kinds and acts: *pack, pay, owe, meet, met, remind, budget, journey, document, packed, paid, done, cancel, hope to, daily* | **Yes**, as the words for its features |
+| **The world** (open classes: never-ending) | things, places, foods, activities, brands: *charger, museum, taxi, kayaking* | **Never to decide a kind.** At most a soft hint for a detail (a category), which structure, your records and your corrections all override |
+
+### What decides the kind: structure
+
+| Evidence | Reads as | Works on unseen words because |
+| --- | --- | --- |
+| **The shape of the line** | a bare noun or a list: things. A sentence, a subject and a verb (*we loved…*, *the sunset was…*): a note. A question word, *?* or a question's word order (*is the museum open*): a question | it looks at how the words are arranged, not which they are |
+| **Word forms** | *-ed* or a past form: it happened (money, the journal). A verb first with no subject: an instruction (a to-do). *-ing*: an activity | suffixes and position give a part of speech to any word, as taggers do for unknown words |
+| **Numbers** | their form (`8:30`, `8pm`, `₹450`, `2k`, `x3`), size (450 can't be an hour; 8 is an unlikely price), position (a count before the noun, a time after it or after *at*) and unit (*3 hours* is a duration, never money) | numbers are read by what they are, not by the noun beside them |
+| **Days and times** | a plan, or a due day | the days and times are themselves grammar |
+| **Names and the app's words** | a person (*met Priya*), an act (*packed the charger*) | names are matched to your people, the app's words are its own |
+
+### Where knowledge of the world comes from
+
+Some details do need world knowledge: which spending group *zorp* belongs in, whether *dinner* means the evening. It comes from general sources, in this order:
+
+1. **Your own records.** You kept *zorp* under transport last time.
+2. **Word meanings learned from text.** Small word vectors built from word fragments, so even an unseen word gets a meaning (*sunblock* lands near *sunscreen*). See *The records index*.
+3. **Your corrections**, if you turn learning on.
+4. **Starter lists** (the app's spending groups, its belongings) as soft hints only, overridden by any of the above.
+
+When none of these knows a word, structure decides alone. When structure can't decide either (*kayak tomorrow*: a plan, or a to-do?), the honest answer is the "or". That is the design working, not a gap.
+
+### Tolerant by design
+
+The reader is written for how people actually write a quick line, not for textbook English:
+
+- **Notes are written like headlines.** No *a* or *the*, no subject, no helper verb: *taxi 450*, *call mom*, *museum tmrw*.
+- **Grammar varies and slips.** Indian English and other Englishes, mixed words (*chai*, *auto*, *dhaba*), wrong forms (*we goes*, *2 shirt*), unusual order (*tomorrow morning breakfast with Priya*).
+- **Dictation has its own errors.** Speech to text adds and drops things: no punctuation, run-on lines, fillers (*um*, *okay so*), politeness (*please*), numbers as words (*eight*, *four fifty*), *p.m.* with dots, homophones (*for/4*, *to/two*), names not capitalised, a misheard word.
+- **Typing slips**: letters missing, extra, wrong or swapped (*tursday*, *chargr*).
+
+So the rules of grammar are **costs, never prohibitions**:
+- missing little words cost nothing;
+- fillers and politeness cost almost nothing;
+- a wrong form reads as the nearest right one, at a small cost;
+- unusual order costs a little more;
+- nothing is forbidden except an explicit prefix's override.
+
+A line that half-fits a frame still reads by that frame, just less surely, and entropy says so.
+
+### Not flattening
+
+The rules engine has many subtle behaviours, and the lattice must not lose them in the name of uniformity. Each one gets one question: *is it a general rule, or a fact about one word?*
+
+- **A general rule is kept**, made explicit as a feature with a cost, and given a test. For example, *spent* plus a duration is not money; a ₹ amount is money wherever it sits; a bare number after a meal is likelier an hour.
+- **A fact about one word goes**, replaced by the structure it stood in for. For example, *sun cream* is not Sunday (a weekday is a day only where a day can stand); *hat* is a belonging, so *bought a hat* is packing (a past verb plus an amount is spending).
+
+### Grammar and data, balanced
+
+Like a person reading, the reader uses both:
+- **Structure:** the frames and the evidence above, written as rules a person can read.
+- **Data:** the weights of that evidence, fitted to labelled lines; word meanings, learned from text; your records and corrections.
+
+The statistical model below is exactly this split: its features are generic and structural, and its weights are learned. So what it learns about *taxi 450* carries over to *zorp 450*.
 
 ## The five shortfalls it answers
 
@@ -20,6 +94,8 @@ The reader in use today is rule-based: an ordered list of patterns where the fir
 | The "or" readings are handwritten special cases | The "or" is the cheapest *other* reading, shown when it is close |
 | Each line is read many times | Each line is read once, into a lattice everything else works from |
 | Matching your records is three fixed scores, with no typo tolerance | An index of your records that matches by spelling, by sound and by meaning; a match is just another piece with a cost |
+
+And a sixth, found once the lattice could read: both engines lean on lists of world words, so a word missing from a list is misread (*zorp 450* as a thing to pack). *Grammar, not word lists* answers it.
 
 ## The function
 
@@ -39,12 +115,13 @@ The line is split into words, and **scanners** each look for one kind of piece:
 
 | Scanner | Finds | Example |
 | --- | --- | --- |
-| Time | a clock time | `8pm`, `at 8`, `noon` |
+| Time | a clock time | `8pm`, `at 8`, `8 p.m.`, `noon`, `at eight` |
 | Day | a day, or a span of days | `tomorrow`, `the 12th`, `12-18 oct`, `for 3 nights` |
-| Amount | money, with or without a currency | `₹450`, `300 rs`, `2.5k` |
-| Quantity | a count of things | `3`, `x4` |
-| Verb | the words that decide a kind or an act | `met`, `paid`, `packed`, `hope to`, `before I go`, `what's` |
-| Name | someone you know | `Ravi`, `Meera` |
+| Number | money, a count, a duration or an hour, each with its evidence: form, size, position, unit | `₹450`, `300 rs`, `2.5k`, `x4`, `3 hours`, `four fifty` |
+| Grammar | the closed-class words: pronouns, articles, prepositions, helpers, question words, fillers | `we`, `the`, `at`, `was`, `what's`, `um` |
+| The app's words | the words for its kinds and acts | `met`, `paid`, `packed`, `hope to`, `before I go`, `remind me` |
+| Word form | each word's likely part of speech, from its ending and position | `rented` (past verb), `kayaking` (activity), `blickets` (plural noun) |
+| Name | someone you know | `Ravi`, `Meera`, `priya` |
 | Record | one of your records, fuzzily | `charger`, `chargr`, `the homestay` |
 | Word | any word at all, as itself | everything |
 
@@ -53,7 +130,7 @@ Each piece covers a run of words and carries a **cost**: how much it would take 
 ```
  dinner   with   Ravi   friday   8pm
  ●───────●──────●──────●────────●──────●
-  word     verb   name    day     time
+  noun     prep   name    day     time
   word     word   word    word    word
 ```
 
@@ -61,16 +138,19 @@ Every word always has a plain *word* edge, so there is always at least one path 
 
 ### Stage 2: every candidate reading
 
-A **frame** is the shape of a kind of line, written as a small grammar over pieces:
+A **frame** is the shape of a kind of line, written as a small grammar over pieces, by structure rather than by particular words:
 
-- *plan*: words, then one or more days or times, then words
-- *spending*: an amount and words, in either order
-- *person to meet*: `meet` / `dinner with` …, names, then a day or time
-- *act*: an act verb, then one of your records, then its change
-- *question*: a question word, then what it asks about
+- *things*: noun phrases, alone or in a list, perhaps with counts
+- *plan*: anything, with a day or a time
+- *to-do*: an instruction (a verb first, or *need to*, *remind me*), perhaps with a due day
+- *spending*: an amount (by its evidence) with what it was for; or a past verb with an amount
+- *person to meet*: the app's meeting words, names, perhaps a day or time
+- *note*: a sentence, or a feeling about something
+- *act*: one of the app's act words, then one of your records, then its change
+- *question*: a question word or question order, then what it asks about
 - … one for each kind the bar knows.
 
-Each frame is a **weighted finite-state automaton**. Running it along the lattice yields every path the frame accepts, each with a total cost. A reading is a path plus its frame.
+Each frame is a **weighted finite-state automaton**. Running it along the lattice yields every path the frame accepts, each with a total cost. A reading is a path plus its frame. Every frame may read any word, at a cost, wherever it is: a frame's expectations (what usually comes first, what it needs) make a reading cheaper or dearer, not possible or impossible.
 
 ### Stage 3: one ranking
 
@@ -91,7 +171,8 @@ Each reading's cost is a pair, compared tier first:
 
 The cost table, the probabilities, entropy and learning are one model, not four mechanisms:
 
-- Every piece and frame has **features** (a time was found; the amount had a currency; the words matched a record by sound; the frame is *spending*), and each feature has a **weight**. A reading's cost is the sum of its features' weights. The weights *are* the cost table: one readable number per feature.
+- Every piece and frame has **features** (a time was found; the amount had a currency; the number is too large for an hour; the word ends in *-ed*; the line has a subject and a verb; the words matched a record by sound; the frame is *spending*), and each feature has a **weight**. A reading's cost is the sum of its features' weights. The weights *are* the cost table: one readable number per feature.
+- **Features describe structure, not particular world words**, so a weight learned from one line applies to every line of the same shape.
 - The probability of a reading given the line is e^(−cost) divided by the sum over every reading of the line. Over a lattice of pieces this is a **semi-Markov conditional random field**, a standard and well-understood model for exactly this task: splitting a line into labelled pieces.
 - Two passes over the same lattice give everything:
   - the **Viterbi** pass (the tropical semiring: add, take the smaller) finds the best readings: the guess, the "or";
@@ -102,7 +183,7 @@ The cost table, the probabilities, entropy and learning are one model, not four 
 
 The weights start as hand-set numbers and are then **learned**, in two ways:
 
-1. **Shipped, frozen.** At test time, the weights are fitted to the labelled lines in `qa/reference/phrases.json` by gradient descent on the log-likelihood, with a penalty that keeps them small and smooth (L2 regularisation). The learned table is checked in as a constant. At runtime nothing learns: the bar is predictable, and every number in the table was earned from examples. **Cross-validation** (fit on most lines, test on the rest, in turn) shows whether it generalises rather than memorises.
+1. **Shipped, frozen.** At test time, the weights are fitted to the labelled lines (see *Proving it's better*) by gradient descent on the log-likelihood, with a penalty that keeps them small and smooth (L2 regularisation). The learned table is checked in as a constant. At runtime nothing learns: the bar is predictable, and every number in the table was earned from examples. **Cross-validation** (fit on most lines, test on the rest, in turn) shows whether it generalises rather than memorises.
 2. **Adaptive, if you switch it on.** In Settings, *Learn from my corrections* (off by default). Every time you change the guess (a chip, the "or", a pick), that is a labelled line, and the bar nudges the weights a little toward your reading.
    - It learns **only an adjustment** on top of the shipped table, pulled back toward it (a Gaussian prior centred on the shipped weights: Bayesian, so a few corrections can't overturn what thousands of examples established).
    - The adjustment is small per correction and capped overall, so it drifts slowly and can't run away.
@@ -118,12 +199,15 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 | --- | --- | --- |
 | **Exact** | `charger` → *Charger* | normalised words: case, accents, plural endings |
 | **Spelling** | `chargr`, `tooth bursh` → *Charger*, *Toothbrush* | names within one or two slips (letters missing, extra, wrong or swapped: Damerau–Levenshtein distance), found with a precomputed **Levenshtein automaton** or a BK-tree, never by comparing against every record |
-| **Sound** | `Mira` → *Meera*, `Laxmi` → *Lakshmi*, `Subham` → *Shubham* | each name reduced to a phonetic key (**Double Metaphone**), after rules for how Indian names are spelled in Latin letters (ee/i, oo/u, ks/x, w/v, aa/a, th/t, ph/f, sh/s) |
-| **Meaning** | `the cab` → *Taxi*, `cable` → *Phone charger*, `meal` → *Dinner* | a small table of **word vectors** for a curated travel vocabulary (a few thousand words), compared by cosine similarity; plus the app's own word groups (taxi, cab, auto and rickshaw are all transport) |
+| **Sound** | `Mira` → *Meera*, `Laxmi` → *Lakshmi*, `Subham` → *Shubham*, a misheard dictated name | each name reduced to a phonetic key (**Double Metaphone**), after rules for how Indian names are spelled in Latin letters (ee/i, oo/u, ks/x, w/v, aa/a, th/t, ph/f, sh/s) |
+| **Meaning** | `the cab` → *Taxi*, `cable` → *Phone charger*, `meal` → *Dinner* | **word vectors** compared by cosine similarity |
 
 - **Scoring**: the kind of match, how much of the name the words cover (rarer words weigh more, as in BM25), and a small preference for recent records (exponential decay). This becomes the Record piece's cost.
 - **Meaning is the weakest kind** on purpose: it only wins when nothing matches by spelling or sound, its cost is highest, and it is always shown first as the preview, so `remove the cab` says *Taxi · taken off* before anything happens. If its matches are spread thin, the bar lists them rather than choose (see *How sure is the bar*).
-- **The word vectors** are open data (GloVe, public domain), cut down to the travel vocabulary and stored as small integers (int8), about 150–300 KB, bundled with the app so it still opens from a file and works offline. Their size and their benefit are measured before they stay: if they don't improve the corpus measures, they go.
+- **The word vectors** serve two jobs: matching your records by meaning, and giving an unseen world word a meaning, such as its likely spending group, by its nearness to a few example words per group.
+  - **Built from word fragments** (as fastText does), so a word that isn't in the table still gets a vector from its pieces. That is what makes them work for the word nobody listed, including Indian words and spellings.
+  - Open data, cut down and stored as small integers (int8), bundled so the app still opens from a file and works offline.
+  - **Size against benefit, measured:** a whole-word table (GloVe, a few thousand words, about 150–300 KB) or a fragment table (somewhat larger, but covers any word). Whichever stays must improve the measures; if neither does, they go.
 - Built when the journey's records are first read and updated incrementally, so a keystroke never waits on it.
 
 ## How sure is the bar: entropy
@@ -137,8 +221,8 @@ It is used in five places:
 1. **Whether to offer the "or".** Not only when the runner-up is close, but whenever the readings are spread: three nearly equal readings are less certain than two, and entropy sees that where a two-way margin cannot.
 2. **One record or a list.** Over the records a line could mean: low entropy, one guess with its before → after; high, the short list to pick from. *Charger* among *Phone charger* and *Laptop charger* is decided by how spread the matches are, not by a fixed rule.
 3. **Saying it isn't sure.** When entropy is very high, the bar doesn't hide behind a confident guess: the kind in the preview is asked rather than stated ("Plan?"), and the "or" is shown. Quiet, and only when it matters.
-4. **Calibration.** On the labelled corpus, check that when the bar is 90% sure it is right about 90% of the time (the *expected calibration error*), and choose T so it is: *temperature scaling*. Then "sure" means something.
-5. **Where to improve.** A test lists the corpus lines read with the highest entropy: the lines the bar finds hardest, and so where the next scanner, frame or cost is most worth adding.
+4. **Calibration.** On the labelled lines, check that when the bar is 90% sure it is right about 90% of the time (the *expected calibration error*), and choose T so it is: *temperature scaling*. Then "sure" means something.
+5. **Where to improve.** A test lists the lines read with the highest entropy: the lines the bar finds hardest, and so where the next scanner, frame or cost is most worth adding.
 
 ## Laws the tests will state
 
@@ -147,46 +231,89 @@ It is used in five places:
 - **Reachability**: every kind can be chosen for any line (the chips).
 - **Locality**: a scanner or frame can only change lines in which it finds something.
 - **Records matter only where named**: adding records changes a line only if a Record or Name piece appears in it.
-- **Invariances**, checked by rewriting lines: `friday 8pm` reads as `8pm friday`; case, extra spaces and a trailing full stop change nothing; `₹450`, `450 rs` and `rs 450` are the same amount.
+- **Made-up words**: replacing a world word with a made-up one (*sunscreen* → *blicket*, *taxi* → *zorp*) never changes the kind confidently. At most the reading becomes less sure and offers an "or".
+- **Tolerance**, checked by rewriting lines:
+  - case, extra spaces and punctuation change nothing: `Dinner at 8.` reads as `dinner at 8`;
+  - dropping or adding little words changes nothing: `buy the sunscreen` reads as `buy sunscreen`;
+  - fillers and politeness change nothing: `um please call mom` reads as `call mom`;
+  - numbers as words read as digits: `dinner at eight` reads as `dinner at 8`;
+  - a dictated line reads as the typed one: no punctuation, *p.m.* with dots, names in lower case.
+- **Invariances**: `friday 8pm` reads as `8pm friday`; `₹450`, `450 rs` and `rs 450` are the same amount.
 - **Generated lines**: frames are grammars, so tests can *generate* lines from them (a plan with a random day and time, say) and check each is read back as that frame with those values.
 
 ## Proving it's better
 
-- **The corpus**: the 301 phrases in `qa/reference/phrases.json`, plus a held-out set written without looking at the reader, each labelled with the reading it should give.
+- **The labelled lines**, each with the reading it *should* give, decided by reasoning, not copied from either engine:
+  - the 301 phrases in `qa/reference/phrases.json`; where the rules engine reads one wrongly, its label says what is right;
+  - **made-up words**: the same phrases with their world words replaced;
+  - **loose and dictated lines**: fragments, Indian English, fillers, no punctuation, numbers as words, slips;
+  - a **held-out** set written without looking at the reader, used only to measure, never to tune.
 - **Measures**:
   - exact readings right;
   - kinds right;
   - the right reading among the guess and the "or";
   - an "or" offered when a line is genuinely ambiguous, and *not* offered when it isn't;
   - time per keystroke.
-- **Shadow comparison**: both engines read every phrase, and every disagreement is listed. The lattice engine becomes the default only if it is **decisively** better: never worse on any measure, clearly better on the ones that matter, and better to use, judged by living with both through the Settings switch, not by the numbers alone. Otherwise the rules engine stays, and the lattice stays an experiment.
+- **Shadow comparison**: both engines read every phrase, and every disagreement is listed for review. It is a report, not a target: a disagreement is fine when the lattice is the one that's right.
+- **The decision**: the lattice engine becomes the default only if it is **decisively** better: never worse on any measure, clearly better on the ones that matter, and better to use, judged by living with both through the Settings switch, not by the numbers alone. Otherwise the rules engine stays, and the lattice stays an experiment.
 
 ## Where it lives
 
-- `src/application/reader/`: `scan.ts` (scanners), `lattice.ts`, `frames.ts`, `costs.ts` (the one table: features and weights), `rank.ts` (Viterbi and k-best, forward pass, entropy), `index.ts` (records), `learn.ts` (fitting the weights, offline and adaptive), `read.ts` (the function).
+- `src/application/reader/`:
+  - `scan.ts`: the scanners;
+  - `vocabulary.ts`: grammar words and the app's own words, nothing from the world;
+  - `frames.ts`;
+  - `costs.ts`: the one table of features and weights;
+  - `rank.ts`: Viterbi and k-best, the forward pass, entropy;
+  - `engine.ts`: the reading;
+  - later, `index.ts` (records), `meaning.ts` (word vectors) and `learn.ts` (fitting the weights, offline and adaptive).
 - Both engines answer the same interface (`src/application/reader/reading.ts`): `read()` gives one `LineReading`, and `settle()` decides it once records are known, for the preview and Enter alike. The rules engine (`reader/rules.ts`) is today's reader behind it. *(Built in phase 1.)*
-- *Reading the + bar* in Settings: Rules, or Lattice (experimental), selectable once the lattice engine reads. *(Built in phase 1.)*
-- *Learn from my corrections* in Settings, off by default (phase 7).
+- *Reading the + bar* in Settings: Rules, or Lattice (experimental). *(Built in phases 1 and 3.)*
+- *Learn from my corrections* in Settings, off by default (phase 8).
 
 ## Phases
 
 0. **Done**: today's reader preserved; undo restores records with their own identity.
-1. **Done: one reading function**: `LineReading` and `settle` in `src/application/reader/`, the rules engine behind them, the decision moved out of the screen, and the Settings switch (the lattice choice waits until it is built). Behaviour unchanged: the rules engine reads every reference phrase exactly as recorded.
-2. **Done: pieces and lattice**: `reader/scan.ts` (tokens; scanners for days and times, spans, amounts, counts, cues, names and words), `reader/costs.ts` (the table, hand-set), `reader/vocabulary.ts` (cue words and their roles). Competing readings are all kept; every lattice is whole, within the line and deterministic, over every reference phrase and generated text. About 0.2 ms a line.
-3. **Done: frames, ranking and entropy**: `reader/frames.ts` (eleven frames over seven kinds, each a small automaton with a lead and up to two needs), `reader/rank.ts` (Viterbi, the forward pass, probabilities, entropy), `reader/engine.ts` (the hard tiers, then the model; the "or" and "not sure" by entropy). The lattice engine can now be chosen in Settings. On the 301 reference phrases it reads the same kind as the rules engine on 296; the other five are reviewed differences (four sentences now read as notes, one judgement call), listed with reasons in `qa/reader.test.mjs`. It offers an "or" on 20 lines (the rules engine on 13) and says it isn't sure on 4. About 0.5 ms a line. Decisions made in this phase are in *Built so far*, below.
-4. **The records index**: exact, spelling, sound and meaning; Record and Name pieces; entropy for one record or a list; acts through the lattice.
-5. **Learning and calibration**: the shipped table fitted to the corpus with cross-validation; temperature scaling; the hardest-lines report.
-6. **Laws, measures and budgets**: the laws above as tests, the held-out corpus, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
-7. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
-8. **Live**: both engines switchable in the app; decide.
+1. **Done: one reading function**: `LineReading` and `settle` in `src/application/reader/`, the rules engine behind them, the decision moved out of the screen, and the Settings switch. Behaviour unchanged: the rules engine reads every reference phrase exactly as recorded.
+2. **Done: pieces and lattice**: tokens; scanners for days and times, spans, amounts, counts, cues, names and words; the cost table, hand-set; cue words and their roles. Competing readings are all kept; every lattice is whole, within the line and deterministic, over every reference phrase and generated text. About 0.2 ms a line. *Amended:* the scanners still borrow the rules engine's world lists (belongings, spending words, documents, the *sun cream* exception); phase 4 replaces them.
+3. **Done: frames, ranking and entropy**: eleven frames over seven kinds, each a small automaton with a lead and up to two needs; Viterbi, the forward pass, probabilities, entropy; the hard tiers, then the model; the "or" and "not sure" by entropy. The lattice engine can be chosen in Settings. It reads the same kind as the rules engine on 296 of the 301 reference phrases, with the other five reviewed. It offers an "or" on 20 lines (the rules engine on 13) and says it isn't sure on 4. About 0.5 ms a line. *Amended:*
+   - that agreement measures likeness to the rules engine, not correctness;
+   - on made-up words and loose lines both engines fail often (see *Built so far*);
+   - words before a frame's lead now cost more instead of being forbidden, so *please call mom* is a to-do;
+   - a trailing full stop no longer breaks a number (*Dinner at 8.* was a thing).
+
+   With both, it reads the same kind as the rules engine on 294; the two new differences (*done: call the bank* keeps a to-do if nothing matches; *to pay* is money to pay) are right, and reviewed.
+4. **Grammar, not word lists**:
+   1. **Closed-class vocabulary only**: grammar words and the app's own words; the world lists leave the scanners and frames.
+   2. **Word forms and a part-of-speech guess** for any word, from its ending and position.
+   3. **The evidence numbers carry**: form, size, position, unit; numbers said as words.
+   4. **Line shapes**: things, sentence, instruction, question.
+   5. **Frames rewritten over structure**, with tolerance as costs: little words, fillers, order, slips.
+   6. **The lattice fills in its own details** (title, day, amount, category hint) from its pieces, instead of borrowing the rules engine's builders.
+
+   Measured on the labelled lines with their reasoned readings, the made-up words and the loose and dictated lines; the made-up-words and tolerance laws become tests.
+5. **The records index**: exact, spelling, sound and meaning; Record and Name pieces; entropy for one record or a list; acts through the lattice; word meanings for unseen words' details.
+6. **Learning and calibration**: the shipped table fitted to the labelled lines with cross-validation; temperature scaling; the hardest-lines report.
+7. **Laws, measures and budgets**: the remaining laws as tests, the held-out set, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
+8. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
+9. **Live**: both engines switchable in the app; decide.
 
 ## Built so far: decisions and their reasons
 
 - **Kinds are scored by their best reading, not the forward total.** The same reading can be built from pieces in several equivalent ways (a word as itself, or as a cue over the same word; "friday 8pm" as one piece or two). Summing every path counts such a reading several times, so kinds with more equivalent spellings looked likelier than they were (this made "buy tickets" a thing). Each kind's probability is therefore e^(−best cost / T) over the sum; the forward total is kept, and tested exact, to show the difference.
-- **The model decides the kind; the rules engine's builders fill in the details.** Once the kind is chosen, its title, day and category come from the same builders the rules engine uses to read a line as a given kind. Comparisons with the rules engine therefore measure exactly what the model decides. Moving the details onto the lattice's own pieces is a later step.
-- **Cues are strong.** Reading past a strong cue ("met", "hope to", "buy") as a plain word costs more (`cue.ignored`), because people mean them.
-- **Sentences are notes.** Little words ("the", "at", "from") cost a thing to pack a little more (`thing.function`), and numbers cost a note a little more (`note.number`): things are named, sentences are noted.
-- **The temperature is set by hand for now** (0.7), so the "or" appears about as often as genuine coin tosses; phase 5 fits it to data.
+- **For now the model decides the kind and the rules engine's builders fill in the details.** Once the kind is chosen, its title, day and category come from the builders the rules engine uses to read a line as a given kind. That kept the phase 3 comparison about what the model decides, but it also carries the rules engine's word lists along. Phase 4 moves the details onto the lattice's own pieces.
+- **The app's words are strong.** Reading past one of the app's own words ("met", "hope to", "buy") as a plain word costs more (`cue.ignored`), because people mean them. *Amended:* this holds for grammar and the app's words only. World words in the cue table (documents, meals, belongings, spending words) are hints, and phase 4 takes them out of what decides the kind.
+- **Sentences are notes.** Little words ("the", "at", "from") cost a thing to pack a little more (`thing.function`), and numbers cost a note a little more (`note.number`): things are named, sentences are noted. This is structural and stays; phase 4 makes it fuller (a subject and a verb make a sentence).
+- **The temperature is set by hand for now** (0.7), so the "or" appears about as often as genuine coin tosses; phase 6 fits it to data.
+- **Expectations are costs, not walls** *(amended after phase 3)*. A frame's lead (the to-do's verb, the meeting's *meet*) used to have to come first, after any days or times. So *please call mom* and *I need to call mom* could never be to-dos. Words before the lead are now allowed at a cost (`lead.late`).
+- **What the made-up-word probe found** *(after phase 3)*. Both engines read these correctly only because a list held the word, or misread them by ignoring grammar they could have used:
+  - *taxi 450* reads as spending, but *zorp 450* as a thing;
+  - *dinner 8* offers a plan or spending, but *wug 8* is a thing;
+  - *buy sunscreen* is a thing to pack, but *buy blicket* a to-do;
+  - *rented a scooter 500*, *bought a hat for 400* and *we loved the fort* are all read as things;
+  - loose lines too: *gonna buy sunscreen tomorrow*, *what time is checkout*, *where is my charger*.
+
+  These are phase 4's first test cases.
 
 ## Later
 
@@ -197,4 +324,4 @@ The journey's phase as a prior is noted in [LATER.md](LATER.md).
 - **A graph database** (Neo4j and the like). The lattice is a graph, but a small one in memory for one line; a database would need a server and break *offline, nothing uploaded*.
 - **A neural language model in the reader.** Tens of megabytes, harder to predict and explain, and at odds with an app that opens from a file. Meaning comes from the small, fixed word vectors above instead.
 - **Learning you can't see.** Learning *is* part of the design (see *Learning the cost table*): the shipped table is learned from labelled lines, and *Learn from my corrections* adapts it to you. What it will never do is learn invisibly: adaptive learning is off until you switch it on, shows what it has learned in plain words, and can be forgotten, so tomorrow's reading never changes without a reason you can see.
-- **A web worker, for now.** A keystroke is read in about 0.1 ms today; record matching is the only growing cost, and the index removes it. A performance budget will say if that ever changes.
+- **A web worker, for now.** A keystroke is read in about 0.5 ms today; record matching is the only growing cost, and the index removes it. A performance budget will say if that ever changes.

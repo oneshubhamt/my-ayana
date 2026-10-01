@@ -51,7 +51,7 @@ export interface Lattice {
     readonly from: readonly (readonly Piece[])[];
 }
 
-const TOKEN = /[₹$€£¥]?\d[\d,.:/-]*[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—]|\s-\s|[✓✔@#₹$€£¥]/gu;
+const TOKEN = /[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—]|\s-\s|[✓✔@#₹$€£¥]/gu;
 const MARK = /^(?:[,;:?!()–—]|\s-\s)$/;
 const AMOUNT = /^(?:(₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(₹|rs\.?|inr|usd|eur|gbp|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)?$/i;
 const COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;

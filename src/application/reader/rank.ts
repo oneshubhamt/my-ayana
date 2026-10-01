@@ -14,6 +14,7 @@ import type { Lattice, Piece } from "./scan";
 /** A frame's walk keeps marks: whether its lead piece has come, and which of its (at most two) needed pieces have. */
 const STATES = 8;
 const LEAD = 4;
+const LATE = costOf(["lead.late"]);
 const ALL_NEEDS = (frame: Frame) => (1 << (frame.needs?.length ?? 0)) - 1;
 
 interface Step {
@@ -33,13 +34,14 @@ function steps(lattice: Lattice, frame: Frame): Step[][] {
             const cost = costOf(features);
             const met = (frame.needs ?? []).reduce((bits, need, index) => (need(piece) ? bits | (1 << index) : bits), 0);
             for (let state = 0; state < STATES; state += 1) {
-                // Before its lead, a frame may read only days, times and punctuation.
+                // Before its lead, days, times and punctuation are free; any other word costs more.
                 let next = state | met;
+                let extra = 0;
                 if (!(state & LEAD)) {
                     if (frame.lead?.(piece)) next |= LEAD;
-                    else if (!(piece.value.kind === "when" || piece.value.kind === "span" || piece.value.kind === "mark")) continue;
+                    else if (!(piece.value.kind === "when" || piece.value.kind === "span" || piece.value.kind === "mark")) extra = LATE;
                 }
-                moves[point * STATES + state]?.push({ next: piece.to * STATES + next, piece, cost });
+                moves[point * STATES + state]?.push({ next: piece.to * STATES + next, piece, cost: cost + extra });
             }
         }
     }

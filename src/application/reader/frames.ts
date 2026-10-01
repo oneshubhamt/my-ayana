@@ -5,10 +5,10 @@ import type { CueRole } from "./vocabulary";
 
 /**
  * Stage 2: the shape of each kind of line, as a small weighted automaton over the lattice's
- * pieces. A frame says which pieces it may read and at what cost (`use`), which piece must come
- * first, after any days or times (`lead`), and which must each appear somewhere (`needs`, at most
- * two). Every path through the lattice that a frame accepts is a candidate reading of the line as
- * that kind.
+ * pieces. A frame says which pieces it may read and at what cost (`use`), which piece it expects
+ * first, after any days or times (`lead`: words before it cost more, `lead.late`, but are never
+ * refused), and which must each appear somewhere (`needs`, at most two). Every path through the
+ * lattice that a frame accepts is a candidate reading of the line as that kind.
  */
 export interface Frame {
     readonly name: string;

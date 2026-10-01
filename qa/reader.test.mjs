@@ -103,7 +103,8 @@ describe("stage 1: what every lattice keeps", () => {
 // Stage 2 and 3: frames over the lattice, the cheapest reading of each, and how sure the reader is.
 describe("stages 2 and 3: the passes are exact", () => {
   // Every path a frame accepts, by brute force: walk every piece from every point, keeping the
-  // frame's marks (its lead, its needs), exactly as the automaton defines them.
+  // frame's marks (its lead, its needs), exactly as the automaton defines them. Words before the
+  // lead cost lead.late on top.
   function everyPath(lattice, frame) {
     const n = lattice.tokens.length;
     const paths = [];
@@ -116,19 +117,20 @@ describe("stages 2 and 3: the passes are exact", () => {
         const features = frame.use(piece);
         if (!features) continue;
         let nextLead = lead;
+        let late = 0;
         if (!lead) {
           if (frame.lead?.(piece)) nextLead = true;
-          else if (!["when", "span", "mark"].includes(piece.value.kind)) continue;
+          else if (!["when", "span", "mark"].includes(piece.value.kind)) late = WEIGHTS["lead.late"];
         }
         const nextMet = (frame.needs ?? []).reduce((bits, need, index) => (need(piece) ? bits | (1 << index) : bits), met);
-        walk(piece.to, nextLead, nextMet, cost + features.reduce((sum, feature) => sum + WEIGHTS[feature], 0));
+        walk(piece.to, nextLead, nextMet, cost + late + features.reduce((sum, feature) => sum + WEIGHTS[feature], 0));
       }
     };
     walk(0, !frame.lead, 0, 0);
     return paths;
   }
   const logSumExp = (values) => { const top = Math.max(...values); return top + Math.log(values.reduce((sum, value) => sum + Math.exp(value - top), 0)); };
-  const lines = ["dinner 8", "₹450 taxi yesterday", "meet Ravi friday 5pm", "buy sunscreen tomorrow", "stretch daily", "pay rent by the 2nd", "dinner with Ravi 8", "Toiletries: toothbrush, paste", "hope to see the sunrise", "call home weekly", "3 t-shirts, socks x4", "museum 2 tomorrow"];
+  const lines = ["dinner 8", "please call mom", "₹450 taxi yesterday", "meet Ravi friday 5pm", "buy sunscreen tomorrow", "stretch daily", "pay rent by the 2nd", "dinner with Ravi 8", "Toiletries: toothbrush, paste", "hope to see the sunrise", "call home weekly", "3 t-shirts, socks x4", "museum 2 tomorrow"];
   test("the Viterbi pass finds each frame's cheapest reading, and the forward pass totals them all", () => {
     for (const line of lines) {
       const lattice = scan(line, context);
@@ -139,7 +141,12 @@ describe("stages 2 and 3: the passes are exact", () => {
         assert.ok(Math.abs(best.cost - Math.min(...paths)) < 1e-9, `${line} · ${frame.name}: cheapest ${best.cost} is the least of ${paths.length}`);
         assert.ok(Math.abs(totalWeight(lattice, frame, 1) - logSumExp(paths.map((cost) => -cost))) < 1e-9, `${line} · ${frame.name}: the forward total`);
         assert.ok(Math.abs(totalWeight(lattice, frame, 0.5) - logSumExp(paths.map((cost) => -cost / 0.5))) < 1e-9, `${line} · ${frame.name}: the forward total at another temperature`);
-        const recost = best.pieces.reduce((sum, piece) => sum + frame.use(piece).reduce((total, feature) => total + WEIGHTS[feature], 0), WEIGHTS[frame.base]);
+        let led = !frame.lead;
+        const recost = best.pieces.reduce((sum, piece) => {
+          const late = !led && !frame.lead(piece) && !["when", "span", "mark"].includes(piece.value.kind) ? WEIGHTS["lead.late"] : 0;
+          if (!led && frame.lead(piece)) led = true;
+          return sum + late + frame.use(piece).reduce((total, feature) => total + WEIGHTS[feature], 0);
+        }, WEIGHTS[frame.base]);
         assert.ok(Math.abs(recost - best.cost) < 1e-9, `${line} · ${frame.name}: the path it returns costs what it says`);
       }
     }
@@ -182,6 +189,12 @@ describe("the lattice engine", () => {
     assert.deepEqual([clear.intent.kind, clear.intent.alternative, clear.intent.unsure], ["expense", undefined, undefined]);
     assert.ok(latticeView("₹450 taxi", inJourney).spread < DECISION.orEntropy);
   });
+  test("tolerant: a trailing full stop changes nothing, and words before a frame's lead cost more but are never refused", () => {
+    const kindOf = (text) => read(text).intent.kind;
+    for (const line of ["Dinner at 8", "₹450 taxi", "meet Ravi friday 5pm", "call mom"]) assert.equal(kindOf(`${line}.`), kindOf(line), `${line}.`);
+    assert.equal(kindOf("please call mom"), "task");
+    assert.equal(kindOf("I need to call mom"), "task");
+  });
   test("another day of the same kind stays offered: next friday, early in the week", () => {
     const plan = read("dinner next friday 8pm");
     assert.deepEqual([plan.intent.kind, plan.intent.when, plan.intent.alternative?.when], ["event", "2026-10-02T20:00", "2026-10-09T20:00"]);
@@ -198,7 +211,9 @@ describe("the lattice engine", () => {
     // Each difference is a decision, kept here with its reason. A new difference fails until it is
     // looked at and either fixed or added here; agreement is not the goal, reading well is.
     const KNOWN = {
-      "museum 2 tomorrow": "two to pay first, two o'clock offered: the rules engine's time-first is a judgement call",
+      "museum 2 tomorrow": "two to pay first, two o'clock offered; phase 4 weighs the number's position (after a noun, before a day: likelier an hour)",
+      "done: call the bank": "if nothing kept matches, keep it as a to-do: calling is something to do, not to pack",
+      "to pay": "money still to pay, with no amount yet, rather than a thing to pack",
       "spent 3 hours at the fort": "a sentence, read as a note rather than a thing to pack",
       "spent the day at the beach": "a sentence, read as a note rather than a thing to pack",
       "what a view from the fort": "a sentence, read as a note rather than a thing to pack",

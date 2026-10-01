@@ -2,8 +2,8 @@
  * The one table: every feature a piece can carry, and its weight. A piece's cost is the sum of
  * its features' weights; a reading's cost is the sum along its path. Lower is likelier.
  *
- * These weights are set by hand for now. Phase 5 learns them from the labelled lines in
- * `qa/reference/phrases.json` and ships the learned table in their place.
+ * These weights are set by hand for now. Phase 6 learns them from the labelled lines (see
+ * PARSER.md, "Proving it's better") and ships the learned table in their place.
  */
 export const WEIGHTS = {
     /** Any word, read as itself: the fallback every line can always be read with. */
@@ -86,6 +86,8 @@ export const WEIGHTS = {
     "person.number": 2,
     /** A bare hour after the names: "dinner with Ravi 8". */
     "person.hour": 0.6,
+    /** A word before a frame's lead ("please call mom", "I need to call"): expectations are costs, not walls. */
+    "lead.late": 1.2,
     /** A colon or a comma outside a list of things: lines with them are mostly lists. */
     "mark.list": 0.6,
     /** An intention: begins with hope to, would love to …. */
@@ -100,7 +102,7 @@ export const WEIGHTS = {
  * is offered as the "or", and whether the bar says it isn't sure.
  */
 export const DECISION = {
-    /** Set by hand so the "or" comes about as often as genuine coin tosses do; phase 5 fits it to data (temperature scaling). */
+    /** Set by hand so the "or" comes about as often as genuine coin tosses do; phase 6 fits it to data (temperature scaling). */
     temperature: 0.7,
     /** Offer the "or" when the top readings are at least this spread. */
     orEntropy: 0.7,

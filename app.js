@@ -3878,6 +3878,8 @@
     "person.number": 2,
     /** A bare hour after the names: "dinner with Ravi 8". */
     "person.hour": 0.6,
+    /** A word before a frame's lead ("please call mom", "I need to call"): expectations are costs, not walls. */
+    "lead.late": 1.2,
     /** A colon or a comma outside a list of things: lines with them are mostly lists. */
     "mark.list": 0.6,
     /** An intention: begins with hope to, would love to …. */
@@ -3886,7 +3888,7 @@
     "frame.habit": 0
   };
   var DECISION = {
-    /** Set by hand so the "or" comes about as often as genuine coin tosses do; phase 5 fits it to data (temperature scaling). */
+    /** Set by hand so the "or" comes about as often as genuine coin tosses do; phase 6 fits it to data (temperature scaling). */
     temperature: 0.7,
     /** Offer the "or" when the top readings are at least this spread. */
     orEntropy: 0.7,
@@ -3972,6 +3974,7 @@
   // src/application/reader/rank.ts
   var STATES = 8;
   var LEAD = 4;
+  var LATE = costOf(["lead.late"]);
   var ALL_NEEDS = (frame2) => (1 << (frame2.needs?.length ?? 0)) - 1;
   function steps(lattice, frame2) {
     const n = lattice.tokens.length;
@@ -3984,11 +3987,12 @@
         const met = (frame2.needs ?? []).reduce((bits, need, index) => need(piece2) ? bits | 1 << index : bits, 0);
         for (let state = 0; state < STATES; state += 1) {
           let next = state | met;
+          let extra = 0;
           if (!(state & LEAD)) {
             if (frame2.lead?.(piece2)) next |= LEAD;
-            else if (!(piece2.value.kind === "when" || piece2.value.kind === "span" || piece2.value.kind === "mark")) continue;
+            else if (!(piece2.value.kind === "when" || piece2.value.kind === "span" || piece2.value.kind === "mark")) extra = LATE;
           }
-          moves[point * STATES + state]?.push({ next: piece2.to * STATES + next, piece: piece2, cost });
+          moves[point * STATES + state]?.push({ next: piece2.to * STATES + next, piece: piece2, cost: cost + extra });
         }
       }
     }
@@ -4073,7 +4077,7 @@
   }
 
   // src/application/reader/scan.ts
-  var TOKEN = /[₹$€£¥]?\d[\d,.:/-]*[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—]|\s-\s|[✓✔@#₹$€£¥]/gu;
+  var TOKEN = /[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—]|\s-\s|[✓✔@#₹$€£¥]/gu;
   var MARK = /^(?:[,;:?!()–—]|\s-\s)$/;
   var AMOUNT2 = /^(?:(₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(₹|rs\.?|inr|usd|eur|gbp|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)?$/i;
   var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
