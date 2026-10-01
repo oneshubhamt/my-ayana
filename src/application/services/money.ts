@@ -18,6 +18,7 @@ import type {
   ExpenseCategoryId,
   ExpenseId,
   ISODate,
+  ItineraryEventId,
   Payable,
   PayableId,
   TripId,
@@ -54,6 +55,18 @@ interface NormalizedPayable {
     readonly categoryName: string | undefined;
     readonly dueDate: ISODate | undefined;
     readonly notes: string | undefined;
+}
+
+/** Spending as it was removed: the record, its category, and the plans and payments it was linked to. */
+export interface RemovedExpense {
+    readonly expense: Expense;
+    readonly category?: ExpenseCategory;
+    readonly eventIds: readonly ItineraryEventId[];
+    readonly payableIds: readonly PayableId[];
+}
+export interface RemovedPayable {
+    readonly payable: Payable;
+    readonly category?: ExpenseCategory;
 }
 
 export class MoneyService {
@@ -154,10 +167,12 @@ export class MoneyService {
             await this.cleanupCategoryIfUnused(existing.categoryId);
         return expense;
     }
-    async deleteExpense(id: ExpenseId): Promise<void> {
+    /** Removes spending, and says what went with it, so `restoreExpense` can put it back exactly. */
+    async deleteExpense(id: ExpenseId): Promise<RemovedExpense | undefined> {
         const expense = await this.expenseRepository.get(id);
         if (!expense)
-            return;
+            return undefined;
+        const category = expense.categoryId ? await this.categoryRepository.get(expense.categoryId) : undefined;
         const timestamp = Records.now();
         const [events, payables] = await Promise.all([
             this.itineraryRepository.listForTrip(expense.tripId),
@@ -172,6 +187,22 @@ export class MoneyService {
         await this.expenseRepository.deleteWithReferenceUpdates(id, changedEvents, changedPayables);
         if (expense.categoryId)
             await this.cleanupCategoryIfUnused(expense.categoryId);
+        return { expense, ...(category ? { category } : {}), eventIds: changedEvents.map((event) => event.id), payableIds: changedPayables.map((payable) => payable.id) };
+    }
+    /** Puts removed spending back with its own identity, its category and its links, in one write. */
+    async restoreExpense(removed: RemovedExpense): Promise<void> {
+        const { expense } = removed;
+        const [category, events, payables] = await Promise.all([
+            removed.category && !(await this.categoryRepository.get(removed.category.id)) ? Promise.resolve(removed.category) : Promise.resolve(undefined),
+            this.itineraryRepository.listForTrip(expense.tripId),
+            this.payableRepository.listForTrip(expense.tripId),
+        ]);
+        const timestamp = Records.now();
+        const relinkedEvents = events.filter((event) => removed.eventIds.includes(event.id))
+            .map((event) => Records.patch(event, { expenseIds: [...new Set([...(event.expenseIds ?? []), expense.id])], updatedAt: timestamp }));
+        const relinkedPayables = payables.filter((payable) => removed.payableIds.includes(payable.id))
+            .map((payable) => Records.patch(payable, { expenseId: expense.id, updatedAt: timestamp }));
+        await this.expenseRepository.restoreWithReferences(expense, category, relinkedEvents, relinkedPayables);
     }
     async createPayable(tripId: TripId, input: PayableInput): Promise<Payable> {
         const { categoryName, title, ...details } = this.normalizePayable(input);
@@ -204,12 +235,19 @@ export class MoneyService {
         if (existing.categoryId && existing.categoryId !== next.categoryId) await this.cleanupCategoryIfUnused(existing.categoryId);
         return next;
     }
-    async deletePayable(id: PayableId): Promise<void> {
+    /** Removes money to pay, and says what went with it, so `restorePayable` can put it back exactly. */
+    async deletePayable(id: PayableId): Promise<RemovedPayable | undefined> {
         const payable = await this.payableRepository.get(id);
-        if (!payable) return;
+        if (!payable) return undefined;
+        const category = payable.categoryId ? await this.categoryRepository.get(payable.categoryId) : undefined;
         await this.payableRepository.delete(id);
         if (payable.categoryId)
             await this.cleanupCategoryIfUnused(payable.categoryId);
+        return { payable, ...(category ? { category } : {}) };
+    }
+    async restorePayable(removed: RemovedPayable): Promise<void> {
+        const category = removed.category && !(await this.categoryRepository.get(removed.category.id)) ? removed.category : undefined;
+        await this.payableRepository.restore(removed.payable, category);
     }
     async setPayablePaid(id: PayableId, paid: boolean, createExpense = false): Promise<Payable> {
         const existing = await Records.require(this.payableRepository.get(id), "Payment not found.");

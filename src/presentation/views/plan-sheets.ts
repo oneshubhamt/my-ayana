@@ -283,7 +283,7 @@ export async function openPayableSheet(context: ScreenContext, trip: Trip, id: P
                     case "paid": await context.deps.money.setPayablePaid(id, true); break;
                     case "paid-log": await context.deps.money.setPayablePaid(id, true, true); break;
                     case "unpaid": await context.deps.money.setPayablePaid(id, false); break;
-                    case "delete": return removeWithUndo("this payment", () => context.deps.money.deletePayable(id), context, done);
+                    case "delete": return removeWithUndo("this payment", async () => { await context.deps.money.deletePayable(id); }, context, done);
                     default: return false;
                 }
                 haptic();

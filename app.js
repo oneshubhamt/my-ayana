@@ -1157,6 +1157,15 @@
         )
       );
     }
+    /** Spending put back as it was, with its category if that went with it, and its links to plans and payments. */
+    restoreWithReferences(expense, category, itineraryEvents, payables) {
+      return this.database.writeAtomically([
+        ...category ? [persistedPut(STORES.expenseCategories, category)] : [],
+        persistedPut(STORES.expenses, expense),
+        ...itineraryEvents.map((event) => persistedPut(STORES.itineraryEvents, event)),
+        ...payables.map((payable) => persistedPut(STORES.payables, payable))
+      ]);
+    }
     deleteWithReferenceUpdates(id, itineraryEvents, payables) {
       return this.database.writeAtomically([
         { kind: "delete", storeName: STORES.expenses, key: id },
@@ -1182,6 +1191,13 @@
           categoryId
         )
       );
+    }
+    /** Money to pay put back as it was, with its category if that went with it. */
+    restore(payable, category) {
+      return this.database.writeAtomically([
+        ...category ? [persistedPut(STORES.expenseCategories, category)] : [],
+        persistedPut(STORES.payables, payable)
+      ]);
     }
     savePaidWithExpense(payable, expense) {
       return this.database.writeAtomically([
@@ -3939,6 +3955,10 @@
       await this.repository.save(task);
       return task;
     }
+    /** Puts a removed to-do back exactly as it was, for undo. */
+    restore(record) {
+      return this.repository.save(record);
+    }
     delete(id) {
       return this.repository.delete(id);
     }
@@ -4001,6 +4021,10 @@
       const task = Records.patch(existing, { completed, updatedAt: Records.now() });
       await this.repository.save(task);
       return task;
+    }
+    /** Puts a removed to-do back exactly as it was, for undo. */
+    restore(record) {
+      return this.repository.save(record);
     }
     delete(id) {
       return this.repository.delete(id);
@@ -4318,6 +4342,10 @@
     }
     removeFromTrip(id) {
       return this.tripItemRepository.delete(id);
+    }
+    /** Puts a thing taken off a journey back exactly as it was, for undo. */
+    restoreTripItem(tripItem) {
+      return this.tripItemRepository.save(tripItem);
     }
     /**
      * Makes the trip's list match a written-out list, in one atomic step. The text is the
@@ -5278,10 +5306,12 @@
         await this.cleanupCategoryIfUnused(existing.categoryId);
       return expense;
     }
+    /** Removes spending, and says what went with it, so `restoreExpense` can put it back exactly. */
     async deleteExpense(id) {
       const expense = await this.expenseRepository.get(id);
       if (!expense)
-        return;
+        return void 0;
+      const category = expense.categoryId ? await this.categoryRepository.get(expense.categoryId) : void 0;
       const timestamp = Records.now();
       const [events, payables] = await Promise.all([
         this.itineraryRepository.listForTrip(expense.tripId),
@@ -5292,6 +5322,20 @@
       await this.expenseRepository.deleteWithReferenceUpdates(id, changedEvents, changedPayables);
       if (expense.categoryId)
         await this.cleanupCategoryIfUnused(expense.categoryId);
+      return { expense, ...category ? { category } : {}, eventIds: changedEvents.map((event) => event.id), payableIds: changedPayables.map((payable) => payable.id) };
+    }
+    /** Puts removed spending back with its own identity, its category and its links, in one write. */
+    async restoreExpense(removed) {
+      const { expense } = removed;
+      const [category, events, payables] = await Promise.all([
+        removed.category && !await this.categoryRepository.get(removed.category.id) ? Promise.resolve(removed.category) : Promise.resolve(void 0),
+        this.itineraryRepository.listForTrip(expense.tripId),
+        this.payableRepository.listForTrip(expense.tripId)
+      ]);
+      const timestamp = Records.now();
+      const relinkedEvents = events.filter((event) => removed.eventIds.includes(event.id)).map((event) => Records.patch(event, { expenseIds: [.../* @__PURE__ */ new Set([...event.expenseIds ?? [], expense.id])], updatedAt: timestamp }));
+      const relinkedPayables = payables.filter((payable) => removed.payableIds.includes(payable.id)).map((payable) => Records.patch(payable, { expenseId: expense.id, updatedAt: timestamp }));
+      await this.expenseRepository.restoreWithReferences(expense, category, relinkedEvents, relinkedPayables);
     }
     async createPayable(tripId, input) {
       const { categoryName, title, ...details } = this.normalizePayable(input);
@@ -5324,12 +5368,19 @@
       if (existing.categoryId && existing.categoryId !== next.categoryId) await this.cleanupCategoryIfUnused(existing.categoryId);
       return next;
     }
+    /** Removes money to pay, and says what went with it, so `restorePayable` can put it back exactly. */
     async deletePayable(id) {
       const payable = await this.payableRepository.get(id);
-      if (!payable) return;
+      if (!payable) return void 0;
+      const category = payable.categoryId ? await this.categoryRepository.get(payable.categoryId) : void 0;
       await this.payableRepository.delete(id);
       if (payable.categoryId)
         await this.cleanupCategoryIfUnused(payable.categoryId);
+      return { payable, ...category ? { category } : {} };
+    }
+    async restorePayable(removed) {
+      const category = removed.category && !await this.categoryRepository.get(removed.category.id) ? removed.category : void 0;
+      await this.payableRepository.restore(removed.payable, category);
     }
     async setPayablePaid(id, paid, createExpense = false) {
       const existing = await Records.require(this.payableRepository.get(id), "Payment not found.");
@@ -6205,14 +6256,7 @@
             } };
           }
           await this.packing.removeFromTrip(id);
-          return {
-            label: `${name} removed`,
-            undo: async () => {
-              await this.packing.addItems(tripId, [item.id]);
-              const back = (await this.journeys.journey(tripId, now))?.packing.entries.find((each) => each.item.id === item.id);
-              if (back) await this.packing.updateTripItem(back.tripItem.id, fields);
-            }
-          };
+          return { label: `${name} removed`, undo: () => this.packing.restoreTripItem(tripItem) };
         }
         case "expense": {
           const entry = journey.money.expenses.find((each) => each.expense.id === candidate.id);
@@ -6225,9 +6269,9 @@
               await this.money.updateExpense(expense.id, fields);
             } };
           }
-          await this.money.deleteExpense(expense.id);
+          const removed = await this.money.deleteExpense(expense.id);
           return { label: `${name} removed`, undo: async () => {
-            await this.money.createExpense(tripId, fields);
+            if (removed) await this.money.restoreExpense(removed);
           } };
         }
         case "payable": {
@@ -6255,9 +6299,9 @@
               }
             };
           }
-          await this.money.deletePayable(id);
+          const removed = await this.money.deletePayable(id);
           return { label: `${name} removed`, undo: async () => {
-            await this.money.createPayable(tripId, fields);
+            if (removed) await this.money.restorePayable(removed);
           } };
         }
         case "plan":
@@ -6301,9 +6345,7 @@
             } };
           }
           await this.tasks.delete(id);
-          return { label: `${name} removed`, undo: async () => {
-            await this.tasks.create(tripId, fields);
-          } };
+          return { label: `${name} removed`, undo: () => this.tasks.restore(task) };
         }
         case "prep": {
           const id = candidate.id;
@@ -6316,9 +6358,7 @@
             } };
           }
           await this.preparation.delete(id);
-          return { label: `${name} removed`, undo: async () => {
-            await this.preparation.create(tripId, { title: prep.title });
-          } };
+          return { label: `${name} removed`, undo: () => this.preparation.restore(prep) };
         }
       }
     }
@@ -8928,7 +8968,9 @@
               await context.deps.money.setPayablePaid(id, false);
               break;
             case "delete":
-              return removeWithUndo("this payment", () => context.deps.money.deletePayable(id), context, done);
+              return removeWithUndo("this payment", async () => {
+                await context.deps.money.deletePayable(id);
+              }, context, done);
             default:
               return false;
           }
@@ -10377,7 +10419,7 @@
               toast(`${current.item.name} removed`, {
                 label: "Undo",
                 run: async () => {
-                  await context.deps.packing.addItems(current.tripItem.tripId, [current.item.id]);
+                  await context.deps.packing.restoreTripItem(current.tripItem);
                   await onChange();
                 }
               });

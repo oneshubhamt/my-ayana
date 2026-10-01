@@ -245,6 +245,10 @@ export class PackingService {
     removeFromTrip(id: TripItemId): Promise<void> {
         return this.tripItemRepository.delete(id);
     }
+    /** Puts a thing taken off a journey back exactly as it was, for undo. */
+    restoreTripItem(tripItem: TripItem): Promise<void> {
+        return this.tripItemRepository.save(tripItem);
+    }
     /**
      * Makes the trip's list match a written-out list, in one atomic step. The text is the
      * truth for what is on the list, its groups, quantities, maybes, notes and "to get";

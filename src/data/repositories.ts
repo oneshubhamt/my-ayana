@@ -476,6 +476,21 @@ export class ExpenseRepository extends TripScopedRepository<
     );
   }
 
+  /** Spending put back as it was, with its category if that went with it, and its links to plans and payments. */
+  restoreWithReferences(
+    expense: Expense,
+    category: ExpenseCategory | undefined,
+    itineraryEvents: readonly ItineraryEvent[],
+    payables: readonly Payable[],
+  ): Promise<void> {
+    return this.database.writeAtomically([
+      ...(category ? [persistedPut(STORES.expenseCategories, category)] : []),
+      persistedPut(STORES.expenses, expense),
+      ...itineraryEvents.map((event): AtomicWrite => persistedPut(STORES.itineraryEvents, event)),
+      ...payables.map((payable): AtomicWrite => persistedPut(STORES.payables, payable)),
+    ]);
+  }
+
   deleteWithReferenceUpdates(
     id: ExpenseId,
     itineraryEvents: readonly ItineraryEvent[],
@@ -509,6 +524,14 @@ export class PayableRepository extends TripScopedRepository<
         categoryId,
       ),
     );
+  }
+
+  /** Money to pay put back as it was, with its category if that went with it. */
+  restore(payable: Payable, category: ExpenseCategory | undefined): Promise<void> {
+    return this.database.writeAtomically([
+      ...(category ? [persistedPut(STORES.expenseCategories, category)] : []),
+      persistedPut(STORES.payables, payable),
+    ]);
   }
 
   savePaidWithExpense(payable: Payable, expense: Expense): Promise<void> {

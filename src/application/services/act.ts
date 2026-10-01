@@ -71,12 +71,12 @@ function best<T extends { readonly name: string }>(target: string, options: read
 export class ActService {
     constructor(
         private readonly journeys: Pick<JourneyService, "journey">,
-        private readonly packing: Pick<PackingService, "setState" | "removeFromTrip" | "addItems" | "updateTripItem">,
+        private readonly packing: Pick<PackingService, "setState" | "removeFromTrip" | "restoreTripItem" | "updateTripItem">,
         private readonly library: Pick<ItemLibraryService, "update">,
-        private readonly money: Pick<MoneyService, "updateExpense" | "deleteExpense" | "createExpense" | "updatePayable" | "deletePayable" | "createPayable" | "setPayablePaid">,
+        private readonly money: Pick<MoneyService, "updateExpense" | "deleteExpense" | "restoreExpense" | "updatePayable" | "deletePayable" | "restorePayable" | "setPayablePaid">,
         private readonly itinerary: Pick<ItineraryService, "get" | "delete" | "restore" | "reschedule" | "setCompleted">,
-        private readonly tasks: Pick<TaskService, "get" | "update" | "setCompleted" | "delete" | "create">,
-        private readonly preparation: Pick<PreparationService, "get" | "setCompleted" | "delete" | "create">,
+        private readonly tasks: Pick<TaskService, "get" | "update" | "setCompleted" | "delete" | "restore">,
+        private readonly preparation: Pick<PreparationService, "get" | "setCompleted" | "delete" | "restore">,
     ) {}
 
     /** The records an act could mean, best matches only; none when nothing of yours fits. */
@@ -110,14 +110,7 @@ export class ActService {
                     return { label: change.kind === "rename" ? `${name} → ${change.to}` : `${name} → ${change.to}`, undo: async () => { await this.library.update(item.id as ItemId, before); } };
                 }
                 await this.packing.removeFromTrip(id);
-                return {
-                    label: `${name} removed`,
-                    undo: async () => {
-                        await this.packing.addItems(tripId, [item.id as ItemId]);
-                        const back = (await this.journeys.journey(tripId, now))?.packing.entries.find((each) => each.item.id === item.id);
-                        if (back) await this.packing.updateTripItem(back.tripItem.id as TripItemId, fields);
-                    },
-                };
+                return { label: `${name} removed`, undo: () => this.packing.restoreTripItem(tripItem) };
             }
             case "expense": {
                 const entry = journey.money.expenses.find((each) => each.expense.id === candidate.id);
@@ -128,8 +121,8 @@ export class ActService {
                     await this.money.updateExpense(expense.id as ExpenseId, { ...fields, amount: change.to });
                     return { label: `${name} corrected`, undo: async () => { await this.money.updateExpense(expense.id as ExpenseId, fields); } };
                 }
-                await this.money.deleteExpense(expense.id as ExpenseId);
-                return { label: `${name} removed`, undo: async () => { await this.money.createExpense(tripId, fields); } };
+                const removed = await this.money.deleteExpense(expense.id as ExpenseId);
+                return { label: `${name} removed`, undo: async () => { if (removed) await this.money.restoreExpense(removed); } };
             }
             case "payable": {
                 const entry = journey.money.payables.find((each) => each.payable.id === candidate.id);
@@ -154,8 +147,8 @@ export class ActService {
                         },
                     };
                 }
-                await this.money.deletePayable(id);
-                return { label: `${name} removed`, undo: async () => { await this.money.createPayable(tripId, fields); } };
+                const removed = await this.money.deletePayable(id);
+                return { label: `${name} removed`, undo: async () => { if (removed) await this.money.restorePayable(removed); } };
             }
             case "plan":
             case "person": {
@@ -188,7 +181,7 @@ export class ActService {
                     return { label: `${name} moved`, undo: async () => { await this.tasks.update(id, fields); } };
                 }
                 await this.tasks.delete(id);
-                return { label: `${name} removed`, undo: async () => { await this.tasks.create(tripId, fields); } };
+                return { label: `${name} removed`, undo: () => this.tasks.restore(task) };
             }
             case "prep": {
                 const id = candidate.id as WorkItemId;
@@ -199,7 +192,7 @@ export class ActService {
                     return { label: `${name} · done`, undo: async () => { await this.preparation.setCompleted(id, false); } };
                 }
                 await this.preparation.delete(id);
-                return { label: `${name} removed`, undo: async () => { await this.preparation.create(tripId, { title: prep.title }); } };
+                return { label: `${name} removed`, undo: () => this.preparation.restore(prep) };
             }
         }
     }

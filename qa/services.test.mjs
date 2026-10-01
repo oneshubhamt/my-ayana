@@ -159,6 +159,9 @@ describe("acting on what is kept: the right record, what changes, and undo", () 
       ["move dinner to 9pm", "plan", { kind: "when", from: "2026-10-01T20:00", to: "2026-10-01T21:00", allDay: false }],
       ["remove sunscreen", "thing", { kind: "remove" }],
       ["cancel dinner", "plan", { kind: "remove" }],
+      ["remove taxi", "expense", { kind: "remove" }],
+      ["remove homestay", "payable", { kind: "remove" }],
+      ["remove call the bank", "task", { kind: "remove" }],
     ];
     for (const [text, record, change] of cases) {
       const before = await everything(app);
@@ -169,11 +172,10 @@ describe("acting on what is kept: the right record, what changes, and undo", () 
       assert.notDeepEqual(await everything(app), before, `${text}: something changed`);
       await outcome.undo();
       const after = await everything(app);
-      for (const store of ["tripItems", "expenses", "payables", "itineraryEvents", "workItems", "encounters"]) {
-        assert.equal(after[store].length, before[store].length, `${text}: undo leaves as many ${store}`);
+      // Undo puts back the same records, with their own identities: only the time they were touched may differ.
+      for (const store of ["tripItems", "items", "expenses", "expenseCategories", "payables", "itineraryEvents", "workItems", "encounters"]) {
+        assert.equal(without(after[store]), without(before[store]), `${text}: ${store} exactly as they were`);
       }
-      assert.equal(without(after.itineraryEvents), without(before.itineraryEvents), `${text}: plans as they were`);
-      assert.deepEqual(after.payables.map((payable) => payable.paid), before.payables.map((payable) => payable.paid), `${text}: payments as they were`);
     }
   });
 
