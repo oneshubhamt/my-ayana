@@ -19,7 +19,7 @@ The reader in use today is rule-based: an ordered list of patterns where the fir
 | The top-level decision (question, act, keep) lives in the screen code | One function in the application layer returns the whole reading; the screen only shows it |
 | The "or" readings are handwritten special cases | The "or" is the cheapest *other* reading, shown when it is close |
 | Each line is read many times | Each line is read once, into a lattice everything else works from |
-| Matching your records is three fixed scores, with no typo tolerance | A fuzzy index of your records; a match is just another piece with a cost |
+| Matching your records is three fixed scores, with no typo tolerance | An index of your records that matches by spelling, by sound and by meaning; a match is just another piece with a cost |
 
 ## The function
 
@@ -89,10 +89,33 @@ Each reading's cost is a pair, compared tier first:
 
 ## The records index
 
-- Names are normalised (case, accents, plural endings) and indexed by word.
-- **Typo tolerance**: names within one or two slips (letters missing, extra, wrong or swapped: Damerau–Levenshtein distance) are found with a precomputed **Levenshtein automaton** or a BK-tree, without comparing against every record.
-- **Scoring**: slips, how much of the name the words cover (rarer words weigh more, as in BM25), and a small preference for recent records (exponential decay). This becomes the Record piece's cost.
+Your words are matched to your records (things, spending, payments, plans, to-dos, people) in four ways, each a little costlier than the one before, so a closer kind of match always wins:
+
+| Match | Finds | How |
+| --- | --- | --- |
+| **Exact** | `charger` → *Charger* | normalised words: case, accents, plural endings |
+| **Spelling** | `chargr`, `tooth bursh` → *Charger*, *Toothbrush* | names within one or two slips (letters missing, extra, wrong or swapped: Damerau–Levenshtein distance), found with a precomputed **Levenshtein automaton** or a BK-tree, never by comparing against every record |
+| **Sound** | `Mira` → *Meera*, `Laxmi` → *Lakshmi*, `Subham` → *Shubham* | each name reduced to a phonetic key (**Double Metaphone**), after rules for how Indian names are spelled in Latin letters (ee/i, oo/u, ks/x, w/v, aa/a, th/t, ph/f, sh/s) |
+| **Meaning** | `the cab` → *Taxi*, `cable` → *Phone charger*, `meal` → *Dinner* | a small table of **word vectors** for a curated travel vocabulary (a few thousand words), compared by cosine similarity; plus the app's own word groups (taxi, cab, auto and rickshaw are all transport) |
+
+- **Scoring**: the kind of match, how much of the name the words cover (rarer words weigh more, as in BM25), and a small preference for recent records (exponential decay). This becomes the Record piece's cost.
+- **Meaning is the weakest kind** on purpose: it only wins when nothing matches by spelling or sound, its cost is highest, and it is always shown first as the preview, so `remove the cab` says *Taxi · taken off* before anything happens. If its matches are spread thin, the bar lists them rather than choose (see *How sure is the bar*).
+- **The word vectors** are open data (GloVe, public domain), cut down to the travel vocabulary and stored as small integers (int8), about 150–300 KB, bundled with the app so it still opens from a file and works offline. Their size and their benefit are measured before they stay: if they don't improve the corpus measures, they go.
 - Built when the journey's records are first read and updated incrementally, so a keystroke never waits on it.
+
+## How sure is the bar: entropy
+
+Reading costs as probabilities (each reading's probability proportional to e^(−cost / T), where T, a *temperature*, sets how sharply costs separate) gives the bar a measure of its own uncertainty: the **entropy** of the top few readings,
+
+H = −Σ p·log₂ p, scaled by the most it could be so that 0 means certain and 1 means no idea.
+
+It is used in five places:
+
+1. **Whether to offer the "or".** Not only when the runner-up is close, but whenever the readings are spread: three nearly equal readings are less certain than two, and entropy sees that where a two-way margin cannot.
+2. **One record or a list.** Over the records a line could mean: low entropy, one guess with its before → after; high, the short list to pick from. *Charger* among *Phone charger* and *Laptop charger* is decided by how spread the matches are, not by a fixed rule.
+3. **Saying it isn't sure.** When entropy is very high, the bar doesn't hide behind a confident guess: the kind in the preview is asked rather than stated ("Plan?"), and the "or" is shown. Quiet, and only when it matters.
+4. **Calibration.** On the labelled corpus, check that when the bar is 90% sure it is right about 90% of the time (the *expected calibration error*), and choose T so it is: *temperature scaling*. Then "sure" means something.
+5. **Where to improve.** A test lists the corpus lines read with the highest entropy: the lines the bar finds hardest, and so where the next scanner, frame or cost is most worth adding.
 
 ## Laws the tests will state
 
@@ -126,21 +149,18 @@ Each reading's cost is a pair, compared tier first:
 0. **Done**: today's reader preserved; undo restores records with their own identity.
 1. **One reading function**: the `Reading` interface, the rules engine behind it, the decision moved out of the screen, and the Settings switch. Behaviour unchanged, proved by the phrase list.
 2. **Pieces and lattice**: scanners and stage 1, each scanner tested on its own.
-3. **Frames and ranking**: stages 2 and 3, the cost table, k-best, the margin. Shadow comparison with the rules engine begins.
-4. **The records index**: fuzzy matching, Record and Name pieces, acts through the lattice.
-5. **Laws, measures and budgets**: the laws above as tests, the held-out corpus, a performance budget in `qa/perf`.
+3. **Frames, ranking and entropy**: stages 2 and 3, the cost table, k-best, entropy for the "or" and for "not sure". Shadow comparison with the rules engine begins.
+4. **The records index**: exact, spelling, sound and meaning; Record and Name pieces; entropy for one record or a list; acts through the lattice.
+5. **Laws, measures, calibration and budgets**: the laws above as tests, the held-out corpus, temperature scaling, the hardest-lines report, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
 6. **Live**: both engines switchable in the app; tune costs; decide.
 
-## Experiments for later, for fun and for gain
+## Later
 
-- **Learning the cost table offline.** Fit the costs to the labelled corpus with a structured perceptron or a max-margin method, at test time, then ship the learned table as a constant. The bar stays deterministic; the numbers are earned rather than guessed. Cross-validation tells whether they generalise.
-- **Uncertainty as information.** The entropy of the top few readings' probabilities is a single number for "how unsure is the bar". It could decide when to offer the "or", or one day shade the preview.
-- **Context as a prior.** Small cost shifts by the journey's phase: things are likelier before leaving, spending and plans while away. Visible and explainable, never learned silently.
-- **Names by sound.** Phonetic matching (Double Metaphone) so `Mira` finds `Meera`.
+Learning the cost table from labelled lines, and the journey's phase as a prior, are noted in [LATER.md](LATER.md).
 
 ## What it will not use
 
 - **A graph database** (Neo4j and the like). The lattice is a graph, but a small one in memory for one line; a database would need a server and break *offline, nothing uploaded*.
-- **A neural language model in the reader.** Tens of megabytes, harder to predict and explain, and at odds with an app that opens from a file. A separate experiment one day at most.
+- **A neural language model in the reader.** Tens of megabytes, harder to predict and explain, and at odds with an app that opens from a file. Meaning comes from the small, fixed word vectors above instead.
 - **Silent learning.** Tomorrow's reading must not change without a reason the person can see.
 - **A web worker, for now.** A keystroke is read in about 0.1 ms today; record matching is the only growing cost, and the index removes it. A performance budget will say if that ever changes.

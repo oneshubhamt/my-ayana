@@ -20,3 +20,9 @@ Ideas to come back to, kept here so they aren't lost. None of this has been audi
 
 - The kind chips have grown from seven to nine and the row now scrolls. Find a calmer way to offer every kind without a longer row.
 - Much of what the bar can do (questions, jumps, new kinds, acting on what's kept) is invisible unless you read the guide, so many people will never find it. Find a quiet way for the bar to show what it can do, where and when it's useful.
+
+## The + bar's reader
+
+- **Learning the cost table.** Fit the lattice reader's costs to the labelled lines in `qa/reference/phrases.json` (a structured perceptron or a max-margin method), either offline, shipping the learned table frozen so the bar stays predictable, or as an adaptive table that keeps learning from your own corrections, switched on and off in Settings, and showing what it has learned.
+- **The journey's phase as a prior.** Small, visible cost shifts by where a journey stands: things to pack are likelier before leaving, spending and plans while away, the journal once home.
+
