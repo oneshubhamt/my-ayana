@@ -76,8 +76,11 @@ export interface CaptureIntent {
     readonly planTitle?: string;
     /** A plan over several days: its last day ("YYYY-MM-DD"), as in "sat to mon" or "for 3 nights". */
     readonly until?: string;
-    /** Another reading just as likely ("dinner 8": eight o'clock, or eight spent), offered beside the guess. */
-    readonly alternative?: CaptureKind;
+    /**
+     * Another reading just as likely, offered beside the guess: "dinner 8" (eight o'clock, or eight
+     * spent), "next friday" said on a Tuesday (this Friday, or the one after), "tursday".
+     */
+    readonly alternative?: CaptureIntent;
 }
 
 const CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)`;
@@ -177,16 +180,34 @@ function oneSlipFrom(typed: string, word: string): boolean {
     return true;
 }
 
-/** Puts right a slip in a day or month ("fridya", "tommorow", "septmber"), so the date reader sees it. */
-function fixSlips(text: string): string {
-    return text.replace(/[a-z0-9]+/gi, (token) => {
+/** How likely a slip is: two letters swapped, then one missing, one extra, one wrong. */
+function slipRank(typed: string, word: string): number {
+    if (typed.length < word.length) return 1;
+    if (typed.length > word.length) return 2;
+    return [...typed].filter((char, index) => char !== word[index]).length === 2 ? 0 : 3;
+}
+
+/**
+ * Puts right a slip in a day or month ("fridya", "tommorow", "septmber"), so the date reader
+ * sees it. A slip as close to two words ("tursday") is read as the likelier, and the other
+ * reading comes second.
+ */
+function slipReadings(text: string): [string, string?] {
+    let second: string | undefined;
+    const fixed = text.replace(/[a-z0-9]+/gi, (token, offset: number) => {
         const lower = token.toLowerCase();
         const alias = DAY_ALIASES[lower];
         if (alias) return alias;
         if (lower.length < 5 || NOT_SLIPS.has(lower) || SLIP_WORDS.includes(lower)) return token;
-        const matches = SLIP_WORDS.filter((word) => oneSlipFrom(lower, word));
-        return matches.length === 1 && matches[0] ? matches[0] : token;
+        const [first, other] = SLIP_WORDS.filter((word) => oneSlipFrom(lower, word)).sort((a, b) => slipRank(lower, a) - slipRank(lower, b));
+        if (first && other && second === undefined) second = `${text.slice(0, offset)}${other}${text.slice(offset + token.length)}`;
+        return first ?? token;
     });
+    return second === undefined ? [fixed] : [fixed, fixSlips(second)];
+}
+
+function fixSlips(text: string): string {
+    return slipReadings(text)[0];
 }
 
 /** "at 8" names no half of the day; the words around it usually do. */
@@ -222,6 +243,8 @@ interface FoundWhen {
     readonly hasTime: boolean;
     /** How the day was named, if it was: a bare weekday ("friday"), or otherwise ("tomorrow", "12 oct", "next friday"). */
     readonly dayFrom?: "weekday" | "named";
+    /** Another day the words could as well mean: "next friday" said on a Tuesday, "tursday". */
+    readonly otherDate?: string;
     readonly rest: string;
 }
 
@@ -254,7 +277,15 @@ function spansDays(text: string): boolean {
  * as its first day, so the rest of the reading is unchanged.
  */
 function findWhenAndUntil(text: string, context: CaptureContext, options: WhenOptions = {}): { found: FoundWhen | undefined; until?: string } {
-    let body = fixSlips(text);
+    const [primary, slipped] = slipReadings(text);
+    const reading = spanIn(primary, context, { ...options, words: options.words ?? text });
+    if (!reading.found || !slipped || reading.found.otherDate) return reading;
+    const other = spanIn(slipped, context, { ...options, words: options.words ?? text }).found;
+    return other && other.date !== reading.found.date ? { ...reading, found: { ...reading.found, otherDate: other.date } } : reading;
+}
+
+function spanIn(fixed: string, context: CaptureContext, options: WhenOptions): { found: FoundWhen | undefined; until?: string } {
+    let body = fixed;
     let lastToken: string | undefined;
     let nights: number | undefined;
     const replace = (match: RegExpExecArray, first: string, last: string) => {
@@ -275,7 +306,7 @@ function findWhenAndUntil(text: string, context: CaptureContext, options: WhenOp
             body = `${body.slice(0, stay.index)} ${body.slice(stay.index + stay[0].length)}`;
         }
     }
-    const found = findWhen(tidy(body), context, { ...options, words: options.words ?? text });
+    const found = readWhen(tidy(body), context, options);
     if (!found) return { found };
     let until: string | undefined;
     if (lastToken) {
@@ -291,13 +322,21 @@ function findWhenAndUntil(text: string, context: CaptureContext, options: WhenOp
 
 /** Finds a day and/or time in the phrase, returning it in trip-local terms and the phrase without it. */
 function findWhen(input: string, context: CaptureContext, options: WhenOptions = {}): FoundWhen | undefined {
-    const text = fixSlips(input);
+    const [text, slipped] = slipReadings(input);
+    const found = readWhen(text, context, options);
+    if (!found || !slipped || found.otherDate) return found;
+    const other = readWhen(slipped, context, options);
+    return other && other.date !== found.date ? { ...found, otherDate: other.date } : found;
+}
+
+function readWhen(text: string, context: CaptureContext, options: WhenOptions): FoundWhen | undefined {
     const words = options.words ? fixSlips(options.words) : text;
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     const weekday = Temporal.isoDateAtNoon(today).getDay();
     let rest = text;
     let date: string | undefined;
     let dayFrom: FoundWhen["dayFrom"];
+    let otherDate: string | undefined;
     let hour: number | undefined;
     let minute = 0;
     let evening = false;
@@ -354,7 +393,11 @@ function findWhen(input: string, context: CaptureContext, options: WhenOptions =
             const target = WEEKDAYS.findIndex((weekdayName) => weekdayName.startsWith(name));
             const ahead = (target - weekday + 7) % 7;
             if (/\blast\s/i.test(day[0])) on(Temporal.addDays(today, -((weekday - target + 7) % 7 || 7)));
-            else if (/\bnext\s/i.test(day[0])) on(Temporal.addDays(today, ahead || 7));
+            else if (/\bnext\s/i.test(day[0])) {
+                // "next friday" said on a Tuesday: this Friday, or the one after.
+                on(Temporal.addDays(today, ahead || 7));
+                if (ahead > 0) otherDate = Temporal.addDays(today, ahead + 7);
+            }
             else on(Temporal.addDays(today, ahead), "weekday");
         }
     }
@@ -368,6 +411,8 @@ function findWhen(input: string, context: CaptureContext, options: WhenOptions =
                 : word === "next weekend" ? (weekday === 0 ? 6 : weekday === 6 ? 7 : saturday)
                 : saturday;
             on(Temporal.addDays(today, offset));
+            // On a weekday, "next weekend" may be the coming one or the one after.
+            if (word === "next weekend" && weekday >= 1 && weekday <= 5) otherDate = Temporal.addDays(today, offset + 7);
         }
     }
     if (!date) {
@@ -413,7 +458,7 @@ function findWhen(input: string, context: CaptureContext, options: WhenOptions =
         const passed = (hour ?? 0) < clock.hour || ((hour ?? 0) === clock.hour && minute <= clock.minute);
         date = passed ? Temporal.addDays(today, 1) : today;
     }
-    return { date, hour: hour ?? 12, minute, hasTime, ...(dayFrom ? { dayFrom } : {}), rest: tidy(rest.replace(/\s+(at|on|by|around)\s*$/i, "")) };
+    return { date, hour: hour ?? 12, minute, hasTime, ...(dayFrom ? { dayFrom } : {}), ...(otherDate ? { otherDate } : {}), rest: tidy(rest.replace(/\s+(at|on|by|around)\s*$/i, "")) };
 }
 
 /** The day money was spent or someone was met: a bare weekday is the last one; a day still to come is not a past day. */
@@ -552,13 +597,13 @@ function asPlannedPayment(text: string, context: CaptureContext): CaptureIntent 
         return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(rest.replace(match[0], "").replace(CURRENCY_WORD, "")) } : undefined;
     })();
     const title = sentence((money?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
-    return {
+    return onOtherDay({
         kind: "expense",
         planned: true,
         text: title || sentence(body),
         ...(money ? { amount: money.amount } : {}),
         ...(found ? { when: found.date } : {}),
-    };
+    }, found);
 }
 
 function looksLikeList(text: string, context: CaptureContext): boolean {
@@ -597,13 +642,30 @@ function withWhen(kind: "event" | "task", text: string, context: CaptureContext,
     if (!found) return { kind, text: title(text) };
     // A task given only a day is due that day; midnight marks "no particular time".
     const hour = kind === "task" && !found.hasTime ? 0 : found.hour;
-    return {
+    return onOtherDay({
         kind,
         text: title(found.rest || text),
         when: `${found.date}T${pad(hour)}:${pad(found.minute)}`,
         hasTime: found.hasTime,
         ...(until ? { until } : {}),
-    };
+    }, found);
+}
+
+/** When the words could as well mean another day, the same reading on that day is offered. */
+function onOtherDay(intent: CaptureIntent, found: FoundWhen | undefined): CaptureIntent {
+    if (!found?.otherDate || !intent.when) return intent;
+    const shift = Temporal.dayDistance(found.date, found.otherDate);
+    return orElse(intent, {
+        ...intent,
+        when: `${found.otherDate}${intent.when.slice(10)}`,
+        ...(intent.until ? { until: Temporal.addDays(intent.until, shift) } : {}),
+    });
+}
+
+/** The guess, with the other reading offered beside it. */
+function orElse(guess: CaptureIntent, other: CaptureIntent): CaptureIntent {
+    const { alternative, ...reading } = other;
+    return { ...guess, alternative: reading };
 }
 
 interface FoundMoney {
@@ -684,14 +746,24 @@ export function parseCapture(input: string, context: CaptureContext): CaptureInt
     if (money && money.amount > 0) {
         if (money.bareAfter && Number.isInteger(money.amount) && money.amount <= 12) {
             // "dinner 8", "coffee 4": a time or an amount. Both are offered; a meal is more likely a time.
-            return MEAL.test(money.rest) ? { ...withWhen("event", text, context), alternative: "expense" } : { ...asSpending(money, context), alternative: "event" };
+            const time = withWhen("event", text, context, { trailingHour: true });
+            return MEAL.test(money.rest) ? orElse(time, asSpending(money, context)) : orElse(asSpending(money, context), time);
         }
         return asSpending(money, context);
     }
     // "lunch 300 friday": the day can come after the amount.
     const day = findWhen(text, context);
     const beforeDay = day?.dayFrom && !day.hasTime ? findMoney(day.rest) : undefined;
-    if (day && beforeDay && beforeDay.amount > 0 && !(beforeDay.bareAfter && beforeDay.amount <= 12)) return spentOn(beforeDay.amount, beforeDay.rest, day, context);
+    if (day && beforeDay && beforeDay.amount > 0) {
+        if (beforeDay.bareAfter && Number.isInteger(beforeDay.amount) && beforeDay.amount <= 12) {
+            // "museum 2 tomorrow": two o'clock or two to pay. Before a day to come it is more likely a time;
+            // after a day gone ("taxi 8 yesterday"), money.
+            const time = withWhen("event", text, context, { trailingHour: true });
+            const money = spentOn(beforeDay.amount, beforeDay.rest, day, context);
+            return day.date >= Temporal.dateInTimeZone(context.now, context.timeZone) ? orElse(time, money) : orElse(money, time);
+        }
+        return spentOn(beforeDay.amount, beforeDay.rest, day, context);
+    }
 
     // "buy sunscreen" is a belonging still to get; "buy tickets" stays a to-do.
     const toGet = TO_GET_PREFIX.exec(text);
@@ -798,13 +870,13 @@ function asPerson(text: string, context: CaptureContext): CaptureIntent | undefi
         // A number is never part of a name: "coffee with Ana 3.5" is money.
         if (!names.length || names.some((name) => name.split(" ").length > 3 || /\d/.test(name))) return undefined;
         const verb = expect[1].toLowerCase() === "meeting" ? "meet" : expect[1].toLowerCase() === "stay with" ? "staying with" : expect[1].toLowerCase();
-        return {
+        return onOtherDay({
             kind: "person", expected: true, text: names.join(", "), names,
             planTitle: sentence(`${verb} ${names.join(" and ")}`),
             ...(rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {}),
             ...(found ? { when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`, hasTime: found.hasTime } : {}),
             ...(until ? { until } : {}),
-        };
+        }, found);
     }
     return undefined;
 }
@@ -815,12 +887,12 @@ function asPersonLoosely(text: string, context: CaptureContext): CaptureIntent {
     if (found) {
         const { names, rest, joiner } = splitNames(found.rest || text);
         const list = names.length ? names : [sentence(found.rest || text)];
-        return {
+        return onOtherDay({
             kind: "person", expected: true, text: list.join(", "), names: list, planTitle: sentence(`meet ${list.join(" and ")}`),
             ...(rest && joiner === "at" ? { place: rest } : {}),
             when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`, hasTime: found.hasTime,
             ...(until ? { until } : {}),
-        };
+        }, found);
     }
     const { name, detail } = splitDetail(text);
     return { kind: "person", text: sentence(name), names: [sentence(name)], ...(detail ? { detail } : {}) };

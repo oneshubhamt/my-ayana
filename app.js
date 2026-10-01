@@ -2553,15 +2553,26 @@
     }
     return true;
   }
-  function fixSlips(text) {
-    return text.replace(/[a-z0-9]+/gi, (token2) => {
+  function slipRank(typed, word) {
+    if (typed.length < word.length) return 1;
+    if (typed.length > word.length) return 2;
+    return [...typed].filter((char, index) => char !== word[index]).length === 2 ? 0 : 3;
+  }
+  function slipReadings(text) {
+    let second;
+    const fixed = text.replace(/[a-z0-9]+/gi, (token2, offset) => {
       const lower = token2.toLowerCase();
       const alias = DAY_ALIASES[lower];
       if (alias) return alias;
       if (lower.length < 5 || NOT_SLIPS.has(lower) || SLIP_WORDS.includes(lower)) return token2;
-      const matches = SLIP_WORDS.filter((word) => oneSlipFrom(lower, word));
-      return matches.length === 1 && matches[0] ? matches[0] : token2;
+      const [first, other] = SLIP_WORDS.filter((word) => oneSlipFrom(lower, word)).sort((a, b) => slipRank(lower, a) - slipRank(lower, b));
+      if (first && other && second === void 0) second = `${text.slice(0, offset)}${other}${text.slice(offset + token2.length)}`;
+      return first ?? token2;
     });
+    return second === void 0 ? [fixed] : [fixed, fixSlips(second)];
+  }
+  function fixSlips(text) {
+    return slipReadings(text)[0];
   }
   function onTheClock(hour, words) {
     if (hour > 12) return hour;
@@ -2598,7 +2609,14 @@
     return DAY_RANGE.test(fixed) || RANGE_IN_MONTH.test(fixed) || MONTH_RANGE.test(fixed);
   }
   function findWhenAndUntil(text, context, options = {}) {
-    let body = fixSlips(text);
+    const [primary, slipped] = slipReadings(text);
+    const reading = spanIn(primary, context, { ...options, words: options.words ?? text });
+    if (!reading.found || !slipped || reading.found.otherDate) return reading;
+    const other = spanIn(slipped, context, { ...options, words: options.words ?? text }).found;
+    return other && other.date !== reading.found.date ? { ...reading, found: { ...reading.found, otherDate: other.date } } : reading;
+  }
+  function spanIn(fixed, context, options) {
+    let body = fixed;
     let lastToken;
     let nights;
     const replace = (match, first, last) => {
@@ -2619,7 +2637,7 @@
         body = `${body.slice(0, stay.index)} ${body.slice(stay.index + stay[0].length)}`;
       }
     }
-    const found = findWhen(tidy(body), context, { ...options, words: options.words ?? text });
+    const found = readWhen(tidy(body), context, options);
     if (!found) return { found };
     let until2;
     if (lastToken) {
@@ -2631,13 +2649,20 @@
     return { found, ...until2 && until2 > found.date ? { until: until2 } : {} };
   }
   function findWhen(input, context, options = {}) {
-    const text = fixSlips(input);
+    const [text, slipped] = slipReadings(input);
+    const found = readWhen(text, context, options);
+    if (!found || !slipped || found.otherDate) return found;
+    const other = readWhen(slipped, context, options);
+    return other && other.date !== found.date ? { ...found, otherDate: other.date } : found;
+  }
+  function readWhen(text, context, options) {
     const words = options.words ? fixSlips(options.words) : text;
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     const weekday2 = Temporal.isoDateAtNoon(today).getDay();
     let rest = text;
     let date;
     let dayFrom;
+    let otherDate;
     let hour;
     let minute = 0;
     let evening = false;
@@ -2689,8 +2714,10 @@
         const target = WEEKDAYS.findIndex((weekdayName) => weekdayName.startsWith(name));
         const ahead = (target - weekday2 + 7) % 7;
         if (/\blast\s/i.test(day[0])) on(Temporal.addDays(today, -((weekday2 - target + 7) % 7 || 7)));
-        else if (/\bnext\s/i.test(day[0])) on(Temporal.addDays(today, ahead || 7));
-        else on(Temporal.addDays(today, ahead), "weekday");
+        else if (/\bnext\s/i.test(day[0])) {
+          on(Temporal.addDays(today, ahead || 7));
+          if (ahead > 0) otherDate = Temporal.addDays(today, ahead + 7);
+        } else on(Temporal.addDays(today, ahead), "weekday");
       }
     }
     if (!date) {
@@ -2700,6 +2727,7 @@
         const saturday = weekday2 === 0 ? 0 : 6 - weekday2;
         const offset = word === "next week" ? (1 - weekday2 + 7) % 7 || 7 : word === "next weekend" ? weekday2 === 0 ? 6 : weekday2 === 6 ? 7 : saturday : saturday;
         on(Temporal.addDays(today, offset));
+        if (word === "next weekend" && weekday2 >= 1 && weekday2 <= 5) otherDate = Temporal.addDays(today, offset + 7);
       }
     }
     if (!date) {
@@ -2740,7 +2768,7 @@
       const passed = (hour ?? 0) < clock2.hour || (hour ?? 0) === clock2.hour && minute <= clock2.minute;
       date = passed ? Temporal.addDays(today, 1) : today;
     }
-    return { date, hour: hour ?? 12, minute, hasTime, ...dayFrom ? { dayFrom } : {}, rest: tidy(rest.replace(/\s+(at|on|by|around)\s*$/i, "")) };
+    return { date, hour: hour ?? 12, minute, hasTime, ...dayFrom ? { dayFrom } : {}, ...otherDate ? { otherDate } : {}, rest: tidy(rest.replace(/\s+(at|on|by|around)\s*$/i, "")) };
   }
   function dayGone(found, context) {
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
@@ -2846,13 +2874,13 @@
       return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(rest.replace(match[0], "").replace(CURRENCY_WORD, "")) } : void 0;
     })();
     const title = sentence((money2?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
-    return {
+    return onOtherDay({
       kind: "expense",
       planned: true,
       text: title || sentence(body),
       ...money2 ? { amount: money2.amount } : {},
       ...found ? { when: found.date } : {}
-    };
+    }, found);
   }
   function looksLikeList(text, context) {
     if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
@@ -2882,13 +2910,26 @@
     const title = (words) => sentence(kind === "task" ? words.replace(TASK_LEAD, "") : words);
     if (!found) return { kind, text: title(text) };
     const hour = kind === "task" && !found.hasTime ? 0 : found.hour;
-    return {
+    return onOtherDay({
       kind,
       text: title(found.rest || text),
       when: `${found.date}T${pad(hour)}:${pad(found.minute)}`,
       hasTime: found.hasTime,
       ...until2 ? { until: until2 } : {}
-    };
+    }, found);
+  }
+  function onOtherDay(intent, found) {
+    if (!found?.otherDate || !intent.when) return intent;
+    const shift = Temporal.dayDistance(found.date, found.otherDate);
+    return orElse(intent, {
+      ...intent,
+      when: `${found.otherDate}${intent.when.slice(10)}`,
+      ...intent.until ? { until: Temporal.addDays(intent.until, shift) } : {}
+    });
+  }
+  function orElse(guess, other) {
+    const { alternative, ...reading } = other;
+    return { ...guess, alternative: reading };
   }
   function findMoney(raw, spent = false) {
     const text = raw.replace(THOUSANDS, (_, digits) => String(Math.round(Number(digits) * 1e3)));
@@ -2945,13 +2986,21 @@
     const money2 = findMoney(text);
     if (money2 && money2.amount > 0) {
       if (money2.bareAfter && Number.isInteger(money2.amount) && money2.amount <= 12) {
-        return MEAL.test(money2.rest) ? { ...withWhen("event", text, context), alternative: "expense" } : { ...asSpending(money2, context), alternative: "event" };
+        const time = withWhen("event", text, context, { trailingHour: true });
+        return MEAL.test(money2.rest) ? orElse(time, asSpending(money2, context)) : orElse(asSpending(money2, context), time);
       }
       return asSpending(money2, context);
     }
     const day = findWhen(text, context);
     const beforeDay = day?.dayFrom && !day.hasTime ? findMoney(day.rest) : void 0;
-    if (day && beforeDay && beforeDay.amount > 0 && !(beforeDay.bareAfter && beforeDay.amount <= 12)) return spentOn(beforeDay.amount, beforeDay.rest, day, context);
+    if (day && beforeDay && beforeDay.amount > 0) {
+      if (beforeDay.bareAfter && Number.isInteger(beforeDay.amount) && beforeDay.amount <= 12) {
+        const time = withWhen("event", text, context, { trailingHour: true });
+        const money3 = spentOn(beforeDay.amount, beforeDay.rest, day, context);
+        return day.date >= Temporal.dateInTimeZone(context.now, context.timeZone) ? orElse(time, money3) : orElse(money3, time);
+      }
+      return spentOn(beforeDay.amount, beforeDay.rest, day, context);
+    }
     const toGet = TO_GET_PREFIX.exec(text);
     const wanted = toGet ? text.slice(toGet[0].length) : "";
     if (toGet && !findWhen(text, context) && !BOOKED.test(wanted) && guessItemCategory(wanted)) return asThing(text);
@@ -3041,7 +3090,7 @@
       const { names, rest, joiner } = splitNames(body);
       if (!names.length || names.some((name) => name.split(" ").length > 3 || /\d/.test(name))) return void 0;
       const verb = expect[1].toLowerCase() === "meeting" ? "meet" : expect[1].toLowerCase() === "stay with" ? "staying with" : expect[1].toLowerCase();
-      return {
+      return onOtherDay({
         kind: "person",
         expected: true,
         text: names.join(", "),
@@ -3050,7 +3099,7 @@
         ...rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {},
         ...found ? { when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`, hasTime: found.hasTime } : {},
         ...until2 ? { until: until2 } : {}
-      };
+      }, found);
     }
     return void 0;
   }
@@ -3059,7 +3108,7 @@
     if (found) {
       const { names, rest, joiner } = splitNames(found.rest || text);
       const list = names.length ? names : [sentence(found.rest || text)];
-      return {
+      return onOtherDay({
         kind: "person",
         expected: true,
         text: list.join(", "),
@@ -3069,7 +3118,7 @@
         when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`,
         hasTime: found.hasTime,
         ...until2 ? { until: until2 } : {}
-      };
+      }, found);
     }
     const { name, detail } = splitDetail(text);
     return { kind: "person", text: sentence(name), names: [sentence(name)], ...detail ? { detail } : {} };
@@ -9122,7 +9171,7 @@
         html`The <strong>+</strong> opens the bar; while it's open it turns into <strong>×</strong>, which clears what you wrote and closes it.`,
         html`It knows people too: <em>met Ana at the café</em> is someone met; <em>meet Ravi friday 5pm</em> is someone to meet, a plan with them in it. <em>hope to…</em> is an intention for the journey; <em>… daily</em> is a habit.`,
         html`A whole line becomes a group: a heading, a colon or dash, then things with commas.`,
-        html`Write times and days loosely: <em>dinner at 8</em>, <em>lunch at noon</em>, <em>in 2 days</em>, <em>the 12th</em>, <em>next week</em>, <em>spent 450 on taxi yesterday</em>. A small slip like <em>fridya</em> is fine. When a line could mean two things, like <em>dinner 8</em>, the other reading waits under the guess, one tap away.`,
+        html`Write times and days loosely: <em>dinner at 8</em>, <em>lunch at noon</em>, <em>in 2 days</em>, <em>the 12th</em>, <em>next week</em>, <em>spent 450 on taxi yesterday</em>. A small slip like <em>fridya</em> is fine. When a line could mean two things, like <em>dinner 8</em> (eight o'clock or eight spent) or <em>next friday</em> said early in the week (this Friday or the one after), the other reading waits under the guess, one tap away.`,
         html`With no journey open, things go to <strong>Your things</strong> and anything else waits in the <strong>Inbox</strong>, to be moved later.`
       ],
       tries: ["charger", "3 t-shirts", "Toiletries: toothbrush, paste, razor?", "buy sunscreen", "dinner 8pm tomorrow", "call the bank friday", "before I go: water the plants", "₹450 taxi", "spent 300 on lunch yesterday", "dinner tmrw at 8", "pay homestay 3200 by friday", "bought a scarf", "meet Ravi at the station friday 5pm", "met Ana at the café", "hope to see the sunrise from the hill", "stretch daily", "note: the sunset from the fort is worth the climb"]
@@ -11257,6 +11306,7 @@
     intent() {
       const text = this.input.value;
       if (!text.trim()) return void 0;
+      if (this.chosenReading?.text === text) return this.chosenReading.intent;
       return this.forcedKind ? captureAs(text, this.forcedKind, this.captureContext()) : parseCapture(text, this.captureContext());
     }
     describe(intent) {
@@ -11319,14 +11369,14 @@
       }
       const base = KIND_WORDS[intent.kind];
       const kind = intent.planned ? { ...base, label: "To pay" } : intent.beforeTrip ? { ...base, label: "Before you go" } : intent.acquired ? { ...base, label: "Bought here" } : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" } : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" } : intent.kind === "person" ? { ...base, label: intent.expected ? "To meet" : "Met" } : base;
-      const other = intent.alternative && !this.forcedKind ? captureAs(this.input.value, intent.alternative, this.captureContext()) : void 0;
+      const other = this.forcedKind ? void 0 : intent.alternative;
       morph(this.hint, html`
             <div class="capture-hint__guess" data-kind="${intent.kind}">
                 <span class="capture-hint__icon">${icon(kind.icon)}</span>
                 <span class="capture-hint__what"><span class="capture-hint__kind">${kind.label}</span>${this.describe(intent)}</span>
                 <button class="capture-hint__to" type="button" data-act="target" aria-label="Change where this goes">${icon("route", "icon icon--xs")} ${this.destination(intent)}</button>
             </div>
-            ${other ? html`<button class="capture-hint__or" type="button" data-act="kind" data-kind="${other.kind}"><span class="capture-hint__or-word">or ${KIND_WORDS[other.kind].label.toLocaleLowerCase()}</span>${this.describe(other)}</button>` : ""}
+            ${other ? html`<button class="capture-hint__or" type="button" data-act="reading" data-kind="${other.kind}"><span class="capture-hint__or-word">${other.kind === intent.kind ? "or" : `or ${KIND_WORDS[other.kind].label.toLocaleLowerCase()}`}</span>${this.describe(other)}</button>` : ""}
             <div class="capture-hint__kinds" role="radiogroup" aria-label="Save as">
                 ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind ${option === intent.kind ? "is-on" : ""}" type="button" role="radio" aria-checked="${option === intent.kind ? "true" : "false"}" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
             </div>`);
@@ -11347,6 +11397,7 @@
     closeCapture() {
       this.input.value = "";
       this.forcedKind = void 0;
+      this.chosenReading = void 0;
       this.afterCapture = void 0;
       this.chosenTarget = void 0;
       this.input.blur();
@@ -11391,6 +11442,13 @@
         if (!action) return;
         if (action.dataset.act === "kind") {
           this.forcedKind = action.dataset.kind;
+          this.chosenReading = void 0;
+          haptic(4);
+          this.paintHint();
+        }
+        if (action.dataset.act === "reading") {
+          const other = this.intent()?.alternative;
+          if (other) this.chosenReading = { text: this.input.value, intent: other };
           haptic(4);
           this.paintHint();
         }
@@ -11432,6 +11490,7 @@
         if (this.input.value === original) {
           this.input.value = "";
           this.forcedKind = void 0;
+          this.chosenReading = void 0;
         }
         this.paintHint();
         const after = this.afterCapture;

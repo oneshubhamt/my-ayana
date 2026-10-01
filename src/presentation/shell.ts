@@ -44,6 +44,8 @@ export class AppShell {
     private target: CaptureTarget | undefined;
     private chosenTarget: CaptureTarget | null | undefined;
     private forcedKind: CaptureKind | undefined;
+    /** The other reading, once tapped: it holds while the words stay the same. */
+    private chosenReading: { readonly text: string; readonly intent: CaptureIntent } | undefined;
     private afterCapture: (() => Promise<void>) | undefined;
     private snapshotTimer = 0;
     private mounting = false;
@@ -379,6 +381,7 @@ export class AppShell {
     private intent(): CaptureIntent | undefined {
         const text = this.input.value;
         if (!text.trim()) return undefined;
+        if (this.chosenReading?.text === text) return this.chosenReading.intent;
         return this.forcedKind ? captureAs(text, this.forcedKind, this.captureContext()) : parseCapture(text, this.captureContext());
     }
 
@@ -451,14 +454,14 @@ export class AppShell {
             : intent.kind === "person" ? { ...base, label: intent.expected ? "To meet" : "Met" }
             : base;
         // A line that could as well mean something else ("dinner 8") says so, one tap from it.
-        const other = intent.alternative && !this.forcedKind ? captureAs(this.input.value, intent.alternative, this.captureContext()) : undefined;
+        const other = this.forcedKind ? undefined : intent.alternative;
         morph(this.hint, html`
             <div class="capture-hint__guess" data-kind="${intent.kind}">
                 <span class="capture-hint__icon">${icon(kind.icon)}</span>
                 <span class="capture-hint__what"><span class="capture-hint__kind">${kind.label}</span>${this.describe(intent)}</span>
                 <button class="capture-hint__to" type="button" data-act="target" aria-label="Change where this goes">${icon("route", "icon icon--xs")} ${this.destination(intent)}</button>
             </div>
-            ${other ? html`<button class="capture-hint__or" type="button" data-act="kind" data-kind="${other.kind}"><span class="capture-hint__or-word">or ${KIND_WORDS[other.kind].label.toLocaleLowerCase()}</span>${this.describe(other)}</button>` : ""}
+            ${other ? html`<button class="capture-hint__or" type="button" data-act="reading" data-kind="${other.kind}"><span class="capture-hint__or-word">${other.kind === intent.kind ? "or" : `or ${KIND_WORDS[other.kind].label.toLocaleLowerCase()}`}</span>${this.describe(other)}</button>` : ""}
             <div class="capture-hint__kinds" role="radiogroup" aria-label="Save as">
                 ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind ${option === intent.kind ? "is-on" : ""}" type="button" role="radio" aria-checked="${option === intent.kind ? "true" : "false"}" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
             </div>`);
@@ -482,6 +485,7 @@ export class AppShell {
     private closeCapture(): void {
         this.input.value = "";
         this.forcedKind = undefined;
+        this.chosenReading = undefined;
         this.afterCapture = undefined;
         this.chosenTarget = undefined;
         this.input.blur();
@@ -522,7 +526,13 @@ export class AppShell {
         this.hint.addEventListener("click", (event) => {
             const action = closestAction(event);
             if (!action) return;
-            if (action.dataset.act === "kind") { this.forcedKind = action.dataset.kind as CaptureKind; haptic(4); this.paintHint(); }
+            if (action.dataset.act === "kind") { this.forcedKind = action.dataset.kind as CaptureKind; this.chosenReading = undefined; haptic(4); this.paintHint(); }
+            if (action.dataset.act === "reading") {
+                const other = this.intent()?.alternative;
+                if (other) this.chosenReading = { text: this.input.value, intent: other };
+                haptic(4);
+                this.paintHint();
+            }
             if (action.dataset.act === "example") { this.input.value = action.dataset.text ?? ""; this.paintHint(); }
             if (action.dataset.act === "target") void this.cycleTarget();
             this.input.focus();
@@ -557,6 +567,7 @@ export class AppShell {
             if (this.input.value === original) {
                 this.input.value = "";
                 this.forcedKind = undefined;
+                this.chosenReading = undefined;
             }
             this.paintHint();
             const after = this.afterCapture;

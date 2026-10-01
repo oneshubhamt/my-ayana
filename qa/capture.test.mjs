@@ -353,13 +353,35 @@ describe("capture: money as people write it", () => {
 });
 
 describe("capture: a line that could mean two things", () => {
+  const other = (phrase) => parse(phrase).alternative;
   test("a meal and a small number: a time first, with the amount offered", () => {
-    reads("dinner 8", { kind: "event", text: "Dinner", when: "2026-09-30T20:00", alternative: "expense" });
-    assert.equal(captureAs("dinner 8", "expense", context).amount, 8);
+    reads("dinner 8", { kind: "event", text: "Dinner", when: "2026-09-30T20:00" });
+    assert.deepEqual(other("dinner 8"), { kind: "expense", text: "Dinner", amount: 8, category: "Food" });
   });
   test("anything else and a small number: an amount first, with the time offered", () => {
-    reads("coffee 4", { kind: "expense", amount: 4, alternative: "event" });
-    assert.equal(captureAs("coffee 4", "event", context).when, "2026-09-30T16:00");
+    reads("coffee 4", { kind: "expense", amount: 4 });
+    assert.deepEqual([other("coffee 4").kind, other("coffee 4").when], ["event", "2026-09-30T16:00"]);
+  });
+  test("a small number before a day to come is a time first; after a day gone, money first", () => {
+    reads("museum 2 tomorrow", { kind: "event", text: "Museum", when: "2026-10-01T14:00" });
+    assert.deepEqual(other("museum 2 tomorrow"), { kind: "expense", planned: true, text: "Museum", amount: 2, when: "2026-10-01" });
+    reads("taxi 8 yesterday", { kind: "expense", amount: 8, when: "2026-09-29" });
+    assert.deepEqual([other("taxi 8 yesterday").kind, other("taxi 8 yesterday").when], ["event", "2026-09-29T08:00"]);
+  });
+  test("'next' on a weekday is the next one to come, with the one after offered", () => {
+    // Wednesday: next Friday is this Friday, or the one after; so for next weekend.
+    reads("dinner next friday 8pm", { when: "2026-10-02T20:00" });
+    assert.equal(other("dinner next friday 8pm").when, "2026-10-09T20:00");
+    reads("next weekend hike", { when: "2026-10-03T12:00" });
+    assert.equal(other("next weekend hike").when, "2026-10-10T12:00");
+    const stay = other("staying with Meera next sat to mon");
+    assert.deepEqual([stay.when, stay.until], ["2026-10-10T00:00", "2026-10-12"], "a span moves whole");
+    for (const plain of ["dinner friday 8pm", "hike this weekend", "call mom next week"]) assert.equal(other(plain), undefined, plain);
+  });
+  test("a slip as close to two days is read as the likelier, with the other offered", () => {
+    // "tursday": Thursday missing a letter, or Tuesday with one wrong; a missing letter is the likelier slip.
+    reads("museum tursday 3pm", { when: "2026-10-01T15:00" });
+    assert.equal(other("museum tursday 3pm").when, "2026-10-06T15:00");
   });
   test("a line that says which it is offers nothing else", () => {
     for (const phrase of ["taxi 450", "dinner at 8", "dinner 8pm", "₹8 dinner", "charger", "3 t-shirts"]) {
@@ -398,12 +420,16 @@ describe("odd input", () => {
   // it holds no letter or digit, and it never throws.
   const alphabet = [..."abcdefghijklmnopqrstuvwxyz ABCDEFGHIJ 0123456789 ,.:;-–?!()₹$€£×x@#/\\'\"\n\t🙂é"];
   const words = ["pay", "buy", "met", "meet", "with", "hope to", "every", "daily", "at", "from", "to", "tomorrow", "mon", "8pm", "25:99", "₹", "rs", "x5", "3", "Clothes:", "-", ",", "?", "(note)", "before we leave", "for 3 nights", "sat to mon",
-    "dinner", "at 8", "spent", "paid", "yesterday", "the 12th", "in 2 days", "next week", "fridya", "2k", "noon", "12-18 oct", "Ana"];
+    "dinner", "at 8", "spent", "paid", "yesterday", "the 12th", "in 2 days", "next week", "fridya", "2k", "noon", "12-18 oct", "Ana", "tursday", "next friday", "next weekend", "museum 2"];
   const check = (text) => {
     const read = parse(text);
     if (!/[\p{L}\p{N}]/u.test(text)) assert.equal(read, undefined, "without a letter or a digit, a line means nothing");
     else assert.ok(read && Application.CAPTURE_KINDS.includes(read.kind), `${JSON.stringify(text)} is read as one of the kinds`);
-    if (read?.alternative) assert.notEqual(read.alternative, read.kind, `${JSON.stringify(text)} offers another kind, not the same one`);
+    if (read?.alternative) {
+      assert.notDeepEqual({ ...read, alternative: undefined }, { ...read.alternative, alternative: undefined }, `${JSON.stringify(text)} offers a different reading`);
+      assert.equal(read.alternative.alternative, undefined, "the other reading offers nothing further");
+      assert.ok(Application.CAPTURE_KINDS.includes(read.alternative.kind));
+    }
     for (const kind of Application.CAPTURE_KINDS) assert.doesNotThrow(() => captureAs(text, kind, context));
   };
 
