@@ -85,6 +85,8 @@ export interface CaptureIntent {
      * spent), "next friday" said on a Tuesday (this Friday, or the one after), "tursday".
      */
     readonly alternative?: CaptureIntent;
+    /** The reader isn't sure of the kind: the preview asks rather than states it ("Plan?"). */
+    readonly unsure?: boolean;
     /** Rhythm: one of the journey's habits (by its title) kept on a day, rather than a new one. */
     readonly checkIn?: boolean;
     /** People and places: somewhere visited, rather than someone met. */

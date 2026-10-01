@@ -79,12 +79,18 @@ describe("keeping your data", () => {
     await page.waitFor(`document.documentElement.dataset.theme === "dark"`, "It stays chosen.");
   });
 
-  test("Settings chooses the engine that reads the + bar; the one being built can't be chosen yet", async () => {
+  test("Settings chooses the engine that reads the + bar, and the bar reads with it", async () => {
     const page = await pages.open();
-    const { data } = await away();
+    const { data, trip } = await away();
     await page.seed(data, "#/settings", "settings");
-    await page.waitFor(`document.querySelector('[data-act="reader"][data-engine="rules"]')?.getAttribute("aria-checked") === "true"`, "Rules reads the bar.");
-    assert.equal(await page.evaluate(`document.querySelector('[data-act="reader"][data-engine="lattice"]').disabled`), true, "The lattice engine waits until it is built.");
+    await page.waitFor(`document.querySelector('[data-act="reader"][data-engine="rules"]')?.getAttribute("aria-checked") === "true"`, "Rules reads the bar at first.");
+    await page.click('[data-act="reader"][data-engine="lattice"]');
+    await page.waitFor(`document.querySelector('[data-act="reader"][data-engine="lattice"]')?.getAttribute("aria-checked") === "true"`, "The lattice engine can be chosen.");
+    await page.go(`#/trip/${trip.id}`, "trip");
+    await page.type("dinner 8");
+    await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Plan?" && document.querySelector(".capture-hint__or")?.dataset.kind === "expense"`, "Not sure, it asks: a plan at eight, or eight spent.");
+    await page.type("₹450 taxi");
+    await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Spend" && !document.querySelector(".capture-hint__or")`, "Sure, it states it, with nothing else offered.");
   });
 
   test("an unknown link recovers to home", async () => {

@@ -6,7 +6,7 @@ import test, { describe } from "node:test";
 
 import { Application } from "./support/app.mjs";
 import { forAll } from "./support/property.mjs";
-const { scan, tokenize, WEIGHTS } = Application;
+const { scan, tokenize, WEIGHTS, FRAMES, cheapest, totalWeight, chances, spread, latticeEngine, rulesEngine, latticeView, DECISION } = Application;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC), as in capture.test.
 const context = { now: new Date("2026-09-30T09:00:00Z"), timeZone: "Europe/Lisbon", journeys: [], inJourney: true, names: ["Ravi", "Meera"] };
@@ -99,3 +99,115 @@ describe("stage 1: what every lattice keeps", () => {
     await forAll((gen) => gen.string([..."abc ABC 0123456789 ,.:;-–?!()₹$€x🙂é"], 0, 50), lawful, { runs: 400 });
   });
 });
+
+// Stage 2 and 3: frames over the lattice, the cheapest reading of each, and how sure the reader is.
+describe("stages 2 and 3: the passes are exact", () => {
+  // Every path a frame accepts, by brute force: walk every piece from every point, keeping the
+  // frame's marks (its lead, its needs), exactly as the automaton defines them.
+  function everyPath(lattice, frame) {
+    const n = lattice.tokens.length;
+    const paths = [];
+    const walk = (point, lead, met, cost) => {
+      if (point === n) {
+        if (lead && met === (1 << (frame.needs?.length ?? 0)) - 1) paths.push(cost + WEIGHTS[frame.base]);
+        return;
+      }
+      for (const piece of lattice.from[point]) {
+        const features = frame.use(piece);
+        if (!features) continue;
+        let nextLead = lead;
+        if (!lead) {
+          if (frame.lead?.(piece)) nextLead = true;
+          else if (!["when", "span", "mark"].includes(piece.value.kind)) continue;
+        }
+        const nextMet = (frame.needs ?? []).reduce((bits, need, index) => (need(piece) ? bits | (1 << index) : bits), met);
+        walk(piece.to, nextLead, nextMet, cost + features.reduce((sum, feature) => sum + WEIGHTS[feature], 0));
+      }
+    };
+    walk(0, !frame.lead, 0, 0);
+    return paths;
+  }
+  const logSumExp = (values) => { const top = Math.max(...values); return top + Math.log(values.reduce((sum, value) => sum + Math.exp(value - top), 0)); };
+  const lines = ["dinner 8", "₹450 taxi yesterday", "meet Ravi friday 5pm", "buy sunscreen tomorrow", "stretch daily", "pay rent by the 2nd", "dinner with Ravi 8", "Toiletries: toothbrush, paste", "hope to see the sunrise", "call home weekly", "3 t-shirts, socks x4", "museum 2 tomorrow"];
+  test("the Viterbi pass finds each frame's cheapest reading, and the forward pass totals them all", () => {
+    for (const line of lines) {
+      const lattice = scan(line, context);
+      for (const frame of FRAMES) {
+        const paths = everyPath(lattice, frame);
+        const best = cheapest(lattice, frame);
+        if (!paths.length) { assert.equal(best, undefined, `${line} · ${frame.name}: no reading`); continue; }
+        assert.ok(Math.abs(best.cost - Math.min(...paths)) < 1e-9, `${line} · ${frame.name}: cheapest ${best.cost} is the least of ${paths.length}`);
+        assert.ok(Math.abs(totalWeight(lattice, frame, 1) - logSumExp(paths.map((cost) => -cost))) < 1e-9, `${line} · ${frame.name}: the forward total`);
+        assert.ok(Math.abs(totalWeight(lattice, frame, 0.5) - logSumExp(paths.map((cost) => -cost / 0.5))) < 1e-9, `${line} · ${frame.name}: the forward total at another temperature`);
+        const recost = best.pieces.reduce((sum, piece) => sum + frame.use(piece).reduce((total, feature) => total + WEIGHTS[feature], 0), WEIGHTS[frame.base]);
+        assert.ok(Math.abs(recost - best.cost) < 1e-9, `${line} · ${frame.name}: the path it returns costs what it says`);
+      }
+    }
+  });
+  test("the kinds' probabilities are a distribution, likeliest first, as e^(−cost / temperature) over their sum", () => {
+    for (const line of lines) {
+      const kinds = chances(scan(line, context), FRAMES);
+      assert.ok(Math.abs(kinds.reduce((sum, kind) => sum + kind.probability, 0) - 1) < 1e-9, line);
+      for (let i = 1; i < kinds.length; i += 1) assert.ok(kinds[i - 1].probability >= kinds[i].probability, line);
+      const [a, b] = kinds;
+      if (b) assert.ok(Math.abs(a.probability / b.probability - Math.exp((b.best.cost - a.best.cost) / DECISION.temperature)) < 1e-9, `${line}: the odds are e^(cost difference / temperature)`);
+    }
+  });
+  test("spread: 0 when one reading is certain, 1 when the top ones are equally likely", () => {
+    assert.equal(spread([1]), 0);
+    assert.equal(spread([1, 0, 0]), 0);
+    assert.ok(Math.abs(spread([1 / 3, 1 / 3, 1 / 3]) - 1) < 1e-12);
+    assert.ok(Math.abs(spread([0.5, 0.5]) - 1) < 1e-12);
+    assert.ok(spread([0.6, 0.3, 0.1]) > spread([0.9, 0.08, 0.02]), "more spread, more uncertain");
+  });
+});
+
+describe("the lattice engine", () => {
+  const journeys = [{ id: "goa", name: "Goa" }, { id: "hampi", name: "Hampi with Meera" }];
+  const inJourney = { ...context, journeys, inJourney: true };
+  const read = (text) => latticeEngine.read(text, inJourney);
+  test("the hard precedence comes first: a prefix, a question, an act, a new kind in its own words", () => {
+    assert.deepEqual(read("note: dinner 8pm"), { as: "keep", intent: { kind: "note", text: "Dinner 8pm" } });
+    assert.equal(read("what's tomorrow").as, "ask");
+    assert.equal(read("packed charger").as, "act");
+    assert.equal(read("new journey Goa 12-18 oct").intent.kind, "journey");
+  });
+  test("entropy decides: a coin toss offers the other reading and asks; a clear line states itself", () => {
+    const toss = read("dinner 8");
+    assert.equal(toss.intent.kind, "event");
+    assert.equal(toss.intent.alternative.kind, "expense");
+    assert.equal(toss.intent.unsure, true);
+    assert.ok(latticeView("dinner 8", inJourney).spread >= DECISION.unsureEntropy);
+    const clear = read("₹450 taxi");
+    assert.deepEqual([clear.intent.kind, clear.intent.alternative, clear.intent.unsure], ["expense", undefined, undefined]);
+    assert.ok(latticeView("₹450 taxi", inJourney).spread < DECISION.orEntropy);
+  });
+  test("another day of the same kind stays offered: next friday, early in the week", () => {
+    const plan = read("dinner next friday 8pm");
+    assert.deepEqual([plan.intent.kind, plan.intent.when, plan.intent.alternative?.when], ["event", "2026-10-02T20:00", "2026-10-09T20:00"]);
+  });
+  test("any text is read as something or nothing, never throws, and any kind can be chosen", async () => {
+    const pool = ["dinner", "8", "₹450", "with", "Ravi", "tomorrow", "buy", "met", "hope to", "daily", ",", ":", "pay", "spent", "x4", "?", "the 12th", "🙂"];
+    await forAll((gen) => gen.list((g) => g.pick(pool), 0, 10).join(" "), (text) => {
+      const reading = read(text);
+      assert.ok(["nothing", "ask", "act", "keep"].includes(reading.as), text);
+      if (text.trim()) for (const kind of Application.CAPTURE_KINDS) assert.equal(latticeEngine.read(text, inJourney, { kind }).intent.kind, kind, `${text} can be kept as ${kind}`);
+    }, { runs: 300 });
+  });
+  test("shadow comparison: the lattice engine reads every reference phrase as the rules engine does, but for known, reviewed differences", () => {
+    // Each difference is a decision, kept here with its reason. A new difference fails until it is
+    // looked at and either fixed or added here; agreement is not the goal, reading well is.
+    const KNOWN = {
+      "museum 2 tomorrow": "two to pay first, two o'clock offered: the rules engine's time-first is a judgement call",
+      "spent 3 hours at the fort": "a sentence, read as a note rather than a thing to pack",
+      "spent the day at the beach": "a sentence, read as a note rather than a thing to pack",
+      "what a view from the fort": "a sentence, read as a note rather than a thing to pack",
+      "what's the wifi password at the homestay": "a sentence, read as a note rather than a thing to pack",
+    };
+    const stored = JSON.parse(readFileSync(new URL("./reference/phrases.json", import.meta.url), "utf8"));
+    const kindOf = (reading) => reading.as === "keep" ? reading.intent.kind : reading.as === "act" ? `act→${reading.otherwise?.kind}` : reading.as;
+    const differ = stored.map(({ phrase }) => phrase).filter((phrase) => kindOf(rulesEngine.read(phrase, inJourney)) !== kindOf(read(phrase)));
+    assert.deepEqual(differ.sort(), Object.keys(KNOWN).sort(), "the phrases read differently are exactly the known ones");
+  });
+});
+

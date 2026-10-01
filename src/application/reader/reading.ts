@@ -12,7 +12,7 @@ export type LineReading =
     | { readonly as: "ask"; readonly ask: Ask }
     /** An act on something kept, until the journey's records say whether it names one; else `otherwise`. */
     | { readonly as: "act"; readonly act: Act; readonly otherwise?: CaptureIntent }
-    | { readonly as: "keep"; readonly intent: CaptureIntent };
+    | { readonly as: "keep"; readonly intent: CaptureIntent; readonly unsure?: boolean };
 
 /** Everything a reader needs besides the words: the clock, the journey in view, its habits and people, the journeys by name. */
 export interface ReaderContext extends AskContext {
@@ -41,7 +41,7 @@ export type SettledReading =
     | { readonly as: "ask"; readonly ask: Ask }
     /** One record, or the one picked: `chosen`. Several and none picked yet: the list waits. */
     | { readonly as: "act"; readonly act: Act; readonly candidates: readonly ActCandidate[]; readonly chosen?: ActCandidate }
-    | { readonly as: "keep"; readonly intent: CaptureIntent };
+    | { readonly as: "keep"; readonly intent: CaptureIntent; readonly unsure?: boolean };
 
 /**
  * The one decision between readings, for the preview and for Enter alike. An act names one of

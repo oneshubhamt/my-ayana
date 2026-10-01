@@ -2133,10 +2133,10 @@
   }
   function selectItinerary(snapshot, now, trip) {
     const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const money2 = selectMoneySummary(snapshot, now, timeZone);
+    const money3 = selectMoneySummary(snapshot, now, timeZone);
     const peopleById = indexById(snapshot.people);
     const documentsById = indexById(snapshot.documents);
-    const expensesById = new Map(money2.expenses.map((entry) => [entry.expense.id, entry]));
+    const expensesById = new Map(money3.expenses.map((entry) => [entry.expense.id, entry]));
     const events = [...snapshot.itineraryEvents].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     const entries = events.map((event) => ({
       event,
@@ -2151,7 +2151,7 @@
     return {
       entries,
       peopleOptions: [...snapshot.people].sort(byName),
-      expenseOptions: money2.expenses,
+      expenseOptions: money3.expenses,
       summary: {
         total: events.length,
         completed: events.filter((event) => Boolean(event.completed)).length,
@@ -2232,7 +2232,7 @@
     const preparation = selectPreparation(snapshot);
     const tasks = selectTasks(snapshot);
     const packing = selectPacking(snapshot);
-    const money2 = selectMoneySummary(snapshot, now, timeZone);
+    const money3 = selectMoneySummary(snapshot, now, timeZone);
     const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
     const packingOutstandingByPhase = {
       departure: packing.entries.filter(inStates("need", "ready")).length,
@@ -2247,7 +2247,7 @@
       return: openTasks.filter((task) => dueBy(task, timeZone, trip.endDate)).length,
       closure: openTasks.length
     };
-    const payables = money2.payables.map((entry) => entry.payable);
+    const payables = money3.payables.map((entry) => entry.payable);
     const unpaidDueBy = (cutoff) => payables.filter((payable) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= cutoff).length;
     const payablesOutstandingByPhase = {
       departure: unpaidDueBy(trip.startDate),
@@ -2257,7 +2257,7 @@
     };
     const habitsOutstanding = phase === "active" ? habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, true).filter((habit) => habit.due && !habit.satisfied).length : 0;
     const remindersOutstanding = phase === "active" ? snapshot.itineraryEvents.filter((event) => reminderIsActive(event, now)).length : 0;
-    const overBudget = phase === "active" && money2.summary.remaining !== void 0 && money2.summary.remaining < 0;
+    const overBudget = phase === "active" && money3.summary.remaining !== void 0 && money3.summary.remaining < 0;
     const packingOutstanding = packingOutstandingByPhase[phase];
     const tasksOutstanding = tasksOutstandingByPhase[phase];
     const payablesOutstanding = payablesOutstandingByPhase[phase];
@@ -2304,8 +2304,8 @@
       remindersOutstanding,
       payablesTotal: payables.length,
       payablesOutstanding,
-      spentToday: money2.summary.spentToday,
-      ...money2.summary.remaining !== void 0 ? { remainingBudget: money2.summary.remaining } : {}
+      spentToday: money3.summary.spentToday,
+      ...money3.summary.remaining !== void 0 ? { remainingBudget: money3.summary.remaining } : {}
     };
   }
   function selectTravel(snapshot, trip, now) {
@@ -2316,7 +2316,7 @@
     const packing = selectPacking(snapshot);
     const itinerary = selectItinerary(snapshot, now, trip);
     const goalsHabits = selectGoalsHabits(snapshot);
-    const money2 = selectMoneySummary(snapshot, now, timeZone);
+    const money3 = selectMoneySummary(snapshot, now, timeZone);
     const tripStatus = selectTripStatus(snapshot, trip, now);
     const importantNotes = selectImportantNotes(snapshot.journalEntries, today);
     const status = Temporal.classifyTrip(trip, today);
@@ -2336,7 +2336,7 @@
         minutesUntilStart: Math.max(0, Math.ceil((window2.startMs - now.getTime()) / 6e4))
       };
     }).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
-    const duePayables = money2.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= today);
+    const duePayables = money3.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= today);
     const dueHabits = habits.filter((habit) => habit.due);
     const preparationOutstanding = preparation.items.filter((task) => !task.completed);
     const tasksOutstanding = tasks.items.filter((task) => !task.completed);
@@ -2360,9 +2360,9 @@
         withMeCount: withMe.length,
         reminderCount: activeReminders.length,
         importantNoteCount: importantNotes.length,
-        spentToday: money2.summary.spentToday,
+        spentToday: money3.summary.spentToday,
         payableDueCount: duePayables.length,
-        ...money2.summary.remaining !== void 0 ? { remainingBudget: money2.summary.remaining } : {},
+        ...money3.summary.remaining !== void 0 ? { remainingBudget: money3.summary.remaining } : {},
         ...nextEvent ? { nextEvent } : {}
       },
       todayEvents,
@@ -2379,7 +2379,7 @@
       activeReminders,
       importantNotes,
       duePayables,
-      money: money2,
+      money: money3,
       tripStatus
     };
   }
@@ -2800,6 +2800,10 @@
       rest: found.rest
     };
   }
+  function daysIn(text, context) {
+    const { found, until: until2 } = findWhenAndUntil(text, context);
+    return found && until2 ? { date: found.date, until: until2, rest: found.rest } : void 0;
+  }
   function spendingCategoryOf(words2) {
     return guessSpendingCategory(words2);
   }
@@ -2902,16 +2906,16 @@
     const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
     const found = findWhen(body, context);
     const rest = found?.rest ?? body;
-    const money2 = findMoney(rest) ?? (() => {
+    const money3 = findMoney(rest) ?? (() => {
       const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(rest);
       return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(rest.replace(match[0], "").replace(CURRENCY_WORD, "")) } : void 0;
     })();
-    const title = sentence((money2?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
+    const title = sentence((money3?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
     return onOtherDay({
       kind: "expense",
       planned: true,
       text: title || sentence(body),
-      ...money2 ? { amount: money2.amount } : {},
+      ...money3 ? { amount: money3.amount } : {},
       ...found ? { when: found.date } : {}
     }, found);
   }
@@ -2930,9 +2934,9 @@
     const category = guessSpendingCategory(note);
     return { kind: "expense", text: note, amount, ...category ? { category } : {}, ...day ? { when: day } : {} };
   }
-  function asSpending(money2, context) {
-    const found = findWhen(money2.rest, context);
-    return found?.dayFrom ? spentOn(money2.amount, found.rest || money2.rest, found, context) : asExpense(money2.amount, money2.rest);
+  function asSpending(money3, context) {
+    const found = findWhen(money3.rest, context);
+    return found?.dayFrom ? spentOn(money3.amount, found.rest || money3.rest, found, context) : asExpense(money3.amount, money3.rest);
   }
   function spentOn(amount, words2, found, context) {
     const day = dayGone(found, context);
@@ -3040,21 +3044,21 @@
     if (paid && paid.amount > 0 && !TIME_SPENT.test(paid.rest)) return asSpending(paid, context);
     const bought = /^(?:bought|got|picked up)\s+(?:a\s+|an\s+|some\s+)?(.+)$/i.exec(text);
     if (bought?.[1] && !findMoney(text)) return { ...asThing(bought[1]), acquired: true };
-    const money2 = findMoney(text);
-    if (money2 && money2.amount > 0) {
-      if (money2.bareAfter && Number.isInteger(money2.amount) && money2.amount <= 12) {
+    const money3 = findMoney(text);
+    if (money3 && money3.amount > 0) {
+      if (money3.bareAfter && Number.isInteger(money3.amount) && money3.amount <= 12) {
         const time = withWhen("event", text, context, { trailingHour: true });
-        return MEAL.test(money2.rest) ? orElse(time, asSpending(money2, context)) : orElse(asSpending(money2, context), time);
+        return MEAL.test(money3.rest) ? orElse(time, asSpending(money3, context)) : orElse(asSpending(money3, context), time);
       }
-      return asSpending(money2, context);
+      return asSpending(money3, context);
     }
     const day = findWhen(text, context);
     const beforeDay = day?.dayFrom && !day.hasTime ? findMoney(day.rest) : void 0;
     if (day && beforeDay && beforeDay.amount > 0) {
       if (beforeDay.bareAfter && Number.isInteger(beforeDay.amount) && beforeDay.amount <= 12) {
         const time = withWhen("event", text, context, { trailingHour: true });
-        const money3 = spentOn(beforeDay.amount, beforeDay.rest, day, context);
-        return day.date >= Temporal.dateInTimeZone(context.now, context.timeZone) ? orElse(time, money3) : orElse(money3, time);
+        const money4 = spentOn(beforeDay.amount, beforeDay.rest, day, context);
+        return day.date >= Temporal.dateInTimeZone(context.now, context.timeZone) ? orElse(time, money4) : orElse(money4, time);
       }
       return spentOn(beforeDay.amount, beforeDay.rest, day, context);
     }
@@ -3094,11 +3098,11 @@
       case "event":
         return withWhen("event", text, context, { trailingHour: true });
       case "expense": {
-        const money2 = findMoney(text) ?? (() => {
+        const money3 = findMoney(text) ?? (() => {
           const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(text);
           return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(text.replace(match[0], "").replace(CURRENCY_WORD, "")) } : void 0;
         })();
-        return money2 ? asSpending({ ...money2, rest: money2.rest || text }, context) : { kind, text: sentence(text) };
+        return money3 ? asSpending({ ...money3, rest: money3.rest || text }, context) : { kind, text: sentence(text) };
       }
     }
   }
@@ -3694,9 +3698,9 @@
     return day && !day.rest ? { kind: "day", date: day.date, ...about } : void 0;
   }
   function spentAsk(text, context) {
-    const plain = text.replace(FILLER, " ").replace(/\s+/g, " ").trim();
-    const day = dayIn(plain, context);
-    const words2 = day?.rest ?? plain;
+    const plain2 = text.replace(FILLER, " ").replace(/\s+/g, " ").trim();
+    const day = dayIn(plain2, context);
+    const words2 = day?.rest ?? plain2;
     const on = ON.exec(words2)?.[1]?.trim();
     return { kind: "spent", ...on ? { on } : {}, ...day ? { day: day.date } : {} };
   }
@@ -3793,6 +3797,516 @@
     }
   }
 
+  // src/application/reader/costs.ts
+  var WEIGHTS = {
+    /** Any word, read as itself: the fallback every line can always be read with. */
+    "word": 1,
+    /** Punctuation: costs nothing to read. */
+    "mark": 0,
+    /** Reading past a strong cue ("met", "hope to", "buy") as a plain word: unlikely, since people mean them. */
+    "cue.ignored": 0.8,
+    /** A day and a time in one run of words: "friday 8pm", "tomorrow at 8". */
+    "when.day-time": 0.15,
+    /** A day: "tomorrow", "12 oct", "the 12th", "next friday". */
+    "when.day": 0.2,
+    /** A bare weekday ("friday"), which may mean the last one or the next. */
+    "when.weekday": 0.3,
+    /** A clock time with am, pm, noon or minutes: "8pm", "8:30", "noon". */
+    "when.time": 0.2,
+    /** A time said loosely, its half of the day read from the words: "at 8". */
+    "time.loose": 0.4,
+    /** A bare number that could be an hour: "dinner 8". Unlikely on its own. */
+    "time.bare": 2.5,
+    /** A meal and a small number after it, read as the meal at that hour: "dinner 8". */
+    "time.meal": 0.8,
+    /** The words held a slip, put right: "fridya", "tommorow". */
+    "slip": 0.4,
+    /** Several days: "12-18 oct", "fri to sun", "for 3 nights". */
+    "span": 0.1,
+    /** An amount with a currency: "₹450", "300 rs", "$12". */
+    "amount": 0.1,
+    /** An amount written in thousands: "2.5k". */
+    "amount.thousands": 0.2,
+    /** A bare number that could be money: "taxi 450". */
+    "amount.bare": 1.2,
+    /** A count of things: "3", "x4". */
+    "quantity": 0.9,
+    /** Someone you know, by name. */
+    "name.known": 0.2,
+    /** A capitalised word that may be a name. */
+    "name.capitalised": 1.4,
+    /** A word that decides a kind or an act (see the vocabulary). */
+    "cue": 0.3,
+    // Frames: the shape of each kind of line, and what its pieces cost within it.
+    /** Something to pack: the reading every short line falls back to. */
+    "frame.thing": 0.5,
+    /** A word naming a belonging, inside a thing to pack. */
+    "thing.item": 0.2,
+    /** "buy", "get", "borrow" before a belonging: still to get. */
+    "thing.buy": 0.6,
+    /** "bought", "got", "picked up": picked up on the way. */
+    "thing.bought": 0.2,
+    /** A little word ("the", "at", "from") in a thing to pack: things are named, sentences are noted. */
+    "thing.function": 0.5,
+    /** A note: dear to start, cheap per word, so long lines are notes. */
+    "frame.note": 4.6,
+    "note.word": 0.5,
+    /** A number in a note: counts belong to lists of things more than to sentences. */
+    "note.number": 0.5,
+    /** A plan: needs a day, a time or several days. */
+    "frame.event": 0.6,
+    /** A to-do: begins with a word for doing something. */
+    "frame.task": 0.3,
+    "task.cue": 0.2,
+    "task.buy": 0.5,
+    /** Several days in a to-do: something lasting days is a plan. */
+    "task.span": 2,
+    /** Something to do before leaving: "before I go: …". */
+    "frame.before": 0.2,
+    /** Money with a currency: "₹450 taxi". */
+    "frame.expense": 0.2,
+    /** Money without one, said with a spending word: "taxi 450", "paid 300 for lunch". */
+    "frame.spending": 0.3,
+    /** Money still to pay, maybe with no amount yet: "pay rent by the 2nd". */
+    "frame.pay": 0.3,
+    "spending.word": 0.3,
+    "expense.pay": 0.2,
+    "expense.spent": 0.2,
+    /** Someone met or to meet: begins with met, meet, dinner with …, and names someone. */
+    "frame.person": 0.3,
+    /** A number among someone's words: names have no numbers. */
+    "person.number": 2,
+    /** A bare hour after the names: "dinner with Ravi 8". */
+    "person.hour": 0.6,
+    /** A colon or a comma outside a list of things: lines with them are mostly lists. */
+    "mark.list": 0.6,
+    /** An intention: begins with hope to, would love to …. */
+    "frame.hope": 0.3,
+    /** A habit: has a cadence, daily or weekly. */
+    "frame.habit": 0
+  };
+  var DECISION = {
+    /** Set by hand so the "or" comes about as often as genuine coin tosses do; phase 5 fits it to data (temperature scaling). */
+    temperature: 0.7,
+    /** Offer the "or" when the top readings are at least this spread. */
+    orEntropy: 0.7,
+    /** Ask rather than state the kind ("Plan?") when they are at least this spread. */
+    unsureEntropy: 0.85
+  };
+  function costOf(features) {
+    return features.reduce((sum2, feature) => sum2 + WEIGHTS[feature], 0);
+  }
+
+  // src/application/reader/frames.ts
+  var cue = (piece2, ...roles) => piece2.value.kind === "cue" && roles.includes(piece2.value.role);
+  var is = (piece2, kind) => piece2.value.kind === kind;
+  var listMark = (piece2) => piece2.value.kind === "mark" && (piece2.value.mark === ":" || piece2.value.mark === ",");
+  var plain = (piece2) => is(piece2, "word") ? piece2.features : is(piece2, "mark") ? listMark(piece2) ? ["mark.list"] : ["mark"] : void 0;
+  var FUNCTION = /^(?:the|a|an|of|at|in|on|to|from|for|with|and|but|was|is|are|were|it|its|this|that|we|i|my|our|so|very|all|by|as|be|been|has|had|what|how)$/;
+  var dated = (piece2) => is(piece2, "when") && !(piece2.value.kind === "when" && piece2.value.bare && !piece2.value.meal) || is(piece2, "span");
+  var money = (piece2) => is(piece2, "amount");
+  var withCurrency = (piece2) => piece2.value.kind === "amount" && piece2.value.currency;
+  var spendingWord = (piece2) => cue(piece2, "spending", "pay", "spent");
+  var expenseUse = (piece2) => is(piece2, "amount") ? piece2.features : cue(piece2, "spending") ? ["spending.word"] : cue(piece2, "pay") ? ["expense.pay"] : cue(piece2, "spent") ? ["expense.spent"] : dated(piece2) ? piece2.features : plain(piece2);
+  var FRAMES = [
+    {
+      name: "thing",
+      kind: "thing",
+      base: "frame.thing",
+      use: (piece2) => is(piece2, "quantity") ? piece2.features : cue(piece2, "item") ? ["thing.item"] : cue(piece2, "buy") ? ["thing.buy"] : cue(piece2, "bought") ? ["thing.bought"] : is(piece2, "mark") ? ["mark"] : piece2.value.kind === "word" && FUNCTION.test(piece2.value.word) ? [...piece2.features, "thing.function"] : plain(piece2)
+    },
+    {
+      name: "note",
+      kind: "note",
+      base: "frame.note",
+      use: (piece2) => piece2.value.kind === "word" ? /\d/.test(piece2.value.word) ? ["note.word", "note.number"] : ["note.word"] : is(piece2, "mark") ? ["mark"] : void 0
+    },
+    {
+      name: "event",
+      kind: "event",
+      base: "frame.event",
+      use: (piece2) => is(piece2, "when") || is(piece2, "span") ? piece2.features : plain(piece2),
+      needs: [dated]
+    },
+    {
+      name: "task",
+      kind: "task",
+      base: "frame.task",
+      use: (piece2) => cue(piece2, "task", "remind") ? ["task.cue"] : cue(piece2, "buy") ? ["task.buy"] : is(piece2, "span") ? [...piece2.features, "task.span"] : dated(piece2) ? piece2.features : plain(piece2),
+      lead: (piece2) => cue(piece2, "task", "remind", "buy")
+    },
+    {
+      name: "before",
+      kind: "task",
+      base: "frame.before",
+      use: (piece2) => cue(piece2, "before") || dated(piece2) ? piece2.features : plain(piece2),
+      lead: (piece2) => cue(piece2, "before")
+    },
+    { name: "expense", kind: "expense", base: "frame.expense", use: expenseUse, needs: [withCurrency] },
+    { name: "spending", kind: "expense", base: "frame.spending", use: expenseUse, needs: [money, spendingWord] },
+    { name: "pay", kind: "expense", base: "frame.pay", use: expenseUse, lead: (piece2) => cue(piece2, "pay") },
+    {
+      name: "person",
+      kind: "person",
+      base: "frame.person",
+      use: (piece2) => cue(piece2, "met", "meet", "with") || is(piece2, "name") || dated(piece2) ? piece2.features : piece2.value.kind === "when" && piece2.value.bare ? ["person.hour"] : piece2.value.kind === "word" && /\d/.test(piece2.value.word) ? [...piece2.features, "person.number"] : plain(piece2),
+      lead: (piece2) => cue(piece2, "met", "meet", "with"),
+      needs: [(piece2) => is(piece2, "name")]
+    },
+    {
+      name: "hope",
+      kind: "rhythm",
+      base: "frame.hope",
+      use: (piece2) => cue(piece2, "hope") ? piece2.features : plain(piece2),
+      lead: (piece2) => cue(piece2, "hope")
+    },
+    {
+      name: "habit",
+      kind: "rhythm",
+      base: "frame.habit",
+      use: (piece2) => cue(piece2, "cadence") ? piece2.features : plain(piece2),
+      needs: [(piece2) => cue(piece2, "cadence")]
+    }
+  ];
+
+  // src/application/reader/rank.ts
+  var STATES = 8;
+  var LEAD = 4;
+  var ALL_NEEDS = (frame2) => (1 << (frame2.needs?.length ?? 0)) - 1;
+  function steps(lattice, frame2) {
+    const n = lattice.tokens.length;
+    const moves = Array.from({ length: (n + 1) * STATES }, () => []);
+    for (let point = 0; point < n; point += 1) {
+      for (const piece2 of lattice.from[point] ?? []) {
+        const features = frame2.use(piece2);
+        if (!features) continue;
+        const cost = costOf(features);
+        const met = (frame2.needs ?? []).reduce((bits, need, index) => need(piece2) ? bits | 1 << index : bits, 0);
+        for (let state = 0; state < STATES; state += 1) {
+          let next = state | met;
+          if (!(state & LEAD)) {
+            if (frame2.lead?.(piece2)) next |= LEAD;
+            else if (!(piece2.value.kind === "when" || piece2.value.kind === "span" || piece2.value.kind === "mark")) continue;
+          }
+          moves[point * STATES + state]?.push({ next: piece2.to * STATES + next, piece: piece2, cost });
+        }
+      }
+    }
+    return moves;
+  }
+  var startOf = (frame2) => frame2.lead ? 0 : LEAD;
+  var accepting = (lattice, frame2) => lattice.tokens.length * STATES + LEAD + ALL_NEEDS(frame2);
+  function cheapest(lattice, frame2) {
+    if (!lattice.tokens.length) return void 0;
+    const moves = steps(lattice, frame2);
+    const best2 = new Array(moves.length).fill(Infinity);
+    const back = new Array(moves.length).fill(void 0);
+    const from = new Array(moves.length).fill(-1);
+    best2[startOf(frame2)] = 0;
+    for (let at = 0; at < moves.length; at += 1) {
+      const here = best2[at] ?? Infinity;
+      if (here === Infinity) continue;
+      for (const step of moves[at] ?? []) {
+        const cost = here + step.cost;
+        if (cost < (best2[step.next] ?? Infinity)) {
+          best2[step.next] = cost;
+          back[step.next] = step;
+          from[step.next] = at;
+        }
+      }
+    }
+    const end = accepting(lattice, frame2);
+    if ((best2[end] ?? Infinity) === Infinity) return void 0;
+    const pieces = [];
+    for (let at = end; at !== startOf(frame2) && back[at]; at = from[at] ?? -1) pieces.unshift(back[at].piece);
+    return { frame: frame2, cost: (best2[end] ?? 0) + costOf([frame2.base]), pieces };
+  }
+  var logAdd = (a, b) => a === -Infinity ? b : b === -Infinity ? a : Math.max(a, b) + Math.log1p(Math.exp(-Math.abs(a - b)));
+  function chances(lattice, frames, temperature = DECISION.temperature) {
+    const byKind = /* @__PURE__ */ new Map();
+    for (const frame2 of frames) {
+      const best2 = cheapest(lattice, frame2);
+      const current = byKind.get(frame2.kind);
+      if (best2 && (!current || best2.cost < current.cost)) byKind.set(frame2.kind, best2);
+    }
+    const scores = [...byKind.entries()].map(([kind, best2]) => ({ kind, best: best2, score: -best2.cost / temperature }));
+    const total = scores.reduce((sum2, entry) => logAdd(sum2, entry.score), -Infinity);
+    return scores.map(({ kind, best: best2, score }) => ({ kind, probability: Math.exp(score - total), best: best2 })).sort((a, b) => b.probability - a.probability || a.best.cost - b.best.cost);
+  }
+  function spread(probabilities, top = 3) {
+    const head = probabilities.slice(0, top);
+    const sum2 = head.reduce((total, p) => total + p, 0);
+    if (head.length < 2 || sum2 <= 0) return 0;
+    const entropy = head.reduce((total, p) => p > 0 ? total - p / sum2 * Math.log2(p / sum2) : total, 0);
+    return entropy / Math.log2(head.length);
+  }
+
+  // src/application/reader/vocabulary.ts
+  var CUES = [
+    ["prefix", ["note", "task", "todo", "pack", "thing", "plan", "event", "spent", "expense", "goal", "intention", "habit", "person", "journey", "trip", "document", "doc"]],
+    ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
+    ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
+    ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],
+    ["meet", ["meet", "meeting", "staying with", "stay with"]],
+    ["with", ["breakfast with", "lunch with", "dinner with", "coffee with", "tea with", "drinks with", "chai with"]],
+    ["met", ["met", "ran into", "bumped into", "made friends with"]],
+    ["hope", ["hope to", "hoping to", "hope of", "wish to", "would love to", "i'd love to", "really want to", "dream of", "i hope to", "i'm hoping to", "i am hoping to", "we hope to", "we're hoping to", "i wish to", "i'd like to"]],
+    ["cadence", ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night", "weekly", "every week", "once a week"]],
+    ["before", ["before i go", "before we go", "before i leave", "before we leave"]],
+    ["buy", ["buy", "get", "borrow"]],
+    ["bought", ["bought", "got", "picked up"]],
+    ["pay", ["pay", "owe"]],
+    ["spent", ["spent"]],
+    ["task", ["call", "email", "mail", "book", "confirm", "renew", "print", "send", "pick up", "return", "collect", "check in", "check out", "submit", "apply", "message", "text", "order", "reserve", "exchange", "withdraw", "top up", "recharge", "download", "upload", "fill", "sign", "schedule", "ask", "tell", "find", "update", "back up", "remind", "lock", "drop off", "remember to", "don't forget to", "need to", "have to", "must", "cancel"]],
+    ["journey", ["new journey", "new trip", "start a journey", "plan a trip"]],
+    ["document", ["passport", "visa", "ticket", "tickets", "boarding pass", "pnr", "booking", "reservation", "voucher", "insurance", "permit", "licence", "license"]],
+    ["visit", ["visited", "been to", "went to see"]],
+    ["budget", ["budget"]],
+    ["remind", ["remind me"]],
+    ["meal", ["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"]]
+  ];
+  var LONGEST_CUE = Math.max(...CUES.flatMap(([, phrases]) => phrases.map((phrase) => phrase.split(" ").length)));
+  var BY_PHRASE = /* @__PURE__ */ new Map();
+  for (const [role, phrases] of CUES) for (const phrase of phrases) BY_PHRASE.set(phrase, [...BY_PHRASE.get(phrase) ?? [], role]);
+  function rolesOf(phrase) {
+    return BY_PHRASE.get(phrase) ?? [];
+  }
+
+  // src/application/reader/scan.ts
+  var TOKEN = /[₹$€£¥]?\d[\d,.:/-]*[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—]|\s-\s|[✓✔@#₹$€£¥]/gu;
+  var MARK = /^(?:[,;:?!()–—]|\s-\s)$/;
+  var AMOUNT2 = /^(?:(₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(₹|rs\.?|inr|usd|eur|gbp|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)?$/i;
+  var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
+  var PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
+  var LONGEST_WHEN = 5;
+  var UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
+  var CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
+  var BOOKED2 = /\b(?:tickets?|pass(?:es)?|visas?|insurance|bookings?|reservations?)\b/;
+  var WHEN_START = /* @__PURE__ */ new Set([
+    "today",
+    "tonight",
+    "tomorrow",
+    "tmrw",
+    "tmr",
+    "yesterday",
+    "day",
+    "last",
+    "next",
+    "this",
+    "on",
+    "at",
+    "around",
+    "by",
+    "the",
+    "in",
+    "noon",
+    "midday",
+    "midnight",
+    "morning",
+    "afternoon",
+    "evening",
+    "night",
+    "weekend",
+    "over",
+    "from",
+    "sunday",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sun",
+    "mon",
+    "tue",
+    "tues",
+    "wed",
+    "weds",
+    "thu",
+    "thur",
+    "thurs",
+    "fri",
+    "sat",
+    "jan",
+    "january",
+    "feb",
+    "february",
+    "mar",
+    "march",
+    "apr",
+    "april",
+    "may",
+    "jun",
+    "june",
+    "jul",
+    "july",
+    "aug",
+    "august",
+    "sep",
+    "sept",
+    "september",
+    "oct",
+    "october",
+    "nov",
+    "november",
+    "dec",
+    "december"
+  ]);
+  var mayStartWhen = (token2) => /\d/.test(token2.text) || WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower;
+  var LONGEST_SPAN = 6;
+  var CONTENT = /* @__PURE__ */ new Set(["item", "spending", "meal", "document"]);
+  var remembered = /* @__PURE__ */ new Map();
+  var known = (list, phrase) => {
+    const key2 = `${list}|${phrase}`;
+    if (!remembered.has(key2)) {
+      if (remembered.size > 5e3) remembered.clear();
+      remembered.set(key2, list === "item" ? guessItemCategory(phrase) : spendingCategoryOf(phrase));
+    }
+    return remembered.get(key2) !== void 0;
+  };
+  function tokenize(text) {
+    return [...text.matchAll(TOKEN)].map((match) => {
+      const raw = match[0];
+      const start = (match.index ?? 0) + (raw.length - raw.trimStart().length);
+      const word = raw.trim();
+      return { text: word, lower: word.toLowerCase().replace(/[’]/g, "'"), start, end: start + word.length, mark: MARK.test(raw) };
+    });
+  }
+  function piece(from, to, value, features) {
+    return { from, to, value, features, cost: costOf(features) };
+  }
+  function scan(text, context) {
+    const tokens = tokenize(text);
+    const pieces = [];
+    const n = tokens.length;
+    const words2 = (from2, to) => tokens.slice(from2, to);
+    const span = (from2, to) => text.slice(tokens[from2]?.start ?? 0, tokens[to - 1]?.end ?? 0);
+    const clean2 = (from2, to) => !words2(from2, to).some((token2) => token2.mark);
+    const strongCue = tokens.map((_, from2) => {
+      for (let to = Math.min(n, from2 + LONGEST_CUE); to > from2; to -= 1) {
+        if (!clean2(from2, to)) continue;
+        const roles = rolesOf(words2(from2, to).map((each) => each.lower).join(" "));
+        if (roles.some((role) => !CONTENT.has(role))) return true;
+      }
+      return false;
+    });
+    for (let from2 = 0; from2 < n; from2 += 1) {
+      const token2 = tokens[from2];
+      if (!token2) continue;
+      if (token2.mark) {
+        pieces.push(piece(from2, from2 + 1, { kind: "mark", mark: token2.text }, ["mark"]));
+        continue;
+      }
+      const strong = strongCue[from2] ?? false;
+      pieces.push(piece(from2, from2 + 1, { kind: "word", word: token2.lower, ...strong ? { cue: true } : {} }, strong ? ["word", "cue.ignored"] : ["word"]));
+      for (let to = from2 + 1; mayStartWhen(token2) && to <= Math.min(n, from2 + LONGEST_WHEN); to += 1) {
+        if (!clean2(from2, to)) break;
+        const words3 = span(from2, to);
+        const after = tokens[to];
+        if (to === from2 + 1 && after && !after.mark && token2.lower.length <= 4 && known("item", `${token2.lower} ${after.lower}`) && !known("item", token2.lower)) continue;
+        const when2 = whenIn(words3, context);
+        if (!when2 || when2.rest || when2.date === void 0 && when2.hour === void 0) continue;
+        const features = [when2.date && when2.hour !== void 0 ? "when.day-time" : when2.date ? when2.dayFrom === "weekday" ? "when.weekday" : "when.day" : "when.time"];
+        if (when2.hour !== void 0 && !PRECISE_TIME.test(words3) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(words3)) features.push("time.loose");
+        if (fixSlips(words3).toLowerCase() !== words3.toLowerCase()) features.push("slip");
+        const { rest: _rest, ...value } = when2;
+        pieces.push(piece(from2, to, { kind: "when", ...value }, features));
+      }
+      for (let to = from2 + 2; mayStartWhen(token2) && to <= Math.min(n, from2 + LONGEST_SPAN); to += 1) {
+        if (!clean2(from2, to)) break;
+        const days = daysIn(span(from2, to), context);
+        if (days && !days.rest) pieces.push(piece(from2, to, { kind: "span", date: days.date, until: days.until }, ["span"]));
+      }
+      for (let to = from2 + 1; to <= Math.min(n, from2 + 3); to += 1) {
+        if (!clean2(from2, to)) break;
+        const amount = AMOUNT2.exec(span(from2, to));
+        if (!amount?.[2]) continue;
+        const value = Number(amount[2].replace(/,/g, "")) * (amount[3] ? 1e3 : 1);
+        const currency = Boolean(amount[1] || amount[4]);
+        if (!(value > 0)) continue;
+        if (!currency && (UNIT.test(tokens[to]?.lower ?? "") || CLOCK_WORD.test(tokens[from2 - 1]?.lower ?? ""))) continue;
+        pieces.push(piece(from2, to, { kind: "amount", amount: value, currency }, [currency ? "amount" : "amount.bare", ...amount[3] ? ["amount.thousands"] : []]));
+      }
+      const count = COUNT.exec(token2.text);
+      const number = Number(count?.[1] ?? count?.[2] ?? count?.[3]);
+      if (count && number > 0) pieces.push(piece(from2, from2 + 1, { kind: "quantity", count: number }, ["quantity"]));
+      if (count?.[1] && number >= 1 && number <= 12) pieces.push(piece(from2, from2 + 1, { kind: "when", hour: number, minute: 0, bare: true }, ["time.bare"]));
+      const next = tokens[from2 + 1];
+      const hour = next && /^\d{1,2}$/.test(next.text) ? Number(next.text) : 0;
+      if (rolesOf(token2.lower).includes("meal") && hour >= 1 && hour <= 12 && !UNIT.test(tokens[from2 + 2]?.lower ?? "")) pieces.push(piece(from2, from2 + 2, { kind: "when", hour, minute: 0, bare: true, meal: true }, ["time.meal"]));
+      for (let to = from2 + 1; to <= Math.min(n, from2 + 2); to += 1) {
+        if (!clean2(from2, to)) break;
+        const phrase = words2(from2, to).map((each) => each.lower).join(" ");
+        if (/\d/.test(phrase)) break;
+        const first = words2(from2, from2 + 1)[0]?.lower ?? "";
+        const last = words2(to - 1, to)[0]?.lower ?? "";
+        if (known("item", phrase) && known("item", last) && !BOOKED2.test(phrase) && (to === from2 + 1 || !rolesOf(first).length)) pieces.push(piece(from2, to, { kind: "cue", phrase, role: "item" }, ["cue"]));
+        if (to === from2 + 1 && known("spending", phrase)) pieces.push(piece(from2, to, { kind: "cue", phrase, role: "spending" }, ["cue"]));
+      }
+      for (let to = Math.min(n, from2 + LONGEST_CUE); to > from2; to -= 1) {
+        if (!clean2(from2, to)) continue;
+        const phrase = words2(from2, to).map((each) => each.lower).join(" ");
+        for (const role of rolesOf(phrase)) pieces.push(piece(from2, to, { kind: "cue", phrase, role }, ["cue"]));
+      }
+      for (const name of context.names ?? []) {
+        const length = name.trim().split(/\s+/).length;
+        if (from2 + length <= n && words2(from2, from2 + length).map((each) => each.lower).join(" ") === name.trim().toLowerCase()) {
+          pieces.push(piece(from2, from2 + length, { kind: "name", name, known: true }, ["name.known"]));
+        }
+      }
+      if (from2 > 0 && /^\p{Lu}\p{Ll}+$/u.test(token2.text) && !rolesOf(token2.lower).length && !(context.names ?? []).some((name) => name.toLowerCase() === token2.lower)) {
+        pieces.push(piece(from2, from2 + 1, { kind: "name", name: token2.text, known: false }, ["name.capitalised"]));
+      }
+    }
+    pieces.sort((a, b) => a.from - b.from || a.to - b.to || a.cost - b.cost);
+    const from = Array.from({ length: n + 1 }, () => []);
+    for (const each of pieces) from[each.from]?.push(each);
+    return { text, tokens, pieces, from };
+  }
+
+  // src/application/reader/engine.ts
+  var PREFIXED = /^\s*(?:note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person|journey|trip|document|doc)\s*[:\-]\s*\S/i;
+  function view(text, context) {
+    const lattice = scan(text, context);
+    const kinds = chances(lattice, FRAMES);
+    return { lattice, kinds, spread: spread(kinds.map((kind) => kind.probability)) };
+  }
+  function render(text, kind, context, rules) {
+    const built = rules?.kind === kind ? rules : captureAs(text, kind, context);
+    const { alternative, ...intent } = built;
+    return alternative && alternative.kind === kind ? built : intent;
+  }
+  function ownWords(intent) {
+    return Boolean(intent && (intent.kind === "journey" || intent.kind === "document" || intent.checkIn || intent.visited || intent.budget || intent.remind));
+  }
+  var latticeEngine = {
+    name: "lattice",
+    read(text, context, options = {}) {
+      if (!text.trim()) return { as: "nothing" };
+      if (options.chosen) return { as: "keep", intent: options.chosen };
+      if (options.kind) return { as: "keep", intent: captureAs(text, options.kind, context) };
+      const rules = parseCapture(text, context);
+      if (!rules) return { as: "nothing" };
+      if (PREFIXED.test(text)) return { as: "keep", intent: rules };
+      const ask = parseAsk(text, context);
+      if (ask) return { as: "ask", ask };
+      const keep = ownWords(rules) ? rules : modelReading(text, context, rules);
+      const act = context.inJourney ? parseAct(text, context) : void 0;
+      if (act) return { as: "act", act, otherwise: keep };
+      return { as: "keep", intent: keep, ...keep.unsure ? { unsure: true } : {} };
+    }
+  };
+  function modelReading(text, context, rules) {
+    const { kinds, spread: unsureness } = view(text, context);
+    const [first, second] = kinds;
+    if (!first) return rules ?? { kind: "note", text };
+    const guess = render(text, first.kind, context, rules);
+    const offered = second && unsureness >= DECISION.orEntropy ? render(text, second.kind, context, rules) : void 0;
+    const { alternative: _, ...plain2 } = offered ?? {};
+    const intent = offered ? { ...guess, alternative: plain2 } : guess;
+    return unsureness >= DECISION.unsureEntropy ? { ...intent, unsure: true } : intent;
+  }
+
   // src/application/reader/rules.ts
   var rulesEngine = {
     name: "rules",
@@ -3817,35 +4331,8 @@
     return { as: "act", act: reading.act, candidates, ...chosen ? { chosen } : {} };
   }
 
-  // src/application/reader/vocabulary.ts
-  var CUES = [
-    ["prefix", ["note", "task", "todo", "pack", "thing", "plan", "event", "spent", "expense", "goal", "intention", "habit", "person", "journey", "trip", "document", "doc"]],
-    ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
-    ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
-    ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],
-    ["meet", ["meet", "meeting", "staying with", "stay with"]],
-    ["with", ["breakfast with", "lunch with", "dinner with", "coffee with", "tea with", "drinks with", "chai with"]],
-    ["met", ["met", "ran into", "bumped into", "made friends with"]],
-    ["hope", ["hope to", "hoping to", "hope of", "wish to", "would love to", "i'd love to", "really want to", "dream of"]],
-    ["cadence", ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night", "weekly", "every week", "once a week"]],
-    ["before", ["before i go", "before we go", "before i leave", "before we leave"]],
-    ["buy", ["buy", "get", "borrow"]],
-    ["bought", ["bought", "got", "picked up"]],
-    ["pay", ["pay", "owe"]],
-    ["spent", ["spent"]],
-    ["task", ["call", "email", "mail", "book", "confirm", "renew", "print", "send", "pick up", "return", "collect", "check in", "check out", "submit", "apply", "message", "text", "order", "reserve", "exchange", "withdraw", "top up", "recharge", "download", "upload", "fill", "sign", "schedule", "ask", "tell", "find", "update", "back up", "remind", "lock", "drop off", "remember to", "don't forget to", "need to", "have to", "must"]],
-    ["journey", ["new journey", "new trip", "start a journey", "plan a trip"]],
-    ["document", ["passport", "visa", "ticket", "tickets", "boarding pass", "pnr", "booking", "reservation", "voucher", "insurance", "permit", "licence", "license"]],
-    ["visit", ["visited", "been to", "went to see"]],
-    ["budget", ["budget"]],
-    ["remind", ["remind me"]]
-  ];
-  var LONGEST_CUE = Math.max(...CUES.flatMap(([, phrases]) => phrases.map((phrase) => phrase.split(" ").length)));
-  var BY_PHRASE = /* @__PURE__ */ new Map();
-  for (const [role, phrases] of CUES) for (const phrase of phrases) BY_PHRASE.set(phrase, [...BY_PHRASE.get(phrase) ?? [], role]);
-
   // src/application/reader/index.ts
-  var READER_ENGINES = { rules: rulesEngine };
+  var READER_ENGINES = { rules: rulesEngine, lattice: latticeEngine };
 
   // src/application/snapshots.ts
   var TRIP_SNAPSHOT_PROFILES = Object.freeze({
@@ -4993,8 +5480,8 @@
           throw new RememberValidationError("Choose a valid saved person or create a new one.");
         return { record: person2, created: false };
       }
-      const known = name ? (await this.people.list()).find((person2) => Text.key(person2.name) === Text.key(name)) : void 0;
-      if (known) return { record: known, created: false };
+      const known2 = name ? (await this.people.list()).find((person2) => Text.key(person2.name) === Text.key(name)) : void 0;
+      if (known2) return { record: known2, created: false };
       const timestamp = Records.now();
       const person = Records.patch({ id: Records.createId("person"), name: name ?? "", createdAt: timestamp, updatedAt: timestamp }, details);
       return { record: person, created: true };
@@ -5615,13 +6102,13 @@
     }
     /** The people with these names: someone already known is found again, anyone new is added. */
     async idsFor(names) {
-      const known = await this.people.list();
+      const known2 = await this.people.list();
       const ids = [];
       for (const raw of names) {
         const name = ResourceValidation.requiredName(raw, 120, "Add the person's name.");
-        const match = known.find((person2) => Text.key(person2.name) === Text.key(name));
+        const match = known2.find((person2) => Text.key(person2.name) === Text.key(name));
         const person = match ?? await this.create({ name });
-        if (!match) known.push(person);
+        if (!match) known2.push(person);
         if (!ids.includes(person.id)) ids.push(person.id);
       }
       return ids;
@@ -6013,20 +6500,20 @@
     }
   };
   function answerFrom(journey, ask) {
-    const { money: money2 } = journey;
+    const { money: money3 } = journey;
     switch (ask.kind) {
       case "spent": {
         const words2 = ask.on?.toLocaleLowerCase();
-        const byName2 = words2 ? money2.categories.find((category2) => category2.name.toLocaleLowerCase().startsWith(words2)) : void 0;
+        const byName2 = words2 ? money3.categories.find((category2) => category2.name.toLocaleLowerCase().startsWith(words2)) : void 0;
         const guessed = words2 && !byName2 ? spendingCategoryOf(words2) : void 0;
-        const category = byName2 ?? (guessed ? money2.categories.find((entry) => entry.name === guessed) : void 0);
-        const expenses = money2.expenses.filter(({ expense, category: filed }) => (!ask.day || expense.occurredOn === ask.day) && (!words2 || (category ? filed?.id === category.id : (expense.note ?? "").toLocaleLowerCase().includes(words2))));
+        const category = byName2 ?? (guessed ? money3.categories.find((entry) => entry.name === guessed) : void 0);
+        const expenses = money3.expenses.filter(({ expense, category: filed }) => (!ask.day || expense.occurredOn === ask.day) && (!words2 || (category ? filed?.id === category.id : (expense.note ?? "").toLocaleLowerCase().includes(words2))));
         const sums = /* @__PURE__ */ new Map();
         for (const { expense, category: filed } of expenses) sums.set(filed?.name ?? "Other", (sums.get(filed?.name ?? "Other") ?? 0) + expense.amount);
         return {
           kind: "spent",
           total: expenses.reduce((sum2, { expense }) => sum2 + expense.amount, 0),
-          currency: money2.settings.currency,
+          currency: money3.settings.currency,
           count: expenses.length,
           ...ask.on ? { on: category?.name ?? ask.on } : {},
           ...ask.day ? { day: ask.day } : {},
@@ -6045,10 +6532,10 @@
       case "left":
         return { kind: "left", mode: journey.things.mode, names: journey.things.pending.map((entry) => entry.item.name), total: journey.things.total };
       case "owed": {
-        const open = money2.payables.filter(({ payable }) => !payable.paid);
+        const open = money3.payables.filter(({ payable }) => !payable.paid);
         return {
           kind: "owed",
-          currency: money2.settings.currency,
+          currency: money3.settings.currency,
           total: open.reduce((sum2, { payable }) => sum2 + (payable.amount ?? 0), 0),
           entries: open.map(({ payable }) => ({ title: payable.title, ...payable.amount !== void 0 ? { amount: payable.amount } : {}, ...payable.dueDate ? { dueDate: payable.dueDate } : {} }))
         };
@@ -6068,11 +6555,11 @@
     return counts;
   }
   var CaptureService = class {
-    constructor(trips, packing, library, money2, itinerary, tasks, preparation, remember, inbox, goalsHabits, people, documents, travel) {
+    constructor(trips, packing, library, money3, itinerary, tasks, preparation, remember, inbox, goalsHabits, people, documents, travel) {
       this.trips = trips;
       this.packing = packing;
       this.library = library;
-      this.money = money2;
+      this.money = money3;
       this.itinerary = itinerary;
       this.tasks = tasks;
       this.preparation = preparation;
@@ -6270,11 +6757,11 @@
     return scored.filter((entry) => entry.score === top).map((entry) => entry.option);
   }
   var ActService = class {
-    constructor(journeys, packing, library, money2, itinerary, tasks, preparation) {
+    constructor(journeys, packing, library, money3, itinerary, tasks, preparation) {
       this.journeys = journeys;
       this.packing = packing;
       this.library = library;
-      this.money = money2;
+      this.money = money3;
       this.itinerary = itinerary;
       this.tasks = tasks;
       this.preparation = preparation;
@@ -6597,18 +7084,18 @@
       localStorage.setItem(KEY, choice);
     } catch {
     }
-    remembered = choice;
+    remembered2 = choice;
     window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: choice }));
   }
-  var remembered;
+  var remembered2;
   function shortcut() {
-    remembered ?? (remembered = readShortcut());
-    return remembered;
+    remembered2 ?? (remembered2 = readShortcut());
+    return remembered2;
   }
   if (typeof window !== "undefined") {
     window.addEventListener("storage", (event) => {
       if (event.key !== KEY) return;
-      remembered = void 0;
+      remembered2 = void 0;
       window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: shortcut() }));
     });
   }
@@ -7235,7 +7722,7 @@
     }
     return cached;
   }
-  function money(amount, currency) {
+  function money2(amount, currency) {
     const whole = Math.abs(amount % 1) < 5e-3;
     try {
       return numberFormat({ style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(amount);
@@ -7603,7 +8090,7 @@
     const detail = {
       things: things.total ? `${things.done.length}/${things.total} ${thingsWord[things.mode]}` : "",
       days: next?.at && !next.allDay && next.timeZone ? `next ${clock(next.at, next.timeZone)}` : planned ? `${planned} planned` : "",
-      money: g.money.spent ? `${money(g.money.spent, currency)} spent` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "",
+      money: g.money.spent ? `${money2(g.money.spent, currency)} spent` : g.money.toPay ? `${money2(g.money.toPay, currency)} to pay` : "",
       journal: journey.more.journal ? plural2(journey.more.journal, "entry", "entries") : "",
       rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length} today` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length} goals` : "",
       company: g.company.expected.some((person) => person.isToday) ? "someone today" : journey.phase === "before" && g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.people.length ? `${g.company.people.length} met` : g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.places.length ? plural2(g.company.places.length, "place") : ""
@@ -7632,8 +8119,8 @@
   }
   function ribbonDays(journey) {
     const ahead = journey.glance.days.filter((day) => !day.isPast);
-    const known = new Set(ahead.map((day) => day.date));
-    const extra = journey.timeline.filter((group) => group.key === "day" && group.date && !known.has(group.date)).map((group) => ({ date: group.date ?? journey.today, count: group.entries.length, spent: 0, isToday: group.date === journey.today, isPast: false }));
+    const known2 = new Set(ahead.map((day) => day.date));
+    const extra = journey.timeline.filter((group) => group.key === "day" && group.date && !known2.has(group.date)).map((group) => ({ date: group.date ?? journey.today, count: group.entries.length, spent: 0, isToday: group.date === journey.today, isPast: false }));
     const days = [...ahead, ...extra].sort((a, b) => a.date.localeCompare(b.date));
     return days.length ? days : journey.glance.days.slice(-1);
   }
@@ -7680,7 +8167,7 @@
     </div>`;
   }
   function momentRow(entry, currency, onRail = false) {
-    const time = entry.kind === "payment" ? entry.amount !== void 0 ? money(entry.amount, currency) : "" : entry.span && entry.allDay ? `${entry.span.day} of ${entry.span.of}` : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
+    const time = entry.kind === "payment" ? entry.amount !== void 0 ? money2(entry.amount, currency) : "" : entry.span && entry.allDay ? `${entry.span.day} of ${entry.span.of}` : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
     const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
     return html`<li class="moment moment--${entry.kind} ${entry.done ? "is-done" : ""} ${onRail ? "moment--rail" : ""}" data-key="${entry.kind}-${entry.id}">
         ${onRail ? html`<span class="moment__clock">${time || (entry.allDay ? "all day" : "")}</span>` : ""}
@@ -7699,24 +8186,24 @@
     const g = journey.glance.money;
     const currency = journey.money.settings.currency;
     const remaining = g.budget !== void 0 ? g.budget - g.spent : void 0;
-    const sub = remaining !== void 0 ? remaining < 0 ? html`<span class="is-over">${money(-remaining, currency)} over budget</span>` : `${money(remaining, currency)} left of ${money(g.budget ?? 0, currency)}` : g.spent ? `Spent over ${plural2(journey.glance.days.filter((day) => day.spent > 0).length, "day")}` : "Log spending, or set a budget";
+    const sub = remaining !== void 0 ? remaining < 0 ? html`<span class="is-over">${money2(-remaining, currency)} over budget</span>` : `${money2(remaining, currency)} left of ${money2(g.budget ?? 0, currency)}` : g.spent ? `Spent over ${plural2(journey.glance.days.filter((day) => day.spent > 0).length, "day")}` : "Log spending, or set a budget";
     const spentCategories = g.categories.filter((category) => category.amount > 0);
     const scale = Math.max(g.spent, g.budget ?? 0) || 1;
     const days = journey.glance.days.length <= 21 ? journey.glance.days : journey.glance.days.filter((day) => day.spent > 0 || day.isToday);
     const peak = Math.max(...days.map((day) => day.spent), 1);
     return html`<section class="card chapter chapter--money ${remaining !== void 0 && remaining < 0 ? "is-over" : ""}" id="chapter-money" aria-labelledby="chapter-money-title">
         ${chapterHead("money", "Money", sub, html`<button class="icon-btn icon-btn--sm" type="button" data-act="money" aria-label="Open money">${icon("arrow", "icon icon--sm")}</button>`)}
-        <button class="purse" type="button" data-act="money" aria-label="Open money: ${money(g.spent, currency)} spent">
-            <span class="purse__figure">${money(g.spent, currency)}<small>spent</small></span>
+        <button class="purse" type="button" data-act="money" aria-label="Open money: ${money2(g.spent, currency)} spent">
+            <span class="purse__figure">${money2(g.spent, currency)}<small>spent</small></span>
             ${spentCategories.length || g.budget !== void 0 ? html`<span class="spendbar" aria-hidden="true">
                 ${spentCategories.map((category, index) => html`<i style="flex-grow:${category.amount / scale};--shift:${index * 47}"></i>`)}
                 ${remaining !== void 0 && remaining > 0 ? html`<i class="spendbar__rest" style="flex-grow:${remaining / scale}"></i>` : ""}
             </span>` : ""}
-            ${spentCategories.length ? html`<span class="purse__legend">${spentCategories.slice(0, 3).map((category, index) => html`<span style="--shift:${index * 47}"><i></i>${category.name} <b>${money(category.amount, currency)}</b></span>`)}</span>` : ""}
+            ${spentCategories.length ? html`<span class="purse__legend">${spentCategories.slice(0, 3).map((category, index) => html`<span style="--shift:${index * 47}"><i></i>${category.name} <b>${money2(category.amount, currency)}</b></span>`)}</span>` : ""}
             ${g.spent > 0 && days.length > 1 ? html`<span class="spenddays" aria-hidden="true">
                 ${days.map((day) => html`<span class="spenddays__day ${day.isToday ? "is-today" : ""} ${day.isPast || day.isToday ? "" : "is-ahead"}"><i style="--h:${(day.spent / peak).toFixed(3)}"></i><small>${weekday(day.date).charAt(0)}</small></span>`)}
             </span>` : ""}
-            ${g.toPay ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${money(g.toPay, currency)} still to pay</span>` : ""}
+            ${g.toPay ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${money2(g.toPay, currency)} still to pay</span>` : ""}
         </button>
     </section>`;
   }
@@ -7798,8 +8285,8 @@
       ),
       money: tile(
         "money",
-        money(g.money.spent, currency),
-        g.money.budget !== void 0 ? `${money(Math.max(0, g.money.budget - g.money.spent), currency)} left` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "spent",
+        money2(g.money.spent, currency),
+        g.money.budget !== void 0 ? `${money2(Math.max(0, g.money.budget - g.money.spent), currency)} left` : g.money.toPay ? `${money2(g.money.toPay, currency)} to pay` : "spent",
         g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "" : "is-ahead"}" style="--h:${(day.spent / Math.max(...g.days.map((each) => each.spent), 1)).toFixed(3)}"></i>`)}</span>` : ""
       ),
       journal: tile(
@@ -7942,7 +8429,7 @@
     dialog.setAttribute("aria-label", copy.title);
     document.body.append(dialog);
     const current = () => queue[decisions.length];
-    const render = () => {
+    const render2 = () => {
       const entry = current();
       const done = decisions.length;
       const percent = Math.round(done / queue.length * 100);
@@ -8010,13 +8497,13 @@
           { duration: 260, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" }
         ).finished.catch(() => void 0);
       }
-      render();
+      render2();
     };
     const undo = async () => {
       const last = decisions.pop();
       if (!last) return;
       if (last.kept && last.previous !== copy.target) await context.deps.packing.setState(last.entry.tripItem.id, last.previous).catch(() => void 0);
-      render();
+      render2();
     };
     const close = () => {
       dialog.classList.add("is-closing");
@@ -8099,7 +8586,7 @@
     };
     dialog.addEventListener("pointerup", release);
     dialog.addEventListener("pointercancel", release);
-    render();
+    render2();
     dialog.showModal();
   }
 
@@ -8894,7 +9381,7 @@
             <summary>Documents, spending, time zone</summary>
             <label class="field"><span class="field__label">Documents</span><input name="documents" maxlength="700" placeholder="Train ticket, hotel booking" value="${documentNames}"></label>
             ${moneyCatalog.expenses.length ? html`<fieldset class="choices"><legend class="field__label">Spending for this</legend>
-                ${moneyCatalog.expenses.slice(0, 20).map(({ expense }) => html`<button class="chip ${chosenExpenses.has(expense.id) ? "is-on" : ""}" type="button" data-act="expense" data-id="${expense.id}">${expense.note ?? "Expense"} · ${money(expense.amount, currency)}</button>`)}
+                ${moneyCatalog.expenses.slice(0, 20).map(({ expense }) => html`<button class="chip ${chosenExpenses.has(expense.id) ? "is-on" : ""}" type="button" data-act="expense" data-id="${expense.id}">${expense.note ?? "Expense"} · ${money2(expense.amount, currency)}</button>`)}
             </fieldset>` : ""}
             <label class="field"><span class="field__label">Time zone</span><input name="timeZone" list="time-zones" maxlength="64" autocomplete="off" spellcheck="false" value="${zone}"></label>
             <p class="muted small">The day and time above are read in this zone, so a flight can keep the clock of where it lands.</p>
@@ -8977,7 +9464,7 @@
     const body = (message = "") => html`<form class="form">
         <div class="pay-now">
             ${payable.paid ? html`<p class="pay-now__done">${icon("check", "icon icon--sm")} Paid</p><button class="btn btn--quiet btn--small" type="button" data-act="unpaid">Mark unpaid</button>` : html`<button class="btn btn--primary btn--small" type="button" data-act="paid">Paid</button>
-                    ${payable.amount !== void 0 ? html`<button class="btn btn--soft btn--small" type="button" data-act="paid-log">${icon("wallet", "icon icon--sm")} Paid, log ${money(payable.amount, currency)}</button>` : ""}`}
+                    ${payable.amount !== void 0 ? html`<button class="btn btn--soft btn--small" type="button" data-act="paid-log">${icon("wallet", "icon icon--sm")} Paid, log ${money2(payable.amount, currency)}</button>` : ""}`}
         </div>
         <label class="field field--hero"><span class="field__label">To pay</span><input name="title" maxlength="180" required value="${payable.title}"></label>
         <div class="field-row">
@@ -10618,11 +11105,11 @@
       return html`
             <div class="money-sheet">
                 <div class="money-sheet__figure">
-                    <p class="figure">${money(Math.abs(summary.remaining ?? summary.actual), currency)}</p>
-                    <p class="figure__label">${summary.remaining !== void 0 ? summary.remaining < 0 ? "over budget" : "left to spend" : "spent so far"}${summary.payableAmount ? ` · ${money(summary.payableAmount, currency)} still to pay` : ""}</p>
+                    <p class="figure">${money2(Math.abs(summary.remaining ?? summary.actual), currency)}</p>
+                    <p class="figure__label">${summary.remaining !== void 0 ? summary.remaining < 0 ? "over budget" : "left to spend" : "spent so far"}${summary.payableAmount ? ` · ${money2(summary.payableAmount, currency)} still to pay` : ""}</p>
                 </div>
                 ${summary.planned !== void 0 ? html`<div class="meter ${summary.remaining !== void 0 && summary.remaining < 0 ? "is-over" : ""}"><span style="width:${spentPercent}%"></span></div>
-                    <p class="muted">${money(summary.actual, currency)} of ${money(summary.planned, currency)} · ${money(summary.spentToday, currency)} today</p>` : ""}
+                    <p class="muted">${money2(summary.actual, currency)} of ${money2(summary.planned, currency)} · ${money2(summary.spentToday, currency)} today</p>` : ""}
                 <form class="form form--inline" data-form="budget">
                     <label class="field"><span class="field__label">Budget</span><input name="budget" inputmode="decimal" placeholder="No budget" value="${summary.planned ?? ""}"></label>
                     <label class="field field--narrow"><span class="field__label">Currency</span><input name="currency" maxlength="3" value="${currency}" ${catalog.currencyLocked ? "readonly" : ""}></label>
@@ -10636,7 +11123,7 @@
                     ${unpaid.length ? html`<ul class="ledger">${unpaid.map(({ payable, category }) => html`<li class="ledger__row" data-key="${payable.id}">
                         <button class="moment__tick" type="button" data-act="pay" data-id="${payable.id}" aria-label="Mark ${payable.title} paid"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
                         <button class="ledger__what" type="button" data-act="payable" data-id="${payable.id}">${payable.title}<small>${[payable.dueDate ? `due ${dayName(payable.dueDate, today)}` : "", category?.name ?? ""].filter(Boolean).join(" · ")}</small></button>
-                        <span class="ledger__amount">${payable.amount !== void 0 ? money(payable.amount, currency) : ""}</span>
+                        <span class="ledger__amount">${payable.amount !== void 0 ? money2(payable.amount, currency) : ""}</span>
                     </li>`)}</ul>` : ""}
                     <form class="add-thing add-thing--flush" data-form="payable" autocomplete="off">
                         <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
@@ -10653,10 +11140,10 @@
                     </form>
                     ${catalog.expenses.length === 0 ? "" : [...byDay.entries()].map(([day, entries]) => html`
                             <div class="ledger-day" data-key="day-${day}">
-                                <p class="ledger-day__label">${dayName(day, today)}<span>${money(entries.reduce((sum2, entry) => sum2 + entry.expense.amount, 0), currency)}</span></p>
+                                <p class="ledger-day__label">${dayName(day, today)}<span>${money2(entries.reduce((sum2, entry) => sum2 + entry.expense.amount, 0), currency)}</span></p>
                                 <ul class="ledger">${entries.map((entry) => html`<li class="ledger__row" data-key="${entry.expense.id}">
                                     <button class="ledger__what" type="button" data-act="expense" data-id="${entry.expense.id}">${entry.expense.note ?? entry.category?.name ?? "Expense"}<small>${[entry.category?.name, entry.expense.place, entry.expense.paymentMethod].filter(Boolean).join(" · ")}</small></button>
-                                    <span class="ledger__amount">${money(entry.expense.amount, currency)}</span>
+                                    <span class="ledger__amount">${money2(entry.expense.amount, currency)}</span>
                                 </li>`)}</ul>
                             </div>`)}
                 </section>
@@ -10666,8 +11153,8 @@
                     <ul class="ledger">${catalog.categoryManagement.map(({ category, referenceCount }) => {
         const summaryRow = catalog.categorySummaries.find((row) => row.category.id === category.id);
         return html`<li class="ledger__row" data-key="cat-${category.id}">
-                            <button class="ledger__what" type="button" data-act="category" data-id="${category.id}">${category.name}<small>${summaryRow ? `${money(summaryRow.actual, currency)} spent${summaryRow.budget ? ` of ${money(summaryRow.budget.amount, currency)}` : ""}` : referenceCount ? "" : "unused"}</small></button>
-                            ${summaryRow?.remaining !== void 0 ? html`<span class="ledger__amount ${summaryRow.remaining < 0 ? "is-over" : ""}">${money(summaryRow.remaining, currency)} left</span>` : ""}
+                            <button class="ledger__what" type="button" data-act="category" data-id="${category.id}">${category.name}<small>${summaryRow ? `${money2(summaryRow.actual, currency)} spent${summaryRow.budget ? ` of ${money2(summaryRow.budget.amount, currency)}` : ""}` : referenceCount ? "" : "unused"}</small></button>
+                            ${summaryRow?.remaining !== void 0 ? html`<span class="ledger__amount ${summaryRow.remaining < 0 ? "is-over" : ""}">${money2(summaryRow.remaining, currency)} left</span>` : ""}
                         </li>`;
       })}</ul>
                     <form class="add-thing add-thing--flush" data-form="category" autocomplete="off">
@@ -10861,7 +11348,7 @@
 
   // src/presentation/views/spread.ts
   var slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  function spread(things, state) {
+  function spread2(things, state) {
     const groups = [...things.groups];
     if (state.draftGroup && !groups.some((group) => group.name.toLowerCase() === state.draftGroup?.toLowerCase())) {
       groups.push({ name: state.draftGroup, entries: [], done: 0, total: 0, complete: false });
@@ -11050,10 +11537,10 @@
      * "journey" is the whole journey with Things as one compact card among equals;
      * "things" is the full spread, with its moments, the page and suggestions.
      */
-    constructor(context, tripId, view = "journey") {
+    constructor(context, tripId, view2 = "journey") {
       this.context = context;
       this.tripId = tripId;
-      this.view = view;
+      this.view = view2;
       this.root = null;
       this.sources = [];
       this.missing = false;
@@ -11465,7 +11952,7 @@
                 ${suitcase(things)}
                 ${hasAny ? "" : this.quickStart(essentials, journey.suggestions.length > 0)}
                 ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
-                ${spread(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint, columns: spreadColumns() })}
+                ${spread2(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint, columns: spreadColumns() })}
                 ${things.mode === "pack" ? this.newGroupLine() : ""}
                 ${things.mode === "pack" && hasAny ? this.suggestions(journey) : ""}
                 ${things.aside.length ? html`
@@ -11485,7 +11972,7 @@
     newGroupLine() {
       return this.adding === "" ? html`<div class="group group--new">${this.addLine("", "Group, then things: Bedding - 3 blankets, 2 towels")}</div>` : html`<button class="group-new" type="button" data-act="group-new">${icon("plus", "icon icon--sm")} New group</button>`;
     }
-    quickStart(essentials, known) {
+    quickStart(essentials, known2) {
       return html`<div class="quickstart">
             <p class="quickstart__lead">Start from what you already know.</p>
             <div class="quickstart__options">
@@ -11495,7 +11982,7 @@
                 ${!essentials && this.sources.length === 0 ? html`<button class="option" type="button" data-act="starter">${icon("sparkle")}<span><strong>Common travel things</strong><small>Passport, charger, toothbrush… edit freely</small></span></button>` : ""}
             </div>
             <p class="quickstart__hint">Or type anything into the <strong>+</strong> bar below: <em>charger</em>, <em>3 t-shirts</em>…</p>
-            ${known ? html`<button class="link link--quiet" type="button" data-act="library">Pick from your things</button>` : ""}
+            ${known2 ? html`<button class="link link--quiet" type="button" data-act="library">Pick from your things</button>` : ""}
         </div>`;
     }
     suggestions(journey) {
@@ -11585,7 +12072,7 @@
             <h2 class="leaving__title" id="leaving-title">Before you leave</h2>
             <ul role="list">
                 ${check.toPack ? line("sweep", `${plural2(check.toPack, "thing")} to pack for home`, "return") : ""}
-                ${check.unpaid ? line("money", check.unpaidAmount ? `${money(check.unpaidAmount, currency)} still to pay` : `${plural2(check.unpaid, "payment")} to make`) : ""}
+                ${check.unpaid ? line("money", check.unpaidAmount ? `${money2(check.unpaidAmount, currency)} still to pay` : `${plural2(check.unpaid, "payment")} to make`) : ""}
                 ${check.openTasks ? line("to-plan", `${plural2(check.openTasks, "to-do")} still open`) : ""}
             </ul>
         </section>`;
@@ -11857,8 +12344,8 @@
       case "spent": {
         const label2 = ["Spent", answer.on ? `on ${answer.on.toLocaleLowerCase()}` : "", answer.day ? `· ${dayName(answer.day, today).toLocaleLowerCase()}` : ""].filter(Boolean).join(" ");
         if (!answer.count) return { icon: "wallet", label: label2, body: html`<strong>Nothing yet</strong>` };
-        const shape = !answer.on && answer.categories.length > 1 ? few(answer.categories.map((entry) => `${entry.name} ${money(entry.amount, answer.currency)}`), 2) : plural2(answer.count, "payment");
-        return { icon: "wallet", label: label2, body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${shape}</small>` };
+        const shape = !answer.on && answer.categories.length > 1 ? few(answer.categories.map((entry) => `${entry.name} ${money2(entry.amount, answer.currency)}`), 2) : plural2(answer.count, "payment");
+        return { icon: "wallet", label: label2, body: html`<strong>${money2(answer.total, answer.currency)}</strong><small>${shape}</small>` };
       }
       case "day": {
         const label2 = dayName(answer.date, today);
@@ -11879,7 +12366,7 @@
       }
       case "owed":
         if (!answer.entries.length) return { icon: "wallet", label: "Still to pay", body: html`<strong>Nothing to pay</strong>` };
-        return { icon: "wallet", label: "Still to pay", body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
+        return { icon: "wallet", label: "Still to pay", body: html`<strong>${money2(answer.total, answer.currency)}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
       case "todo":
         if (!answer.entries.length) return { icon: "task", label: "To do", body: html`<strong>Nothing to do</strong>` };
         return { icon: "task", label: "To do", body: html`<strong>${plural2(answer.entries.length, "to-do")}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
@@ -11954,7 +12441,7 @@
       case "group":
         return `${change.from} → ${change.to}`;
       case "amount":
-        return `${change.from !== void 0 ? `${money(change.from, currency)} → ` : ""}${money(change.to, currency)}`;
+        return `${change.from !== void 0 ? `${money2(change.from, currency)} → ` : ""}${money2(change.to, currency)}`;
       case "done":
         return "ticked";
       case "when":
@@ -11962,7 +12449,7 @@
       case "met":
         return change.plan;
       case "paid":
-        return change.amount !== void 0 ? `${money(change.amount, currency)}, recorded as spent` : "marked paid";
+        return change.amount !== void 0 ? `${money2(change.amount, currency)}, recorded as spent` : "marked paid";
     }
   }
   function actView(candidate, today) {
@@ -12200,14 +12687,14 @@
         entries.forEach((entry) => entry.target.classList.toggle("is-still", !entry.isIntersecting));
       });
       let queued = false;
-      const scan = () => {
+      const scan2 = () => {
         queued = false;
         this.stage.querySelectorAll(".hero").forEach((hero2) => watcher.observe(hero2));
       };
       new MutationObserver(() => {
         if (queued) return;
         queued = true;
-        requestAnimationFrame(scan);
+        requestAnimationFrame(scan2);
       }).observe(this.stage, { childList: true, subtree: true });
     }
     /**
@@ -12481,11 +12968,11 @@
       const settled = this.settled(this.reading());
       if (settled.as === "ask") {
         const { ask } = settled;
-        const view = this.askView(ask);
+        const view2 = this.askView(ask);
         morph(this.hint, html`
                 <div class="capture-hint__guess" data-kind="ask" data-ask="${ask.kind}">
-                    <span class="capture-hint__icon">${icon(view.icon)}</span>
-                    <span class="capture-hint__what"><span class="capture-hint__kind">${view.label}</span>${view.body}</span>
+                    <span class="capture-hint__icon">${icon(view2.icon)}</span>
+                    <span class="capture-hint__what"><span class="capture-hint__kind">${view2.label}</span>${view2.body}</span>
                     ${ask.kind !== "go" && (ask.tripId || this.trips.length > 1) ? html`<button class="capture-hint__to" type="button" data-act="target" aria-label="Ask about another journey">${icon("route", "icon icon--xs")} ${this.askedAbout(ask)?.name ?? this.destination(void 0)}</button>` : ""}
                 </div>
                 <div class="capture-hint__kinds" role="radiogroup" aria-label="Keep it instead as">
@@ -12497,11 +12984,11 @@
       if (settled.as === "act") {
         const { candidates, chosen: chosen2, act } = settled;
         const target = this.activeTarget();
-        const view = chosen2 ? actView(chosen2, todayIn(target?.timeZone)) : void 0;
+        const view2 = chosen2 ? actView(chosen2, todayIn(target?.timeZone)) : void 0;
         morph(this.hint, html`
                 <div class="capture-hint__guess" data-kind="act" data-act-verb="${act.verb}">
-                    <span class="capture-hint__icon">${icon(view?.icon ?? "edit")}</span>
-                    <span class="capture-hint__what">${view ? html`<span class="capture-hint__kind">${view.label}</span>${view.body}` : html`<span class="capture-hint__kind">Which one?</span><strong>${String(candidates.length)} of yours match</strong>`}</span>
+                    <span class="capture-hint__icon">${icon(view2?.icon ?? "edit")}</span>
+                    <span class="capture-hint__what">${view2 ? html`<span class="capture-hint__kind">${view2.label}</span>${view2.body}` : html`<span class="capture-hint__kind">Which one?</span><strong>${String(candidates.length)} of yours match</strong>`}</span>
                     <button class="capture-hint__to" type="button" data-act="target" aria-label="Change which journey">${icon("route", "icon icon--xs")} ${this.destination(void 0)}</button>
                 </div>
                 ${chosen2 ? "" : pickList(candidates, MOST_CANDIDATES)}
@@ -12523,7 +13010,8 @@
         return;
       }
       const base = KIND_WORDS[intent.kind];
-      const kind = intent.budget ? { ...base, label: "Budget" } : intent.checkIn ? { ...base, label: "Kept" } : intent.visited ? { ...base, label: "Visited" } : intent.planned ? { ...base, label: "To pay" } : intent.beforeTrip ? { ...base, label: "Before you go" } : intent.acquired ? { ...base, label: "Bought here" } : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" } : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" } : intent.kind === "person" ? { ...base, label: intent.expected ? "To meet" : "Met" } : base;
+      const named = intent.budget ? { ...base, label: "Budget" } : intent.checkIn ? { ...base, label: "Kept" } : intent.visited ? { ...base, label: "Visited" } : intent.planned ? { ...base, label: "To pay" } : intent.beforeTrip ? { ...base, label: "Before you go" } : intent.acquired ? { ...base, label: "Bought here" } : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" } : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" } : intent.kind === "person" ? { ...base, label: intent.expected ? "To meet" : "Met" } : base;
+      const kind = intent.unsure ? { ...named, label: `${named.label}?` } : named;
       const other = this.forcedKind ? void 0 : intent.alternative;
       morph(this.hint, html`
             <div class="capture-hint__guess" data-kind="${intent.kind}">

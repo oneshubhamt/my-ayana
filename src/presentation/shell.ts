@@ -603,7 +603,7 @@ export class AppShell {
             return;
         }
         const base = KIND_WORDS[intent.kind];
-        const kind = intent.budget ? { ...base, label: "Budget" }
+        const named = intent.budget ? { ...base, label: "Budget" }
             : intent.checkIn ? { ...base, label: "Kept" }
             : intent.visited ? { ...base, label: "Visited" }
             : intent.planned ? { ...base, label: "To pay" }
@@ -613,6 +613,8 @@ export class AppShell {
             : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" }
             : intent.kind === "person" ? { ...base, label: intent.expected ? "To meet" : "Met" }
             : base;
+        // When the reader isn't sure of the kind, the preview asks rather than states it: "Plan?".
+        const kind = intent.unsure ? { ...named, label: `${named.label}?` } : named;
         // A line that could as well mean something else ("dinner 8") says so, one tap from it.
         const other = this.forcedKind ? undefined : intent.alternative;
         morph(this.hint, html`

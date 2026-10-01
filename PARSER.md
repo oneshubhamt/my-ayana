@@ -173,12 +173,20 @@ It is used in five places:
 0. **Done**: today's reader preserved; undo restores records with their own identity.
 1. **Done: one reading function**: `LineReading` and `settle` in `src/application/reader/`, the rules engine behind them, the decision moved out of the screen, and the Settings switch (the lattice choice waits until it is built). Behaviour unchanged: the rules engine reads every reference phrase exactly as recorded.
 2. **Done: pieces and lattice**: `reader/scan.ts` (tokens; scanners for days and times, spans, amounts, counts, cues, names and words), `reader/costs.ts` (the table, hand-set), `reader/vocabulary.ts` (cue words and their roles). Competing readings are all kept; every lattice is whole, within the line and deterministic, over every reference phrase and generated text. About 0.2 ms a line.
-3. **Frames, ranking and entropy**: stages 2 and 3, features and weights, Viterbi and k-best, the forward pass, entropy for the "or" and for "not sure". Shadow comparison with the rules engine begins.
+3. **Done: frames, ranking and entropy**: `reader/frames.ts` (eleven frames over seven kinds, each a small automaton with a lead and up to two needs), `reader/rank.ts` (Viterbi, the forward pass, probabilities, entropy), `reader/engine.ts` (the hard tiers, then the model; the "or" and "not sure" by entropy). The lattice engine can now be chosen in Settings. On the 301 reference phrases it reads the same kind as the rules engine on 296; the other five are reviewed differences (four sentences now read as notes, one judgement call), listed with reasons in `qa/reader.test.mjs`. It offers an "or" on 20 lines (the rules engine on 13) and says it isn't sure on 4. About 0.5 ms a line. Decisions made in this phase are in *Built so far*, below.
 4. **The records index**: exact, spelling, sound and meaning; Record and Name pieces; entropy for one record or a list; acts through the lattice.
 5. **Learning and calibration**: the shipped table fitted to the corpus with cross-validation; temperature scaling; the hardest-lines report.
 6. **Laws, measures and budgets**: the laws above as tests, the held-out corpus, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
 7. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
 8. **Live**: both engines switchable in the app; decide.
+
+## Built so far: decisions and their reasons
+
+- **Kinds are scored by their best reading, not the forward total.** The same reading can be built from pieces in several equivalent ways (a word as itself, or as a cue over the same word; "friday 8pm" as one piece or two). Summing every path counts such a reading several times, so kinds with more equivalent spellings looked likelier than they were (this made "buy tickets" a thing). Each kind's probability is therefore e^(−best cost / T) over the sum; the forward total is kept, and tested exact, to show the difference.
+- **The model decides the kind; the rules engine's builders fill in the details.** Once the kind is chosen, its title, day and category come from the same builders the rules engine uses to read a line as a given kind. Comparisons with the rules engine therefore measure exactly what the model decides. Moving the details onto the lattice's own pieces is a later step.
+- **Cues are strong.** Reading past a strong cue ("met", "hope to", "buy") as a plain word costs more (`cue.ignored`), because people mean them.
+- **Sentences are notes.** Little words ("the", "at", "from") cost a thing to pack a little more (`thing.function`), and numbers cost a note a little more (`note.number`): things are named, sentences are noted.
+- **The temperature is set by hand for now** (0.7), so the "or" appears about as often as genuine coin tosses; phase 5 fits it to data.
 
 ## Later
 
