@@ -1,0 +1,2377 @@
+{
+ "reference": [
+  {
+   "line": "₹120 chai",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "₹120 chai and pakoras",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "₹200 tea yesterday",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "₹2k hotel",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "₹300 lunch",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "₹40,000 budget",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "₹450 taxi",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "₹450 taxi yesterday",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "₹600 taxi tomorrow",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "₹8 dinner",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "1,200 rs hotel",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "12-18 oct",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "2 bananas",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "2 chargers",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "2 decks of cards",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "3 blankets, 3 towels, 1 bedsheet, 2 pillow covers",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "3 marbles",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "3 t-shirts",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "300 rupees lunch",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "4 socks, not 3",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "500 for the museum",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "5k run tomorrow",
+   "kinds": [
+    "event",
+    "expense"
+   ],
+   "why": "a 5 km run, or five thousand: both are written so"
+  },
+  {
+   "line": "adapter (to buy)",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "Ana - guide at the fort",
+   "kinds": [
+    "person",
+    "thing",
+    "note"
+   ],
+   "why": "a name and who she is"
+  },
+  {
+   "line": "any to-dos",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "anything left to pack?",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "anything planned for the 12th",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "ask Meera about the night bus",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "at 8",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "been to Hampi bazaar",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "before I go - renew insurance",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "before I go: renew insurance",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "before I go: water the plants",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "before we leave: lock the cycle",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "book fair from friday till sunday",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "Books",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "borrow a raincoat",
+   "kinds": [
+    "task",
+    "thing"
+   ],
+   "why": "an instruction; a thing to get is as fair"
+  },
+  {
+   "line": "bought a scarf",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "breakfast at 8:30",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "bring sunscreen",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "budget 20k",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "budget hotel 2000",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "bus 06:30",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "buy sunscreen",
+   "kinds": [
+    "task",
+    "thing"
+   ],
+   "why": "an instruction; a thing to get is as fair, and the kind must not hang on knowing the word"
+  },
+  {
+   "line": "buy sunscreen tomorrow",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "buy tickets",
+   "kinds": [
+    "task",
+    "thing"
+   ],
+   "why": "as buy sunscreen"
+  },
+  {
+   "line": "buy travel insurance",
+   "kinds": [
+    "task",
+    "thing"
+   ],
+   "why": "as buy sunscreen"
+  },
+  {
+   "line": "call bank tursday",
+   "kinds": [
+    "task"
+   ],
+   "why": "a to-do on Thursday"
+  },
+  {
+   "line": "call home at midnight",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "call home weekly",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "call mom at 6",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "call mom next week",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "call the bank",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "call the bank friday",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "call the bank in 2 hours",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "call the bank remind me",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "call the homestay tomorrow 6pm",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "cancel dinner",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "cancel the hotel booking",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "change dinner to ₹1,200",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "charger",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "charger and adapter",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "charger?",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "chargr",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "Clothes - 3 pajamas, socks x5, belt, sunscreen (spf 50), trimmer charger?",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "clothes: 3 pajamas, 3 shirts, 4 shirts, socks x5, belt?",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "coffee 4",
+   "kinds": [
+    "expense",
+    "thing",
+    "event"
+   ],
+   "why": "four spent, four coffees or four o'clock"
+  },
+  {
+   "line": "coffee with Ana 3.5",
+   "kinds": [
+    "expense",
+    "person"
+   ],
+   "why": "three and a half spent, with Ana"
+  },
+  {
+   "line": "concert 12 oct 9pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "concert 12 octber 9pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "concert 12th of october 9pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "coracle ride done",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "coracle ride tomorrow 9am",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "covers",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "did laundry",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "did yoga",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "dinner €32.50",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "dinner 8",
+   "kinds": [
+    "event",
+    "expense"
+   ]
+  },
+  {
+   "line": "dinner 8 people tomorrow",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner 8 tomorrow",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner 8pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner 8pm tomorrow",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner 8pm tomorrow, remind me 30 min before",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner at ₹800",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "dinner at 8",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner at 8:30",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner at the river friday",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner friday 8pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner next friday 8pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner on fri 8pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner tmrw at 8",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner tommorow 9pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner with Meera and Ravi at Mango Tree 8pm tomorrow",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "dinner with my sister 8pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner with Ravi 8",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "dinner with Ravi and Meera tomorrow 8pm",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "dinner with Ravi at 8",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "do I owe anything",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "do laundry tomorrow",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "doc: travel insurance policy no. TI-998877",
+   "kinds": [
+    "document"
+   ]
+  },
+  {
+   "line": "document: hotel booking ref HB-55120",
+   "kinds": [
+    "document"
+   ]
+  },
+  {
+   "line": "done: call the bank",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "drinks 7 last friday",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "drive to Sintra friday 9am",
+   "kinds": [
+    "event",
+    "task"
+   ],
+   "why": "a plan, or a to-do with a time"
+  },
+  {
+   "line": "Electronics - laptop + charger, phone charger (the long braided one), power bank",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "every morning: meditate",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "festival 28 dec - 3 jan",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "flight friday 6am",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "flight on the 12th",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "flight on the 31st",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "Foodstuff - walnut, almond, 2 gingers, fruits",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "Frida",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "friday",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "fridya",
+   "kinds": [
+    "event",
+    "thing"
+   ],
+   "why": "a slip of friday, or a word"
+  },
+  {
+   "line": "fridya dinner 8pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "get the car washed",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "gingers",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "go hiking tomorrow",
+   "kinds": [
+    "event",
+    "task"
+   ],
+   "why": "a plan, or a to-do"
+  },
+  {
+   "line": "go to settings",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "go to your things",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "Goa",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "Goa money",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "Goa trip 12-18 oct",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "goal: swim in the river",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "got 2 postcards",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "half a thought",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "hike this weekend",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "home",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "home made pickle",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "hope to see the sunrise",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "hope to see the sunrise from the hill",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "hope to see Vittala at sunset",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "hope to swim in the river",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "hoping to see the sunrise",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "hostel friday for 3 nights",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "hostel in Porto friday for 3 nights",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "hotel 2.5k",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "hotel desk",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "how much did I spend",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "how much did I spend in Goa",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "how much did I spend on food",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "how much did we spend on food in goa",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "How much have we spent on food so far?",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "I'd love to learn a dosa recipe",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "I'm hoping to see the sunrise",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "in 2 days",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "in 2 days renew insurance",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "jazz festival fri - sun",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "journal",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "journal?",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "journey: Goa",
+   "kinds": [
+    "journey"
+   ]
+  },
+  {
+   "line": "last night dinner at the fort",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "lunch 1 tomorrow",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "lunch 300 friday",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "lunch 300 rs",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "lunch at noon",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "make socks 4",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "meet Frida at the café",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "meet Ravi at 5",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "meet Ravi at the station friday 5pm",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "meet Ravi at the station today 11pm",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "meet Ravi friday 5pm",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "meet Ravi friday 5pm remind me an hour before",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "meet Ravi next friday",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "meet the guide at 9am tomorrow",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "meeting at 5pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "met ana and luis - surfers from Porto",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "met Ana at the café",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "met Ana friday",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "met Ana yesterday at the café",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "met Ravi",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "met the owner",
+   "kinds": [
+    "act",
+    "note"
+   ],
+   "why": "met someone; no name"
+  },
+  {
+   "line": "Mobile-charger, earphone - laptop-charger",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "money",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "money belt",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "move cables to electronics",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "move dinner to 9pm",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "move the ferry to friday",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "museum 15:30",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "museum 2 tomorrow",
+   "kinds": [
+    "event",
+    "expense"
+   ],
+   "why": "two o'clock or two to pay"
+  },
+  {
+   "line": "museum tursday 3pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "new journey Goa 12-18 oct",
+   "kinds": [
+    "journey"
+   ]
+  },
+  {
+   "line": "new trip to Ladakh",
+   "kinds": [
+    "journey"
+   ]
+  },
+  {
+   "line": "next",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "next friday",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "next week",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "next weekend hike",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "noon",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "note: charger",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "note: the sunset from the fort is worth the climb",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "notes",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "open Goa",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "open goa money",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "open hampi",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "open money",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "open people",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "open the journal",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "owe Ana €20",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "pack my toothbrush",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "packed charger",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "packed toothbrush",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "paid 300 for lunch",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "paid the guide ₹800",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "paid the homestay",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "passport Z1234567",
+   "kinds": [
+    "thing",
+    "document"
+   ]
+  },
+  {
+   "line": "passport Z1234567 expires 2031",
+   "kinds": [
+    "document"
+   ]
+  },
+  {
+   "line": "pay homestay ₹3200 by friday",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "pay homestay ₹3200 on friday",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "pay homestay 3200 by friday",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "pay rent by the 2nd",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "pay rent by the 5th",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "pay rent next friday 500",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "pay the guide ₹800",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "pay the guide 800",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "people",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "picked up a sim card",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "picnic by the river saturday",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "PNR AB12C9 flight to Goa",
+   "kinds": [
+    "document"
+   ]
+  },
+  {
+   "line": "Ravi friday",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "remember to book the ferry friday",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "remove kite",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "remove sunscreen",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "rename cream to eye cream",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "retreat oct 12 to 18",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "retreat oct 12-18",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "retreat saturday for 2 days",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "see the ghats",
+   "kinds": [
+    "task",
+    "rhythm",
+    "thing"
+   ],
+   "why": "something to do or hoped for; not a thing to pack alone"
+  },
+  {
+   "line": "settings",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "show 6:30",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "show goa money",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "show money",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "Snacks: 4 granola bars, dates?",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "socks x4",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "spent ₹1,200 on a sweater",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "spent ₹450 on taxi",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "spent 3 hours at the fort",
+   "kinds": [
+    "note"
+   ],
+   "why": "a sentence about time spent, not money, not a thing"
+  },
+  {
+   "line": "spent 300 on lunch yesterday",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "spent 450 on taxi",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "spent the day at the beach",
+   "kinds": [
+    "note"
+   ],
+   "why": "a sentence"
+  },
+  {
+   "line": "staying with Meera from wed to fri",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "staying with Meera next sat to mon",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "staying with Meera sat to mon",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "staying with Meera saturday",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "stretch daily",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "stretched yesterday",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "sun cream",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "sun hat",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "sunday market",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "table for 4 at 8",
+   "kinds": [
+    "event"
+   ],
+   "why": "a table for four people at eight: a plan"
+  },
+  {
+   "line": "taxi 450",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "taxi 8 yesterday",
+   "kinds": [
+    "expense",
+    "event"
+   ],
+   "why": "eight spent yesterday, or a taxi at eight"
+  },
+  {
+   "line": "taxi was 500 not 450",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "the 12th",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "the chargers are packed",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "The old tram line closes early on Sundays, worth knowing next time",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "The river was loud all night and the stars were out",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "The tram up to the castle was the best part of the whole day",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "to pay",
+   "kinds": [
+    "expense",
+    "thing"
+   ],
+   "why": "money still to pay, no amount yet"
+  },
+  {
+   "line": "todo: passport photos",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "Toiletries: buy razor, paste (to buy), soap (the lavender one)",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "Toiletries: toothbrush, paste",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "Toiletries: toothbrush, paste, razor?",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "tomorrow",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "tomorrow call the bank",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "tomorrow remember to book the ferry",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "tonight fado show",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "total spent",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "train 07:15",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "train 7:15",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "trimmer charger?",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "trip: Hampi oct 20 to 25",
+   "kinds": [
+    "journey"
+   ]
+  },
+  {
+   "line": "unpacked my towel",
+   "kinds": [
+    "act"
+   ]
+  },
+  {
+   "line": "visa 12-18 oct",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "visited the fort yesterday",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "walk daily",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "walked by the river",
+   "kinds": [
+    "note",
+    "thing"
+   ],
+   "why": "a diary line"
+  },
+  {
+   "line": "wensday museum 3pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "what a view",
+   "kinds": [
+    "note"
+   ],
+   "why": "an exclamation"
+  },
+  {
+   "line": "what a view from the fort",
+   "kinds": [
+    "note"
+   ],
+   "why": "an exclamation"
+  },
+  {
+   "line": "what did I spend on taxis today",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what did I spend yesterday",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what do I need to do",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what do I still owe",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what haven't I packed",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what's left",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what's left to do",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what's left to pack",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what's left to pack for the Hampi with Meera trip",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what's next",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what's on friday?",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what's overdue",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what's still to pay",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what's the wifi password at the homestay",
+   "kinds": [
+    "note"
+   ],
+   "why": "a question to find out"
+  },
+  {
+   "line": "what's to do",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what's tomorrow",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "what's tomorrow in Goa",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "who am I meeting",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "who am I meeting today",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "who's expected",
+   "kinds": [
+    "ask"
+   ]
+  },
+  {
+   "line": "yoga at 7 in the morning",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "yoga done",
+   "kinds": [
+    "act"
+   ]
+  }
+ ],
+ "madeUp": [
+  {
+   "line": "blicket",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "pack the blicket",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "3 blickets",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "blickets x4",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "buy blicket",
+   "kinds": [
+    "task",
+    "thing"
+   ]
+  },
+  {
+   "line": "zorp 450",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "₹450 zorp",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "450 rs zorp",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "spent 300 on a zorp",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "rented a zorp 500",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "bought a zorp for 400",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "bought a zorp",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "wuggery tomorrow",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "wuggery tomorrow at 2",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "wug at 8",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "wug 8",
+   "kinds": [
+    "thing",
+    "expense",
+    "event"
+   ]
+  },
+  {
+   "line": "call blorf",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "renew zorp",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "book zorp",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "snorkling tomorrow 7am",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "go zorping tomorrow",
+   "kinds": [
+    "event",
+    "task"
+   ]
+  },
+  {
+   "line": "get zorp card",
+   "kinds": [
+    "task",
+    "thing"
+   ]
+  },
+  {
+   "line": "we loved the wuggery",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "the zorp was unreal",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "zorping with Ravi friday 5pm",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "meet Ravi at the wuggery 5pm",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "hope to see the blickets",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "zorp daily",
+   "kinds": [
+    "rhythm"
+   ]
+  },
+  {
+   "line": "wuggery 2 tomorrow",
+   "kinds": [
+    "event",
+    "expense"
+   ]
+  },
+  {
+   "line": "zorp 8 yesterday",
+   "kinds": [
+    "expense",
+    "event"
+   ]
+  },
+  {
+   "line": "zorp for 4 at 8",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "zorps, blickets, 2 wugs",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "Wugs: blicket, zorp",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "pay the zorp 800",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "owe Ravi 20 for the zorp",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "zorp 2.5k",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "spent 3 hours at the wuggery",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "what a zorp",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "is the wuggery open tomorrow",
+   "kinds": [
+    "note",
+    "event"
+   ]
+  },
+  {
+   "line": "what time is the zorp",
+   "kinds": [
+    "note"
+   ]
+  }
+ ],
+ "loose": [
+  {
+   "line": "please call mom",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "um call mom tomorrow",
+   "kinds": [
+    "task",
+    "event"
+   ]
+  },
+  {
+   "line": "okay so book a cab for tomorrow",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "I need to call mom",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "so we loved the fort",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "taxi four hundred fifty",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "dinner at eight",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "dinner at 8 p.m. tomorrow",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "Dinner at 8.",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "tomorrow morning breakfast with priya",
+   "kinds": [
+    "person",
+    "event"
+   ]
+  },
+  {
+   "line": "remind me to call mom at 5",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "we have to buy sunscreen",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "gonna buy sunscreen tomorrow",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "i bought sunscreen 200",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "what time is checkout",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "where is my charger",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "table for 4 at 8",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "sun cream",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "dinner sun 8pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "pack my toothbrush",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "two shirts",
+   "kinds": [
+    "thing"
+   ]
+  },
+  {
+   "line": "drive to Sintra friday 9am",
+   "kinds": [
+    "event",
+    "task"
+   ]
+  },
+  {
+   "line": "go hiking tomorrow",
+   "kinds": [
+    "event",
+    "task"
+   ]
+  },
+  {
+   "line": "book a cab for 6am",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "rented a scooter 500",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "bought a hat for 400",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "we loved the fort",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "taxi 450 rupees",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "rs 300 auto",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "chai 20",
+   "kinds": [
+    "expense",
+    "thing"
+   ]
+  },
+  {
+   "line": "uh dinner with Ravi tomorrow 8pm",
+   "kinds": [
+    "person"
+   ]
+  },
+  {
+   "line": "call the hotel please",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "need to renew passport",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "renew passport by friday",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "lunch 1 tomorrow",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "hotel 3000 per night",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "kayaking tmrw 7",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "Sunset at the fort was amazing",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "had the best dosa",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "send the documents to the agent",
+   "kinds": [
+    "task"
+   ]
+  },
+  {
+   "line": "dinner at 8 pm",
+   "kinds": [
+    "event"
+   ]
+  },
+  {
+   "line": "pay 500 to the driver",
+   "kinds": [
+    "expense"
+   ]
+  },
+  {
+   "line": "the hotel was nice",
+   "kinds": [
+    "note"
+   ]
+  },
+  {
+   "line": "okay dinner tomorrow 8",
+   "kinds": [
+    "event"
+   ]
+  }
+ ]
+}

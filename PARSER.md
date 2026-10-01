@@ -1,6 +1,6 @@
 # The + bar's reader: the lattice design
 
-How the + bar should read a line, designed from first principles. Phases 0 to 3 are built (see *Phases*); the rest is the plan.
+How the + bar should read a line, designed from first principles. Phases 0 to 4 are built (see *Phases*); the rest is the plan.
 
 The reader in use today is rule-based: an ordered list of patterns where the first match wins, with questions, acts and new kinds added as gates. It is kept, unchanged, as the **rules** engine (its last commit before this design is `2ec7bef`, tagged `parser-rules-v1` locally). The new **lattice** engine is built beside it, and a setting chooses between them, so both can be tried live and compared phrase by phrase.
 
@@ -294,10 +294,12 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 - `src/application/reader/`:
   - `scan.ts`: the scanners;
   - `vocabulary.ts`: grammar words and the app's own words, nothing from the world;
+  - `forms.ts`: word forms (endings, irregular pasts, verbs of errands and of going);
   - `frames.ts`;
   - `costs.ts`: the one table of features and weights;
   - `rank.ts`: Viterbi and k-best, the forward pass, entropy;
   - `engine.ts`: the reading;
+  - `details.ts`: a kind's details from the pieces of its best reading;
   - later, `index.ts` (records), `meaning.ts` (word vectors) and `learn.ts` (fitting the weights, offline and adaptive).
 - Both engines answer the same interface (`src/application/reader/reading.ts`): `read()` gives one `LineReading`, and `settle()` decides it once records are known, for the preview and Enter alike. The rules engine (`reader/rules.ts`) is today's reader behind it. *(Built in phase 1.)*
 - *Reading the + bar* in Settings: Rules, or Lattice (experimental). *(Built in phases 1 and 3.)*
@@ -317,15 +319,24 @@ Your words are matched to your records (things, spending, payments, plans, to-do
    - a trailing full stop no longer breaks a number (*Dinner at 8.* was a thing).
 
    With both, it reads the same kind as the rules engine on 294; the two new differences (*done: call the bank* keeps a to-do if nothing matches; *to pay* is money to pay) are right, and reviewed.
-4. **Grammar, not word lists**:
-   1. **Closed-class vocabulary only**: grammar words and the app's own words; the world lists leave the scanners and frames.
-   2. **Word forms and a part-of-speech guess** for any word, from its ending and position.
-   3. **The evidence numbers carry**: form, size, position, unit; numbers said as words.
-   4. **Line shapes**: things, sentence, instruction, question.
-   5. **Frames rewritten over structure**, with tolerance as costs: little words, fillers, order, slips.
-   6. **The lattice fills in its own details** (title, day, amount, category hint) from its pieces, instead of borrowing the rules engine's builders.
+4. **Done: grammar, not word lists**:
+   1. **Closed-class vocabulary only**: grammar words and the app's own words (`vocabulary.ts`). The world lists left the scanners and frames: belongings, spending words, documents, the "dinner with" phrases and the *sun cream* exception.
+   2. **Word forms and a part-of-speech guess** (`forms.ts`): endings, the irregular pasts, and common verbs in two classes (errands and going).
+   3. **The evidence numbers carry**: form, size, position, unit, and numbers said as words.
+   4. **Line shapes**: a sentence (a subject and a verb; a diary line opened by a past verb), a question, a list.
+   5. **Frames rewritten over structure**, with tolerance as costs: fillers cost the same everywhere, words without content come before a lead free, a short weekday that is also a word costs more where no day can stand.
+   6. **The lattice fills in its own details** (`details.ts`) from the pieces of the winning reading.
 
-   Measured on the labelled lines with their reasoned readings, the made-up words and the loose and dictated lines; the made-up-words and tolerance laws become tests.
+   Measured on the labelled lines (`qa/reference/labelled.json`):
+
+   | Set | Rules: kinds right | Lattice: kinds right | Lattice: "or" missed / noise |
+   | --- | --- | --- | --- |
+   | Reference phrases (301) | 296 | **301** | 6 of 19 ambiguous / 1 of 282 clear |
+   | Made-up words (40) | 30 | **40** | 2 of 7 / 0 of 33 |
+   | Loose and dictated lines (44) | 25 | **44** | 1 of 5 / 0 of 39 |
+
+   It reads the same kind as the rules engine on 283 of the 301 phrases, and the whole reading on 276. It offers an "or" on 18 phrases and says it isn't sure on 11. About 0.55 ms a line (the rules engine: 0.1 ms). The made-up-word and tolerance laws are tests, as is "never worse than the rules engine on any set, and better by a margin on made-up words and loose lines". Decisions are in *Built so far*.
+
 5. **The records index**: exact, spelling, sound and meaning; Record and Name pieces; entropy for one record or a list; acts through the lattice; word meanings for unseen words' details.
 6. **Learning and calibration**: the shipped table fitted to the labelled lines with cross-validation; temperature scaling; the hardest-lines report.
 7. **Laws, measures and budgets**: the remaining laws as tests, the held-out set, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
@@ -340,14 +351,20 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 - **Sentences are notes.** Little words ("the", "at", "from") cost a thing to pack a little more (`thing.function`), and numbers cost a note a little more (`note.number`): things are named, sentences are noted. This is structural and stays; phase 4 makes it fuller (a subject and a verb make a sentence).
 - **The temperature is set by hand for now** (0.7), so the "or" appears about as often as genuine coin tosses; phase 6 fits it to data.
 - **Expectations are costs, not walls** *(amended after phase 3)*. A frame's lead (the to-do's verb, the meeting's *meet*) used to have to come first, after any days or times. So *please call mom* and *I need to call mom* could never be to-dos. Words before the lead are now allowed at a cost (`lead.late`).
-- **What the made-up-word probe found** *(after phase 3)*. Both engines read these correctly only because a list held the word, or misread them by ignoring grammar they could have used:
-  - *taxi 450* reads as spending, but *zorp 450* as a thing;
-  - *dinner 8* offers a plan or spending, but *wug 8* is a thing;
-  - *buy sunscreen* is a thing to pack, but *buy blicket* a to-do;
-  - *rented a scooter 500*, *bought a hat for 400* and *we loved the fort* are all read as things;
-  - loose lines too: *gonna buy sunscreen tomorrow*, *what time is checkout*, *where is my charger*.
+- **What the made-up-word probe found** *(after phase 3)*: both engines misread *zorp 450*, *buy blicket*, *rented a scooter 500*, *bought a hat for 400*, *we loved the fort* and loose lines such as *what time is checkout*. Phase 4 reads them all by structure.
 
-  These are phase 4's first test cases.
+**Phase 4:**
+
+- **Only grammar and the app's words are listed.** A word for a thing in the world no longer decides a kind anywhere in the lattice. Its only remaining use is a soft hint for a detail: the spending group, from the starter list, until word meanings (phase 5) and your records take over.
+- **Verbs are part-of-speech knowledge, in two classes.** A list of common English verbs in their base form is language, not the world, as a dictionary marks it. Verbs are split, as linguists class them, into errands (*call, book, renew*: a to-do) and going or doing (*drive, hike, see*: with a day, likelier a plan, so the plan is the guess and the to-do the "or"). A verb on neither list is still read by its ending and its place.
+- **"buy X" is a to-do, with "thing to get" as the "or".** The rules engine chose between them by whether it knew the word (*buy sunscreen* a thing, *buy tickets* a to-do), which the made-up-word law forbids. Your records will make it sharper in phase 5: *buy sunscreen* with sunscreen on your list is that thing, still to get.
+- **Numbers carry their own evidence.** No count of 100 or more; a count usually comes before the thing; a bare sum under ten is unlikely money, but a sum with cents is written as money is; a number after *for* is a price (unless it is small: *table for 4*); a number before *hours* is a duration; a bare number beside a day is likelier its hour, beside a day gone likelier money; money is spent on a day, rarely *at 8*.
+- **Fillers cost the same in every frame**, so *um*, *okay so* and *please* can never change the kind.
+- **The "or" is a choice between two, "not sure" is about all.** Whether to offer the runner-up uses the entropy between the guess and the runner-up; whether to say "not sure" uses the entropy of the top three. Both are in bits (1 bit is a fair coin toss), so a third reading that is barely possible no longer dilutes a two-way toss.
+- **Details from the winning reading.** The amount, day, time and names are the pieces that reading used, so *museum 2 tomorrow* read as a plan at two keeps 2 as the hour. Shaping that is pure structure is shared with the rules engine's builders: splitting a list of things, a habit's cadence, people said in the app's words (*met Ana and Luis - surfers*).
+- **dinner 8 is now eight o'clock, with no money offered.** The meal is a time of day; eight as a sum is small. The rules engine offered both. *coffee 4* is the honest toss now (four coffees, or four spent), and *go hiking tomorrow* asks "Plan?". Phase 6 fits the costs to data and may change this.
+- **An act's fallback changed in places.** When nothing kept matches *remove kite* or *make socks 4*, the line is kept as a to-do rather than a thing.
+- **A caveat on the labels.** The made-up and loose lines were written during this phase, partly after seeing readings, so they show the principles hold but are not a blind test. The held-out set (phase 7) is written before the reader sees it, and is used only to measure.
 
 ### Later
 

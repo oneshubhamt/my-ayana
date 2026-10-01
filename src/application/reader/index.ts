@@ -6,6 +6,7 @@ export * from "./reading";
 export { rulesEngine } from "./rules";
 export * from "./costs";
 export * from "./vocabulary";
+export * from "./forms";
 export * from "./scan";
 export * from "./frames";
 export * from "./rank";

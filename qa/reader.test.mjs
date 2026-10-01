@@ -6,7 +6,7 @@ import test, { describe } from "node:test";
 
 import { Application } from "./support/app.mjs";
 import { forAll } from "./support/property.mjs";
-const { scan, tokenize, WEIGHTS, FRAMES, cheapest, totalWeight, chances, spread, latticeEngine, rulesEngine, latticeView, DECISION } = Application;
+const { scan, tokenize, WEIGHTS, FRAMES, beforeLead, cheapest, totalWeight, chances, spread, uncertainty, latticeEngine, rulesEngine, latticeView, DECISION, formsOf, grammarOf } = Application;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC), as in capture.test.
 const context = { now: new Date("2026-09-30T09:00:00Z"), timeZone: "Europe/Lisbon", journeys: [], inJourney: true, names: ["Ravi", "Meera"] };
@@ -25,10 +25,11 @@ describe("stage 1: tokens", () => {
 describe("stage 1: each scanner on its own", () => {
   test("days and times, read as the rules engine reads them", () => {
     assert.deepEqual(at("dinner 8pm", 1, 2, "when"), [{ hour: 20, minute: 0 }]);
-    assert.deepEqual(at("dinner tomorrow", 1, 2, "when"), [{ date: "2026-10-01", dayFrom: "named" }]);
+    assert.deepEqual(at("dinner tomorrow", 1, 2, "when"), [{ date: "2026-10-01", dayFrom: "named", ahead: true }], "a day named to come");
     assert.deepEqual(at("call friday 8pm", 1, 3, "when"), [{ date: "2026-10-02", dayFrom: "weekday", hour: 20, minute: 0 }]);
-    assert.deepEqual(at("flight on the 12th", 1, 4, "when"), [{ date: "2026-10-12", dayFrom: "named" }]);
-    assert.deepEqual(at("dinner next friday", 1, 3, "when"), [{ date: "2026-10-02", dayFrom: "named", otherDate: "2026-10-09" }], "the other day it could mean travels with it");
+    assert.deepEqual(at("flight on the 12th", 1, 4, "when"), [{ date: "2026-10-12", dayFrom: "named", ahead: true }]);
+    assert.deepEqual(at("dinner next friday", 1, 3, "when"), [{ date: "2026-10-02", dayFrom: "named", otherDate: "2026-10-09", ahead: true }], "the other day it could mean travels with it");
+    assert.deepEqual(at("taxi yesterday", 1, 2, "when"), [{ date: "2026-09-29", dayFrom: "named", past: true }], "a day gone");
   });
   test("a loose time and a slip each carry their own cost", () => {
     const loose = lattice("dinner at 8").pieces.find((piece) => piece.value.kind === "when" && piece.from === 1);
@@ -49,11 +50,54 @@ describe("stage 1: each scanner on its own", () => {
     assert.deepEqual(at("hotel 2.5k", 1, 2, "amount"), [{ amount: 2500, currency: false }]);
     assert.deepEqual(at("taxi 450", 1, 2, "amount"), [{ amount: 450, currency: false }]);
   });
-  test("counts, and a bare number that might be an hour", () => {
+  test("counts, and a bare number that might be an hour, its half of the day read from the line", () => {
     assert.deepEqual(at("3 t-shirts", 0, 1, "quantity"), [{ count: 3 }]);
     assert.deepEqual(at("socks x4", 1, 2, "quantity"), [{ count: 4 }]);
-    assert.deepEqual(at("dinner 8", 1, 2, "when"), [{ hour: 8, minute: 0, bare: true }]);
+    assert.deepEqual(at("dinner 8", 1, 2, "when"), [{ hour: 20, minute: 0, bare: true }]);
     assert.deepEqual(at("taxi 450", 1, 2, "when"), [], "450 is no hour");
+  });
+  test("a number carries its own evidence: form, size, position and unit", () => {
+    const features = (text, from, to, kind) => lattice(text).pieces.filter((piece) => piece.from === from && piece.to === to && piece.value.kind === kind).map((piece) => piece.features);
+    assert.deepEqual(features("zorp 450", 1, 2, "amount"), [["amount.bare"]], "450 is a likely sum");
+    assert.deepEqual(features("zorp 8", 1, 2, "amount"), [["amount.bare", "amount.small"]], "8 is an unlikely one");
+    assert.deepEqual(features("zorp 3.50", 1, 2, "amount"), [["amount.bare"]], "a sum with cents is written as money is");
+    assert.deepEqual(features("bought a hat for 400", 4, 5, "amount"), [["amount.priced"]], "after for: a price");
+    assert.deepEqual(features("zorp 450", 1, 2, "quantity"), [], "450 of a thing is no count");
+    assert.deepEqual(features("socks 3", 1, 2, "quantity"), [["quantity", "quantity.after"]], "a count after the thing is written less often");
+    assert.deepEqual(features("3 socks", 0, 1, "quantity"), [["quantity"]]);
+    assert.deepEqual(at("spent 3 hours at the fort", 1, 3, "duration"), [{}], "3 hours is a length of time");
+    assert.deepEqual(at("spent 3 hours at the fort", 1, 2, "amount"), [], "and never money");
+    assert.deepEqual(features("museum 2 tomorrow", 1, 2, "when"), [["time.beside"]], "beside a day, likelier its hour");
+    assert.deepEqual(features("taxi 8 yesterday", 1, 2, "when"), [["time.gone"]], "beside a day gone, likelier money");
+  });
+  test("numbers said in words, as dictation writes them", () => {
+    assert.deepEqual(at("taxi four hundred fifty", 1, 4, "amount"), [{ amount: 450, currency: false }]);
+    assert.deepEqual(at("two shirts", 0, 1, "quantity"), [{ count: 2 }]);
+    assert.deepEqual(at("dinner at eight", 1, 3, "when"), [{ hour: 20, minute: 0 }]);
+  });
+  test("words by their form: grammar, verb forms, and nothing about what they name", () => {
+    assert.deepEqual(grammarOf("the"), ["determiner"]);
+    assert.deepEqual(grammarOf("um"), ["filler"]);
+    assert.deepEqual(grammarOf("sunscreen"), []);
+    assert.deepEqual(formsOf("rented"), ["past"], "a regular past");
+    assert.deepEqual(formsOf("went"), ["past"], "an irregular one");
+    assert.deepEqual(formsOf("snorkelling"), ["gerund"]);
+    assert.deepEqual(formsOf("call"), ["base"]);
+    assert.deepEqual(formsOf("need"), [], "a helper, not a verb form");
+    assert.deepEqual(formsOf("morning"), [], "not every -ing is a verb");
+    assert.deepEqual(formsOf("blicket"), []);
+  });
+  test("the shape of a sentence or a question", () => {
+    assert.equal(at("we loved the fort", 0, 2, "shape").length, 1);
+    assert.equal(at("the sunset was unreal", 0, 3, "shape").length, 1);
+    assert.equal(at("what time is checkout", 0, 1, "shape").length, 1);
+    assert.equal(at("is the museum open", 0, 1, "shape").length, 1);
+    assert.equal(at("charger", 0, 1, "shape").length, 0);
+  });
+  test("a short weekday that is also a word costs more where no day can stand", () => {
+    const sun = (text) => lattice(text).pieces.find((piece) => piece.value.kind === "when" && piece.from === 0 && piece.to === 1);
+    assert.ok(sun("sun cream").features.includes("when.short"));
+    assert.ok(!sun("sun 8pm").features.includes("when.short"));
   });
   test("cue phrases, longest first, with every role they play", () => {
     assert.deepEqual(at("staying with Meera", 0, 2, "cue"), [{ phrase: "staying with", role: "meet" }]);
@@ -103,8 +147,8 @@ describe("stage 1: what every lattice keeps", () => {
 // Stage 2 and 3: frames over the lattice, the cheapest reading of each, and how sure the reader is.
 describe("stages 2 and 3: the passes are exact", () => {
   // Every path a frame accepts, by brute force: walk every piece from every point, keeping the
-  // frame's marks (its lead, its needs), exactly as the automaton defines them. Words before the
-  // lead cost lead.late on top.
+  // frame's marks (its lead, its needs), exactly as the automaton defines them. Content before the
+  // lead costs lead.late on top.
   function everyPath(lattice, frame) {
     const n = lattice.tokens.length;
     const paths = [];
@@ -120,7 +164,7 @@ describe("stages 2 and 3: the passes are exact", () => {
         let late = 0;
         if (!lead) {
           if (frame.lead?.(piece)) nextLead = true;
-          else if (!["when", "span", "mark"].includes(piece.value.kind)) late = WEIGHTS["lead.late"];
+          else if (!beforeLead(piece)) late = WEIGHTS["lead.late"];
         }
         const nextMet = (frame.needs ?? []).reduce((bits, need, index) => (need(piece) ? bits | (1 << index) : bits), met);
         walk(piece.to, nextLead, nextMet, cost + late + features.reduce((sum, feature) => sum + WEIGHTS[feature], 0));
@@ -130,7 +174,7 @@ describe("stages 2 and 3: the passes are exact", () => {
     return paths;
   }
   const logSumExp = (values) => { const top = Math.max(...values); return top + Math.log(values.reduce((sum, value) => sum + Math.exp(value - top), 0)); };
-  const lines = ["dinner 8", "please call mom", "₹450 taxi yesterday", "meet Ravi friday 5pm", "buy sunscreen tomorrow", "stretch daily", "pay rent by the 2nd", "dinner with Ravi 8", "Toiletries: toothbrush, paste", "hope to see the sunrise", "call home weekly", "3 t-shirts, socks x4", "museum 2 tomorrow"];
+  const lines = ["dinner 8", "please call mom", "so I need to call mom", "we loved the fort", "zorp 450", "₹450 taxi yesterday", "meet Ravi friday 5pm", "buy sunscreen tomorrow", "stretch daily", "pay rent by the 2nd", "dinner with Ravi 8", "Toiletries: toothbrush, paste", "hope to see the sunrise", "call home weekly", "3 t-shirts, socks x4", "museum 2 tomorrow"];
   test("the Viterbi pass finds each frame's cheapest reading, and the forward pass totals them all", () => {
     for (const line of lines) {
       const lattice = scan(line, context);
@@ -143,7 +187,7 @@ describe("stages 2 and 3: the passes are exact", () => {
         assert.ok(Math.abs(totalWeight(lattice, frame, 0.5) - logSumExp(paths.map((cost) => -cost / 0.5))) < 1e-9, `${line} · ${frame.name}: the forward total at another temperature`);
         let led = !frame.lead;
         const recost = best.pieces.reduce((sum, piece) => {
-          const late = !led && !frame.lead(piece) && !["when", "span", "mark"].includes(piece.value.kind) ? WEIGHTS["lead.late"] : 0;
+          const late = !led && !frame.lead(piece) && !beforeLead(piece) ? WEIGHTS["lead.late"] : 0;
           if (!led && frame.lead(piece)) led = true;
           return sum + late + frame.use(piece).reduce((total, feature) => total + WEIGHTS[feature], 0);
         }, WEIGHTS[frame.base]);
@@ -159,6 +203,12 @@ describe("stages 2 and 3: the passes are exact", () => {
       const [a, b] = kinds;
       if (b) assert.ok(Math.abs(a.probability / b.probability - Math.exp((b.best.cost - a.best.cost) / DECISION.temperature)) < 1e-9, `${line}: the odds are e^(cost difference / temperature)`);
     }
+  });
+  test("uncertainty in bits: 0 when certain, 1 for a fair coin toss, log₂ 3 for three equal readings", () => {
+    assert.equal(uncertainty([1, 0, 0]), 0);
+    assert.ok(Math.abs(uncertainty([0.5, 0.5]) - 1) < 1e-12);
+    assert.ok(Math.abs(uncertainty([0.5, 0.5, 0]) - 1) < 1e-12, "a third reading that can't be doesn't dilute a toss");
+    assert.ok(Math.abs(uncertainty([1 / 3, 1 / 3, 1 / 3]) - Math.log2(3)) < 1e-12);
   });
   test("spread: 0 when one reading is certain, 1 when the top ones are equally likely", () => {
     assert.equal(spread([1]), 0);
@@ -180,20 +230,51 @@ describe("the lattice engine", () => {
     assert.equal(read("new journey Goa 12-18 oct").intent.kind, "journey");
   });
   test("entropy decides: a coin toss offers the other reading and asks; a clear line states itself", () => {
-    const toss = read("dinner 8");
-    assert.equal(toss.intent.kind, "event");
-    assert.equal(toss.intent.alternative.kind, "expense");
-    assert.equal(toss.intent.unsure, true);
-    assert.ok(latticeView("dinner 8", inJourney).spread >= DECISION.unsureEntropy);
+    const toss = read("go hiking tomorrow");
+    assert.deepEqual([toss.intent.kind, toss.intent.alternative?.kind, toss.intent.unsure], ["event", "task", true]);
+    assert.ok(latticeView("go hiking tomorrow", inJourney).bits >= DECISION.unsureBits);
     const clear = read("₹450 taxi");
     assert.deepEqual([clear.intent.kind, clear.intent.alternative, clear.intent.unsure], ["expense", undefined, undefined]);
-    assert.ok(latticeView("₹450 taxi", inJourney).spread < DECISION.orEntropy);
+    assert.ok(latticeView("₹450 taxi", inJourney).bits < DECISION.orBits);
   });
-  test("tolerant: a trailing full stop changes nothing, and words before a frame's lead cost more but are never refused", () => {
-    const kindOf = (text) => read(text).intent.kind;
-    for (const line of ["Dinner at 8", "₹450 taxi", "meet Ravi friday 5pm", "call mom"]) assert.equal(kindOf(`${line}.`), kindOf(line), `${line}.`);
-    assert.equal(kindOf("please call mom"), "task");
+  test("the details come from the reading that won", () => {
+    const kept = (text) => read(text).intent;
+    assert.deepEqual(kept("museum 2 tomorrow"), { kind: "event", text: "Museum", when: "2026-10-01T14:00", hasTime: true }, "2 read as the hour is the hour");
+    assert.deepEqual(kept("rented a zorp 500"), { kind: "expense", text: "Rented a zorp", amount: 500 });
+    assert.deepEqual(kept("bought a hat for 400"), { kind: "expense", text: "Hat", amount: 400 });
+    assert.deepEqual(kept("so I need to call mom tomorrow"), { kind: "task", text: "Call mom", when: "2026-10-01T00:00", hasTime: false });
+    assert.deepEqual(kept("pay homestay ₹3200 by friday"), { kind: "expense", planned: true, text: "Homestay", amount: 3200, when: "2026-10-02" }, "pay: money still to pay, on the day named");
+    assert.deepEqual(kept("kayaking with Ravi tomorrow 7am"), { kind: "person", expected: true, text: "Ravi", names: ["Ravi"], planTitle: "Kayaking with Ravi", when: "2026-10-01T07:00", hasTime: true });
+    assert.equal(kept("jazz festival fri - sun").until, "2026-10-04", "a span written with a dash keeps its last day");
+  });
+  test("tolerance: punctuation, case, little words, fillers and spoken numbers change nothing", () => {
+    const kindOf = (text) => { const reading = read(text); return reading.as === "keep" ? reading.intent.kind : reading.as; };
+    const same = [
+      ["Dinner at 8.", "dinner at 8"], ["₹450 TAXI.", "₹450 taxi"], ["meet Ravi friday 5pm.", "meet Ravi friday 5pm"],
+      ["buy the sunscreen", "buy sunscreen"], ["call the bank", "call bank"], ["pack the charger", "pack charger"],
+      ["um please call mom", "call mom"], ["okay so book a cab for tomorrow", "book a cab for tomorrow"], ["uh dinner with Ravi tomorrow 8pm", "dinner with Ravi tomorrow 8pm"],
+      ["dinner at eight", "dinner at 8"], ["taxi four hundred fifty", "taxi 450"], ["two shirts", "2 shirts"],
+      ["dinner at 8 p.m. tomorrow", "dinner at 8pm tomorrow"], ["met priya at the cafe", "met Priya at the cafe"],
+    ];
+    for (const [loose, plain] of same) assert.equal(kindOf(loose), kindOf(plain), `${loose} reads as ${plain}`);
+    assert.equal(kindOf("please call mom"), "task", "content words before the lead cost more, but are never refused");
     assert.equal(kindOf("I need to call mom"), "task");
+  });
+  test("made-up words: replacing a world word never changes the kind confidently", () => {
+    const pairs = [
+      ["sunscreen", "blicket"], ["3 towels", "3 blickets"], ["taxi 450", "zorp 450"], ["₹450 taxi", "₹450 zorp"], ["coffee 120", "zorp 120"],
+      ["rented a scooter 500", "rented a zorp 500"], ["bought a hat for 400", "bought a zorp for 400"], ["museum tomorrow at 2", "wuggery tomorrow at 2"],
+      ["call mom", "call blorf"], ["renew passport", "renew zorp"], ["buy sunscreen", "buy blicket"], ["kayaking tomorrow 7am", "snorkling tomorrow 7am"],
+      ["we loved the fort", "we loved the wuggery"], ["the sunset was unreal", "the zorp was unreal"], ["kayaking with Ravi tomorrow", "zorping with Ravi tomorrow"],
+      ["coffee 4", "zorp 4"], ["museum 2 tomorrow", "wuggery 2 tomorrow"], ["taxi 8 yesterday", "zorp 8 yesterday"],
+    ];
+    const kinds = (intent) => [intent.kind, intent.alternative?.kind].filter(Boolean);
+    for (const [known, made] of pairs) {
+      const a = read(known).intent;
+      const b = read(made).intent;
+      // The same kind; or the made-up line is unsure, or offers the known reading as its "or"; or the known line was a toss itself.
+      assert.ok(a.kind === b.kind || b.unsure || kinds(b).includes(a.kind) || a.unsure || kinds(a).includes(b.kind), `${known} (${kinds(a)}) and ${made} (${kinds(b)})`);
+    }
   });
   test("another day of the same kind stays offered: next friday, early in the week", () => {
     const plan = read("dinner next friday 8pm");
@@ -207,22 +288,37 @@ describe("the lattice engine", () => {
       if (text.trim()) for (const kind of Application.CAPTURE_KINDS) assert.equal(latticeEngine.read(text, inJourney, { kind }).intent.kind, kind, `${text} can be kept as ${kind}`);
     }, { runs: 300 });
   });
-  test("shadow comparison: the lattice engine reads every reference phrase as the rules engine does, but for known, reviewed differences", () => {
-    // Each difference is a decision, kept here with its reason. A new difference fails until it is
-    // looked at and either fixed or added here; agreement is not the goal, reading well is.
-    const KNOWN = {
-      "museum 2 tomorrow": "two to pay first, two o'clock offered; phase 4 weighs the number's position (after a noun, before a day: likelier an hour)",
-      "done: call the bank": "if nothing kept matches, keep it as a to-do: calling is something to do, not to pack",
-      "to pay": "money still to pay, with no amount yet, rather than a thing to pack",
-      "spent 3 hours at the fort": "a sentence, read as a note rather than a thing to pack",
-      "spent the day at the beach": "a sentence, read as a note rather than a thing to pack",
-      "what a view from the fort": "a sentence, read as a note rather than a thing to pack",
-      "what's the wifi password at the homestay": "a sentence, read as a note rather than a thing to pack",
+  test("on the labelled lines, the lattice engine is never worse than the rules engine, and better", () => {
+    // Each line is labelled with the kinds it may rightly be read as, by reasoning (qa/reference/labelled.json):
+    // the reference phrases, the same kinds of lines with made-up words, and loose and dictated lines.
+    const sets = JSON.parse(readFileSync(new URL("./reference/labelled.json", import.meta.url), "utf8"));
+    const labelled = { ...inJourney, names: ["Ravi", "Meera"] };
+    const measure = (engine, set) => {
+      let right = 0, among = 0, missed = 0, noise = 0;
+      for (const { line, kinds } of set) {
+        const reading = engine.read(line, labelled);
+        const guess = reading.as === "keep" ? reading.intent.kind : reading.as;
+        const other = reading.as === "keep" ? reading.intent.alternative?.kind : undefined;
+        const or = other !== guess ? other : undefined;
+        if (kinds.includes(guess)) right += 1;
+        if (kinds.includes(guess) || kinds.includes(or)) among += 1;
+        if (kinds.length > 1 && !or) missed += 1;
+        if (kinds.length === 1 && or) noise += 1;
+      }
+      return { right, among, missed, noise };
     };
-    const stored = JSON.parse(readFileSync(new URL("./reference/phrases.json", import.meta.url), "utf8"));
-    const kindOf = (reading) => reading.as === "keep" ? reading.intent.kind : reading.as === "act" ? `act→${reading.otherwise?.kind}` : reading.as;
-    const differ = stored.map(({ phrase }) => phrase).filter((phrase) => kindOf(rulesEngine.read(phrase, inJourney)) !== kindOf(read(phrase)));
-    assert.deepEqual(differ.sort(), Object.keys(KNOWN).sort(), "the phrases read differently are exactly the known ones");
+    for (const [name, set] of Object.entries(sets)) {
+      const rules = measure(rulesEngine, set);
+      const lattice = measure(latticeEngine, set);
+      assert.ok(lattice.right >= rules.right, `${name}: kinds right, ${lattice.right} against ${rules.right}`);
+      assert.ok(lattice.among >= rules.among, `${name}: right among the guess and the "or", ${lattice.among} against ${rules.among}`);
+      assert.ok(lattice.missed <= rules.missed, `${name}: an "or" missed on an ambiguous line, ${lattice.missed} against ${rules.missed}`);
+      assert.ok(lattice.noise <= 1, `${name}: an "or" offered on a clear line, ${lattice.noise}`);
+    }
+    // Better, not just as good: on made-up words and loose lines, by a clear margin.
+    assert.ok(measure(latticeEngine, sets.madeUp).right - measure(rulesEngine, sets.madeUp).right >= 5, "made-up words");
+    assert.ok(measure(latticeEngine, sets.loose).right - measure(rulesEngine, sets.loose).right >= 10, "loose lines");
   });
+
 });
 

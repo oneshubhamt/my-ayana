@@ -1,14 +1,18 @@
 import type { CaptureKind } from "../capture";
 import type { Feature } from "./costs";
+import type { WordForm } from "./forms";
 import type { Piece } from "./scan";
-import type { CueRole } from "./vocabulary";
+import type { CueRole, GrammarRole } from "./vocabulary";
 
 /**
  * Stage 2: the shape of each kind of line, as a small weighted automaton over the lattice's
  * pieces. A frame says which pieces it may read and at what cost (`use`), which piece it expects
- * first, after any days or times (`lead`: words before it cost more, `lead.late`, but are never
- * refused), and which must each appear somewhere (`needs`, at most two). Every path through the
- * lattice that a frame accepts is a candidate reading of the line as that kind.
+ * first (`lead`: content words before it cost more, `lead.late`, but are never refused), and
+ * which must each appear somewhere (`needs`, at most two). Every path through the lattice that a
+ * frame accepts is a candidate reading of the line as that kind.
+ *
+ * Frames are written over structure, never over what a word names: things are noun phrases,
+ * notes are sentences, to-dos are instructions, money has an amount, plans have a day or a time.
  */
 export interface Frame {
     readonly name: string;
@@ -22,19 +26,41 @@ export interface Frame {
 
 const cue = (piece: Piece, ...roles: readonly CueRole[]) => piece.value.kind === "cue" && roles.includes(piece.value.role);
 const is = (piece: Piece, kind: Piece["value"]["kind"]) => piece.value.kind === kind;
+const grammar = (piece: Piece, ...roles: readonly GrammarRole[]) => piece.value.kind === "word" && Boolean(piece.value.grammar?.some((role) => roles.includes(role)));
+const form = (piece: Piece, wanted: WordForm) => piece.value.kind === "word" && Boolean(piece.value.form?.includes(wanted));
 const listMark = (piece: Piece) => piece.value.kind === "mark" && (piece.value.mark === ":" || piece.value.mark === ",");
-/** Words and punctuation, read as themselves: every frame may. Outside a list, a colon or comma costs a little. */
-const plain = (piece: Piece): readonly Feature[] | undefined => is(piece, "word") ? piece.features : is(piece, "mark") ? (listMark(piece) ? ["mark.list"] : ["mark"]) : undefined;
-/** Little words that hold a sentence together: in a thing to pack they suggest prose instead. */
-const FUNCTION = /^(?:the|a|an|of|at|in|on|to|from|for|with|and|but|was|is|are|were|it|its|this|that|we|i|my|our|so|very|all|by|as|be|been|has|had|what|how)$/;
+const asks = (piece: Piece) => piece.value.kind === "word" && piece.value.asks === true;
+
+/**
+ * Words and punctuation, read as themselves: every frame may. Outside a list, a colon or comma
+ * costs a little; a line opened as a question costs every frame but the note.
+ */
+const plain = (piece: Piece): readonly Feature[] | undefined =>
+    is(piece, "word") ? (asks(piece) ? [...piece.features, "question.first"] : piece.features)
+    : is(piece, "mark") ? (listMark(piece) ? ["mark.list"] : ["mark"])
+    : undefined;
+
+/**
+ * What may come before a frame's lead at no extra cost: days, times, punctuation, and the words
+ * that carry no content ("um", "please", "so", "I", "we", "gonna"): "please call mom",
+ * "so I need to call mom". Anything else before the lead costs `lead.late`.
+ */
+export const beforeLead = (piece: Piece): boolean =>
+    is(piece, "when") || is(piece, "span") || is(piece, "mark")
+    || (piece.value.kind === "word" && Boolean(piece.value.grammar?.length) && Boolean(piece.value.grammar?.every((role) => role === "filler" || role === "subject" || role === "helper" || role === "conjunction" || role === "negation")));
+
 const dated = (piece: Piece) => (is(piece, "when") && !(piece.value.kind === "when" && piece.value.bare && !piece.value.meal)) || is(piece, "span");
-const money = (piece: Piece) => is(piece, "amount");
-const withCurrency = (piece: Piece) => piece.value.kind === "amount" && piece.value.currency;
-const spendingWord = (piece: Piece) => cue(piece, "spending", "pay", "spent");
+/** Something an instruction acts on: a word that is neither a verb nor a little word, a name, a count. */
+const content = (piece: Piece) => (piece.value.kind === "word" && !piece.value.grammar?.length && !piece.value.form?.includes("base")) || is(piece, "name") || is(piece, "quantity");
+const meetsSomeone = (piece: Piece) => cue(piece, "met", "meet") || (piece.value.kind === "word" && piece.value.word === "with");
 const expenseUse = (piece: Piece): readonly Feature[] | undefined => is(piece, "amount") ? piece.features
-    : cue(piece, "spending") ? ["spending.word"]
-    : cue(piece, "pay") ? ["expense.pay"]
     : cue(piece, "spent") ? ["expense.spent"]
+    : cue(piece, "pay") ? ["expense.pay"]
+    : cue(piece, "bought") ? ["expense.bought"]
+    : form(piece, "past") ? ["expense.past"]
+    : piece.value.kind === "when" && piece.value.ahead ? [...piece.features, "expense.ahead"]
+    // Money is spent on a day, rarely "at 8": a clock time alone is a plan's.
+    : piece.value.kind === "when" && piece.value.hour !== undefined && !piece.value.date ? [...piece.features, "expense.clock"]
     : dated(piece) ? piece.features
     : plain(piece);
 
@@ -42,48 +68,59 @@ export const FRAMES: readonly Frame[] = [
     {
         name: "thing", kind: "thing", base: "frame.thing",
         use: (piece) => is(piece, "quantity") ? piece.features
-            : cue(piece, "item") ? ["thing.item"]
+            : cue(piece, "pack") ? ["thing.pack"]
             : cue(piece, "buy") ? ["thing.buy"]
             : cue(piece, "bought") ? ["thing.bought"]
             : is(piece, "mark") ? ["mark"]
-            : piece.value.kind === "word" && FUNCTION.test(piece.value.word) ? [...piece.features, "thing.function"]
+            : grammar(piece, "subject", "helper", "question", "negation") ? [...(plain(piece) ?? []), "thing.clause"]
+            // "of" holds a noun phrase together ("2 decks of cards", "bottle of water"), so it costs a thing nothing extra.
+            : grammar(piece, "determiner", "preposition", "conjunction") && !(piece.value.kind === "word" && piece.value.word === "of") ? [...(plain(piece) ?? []), "thing.function"]
+            : form(piece, "past") ? [...(plain(piece) ?? []), "thing.verb"]
+            : piece.value.kind === "word" && piece.value.listed ? ["thing.listed"]
             : plain(piece),
     },
     {
         name: "note", kind: "note", base: "frame.note",
-        use: (piece) => piece.value.kind === "word" ? (/\d/.test(piece.value.word) ? ["note.word", "note.number"] : ["note.word"]) : is(piece, "mark") ? ["mark"] : undefined,
+        use: (piece) => piece.value.kind === "word" ? (piece.value.grammar?.includes("filler") && piece.value.grammar.length === 1 ? ["filler"] : /\d/.test(piece.value.word) ? ["note.word", "note.number"] : ["note.word"])
+            : is(piece, "shape") ? ["note.shape"]
+            : is(piece, "mark") ? ["mark"]
+            : undefined,
     },
     {
         name: "event", kind: "event", base: "frame.event",
-        use: (piece) => is(piece, "when") || is(piece, "span") ? piece.features : plain(piece),
+        use: (piece) => is(piece, "when") || is(piece, "span") || is(piece, "quantity") ? piece.features
+            // "meet the guide at 9": meeting is going somewhere, at a time.
+            : cue(piece, "meet") ? piece.features
+            : plain(piece),
         needs: [dated],
     },
     {
         name: "task", kind: "task", base: "frame.task",
-        use: (piece) => cue(piece, "task", "remind") ? ["task.cue"]
+        use: (piece) => cue(piece, "task", "remind") ? ["task.lead"]
             : cue(piece, "buy") ? ["task.buy"]
+            : form(piece, "base") ? (piece.value.kind === "word" && piece.value.goes ? ["task.lead", "task.going"] : ["task.lead"])
             : is(piece, "span") ? [...piece.features, "task.span"]
             : dated(piece) ? piece.features
             : plain(piece),
-        lead: (piece) => cue(piece, "task", "remind", "buy"),
+        lead: (piece) => cue(piece, "task", "remind", "buy") || form(piece, "base"),
+        needs: [content],
     },
     {
         name: "before", kind: "task", base: "frame.before",
         use: (piece) => cue(piece, "before") || dated(piece) ? piece.features : plain(piece),
         lead: (piece) => cue(piece, "before"),
     },
-    { name: "expense", kind: "expense", base: "frame.expense", use: expenseUse, needs: [withCurrency] },
-    { name: "spending", kind: "expense", base: "frame.spending", use: expenseUse, needs: [money, spendingWord] },
+    { name: "expense", kind: "expense", base: "frame.expense", use: expenseUse, needs: [(piece) => is(piece, "amount")] },
     { name: "pay", kind: "expense", base: "frame.pay", use: expenseUse, lead: (piece) => cue(piece, "pay") },
     {
         name: "person", kind: "person", base: "frame.person",
-        use: (piece) => cue(piece, "met", "meet", "with") || is(piece, "name") || dated(piece) ? piece.features
+        use: (piece) => cue(piece, "met", "meet") || is(piece, "name") || dated(piece) ? piece.features
+            : piece.value.kind === "word" && piece.value.word === "with" ? ["cue"]
             // "dinner with Ravi 8": a bare number after the names is the hour, not part of a name.
             : piece.value.kind === "when" && piece.value.bare ? ["person.hour"]
             : piece.value.kind === "word" && /\d/.test(piece.value.word) ? [...piece.features, "person.number"]
             : plain(piece),
-        lead: (piece) => cue(piece, "met", "meet", "with"),
-        needs: [(piece) => is(piece, "name")],
+        needs: [(piece) => is(piece, "name"), meetsSomeone],
     },
     {
         name: "hope", kind: "rhythm", base: "frame.hope",

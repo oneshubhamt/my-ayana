@@ -1,9 +1,10 @@
 import { parseAct } from "../act";
 import { parseAsk } from "../ask";
-import { captureAs, parseCapture, type CaptureIntent, type CaptureKind } from "../capture";
+import { captureAs, parseCapture, type CaptureIntent } from "../capture";
 import { DECISION } from "./costs";
+import { detailsOf } from "./details";
 import { FRAMES } from "./frames";
-import { chances, spread, type KindChance } from "./rank";
+import { chances, spread, uncertainty, type KindChance } from "./rank";
 import type { LineReading, ReadOptions, ReaderContext, ReaderEngine } from "./reading";
 import { scan, type Lattice } from "./scan";
 
@@ -14,9 +15,8 @@ import { scan, type Lattice } from "./scan";
  * and the probabilities of the kinds. The likeliest kind is the guess; entropy decides whether
  * the runner-up is offered as the "or", and whether the bar says it isn't sure.
  *
- * Once the kind is chosen, its details (the title, the day, the category) are filled in by the
- * same builders the rules engine uses, which read a line as a given kind. Moving the details
- * onto the lattice's own pieces comes later.
+ * Once the kind is chosen, its details (the title, the day, the amount, the names) come from the
+ * pieces of that kind's best reading (`details.ts`), so they always agree with what was decided.
  */
 
 const PREFIXED = /^\s*(?:note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person|journey|trip|document|doc)\s*[:\-]\s*\S/i;
@@ -27,20 +27,22 @@ export interface LatticeView {
     readonly kinds: readonly KindChance[];
     /** From 0 (sure) to 1 (no idea). */
     readonly spread: number;
+    /** The same, in bits: 1 is a fair coin toss. The decisions use this. */
+    readonly bits: number;
 }
 
 export function view(text: string, context: ReaderContext): LatticeView {
     const lattice = scan(text, context);
     const kinds = chances(lattice, FRAMES);
-    return { lattice, kinds, spread: spread(kinds.map((kind) => kind.probability)) };
+    const probabilities = kinds.map((kind) => kind.probability);
+    return { lattice, kinds, spread: spread(probabilities), bits: uncertainty(probabilities) };
 }
 
-/** The reading of a line as a kind: the rules engine's own reading when it agrees on the kind, else that kind's builder. */
-function render(text: string, kind: CaptureKind, context: ReaderContext, rules: CaptureIntent | undefined): CaptureIntent {
-    const built = rules?.kind === kind ? rules : captureAs(text, kind, context);
-    // An "or" of another kind is the model's to offer; one of the same kind (another day) stays.
+/** The reading of a line as a kind, its details from that kind's best reading. Only an "or" of the same kind (another day) stays. */
+function render(text: string, chance: KindChance, lattice: Lattice, context: ReaderContext): CaptureIntent {
+    const built = detailsOf(text, chance.kind, chance.best, lattice, context);
     const { alternative, ...intent } = built;
-    return alternative && alternative.kind === kind ? built : intent;
+    return alternative && alternative.kind === chance.kind ? built : intent;
 }
 
 /** A new kind said in its own words, which takes the guess whatever else the line could be. */
@@ -67,12 +69,15 @@ export const latticeEngine: ReaderEngine = {
 };
 
 function modelReading(text: string, context: ReaderContext, rules: CaptureIntent | undefined): CaptureIntent {
-    const { kinds, spread: unsureness } = view(text, context);
+    const { lattice, kinds, bits } = view(text, context);
     const [first, second] = kinds;
     if (!first) return rules ?? { kind: "note", text };
-    const guess = render(text, first.kind, context, rules);
-    const offered = second && unsureness >= DECISION.orEntropy ? render(text, second.kind, context, rules) : undefined;
+    const guess = render(text, first, lattice, context);
+    // A new kind the line may be (a document with its number, a journey over days) is offered when nothing closer is.
+    const newKind = rules?.alternative && (rules.alternative.kind === "document" || rules.alternative.kind === "journey") ? rules.alternative : undefined;
+    // The "or" is a choice between two: offered when the guess and the runner-up, between them, hold enough uncertainty.
+    const offered = second && uncertainty([first.probability, second.probability], 2) >= DECISION.orBits ? render(text, second, lattice, context) : !guess.alternative ? newKind : undefined;
     const { alternative: _, ...plain } = offered ?? {};
     const intent: CaptureIntent = offered ? { ...guess, alternative: plain as CaptureIntent } : guess;
-    return unsureness >= DECISION.unsureEntropy ? { ...intent, unsure: true } : intent;
+    return bits >= DECISION.unsureBits ? { ...intent, unsure: true } : intent;
 }

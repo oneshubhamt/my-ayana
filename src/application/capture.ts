@@ -174,8 +174,8 @@ const SLIP_WORDS = [...WEEKDAYS, "tomorrow", "tonight", "yesterday", "january", 
 const NOT_SLIPS = new Set(["sundae", "sundry", "sunray", "augusta"]);
 
 const pad = (value: number) => String(value).padStart(2, "0");
-const tidy = (text: string) => text.replace(/\s+/g, " ").replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, "").trim();
-const sentence = (text: string) => {
+export const tidy = (text: string) => text.replace(/\s+/g, " ").replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, "").trim();
+export const sentence = (text: string) => {
     const cleaned = tidy(text);
     return cleaned ? cleaned.charAt(0).toLocaleUpperCase() + cleaned.slice(1) : cleaned;
 };
@@ -229,7 +229,7 @@ export function fixSlips(text: string): string {
 }
 
 /** "at 8" names no half of the day; the words around it usually do. */
-function onTheClock(hour: number, words: string): number {
+export function onTheClock(hour: number, words: string): number {
     if (hour > 12) return hour;
     if (/\b(?:morning|breakfast|brunch)\b/i.test(words)) return hour;
     if (/\b(?:afternoon|evening|tonight|night|dinner|supper|drinks)\b/i.test(words)) return hour === 12 ? 12 : hour + 12;
@@ -965,6 +965,11 @@ function asPerson(text: string, context: CaptureContext): CaptureIntent | undefi
         }, found);
     }
     return undefined;
+}
+
+/** Someone met or to meet, when the line says so in the app's words ("met …", "meet …", "dinner with …"). */
+export function personIn(text: string, context: CaptureContext): CaptureIntent | undefined {
+    return asPerson(tidy(text), context);
 }
 
 /** Chosen as "Person" by hand: with a day it's someone to meet, otherwise someone met ("Ana - guide"). */

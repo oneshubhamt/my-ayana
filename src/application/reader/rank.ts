@@ -1,6 +1,6 @@
 import type { CaptureKind } from "../capture";
 import { costOf, DECISION } from "./costs";
-import type { Frame } from "./frames";
+import { beforeLead, type Frame } from "./frames";
 import type { Lattice, Piece } from "./scan";
 
 /**
@@ -34,12 +34,12 @@ function steps(lattice: Lattice, frame: Frame): Step[][] {
             const cost = costOf(features);
             const met = (frame.needs ?? []).reduce((bits, need, index) => (need(piece) ? bits | (1 << index) : bits), 0);
             for (let state = 0; state < STATES; state += 1) {
-                // Before its lead, days, times and punctuation are free; any other word costs more.
+                // Before its lead, days, times, punctuation and words without content are free; any other piece costs more.
                 let next = state | met;
                 let extra = 0;
                 if (!(state & LEAD)) {
                     if (frame.lead?.(piece)) next |= LEAD;
-                    else if (!(piece.value.kind === "when" || piece.value.kind === "span" || piece.value.kind === "mark")) extra = LATE;
+                    else if (!beforeLead(piece)) extra = LATE;
                 }
                 moves[point * STATES + state]?.push({ next: piece.to * STATES + next, piece, cost: cost + extra });
             }
@@ -135,4 +135,16 @@ export function spread(probabilities: readonly number[], top: number = 3): numbe
     if (head.length < 2 || sum <= 0) return 0;
     const entropy = head.reduce((total, p) => (p > 0 ? total - (p / sum) * Math.log2(p / sum) : total), 0);
     return entropy / Math.log2(head.length);
+}
+
+/**
+ * How unsure the reader is, in bits: the Shannon entropy of the top readings, renormalised. One
+ * bit is a fair coin toss between two readings, whatever else is barely possible; log₂ 3 is three
+ * equally likely. Unlike `spread`, a third reading close to impossible doesn't dilute a two-way toss.
+ */
+export function uncertainty(probabilities: readonly number[], top: number = 3): number {
+    const head = probabilities.slice(0, top);
+    const sum = head.reduce((total, p) => total + p, 0);
+    if (head.length < 2 || sum <= 0) return 0;
+    return head.reduce((total, p) => (p > 0 ? total - (p / sum) * Math.log2(p / sum) : total), 0);
 }

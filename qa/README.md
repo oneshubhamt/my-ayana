@@ -15,7 +15,7 @@
 | Where | What it covers |
 | --- | --- |
 | `capture.test.mjs` | What the + bar understands, phrase by phrase, and which lines are questions or jumps; that any text is read as one of its kinds, or as nothing without a letter or digit, never throws, and can be kept as any kind; and that every line in `reference/phrases.json` reads exactly as recorded |
-| `reader.test.mjs` | The lattice reader, stage by stage: tokens, each scanner on its own, competing readings kept side by side, and the laws every lattice keeps (whole, within the line, the same every time) over every reference phrase and generated text |
+| `reader.test.mjs` | The lattice reader, stage by stage: tokens, each scanner on its own (days, numbers and their evidence, word forms, line shapes), the laws every lattice keeps, the passes checked against brute force, entropy, the details, the tolerance and made-up-word laws, and the labelled lines in `reference/labelled.json`, on which the lattice engine must never be worse than the rules engine |
 | `journey.test.mjs` | The read models: moments and what a tap means (all 24 cases), belongings, readiness, the timeline and who is expected, each part at a glance, money, trip-local time and the calendar |
 | `services.test.mjs` | What you do, through the real services: the + bar's lines landing where they belong, filling and ticking things, the written list (a round trip), plans and people, money, the inbox and home, adding and removing (16 kinds), and what is refused |
 | `data.test.mjs` | Keeping data safe: the database's shape, all-or-nothing writes under injected failures, deleting a journey, remembered reads, backups (any journey restores exactly; damaged files change nothing), the safety net |
@@ -39,6 +39,7 @@
 - Something only a **browser** shows (layout, a gesture, the page's own storage): a scenario in `browser/`, starting from a seed (`seed.mjs`) rather than clicking its way there. Check what is stored with `page.stored()` where it matters.
 - A change to **how Ayana looks**: the reference screenshots will say so; accept it deliberately.
 - A change to **how a line is read**: `reference/phrases.json` will say so, phrase by phrase; accept it deliberately with `AYANA_UPDATE_REFERENCES=1 npm test` and read the diff. A new phrase worth keeping goes in the file with only its words.
+- `reference/labelled.json` holds the kinds each line may rightly be read as, decided by reasoning rather than copied from either engine. Change a label only with a reason, and never to make a reader pass.
 
 ## Commands
 

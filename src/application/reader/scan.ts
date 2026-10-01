@@ -1,15 +1,20 @@
-import { daysIn, fixSlips, spendingCategoryOf, whenIn } from "../capture";
-import { guessItemCategory } from "../item-knowledge";
+import { daysIn, fixSlips, onTheClock, whenIn } from "../capture";
+import { Temporal } from "../foundation";
 import { costOf, type Feature } from "./costs";
+import { formsOf, goes, type WordForm } from "./forms";
 import type { ReaderContext } from "./reading";
-import { LONGEST_CUE, rolesOf, type CueRole } from "./vocabulary";
+import { grammarOf, LONGEST_CUE, rolesOf, type CueRole, type GrammarRole } from "./vocabulary";
 
 /**
  * Stage 1 of the lattice reader: the line is split into tokens, and scanners mark every run of
- * tokens that could be read as something (a time, a day, an amount, a count, a cue, a name, a
- * word), each piece with its features and cost. Nothing is decided here: overlapping and
- * competing pieces are all kept ("8" is a count, money and maybe an hour), for the frames and
- * the ranking to choose between.
+ * tokens that could be read as something (a time, a day, an amount, a count, a duration, one of
+ * the app's words, a name, the shape of a sentence or a question, a word), each piece with its
+ * features and cost. Nothing is decided here: overlapping and competing pieces are all kept ("8"
+ * is a count, money and maybe an hour), for the frames and the ranking to choose between.
+ *
+ * Nothing here knows what a word names. A word is read by its form (its ending, whether it is one
+ * of the closed-class words), a number by its own evidence (its form, size, position and unit),
+ * and a line by its shape.
  */
 
 export interface Token {
@@ -23,15 +28,28 @@ export interface Token {
 }
 
 export type PieceValue =
-    /** `cue`: the word begins a strong cue ("met", "hope to", "buy"), so reading it as a plain word is unlikely. */
-    | { readonly kind: "word"; readonly word: string; readonly cue?: boolean }
+    /**
+     * Any word, as itself, with what can be told from its form: `cue`, it begins one of the app's
+     * strong words ("met", "hope to"); `grammar`, its closed-class roles; `form`, its likely verb form;
+     * `goes`, a verb of going or doing ("drive", "see"); `asks`, it opens the line as a question does
+     * ("what time…", "is the…"); `listed`, the line is written as a list ("socks, charger, 3 tees").
+     */
+    | { readonly kind: "word"; readonly word: string; readonly cue?: boolean; readonly grammar?: readonly GrammarRole[]; readonly form?: readonly WordForm[]; readonly goes?: boolean; readonly asks?: boolean; readonly listed?: boolean }
     | { readonly kind: "mark"; readonly mark: string }
-    | { readonly kind: "when"; readonly date?: string; readonly hour?: number; readonly minute?: number; readonly dayFrom?: "weekday" | "named"; readonly otherDate?: string; readonly bare?: boolean; readonly meal?: boolean }
+    /**
+     * `past`: the day has gone, which plans rarely are and money often is. `ahead`: a day named
+     * to come ("tomorrow", "the 12th"), which money spent rarely is.
+     */
+    | { readonly kind: "when"; readonly date?: string; readonly hour?: number; readonly minute?: number; readonly dayFrom?: "weekday" | "named"; readonly otherDate?: string; readonly bare?: boolean; readonly meal?: boolean; readonly past?: boolean; readonly ahead?: boolean }
     | { readonly kind: "span"; readonly date: string; readonly until: string }
     | { readonly kind: "amount"; readonly amount: number; readonly currency: boolean }
     | { readonly kind: "quantity"; readonly count: number }
+    /** A length of time: "3 hours", "two days". Never money, never a count of things. */
+    | { readonly kind: "duration" }
     | { readonly kind: "cue"; readonly phrase: string; readonly role: CueRole }
-    | { readonly kind: "name"; readonly name: string; readonly known: boolean };
+    | { readonly kind: "name"; readonly name: string; readonly known: boolean }
+    /** The shape of a sentence ("we loved", "the sunset was") or of a question ("what time", "is the"). */
+    | { readonly kind: "shape"; readonly shape: "clause" | "question" };
 
 /** A run of tokens [from, to) read one way, at a cost. */
 export interface Piece {
@@ -58,10 +76,11 @@ const COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
 /** A time said with am, pm, noon or minutes is precise; anything else was read loosely. */
 const PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
 const LONGEST_WHEN = 5;
+const TIME_UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)$/;
 const UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
 const CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
-/** Bought as bookings, not belongings: "buy tickets" stays a to-do. */
-const BOOKED = /\b(?:tickets?|pass(?:es)?|visas?|insurance|bookings?|reservations?)\b/;
+/** Weekdays written short, which are also words: "sun cream", "sat down". Read as days only where a day can stand. */
+const SHORT_DAY = /^(?:sun|mon|tue|wed|thu|fri|sat)$/;
 /** Words a day or a time can begin with; a run starting with anything else is never read as one. */
 const WHEN_START = new Set([
     "today", "tonight", "tomorrow", "tmrw", "tmr", "yesterday", "day", "last", "next", "this", "on", "at", "around", "by", "the", "in", "noon", "midday", "midnight",
@@ -71,19 +90,16 @@ const WHEN_START = new Set([
 ]);
 const mayStartWhen = (token: Token) => /\d/.test(token.text) || WHEN_START.has(token.lower) || fixSlips(token.lower) !== token.lower;
 const LONGEST_SPAN = 6;
-
-/** Content words, not cues: reading past them costs nothing extra. */
-const CONTENT: ReadonlySet<CueRole> = new Set(["item", "spending", "meal", "document"]);
-const remembered = new Map<string, string | undefined>();
-/** The app's own word lists, asked once per phrase: they build patterns on every call. */
-const known = (list: "item" | "spending", phrase: string): boolean => {
-    const key = `${list}|${phrase}`;
-    if (!remembered.has(key)) {
-        if (remembered.size > 5000) remembered.clear();
-        remembered.set(key, list === "item" ? guessItemCategory(phrase) : spendingCategoryOf(phrase));
-    }
-    return remembered.get(key) !== undefined;
+/** Words that name a day on their own. */
+const DAY_WORD = /^(?:today|tonight|tomorrow|tmrw|tmr|yesterday|sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/;
+/** Numbers said as words, as dictation often writes them: "dinner at eight", "four hundred". */
+const NUMBER_WORDS: Readonly<Record<string, number>> = {
+    one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+    thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+    twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
 };
+const SCALES: Readonly<Record<string, number>> = { hundred: 100, thousand: 1000, lakh: 100000, lakhs: 100000 };
+const AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;
 
 export function tokenize(text: string): Token[] {
     return [...text.matchAll(TOKEN)].map((match) => {
@@ -98,6 +114,50 @@ function piece(from: number, to: number, value: PieceValue, features: readonly F
     return { from, to, value, features, cost: costOf(features) };
 }
 
+/** A number said in words, from a token on: "four hundred fifty" is 450 over three tokens. */
+function spokenNumber(tokens: readonly Token[], from: number): { value: number; to: number } | undefined {
+    let total = 0;
+    let current = 0;
+    let to = from;
+    while (to < tokens.length) {
+        const word = tokens[to]?.lower ?? "";
+        const unit = NUMBER_WORDS[word];
+        const scale = SCALES[word];
+        if (unit !== undefined) current += unit;
+        else if (scale !== undefined && (current || total)) { total += (current || 1) * scale; current = 0; }
+        else if (word === "and" && to > from) { to += 1; continue; }
+        else break;
+        to += 1;
+    }
+    const value = total + current;
+    return value > 0 && to > from && tokens[to - 1]?.lower !== "and" ? { value, to } : undefined;
+}
+
+/** The evidence a bare number carries as money: small sums are unlikely, large ones likelier. */
+function amountSize(value: number): Feature[] {
+    // A sum with cents ("3.50") is written as money is, whatever its size.
+    if (!Number.isInteger(value)) return [];
+    return value < 10 ? ["amount.small"] : value < 100 ? ["amount.tens"] : [];
+}
+
+/**
+ * Whether the line is written as a list: separated by commas, semicolons, spaced dashes or a
+ * heading's colon, each part short (the words in brackets aside), with no money or clock time.
+ */
+function writtenAsList(tokens: readonly Token[]): boolean {
+    const parts: number[] = [0];
+    let depth = 0;
+    let separators = 0;
+    for (const token of tokens) {
+        if (token.text === "(") depth += 1;
+        else if (token.text === ")") depth = Math.max(0, depth - 1);
+        else if (depth === 0 && token.mark && /^(?:,|;|:|\s-\s|–|—)$/.test(token.text)) { parts.push(0); separators += 1; }
+        else if (depth === 0 && !token.mark) parts[parts.length - 1] = (parts[parts.length - 1] ?? 0) + 1;
+        if (/^[₹$€£¥]|\d[:.]\d\d|\d\s*[ap]m$/i.test(token.text)) return false;
+    }
+    return separators > 0 && parts.filter((count) => count > 0).length >= 2 && parts.every((count) => count <= 5);
+}
+
 /** Builds the lattice of a line: every way each run of its words could be read. */
 export function scan(text: string, context: ReaderContext): Lattice {
     const tokens = tokenize(text);
@@ -106,16 +166,31 @@ export function scan(text: string, context: ReaderContext): Lattice {
     const words = (from: number, to: number) => tokens.slice(from, to);
     const span = (from: number, to: number) => text.slice(tokens[from]?.start ?? 0, tokens[to - 1]?.end ?? 0);
     const clean = (from: number, to: number) => !words(from, to).some((token) => token.mark);
+    const word = (at: number) => { const token = tokens[at]; return token && !token.mark ? token.lower : ""; };
+    const isNumber = (at: number) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS[word(at)] !== undefined;
+    const isDayWord = (at: number) => DAY_WORD.test(word(at));
+    /**
+     * A count after a word and before no noun of its own ("socks 3", "museum 2 tomorrow"): counts
+     * are mostly written before the thing ("3 socks", "pack 2 shirts").
+     */
+    const countAfter = (at: number, end: number) => {
+        if (at === 0 || tokens[at - 1]?.mark || grammarOf(word(at - 1)).length > 0) return false;
+        const next = tokens[end];
+        return !next || next.mark || isDayWord(end) || mayStartWhen(next) || isNumber(end) || grammarOf(next.lower).length > 0;
+    };
 
-    // Which tokens begin a strong cue, so that reading them as plain words costs more.
+    // Which tokens begin one of the app's strong words, so that reading them as plain words costs more.
     const strongCue: boolean[] = tokens.map((_, from) => {
         for (let to = Math.min(n, from + LONGEST_CUE); to > from; to -= 1) {
             if (!clean(from, to)) continue;
             const roles = rolesOf(words(from, to).map((each) => each.lower).join(" "));
-            if (roles.some((role) => !CONTENT.has(role))) return true;
+            if (roles.some((role) => role !== "meal")) return true;
         }
         return false;
     });
+    const listed = writtenAsList(tokens);
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    const meetsSomeone = (at: number) => rolesOf(word(at)).some((role) => role === "met" || role === "meet") || word(at) === "with";
 
     for (let from = 0; from < n; from += 1) {
         const token = tokens[from];
@@ -126,26 +201,52 @@ export function scan(text: string, context: ReaderContext): Lattice {
             continue;
         }
         const strong = strongCue[from] ?? false;
-        pieces.push(piece(from, from + 1, { kind: "word", word: token.lower, ...(strong ? { cue: true } : {}) }, strong ? ["word", "cue.ignored"] : ["word"]));
+        const grammar = grammarOf(token.lower);
+        const form = formsOf(token.lower);
+        const filler = grammar.length > 0 && grammar.every((role) => role === "filler");
+        const asks = from === 0 && (grammar.includes("question") || (grammar.includes("helper") && grammarOf(word(1)).some((role) => role === "subject" || role === "determiner")));
+        pieces.push(piece(from, from + 1, {
+            kind: "word", word: token.lower,
+            ...(strong ? { cue: true } : {}),
+            ...(grammar.length ? { grammar } : {}),
+            ...(form.length ? { form } : {}),
+            ...(form.includes("base") && goes(token.lower) ? { goes: true } : {}),
+            ...(asks ? { asks: true } : {}),
+            ...(listed ? { listed: true } : {}),
+        }, filler ? ["filler"] : [
+            "word",
+            ...(strong ? ["cue.ignored" as const] : []),
+            // A number read as a plain word is a number left unexplained; money so read, more so.
+            ...(/^[₹$€£¥]/.test(token.text) || (/\d/.test(token.text) && AMOUNT.exec(token.text)?.[4]) ? ["word.money" as const] : /\d/.test(token.text) ? ["word.number" as const] : []),
+            // So is a day: "taxi 8 yesterday" read with "yesterday" as a plain word.
+            ...(DAY_WORD.test(token.lower) ? ["word.day" as const] : []),
+        ]));
 
         // A day, a time, or both, read by the same reader the rules engine trusts.
         for (let to = from + 1; mayStartWhen(token) && to <= Math.min(n, from + LONGEST_WHEN); to += 1) {
             if (!clean(from, to)) break;
-            const words = span(from, to);
-            // "sun cream", "sun hat": a short word that, with the next, names a belonging is not a day.
-            const after = tokens[to];
-            if (to === from + 1 && after && !after.mark && token.lower.length <= 4 && known("item", `${token.lower} ${after.lower}`) && !known("item", token.lower)) continue;
-            const when = whenIn(words, context);
+            // "3000 per night", "₹500 a day": a rate, not a day or a time.
+            if (/^(?:per|a|an|each)$/.test(word(from - 1)) && /^(?:night|day|morning|evening|week)s?$/.test(token.lower)) break;
+            const said = span(from, to);
+            const when = whenIn(said, context);
             if (!when || when.rest || (when.date === undefined && when.hour === undefined)) continue;
             const features: Feature[] = [when.date && when.hour !== undefined ? "when.day-time" : when.date ? (when.dayFrom === "weekday" ? "when.weekday" : "when.day") : "when.time"];
-            if (when.hour !== undefined && !PRECISE_TIME.test(words) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(words)) features.push("time.loose");
-            if (fixSlips(words).toLowerCase() !== words.toLowerCase()) features.push("slip");
+            const loose = when.hour !== undefined && !PRECISE_TIME.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
+            if (loose) features.push("time.loose");
+            // "dinner at 8", "dinner at 8:30": with no am or pm, the half of the day is read from the whole line.
+            const clock = /(?:\b(?:at|around|by)\s+|@\s*|^)([1-9]|1[0-2])(?:[:.]\d\d)?(?:\s*o'?clock)?$/i.exec(said.replace(/^.*?(?=(?:\b(?:at|around|by)\s+|@)\s*\d|\d{1,2}[:.]\d\d$)/i, ""));
+            const unsaid = when.hour !== undefined && !/\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d\s*[ap]\.?m\b|\b0\d[:.]/i.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
+            if (fixSlips(said).toLowerCase() !== said.toLowerCase()) features.push("slip");
+            // A short weekday followed by a word ("sun cream") is likelier that word's first half than a day.
+            const next = tokens[to];
+            if (to === from + 1 && SHORT_DAY.test(token.lower) && next && !next.mark && !isNumber(to) && !mayStartWhen(next) && !grammarOf(next.lower).length) features.push("when.short");
             const { rest: _rest, ...value } = when;
-            pieces.push(piece(from, to, { kind: "when", ...value }, features));
+            const hour = unsaid && clock?.[1] ? onTheClock(Number(clock[1]), text) : value.hour;
+            pieces.push(piece(from, to, { kind: "when", ...value, ...(hour !== undefined ? { hour } : {}), ...(value.date && value.date < today ? { past: true } : {}), ...(value.date && value.date > today && value.dayFrom !== "weekday" ? { ahead: true } : {}) }, features));
         }
-        // Several days.
+        // Several days, which may be written with a dash between them: "fri - sun".
         for (let to = from + 2; mayStartWhen(token) && to <= Math.min(n, from + LONGEST_SPAN); to += 1) {
-            if (!clean(from, to)) break;
+            if (words(from, to).some((each) => each.mark && !/^(?:\s-\s|–|—|-)$/.test(each.text))) break;
             const days = daysIn(span(from, to), context);
             if (days && !days.rest) pieces.push(piece(from, to, { kind: "span", date: days.date, until: days.until }, ["span"]));
         }
@@ -159,46 +260,89 @@ export function scan(text: string, context: ReaderContext): Lattice {
             if (!(value > 0)) continue;
             // "3 hours", "8 people": a number before a unit is a count of it, not money; "at 8" is a time.
             if (!currency && (UNIT.test(tokens[to]?.lower ?? "") || CLOCK_WORD.test(tokens[from - 1]?.lower ?? ""))) continue;
-            pieces.push(piece(from, to, { kind: "amount", amount: value, currency }, [currency ? "amount" : "amount.bare", ...(amount[3] ? ["amount.thousands" as const] : [])]));
+            const priced = !currency && word(from - 1) === "for";
+            const features: Feature[] = currency ? ["amount"] : priced ? ["amount.priced", ...amountSize(value)] : ["amount.bare", ...amountSize(value)];
+            if (amount[3]) features.push("amount.thousands");
+            pieces.push(piece(from, to, { kind: "amount", amount: value, currency }, features));
         }
-        // A count, and a bare number that might be an hour.
+        // A number as a count, a duration, or an hour: each by the number's own evidence.
         const count = COUNT.exec(token.text);
-        const number = Number(count?.[1] ?? count?.[2] ?? count?.[3]);
-        if (count && number > 0) pieces.push(piece(from, from + 1, { kind: "quantity", count: number }, ["quantity"]));
-        if (count?.[1] && number >= 1 && number <= 12) pieces.push(piece(from, from + 1, { kind: "when", hour: number, minute: 0, bare: true }, ["time.bare"]));
+        const spoken = count ? undefined : spokenNumber(tokens, from);
+        const number = count ? Number(count[1] ?? count[2] ?? count[3]) : spoken?.value ?? 0;
+        const end = spoken?.to ?? from + 1;
+        const plain = Boolean(count?.[1] || spoken);
+        if (number > 0 && (count || spoken)) {
+            if (TIME_UNIT.test(word(end))) pieces.push(piece(from, end + 1, { kind: "duration" }, ["duration"]));
+            const marked = Boolean(count?.[2] || count?.[3]);
+            if (marked || number < 100) {
+                const features: Feature[] = [marked ? "quantity.marked" : "quantity"];
+                if (!marked && number > 12) features.push("quantity.large");
+                if (!marked && countAfter(from, end)) features.push("quantity.after");
+                pieces.push(piece(from, end, { kind: "quantity", count: number }, features));
+            }
+            if (spoken) {
+                // A number in words can be money too: "taxi four hundred".
+                if (!UNIT.test(word(end)) && !CLOCK_WORD.test(word(from - 1))) pieces.push(piece(from, end, { kind: "amount", amount: number, currency: false }, word(from - 1) === "for" ? ["amount.priced", ...amountSize(number)] : ["amount.bare", ...amountSize(number)]));
+                // "at eight", "eight pm".
+                if (end === from + 1 && number <= 12) {
+                    if (AM_PM.test(word(end))) {
+                        const pm = /^p/.test(word(end));
+                        pieces.push(piece(from, end + 1, { kind: "when", hour: word(end).startsWith("o") ? onTheClock(number, text) : number % 12 + (pm ? 12 : 0), minute: 0 }, ["when.time"]));
+                    }
+                    if (CLOCK_WORD.test(word(from - 1)) && from > 0) pieces.push(piece(from - 1, end, { kind: "when", hour: onTheClock(number, text), minute: 0 }, ["when.time", "time.loose"]));
+                }
+            }
+        }
+        if (plain && number >= 1 && number <= 12 && end === from + 1 && !UNIT.test(word(end))) {
+            // Beside a day ("museum 2 tomorrow", "tomorrow 8") a bare number is likelier its hour.
+            const beside = isDayWord(from - 1) || isDayWord(end) || word(end) === "last";
+            // Beside a day gone ("taxi 8 yesterday") it is likelier money: plans are mostly ahead.
+            const gone = [word(from - 1), word(end)].some((each) => each === "yesterday" || each === "last");
+            pieces.push(piece(from, from + 1, { kind: "when", hour: onTheClock(number, text), minute: 0, bare: true }, [beside ? (gone ? "time.gone" : "time.beside") : "time.bare"]));
+        }
         // A meal and a small number after it: "dinner 8", read as the meal at that hour.
         const next = tokens[from + 1];
         const hour = next && /^\d{1,2}$/.test(next.text) ? Number(next.text) : 0;
-        if (rolesOf(token.lower).includes("meal") && hour >= 1 && hour <= 12 && !UNIT.test(tokens[from + 2]?.lower ?? "")) pieces.push(piece(from, from + 2, { kind: "when", hour, minute: 0, bare: true, meal: true }, ["time.meal"]));
-        // Words naming a belonging, or about spending, in the app's own words.
-        for (let to = from + 1; to <= Math.min(n, from + 2); to += 1) {
-            if (!clean(from, to)) break;
-            const phrase = words(from, to).map((each) => each.lower).join(" ");
-            if (/\d/.test(phrase)) break;
-            // A belonging is never a booking ("tickets", "insurance"), and never begins with a cue ("buy sunscreen").
-            const first = words(from, from + 1)[0]?.lower ?? "";
-            const last = words(to - 1, to)[0]?.lower ?? "";
-            if (known("item", phrase) && known("item", last) && !BOOKED.test(phrase) && (to === from + 1 || !rolesOf(first).length)) pieces.push(piece(from, to, { kind: "cue", phrase, role: "item" }, ["cue"]));
-            if (to === from + 1 && known("spending", phrase)) pieces.push(piece(from, to, { kind: "cue", phrase, role: "spending" }, ["cue"]));
+        if (rolesOf(token.lower).includes("meal") && hour >= 1 && hour <= 12 && !UNIT.test(word(from + 2))) {
+            pieces.push(piece(from, from + 2, { kind: "when", hour: onTheClock(hour, text), minute: 0, bare: true, meal: true }, ["time.meal"]));
         }
 
-        // Cue phrases, longest first, each with every role it plays.
+        // The app's words, longest first, each with every role it plays.
         for (let to = Math.min(n, from + LONGEST_CUE); to > from; to -= 1) {
             if (!clean(from, to)) continue;
             const phrase = words(from, to).map((each) => each.lower).join(" ");
             for (const role of rolesOf(phrase)) pieces.push(piece(from, to, { kind: "cue", phrase, role }, ["cue"]));
         }
 
-        // Names: people you know, then a capitalised word that may be one.
+        // Names: people you know; a capitalised word that may be one; and, as dictation writes
+        // names, a lower-case word right after "met", "meet" or "with".
+        let knownName = false;
         for (const name of context.names ?? []) {
             const length = name.trim().split(/\s+/).length;
             if (from + length <= n && words(from, from + length).map((each) => each.lower).join(" ") === name.trim().toLowerCase()) {
                 pieces.push(piece(from, from + length, { kind: "name", name, known: true }, ["name.known"]));
+                knownName = true;
             }
         }
-        if (from > 0 && /^\p{Lu}\p{Ll}+$/u.test(token.text) && !rolesOf(token.lower).length && !(context.names ?? []).some((name) => name.toLowerCase() === token.lower)) {
-            pieces.push(piece(from, from + 1, { kind: "name", name: token.text, known: false }, ["name.capitalised"]));
+        const nameLike = !knownName && !rolesOf(token.lower).length && !grammar.length && !/\d/.test(token.text);
+        // A capitalised word after a name and "and" or a comma is likely another: "Meera and Ravi".
+        const another = /^(?:and|&|,)$/.test(tokens[from - 1]?.lower ?? "") && /^\p{Lu}/u.test(tokens[from - 2]?.text ?? "");
+        if (nameLike && from > 0 && /^\p{Lu}\p{Ll}+$/u.test(token.text)) pieces.push(piece(from, from + 1, { kind: "name", name: token.text, known: false }, meetsSomeone(from - 1) || another ? ["name.met"] : ["name.capitalised"]));
+        else if (nameLike && from > 0 && /^\p{Ll}+$/u.test(token.text) && meetsSomeone(from - 1) && !form.length) {
+            pieces.push(piece(from, from + 1, { kind: "name", name: token.text.charAt(0).toLocaleUpperCase() + token.text.slice(1), known: false }, ["name.loose"]));
         }
+
+        // The shape of a sentence: someone, then a verb ("we loved", "I was"), or a thing, then a
+        // helper ("the sunset was"). And of a question: a question word, or a helper first ("is the").
+        const subject = grammar.includes("subject");
+        const verbAt = (at: number) => grammarOf(word(at)).includes("helper") || formsOf(word(at)).length > 0;
+        if (subject && verbAt(from + 1)) pieces.push(piece(from, from + 2, { kind: "shape", shape: "clause" }, ["shape"]));
+        if (grammar.includes("determiner") && word(from + 1) && !grammarOf(word(from + 1)).length && grammarOf(word(from + 2)).includes("helper")) {
+            pieces.push(piece(from, from + 3, { kind: "shape", shape: "clause" }, ["shape"]));
+        }
+        if (asks) pieces.push(piece(0, 1, { kind: "shape", shape: "question" }, ["shape"]));
+        // A diary's dropped subject: a line opened by a past verb that is none of the app's words ("walked by the river").
+        if (from === 0 && form.includes("past") && !strong && n > 1) pieces.push(piece(0, 1, { kind: "shape", shape: "clause" }, ["shape"]));
     }
 
     pieces.sort((a, b) => a.from - b.from || a.to - b.to || a.cost - b.cost);

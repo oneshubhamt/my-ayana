@@ -781,8 +781,8 @@
         }
       }
       for (const expenseId of Array.isArray(event.expenseIds) ? event.expenseIds : []) {
-        const expense = maps[STORES.expenses].get(expenseId);
-        if (expense && expense.tripId !== event.tripId) {
+        const expense2 = maps[STORES.expenses].get(expenseId);
+        if (expense2 && expense2.tripId !== event.tripId) {
           add(
             "itineraryEvents.expenseTripConsistency",
             event.id,
@@ -797,8 +797,8 @@
       if (!payable.expenseId) {
         continue;
       }
-      const expense = maps[STORES.expenses].get(payable.expenseId);
-      if (expense && expense.tripId !== payable.tripId) {
+      const expense2 = maps[STORES.expenses].get(payable.expenseId);
+      if (expense2 && expense2.tripId !== payable.tripId) {
         add(
           "payables.expenseTripConsistency",
           payable.id,
@@ -1021,9 +1021,9 @@
     constructor(database) {
       super(database, STORES.encounters);
     }
-    saveWithNewPerson(person, encounter) {
+    saveWithNewPerson(person2, encounter) {
       return this.database.writeAtomically([
-        persistedPut(STORES.people, person),
+        persistedPut(STORES.people, person2),
         persistedPut(STORES.encounters, encounter)
       ]);
     }
@@ -1097,8 +1097,8 @@
       operations.push(persistedPut(storeName, record));
       return this.database.writeAtomically(operations);
     }
-    saveExpense(settings, category, expense) {
-      return this.commitMoneyRecord(STORES.expenses, expense, settings, category);
+    saveExpense(settings, category, expense2) {
+      return this.commitMoneyRecord(STORES.expenses, expense2, settings, category);
     }
     saveCategoryBudget(settings, category, budget) {
       return this.commitMoneyRecord(
@@ -1111,14 +1111,14 @@
     savePayable(settings, category, payable) {
       return this.commitMoneyRecord(STORES.payables, payable, settings, category);
     }
-    savePaidExpense(settings, payable, expense) {
+    savePaidExpense(settings, payable, expense2) {
       const operations = [];
       if (settings) {
         operations.push(persistedPut(STORES.tripMoneySettings, settings));
       }
       operations.push(
         persistedPut(STORES.payables, payable),
-        persistedPut(STORES.expenses, expense)
+        persistedPut(STORES.expenses, expense2)
       );
       return this.database.writeAtomically(operations);
     }
@@ -1158,10 +1158,10 @@
       );
     }
     /** Spending put back as it was, with its category if that went with it, and its links to plans and payments. */
-    restoreWithReferences(expense, category, itineraryEvents, payables) {
+    restoreWithReferences(expense2, category, itineraryEvents, payables) {
       return this.database.writeAtomically([
         ...category ? [persistedPut(STORES.expenseCategories, category)] : [],
-        persistedPut(STORES.expenses, expense),
+        persistedPut(STORES.expenses, expense2),
         ...itineraryEvents.map((event) => persistedPut(STORES.itineraryEvents, event)),
         ...payables.map((payable) => persistedPut(STORES.payables, payable))
       ]);
@@ -1199,9 +1199,9 @@
         persistedPut(STORES.payables, payable)
       ]);
     }
-    savePaidWithExpense(payable, expense) {
+    savePaidWithExpense(payable, expense2) {
       return this.database.writeAtomically([
-        persistedPut(STORES.expenses, expense),
+        persistedPut(STORES.expenses, expense2),
         persistedPut(STORES.payables, payable)
       ]);
     }
@@ -1857,15 +1857,15 @@
       return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
     }, dateInTimeZone2 = function(date = /* @__PURE__ */ new Date(), timeZone = systemTimeZone2()) {
       const parts = zonedParts2(date, timeZone);
-      const pad2 = (value) => String(value).padStart(2, "0");
-      return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
+      const pad3 = (value) => String(value).padStart(2, "0");
+      return `${parts.year}-${pad3(parts.month)}-${pad3(parts.day)}`;
     }, instantToTripLocal2 = function(instant, timeZone = systemTimeZone2()) {
       if (!instant) return "";
       const date = instant instanceof Date ? instant : new Date(instant);
       if (Number.isNaN(date.getTime())) return "";
       const parts = zonedParts2(date, timeZone);
-      const pad2 = (value) => String(value).padStart(2, "0");
-      return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}T${pad2(parts.hour)}:${pad2(parts.minute)}`;
+      const pad3 = (value) => String(value).padStart(2, "0");
+      return `${parts.year}-${pad3(parts.month)}-${pad3(parts.day)}T${pad3(parts.hour)}:${pad3(parts.minute)}`;
     }, offsetMilliseconds2 = function(date, timeZone) {
       const parts = zonedParts2(date, timeZone);
       return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(date.getTime() / 1e3) * 1e3;
@@ -2072,9 +2072,9 @@
     };
     const categoryById = indexById(snapshot.expenseCategories);
     const expenseById = indexById(snapshot.expenses);
-    const expenses = snapshot.expenses.map((expense) => {
-      const category = expense.categoryId ? categoryById.get(expense.categoryId) : void 0;
-      return category ? { expense, category } : { expense };
+    const expenses = snapshot.expenses.map((expense2) => {
+      const category = expense2.categoryId ? categoryById.get(expense2.categoryId) : void 0;
+      return category ? { expense: expense2, category } : { expense: expense2 };
     }).sort((a, b) => b.expense.occurredOn.localeCompare(a.expense.occurredOn) || b.expense.createdAt.localeCompare(a.expense.createdAt));
     const payables = snapshot.payables.map((payable) => {
       const category = payable.categoryId ? categoryById.get(payable.categoryId) : void 0;
@@ -2083,16 +2083,16 @@
     }).sort((a, b) => Number(a.payable.paid) - Number(b.payable.paid) || (a.payable.dueDate ?? FAR_FUTURE_DATE).localeCompare(b.payable.dueDate ?? FAR_FUTURE_DATE) || a.payable.title.localeCompare(b.payable.title));
     const actualByCategory = /* @__PURE__ */ new Map();
     let uncategorizedActual = 0;
-    snapshot.expenses.forEach((expense) => {
-      if (!expense.categoryId)
-        uncategorizedActual += expense.amount;
+    snapshot.expenses.forEach((expense2) => {
+      if (!expense2.categoryId)
+        uncategorizedActual += expense2.amount;
       else
-        actualByCategory.set(expense.categoryId, (actualByCategory.get(expense.categoryId) ?? 0) + expense.amount);
+        actualByCategory.set(expense2.categoryId, (actualByCategory.get(expense2.categoryId) ?? 0) + expense2.amount);
     });
     const budgetByCategory = new Map(snapshot.categoryBudgets.map((budget) => [budget.categoryId, budget]));
     const relevantCategoryIds = /* @__PURE__ */ new Set([
       ...snapshot.categoryBudgets.map((budget) => budget.categoryId),
-      ...snapshot.expenses.flatMap((expense) => expense.categoryId ? [expense.categoryId] : [])
+      ...snapshot.expenses.flatMap((expense2) => expense2.categoryId ? [expense2.categoryId] : [])
     ]);
     const categorySummaries = [...relevantCategoryIds].map((categoryId) => {
       const category = categoryById.get(categoryId);
@@ -2104,11 +2104,11 @@
     }).filter(present).sort((a, b) => byText(a.category.name, b.category.name));
     const categoryManagement = snapshot.expenseCategories.map((category) => {
       const budgetCount = snapshot.categoryBudgets.filter((budget) => budget.categoryId === category.id).length;
-      const expenseCount = snapshot.expenses.filter((expense) => expense.categoryId === category.id).length;
+      const expenseCount = snapshot.expenses.filter((expense2) => expense2.categoryId === category.id).length;
       const payableCount = snapshot.payables.filter((payable) => payable.categoryId === category.id).length;
       return { category, budgetCount, expenseCount, payableCount, referenceCount: budgetCount + expenseCount + payableCount };
     }).sort((a, b) => byText(a.category.name, b.category.name));
-    const actual = sum(snapshot.expenses.map((expense) => expense.amount));
+    const actual = sum(snapshot.expenses.map((expense2) => expense2.amount));
     const today = Temporal.dateInTimeZone(now, timeZone);
     const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
     return {
@@ -2124,7 +2124,7 @@
       summary: {
         actual,
         allocated: sum(snapshot.categoryBudgets.map((budget) => budget.amount)),
-        spentToday: sum(snapshot.expenses.filter((expense) => expense.occurredOn === today).map((expense) => expense.amount)),
+        spentToday: sum(snapshot.expenses.filter((expense2) => expense2.occurredOn === today).map((expense2) => expense2.amount)),
         payableCount: outstandingPayables.length,
         payableAmount: sum(outstandingPayables.map((payable) => payable.amount ?? 0)),
         ...settings.budgetAmount !== void 0 ? { planned: settings.budgetAmount, remaining: settings.budgetAmount - actual } : {}
@@ -2133,10 +2133,10 @@
   }
   function selectItinerary(snapshot, now, trip) {
     const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const money3 = selectMoneySummary(snapshot, now, timeZone);
+    const money2 = selectMoneySummary(snapshot, now, timeZone);
     const peopleById = indexById(snapshot.people);
     const documentsById = indexById(snapshot.documents);
-    const expensesById = new Map(money3.expenses.map((entry) => [entry.expense.id, entry]));
+    const expensesById = new Map(money2.expenses.map((entry) => [entry.expense.id, entry]));
     const events = [...snapshot.itineraryEvents].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     const entries = events.map((event) => ({
       event,
@@ -2151,7 +2151,7 @@
     return {
       entries,
       peopleOptions: [...snapshot.people].sort(byName),
-      expenseOptions: money3.expenses,
+      expenseOptions: money2.expenses,
       summary: {
         total: events.length,
         completed: events.filter((event) => Boolean(event.completed)).length,
@@ -2170,8 +2170,8 @@
     const journalEntries = journal.filter((entry) => entry.type !== "final-reflection");
     const newestFirst = (a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt);
     const encounters = snapshot.encounters.map((encounter) => {
-      const person = peopleById.get(encounter.personId);
-      return person ? { encounter, person } : void 0;
+      const person2 = peopleById.get(encounter.personId);
+      return person2 ? { encounter, person: person2 } : void 0;
     }).filter(present).sort((a, b) => newestFirst(a.encounter, b.encounter));
     const places = snapshot.placeVisits.map((visit) => {
       const place = placesById.get(visit.placeId);
@@ -2232,7 +2232,7 @@
     const preparation = selectPreparation(snapshot);
     const tasks = selectTasks(snapshot);
     const packing = selectPacking(snapshot);
-    const money3 = selectMoneySummary(snapshot, now, timeZone);
+    const money2 = selectMoneySummary(snapshot, now, timeZone);
     const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
     const packingOutstandingByPhase = {
       departure: packing.entries.filter(inStates("need", "ready")).length,
@@ -2247,7 +2247,7 @@
       return: openTasks.filter((task) => dueBy(task, timeZone, trip.endDate)).length,
       closure: openTasks.length
     };
-    const payables = money3.payables.map((entry) => entry.payable);
+    const payables = money2.payables.map((entry) => entry.payable);
     const unpaidDueBy = (cutoff) => payables.filter((payable) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= cutoff).length;
     const payablesOutstandingByPhase = {
       departure: unpaidDueBy(trip.startDate),
@@ -2257,7 +2257,7 @@
     };
     const habitsOutstanding = phase === "active" ? habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, true).filter((habit) => habit.due && !habit.satisfied).length : 0;
     const remindersOutstanding = phase === "active" ? snapshot.itineraryEvents.filter((event) => reminderIsActive(event, now)).length : 0;
-    const overBudget = phase === "active" && money3.summary.remaining !== void 0 && money3.summary.remaining < 0;
+    const overBudget = phase === "active" && money2.summary.remaining !== void 0 && money2.summary.remaining < 0;
     const packingOutstanding = packingOutstandingByPhase[phase];
     const tasksOutstanding = tasksOutstandingByPhase[phase];
     const payablesOutstanding = payablesOutstandingByPhase[phase];
@@ -2304,8 +2304,8 @@
       remindersOutstanding,
       payablesTotal: payables.length,
       payablesOutstanding,
-      spentToday: money3.summary.spentToday,
-      ...money3.summary.remaining !== void 0 ? { remainingBudget: money3.summary.remaining } : {}
+      spentToday: money2.summary.spentToday,
+      ...money2.summary.remaining !== void 0 ? { remainingBudget: money2.summary.remaining } : {}
     };
   }
   function selectTravel(snapshot, trip, now) {
@@ -2316,7 +2316,7 @@
     const packing = selectPacking(snapshot);
     const itinerary = selectItinerary(snapshot, now, trip);
     const goalsHabits = selectGoalsHabits(snapshot);
-    const money3 = selectMoneySummary(snapshot, now, timeZone);
+    const money2 = selectMoneySummary(snapshot, now, timeZone);
     const tripStatus = selectTripStatus(snapshot, trip, now);
     const importantNotes = selectImportantNotes(snapshot.journalEntries, today);
     const status = Temporal.classifyTrip(trip, today);
@@ -2336,7 +2336,7 @@
         minutesUntilStart: Math.max(0, Math.ceil((window2.startMs - now.getTime()) / 6e4))
       };
     }).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
-    const duePayables = money3.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= today);
+    const duePayables = money2.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= today);
     const dueHabits = habits.filter((habit) => habit.due);
     const preparationOutstanding = preparation.items.filter((task) => !task.completed);
     const tasksOutstanding = tasks.items.filter((task) => !task.completed);
@@ -2360,9 +2360,9 @@
         withMeCount: withMe.length,
         reminderCount: activeReminders.length,
         importantNoteCount: importantNotes.length,
-        spentToday: money3.summary.spentToday,
+        spentToday: money2.summary.spentToday,
         payableDueCount: duePayables.length,
-        ...money3.summary.remaining !== void 0 ? { remainingBudget: money3.summary.remaining } : {},
+        ...money2.summary.remaining !== void 0 ? { remainingBudget: money2.summary.remaining } : {},
         ...nextEvent ? { nextEvent } : {}
       },
       todayEvents,
@@ -2379,7 +2379,7 @@
       activeReminders,
       importantNotes,
       duePayables,
-      money: money3,
+      money: money2,
       tripStatus
     };
   }
@@ -2841,9 +2841,9 @@
     };
   }
   function asThing(raw) {
-    const thing = thingFrom(raw);
-    if (!thing) return { kind: "thing", text: sentence(raw) };
-    const { name, ...rest } = thing;
+    const thing2 = thingFrom(raw);
+    if (!thing2) return { kind: "thing", text: sentence(raw) };
+    const { name, ...rest } = thing2;
     return { kind: "thing", text: name, ...rest };
   }
   var GROUP_HEADING = /^([^,:\d][^,:]{0,38}?)\s*(?::|\s[-–—]\s)\s*(.+)$/;
@@ -2888,13 +2888,13 @@
       return items.length ? [{ ...group ? { group } : {}, items }] : [];
     });
   }
-  function writeThing(thing) {
+  function writeThing(thing2) {
     return [
-      thing.toGet ? "buy " : "",
-      thing.quantity && thing.quantity > 1 ? `${thing.quantity} ` : "",
-      thing.name,
-      thing.note ? ` (${thing.note.replace(/[()]/g, "")})` : "",
-      thing.maybe ? "?" : ""
+      thing2.toGet ? "buy " : "",
+      thing2.quantity && thing2.quantity > 1 ? `${thing2.quantity} ` : "",
+      thing2.name,
+      thing2.note ? ` (${thing2.note.replace(/[()]/g, "")})` : "",
+      thing2.maybe ? "?" : ""
     ].join("");
   }
   function asThings(line) {
@@ -2906,16 +2906,16 @@
     const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
     const found = findWhen(body, context);
     const rest = found?.rest ?? body;
-    const money3 = findMoney(rest) ?? (() => {
+    const money2 = findMoney(rest) ?? (() => {
       const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(rest);
       return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(rest.replace(match[0], "").replace(CURRENCY_WORD, "")) } : void 0;
     })();
-    const title = sentence((money3?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
+    const title = sentence((money2?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
     return onOtherDay({
       kind: "expense",
       planned: true,
       text: title || sentence(body),
-      ...money3 ? { amount: money3.amount } : {},
+      ...money2 ? { amount: money2.amount } : {},
       ...found ? { when: found.date } : {}
     }, found);
   }
@@ -2934,9 +2934,9 @@
     const category = guessSpendingCategory(note);
     return { kind: "expense", text: note, amount, ...category ? { category } : {}, ...day ? { when: day } : {} };
   }
-  function asSpending(money3, context) {
-    const found = findWhen(money3.rest, context);
-    return found?.dayFrom ? spentOn(money3.amount, found.rest || money3.rest, found, context) : asExpense(money3.amount, money3.rest);
+  function asSpending(money2, context) {
+    const found = findWhen(money2.rest, context);
+    return found?.dayFrom ? spentOn(money2.amount, found.rest || money2.rest, found, context) : asExpense(money2.amount, money2.rest);
   }
   function spentOn(amount, words2, found, context) {
     const day = dayGone(found, context);
@@ -3028,8 +3028,8 @@
       const task = tidy((before[1] ?? "") || (before[2] ?? ""));
       if (task) return { ...withWhen("task", task, context), beforeTrip: true };
     }
-    const person = asPerson(text, context);
-    if (person) return person;
+    const person2 = asPerson(text, context);
+    if (person2) return person2;
     const hope = HOPE.exec(text);
     if (hope?.[1]) return { kind: "rhythm", text: sentence(hope[1]) };
     const habit = asHabit(text);
@@ -3044,21 +3044,21 @@
     if (paid && paid.amount > 0 && !TIME_SPENT.test(paid.rest)) return asSpending(paid, context);
     const bought = /^(?:bought|got|picked up)\s+(?:a\s+|an\s+|some\s+)?(.+)$/i.exec(text);
     if (bought?.[1] && !findMoney(text)) return { ...asThing(bought[1]), acquired: true };
-    const money3 = findMoney(text);
-    if (money3 && money3.amount > 0) {
-      if (money3.bareAfter && Number.isInteger(money3.amount) && money3.amount <= 12) {
+    const money2 = findMoney(text);
+    if (money2 && money2.amount > 0) {
+      if (money2.bareAfter && Number.isInteger(money2.amount) && money2.amount <= 12) {
         const time = withWhen("event", text, context, { trailingHour: true });
-        return MEAL.test(money3.rest) ? orElse(time, asSpending(money3, context)) : orElse(asSpending(money3, context), time);
+        return MEAL.test(money2.rest) ? orElse(time, asSpending(money2, context)) : orElse(asSpending(money2, context), time);
       }
-      return asSpending(money3, context);
+      return asSpending(money2, context);
     }
     const day = findWhen(text, context);
     const beforeDay = day?.dayFrom && !day.hasTime ? findMoney(day.rest) : void 0;
     if (day && beforeDay && beforeDay.amount > 0) {
       if (beforeDay.bareAfter && Number.isInteger(beforeDay.amount) && beforeDay.amount <= 12) {
         const time = withWhen("event", text, context, { trailingHour: true });
-        const money4 = spentOn(beforeDay.amount, beforeDay.rest, day, context);
-        return day.date >= Temporal.dateInTimeZone(context.now, context.timeZone) ? orElse(time, money4) : orElse(money4, time);
+        const money3 = spentOn(beforeDay.amount, beforeDay.rest, day, context);
+        return day.date >= Temporal.dateInTimeZone(context.now, context.timeZone) ? orElse(time, money3) : orElse(money3, time);
       }
       return spentOn(beforeDay.amount, beforeDay.rest, day, context);
     }
@@ -3098,11 +3098,11 @@
       case "event":
         return withWhen("event", text, context, { trailingHour: true });
       case "expense": {
-        const money3 = findMoney(text) ?? (() => {
+        const money2 = findMoney(text) ?? (() => {
           const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(text);
           return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(text.replace(match[0], "").replace(CURRENCY_WORD, "")) } : void 0;
         })();
-        return money3 ? asSpending({ ...money3, rest: money3.rest || text }, context) : { kind, text: sentence(text) };
+        return money2 ? asSpending({ ...money2, rest: money2.rest || text }, context) : { kind, text: sentence(text) };
       }
     }
   }
@@ -3167,6 +3167,9 @@
       }, found);
     }
     return void 0;
+  }
+  function personIn(text, context) {
+    return asPerson(tidy(text), context);
   }
   function asPersonLoosely(text, context) {
     const { found, until: until2 } = findWhenAndUntil(text, context, { trailingHour: true });
@@ -3307,18 +3310,18 @@
     return days;
   }
   function selectExpected(snapshot, trip, today) {
-    const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
+    const peopleById = new Map(snapshot.people.map((person2) => [person2.id, person2]));
     const met = new Set(snapshot.encounters.map((encounter) => encounter.personId));
     const soonest = /* @__PURE__ */ new Map();
     const plans = snapshot.itineraryEvents.filter((event) => !event.completed && event.personIds.length).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     for (const event of plans) {
       const zone = Temporal.resolveEventTimeZone(event, trip);
       for (const personId of event.personIds) {
-        const person = peopleById.get(personId);
-        if (!person || met.has(personId) || soonest.has(personId)) continue;
+        const person2 = peopleById.get(personId);
+        if (!person2 || met.has(personId) || soonest.has(personId)) continue;
         soonest.set(personId, {
-          id: person.id,
-          name: person.name,
+          id: person2.id,
+          name: person2.name,
           planId: event.id,
           plan: event.title,
           at: event.startsAt,
@@ -3345,26 +3348,26 @@
     for (const task of snapshot.tasks) if (task.dueAt) bump(Temporal.dateInTimeZone(new Date(task.dueAt), zone));
     for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueDate);
     const spentOn2 = /* @__PURE__ */ new Map();
-    for (const expense of snapshot.expenses) spentOn2.set(expense.occurredOn, (spentOn2.get(expense.occurredOn) ?? 0) + expense.amount);
+    for (const expense2 of snapshot.expenses) spentOn2.set(expense2.occurredOn, (spentOn2.get(expense2.occurredOn) ?? 0) + expense2.amount);
     const names = new Map(snapshot.expenseCategories.map((category) => [category.id, category.name]));
     const byCategory = /* @__PURE__ */ new Map();
-    for (const expense of snapshot.expenses) {
-      const name = expense.categoryId && names.get(expense.categoryId) || "Other";
-      byCategory.set(name, (byCategory.get(name) ?? 0) + expense.amount);
+    for (const expense2 of snapshot.expenses) {
+      const name = expense2.categoryId && names.get(expense2.categoryId) || "Other";
+      byCategory.set(name, (byCategory.get(name) ?? 0) + expense2.amount);
     }
     const budgets = new Map(snapshot.categoryBudgets.map((budget) => [names.get(budget.categoryId) ?? "", budget.amount]));
     for (const name of budgets.keys()) if (name && !byCategory.has(name)) byCategory.set(name, 0);
     const lastDay = today < trip.startDate ? void 0 : today > trip.endDate ? trip.endDate : today;
     const soFar = lastDay ? dates.filter((date) => date <= lastDay) : [];
     const kept = (habitId, date) => snapshot.habitCheckIns.some((checkIn) => checkIn.habitId === habitId && checkIn.date === date);
-    const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
+    const peopleById = new Map(snapshot.people.map((person2) => [person2.id, person2]));
     const placesById = new Map(snapshot.places.map((place) => [place.id, place]));
     const seenPeople = /* @__PURE__ */ new Set();
     const seenPlaces = /* @__PURE__ */ new Set();
     return {
       days: dates.map((date) => ({ date, count: counts.get(date) ?? 0, spent: spentOn2.get(date) ?? 0, isToday: date === today, isPast: date < today })),
       money: {
-        spent: snapshot.expenses.reduce((sum2, expense) => sum2 + expense.amount, 0),
+        spent: snapshot.expenses.reduce((sum2, expense2) => sum2 + expense2.amount, 0),
         ...snapshot.moneySettings?.budgetAmount !== void 0 ? { budget: snapshot.moneySettings.budgetAmount } : {},
         toPay: (snapshot.payables ?? []).filter((payable) => !payable.paid).reduce((sum2, payable) => sum2 + (payable.amount ?? 0), 0),
         categories: [...byCategory.entries()].map(([name, amount]) => ({ name, amount, ...budgets.has(name) ? { budget: budgets.get(name) ?? 0 } : {} })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
@@ -3375,10 +3378,10 @@
       },
       company: {
         people: [...snapshot.encounters].sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt)).flatMap((encounter) => {
-          const person = peopleById.get(encounter.personId);
-          if (!person || seenPeople.has(person.id)) return [];
-          seenPeople.add(person.id);
-          return [{ id: person.id, name: person.name, ...encounter.context ? { context: encounter.context } : {} }];
+          const person2 = peopleById.get(encounter.personId);
+          if (!person2 || seenPeople.has(person2.id)) return [];
+          seenPeople.add(person2.id);
+          return [{ id: person2.id, name: person2.name, ...encounter.context ? { context: encounter.context } : {} }];
         }),
         places: [...snapshot.placeVisits].sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt)).flatMap((visit) => {
           const place = placesById.get(visit.placeId);
@@ -3461,15 +3464,15 @@
       list.push(entry);
       byDate.set(date, list);
     };
-    const peopleById = new Map((snapshot.people ?? []).map((person) => [person.id, person]));
+    const peopleById = new Map((snapshot.people ?? []).map((person2) => [person2.id, person2]));
     const met = new Set((snapshot.encounters ?? []).map((encounter) => encounter.personId));
     for (const event of snapshot.itineraryEvents) {
       const zone = Temporal.resolveEventTimeZone(event, trip);
       const days = planDays(event, zone);
       if ((days[days.length - 1] ?? "") < today) continue;
       const people = event.personIds.flatMap((id) => {
-        const person = peopleById.get(id);
-        return person ? [{ id: person.id, name: person.name, met: met.has(person.id) }] : [];
+        const person2 = peopleById.get(id);
+        return person2 ? [{ id: person2.id, name: person2.name, met: met.has(person2.id) }] : [];
       });
       days.forEach((date, index) => {
         if (date < today) return;
@@ -3801,9 +3804,17 @@
   var WEIGHTS = {
     /** Any word, read as itself: the fallback every line can always be read with. */
     "word": 1,
+    /** A word that carries nothing ("um", "okay", "please"): nearly free, and the same in every frame, so it never sways the kind. */
+    "filler": 0.1,
+    /** A number read as a plain word: a number left unexplained. */
+    "word.number": 1,
+    /** A day read as a plain word: a day left unexplained. */
+    "word.day": 0.6,
+    /** Money read as a plain word: a ₹ amount is money wherever it sits. */
+    "word.money": 1.5,
     /** Punctuation: costs nothing to read. */
     "mark": 0,
-    /** Reading past a strong cue ("met", "hope to", "buy") as a plain word: unlikely, since people mean them. */
+    /** Reading past one of the app's strong words ("met", "hope to", "buy") as a plain word: unlikely, since people mean them. */
     "cue.ignored": 0.8,
     /** A day and a time in one run of words: "friday 8pm", "tomorrow at 8". */
     "when.day-time": 0.15,
@@ -3811,75 +3822,118 @@
     "when.day": 0.2,
     /** A bare weekday ("friday"), which may mean the last one or the next. */
     "when.weekday": 0.3,
+    /** A short weekday followed by a word ("sun cream"): likelier the word's first half. */
+    "when.short": 2,
     /** A clock time with am, pm, noon or minutes: "8pm", "8:30", "noon". */
     "when.time": 0.2,
     /** A time said loosely, its half of the day read from the words: "at 8". */
     "time.loose": 0.4,
     /** A bare number that could be an hour: "dinner 8". Unlikely on its own. */
     "time.bare": 2.5,
+    /** A bare number beside a day: "museum 2 tomorrow", likelier two o'clock. */
+    "time.beside": 0.8,
+    /** A bare number beside a day gone: "taxi 8 yesterday", likelier money, as plans are mostly ahead. */
+    "time.gone": 2,
     /** A meal and a small number after it, read as the meal at that hour: "dinner 8". */
     "time.meal": 0.8,
     /** The words held a slip, put right: "fridya", "tommorow". */
     "slip": 0.4,
     /** Several days: "12-18 oct", "fri to sun", "for 3 nights". */
     "span": 0.1,
+    /** A length of time: "3 hours", "two days". */
+    "duration": 0.2,
     /** An amount with a currency: "₹450", "300 rs", "$12". */
     "amount": 0.1,
     /** An amount written in thousands: "2.5k". */
     "amount.thousands": 0.2,
-    /** A bare number that could be money: "taxi 450". */
+    /** A bare number read as money: "zorp 450". Its size adds evidence below. */
     "amount.bare": 1.2,
-    /** A count of things: "3", "x4". */
+    /** A bare sum under ten: few things cost that little, so likelier a count or an hour. */
+    "amount.small": 1.1,
+    /** A bare sum under a hundred. */
+    "amount.tens": 0.3,
+    /** A number after "for": "bought a hat for 400" is a price. */
+    "amount.priced": 0.3,
+    /** A count of things: "3", "two". */
     "quantity": 0.9,
+    /** A count marked as one: "x4", "3x". */
+    "quantity.marked": 0.3,
+    /** A count over twelve: lists rarely hold that many of a thing. */
+    "quantity.large": 0.8,
+    /** A count after the thing, at the end: "socks 3" (written, but less often than "3 socks"). */
+    "quantity.after": 0.5,
     /** Someone you know, by name. */
     "name.known": 0.2,
     /** A capitalised word that may be a name. */
     "name.capitalised": 1.4,
-    /** A word that decides a kind or an act (see the vocabulary). */
+    /** A capitalised word right after "met", "meet" or "with": likelier a name than one anywhere else. */
+    "name.met": 0.5,
+    /** A lower-case word after "met", "meet" or "with", as dictation writes names. */
+    "name.loose": 1.6,
+    /** One of the app's own words (see the vocabulary). */
     "cue": 0.3,
+    /** The shape of a sentence or a question, read as one piece. */
+    "shape": 0.3,
     // Frames: the shape of each kind of line, and what its pieces cost within it.
     /** Something to pack: the reading every short line falls back to. */
     "frame.thing": 0.5,
-    /** A word naming a belonging, inside a thing to pack. */
-    "thing.item": 0.2,
-    /** "buy", "get", "borrow" before a belonging: still to get. */
+    /** "pack", "don't forget my": the app's word for things to pack. */
+    "thing.pack": 0.1,
+    /** A word in a line written as a list: lists are things. */
+    "thing.listed": 0.5,
+    /** "buy", "get", "borrow": still to get. */
     "thing.buy": 0.6,
     /** "bought", "got", "picked up": picked up on the way. */
     "thing.bought": 0.2,
     /** A little word ("the", "at", "from") in a thing to pack: things are named, sentences are noted. */
     "thing.function": 0.5,
-    /** A note: dear to start, cheap per word, so long lines are notes. */
+    /** A subject, a helper verb, a question word or a "not" in a thing to pack: things have none. */
+    "thing.clause": 1,
+    /** A verb form in a thing to pack: "rented", "loved". */
+    "thing.verb": 1,
+    /** A note: dear to start, cheap per word, so long lines and sentences are notes. */
     "frame.note": 4.6,
     "note.word": 0.5,
     /** A number in a note: counts belong to lists of things more than to sentences. */
     "note.number": 0.5,
+    /** A sentence's or a question's shape, inside a note. */
+    "note.shape": 0.2,
+    /** A question asked first ("what time is checkout") read as anything but a note. */
+    "question.first": 2.5,
     /** A plan: needs a day, a time or several days. */
     "frame.event": 0.6,
-    /** A to-do: begins with a word for doing something. */
+    /** A to-do: begins with a verb, or "need to", "remember to", "remind me to". */
     "frame.task": 0.3,
-    "task.cue": 0.2,
+    "task.lead": 0.2,
+    /** A verb of going or doing leading a to-do ("drive to Sintra friday 9am"): with a day, likelier a plan. */
+    "task.going": 1.2,
     "task.buy": 0.5,
     /** Several days in a to-do: something lasting days is a plan. */
     "task.span": 2,
+    /** A word before a frame's lead ("tomorrow we must…" aside): expectations are costs, not walls. */
+    "lead.late": 1.2,
     /** Something to do before leaving: "before I go: …". */
     "frame.before": 0.2,
-    /** Money with a currency: "₹450 taxi". */
-    "frame.expense": 0.2,
-    /** Money without one, said with a spending word: "taxi 450", "paid 300 for lunch". */
-    "frame.spending": 0.3,
+    /** Money: needs an amount, whatever it was for. */
+    "frame.expense": 0.3,
     /** Money still to pay, maybe with no amount yet: "pay rent by the 2nd". */
     "frame.pay": 0.3,
-    "spending.word": 0.3,
     "expense.pay": 0.2,
     "expense.spent": 0.2,
-    /** Someone met or to meet: begins with met, meet, dinner with …, and names someone. */
+    /** Money on a day named to come ("taxi 300 tomorrow"): money to pay, likelier said with "pay". */
+    "expense.ahead": 0.5,
+    /** A clock time with no day in money: "table for 4 at 8" is a plan. */
+    "expense.clock": 0.8,
+    /** "bought", "got" with an amount: it was paid for. */
+    "expense.bought": 0.3,
+    /** A past verb with an amount: "rented a scooter 500". */
+    "expense.past": 0.4,
+    /** Someone met or to meet: names someone, with met, meet or with. */
     "frame.person": 0.3,
     /** A number among someone's words: names have no numbers. */
     "person.number": 2,
     /** A bare hour after the names: "dinner with Ravi 8". */
     "person.hour": 0.6,
-    /** A word before a frame's lead ("please call mom", "I need to call"): expectations are costs, not walls. */
-    "lead.late": 1.2,
     /** A colon or a comma outside a list of things: lines with them are mostly lists. */
     "mark.list": 0.6,
     /** An intention: begins with hope to, would love to …. */
@@ -3890,52 +3944,210 @@
   var DECISION = {
     /** Set by hand so the "or" comes about as often as genuine coin tosses do; phase 6 fits it to data (temperature scaling). */
     temperature: 0.7,
-    /** Offer the "or" when the top readings are at least this spread. */
-    orEntropy: 0.7,
-    /** Ask rather than state the kind ("Plan?") when they are at least this spread. */
-    unsureEntropy: 0.85
+    /** Offer the "or" when the guess and the runner-up hold at least this many bits between them (0.8: about 76 to 24). */
+    orBits: 0.8,
+    /** Ask rather than state the kind ("Plan?") when the top three readings hold this many bits or more (0.97: a two-way toss closer than 58 to 42). */
+    unsureBits: 0.97
   };
   function costOf(features) {
     return features.reduce((sum2, feature) => sum2 + WEIGHTS[feature], 0);
   }
 
+  // src/application/reader/details.ts
+  var pad2 = (value) => String(value).padStart(2, "0");
+  var isWord = (piece2) => piece2.value.kind === "word";
+  var roles = (piece2) => piece2.value.kind === "word" ? piece2.value.grammar ?? [] : [];
+  var empty = (piece2) => roles(piece2).length > 0 && roles(piece2).every((role) => role === "filler");
+  var cueRole = (piece2) => piece2.value.kind === "cue" ? piece2.value.role : void 0;
+  function wordsOf(lattice, pieces) {
+    let text = "";
+    let last;
+    for (const piece2 of pieces) {
+      const start = lattice.tokens[piece2.from]?.start ?? 0;
+      const end = lattice.tokens[piece2.to - 1]?.end ?? start;
+      text += last === void 0 ? "" : last === piece2.from ? lattice.text.slice(lattice.tokens[piece2.from - 1]?.end ?? start, start) : " ";
+      text += lattice.text.slice(start, end);
+      last = piece2.to;
+    }
+    return text;
+  }
+  function titled(text) {
+    const trimmed = tidy(text).replace(/^(?:(?:um+|uh+|er+m?|hmm+|okay|ok|so|please|pls|plz|kindly|just|actually|well|oh|hey|and|then)\b[\s,]*)+/i, "").replace(/\s+(?:at|on|by|around|for|from|in|till|until|to|of)$/i, "");
+    return sentence(trimmed);
+  }
+  function nextClock(hour, minute, context) {
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    const clock2 = Temporal.zonedParts(context.now, context.timeZone);
+    const passed = hour < clock2.hour || hour === clock2.hour && minute <= clock2.minute;
+    return passed ? Temporal.addDays(today, 1) : today;
+  }
+  function momentOf(pieces, context) {
+    let moment2;
+    for (const piece2 of pieces) {
+      const value = piece2.value;
+      if (value.kind === "span") moment2 = { ...moment2, minute: moment2?.minute ?? 0, date: moment2?.date ?? value.date, until: value.until };
+      if (value.kind !== "when") continue;
+      moment2 ?? (moment2 = { minute: 0 });
+      if (value.date && !moment2.date) {
+        moment2.date = value.date;
+        if (value.dayFrom) moment2.dayFrom = value.dayFrom;
+        if (value.otherDate) moment2.otherDate = value.otherDate;
+      }
+      if (value.hour !== void 0 && moment2.hour === void 0) {
+        moment2.hour = value.hour;
+        moment2.minute = value.minute ?? 0;
+      }
+    }
+    if (!moment2) return void 0;
+    if (!moment2.date && moment2.hour !== void 0) moment2.date = nextClock(moment2.hour, moment2.minute, context);
+    return moment2.date ? moment2 : void 0;
+  }
+  function onOtherDay2(intent, moment2) {
+    if (!moment2?.otherDate || !moment2.date || !intent.when) return intent;
+    const shift = Temporal.dayDistance(moment2.date, moment2.otherDate);
+    return { ...intent, alternative: { ...intent, when: `${moment2.otherDate}${intent.when.slice(10)}`, ...intent.until ? { until: Temporal.addDays(intent.until, shift) } : {} } };
+  }
+  function dayGone2(moment2, context) {
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    if (!moment2.date) return void 0;
+    if (moment2.date <= today) return moment2.date;
+    return moment2.dayFrom === "weekday" ? Temporal.addDays(moment2.date, -7) : void 0;
+  }
+  var timed = (kind, moment2) => {
+    const hasTime = moment2.hour !== void 0;
+    const clock2 = hasTime ? `${pad2(moment2.hour ?? 0)}:${pad2(moment2.minute)}` : kind === "task" ? "00:00" : "12:00";
+    return { when: `${moment2.date}T${clock2}`, hasTime, ...moment2.until ? { until: moment2.until } : {} };
+  };
+  var isDay = (piece2) => piece2.value.kind === "when" || piece2.value.kind === "span";
+  var mealWord = (lattice, piece2) => piece2.value.kind === "when" && piece2.value.meal ? [{ from: piece2.from, to: piece2.from + 1, value: { kind: "word", word: lattice.tokens[piece2.from]?.lower ?? "" }, features: [], cost: 0 }] : [];
+  function eventOrTask(kind, text, path, lattice, context) {
+    const before = path.frame.name === "before";
+    let pieces = path.pieces.flatMap((piece2) => isDay(piece2) ? mealWord(lattice, piece2) : [piece2]);
+    if (kind === "task") {
+      const lead = pieces.findIndex((piece2) => path.frame.lead?.(piece2));
+      if (lead >= 0) pieces = pieces.slice(lead);
+      pieces = pieces.filter((piece2) => !["task", "remind", "before"].includes(cueRole(piece2) ?? ""));
+    }
+    const moment2 = momentOf(path.pieces, context);
+    const title = titled(wordsOf(lattice, pieces.filter((piece2) => !empty(piece2)))) || sentence(text);
+    const intent = { kind, text: title, ...moment2 ? timed(kind, moment2) : {}, ...before ? { beforeTrip: true } : {} };
+    return onOtherDay2(intent, moment2);
+  }
+  function expense(text, path, lattice, context) {
+    const amount = path.pieces.find((piece2) => piece2.value.kind === "amount");
+    const moment2 = momentOf(path.pieces, context);
+    const words2 = path.pieces.filter((piece2) => !isDay(piece2) && piece2 !== amount && !["spent", "pay", "bought"].includes(cueRole(piece2) ?? "") && !empty(piece2));
+    const title = titled(wordsOf(lattice, words2).replace(/^(?:on|for|the|a|an|some)\s+/i, "").replace(/^(?:the|a|an|some)\s+/i, "")) || sentence(text);
+    const owed = path.frame.name === "pay" || path.pieces.some((piece2) => cueRole(piece2) === "pay");
+    const day = moment2 && !owed ? dayGone2(moment2, context) : void 0;
+    const planned = owed || Boolean(moment2 && !day);
+    const value = amount?.value.kind === "amount" ? amount.value.amount : void 0;
+    if (planned) return { kind: "expense", planned: true, text: title, ...value !== void 0 ? { amount: value } : {}, ...moment2?.date ? { when: moment2.date } : {} };
+    const category = spendingCategoryOf(title);
+    return { kind: "expense", text: title, ...value !== void 0 ? { amount: value } : {}, ...category ? { category } : {}, ...day ? { when: day } : {} };
+  }
+  function person(text, path, lattice, context) {
+    const said = personIn(text, context);
+    if (said) return said;
+    const names = path.pieces.filter((piece2) => piece2.value.kind === "name");
+    if (!names.length) return captureAs(text, "person", context);
+    const list = names.map((piece2) => piece2.value.kind === "name" ? piece2.value.name : "");
+    const met = path.pieces.some((piece2) => cueRole(piece2) === "met");
+    const moment2 = momentOf(path.pieces, context);
+    const lastName = names[names.length - 1];
+    const after = path.pieces.filter((piece2) => piece2.from >= lastName.to && !isDay(piece2) && !empty(piece2));
+    const at = after[0] && isWord(after[0]) && after[0].value.kind === "word" && after[0].value.word === "at";
+    const rest = titled(wordsOf(lattice, at ? after.slice(1) : after)).replace(/^./, (first) => first.toLocaleLowerCase());
+    const where = rest ? at || !met ? { place: rest } : { detail: rest } : {};
+    if (met) {
+      const day = moment2 ? dayGone2(moment2, context) : void 0;
+      return { kind: "person", text: list.join(", "), names: list, ...where, ...moment2 && day ? { when: `${day}T${pad2(moment2.hour ?? 12)}:${pad2(moment2.minute)}`, hasTime: moment2.hour !== void 0 } : {} };
+    }
+    const meet = path.pieces.find((piece2) => cueRole(piece2) === "meet");
+    const firstName = names[0];
+    const withWord = path.pieces.find((piece2) => piece2.value.kind === "word" && piece2.value.word === "with" && piece2.to <= firstName.from);
+    const verb = meet?.value.kind === "cue" ? meet.value.phrase.replace(/^meeting$/, "meet").replace(/^stay with$/, "staying with") : void 0;
+    const doing = withWord ? titled(wordsOf(lattice, path.pieces.filter((piece2) => piece2.to <= withWord.from && !isDay(piece2) && !empty(piece2)))) : "";
+    const planTitle = sentence(verb ? `${verb} ${list.join(" and ")}` : doing ? `${doing} with ${list.join(" and ")}` : `meet ${list.join(" and ")}`);
+    const intent = {
+      kind: "person",
+      expected: true,
+      text: list.join(", "),
+      names: list,
+      planTitle,
+      ...where,
+      ...moment2 ? { when: `${moment2.date}T${moment2.hour !== void 0 ? `${pad2(moment2.hour)}:${pad2(moment2.minute)}` : "00:00"}`, hasTime: moment2.hour !== void 0, ...moment2.until ? { until: moment2.until } : {} } : {}
+    };
+    return onOtherDay2(intent, moment2);
+  }
+  function thing(text, path, lattice, context) {
+    const cueAt = path.pieces.findIndex((piece2) => cueRole(piece2) === "bought" || cueRole(piece2) === "buy");
+    const cue2 = path.pieces[cueAt];
+    const leading = cueAt >= 0 && path.pieces.slice(0, cueAt).every((piece2) => empty(piece2) || roles(piece2).length > 0);
+    if (cue2 && leading) {
+      const rest = wordsOf(lattice, path.pieces.slice(cueAt + 1)).replace(/^(?:a|an|some|the|new)\s+/i, "");
+      const read = captureAs(rest || text, "thing", context);
+      return cueRole(cue2) === "bought" ? { ...read, acquired: true } : { ...read, toGet: true };
+    }
+    return captureAs(titled(wordsOf(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
+  }
+  function detailsOf(text, kind, path, lattice, context) {
+    if (!path) return captureAs(text, kind, context);
+    switch (kind) {
+      case "event":
+      case "task":
+        return eventOrTask(kind, text, path, lattice, context);
+      case "expense":
+        return expense(text, path, lattice, context);
+      case "person":
+        return person(text, path, lattice, context);
+      case "thing":
+        return thing(text, path, lattice, context);
+      default:
+        return captureAs(text, kind, context);
+    }
+  }
+
   // src/application/reader/frames.ts
-  var cue = (piece2, ...roles) => piece2.value.kind === "cue" && roles.includes(piece2.value.role);
+  var cue = (piece2, ...roles2) => piece2.value.kind === "cue" && roles2.includes(piece2.value.role);
   var is = (piece2, kind) => piece2.value.kind === kind;
+  var grammar = (piece2, ...roles2) => piece2.value.kind === "word" && Boolean(piece2.value.grammar?.some((role) => roles2.includes(role)));
+  var form = (piece2, wanted) => piece2.value.kind === "word" && Boolean(piece2.value.form?.includes(wanted));
   var listMark = (piece2) => piece2.value.kind === "mark" && (piece2.value.mark === ":" || piece2.value.mark === ",");
-  var plain = (piece2) => is(piece2, "word") ? piece2.features : is(piece2, "mark") ? listMark(piece2) ? ["mark.list"] : ["mark"] : void 0;
-  var FUNCTION = /^(?:the|a|an|of|at|in|on|to|from|for|with|and|but|was|is|are|were|it|its|this|that|we|i|my|our|so|very|all|by|as|be|been|has|had|what|how)$/;
+  var asks = (piece2) => piece2.value.kind === "word" && piece2.value.asks === true;
+  var plain = (piece2) => is(piece2, "word") ? asks(piece2) ? [...piece2.features, "question.first"] : piece2.features : is(piece2, "mark") ? listMark(piece2) ? ["mark.list"] : ["mark"] : void 0;
+  var beforeLead = (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "mark") || piece2.value.kind === "word" && Boolean(piece2.value.grammar?.length) && Boolean(piece2.value.grammar?.every((role) => role === "filler" || role === "subject" || role === "helper" || role === "conjunction" || role === "negation"));
   var dated = (piece2) => is(piece2, "when") && !(piece2.value.kind === "when" && piece2.value.bare && !piece2.value.meal) || is(piece2, "span");
-  var money = (piece2) => is(piece2, "amount");
-  var withCurrency = (piece2) => piece2.value.kind === "amount" && piece2.value.currency;
-  var spendingWord = (piece2) => cue(piece2, "spending", "pay", "spent");
-  var expenseUse = (piece2) => is(piece2, "amount") ? piece2.features : cue(piece2, "spending") ? ["spending.word"] : cue(piece2, "pay") ? ["expense.pay"] : cue(piece2, "spent") ? ["expense.spent"] : dated(piece2) ? piece2.features : plain(piece2);
+  var content = (piece2) => piece2.value.kind === "word" && !piece2.value.grammar?.length && !piece2.value.form?.includes("base") || is(piece2, "name") || is(piece2, "quantity");
+  var meetsSomeone = (piece2) => cue(piece2, "met", "meet") || piece2.value.kind === "word" && piece2.value.word === "with";
+  var expenseUse = (piece2) => is(piece2, "amount") ? piece2.features : cue(piece2, "spent") ? ["expense.spent"] : cue(piece2, "pay") ? ["expense.pay"] : cue(piece2, "bought") ? ["expense.bought"] : form(piece2, "past") ? ["expense.past"] : piece2.value.kind === "when" && piece2.value.ahead ? [...piece2.features, "expense.ahead"] : piece2.value.kind === "when" && piece2.value.hour !== void 0 && !piece2.value.date ? [...piece2.features, "expense.clock"] : dated(piece2) ? piece2.features : plain(piece2);
   var FRAMES = [
     {
       name: "thing",
       kind: "thing",
       base: "frame.thing",
-      use: (piece2) => is(piece2, "quantity") ? piece2.features : cue(piece2, "item") ? ["thing.item"] : cue(piece2, "buy") ? ["thing.buy"] : cue(piece2, "bought") ? ["thing.bought"] : is(piece2, "mark") ? ["mark"] : piece2.value.kind === "word" && FUNCTION.test(piece2.value.word) ? [...piece2.features, "thing.function"] : plain(piece2)
+      use: (piece2) => is(piece2, "quantity") ? piece2.features : cue(piece2, "pack") ? ["thing.pack"] : cue(piece2, "buy") ? ["thing.buy"] : cue(piece2, "bought") ? ["thing.bought"] : is(piece2, "mark") ? ["mark"] : grammar(piece2, "subject", "helper", "question", "negation") ? [...plain(piece2) ?? [], "thing.clause"] : grammar(piece2, "determiner", "preposition", "conjunction") && !(piece2.value.kind === "word" && piece2.value.word === "of") ? [...plain(piece2) ?? [], "thing.function"] : form(piece2, "past") ? [...plain(piece2) ?? [], "thing.verb"] : piece2.value.kind === "word" && piece2.value.listed ? ["thing.listed"] : plain(piece2)
     },
     {
       name: "note",
       kind: "note",
       base: "frame.note",
-      use: (piece2) => piece2.value.kind === "word" ? /\d/.test(piece2.value.word) ? ["note.word", "note.number"] : ["note.word"] : is(piece2, "mark") ? ["mark"] : void 0
+      use: (piece2) => piece2.value.kind === "word" ? piece2.value.grammar?.includes("filler") && piece2.value.grammar.length === 1 ? ["filler"] : /\d/.test(piece2.value.word) ? ["note.word", "note.number"] : ["note.word"] : is(piece2, "shape") ? ["note.shape"] : is(piece2, "mark") ? ["mark"] : void 0
     },
     {
       name: "event",
       kind: "event",
       base: "frame.event",
-      use: (piece2) => is(piece2, "when") || is(piece2, "span") ? piece2.features : plain(piece2),
+      use: (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "quantity") ? piece2.features : cue(piece2, "meet") ? piece2.features : plain(piece2),
       needs: [dated]
     },
     {
       name: "task",
       kind: "task",
       base: "frame.task",
-      use: (piece2) => cue(piece2, "task", "remind") ? ["task.cue"] : cue(piece2, "buy") ? ["task.buy"] : is(piece2, "span") ? [...piece2.features, "task.span"] : dated(piece2) ? piece2.features : plain(piece2),
-      lead: (piece2) => cue(piece2, "task", "remind", "buy")
+      use: (piece2) => cue(piece2, "task", "remind") ? ["task.lead"] : cue(piece2, "buy") ? ["task.buy"] : form(piece2, "base") ? piece2.value.kind === "word" && piece2.value.goes ? ["task.lead", "task.going"] : ["task.lead"] : is(piece2, "span") ? [...piece2.features, "task.span"] : dated(piece2) ? piece2.features : plain(piece2),
+      lead: (piece2) => cue(piece2, "task", "remind", "buy") || form(piece2, "base"),
+      needs: [content]
     },
     {
       name: "before",
@@ -3944,16 +4156,14 @@
       use: (piece2) => cue(piece2, "before") || dated(piece2) ? piece2.features : plain(piece2),
       lead: (piece2) => cue(piece2, "before")
     },
-    { name: "expense", kind: "expense", base: "frame.expense", use: expenseUse, needs: [withCurrency] },
-    { name: "spending", kind: "expense", base: "frame.spending", use: expenseUse, needs: [money, spendingWord] },
+    { name: "expense", kind: "expense", base: "frame.expense", use: expenseUse, needs: [(piece2) => is(piece2, "amount")] },
     { name: "pay", kind: "expense", base: "frame.pay", use: expenseUse, lead: (piece2) => cue(piece2, "pay") },
     {
       name: "person",
       kind: "person",
       base: "frame.person",
-      use: (piece2) => cue(piece2, "met", "meet", "with") || is(piece2, "name") || dated(piece2) ? piece2.features : piece2.value.kind === "when" && piece2.value.bare ? ["person.hour"] : piece2.value.kind === "word" && /\d/.test(piece2.value.word) ? [...piece2.features, "person.number"] : plain(piece2),
-      lead: (piece2) => cue(piece2, "met", "meet", "with"),
-      needs: [(piece2) => is(piece2, "name")]
+      use: (piece2) => cue(piece2, "met", "meet") || is(piece2, "name") || dated(piece2) ? piece2.features : piece2.value.kind === "word" && piece2.value.word === "with" ? ["cue"] : piece2.value.kind === "when" && piece2.value.bare ? ["person.hour"] : piece2.value.kind === "word" && /\d/.test(piece2.value.word) ? [...piece2.features, "person.number"] : plain(piece2),
+      needs: [(piece2) => is(piece2, "name"), meetsSomeone]
     },
     {
       name: "hope",
@@ -3990,7 +4200,7 @@
           let extra = 0;
           if (!(state & LEAD)) {
             if (frame2.lead?.(piece2)) next |= LEAD;
-            else if (!(piece2.value.kind === "when" || piece2.value.kind === "span" || piece2.value.kind === "mark")) extra = LATE;
+            else if (!beforeLead(piece2)) extra = LATE;
           }
           moves[point * STATES + state]?.push({ next: piece2.to * STATES + next, piece: piece2, cost: cost + extra });
         }
@@ -4044,26 +4254,47 @@
     const entropy = head.reduce((total, p) => p > 0 ? total - p / sum2 * Math.log2(p / sum2) : total, 0);
     return entropy / Math.log2(head.length);
   }
+  function uncertainty(probabilities, top = 3) {
+    const head = probabilities.slice(0, top);
+    const sum2 = head.reduce((total, p) => total + p, 0);
+    if (head.length < 2 || sum2 <= 0) return 0;
+    return head.reduce((total, p) => p > 0 ? total - p / sum2 * Math.log2(p / sum2) : total, 0);
+  }
 
   // src/application/reader/vocabulary.ts
+  var GRAMMAR = [
+    ["subject", ["i", "we", "you", "he", "she", "they", "it", "i'm", "im", "we're", "you're", "they're", "it's", "i've", "we've", "i'd", "we'd", "i'll", "we'll", "there"]],
+    ["determiner", ["a", "an", "the", "my", "our", "your", "his", "her", "their", "its", "some", "this", "that", "these", "those", "any", "all", "every", "each", "another", "more", "few", "much", "many"]],
+    ["preposition", ["at", "in", "on", "for", "with", "from", "to", "by", "near", "of", "about", "into", "onto", "over", "under", "after", "before", "around", "till", "until", "via", "per", "without", "through", "across", "inside", "outside", "off", "up", "out"]],
+    ["helper", ["am", "is", "are", "was", "were", "be", "been", "being", "has", "have", "had", "will", "would", "shall", "should", "can", "could", "may", "might", "must", "do", "does", "did", "gonna", "wanna", "gotta", "going", "got", "need", "want", "isn't", "wasn't", "aren't", "weren't", "won't", "can't", "couldn't", "shouldn't", "didn't", "don't", "doesn't"]],
+    ["question", ["what", "when", "where", "who", "why", "how", "which", "whose", "what's", "whats", "where's", "wheres", "who's", "whos", "when's", "how's"]],
+    ["conjunction", ["and", "or", "but", "then", "also", "plus", "because", "so", "if", "while", "&"]],
+    ["negation", ["not", "no", "never", "nothing"]],
+    ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now"]]
+  ];
+  var BY_GRAMMAR = /* @__PURE__ */ new Map();
+  for (const [role, words2] of GRAMMAR) for (const word of words2) BY_GRAMMAR.set(word, [...BY_GRAMMAR.get(word) ?? [], role]);
+  function grammarOf(word) {
+    return BY_GRAMMAR.get(word) ?? [];
+  }
   var CUES = [
     ["prefix", ["note", "task", "todo", "pack", "thing", "plan", "event", "spent", "expense", "goal", "intention", "habit", "person", "journey", "trip", "document", "doc"]],
     ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
     ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
     ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],
     ["meet", ["meet", "meeting", "staying with", "stay with"]],
-    ["with", ["breakfast with", "lunch with", "dinner with", "coffee with", "tea with", "drinks with", "chai with"]],
     ["met", ["met", "ran into", "bumped into", "made friends with"]],
     ["hope", ["hope to", "hoping to", "hope of", "wish to", "would love to", "i'd love to", "really want to", "dream of", "i hope to", "i'm hoping to", "i am hoping to", "we hope to", "we're hoping to", "i wish to", "i'd like to"]],
     ["cadence", ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night", "weekly", "every week", "once a week"]],
     ["before", ["before i go", "before we go", "before i leave", "before we leave"]],
+    ["pack", ["pack", "don't forget my", "dont forget my"]],
     ["buy", ["buy", "get", "borrow"]],
     ["bought", ["bought", "got", "picked up"]],
     ["pay", ["pay", "owe"]],
-    ["spent", ["spent"]],
-    ["task", ["call", "email", "mail", "book", "confirm", "renew", "print", "send", "pick up", "return", "collect", "check in", "check out", "submit", "apply", "message", "text", "order", "reserve", "exchange", "withdraw", "top up", "recharge", "download", "upload", "fill", "sign", "schedule", "ask", "tell", "find", "update", "back up", "remind", "lock", "drop off", "remember to", "don't forget to", "need to", "have to", "must", "cancel"]],
+    ["spent", ["spent", "paid"]],
+    // The phrases that make a line a to-do whatever verb follows; the verbs themselves are read by their form.
+    ["task", ["remember to", "don't forget to", "dont forget to", "need to", "have to", "has to", "must", "gotta", "got to", "should", "todo", "to do", "remind me to"]],
     ["journey", ["new journey", "new trip", "start a journey", "plan a trip"]],
-    ["document", ["passport", "visa", "ticket", "tickets", "boarding pass", "pnr", "booking", "reservation", "voucher", "insurance", "permit", "licence", "license"]],
     ["visit", ["visited", "been to", "went to see"]],
     ["budget", ["budget"]],
     ["remind", ["remind me"]],
@@ -4076,6 +4307,313 @@
     return BY_PHRASE.get(phrase) ?? [];
   }
 
+  // src/application/reader/forms.ts
+  var IRREGULAR_PAST = /* @__PURE__ */ new Set([
+    "went",
+    "bought",
+    "got",
+    "ate",
+    "saw",
+    "took",
+    "had",
+    "made",
+    "came",
+    "left",
+    "paid",
+    "spent",
+    "met",
+    "lost",
+    "found",
+    "gave",
+    "sat",
+    "slept",
+    "swam",
+    "drank",
+    "flew",
+    "rode",
+    "drove",
+    "ran",
+    "wrote",
+    "felt",
+    "kept",
+    "brought",
+    "caught",
+    "sent",
+    "told",
+    "thought",
+    "won",
+    "wore",
+    "broke",
+    "chose",
+    "forgot",
+    "began",
+    "built",
+    "did",
+    "drew",
+    "fell",
+    "fought",
+    "froze",
+    "grew",
+    "heard",
+    "hid",
+    "held",
+    "hurt",
+    "knew",
+    "led",
+    "lent",
+    "lit",
+    "meant",
+    "rang",
+    "rose",
+    "said",
+    "sang",
+    "sold",
+    "stood",
+    "stole",
+    "stuck",
+    "taught",
+    "threw",
+    "understood",
+    "woke",
+    "became",
+    "dug",
+    "fed",
+    "hung",
+    "laid",
+    "shook",
+    "shot",
+    "spoke",
+    "spun",
+    "swung",
+    "tore",
+    "wept",
+    "wound",
+    "climbed"
+  ]);
+  var NOT_VERB_FORMS = /* @__PURE__ */ new Set([
+    "bed",
+    "red",
+    "shed",
+    "wed",
+    "fed",
+    "led",
+    "hundred",
+    "naked",
+    "wicked",
+    "sacred",
+    "beloved",
+    "kindred",
+    "rugged",
+    "jagged",
+    "thing",
+    "things",
+    "ring",
+    "king",
+    "spring",
+    "string",
+    "sing",
+    "bring",
+    "swing",
+    "wing",
+    "sting",
+    "sling",
+    "morning",
+    "evening",
+    "ceiling",
+    "during",
+    "nothing",
+    "something",
+    "anything",
+    "everything",
+    "wedding",
+    "building",
+    "pudding",
+    "ping",
+    "darling",
+    "sibling",
+    "duckling",
+    "dumpling",
+    "dumplings",
+    "awning",
+    "lightning",
+    "icing",
+    "stuffing",
+    "filling",
+    "earring",
+    "earrings",
+    "clothing",
+    "bedding",
+    "lodging",
+    "parking",
+    "booking",
+    "bookings",
+    "meeting",
+    "sightseeing",
+    "shopping",
+    "tailoring"
+  ]);
+  var ERRAND_VERBS = /* @__PURE__ */ new Set([
+    "call",
+    "email",
+    "mail",
+    "book",
+    "confirm",
+    "cancel",
+    "renew",
+    "print",
+    "send",
+    "return",
+    "collect",
+    "submit",
+    "apply",
+    "message",
+    "text",
+    "whatsapp",
+    "order",
+    "reserve",
+    "exchange",
+    "withdraw",
+    "recharge",
+    "download",
+    "upload",
+    "fill",
+    "sign",
+    "schedule",
+    "ask",
+    "tell",
+    "find",
+    "change",
+    "update",
+    "backup",
+    "lock",
+    "check",
+    "pick",
+    "drop",
+    "wash",
+    "clean",
+    "charge",
+    "fix",
+    "repair",
+    "write",
+    "phone",
+    "ring",
+    "contact",
+    "arrange",
+    "organise",
+    "organize",
+    "prepare",
+    "sort",
+    "transfer",
+    "convert",
+    "register",
+    "enrol",
+    "enroll",
+    "hire",
+    "rent",
+    "borrow",
+    "lend",
+    "share",
+    "post",
+    "ship",
+    "pickup",
+    "verify",
+    "photocopy",
+    "scan",
+    "save",
+    "store",
+    "keep",
+    "remove",
+    "replace",
+    "install",
+    "set",
+    "turn",
+    "switch",
+    "water",
+    "feed",
+    "make",
+    "do",
+    "research",
+    "compare",
+    "decide",
+    "choose",
+    "test",
+    "open",
+    "close",
+    "finish",
+    "complete",
+    "review",
+    "list",
+    "remind",
+    "inform",
+    "notify",
+    "invite",
+    "thank",
+    "tip",
+    "top",
+    "reply",
+    "respond",
+    "follow",
+    "chase",
+    "settle",
+    "split",
+    "refund",
+    "claim",
+    "report",
+    "file",
+    "learn",
+    "read",
+    "cook"
+  ]);
+  var GOING_VERBS = /* @__PURE__ */ new Set([
+    "go",
+    "drive",
+    "ride",
+    "fly",
+    "walk",
+    "visit",
+    "see",
+    "explore",
+    "hike",
+    "swim",
+    "try",
+    "watch",
+    "eat",
+    "drink",
+    "travel",
+    "head",
+    "leave",
+    "board",
+    "catch",
+    "climb",
+    "surf",
+    "dive",
+    "run",
+    "cycle",
+    "trek",
+    "sail",
+    "attend",
+    "join",
+    "start",
+    "stop",
+    "wake",
+    "sleep",
+    "relax",
+    "shop",
+    "dance",
+    "play"
+  ]);
+  function formsOf(word) {
+    if (grammarOf(word).length || !/^[a-z][a-z'-]*$/.test(word) || NOT_VERB_FORMS.has(word)) return [];
+    const forms = [];
+    if (IRREGULAR_PAST.has(word) || word.length >= 5 && /ed$/.test(word) && !/eed$/.test(word)) forms.push("past");
+    if (word.length >= 5 && /ing$/.test(word)) forms.push("gerund");
+    if (ERRAND_VERBS.has(word) || GOING_VERBS.has(word)) forms.push("base");
+    return forms;
+  }
+  function goes(word) {
+    return GOING_VERBS.has(word);
+  }
+
   // src/application/reader/scan.ts
   var TOKEN = /[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—]|\s-\s|[✓✔@#₹$€£¥]/gu;
   var MARK = /^(?:[,;:?!()–—]|\s-\s)$/;
@@ -4083,9 +4621,10 @@
   var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
   var PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
   var LONGEST_WHEN = 5;
+  var TIME_UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)$/;
   var UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
   var CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
-  var BOOKED2 = /\b(?:tickets?|pass(?:es)?|visas?|insurance|bookings?|reservations?)\b/;
+  var SHORT_DAY = /^(?:sun|mon|tue|wed|thu|fri|sat)$/;
   var WHEN_START = /* @__PURE__ */ new Set([
     "today",
     "tonight",
@@ -4158,16 +4697,38 @@
   ]);
   var mayStartWhen = (token2) => /\d/.test(token2.text) || WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower;
   var LONGEST_SPAN = 6;
-  var CONTENT = /* @__PURE__ */ new Set(["item", "spending", "meal", "document"]);
-  var remembered = /* @__PURE__ */ new Map();
-  var known = (list, phrase) => {
-    const key2 = `${list}|${phrase}`;
-    if (!remembered.has(key2)) {
-      if (remembered.size > 5e3) remembered.clear();
-      remembered.set(key2, list === "item" ? guessItemCategory(phrase) : spendingCategoryOf(phrase));
-    }
-    return remembered.get(key2) !== void 0;
+  var DAY_WORD = /^(?:today|tonight|tomorrow|tmrw|tmr|yesterday|sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/;
+  var NUMBER_WORDS = {
+    one: 1,
+    two: 2,
+    three: 3,
+    four: 4,
+    five: 5,
+    six: 6,
+    seven: 7,
+    eight: 8,
+    nine: 9,
+    ten: 10,
+    eleven: 11,
+    twelve: 12,
+    thirteen: 13,
+    fourteen: 14,
+    fifteen: 15,
+    sixteen: 16,
+    seventeen: 17,
+    eighteen: 18,
+    nineteen: 19,
+    twenty: 20,
+    thirty: 30,
+    forty: 40,
+    fifty: 50,
+    sixty: 60,
+    seventy: 70,
+    eighty: 80,
+    ninety: 90
   };
+  var SCALES = { hundred: 100, thousand: 1e3, lakh: 1e5, lakhs: 1e5 };
+  var AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;
   function tokenize(text) {
     return [...text.matchAll(TOKEN)].map((match) => {
       const raw = match[0];
@@ -4179,6 +4740,46 @@
   function piece(from, to, value, features) {
     return { from, to, value, features, cost: costOf(features) };
   }
+  function spokenNumber(tokens, from) {
+    let total = 0;
+    let current = 0;
+    let to = from;
+    while (to < tokens.length) {
+      const word = tokens[to]?.lower ?? "";
+      const unit = NUMBER_WORDS[word];
+      const scale = SCALES[word];
+      if (unit !== void 0) current += unit;
+      else if (scale !== void 0 && (current || total)) {
+        total += (current || 1) * scale;
+        current = 0;
+      } else if (word === "and" && to > from) {
+        to += 1;
+        continue;
+      } else break;
+      to += 1;
+    }
+    const value = total + current;
+    return value > 0 && to > from && tokens[to - 1]?.lower !== "and" ? { value, to } : void 0;
+  }
+  function amountSize(value) {
+    if (!Number.isInteger(value)) return [];
+    return value < 10 ? ["amount.small"] : value < 100 ? ["amount.tens"] : [];
+  }
+  function writtenAsList(tokens) {
+    const parts = [0];
+    let depth = 0;
+    let separators = 0;
+    for (const token2 of tokens) {
+      if (token2.text === "(") depth += 1;
+      else if (token2.text === ")") depth = Math.max(0, depth - 1);
+      else if (depth === 0 && token2.mark && /^(?:,|;|:|\s-\s|–|—)$/.test(token2.text)) {
+        parts.push(0);
+        separators += 1;
+      } else if (depth === 0 && !token2.mark) parts[parts.length - 1] = (parts[parts.length - 1] ?? 0) + 1;
+      if (/^[₹$€£¥]|\d[:.]\d\d|\d\s*[ap]m$/i.test(token2.text)) return false;
+    }
+    return separators > 0 && parts.filter((count) => count > 0).length >= 2 && parts.every((count) => count <= 5);
+  }
   function scan(text, context) {
     const tokens = tokenize(text);
     const pieces = [];
@@ -4186,14 +4787,28 @@
     const words2 = (from2, to) => tokens.slice(from2, to);
     const span = (from2, to) => text.slice(tokens[from2]?.start ?? 0, tokens[to - 1]?.end ?? 0);
     const clean2 = (from2, to) => !words2(from2, to).some((token2) => token2.mark);
+    const word = (at) => {
+      const token2 = tokens[at];
+      return token2 && !token2.mark ? token2.lower : "";
+    };
+    const isNumber = (at) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS[word(at)] !== void 0;
+    const isDayWord = (at) => DAY_WORD.test(word(at));
+    const countAfter = (at, end) => {
+      if (at === 0 || tokens[at - 1]?.mark || grammarOf(word(at - 1)).length > 0) return false;
+      const next = tokens[end];
+      return !next || next.mark || isDayWord(end) || mayStartWhen(next) || isNumber(end) || grammarOf(next.lower).length > 0;
+    };
     const strongCue = tokens.map((_, from2) => {
       for (let to = Math.min(n, from2 + LONGEST_CUE); to > from2; to -= 1) {
         if (!clean2(from2, to)) continue;
-        const roles = rolesOf(words2(from2, to).map((each) => each.lower).join(" "));
-        if (roles.some((role) => !CONTENT.has(role))) return true;
+        const roles2 = rolesOf(words2(from2, to).map((each) => each.lower).join(" "));
+        if (roles2.some((role) => role !== "meal")) return true;
       }
       return false;
     });
+    const listed = writtenAsList(tokens);
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    const meetsSomeone2 = (at) => rolesOf(word(at)).some((role) => role === "met" || role === "meet") || word(at) === "with";
     for (let from2 = 0; from2 < n; from2 += 1) {
       const token2 = tokens[from2];
       if (!token2) continue;
@@ -4202,22 +4817,47 @@
         continue;
       }
       const strong = strongCue[from2] ?? false;
-      pieces.push(piece(from2, from2 + 1, { kind: "word", word: token2.lower, ...strong ? { cue: true } : {} }, strong ? ["word", "cue.ignored"] : ["word"]));
+      const grammar2 = grammarOf(token2.lower);
+      const form2 = formsOf(token2.lower);
+      const filler = grammar2.length > 0 && grammar2.every((role) => role === "filler");
+      const asks2 = from2 === 0 && (grammar2.includes("question") || grammar2.includes("helper") && grammarOf(word(1)).some((role) => role === "subject" || role === "determiner"));
+      pieces.push(piece(from2, from2 + 1, {
+        kind: "word",
+        word: token2.lower,
+        ...strong ? { cue: true } : {},
+        ...grammar2.length ? { grammar: grammar2 } : {},
+        ...form2.length ? { form: form2 } : {},
+        ...form2.includes("base") && goes(token2.lower) ? { goes: true } : {},
+        ...asks2 ? { asks: true } : {},
+        ...listed ? { listed: true } : {}
+      }, filler ? ["filler"] : [
+        "word",
+        ...strong ? ["cue.ignored"] : [],
+        // A number read as a plain word is a number left unexplained; money so read, more so.
+        .../^[₹$€£¥]/.test(token2.text) || /\d/.test(token2.text) && AMOUNT2.exec(token2.text)?.[4] ? ["word.money"] : /\d/.test(token2.text) ? ["word.number"] : [],
+        // So is a day: "taxi 8 yesterday" read with "yesterday" as a plain word.
+        ...DAY_WORD.test(token2.lower) ? ["word.day"] : []
+      ]));
       for (let to = from2 + 1; mayStartWhen(token2) && to <= Math.min(n, from2 + LONGEST_WHEN); to += 1) {
         if (!clean2(from2, to)) break;
-        const words3 = span(from2, to);
-        const after = tokens[to];
-        if (to === from2 + 1 && after && !after.mark && token2.lower.length <= 4 && known("item", `${token2.lower} ${after.lower}`) && !known("item", token2.lower)) continue;
-        const when2 = whenIn(words3, context);
+        if (/^(?:per|a|an|each)$/.test(word(from2 - 1)) && /^(?:night|day|morning|evening|week)s?$/.test(token2.lower)) break;
+        const said = span(from2, to);
+        const when2 = whenIn(said, context);
         if (!when2 || when2.rest || when2.date === void 0 && when2.hour === void 0) continue;
         const features = [when2.date && when2.hour !== void 0 ? "when.day-time" : when2.date ? when2.dayFrom === "weekday" ? "when.weekday" : "when.day" : "when.time"];
-        if (when2.hour !== void 0 && !PRECISE_TIME.test(words3) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(words3)) features.push("time.loose");
-        if (fixSlips(words3).toLowerCase() !== words3.toLowerCase()) features.push("slip");
+        const loose = when2.hour !== void 0 && !PRECISE_TIME.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
+        if (loose) features.push("time.loose");
+        const clock2 = /(?:\b(?:at|around|by)\s+|@\s*|^)([1-9]|1[0-2])(?:[:.]\d\d)?(?:\s*o'?clock)?$/i.exec(said.replace(/^.*?(?=(?:\b(?:at|around|by)\s+|@)\s*\d|\d{1,2}[:.]\d\d$)/i, ""));
+        const unsaid = when2.hour !== void 0 && !/\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d\s*[ap]\.?m\b|\b0\d[:.]/i.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
+        if (fixSlips(said).toLowerCase() !== said.toLowerCase()) features.push("slip");
+        const next2 = tokens[to];
+        if (to === from2 + 1 && SHORT_DAY.test(token2.lower) && next2 && !next2.mark && !isNumber(to) && !mayStartWhen(next2) && !grammarOf(next2.lower).length) features.push("when.short");
         const { rest: _rest, ...value } = when2;
-        pieces.push(piece(from2, to, { kind: "when", ...value }, features));
+        const hour2 = unsaid && clock2?.[1] ? onTheClock(Number(clock2[1]), text) : value.hour;
+        pieces.push(piece(from2, to, { kind: "when", ...value, ...hour2 !== void 0 ? { hour: hour2 } : {}, ...value.date && value.date < today ? { past: true } : {}, ...value.date && value.date > today && value.dayFrom !== "weekday" ? { ahead: true } : {} }, features));
       }
       for (let to = from2 + 2; mayStartWhen(token2) && to <= Math.min(n, from2 + LONGEST_SPAN); to += 1) {
-        if (!clean2(from2, to)) break;
+        if (words2(from2, to).some((each) => each.mark && !/^(?:\s-\s|–|—|-)$/.test(each.text))) break;
         const days = daysIn(span(from2, to), context);
         if (days && !days.rest) pieces.push(piece(from2, to, { kind: "span", date: days.date, until: days.until }, ["span"]));
       }
@@ -4229,38 +4869,73 @@
         const currency = Boolean(amount[1] || amount[4]);
         if (!(value > 0)) continue;
         if (!currency && (UNIT.test(tokens[to]?.lower ?? "") || CLOCK_WORD.test(tokens[from2 - 1]?.lower ?? ""))) continue;
-        pieces.push(piece(from2, to, { kind: "amount", amount: value, currency }, [currency ? "amount" : "amount.bare", ...amount[3] ? ["amount.thousands"] : []]));
+        const priced = !currency && word(from2 - 1) === "for";
+        const features = currency ? ["amount"] : priced ? ["amount.priced", ...amountSize(value)] : ["amount.bare", ...amountSize(value)];
+        if (amount[3]) features.push("amount.thousands");
+        pieces.push(piece(from2, to, { kind: "amount", amount: value, currency }, features));
       }
       const count = COUNT.exec(token2.text);
-      const number = Number(count?.[1] ?? count?.[2] ?? count?.[3]);
-      if (count && number > 0) pieces.push(piece(from2, from2 + 1, { kind: "quantity", count: number }, ["quantity"]));
-      if (count?.[1] && number >= 1 && number <= 12) pieces.push(piece(from2, from2 + 1, { kind: "when", hour: number, minute: 0, bare: true }, ["time.bare"]));
+      const spoken = count ? void 0 : spokenNumber(tokens, from2);
+      const number = count ? Number(count[1] ?? count[2] ?? count[3]) : spoken?.value ?? 0;
+      const end = spoken?.to ?? from2 + 1;
+      const plain2 = Boolean(count?.[1] || spoken);
+      if (number > 0 && (count || spoken)) {
+        if (TIME_UNIT.test(word(end))) pieces.push(piece(from2, end + 1, { kind: "duration" }, ["duration"]));
+        const marked = Boolean(count?.[2] || count?.[3]);
+        if (marked || number < 100) {
+          const features = [marked ? "quantity.marked" : "quantity"];
+          if (!marked && number > 12) features.push("quantity.large");
+          if (!marked && countAfter(from2, end)) features.push("quantity.after");
+          pieces.push(piece(from2, end, { kind: "quantity", count: number }, features));
+        }
+        if (spoken) {
+          if (!UNIT.test(word(end)) && !CLOCK_WORD.test(word(from2 - 1))) pieces.push(piece(from2, end, { kind: "amount", amount: number, currency: false }, word(from2 - 1) === "for" ? ["amount.priced", ...amountSize(number)] : ["amount.bare", ...amountSize(number)]));
+          if (end === from2 + 1 && number <= 12) {
+            if (AM_PM.test(word(end))) {
+              const pm = /^p/.test(word(end));
+              pieces.push(piece(from2, end + 1, { kind: "when", hour: word(end).startsWith("o") ? onTheClock(number, text) : number % 12 + (pm ? 12 : 0), minute: 0 }, ["when.time"]));
+            }
+            if (CLOCK_WORD.test(word(from2 - 1)) && from2 > 0) pieces.push(piece(from2 - 1, end, { kind: "when", hour: onTheClock(number, text), minute: 0 }, ["when.time", "time.loose"]));
+          }
+        }
+      }
+      if (plain2 && number >= 1 && number <= 12 && end === from2 + 1 && !UNIT.test(word(end))) {
+        const beside = isDayWord(from2 - 1) || isDayWord(end) || word(end) === "last";
+        const gone = [word(from2 - 1), word(end)].some((each) => each === "yesterday" || each === "last");
+        pieces.push(piece(from2, from2 + 1, { kind: "when", hour: onTheClock(number, text), minute: 0, bare: true }, [beside ? gone ? "time.gone" : "time.beside" : "time.bare"]));
+      }
       const next = tokens[from2 + 1];
       const hour = next && /^\d{1,2}$/.test(next.text) ? Number(next.text) : 0;
-      if (rolesOf(token2.lower).includes("meal") && hour >= 1 && hour <= 12 && !UNIT.test(tokens[from2 + 2]?.lower ?? "")) pieces.push(piece(from2, from2 + 2, { kind: "when", hour, minute: 0, bare: true, meal: true }, ["time.meal"]));
-      for (let to = from2 + 1; to <= Math.min(n, from2 + 2); to += 1) {
-        if (!clean2(from2, to)) break;
-        const phrase = words2(from2, to).map((each) => each.lower).join(" ");
-        if (/\d/.test(phrase)) break;
-        const first = words2(from2, from2 + 1)[0]?.lower ?? "";
-        const last = words2(to - 1, to)[0]?.lower ?? "";
-        if (known("item", phrase) && known("item", last) && !BOOKED2.test(phrase) && (to === from2 + 1 || !rolesOf(first).length)) pieces.push(piece(from2, to, { kind: "cue", phrase, role: "item" }, ["cue"]));
-        if (to === from2 + 1 && known("spending", phrase)) pieces.push(piece(from2, to, { kind: "cue", phrase, role: "spending" }, ["cue"]));
+      if (rolesOf(token2.lower).includes("meal") && hour >= 1 && hour <= 12 && !UNIT.test(word(from2 + 2))) {
+        pieces.push(piece(from2, from2 + 2, { kind: "when", hour: onTheClock(hour, text), minute: 0, bare: true, meal: true }, ["time.meal"]));
       }
       for (let to = Math.min(n, from2 + LONGEST_CUE); to > from2; to -= 1) {
         if (!clean2(from2, to)) continue;
         const phrase = words2(from2, to).map((each) => each.lower).join(" ");
         for (const role of rolesOf(phrase)) pieces.push(piece(from2, to, { kind: "cue", phrase, role }, ["cue"]));
       }
+      let knownName = false;
       for (const name of context.names ?? []) {
         const length = name.trim().split(/\s+/).length;
         if (from2 + length <= n && words2(from2, from2 + length).map((each) => each.lower).join(" ") === name.trim().toLowerCase()) {
           pieces.push(piece(from2, from2 + length, { kind: "name", name, known: true }, ["name.known"]));
+          knownName = true;
         }
       }
-      if (from2 > 0 && /^\p{Lu}\p{Ll}+$/u.test(token2.text) && !rolesOf(token2.lower).length && !(context.names ?? []).some((name) => name.toLowerCase() === token2.lower)) {
-        pieces.push(piece(from2, from2 + 1, { kind: "name", name: token2.text, known: false }, ["name.capitalised"]));
+      const nameLike = !knownName && !rolesOf(token2.lower).length && !grammar2.length && !/\d/.test(token2.text);
+      const another = /^(?:and|&|,)$/.test(tokens[from2 - 1]?.lower ?? "") && /^\p{Lu}/u.test(tokens[from2 - 2]?.text ?? "");
+      if (nameLike && from2 > 0 && /^\p{Lu}\p{Ll}+$/u.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "name", name: token2.text, known: false }, meetsSomeone2(from2 - 1) || another ? ["name.met"] : ["name.capitalised"]));
+      else if (nameLike && from2 > 0 && /^\p{Ll}+$/u.test(token2.text) && meetsSomeone2(from2 - 1) && !form2.length) {
+        pieces.push(piece(from2, from2 + 1, { kind: "name", name: token2.text.charAt(0).toLocaleUpperCase() + token2.text.slice(1), known: false }, ["name.loose"]));
       }
+      const subject = grammar2.includes("subject");
+      const verbAt = (at) => grammarOf(word(at)).includes("helper") || formsOf(word(at)).length > 0;
+      if (subject && verbAt(from2 + 1)) pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
+      if (grammar2.includes("determiner") && word(from2 + 1) && !grammarOf(word(from2 + 1)).length && grammarOf(word(from2 + 2)).includes("helper")) {
+        pieces.push(piece(from2, from2 + 3, { kind: "shape", shape: "clause" }, ["shape"]));
+      }
+      if (asks2) pieces.push(piece(0, 1, { kind: "shape", shape: "question" }, ["shape"]));
+      if (from2 === 0 && form2.includes("past") && !strong && n > 1) pieces.push(piece(0, 1, { kind: "shape", shape: "clause" }, ["shape"]));
     }
     pieces.sort((a, b) => a.from - b.from || a.to - b.to || a.cost - b.cost);
     const from = Array.from({ length: n + 1 }, () => []);
@@ -4273,12 +4948,13 @@
   function view(text, context) {
     const lattice = scan(text, context);
     const kinds = chances(lattice, FRAMES);
-    return { lattice, kinds, spread: spread(kinds.map((kind) => kind.probability)) };
+    const probabilities = kinds.map((kind) => kind.probability);
+    return { lattice, kinds, spread: spread(probabilities), bits: uncertainty(probabilities) };
   }
-  function render(text, kind, context, rules) {
-    const built = rules?.kind === kind ? rules : captureAs(text, kind, context);
+  function render(text, chance, lattice, context) {
+    const built = detailsOf(text, chance.kind, chance.best, lattice, context);
     const { alternative, ...intent } = built;
-    return alternative && alternative.kind === kind ? built : intent;
+    return alternative && alternative.kind === chance.kind ? built : intent;
   }
   function ownWords(intent) {
     return Boolean(intent && (intent.kind === "journey" || intent.kind === "document" || intent.checkIn || intent.visited || intent.budget || intent.remind));
@@ -4301,14 +4977,15 @@
     }
   };
   function modelReading(text, context, rules) {
-    const { kinds, spread: unsureness } = view(text, context);
+    const { lattice, kinds, bits } = view(text, context);
     const [first, second] = kinds;
     if (!first) return rules ?? { kind: "note", text };
-    const guess = render(text, first.kind, context, rules);
-    const offered = second && unsureness >= DECISION.orEntropy ? render(text, second.kind, context, rules) : void 0;
+    const guess = render(text, first, lattice, context);
+    const newKind = rules?.alternative && (rules.alternative.kind === "document" || rules.alternative.kind === "journey") ? rules.alternative : void 0;
+    const offered = second && uncertainty([first.probability, second.probability], 2) >= DECISION.orBits ? render(text, second, lattice, context) : !guess.alternative ? newKind : void 0;
     const { alternative: _, ...plain2 } = offered ?? {};
     const intent = offered ? { ...guess, alternative: plain2 } : guess;
-    return unsureness >= DECISION.unsureEntropy ? { ...intent, unsure: true } : intent;
+    return bits >= DECISION.unsureBits ? { ...intent, unsure: true } : intent;
   }
 
   // src/application/reader/rules.ts
@@ -5202,10 +5879,10 @@
         this.snapshotLoader.load(tripId, "itinerary"),
         this.documents.resolveForItinerary(tripId, documentTitles)
       ]);
-      const validPersonIds = new Set(snapshot.people.map((person) => person.id));
+      const validPersonIds = new Set(snapshot.people.map((person2) => person2.id));
       if (personIds.some((id) => !validPersonIds.has(id)))
         throw new ItineraryValidationError("Choose saved people for this event.");
-      const validExpenseIds = new Set(snapshot.expenses.map((expense) => expense.id));
+      const validExpenseIds = new Set(snapshot.expenses.map((expense2) => expense2.id));
       if (expenseIds.some((id) => !validExpenseIds.has(id)))
         throw new ItineraryValidationError("Choose expenses from this trip.");
       return {
@@ -5340,11 +6017,11 @@
       return this.journal.delete(id);
     }
     async saveFinalReflection(tripId, contentValue) {
-      const content = this.requiredText(contentValue, 6e3, "Write a final reflection before saving it.", "Keep the final reflection under 6,000 characters.", false);
+      const content2 = this.requiredText(contentValue, 6e3, "Write a final reflection before saving it.", "Keep the final reflection under 6,000 characters.", false);
       const entries = await this.journal.listForTrip(tripId);
       const existing = entries.find((entry2) => entry2.type === "final-reflection");
       const timestamp = Records.now();
-      const entry = existing ? { ...existing, content, updatedAt: timestamp } : { id: Records.createId("reflection"), tripId, type: "final-reflection", content, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
+      const entry = existing ? { ...existing, content: content2, updatedAt: timestamp } : { id: Records.createId("reflection"), tripId, type: "final-reflection", content: content2, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
       await this.journal.save(entry);
       return entry;
     }
@@ -5431,7 +6108,7 @@
     }
     normalizeJournal(input, timeZone) {
       const type = oneOf(input.type, JOURNAL_TYPES, () => new RememberValidationError("Choose a valid journal entry type."));
-      const content = this.requiredText(input.content, 6e3, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
+      const content2 = this.requiredText(input.content, 6e3, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
       const occurredAt = this.optionalDateTime(input.occurredAtLocal, timeZone) ?? Records.now();
       const rawImportantUntil = input.importantUntil?.trim();
       let importantUntil;
@@ -5440,7 +6117,7 @@
           throw new RememberValidationError("Choose a valid important-until date.");
         importantUntil = rawImportantUntil;
       }
-      return { type, content, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), importantUntil };
+      return { type, content: content2, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), importantUntil };
     }
     normalizeEncounter(input, timeZone) {
       const personId = input.personId?.trim();
@@ -5450,7 +6127,7 @@
       const socialLink = this.optionalText(input.socialLink, 500, "Keep the social link under 500 characters.", false);
       if (socialLink && !/^https?:\/\//i.test(socialLink))
         throw new RememberValidationError("Social links must start with http:// or https://.");
-      const person = {
+      const person2 = {
         ...personId ? { personId } : { name: this.requiredText(input.name, 120, "Add the person's name or choose a saved person.", "Keep the name under 120 characters.", true) },
         phone: this.optionalText(input.phone, 80, "Keep the phone number under 80 characters."),
         email,
@@ -5459,7 +6136,7 @@
         notes: this.optionalText(input.personNotes, 1500, "Keep person notes under 1,500 characters.", false)
       };
       return {
-        person,
+        person: person2,
         occurredAt: this.optionalDateTime(input.occurredAtLocal, timeZone),
         place: this.optionalText(input.place, 180, "Keep where you met under 180 characters."),
         context: this.optionalText(input.context, 500, "Keep the context under 500 characters."),
@@ -5479,16 +6156,16 @@
     async resolvePerson(input) {
       const { personId, name, ...details } = input;
       if (personId) {
-        const person2 = await this.people.get(personId);
-        if (!person2)
+        const person3 = await this.people.get(personId);
+        if (!person3)
           throw new RememberValidationError("Choose a valid saved person or create a new one.");
-        return { record: person2, created: false };
+        return { record: person3, created: false };
       }
-      const known2 = name ? (await this.people.list()).find((person2) => Text.key(person2.name) === Text.key(name)) : void 0;
-      if (known2) return { record: known2, created: false };
+      const known = name ? (await this.people.list()).find((person3) => Text.key(person3.name) === Text.key(name)) : void 0;
+      if (known) return { record: known, created: false };
       const timestamp = Records.now();
-      const person = Records.patch({ id: Records.createId("person"), name: name ?? "", createdAt: timestamp, updatedAt: timestamp }, details);
-      return { record: person, created: true };
+      const person2 = Records.patch({ id: Records.createId("person"), name: name ?? "", createdAt: timestamp, updatedAt: timestamp }, details);
+      return { record: person2, created: true };
     }
     async resolvePlace(placeId, name) {
       if (placeId) {
@@ -5735,12 +6412,12 @@
       return this.destinations.label(destination2);
     }
     validateContent(value) {
-      const content = value.replace(/\r\n?/g, "\n").trim();
-      if (!content)
+      const content2 = value.replace(/\r\n?/g, "\n").trim();
+      if (!content2)
         throw new InboxValidationError("Capture something before adding it.");
-      if (content.length > 1200)
+      if (content2.length > 1200)
         throw new InboxValidationError("Keep an Inbox item under 1,200 characters.");
-      return content;
+      return content2;
     }
     requireItem(id) {
       return Records.require(this.repository.get(id), "Inbox item not found.");
@@ -5836,12 +6513,12 @@
         this.ensureCanonicalSettingsForWrite(tripId)
       ]);
       const timestamp = Records.now();
-      const expense = Records.patch(
+      const expense2 = Records.patch(
         { id: Records.createId("expense"), tripId, amount, occurredOn, createdAt: timestamp, updatedAt: timestamp },
         { categoryId: categoryState?.record.id, ...details }
       );
-      await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense);
-      return expense;
+      await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense2);
+      return expense2;
     }
     async updateExpense(id, input) {
       const existing = await Records.require(this.expenseRepository.get(id), "Expense not found.");
@@ -5850,42 +6527,42 @@
         categoryName ? this.prepareCategory(categoryName) : Promise.resolve(void 0),
         this.ensureCanonicalSettingsForWrite(existing.tripId)
       ]);
-      const expense = Records.patch(existing, { ...fields, categoryId: categoryState?.record.id, updatedAt: Records.now() });
-      await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense);
-      if (existing.categoryId && existing.categoryId !== expense.categoryId)
+      const expense2 = Records.patch(existing, { ...fields, categoryId: categoryState?.record.id, updatedAt: Records.now() });
+      await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense2);
+      if (existing.categoryId && existing.categoryId !== expense2.categoryId)
         await this.cleanupCategoryIfUnused(existing.categoryId);
-      return expense;
+      return expense2;
     }
     /** Removes spending, and says what went with it, so `restoreExpense` can put it back exactly. */
     async deleteExpense(id) {
-      const expense = await this.expenseRepository.get(id);
-      if (!expense)
+      const expense2 = await this.expenseRepository.get(id);
+      if (!expense2)
         return void 0;
-      const category = expense.categoryId ? await this.categoryRepository.get(expense.categoryId) : void 0;
+      const category = expense2.categoryId ? await this.categoryRepository.get(expense2.categoryId) : void 0;
       const timestamp = Records.now();
       const [events, payables] = await Promise.all([
-        this.itineraryRepository.listForTrip(expense.tripId),
-        this.payableRepository.listForTrip(expense.tripId)
+        this.itineraryRepository.listForTrip(expense2.tripId),
+        this.payableRepository.listForTrip(expense2.tripId)
       ]);
       const changedEvents = events.filter((event) => (event.expenseIds ?? []).includes(id)).map((event) => Records.patch(event, { expenseIds: (event.expenseIds ?? []).filter((expenseId) => expenseId !== id), updatedAt: timestamp }));
       const changedPayables = payables.filter((payable) => payable.expenseId === id).map((payable) => Records.patch(payable, { expenseId: void 0, updatedAt: timestamp }));
       await this.expenseRepository.deleteWithReferenceUpdates(id, changedEvents, changedPayables);
-      if (expense.categoryId)
-        await this.cleanupCategoryIfUnused(expense.categoryId);
-      return { expense, ...category ? { category } : {}, eventIds: changedEvents.map((event) => event.id), payableIds: changedPayables.map((payable) => payable.id) };
+      if (expense2.categoryId)
+        await this.cleanupCategoryIfUnused(expense2.categoryId);
+      return { expense: expense2, ...category ? { category } : {}, eventIds: changedEvents.map((event) => event.id), payableIds: changedPayables.map((payable) => payable.id) };
     }
     /** Puts removed spending back with its own identity, its category and its links, in one write. */
     async restoreExpense(removed) {
-      const { expense } = removed;
+      const { expense: expense2 } = removed;
       const [category, events, payables] = await Promise.all([
         removed.category && !await this.categoryRepository.get(removed.category.id) ? Promise.resolve(removed.category) : Promise.resolve(void 0),
-        this.itineraryRepository.listForTrip(expense.tripId),
-        this.payableRepository.listForTrip(expense.tripId)
+        this.itineraryRepository.listForTrip(expense2.tripId),
+        this.payableRepository.listForTrip(expense2.tripId)
       ]);
       const timestamp = Records.now();
-      const relinkedEvents = events.filter((event) => removed.eventIds.includes(event.id)).map((event) => Records.patch(event, { expenseIds: [.../* @__PURE__ */ new Set([...event.expenseIds ?? [], expense.id])], updatedAt: timestamp }));
-      const relinkedPayables = payables.filter((payable) => removed.payableIds.includes(payable.id)).map((payable) => Records.patch(payable, { expenseId: expense.id, updatedAt: timestamp }));
-      await this.expenseRepository.restoreWithReferences(expense, category, relinkedEvents, relinkedPayables);
+      const relinkedEvents = events.filter((event) => removed.eventIds.includes(event.id)).map((event) => Records.patch(event, { expenseIds: [.../* @__PURE__ */ new Set([...event.expenseIds ?? [], expense2.id])], updatedAt: timestamp }));
+      const relinkedPayables = payables.filter((payable) => removed.payableIds.includes(payable.id)).map((payable) => Records.patch(payable, { expenseId: expense2.id, updatedAt: timestamp }));
+      await this.expenseRepository.restoreWithReferences(expense2, category, relinkedEvents, relinkedPayables);
     }
     async createPayable(tripId, input) {
       const { categoryName, title, ...details } = this.normalizePayable(input);
@@ -5944,7 +6621,7 @@
         if (next.amount === void 0)
           throw new MoneyValidationError("Add an amount before recording this payment as an expense.");
         const trip = await this.tripRepository.get(next.tripId);
-        const expense = Records.patch({
+        const expense2 = Records.patch({
           id: Records.createId("expense"),
           tripId: next.tripId,
           amount: next.amount,
@@ -5953,11 +6630,11 @@
           createdAt: timestamp,
           updatedAt: timestamp
         }, { categoryId: next.categoryId });
-        const linked = Records.patch(next, { expenseId: expense.id });
+        const linked = Records.patch(next, { expenseId: expense2.id });
         if (settingsState.created)
-          await this.settingsRepository.savePaidExpense(settingsState.record, linked, expense);
+          await this.settingsRepository.savePaidExpense(settingsState.record, linked, expense2);
         else
-          await this.payableRepository.savePaidWithExpense(linked, expense);
+          await this.payableRepository.savePaidWithExpense(linked, expense2);
         return linked;
       }
       if (settingsState.created)
@@ -6092,37 +6769,37 @@
         entry.trips.add(event.tripId);
         entry.itinerary += 1;
       }));
-      return people.map((person) => {
-        const personUsage = usage.get(person.id);
-        return { person, tripCount: personUsage?.trips.size ?? 0, encounterCount: personUsage?.encounters ?? 0, itineraryCount: personUsage?.itinerary ?? 0 };
+      return people.map((person2) => {
+        const personUsage = usage.get(person2.id);
+        return { person: person2, tripCount: personUsage?.trips.size ?? 0, encounterCount: personUsage?.encounters ?? 0, itineraryCount: personUsage?.itinerary ?? 0 };
       }).sort((a, b) => a.person.name.localeCompare(b.person.name, void 0, { sensitivity: "base" }));
     }
     async create(input) {
       const { name, details } = this.normalize(input);
       const timestamp = Records.now();
-      const person = Records.patch({ id: Records.createId("person"), name, createdAt: timestamp, updatedAt: timestamp }, details);
-      await this.people.save(person);
-      return person;
+      const person2 = Records.patch({ id: Records.createId("person"), name, createdAt: timestamp, updatedAt: timestamp }, details);
+      await this.people.save(person2);
+      return person2;
     }
     /** The people with these names: someone already known is found again, anyone new is added. */
     async idsFor(names) {
-      const known2 = await this.people.list();
+      const known = await this.people.list();
       const ids = [];
       for (const raw of names) {
         const name = ResourceValidation.requiredName(raw, 120, "Add the person's name.");
-        const match = known2.find((person2) => Text.key(person2.name) === Text.key(name));
-        const person = match ?? await this.create({ name });
-        if (!match) known2.push(person);
-        if (!ids.includes(person.id)) ids.push(person.id);
+        const match = known.find((person3) => Text.key(person3.name) === Text.key(name));
+        const person2 = match ?? await this.create({ name });
+        if (!match) known.push(person2);
+        if (!ids.includes(person2.id)) ids.push(person2.id);
       }
       return ids;
     }
     async update(id, input) {
       const existing = await Records.require(this.people.get(id), "Person not found.");
       const { name, details } = this.normalize(input);
-      const person = Records.patch(existing, { name, ...details, updatedAt: Records.now() });
-      await this.people.save(person);
-      return person;
+      const person2 = Records.patch(existing, { name, ...details, updatedAt: Records.now() });
+      await this.people.save(person2);
+      return person2;
     }
     async delete(id) {
       const [encounters, itinerary] = await Promise.all([this.encounters.list(), this.itinerary.list()]);
@@ -6504,20 +7181,20 @@
     }
   };
   function answerFrom(journey, ask) {
-    const { money: money3 } = journey;
+    const { money: money2 } = journey;
     switch (ask.kind) {
       case "spent": {
         const words2 = ask.on?.toLocaleLowerCase();
-        const byName2 = words2 ? money3.categories.find((category2) => category2.name.toLocaleLowerCase().startsWith(words2)) : void 0;
+        const byName2 = words2 ? money2.categories.find((category2) => category2.name.toLocaleLowerCase().startsWith(words2)) : void 0;
         const guessed = words2 && !byName2 ? spendingCategoryOf(words2) : void 0;
-        const category = byName2 ?? (guessed ? money3.categories.find((entry) => entry.name === guessed) : void 0);
-        const expenses = money3.expenses.filter(({ expense, category: filed }) => (!ask.day || expense.occurredOn === ask.day) && (!words2 || (category ? filed?.id === category.id : (expense.note ?? "").toLocaleLowerCase().includes(words2))));
+        const category = byName2 ?? (guessed ? money2.categories.find((entry) => entry.name === guessed) : void 0);
+        const expenses = money2.expenses.filter(({ expense: expense2, category: filed }) => (!ask.day || expense2.occurredOn === ask.day) && (!words2 || (category ? filed?.id === category.id : (expense2.note ?? "").toLocaleLowerCase().includes(words2))));
         const sums = /* @__PURE__ */ new Map();
-        for (const { expense, category: filed } of expenses) sums.set(filed?.name ?? "Other", (sums.get(filed?.name ?? "Other") ?? 0) + expense.amount);
+        for (const { expense: expense2, category: filed } of expenses) sums.set(filed?.name ?? "Other", (sums.get(filed?.name ?? "Other") ?? 0) + expense2.amount);
         return {
           kind: "spent",
-          total: expenses.reduce((sum2, { expense }) => sum2 + expense.amount, 0),
-          currency: money3.settings.currency,
+          total: expenses.reduce((sum2, { expense: expense2 }) => sum2 + expense2.amount, 0),
+          currency: money2.settings.currency,
           count: expenses.length,
           ...ask.on ? { on: category?.name ?? ask.on } : {},
           ...ask.day ? { day: ask.day } : {},
@@ -6536,10 +7213,10 @@
       case "left":
         return { kind: "left", mode: journey.things.mode, names: journey.things.pending.map((entry) => entry.item.name), total: journey.things.total };
       case "owed": {
-        const open = money3.payables.filter(({ payable }) => !payable.paid);
+        const open = money2.payables.filter(({ payable }) => !payable.paid);
         return {
           kind: "owed",
-          currency: money3.settings.currency,
+          currency: money2.settings.currency,
           total: open.reduce((sum2, { payable }) => sum2 + (payable.amount ?? 0), 0),
           entries: open.map(({ payable }) => ({ title: payable.title, ...payable.amount !== void 0 ? { amount: payable.amount } : {}, ...payable.dueDate ? { dueDate: payable.dueDate } : {} }))
         };
@@ -6559,11 +7236,11 @@
     return counts;
   }
   var CaptureService = class {
-    constructor(trips, packing, library, money3, itinerary, tasks, preparation, remember, inbox, goalsHabits, people, documents, travel) {
+    constructor(trips, packing, library, money2, itinerary, tasks, preparation, remember, inbox, goalsHabits, people, documents, travel) {
       this.trips = trips;
       this.packing = packing;
       this.library = library;
-      this.money = money3;
+      this.money = money2;
       this.itinerary = itinerary;
       this.tasks = tasks;
       this.preparation = preparation;
@@ -6761,11 +7438,11 @@
     return scored.filter((entry) => entry.score === top).map((entry) => entry.option);
   }
   var ActService = class {
-    constructor(journeys, packing, library, money3, itinerary, tasks, preparation) {
+    constructor(journeys, packing, library, money2, itinerary, tasks, preparation) {
       this.journeys = journeys;
       this.packing = packing;
       this.library = library;
-      this.money = money3;
+      this.money = money2;
       this.itinerary = itinerary;
       this.tasks = tasks;
       this.preparation = preparation;
@@ -6811,15 +7488,15 @@
         case "expense": {
           const entry = journey.money.expenses.find((each) => each.expense.id === candidate.id);
           if (!entry) throw new Error(`${name} is no longer here.`);
-          const { expense, category } = entry;
-          const fields = { amount: expense.amount, occurredOn: expense.occurredOn, ...category ? { categoryName: category.name } : {}, ...expense.note ? { note: expense.note } : {}, ...expense.place ? { place: expense.place } : {}, ...expense.paymentMethod ? { paymentMethod: expense.paymentMethod } : {} };
+          const { expense: expense2, category } = entry;
+          const fields = { amount: expense2.amount, occurredOn: expense2.occurredOn, ...category ? { categoryName: category.name } : {}, ...expense2.note ? { note: expense2.note } : {}, ...expense2.place ? { place: expense2.place } : {}, ...expense2.paymentMethod ? { paymentMethod: expense2.paymentMethod } : {} };
           if (change.kind === "amount") {
-            await this.money.updateExpense(expense.id, { ...fields, amount: change.to });
+            await this.money.updateExpense(expense2.id, { ...fields, amount: change.to });
             return { label: `${name} corrected`, undo: async () => {
-              await this.money.updateExpense(expense.id, fields);
+              await this.money.updateExpense(expense2.id, fields);
             } };
           }
-          const removed = await this.money.deleteExpense(expense.id);
+          const removed = await this.money.deleteExpense(expense2.id);
           return { label: `${name} removed`, undo: async () => {
             if (removed) await this.money.restoreExpense(removed);
           } };
@@ -6932,12 +7609,12 @@
     const plans = timeline.filter((entry) => entry.kind === "event").map((entry) => ({ name: entry.title, entry }));
     const todos = timeline.filter((entry) => entry.kind === "task" || entry.kind === "prep").map((entry) => ({ name: entry.title, entry }));
     const make = (record, id, name, change) => ({ record, id, name, change, currency });
-    const thing = (change) => best(act.target, things).flatMap(({ entry }) => {
+    const thing2 = (change) => best(act.target, things).flatMap(({ entry }) => {
       const next = change(entry);
       return next ? [make("thing", entry.tripItem.id, entry.item.name, next)] : [];
     });
     const removing = () => [
-      ...thing(() => ({ kind: "remove" })),
+      ...thing2(() => ({ kind: "remove" })),
       ...best(act.target, expenses).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "remove" })),
       ...best(act.target, payables).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "remove" })),
       ...best(act.target, plans).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
@@ -6946,22 +7623,22 @@
     switch (act.verb) {
       case "pack": {
         const to = journey.things.mode === "return" ? "return-packed" : "packed";
-        return thing(({ tripItem }) => tripItem.state === to ? void 0 : { kind: "state", from: tripItem.state, to });
+        return thing2(({ tripItem }) => tripItem.state === to ? void 0 : { kind: "state", from: tripItem.state, to });
       }
       case "unpack": {
         const to = journey.phase === "after" || journey.phase === "return" ? "home" : "need";
-        return thing(({ tripItem }) => tripItem.state === to || tripItem.state === "ready" ? void 0 : { kind: "state", from: tripItem.state, to });
+        return thing2(({ tripItem }) => tripItem.state === to || tripItem.state === "ready" ? void 0 : { kind: "state", from: tripItem.state, to });
       }
       case "rename":
-        return act.to ? thing(() => ({ kind: "rename", to: act.to ?? "" })) : [];
+        return act.to ? thing2(() => ({ kind: "rename", to: act.to ?? "" })) : [];
       case "quantity":
-        return thing(({ tripItem }) => tripItem.quantity === act.amount ? void 0 : { kind: "quantity", from: tripItem.quantity, to: act.amount ?? 1 });
+        return thing2(({ tripItem }) => tripItem.quantity === act.amount ? void 0 : { kind: "quantity", from: tripItem.quantity, to: act.amount ?? 1 });
       case "move": {
-        if (act.to) return thing(({ item }) => ({ kind: "group", from: item.category ?? "Other", to: act.to ?? "" }));
+        if (act.to) return thing2(({ item }) => ({ kind: "group", from: item.category ?? "Other", to: act.to ?? "" }));
         const when2 = act.when;
         if (!when2) return [];
-        const timed = [...best(act.target, plans), ...best(act.target, todos.filter(({ entry }) => entry.kind === "task"))];
-        return timed.flatMap(({ entry }) => {
+        const timed2 = [...best(act.target, plans), ...best(act.target, todos.filter(({ entry }) => entry.kind === "task"))];
+        return timed2.flatMap(({ entry }) => {
           const tz = entry.timeZone ?? zone;
           const from = entry.at ? Temporal.instantToTripLocal(entry.at, tz) : "";
           const date = when2.date ?? (from.slice(0, 10) || journey.today);
@@ -6986,7 +7663,7 @@
           ...best(act.target, todos).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" }))
         ];
       case "met":
-        return best(act.target, journey.glance.company.expected).map((person) => make("person", person.planId, person.name, { kind: "met", plan: person.plan }));
+        return best(act.target, journey.glance.company.expected).map((person2) => make("person", person2.planId, person2.name, { kind: "met", plan: person2.plan }));
       case "paid":
         return best(act.target, payables.filter(({ entry }) => !entry.payable.paid)).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "paid", ...(act.amount ?? entry.payable.amount) !== void 0 ? { amount: act.amount ?? entry.payable.amount } : {} }));
       case "remove":
@@ -7088,18 +7765,18 @@
       localStorage.setItem(KEY, choice);
     } catch {
     }
-    remembered2 = choice;
+    remembered = choice;
     window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: choice }));
   }
-  var remembered2;
+  var remembered;
   function shortcut() {
-    remembered2 ?? (remembered2 = readShortcut());
-    return remembered2;
+    remembered ?? (remembered = readShortcut());
+    return remembered;
   }
   if (typeof window !== "undefined") {
     window.addEventListener("storage", (event) => {
       if (event.key !== KEY) return;
-      remembered2 = void 0;
+      remembered = void 0;
       window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: shortcut() }));
     });
   }
@@ -7108,7 +7785,7 @@
     return {
       things: { done: journey.things.done.length, total: journey.things.total },
       ...journey.temporal === "active" && habits.length ? { habits: { done: habits.filter(({ status }) => status.satisfied).length, total: habits.length } } : {},
-      expectedToday: journey.glance.company.expected.some((person) => person.isToday)
+      expectedToday: journey.glance.company.expected.some((person2) => person2.isToday)
     };
   }
 
@@ -7293,9 +7970,9 @@
       element.animate([{ transform: `translate(${own.x}px, ${own.y}px)` }, { transform: "none" }], { duration: MOTION.move, easing: MOTION.land });
     });
   }
-  function morph(root, content) {
+  function morph(root, content2) {
     const template = document.createElement("template");
-    template.innerHTML = content.value;
+    template.innerHTML = content2.value;
     const animate = !reducedMotion() && typeof root.animate === "function";
     const before = animate ? measure(root) : null;
     patchChildren(root, template.content);
@@ -7336,12 +8013,12 @@
     const target = event.target;
     return target instanceof Element ? target.closest(`[${attribute}]`) : null;
   }
-  function formValue(form, name) {
-    const field = form.elements.namedItem(name);
+  function formValue(form2, name) {
+    const field = form2.elements.namedItem(name);
     return field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement ? field.value : "";
   }
-  function formChecked(form, name) {
-    const field = form.elements.namedItem(name);
+  function formChecked(form2, name) {
+    const field = form2.elements.namedItem(name);
     return field instanceof HTMLInputElement ? field.checked : false;
   }
   function errorMessage(error) {
@@ -7472,8 +8149,8 @@
     });
     dialog.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const form = event.target;
-      if (form instanceof HTMLFormElement && options.onSubmit && await options.onSubmit(form, handle) === true) handle.close();
+      const form2 = event.target;
+      if (form2 instanceof HTMLFormElement && options.onSubmit && await options.onSubmit(form2, handle) === true) handle.close();
     });
     dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
@@ -7726,7 +8403,7 @@
     }
     return cached;
   }
-  function money2(amount, currency) {
+  function money(amount, currency) {
     const whole = Math.abs(amount % 1) < 5e-3;
     try {
       return numberFormat({ style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(amount);
@@ -7823,7 +8500,7 @@
   }
 
   // src/presentation/screens/section.ts
-  function sectionFrame(trip, title, lead, content) {
+  function sectionFrame(trip, title, lead, content2) {
     return html`<div class="page section-page" style="--hue:${tripHue(trip.id)}">
         <nav class="topbar"><a class="topbar__back" href="${Routes.trip(trip.id)}">${icon("back")}<span>${trip.name}</span></a></nav>
         <header class="page-head">
@@ -7831,7 +8508,7 @@
             <h1 class="page-head__title" tabindex="-1" data-focus-target>${title}</h1>
             <p class="page-head__lead">${lead}</p>
         </header>
-        ${content}
+        ${content2}
     </div>`;
   }
   function adder(name, placeholder, label2) {
@@ -7842,14 +8519,14 @@
   }
 
   // src/presentation/screens/directory.ts
-  function frame(title, lead, content) {
+  function frame(title, lead, content2) {
     return html`<div class="page">
         <nav class="topbar"><a class="topbar__back" href="#/settings">${icon("back")}<span>Settings</span></a></nav>
         <header class="page-head">
             <h1 class="page-head__title" tabindex="-1" data-focus-target>${title}</h1>
             <p class="page-head__lead">${lead}</p>
         </header>
-        ${content}
+        ${content2}
     </div>`;
   }
   var PeopleDirectoryScreen = class {
@@ -7869,9 +8546,9 @@
       });
       root.addEventListener("submit", async (event) => {
         event.preventDefault();
-        const form = event.target;
-        if (!(form instanceof HTMLFormElement)) return;
-        const { name, detail } = splitDetail(formValue(form, "line"));
+        const form2 = event.target;
+        if (!(form2 instanceof HTMLFormElement)) return;
+        const { name, detail } = splitDetail(formValue(form2, "line"));
         if (!name) return;
         try {
           await this.context.deps.people.create({ name, ...detail ? { notes: detail } : {} });
@@ -7899,16 +8576,16 @@
             </section>`));
     }
     open(entry) {
-      const person = entry.person;
+      const person2 = entry.person;
       const body = (message = "") => html`<form class="form">
-            <label class="field field--hero"><span class="field__label">Name</span><input name="name" maxlength="120" required value="${person.name}"></label>
+            <label class="field field--hero"><span class="field__label">Name</span><input name="name" maxlength="120" required value="${person2.name}"></label>
             <div class="field-row">
-                <label class="field"><span class="field__label">Phone</span><input name="phone" type="tel" maxlength="80" value="${person.phone ?? ""}"></label>
-                <label class="field"><span class="field__label">Email</span><input name="email" type="email" maxlength="180" value="${person.email ?? ""}"></label>
+                <label class="field"><span class="field__label">Phone</span><input name="phone" type="tel" maxlength="80" value="${person2.phone ?? ""}"></label>
+                <label class="field"><span class="field__label">Email</span><input name="email" type="email" maxlength="180" value="${person2.email ?? ""}"></label>
             </div>
-            <label class="field"><span class="field__label">Other contact</span><input name="other" maxlength="240" placeholder="WhatsApp, address…" value="${person.otherContact ?? ""}"></label>
-            <label class="field"><span class="field__label">Link</span><input name="social" type="url" maxlength="500" placeholder="https://" value="${person.socialLink ?? ""}"></label>
-            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${person.notes ?? ""}</textarea></label>
+            <label class="field"><span class="field__label">Other contact</span><input name="other" maxlength="240" placeholder="WhatsApp, address…" value="${person2.otherContact ?? ""}"></label>
+            <label class="field"><span class="field__label">Link</span><input name="social" type="url" maxlength="500" placeholder="https://" value="${person2.socialLink ?? ""}"></label>
+            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${person2.notes ?? ""}</textarea></label>
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
                 <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
@@ -7916,17 +8593,17 @@
             </div>
         </form>`;
       openSheet({
-        title: person.name,
+        title: person2.name,
         body: body(),
-        onSubmit: async (form, sheet) => {
+        onSubmit: async (form2, sheet) => {
           try {
-            await this.context.deps.people.update(person.id, {
-              name: formValue(form, "name"),
-              phone: formValue(form, "phone"),
-              email: formValue(form, "email"),
-              otherContact: formValue(form, "other"),
-              socialLink: formValue(form, "social"),
-              notes: formValue(form, "notes")
+            await this.context.deps.people.update(person2.id, {
+              name: formValue(form2, "name"),
+              phone: formValue(form2, "phone"),
+              email: formValue(form2, "email"),
+              otherContact: formValue(form2, "other"),
+              socialLink: formValue(form2, "social"),
+              notes: formValue(form2, "notes")
             });
             this.context.changed();
             await this.refresh();
@@ -7937,9 +8614,9 @@
           }
         },
         onAction: async (action, sheet) => {
-          if (action.dataset.act !== "delete" || !await confirmSheet(`Delete ${person.name}?`, "They'll be removed from your People.", "Delete", true)) return false;
+          if (action.dataset.act !== "delete" || !await confirmSheet(`Delete ${person2.name}?`, "They'll be removed from your People.", "Delete", true)) return false;
           try {
-            await this.context.deps.people.delete(person.id);
+            await this.context.deps.people.delete(person2.id);
             this.context.changed();
             await this.refresh();
             return true;
@@ -7976,9 +8653,9 @@
       });
       root.addEventListener("submit", async (event) => {
         event.preventDefault();
-        const form = event.target;
-        if (!(form instanceof HTMLFormElement)) return;
-        const { name, detail } = splitDetail(formValue(form, "line"));
+        const form2 = event.target;
+        if (!(form2 instanceof HTMLFormElement)) return;
+        const { name, detail } = splitDetail(formValue(form2, "line"));
         if (!name) return;
         const kind = guessDocumentKind(name);
         try {
@@ -8025,14 +8702,14 @@
       openSheet({
         title: document2.title,
         body: body(),
-        onSubmit: async (form, sheet) => {
+        onSubmit: async (form2, sheet) => {
           try {
             await this.context.deps.documents.update(document2.id, {
-              title: formValue(form, "title"),
+              title: formValue(form2, "title"),
               kind,
-              referenceNumber: formValue(form, "reference"),
-              externalUrl: formValue(form, "url"),
-              notes: formValue(form, "notes")
+              referenceNumber: formValue(form2, "reference"),
+              externalUrl: formValue(form2, "url"),
+              notes: formValue(form2, "notes")
             });
             this.context.changed();
             await this.refresh();
@@ -8094,10 +8771,10 @@
     const detail = {
       things: things.total ? `${things.done.length}/${things.total} ${thingsWord[things.mode]}` : "",
       days: next?.at && !next.allDay && next.timeZone ? `next ${clock(next.at, next.timeZone)}` : planned ? `${planned} planned` : "",
-      money: g.money.spent ? `${money2(g.money.spent, currency)} spent` : g.money.toPay ? `${money2(g.money.toPay, currency)} to pay` : "",
+      money: g.money.spent ? `${money(g.money.spent, currency)} spent` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "",
       journal: journey.more.journal ? plural2(journey.more.journal, "entry", "entries") : "",
       rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length} today` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length} goals` : "",
-      company: g.company.expected.some((person) => person.isToday) ? "someone today" : journey.phase === "before" && g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.people.length ? `${g.company.people.length} met` : g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.places.length ? plural2(g.company.places.length, "place") : ""
+      company: g.company.expected.some((person2) => person2.isToday) ? "someone today" : journey.phase === "before" && g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.people.length ? `${g.company.people.length} met` : g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.places.length ? plural2(g.company.places.length, "place") : ""
     };
     return html`<nav class="chapters" aria-label="Parts of this journey">
         ${order.map((chapter) => html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="${chapter}" data-key="chapter-${chapter}">
@@ -8123,8 +8800,8 @@
   }
   function ribbonDays(journey) {
     const ahead = journey.glance.days.filter((day) => !day.isPast);
-    const known2 = new Set(ahead.map((day) => day.date));
-    const extra = journey.timeline.filter((group) => group.key === "day" && group.date && !known2.has(group.date)).map((group) => ({ date: group.date ?? journey.today, count: group.entries.length, spent: 0, isToday: group.date === journey.today, isPast: false }));
+    const known = new Set(ahead.map((day) => day.date));
+    const extra = journey.timeline.filter((group) => group.key === "day" && group.date && !known.has(group.date)).map((group) => ({ date: group.date ?? journey.today, count: group.entries.length, spent: 0, isToday: group.date === journey.today, isPast: false }));
     const days = [...ahead, ...extra].sort((a, b) => a.date.localeCompare(b.date));
     return days.length ? days : journey.glance.days.slice(-1);
   }
@@ -8171,7 +8848,7 @@
     </div>`;
   }
   function momentRow(entry, currency, onRail = false) {
-    const time = entry.kind === "payment" ? entry.amount !== void 0 ? money2(entry.amount, currency) : "" : entry.span && entry.allDay ? `${entry.span.day} of ${entry.span.of}` : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
+    const time = entry.kind === "payment" ? entry.amount !== void 0 ? money(entry.amount, currency) : "" : entry.span && entry.allDay ? `${entry.span.day} of ${entry.span.of}` : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
     const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
     return html`<li class="moment moment--${entry.kind} ${entry.done ? "is-done" : ""} ${onRail ? "moment--rail" : ""}" data-key="${entry.kind}-${entry.id}">
         ${onRail ? html`<span class="moment__clock">${time || (entry.allDay ? "all day" : "")}</span>` : ""}
@@ -8181,7 +8858,7 @@
         <button class="moment__body" type="button" data-act="open-moment" data-kind="${entry.kind}" data-id="${entry.id}">
             ${onRail ? glyph ? html`<span class="moment__time">${glyph}</span>` : "" : html`<span class="moment__time">${time || glyph}</span>`}
             <span class="moment__title">${entry.title}</span>
-            ${entry.people?.length ? html`<span class="moment__faces" aria-label="${entry.people.map((person) => `${person.name}${person.met ? "" : ", not met yet"}`).join("; ")}">${entry.people.slice(0, 4).map((person) => faceMark(person.name, !person.met))}</span>` : ""}
+            ${entry.people?.length ? html`<span class="moment__faces" aria-label="${entry.people.map((person2) => `${person2.name}${person2.met ? "" : ", not met yet"}`).join("; ")}">${entry.people.slice(0, 4).map((person2) => faceMark(person2.name, !person2.met))}</span>` : ""}
             ${entry.location ? html`<span class="moment__where">${icon("pin", "icon icon--xs")}${entry.location}</span>` : ""}
         </button>
     </li>`;
@@ -8190,24 +8867,24 @@
     const g = journey.glance.money;
     const currency = journey.money.settings.currency;
     const remaining = g.budget !== void 0 ? g.budget - g.spent : void 0;
-    const sub = remaining !== void 0 ? remaining < 0 ? html`<span class="is-over">${money2(-remaining, currency)} over budget</span>` : `${money2(remaining, currency)} left of ${money2(g.budget ?? 0, currency)}` : g.spent ? `Spent over ${plural2(journey.glance.days.filter((day) => day.spent > 0).length, "day")}` : "Log spending, or set a budget";
+    const sub = remaining !== void 0 ? remaining < 0 ? html`<span class="is-over">${money(-remaining, currency)} over budget</span>` : `${money(remaining, currency)} left of ${money(g.budget ?? 0, currency)}` : g.spent ? `Spent over ${plural2(journey.glance.days.filter((day) => day.spent > 0).length, "day")}` : "Log spending, or set a budget";
     const spentCategories = g.categories.filter((category) => category.amount > 0);
     const scale = Math.max(g.spent, g.budget ?? 0) || 1;
     const days = journey.glance.days.length <= 21 ? journey.glance.days : journey.glance.days.filter((day) => day.spent > 0 || day.isToday);
     const peak = Math.max(...days.map((day) => day.spent), 1);
     return html`<section class="card chapter chapter--money ${remaining !== void 0 && remaining < 0 ? "is-over" : ""}" id="chapter-money" aria-labelledby="chapter-money-title">
         ${chapterHead("money", "Money", sub, html`<button class="icon-btn icon-btn--sm" type="button" data-act="money" aria-label="Open money">${icon("arrow", "icon icon--sm")}</button>`)}
-        <button class="purse" type="button" data-act="money" aria-label="Open money: ${money2(g.spent, currency)} spent">
-            <span class="purse__figure">${money2(g.spent, currency)}<small>spent</small></span>
+        <button class="purse" type="button" data-act="money" aria-label="Open money: ${money(g.spent, currency)} spent">
+            <span class="purse__figure">${money(g.spent, currency)}<small>spent</small></span>
             ${spentCategories.length || g.budget !== void 0 ? html`<span class="spendbar" aria-hidden="true">
                 ${spentCategories.map((category, index) => html`<i style="flex-grow:${category.amount / scale};--shift:${index * 47}"></i>`)}
                 ${remaining !== void 0 && remaining > 0 ? html`<i class="spendbar__rest" style="flex-grow:${remaining / scale}"></i>` : ""}
             </span>` : ""}
-            ${spentCategories.length ? html`<span class="purse__legend">${spentCategories.slice(0, 3).map((category, index) => html`<span style="--shift:${index * 47}"><i></i>${category.name} <b>${money2(category.amount, currency)}</b></span>`)}</span>` : ""}
+            ${spentCategories.length ? html`<span class="purse__legend">${spentCategories.slice(0, 3).map((category, index) => html`<span style="--shift:${index * 47}"><i></i>${category.name} <b>${money(category.amount, currency)}</b></span>`)}</span>` : ""}
             ${g.spent > 0 && days.length > 1 ? html`<span class="spenddays" aria-hidden="true">
                 ${days.map((day) => html`<span class="spenddays__day ${day.isToday ? "is-today" : ""} ${day.isPast || day.isToday ? "" : "is-ahead"}"><i style="--h:${(day.spent / peak).toFixed(3)}"></i><small>${weekday(day.date).charAt(0)}</small></span>`)}
             </span>` : ""}
-            ${g.toPay ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${money2(g.toPay, currency)} still to pay</span>` : ""}
+            ${g.toPay ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${money(g.toPay, currency)} still to pay</span>` : ""}
         </button>
     </section>`;
   }
@@ -8289,8 +8966,8 @@
       ),
       money: tile(
         "money",
-        money2(g.money.spent, currency),
-        g.money.budget !== void 0 ? `${money2(Math.max(0, g.money.budget - g.money.spent), currency)} left` : g.money.toPay ? `${money2(g.money.toPay, currency)} to pay` : "spent",
+        money(g.money.spent, currency),
+        g.money.budget !== void 0 ? `${money(Math.max(0, g.money.budget - g.money.spent), currency)} left` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "spent",
         g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "" : "is-ahead"}" style="--h:${(day.spent / Math.max(...g.days.map((each) => each.spent), 1)).toFixed(3)}"></i>`)}</span>` : ""
       ),
       journal: tile(
@@ -8307,9 +8984,9 @@
       company: tile(
         "company",
         g.company.people.length || g.company.expected.length ? html`<span class="tile__faces">${[
-          ...g.company.people.map((person) => ({ name: person.name, expected: false })),
-          ...g.company.expected.map((person) => ({ name: person.name, expected: true }))
-        ].slice(0, 4).map((person) => html`<i class="${person.expected ? "is-expected" : ""}" style="--face:${hueOf(person.name)}">${person.name.charAt(0).toLocaleUpperCase()}</i>`)}</span>` : g.company.places.length ? `${g.company.places.length}` : "Nobody yet",
+          ...g.company.people.map((person2) => ({ name: person2.name, expected: false })),
+          ...g.company.expected.map((person2) => ({ name: person2.name, expected: true }))
+        ].slice(0, 4).map((person2) => html`<i class="${person2.expected ? "is-expected" : ""}" style="--face:${hueOf(person2.name)}">${person2.name.charAt(0).toLocaleUpperCase()}</i>`)}</span>` : g.company.places.length ? `${g.company.places.length}` : "Nobody yet",
         g.company.people.length || g.company.places.length || g.company.expected.length ? [g.company.people.length ? plural2(g.company.people.length, "person", "people") : "", g.company.expected.length ? `${g.company.expected.length} expected` : "", g.company.places.length ? plural2(g.company.places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet"
       )
     };
@@ -8323,14 +9000,14 @@
     const { people, places, expected } = journey.glance.company;
     const sub = people.length || places.length || expected.length ? [people.length ? plural2(people.length, "person", "people") : "", expected.length ? `${expected.length} expected` : "", places.length ? plural2(places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet, where you linger";
     const href = Routes.tripSection(journey.trip.id, "people");
-    const metFaces = people.slice(0, 8).map((person) => html`<a class="face" href="${href}" data-key="face-${person.id}" title="${person.context ?? person.name}">
-            <span class="face__avatar" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
-            <span class="face__name">${person.name.split(/\s+/)[0] ?? person.name}</span>
+    const metFaces = people.slice(0, 8).map((person2) => html`<a class="face" href="${href}" data-key="face-${person2.id}" title="${person2.context ?? person2.name}">
+            <span class="face__avatar" style="--face:${hueOf(person2.name)}" aria-hidden="true">${person2.name.charAt(0).toLocaleUpperCase()}</span>
+            <span class="face__name">${person2.name.split(/\s+/)[0] ?? person2.name}</span>
         </a>`);
-    const expectedFaces = expected.slice(0, 8).map((person) => html`<a class="face" href="${href}" data-key="face-${person.id}" title="${person.plan}">
-            <span class="face__avatar is-expected" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
-            <span class="face__name">${person.name.split(/\s+/)[0] ?? person.name}</span>
-            <span class="visually-hidden">, expected ${person.isToday ? "today" : ""}</span>
+    const expectedFaces = expected.slice(0, 8).map((person2) => html`<a class="face" href="${href}" data-key="face-${person2.id}" title="${person2.plan}">
+            <span class="face__avatar is-expected" style="--face:${hueOf(person2.name)}" aria-hidden="true">${person2.name.charAt(0).toLocaleUpperCase()}</span>
+            <span class="face__name">${person2.name.split(/\s+/)[0] ?? person2.name}</span>
+            <span class="visually-hidden">, expected ${person2.isToday ? "today" : ""}</span>
         </a>`);
     const faces = journey.phase === "before" ? [...expectedFaces, ...metFaces] : [...metFaces, ...expectedFaces];
     return html`<section class="card chapter chapter--company" id="chapter-company" aria-labelledby="chapter-company-title">
@@ -8632,13 +9309,13 @@
     openSheet({
       title: existing ? "Edit journey" : "A new journey",
       body: body(),
-      async onSubmit(form, sheet) {
+      async onSubmit(form2, sheet) {
         const input = {
-          name: formValue(form, "name"),
-          kind: formChecked(form, "extended") ? "extended" : "short",
-          startDate: formValue(form, "startDate"),
-          endDate: formValue(form, "endDate"),
-          timeZone: formValue(form, "timeZone") || zone
+          name: formValue(form2, "name"),
+          kind: formChecked(form2, "extended") ? "extended" : "short",
+          startDate: formValue(form2, "startDate"),
+          endDate: formValue(form2, "endDate"),
+          timeZone: formValue(form2, "timeZone") || zone
         };
         try {
           if (existing) {
@@ -9096,19 +9773,19 @@
             <div class="card__actions"><button class="btn btn--soft" type="submit">${entry ? "Update" : "Save"}</button></div>
         </form>`;
     }
-    async onSubmit(form) {
-      if (form.dataset.form === "rhythm-line") {
-        await this.addRhythm(form);
+    async onSubmit(form2) {
+      if (form2.dataset.form === "rhythm-line") {
+        await this.addRhythm(form2);
         return;
       }
-      const content = formValue(form, "content");
+      const content2 = formValue(form2, "content");
       try {
-        if (form.dataset.form === "reflection") {
-          await this.context.deps.remember.saveFinalReflection(this.tripId, content);
+        if (form2.dataset.form === "reflection") {
+          await this.context.deps.remember.saveFinalReflection(this.tripId, content2);
           toast("Kept", void 0, "good");
         } else {
-          await this.context.deps.remember.createJournalEntry(this.tripId, { type: this.type, content, pinnedToToday: this.pin });
-          form.reset();
+          await this.context.deps.remember.createJournalEntry(this.tripId, { type: this.type, content: content2, pinnedToToday: this.pin });
+          form2.reset();
           this.pin = false;
           haptic(6);
         }
@@ -9119,8 +9796,8 @@
       }
     }
     /** One line: "stretch daily" is a habit, anything else an intention for the journey. */
-    async addRhythm(form) {
-      const text = formValue(form, "line").trim();
+    async addRhythm(form2) {
+      const text = formValue(form2, "line").trim();
       if (!text) return;
       try {
         const parsed = parseHabit(text);
@@ -9128,7 +9805,7 @@
         if (habit.cadence === "flexible") await this.context.deps.goalsHabits.createGoal(this.tripId, { title: habit.title });
         else await this.context.deps.goalsHabits.createHabit(this.tripId, habit);
         haptic(6);
-        form.reset();
+        form2.reset();
         toast(habit.cadence === "flexible" ? "An intention for this journey" : `A ${habit.cadence} habit`, void 0, "good");
         this.context.changed();
         await this.refresh();
@@ -9157,14 +9834,14 @@
       openSheet({
         title: "Entry",
         body: body(),
-        onSubmit: async (form, sheet) => {
+        onSubmit: async (form2, sheet) => {
           try {
             await this.context.deps.remember.updateJournalEntry(entry.id, {
               type,
-              content: formValue(form, "content"),
-              occurredAtLocal: formValue(form, "when"),
-              pinnedToToday: formChecked(form, "pinned"),
-              importantUntil: formValue(form, "until")
+              content: formValue(form2, "content"),
+              occurredAtLocal: formValue(form2, "when"),
+              pinnedToToday: formChecked(form2, "pinned"),
+              importantUntil: formValue(form2, "until")
             });
             this.context.changed();
             await this.refresh();
@@ -9290,14 +9967,14 @@
     openSheet({
       title: "To do",
       body: body(),
-      async onSubmit(form, sheet) {
-        const date = formValue(form, "date");
-        const time = formValue(form, "time");
+      async onSubmit(form2, sheet) {
+        const date = formValue(form2, "date");
+        const time = formValue(form2, "time");
         try {
           await context.deps.tasks.update(id, {
-            title: formValue(form, "title"),
-            priority: formChecked(form, "important") ? "important" : "normal",
-            note: formValue(form, "note"),
+            title: formValue(form2, "title"),
+            priority: formChecked(form2, "important") ? "important" : "normal",
+            note: formValue(form2, "note"),
             ...date ? { dueAtLocal: `${date}T${time || "00:00"}` } : {}
           });
           context.changed();
@@ -9326,9 +10003,9 @@
       title: "Before you go",
       className: "sheet--compact",
       body: body(),
-      async onSubmit(form, sheet) {
+      async onSubmit(form2, sheet) {
         try {
-          await context.deps.preparation.update(id, { title: formValue(form, "title") });
+          await context.deps.preparation.update(id, { title: formValue(form2, "title") });
           context.changed();
           await done();
           return true;
@@ -9378,14 +10055,14 @@
         </fieldset>
         <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1200" placeholder="Booking number, what to bring…">${event.notes ?? ""}</textarea></label>
         <fieldset class="choices"><legend class="field__label">With</legend>
-            ${people.map(({ person }) => html`<button class="chip ${chosenPeople.has(person.id) ? "is-on" : ""}" type="button" data-act="person" data-id="${person.id}">${person.name}</button>`)}
+            ${people.map(({ person: person2 }) => html`<button class="chip ${chosenPeople.has(person2.id) ? "is-on" : ""}" type="button" data-act="person" data-id="${person2.id}">${person2.name}</button>`)}
             <input class="choices__new" name="newPeople" maxlength="300" placeholder="${people.length ? "Someone new" : "Who you'll meet: Ravi, Meera"}" aria-label="Add someone to this plan" autocomplete="off">
         </fieldset>
         <details class="disclosure" data-keep-open ${chosenExpenses.size || documentNames || event.timeZone ? "open" : ""}>
             <summary>Documents, spending, time zone</summary>
             <label class="field"><span class="field__label">Documents</span><input name="documents" maxlength="700" placeholder="Train ticket, hotel booking" value="${documentNames}"></label>
             ${moneyCatalog.expenses.length ? html`<fieldset class="choices"><legend class="field__label">Spending for this</legend>
-                ${moneyCatalog.expenses.slice(0, 20).map(({ expense }) => html`<button class="chip ${chosenExpenses.has(expense.id) ? "is-on" : ""}" type="button" data-act="expense" data-id="${expense.id}">${expense.note ?? "Expense"} · ${money2(expense.amount, currency)}</button>`)}
+                ${moneyCatalog.expenses.slice(0, 20).map(({ expense: expense2 }) => html`<button class="chip ${chosenExpenses.has(expense2.id) ? "is-on" : ""}" type="button" data-act="expense" data-id="${expense2.id}">${expense2.note ?? "Expense"} · ${money(expense2.amount, currency)}</button>`)}
             </fieldset>` : ""}
             <label class="field"><span class="field__label">Time zone</span><input name="timeZone" list="time-zones" maxlength="64" autocomplete="off" spellcheck="false" value="${zone}"></label>
             <p class="muted small">The day and time above are read in this zone, so a flight can keep the clock of where it lands.</p>
@@ -9400,22 +10077,22 @@
     openSheet({
       title: "Plan",
       body: body(),
-      async onSubmit(form, sheet) {
+      async onSubmit(form2, sheet) {
         try {
-          const newNames = formValue(form, "newPeople").split(/\s*(?:,|&|\band\b)\s*/i).map((name) => name.trim()).filter(Boolean);
+          const newNames = formValue(form2, "newPeople").split(/\s*(?:,|&|\band\b)\s*/i).map((name) => name.trim()).filter(Boolean);
           for (const personId of newNames.length ? await context.deps.people.idsFor(newNames) : []) chosenPeople.add(personId);
           await context.deps.itinerary.update(id, {
-            title: formValue(form, "title"),
+            title: formValue(form2, "title"),
             // No time given, or "All day": the plan belongs to the whole day.
-            allDay: formChecked(form, "allDay") || !formValue(form, "time"),
-            startsAtLocal: `${formValue(form, "date")}T${formValue(form, "time") || "00:00"}`,
-            endDate: formValue(form, "until"),
-            timeZone: formValue(form, "timeZone").trim() || trip.timeZone,
-            location: formValue(form, "location"),
-            notes: formValue(form, "notes"),
+            allDay: formChecked(form2, "allDay") || !formValue(form2, "time"),
+            startsAtLocal: `${formValue(form2, "date")}T${formValue(form2, "time") || "00:00"}`,
+            endDate: formValue(form2, "until"),
+            timeZone: formValue(form2, "timeZone").trim() || trip.timeZone,
+            location: formValue(form2, "location"),
+            notes: formValue(form2, "notes"),
             reminderMinutesBefore: reminder === "" ? null : reminder,
             personIds: [...chosenPeople],
-            documents: formValue(form, "documents"),
+            documents: formValue(form2, "documents"),
             expenseIds: [...chosenExpenses]
           });
           context.changed();
@@ -9447,8 +10124,8 @@
             return false;
         }
         haptic(4);
-        const form = sheet.element.querySelector("form");
-        const values = form ? Object.fromEntries(["title", "date", "time", "location", "notes", "documents", "timeZone"].map((name) => [name, formValue(form, name)])) : {};
+        const form2 = sheet.element.querySelector("form");
+        const values = form2 ? Object.fromEntries(["title", "date", "time", "location", "notes", "documents", "timeZone"].map((name) => [name, formValue(form2, name)])) : {};
         sheet.update(body());
         const next = sheet.element.querySelector("form");
         if (next) for (const [name, value] of Object.entries(values)) {
@@ -9468,7 +10145,7 @@
     const body = (message = "") => html`<form class="form">
         <div class="pay-now">
             ${payable.paid ? html`<p class="pay-now__done">${icon("check", "icon icon--sm")} Paid</p><button class="btn btn--quiet btn--small" type="button" data-act="unpaid">Mark unpaid</button>` : html`<button class="btn btn--primary btn--small" type="button" data-act="paid">Paid</button>
-                    ${payable.amount !== void 0 ? html`<button class="btn btn--soft btn--small" type="button" data-act="paid-log">${icon("wallet", "icon icon--sm")} Paid, log ${money2(payable.amount, currency)}</button>` : ""}`}
+                    ${payable.amount !== void 0 ? html`<button class="btn btn--soft btn--small" type="button" data-act="paid-log">${icon("wallet", "icon icon--sm")} Paid, log ${money(payable.amount, currency)}</button>` : ""}`}
         </div>
         <label class="field field--hero"><span class="field__label">To pay</span><input name="title" maxlength="180" required value="${payable.title}"></label>
         <div class="field-row">
@@ -9487,15 +10164,15 @@
     openSheet({
       title: "Payment",
       body: body(),
-      async onSubmit(form, sheet) {
-        const raw = formValue(form, "amount").replace(/[^\d.]/g, "");
+      async onSubmit(form2, sheet) {
+        const raw = formValue(form2, "amount").replace(/[^\d.]/g, "");
         try {
           await context.deps.money.updatePayable(id, {
-            title: formValue(form, "title"),
+            title: formValue(form2, "title"),
             ...raw ? { amount: Number(raw) } : {},
-            dueDate: formValue(form, "due"),
-            categoryName: formValue(form, "category"),
-            notes: formValue(form, "notes")
+            dueDate: formValue(form2, "due"),
+            categoryName: formValue(form2, "category"),
+            notes: formValue(form2, "notes")
           });
           context.changed();
           await done();
@@ -9537,7 +10214,7 @@
   }
 
   // src/presentation/screens/people.ts
-  var plainMeeting = (person) => person.plan.toLocaleLowerCase() === `meet ${person.name.toLocaleLowerCase()}`;
+  var plainMeeting = (person2) => person2.plan.toLocaleLowerCase() === `meet ${person2.name.toLocaleLowerCase()}`;
   var PeopleScreen = class {
     constructor(context, tripId) {
       this.context = context;
@@ -9585,21 +10262,21 @@
         </header>`;
       const people = this.catalog.encounters;
       const places = this.catalog.places;
-      const leadWithExpected = this.phase === "before" || this.expected.some((person) => person.isToday);
+      const leadWithExpected = this.phase === "before" || this.expected.some((person2) => person2.isToday);
       const expectedCard = this.expected.length ? html`<section class="card chapter" id="expected" aria-labelledby="expected-title">
                 <header class="chapter__head">
                     <span class="chapter__medal" aria-hidden="true">${icon("calendar", "icon icon--sm")}</span>
                     <div class="chapter__titles"><h2 class="card__title" id="expected-title">Expecting to meet</h2><p class="card__sub">From your plans. Each fills in once you've met.</p></div>
                 </header>
-                <div class="face-grid">${this.expected.map((person) => this.expectedCard(person, today))}</div>
+                <div class="face-grid">${this.expected.map((person2) => this.expectedCard(person2, today))}</div>
             </section>` : "";
       morph(this.root, sectionFrame(this.trip, "People & places", html`Who you'll meet, who you met and where you went. <a class="btn btn--soft btn--small people-everyone" href="${Routes.people}">${icon("pin", "icon icon--sm")} Everyone you've met</a>`, html`
             ${leadWithExpected ? expectedCard : ""}
             <section class="card chapter">
                 ${head("pin", "People", people.length ? `${people.length === 1 ? "1 person" : `${people.length} people`} met on this journey` : "A name and a detail is enough")}
-                ${people.length ? html`<div class="face-grid">${people.map(({ encounter, person }) => html`<button class="face-card" type="button" data-act="encounter" data-id="${encounter.id}" data-key="${encounter.id}">
-                    <span class="face__avatar face__avatar--large" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
-                    <strong>${person.name}</strong>
+                ${people.length ? html`<div class="face-grid">${people.map(({ encounter, person: person2 }) => html`<button class="face-card" type="button" data-act="encounter" data-id="${encounter.id}" data-key="${encounter.id}">
+                    <span class="face__avatar face__avatar--large" style="--face:${hueOf(person2.name)}" aria-hidden="true">${person2.name.charAt(0).toLocaleUpperCase()}</span>
+                    <strong>${person2.name}</strong>
                     <small>${[encounter.context, encounter.place, when2(encounter.occurredAt)].filter(Boolean).join(" · ")}</small>
                     ${encounter.followUpNote ? html`<em>${icon("arrow", "icon icon--xs")} ${encounter.followUpNote}</em>` : ""}
                 </button>`)}</div>` : html`<p class="muted">For example <em>Ana - guide at the fort</em>. Meeting someone again finds the same person.</p>`}
@@ -9619,26 +10296,26 @@
         `));
     }
     /** Someone from your plans, not met yet: the plan's when and where, and one tap to say you've met. */
-    expectedCard(person, today) {
-      const date = Temporal.instantToTripLocal(person.at, person.timeZone).slice(0, 10);
-      const when2 = `${dayName(date, today)}${person.until ? ` – ${dayName(person.until, today)}` : ""}${person.allDay ? "" : ` · ${clock(person.at, person.timeZone)}`}`;
-      return html`<div class="face-card face-card--expected" data-key="expected-${person.id}">
-            <button class="face-card__open" type="button" data-act="plan" data-id="${person.planId}">
-                <span class="face__avatar face__avatar--large is-expected" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
-                <strong>${person.name}</strong>
-                <small>${[plainMeeting(person) ? "" : person.plan, when2, person.location ? `at ${person.location}` : ""].filter(Boolean).join(" · ")}</small>
+    expectedCard(person2, today) {
+      const date = Temporal.instantToTripLocal(person2.at, person2.timeZone).slice(0, 10);
+      const when2 = `${dayName(date, today)}${person2.until ? ` – ${dayName(person2.until, today)}` : ""}${person2.allDay ? "" : ` · ${clock(person2.at, person2.timeZone)}`}`;
+      return html`<div class="face-card face-card--expected" data-key="expected-${person2.id}">
+            <button class="face-card__open" type="button" data-act="plan" data-id="${person2.planId}">
+                <span class="face__avatar face__avatar--large is-expected" style="--face:${hueOf(person2.name)}" aria-hidden="true">${person2.name.charAt(0).toLocaleUpperCase()}</span>
+                <strong>${person2.name}</strong>
+                <small>${[plainMeeting(person2) ? "" : person2.plan, when2, person2.location ? `at ${person2.location}` : ""].filter(Boolean).join(" · ")}</small>
             </button>
-            <button class="chip chip--met" type="button" data-act="met" data-id="${person.id}" aria-label="Met ${person.name}">${icon("check", "icon icon--xs")} Met</button>
+            <button class="chip chip--met" type="button" data-act="met" data-id="${person2.id}" aria-label="Met ${person2.name}">${icon("check", "icon icon--xs")} Met</button>
         </div>`;
     }
-    async onSubmit(form) {
-      const text = formValue(form, "line").trim();
+    async onSubmit(form2) {
+      const text = formValue(form2, "line").trim();
       if (!text) return;
       const { name, detail } = splitDetail(text);
       try {
-        const existingPerson = this.catalog?.peopleOptions.find((person) => person.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+        const existingPerson = this.catalog?.peopleOptions.find((person2) => person2.name.toLocaleLowerCase() === name.toLocaleLowerCase());
         const existingPlace = this.catalog?.placeOptions.find((place) => place.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-        if (form.dataset.form === "person") {
+        if (form2.dataset.form === "person") {
           await this.context.deps.remember.createEncounter(this.tripId, { ...existingPerson ? { personId: existingPerson.id } : { name }, ...detail ? { context: detail } : {} });
         } else {
           await this.context.deps.remember.createPlaceVisit(this.tripId, { ...existingPlace ? { placeId: existingPlace.id } : { name }, ...detail ? { context: detail } : {} });
@@ -9646,15 +10323,15 @@
         haptic(6);
         this.context.changed();
         await this.refresh();
-        this.root?.querySelector(`[data-form="${form.dataset.form}"] input`)?.focus();
+        this.root?.querySelector(`[data-form="${form2.dataset.form}"] input`)?.focus();
       } catch (error) {
         toast(errorMessage(error), void 0, "bad");
       }
     }
-    openEncounter(encounter, person) {
+    openEncounter(encounter, person2) {
       const zone = this.trip?.timeZone;
       const body = (message = "") => html`<form class="form">
-            <p class="sheet__lead">${person.phone || person.email ? [person.phone, person.email].filter(Boolean).join(" · ") : "Contact details live in People."}</p>
+            <p class="sheet__lead">${person2.phone || person2.email ? [person2.phone, person2.email].filter(Boolean).join(" · ") : "Contact details live in People."}</p>
             <div class="field-row">
                 <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(encounter.occurredAt, zone)}"></label>
                 <label class="field"><span class="field__label">Where</span><input name="place" maxlength="180" value="${encounter.place ?? ""}"></label>
@@ -9670,17 +10347,17 @@
             </div>
         </form>`;
       openSheet({
-        title: person.name,
+        title: person2.name,
         body: body(),
-        onSubmit: async (form, sheet) => {
+        onSubmit: async (form2, sheet) => {
           try {
             await this.context.deps.remember.updateEncounter(encounter.id, {
-              personId: person.id,
-              occurredAtLocal: formValue(form, "when"),
-              place: formValue(form, "place"),
-              context: formValue(form, "context"),
-              notes: formValue(form, "notes"),
-              followUpNote: formValue(form, "followUp")
+              personId: person2.id,
+              occurredAtLocal: formValue(form2, "when"),
+              place: formValue(form2, "place"),
+              context: formValue(form2, "context"),
+              notes: formValue(form2, "notes"),
+              followUpNote: formValue(form2, "followUp")
             });
             this.context.changed();
             await this.refresh();
@@ -9691,7 +10368,7 @@
           }
         },
         onAction: async (action) => {
-          if (action.dataset.act !== "delete" || !await confirmSheet(`Remove ${person.name} from this journey?`, "They stay in your People.", "Remove", true)) return false;
+          if (action.dataset.act !== "delete" || !await confirmSheet(`Remove ${person2.name} from this journey?`, "They stay in your People.", "Remove", true)) return false;
           await this.context.deps.remember.deleteEncounter(encounter.id);
           this.context.changed();
           await this.refresh();
@@ -9701,18 +10378,18 @@
     }
     /** Met someone you were expecting: they join the people met here, with the plan's place. */
     async meet(personId) {
-      const person = this.expected.find((candidate) => candidate.id === personId);
-      if (!person) return;
+      const person2 = this.expected.find((candidate) => candidate.id === personId);
+      if (!person2) return;
       try {
         haptic([6, 30, 10]);
         await this.context.deps.remember.createEncounter(this.tripId, {
           personId,
-          context: person.plan,
-          ...person.location ? { place: person.location } : {}
+          context: person2.plan,
+          ...person2.location ? { place: person2.location } : {}
         });
         this.context.changed();
         await this.refresh();
-        toast(`Met ${person.name}`, void 0, "good");
+        toast(`Met ${person2.name}`, void 0, "good");
       } catch (error) {
         toast(errorMessage(error), void 0, "bad");
       }
@@ -9732,13 +10409,13 @@
       openSheet({
         title: place.name,
         body: body(),
-        onSubmit: async (form, sheet) => {
+        onSubmit: async (form2, sheet) => {
           try {
             await this.context.deps.remember.updatePlaceVisit(visit.id, {
               placeId: place.id,
-              occurredAtLocal: formValue(form, "when"),
-              context: formValue(form, "context"),
-              notes: formValue(form, "notes")
+              occurredAtLocal: formValue(form2, "when"),
+              context: formValue(form2, "context"),
+              notes: formValue(form2, "notes")
             });
             this.context.changed();
             await this.refresh();
@@ -9848,16 +10525,16 @@
             </section>
         `));
     }
-    async onSubmit(form) {
-      const text = formValue(form, "line").trim();
+    async onSubmit(form2) {
+      const text = formValue(form2, "line").trim();
       if (!text) return;
       try {
-        if (form.dataset.form === "goal") await this.context.deps.goalsHabits.createGoal(this.tripId, { title: text });
+        if (form2.dataset.form === "goal") await this.context.deps.goalsHabits.createGoal(this.tripId, { title: text });
         else await this.context.deps.goalsHabits.createHabit(this.tripId, parseHabit(text));
         haptic(6);
         this.context.changed();
         await this.refresh();
-        this.root?.querySelector(`[data-form="${form.dataset.form}"] input`)?.focus();
+        this.root?.querySelector(`[data-form="${form2.dataset.form}"] input`)?.focus();
       } catch (error) {
         toast(errorMessage(error), void 0, "bad");
       }
@@ -9870,8 +10547,8 @@
         className: "sheet--compact",
         body: html`<form class="form"><label class="field field--hero"><span class="field__label">Goal</span><input name="title" maxlength="180" required value="${goal.title}"></label>
                 <div class="sheet__actions"><button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button><button class="btn btn--primary" type="submit">Save</button></div></form>`,
-        onSubmit: async (form) => {
-          await this.context.deps.goalsHabits.updateGoal(id, { title: formValue(form, "title") });
+        onSubmit: async (form2) => {
+          await this.context.deps.goalsHabits.updateGoal(id, { title: formValue(form2, "title") });
           this.context.changed();
           await this.refresh();
           return true;
@@ -9895,8 +10572,8 @@
       openSheet({
         title: "Habit",
         body: body(),
-        onSubmit: async (form) => {
-          await this.context.deps.goalsHabits.updateHabit(habit.id, { title: formValue(form, "title"), cadence });
+        onSubmit: async (form2) => {
+          await this.context.deps.goalsHabits.updateHabit(habit.id, { title: formValue(form2, "title"), cadence });
           this.context.changed();
           await this.refresh();
           return true;
@@ -10010,16 +10687,16 @@
         </div>`);
     }
     /** Send an inbox note where it belongs, with a sensible first guess. The text can be tidied on the way. */
-    organize(id, content) {
+    organize(id, content2) {
       const trips = this.catalog?.trips ?? [];
       let tripId = trips[0]?.id;
-      const guess = parseCapture(content, { now: /* @__PURE__ */ new Date(), timeZone: trips[0]?.timeZone ?? Temporal.systemTimeZone() });
+      const guess = parseCapture(content2, { now: /* @__PURE__ */ new Date(), timeZone: trips[0]?.timeZone ?? Temporal.systemTimeZone() });
       const fromKind = { thing: "packing", task: "task", event: "itinerary", expense: "expense", note: "note" };
       let destination2 = guess?.beforeTrip ? "preparation" : fromKind[guess?.kind ?? "note"] ?? "note";
       let cadence = "flexible";
       let documentTrip;
       const body = (message = "") => html`<form class="form">
-            <label class="field"><span class="field__label">Note</span><textarea name="content" rows="2" maxlength="2000" required>${content}</textarea></label>
+            <label class="field"><span class="field__label">Note</span><textarea name="content" rows="2" maxlength="2000" required>${content2}</textarea></label>
             <fieldset class="choices"><legend class="field__label">What is it</legend>
                 ${DESTINATIONS.map((option) => html`<button class="chip ${destination2 === option.value ? "is-on" : ""}" type="button" data-act="dest" data-value="${option.value}">${option.label}</button>`)}
             </fieldset>
@@ -10062,22 +10739,22 @@
           repaint(sheet);
           return false;
         },
-        onSubmit: async (form, sheet) => {
-          const amount = Number(formValue(form, "amount").replace(/[^\d.]/g, ""));
-          const text = formValue(form, "content").trim();
+        onSubmit: async (form2, sheet) => {
+          const amount = Number(formValue(form2, "amount").replace(/[^\d.]/g, ""));
+          const text = formValue(form2, "content").trim();
           try {
-            if (text && text !== content) await this.context.deps.inbox.update(id, text);
+            if (text && text !== content2) await this.context.deps.inbox.update(id, text);
             await this.context.deps.inbox.organize(id, {
               destination: destination2,
               ...destination2 === "document" ? {
                 documentKind: guessDocumentKind(text),
                 documentScope: documentTrip ? "trip" : "global",
                 ...documentTrip ? { tripId: documentTrip } : {},
-                documentReference: formValue(form, "reference"),
-                documentUrl: formValue(form, "url")
+                documentReference: formValue(form2, "reference"),
+                documentUrl: formValue(form2, "url")
               } : tripId ? { tripId } : {},
-              ...destination2 === "itinerary" ? { startsAtLocal: formValue(form, "when") } : {},
-              ...destination2 === "expense" && amount ? { amount, categoryName: formValue(form, "category") } : {},
+              ...destination2 === "itinerary" ? { startsAtLocal: formValue(form2, "when") } : {},
+              ...destination2 === "expense" && amount ? { amount, categoryName: formValue(form2, "category") } : {},
               ...destination2 === "habit" ? { cadence } : {}
             });
             this.context.changed();
@@ -10372,9 +11049,9 @@
             <p class="colophon">Ayana · local-first, on this device</p>
         </div>`);
     }
-    async saveCurrency(form) {
+    async saveCurrency(form2) {
       try {
-        this.currency = await this.context.deps.settings.setDefaultCurrency(formValue(form, "currency"));
+        this.currency = await this.context.deps.settings.setDefaultCurrency(formValue(form2, "currency"));
         toast(`New journeys will use ${this.currency}`, void 0, "good");
         this.paint();
       } catch (error) {
@@ -10754,12 +11431,12 @@
             </ul>
         </section>`;
     }
-    async add(form) {
-      const name = formValue(form, "name").trim();
+    async add(form2) {
+      const name = formValue(form2, "name").trim();
       if (!name) return;
       try {
         const item = await this.context.deps.library.create({ name });
-        form.reset();
+        form2.reset();
         this.context.changed();
         await this.refresh();
         toast(`${item.name} · ${item.category}`, { label: "Always bring", run: async () => {
@@ -10816,11 +11493,11 @@
             return false;
           }
         },
-        onSubmit: async (form, sheet) => {
+        onSubmit: async (form2, sheet) => {
           try {
             await this.context.deps.library.update(entry.item.id, {
-              name: formValue(form, "name"),
-              category: formValue(form, "category") || (guessItemCategory(formValue(form, "name")) ?? ""),
+              name: formValue(form2, "name"),
+              category: formValue(form2, "category") || (guessItemCategory(formValue(form2, "name")) ?? ""),
               defaultQuantity: quantity
             });
             this.context.changed();
@@ -10855,8 +11532,8 @@
               body: html`<form class="form"><label class="field"><span class="field__label">Group name</span><input name="name" maxlength="80" value="${from}" autofocus></label>
                             <p class="muted small">Use another group's name to merge them.</p>
                             <div class="sheet__actions"><button class="btn btn--primary" type="submit">Rename</button></div></form>`,
-              onSubmit: async (form) => {
-                const to = formValue(form, "name").trim();
+              onSubmit: async (form2) => {
+                const to = formValue(form2, "name").trim();
                 if (!to || to === from) return true;
                 const result = await this.context.deps.library.renameGroup(from, to);
                 this.context.changed();
@@ -11020,9 +11697,9 @@
         }
         return false;
       },
-      async onSubmit(form, sheet) {
+      async onSubmit(form2, sheet) {
         try {
-          await save({ bag: formValue(form, "bag"), location: formValue(form, "location"), notes: formValue(form, "notes") });
+          await save({ bag: formValue(form2, "bag"), location: formValue(form2, "location"), notes: formValue(form2, "notes") });
           return true;
         } catch (error) {
           sheet.update(body(errorMessage(error)));
@@ -11109,11 +11786,11 @@
       return html`
             <div class="money-sheet">
                 <div class="money-sheet__figure">
-                    <p class="figure">${money2(Math.abs(summary.remaining ?? summary.actual), currency)}</p>
-                    <p class="figure__label">${summary.remaining !== void 0 ? summary.remaining < 0 ? "over budget" : "left to spend" : "spent so far"}${summary.payableAmount ? ` · ${money2(summary.payableAmount, currency)} still to pay` : ""}</p>
+                    <p class="figure">${money(Math.abs(summary.remaining ?? summary.actual), currency)}</p>
+                    <p class="figure__label">${summary.remaining !== void 0 ? summary.remaining < 0 ? "over budget" : "left to spend" : "spent so far"}${summary.payableAmount ? ` · ${money(summary.payableAmount, currency)} still to pay` : ""}</p>
                 </div>
                 ${summary.planned !== void 0 ? html`<div class="meter ${summary.remaining !== void 0 && summary.remaining < 0 ? "is-over" : ""}"><span style="width:${spentPercent}%"></span></div>
-                    <p class="muted">${money2(summary.actual, currency)} of ${money2(summary.planned, currency)} · ${money2(summary.spentToday, currency)} today</p>` : ""}
+                    <p class="muted">${money(summary.actual, currency)} of ${money(summary.planned, currency)} · ${money(summary.spentToday, currency)} today</p>` : ""}
                 <form class="form form--inline" data-form="budget">
                     <label class="field"><span class="field__label">Budget</span><input name="budget" inputmode="decimal" placeholder="No budget" value="${summary.planned ?? ""}"></label>
                     <label class="field field--narrow"><span class="field__label">Currency</span><input name="currency" maxlength="3" value="${currency}" ${catalog.currencyLocked ? "readonly" : ""}></label>
@@ -11127,7 +11804,7 @@
                     ${unpaid.length ? html`<ul class="ledger">${unpaid.map(({ payable, category }) => html`<li class="ledger__row" data-key="${payable.id}">
                         <button class="moment__tick" type="button" data-act="pay" data-id="${payable.id}" aria-label="Mark ${payable.title} paid"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
                         <button class="ledger__what" type="button" data-act="payable" data-id="${payable.id}">${payable.title}<small>${[payable.dueDate ? `due ${dayName(payable.dueDate, today)}` : "", category?.name ?? ""].filter(Boolean).join(" · ")}</small></button>
-                        <span class="ledger__amount">${payable.amount !== void 0 ? money2(payable.amount, currency) : ""}</span>
+                        <span class="ledger__amount">${payable.amount !== void 0 ? money(payable.amount, currency) : ""}</span>
                     </li>`)}</ul>` : ""}
                     <form class="add-thing add-thing--flush" data-form="payable" autocomplete="off">
                         <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
@@ -11144,10 +11821,10 @@
                     </form>
                     ${catalog.expenses.length === 0 ? "" : [...byDay.entries()].map(([day, entries]) => html`
                             <div class="ledger-day" data-key="day-${day}">
-                                <p class="ledger-day__label">${dayName(day, today)}<span>${money2(entries.reduce((sum2, entry) => sum2 + entry.expense.amount, 0), currency)}</span></p>
+                                <p class="ledger-day__label">${dayName(day, today)}<span>${money(entries.reduce((sum2, entry) => sum2 + entry.expense.amount, 0), currency)}</span></p>
                                 <ul class="ledger">${entries.map((entry) => html`<li class="ledger__row" data-key="${entry.expense.id}">
                                     <button class="ledger__what" type="button" data-act="expense" data-id="${entry.expense.id}">${entry.expense.note ?? entry.category?.name ?? "Expense"}<small>${[entry.category?.name, entry.expense.place, entry.expense.paymentMethod].filter(Boolean).join(" · ")}</small></button>
-                                    <span class="ledger__amount">${money2(entry.expense.amount, currency)}</span>
+                                    <span class="ledger__amount">${money(entry.expense.amount, currency)}</span>
                                 </li>`)}</ul>
                             </div>`)}
                 </section>
@@ -11157,8 +11834,8 @@
                     <ul class="ledger">${catalog.categoryManagement.map(({ category, referenceCount }) => {
         const summaryRow = catalog.categorySummaries.find((row) => row.category.id === category.id);
         return html`<li class="ledger__row" data-key="cat-${category.id}">
-                            <button class="ledger__what" type="button" data-act="category" data-id="${category.id}">${category.name}<small>${summaryRow ? `${money2(summaryRow.actual, currency)} spent${summaryRow.budget ? ` of ${money2(summaryRow.budget.amount, currency)}` : ""}` : referenceCount ? "" : "unused"}</small></button>
-                            ${summaryRow?.remaining !== void 0 ? html`<span class="ledger__amount ${summaryRow.remaining < 0 ? "is-over" : ""}">${money2(summaryRow.remaining, currency)} left</span>` : ""}
+                            <button class="ledger__what" type="button" data-act="category" data-id="${category.id}">${category.name}<small>${summaryRow ? `${money(summaryRow.actual, currency)} spent${summaryRow.budget ? ` of ${money(summaryRow.budget.amount, currency)}` : ""}` : referenceCount ? "" : "unused"}</small></button>
+                            ${summaryRow?.remaining !== void 0 ? html`<span class="ledger__amount ${summaryRow.remaining < 0 ? "is-over" : ""}">${money(summaryRow.remaining, currency)} left</span>` : ""}
                         </li>`;
       })}</ul>
                     <form class="add-thing add-thing--flush" data-form="category" autocomplete="off">
@@ -11171,19 +11848,19 @@
     const openExpense = (id) => {
       const entry = latest?.expenses.find((candidate) => candidate.expense.id === id);
       if (!entry || !latest) return;
-      const { expense } = entry;
+      const { expense: expense2 } = entry;
       const categories = latest.categories.map((category) => category.name);
-      const form = (message = "") => html`<form class="form">
+      const form2 = (message = "") => html`<form class="form">
             <div class="field-row">
-                <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" required value="${expense.amount}"></label>
-                <label class="field"><span class="field__label">Day</span><input type="date" name="date" required value="${expense.occurredOn}"></label>
+                <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" required value="${expense2.amount}"></label>
+                <label class="field"><span class="field__label">Day</span><input type="date" name="date" required value="${expense2.occurredOn}"></label>
             </div>
-            <label class="field"><span class="field__label">What for</span><input name="note" maxlength="1200" value="${expense.note ?? ""}"></label>
+            <label class="field"><span class="field__label">What for</span><input name="note" maxlength="1200" value="${expense2.note ?? ""}"></label>
             <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="money-categories" value="${entry.category?.name ?? ""}" placeholder="Food, Transport…"></label>
             <datalist id="money-categories">${categories.map((name) => html`<option value="${name}"></option>`)}</datalist>
             <div class="field-row">
-                <label class="field"><span class="field__label">Where</span><input name="place" maxlength="180" value="${expense.place ?? ""}"></label>
-                <label class="field"><span class="field__label">Paid with</span><input name="method" maxlength="100" value="${expense.paymentMethod ?? ""}" placeholder="Card, cash…"></label>
+                <label class="field"><span class="field__label">Where</span><input name="place" maxlength="180" value="${expense2.place ?? ""}"></label>
+                <label class="field"><span class="field__label">Paid with</span><input name="method" maxlength="100" value="${expense2.paymentMethod ?? ""}" placeholder="Card, cash…"></label>
             </div>
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
@@ -11193,7 +11870,7 @@
         </form>`;
       openSheet({
         title: "Spending",
-        body: form(),
+        body: form2(),
         async onSubmit(element, inner) {
           try {
             const amount = amountOf2(formValue(element, "amount"));
@@ -11208,7 +11885,7 @@
             await refresh();
             return true;
           } catch (error) {
-            inner.update(form(errorMessage(error)));
+            inner.update(form2(errorMessage(error)));
             return false;
           }
         },
@@ -11226,7 +11903,7 @@
       const row = latest?.categoryManagement.find((candidate) => candidate.category.id === id);
       if (!row || !latest) return;
       const budget = latest.categorySummaries.find((candidate) => candidate.category.id === id)?.budget;
-      const form = (message = "") => html`<form class="form">
+      const form2 = (message = "") => html`<form class="form">
             <label class="field"><span class="field__label">Name</span><input name="name" maxlength="80" required value="${row.category.name}"></label>
             <label class="field"><span class="field__label">Budget on this trip</span><input name="budget" inputmode="decimal" placeholder="None" value="${budget?.amount ?? ""}"></label>
             <p class="form__error" role="alert">${message}</p>
@@ -11238,7 +11915,7 @@
       openSheet({
         title: row.category.name,
         className: "sheet--compact",
-        body: form(),
+        body: form2(),
         async onSubmit(element, inner) {
           try {
             const name = formValue(element, "name").trim();
@@ -11249,7 +11926,7 @@
             await refresh();
             return true;
           } catch (error) {
-            inner.update(form(errorMessage(error)));
+            inner.update(form2(errorMessage(error)));
             return false;
           }
         },
@@ -11266,10 +11943,10 @@
       sheet = openSheet({
         title: `Money · ${trip.name}`,
         body: body(catalog),
-        async onSubmit(form) {
+        async onSubmit(form2) {
           try {
-            if (form.dataset.form === "category") {
-              const text = formValue(form, "line").trim();
+            if (form2.dataset.form === "category") {
+              const text = formValue(form2, "line").trim();
               const match = /^(.*?)[\s:–-]*([\d][\d,]*(?:\.\d{1,2})?)\s*$/.exec(text.replace(/[₹$€£¥]/g, ""));
               const name = match?.[1]?.trim();
               if (!name || !match?.[2]) throw new Error("A category and an amount, like “Food 3000”.");
@@ -11279,8 +11956,8 @@
               sheet?.element.querySelector('[data-form="category"] input')?.focus();
               return false;
             }
-            if (form.dataset.form === "expense") {
-              const text = formValue(form, "line").trim();
+            if (form2.dataset.form === "expense") {
+              const text = formValue(form2, "line").trim();
               if (!text) return false;
               const intent = await context.deps.capture.understand(text, trip.id, "expense");
               if (intent?.kind === "expense" && intent.amount) await context.deps.capture.save(intent, trip.id, text);
@@ -11290,8 +11967,8 @@
               sheet?.element.querySelector('[data-form="expense"] input')?.focus();
               return false;
             }
-            if (form.dataset.form === "payable") {
-              const input = form.querySelector("input");
+            if (form2.dataset.form === "payable") {
+              const input = form2.querySelector("input");
               const text = input?.value.trim() ?? "";
               if (!text) return false;
               const intent = await context.deps.capture.understand(`pay ${text}`, trip.id);
@@ -11307,9 +11984,9 @@
               sheet?.element.querySelector('[data-form="payable"] input')?.focus();
               return false;
             }
-            const raw = amountOf2(formValue(form, "budget"));
+            const raw = amountOf2(formValue(form2, "budget"));
             await context.deps.money.saveSettings(trip.id, {
-              currency: formValue(form, "currency").toUpperCase(),
+              currency: formValue(form2, "currency").toUpperCase(),
               ...raw !== void 0 ? { budgetAmount: raw } : {}
             });
             await refresh();
@@ -11469,8 +12146,8 @@
                 <button class="btn btn--primary" type="submit">Save</button>
             </div>
         </form>`,
-      async onSubmit(form) {
-        const lines = parseList(formValue(form, "list"));
+      async onSubmit(form2) {
+        const lines = parseList(formValue(form2, "list"));
         try {
           const result = await context.deps.packing.writeList(tripId, lines);
           context.changed();
@@ -11717,15 +12394,15 @@
           renamedByHold = false;
           swallowNextClick();
         }
-        const thing = lifted?.dataset.thing;
+        const thing2 = lifted?.dataset.thing;
         const group = target?.dataset.dropGroup;
         const carried = Boolean(ghost);
         reset();
-        if (!thing) return;
-        if (carried) this.held = { key: thing, at: Date.now() };
+        if (!thing2) return;
+        if (carried) this.held = { key: thing2, at: Date.now() };
         if (carried || !byMouse) swallowNextClick();
-        if (carried && group) void this.moveToGroup(thing, group);
-        else if (!carried && !byMouse) this.openThing(thing);
+        if (carried && group) void this.moveToGroup(thing2, group);
+        else if (!carried && !byMouse) this.openThing(thing2);
       });
       root.addEventListener("pointercancel", reset);
     }
@@ -11811,14 +12488,14 @@
       }
     }
     /** One line typed straight into a part of the journey: the journal, rhythm, or someone met. */
-    async onQuickLine(form) {
+    async onQuickLine(form2) {
       const journey = this.journey;
-      const text = formValue(form, "line").trim();
+      const text = formValue(form2, "line").trim();
       if (!journey || !text) return;
       const deps = this.context.deps;
       const tripId = journey.trip.id;
       try {
-        switch (form.dataset.form) {
+        switch (form2.dataset.form) {
           case "journal":
             await deps.remember.createJournalEntry(tripId, { type: "journal", content: text });
             toast("Kept in the journal", void 0, "good");
@@ -11851,7 +12528,7 @@
             return;
         }
         haptic(6);
-        form.reset();
+        form2.reset();
         this.context.changed();
         await this.refresh();
       } catch (error) {
@@ -11871,12 +12548,12 @@
       }));
     }
     /** A line typed into a group (or a new group): "3 blankets, 2 towels", "trimmer charger?". */
-    async onAddLine(form) {
+    async onAddLine(form2) {
       const journey = this.journey;
-      const input = form.querySelector("input");
+      const input = form2.querySelector("input");
       const text = input?.value.trim() ?? "";
       if (!journey || !input || !text) return;
-      const group = form.dataset.group ?? "";
+      const group = form2.dataset.group ?? "";
       const line = parseThingsLine(text);
       try {
         if (group === "" && !line) {
@@ -11912,8 +12589,8 @@
         body: html`<form class="form"><label class="field"><span class="field__label">Group name</span><input name="name" maxlength="80" value="${name}" autofocus></label>
                 <p class="muted small">Renaming changes it on every journey. Use another group's name to merge them.</p>
                 <div class="sheet__actions"><button class="btn btn--primary" type="submit">Rename</button></div></form>`,
-        onSubmit: async (form) => {
-          const next = formValue(form, "name").trim();
+        onSubmit: async (form2) => {
+          const next = formValue(form2, "name").trim();
           if (!next || next === name) return true;
           try {
             const result = await this.context.deps.library.renameGroup(name, next);
@@ -11976,7 +12653,7 @@
     newGroupLine() {
       return this.adding === "" ? html`<div class="group group--new">${this.addLine("", "Group, then things: Bedding - 3 blankets, 2 towels")}</div>` : html`<button class="group-new" type="button" data-act="group-new">${icon("plus", "icon icon--sm")} New group</button>`;
     }
-    quickStart(essentials, known2) {
+    quickStart(essentials, known) {
       return html`<div class="quickstart">
             <p class="quickstart__lead">Start from what you already know.</p>
             <div class="quickstart__options">
@@ -11986,7 +12663,7 @@
                 ${!essentials && this.sources.length === 0 ? html`<button class="option" type="button" data-act="starter">${icon("sparkle")}<span><strong>Common travel things</strong><small>Passport, charger, toothbrush… edit freely</small></span></button>` : ""}
             </div>
             <p class="quickstart__hint">Or type anything into the <strong>+</strong> bar below: <em>charger</em>, <em>3 t-shirts</em>…</p>
-            ${known2 ? html`<button class="link link--quiet" type="button" data-act="library">Pick from your things</button>` : ""}
+            ${known ? html`<button class="link link--quiet" type="button" data-act="library">Pick from your things</button>` : ""}
         </div>`;
     }
     suggestions(journey) {
@@ -12076,7 +12753,7 @@
             <h2 class="leaving__title" id="leaving-title">Before you leave</h2>
             <ul role="list">
                 ${check.toPack ? line("sweep", `${plural2(check.toPack, "thing")} to pack for home`, "return") : ""}
-                ${check.unpaid ? line("money", check.unpaidAmount ? `${money2(check.unpaidAmount, currency)} still to pay` : `${plural2(check.unpaid, "payment")} to make`) : ""}
+                ${check.unpaid ? line("money", check.unpaidAmount ? `${money(check.unpaidAmount, currency)} still to pay` : `${plural2(check.unpaid, "payment")} to make`) : ""}
                 ${check.openTasks ? line("to-plan", `${plural2(check.openTasks, "to-do")} still open`) : ""}
             </ul>
         </section>`;
@@ -12348,8 +13025,8 @@
       case "spent": {
         const label2 = ["Spent", answer.on ? `on ${answer.on.toLocaleLowerCase()}` : "", answer.day ? `· ${dayName(answer.day, today).toLocaleLowerCase()}` : ""].filter(Boolean).join(" ");
         if (!answer.count) return { icon: "wallet", label: label2, body: html`<strong>Nothing yet</strong>` };
-        const shape = !answer.on && answer.categories.length > 1 ? few(answer.categories.map((entry) => `${entry.name} ${money2(entry.amount, answer.currency)}`), 2) : plural2(answer.count, "payment");
-        return { icon: "wallet", label: label2, body: html`<strong>${money2(answer.total, answer.currency)}</strong><small>${shape}</small>` };
+        const shape = !answer.on && answer.categories.length > 1 ? few(answer.categories.map((entry) => `${entry.name} ${money(entry.amount, answer.currency)}`), 2) : plural2(answer.count, "payment");
+        return { icon: "wallet", label: label2, body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${shape}</small>` };
       }
       case "day": {
         const label2 = dayName(answer.date, today);
@@ -12370,7 +13047,7 @@
       }
       case "owed":
         if (!answer.entries.length) return { icon: "wallet", label: "Still to pay", body: html`<strong>Nothing to pay</strong>` };
-        return { icon: "wallet", label: "Still to pay", body: html`<strong>${money2(answer.total, answer.currency)}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
+        return { icon: "wallet", label: "Still to pay", body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
       case "todo":
         if (!answer.entries.length) return { icon: "task", label: "To do", body: html`<strong>Nothing to do</strong>` };
         return { icon: "task", label: "To do", body: html`<strong>${plural2(answer.entries.length, "to-do")}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
@@ -12378,7 +13055,7 @@
         const [first] = answer.people;
         if (!first) return { icon: "pin", label: "Expecting", body: html`<strong>No one expected</strong>` };
         const soonest = `${dayName(Temporal.dateInTimeZone(new Date(first.at), first.timeZone), today)} · ${first.plan}`;
-        return { icon: "pin", label: "Expecting", body: html`<strong>${few(answer.people.map((person) => person.name))}</strong><small>${soonest}</small>` };
+        return { icon: "pin", label: "Expecting", body: html`<strong>${few(answer.people.map((person2) => person2.name))}</strong><small>${soonest}</small>` };
       }
     }
   }
@@ -12445,7 +13122,7 @@
       case "group":
         return `${change.from} → ${change.to}`;
       case "amount":
-        return `${change.from !== void 0 ? `${money2(change.from, currency)} → ` : ""}${money2(change.to, currency)}`;
+        return `${change.from !== void 0 ? `${money(change.from, currency)} → ` : ""}${money(change.to, currency)}`;
       case "done":
         return "ticked";
       case "when":
@@ -12453,7 +13130,7 @@
       case "met":
         return change.plan;
       case "paid":
-        return change.amount !== void 0 ? `${money2(change.amount, currency)}, recorded as spent` : "marked paid";
+        return change.amount !== void 0 ? `${money(change.amount, currency)}, recorded as spent` : "marked paid";
     }
   }
   function actView(candidate, today) {
@@ -13036,9 +13713,9 @@
     /** The + opens the bar; while it's open the + turns into ×, to clear and close. */
     paintPlus(open) {
       const plus = this.dock?.querySelector('[data-act="plus"]');
-      const form = plus?.closest(".capture");
-      if (!plus || !form) return;
-      form.classList.toggle("is-open", open);
+      const form2 = plus?.closest(".capture");
+      if (!plus || !form2) return;
+      form2.classList.toggle("is-open", open);
       plus.setAttribute("aria-label", open ? "Clear and close" : "Add something");
     }
     closeCapture() {
@@ -13063,7 +13740,7 @@
       this.paintHint();
     }
     bindCapture(root) {
-      const form = root.querySelector("[data-capture]");
+      const form2 = root.querySelector("[data-capture]");
       this.input.addEventListener("input", () => {
         if (!this.input.value.trim()) this.forcedKind = void 0;
         this.paintHint();
@@ -13116,21 +13793,21 @@
         if (action.dataset.act === "target") void this.cycleTarget();
         this.input.focus();
       });
-      form.addEventListener("submit", (event) => {
+      form2.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.save();
       });
-      const plus = form.querySelector('[data-act="plus"]');
+      const plus = form2.querySelector('[data-act="plus"]');
       plus.addEventListener("pointerdown", (event) => {
-        if (form.classList.contains("is-open")) event.preventDefault();
+        if (form2.classList.contains("is-open")) event.preventDefault();
       });
       plus.addEventListener("click", () => {
         haptic(4);
-        if (form.classList.contains("is-open")) this.closeCapture();
+        if (form2.classList.contains("is-open")) this.closeCapture();
         else this.input.focus();
       });
-      form.addEventListener("click", (event) => {
-        if (event.target === form) this.input.focus();
+      form2.addEventListener("click", (event) => {
+        if (event.target === form2) this.input.focus();
       });
     }
     async save() {
