@@ -451,6 +451,53 @@ describe("the + bar's questions and jumps", () => {
   });
 });
 
+describe("capture: new kinds, taken only when the line is unmistakable", () => {
+  const away = { ...context, habits: ["Yoga", "Stretch", "Walk by the river"] };
+  const home = { ...context, noJourney: true };
+  test("a new journey, by saying so: its name and days", () => {
+    assert.deepEqual(parseCapture("new journey Goa 12-18 oct", home), { kind: "journey", text: "Goa", when: "2026-10-12", until: "2026-10-18" });
+    assert.deepEqual(parseCapture("trip: Hampi oct 20 to 25", home), { kind: "journey", text: "Hampi", when: "2026-10-20", until: "2026-10-25" });
+    assert.deepEqual(parseCapture("new trip to Ladakh", home), { kind: "journey", text: "Ladakh" }, "without days it starts today, and the preview says so");
+  });
+  test("days with no journey in view stay a plan, with a new journey offered; inside a journey nothing is offered", () => {
+    const stay = parseCapture("Goa trip 12-18 oct", home);
+    assert.deepEqual([stay.kind, stay.alternative], ["event", { kind: "journey", text: "Goa trip", when: "2026-10-12", until: "2026-10-18" }]);
+    assert.equal(parseCapture("Goa trip 12-18 oct", away).alternative, undefined);
+  });
+  test("a document, by its details: a reference with no., ref, PNR or an expiry; else offered beside a thing", () => {
+    assert.deepEqual(parse("passport Z1234567 expires 2031"), { kind: "document", text: "Passport", documentKind: "passport", reference: "Z1234567", expires: "2031" });
+    assert.deepEqual(parse("PNR AB12C9 flight to Goa"), { kind: "document", text: "Flight to Goa", documentKind: "ticket", reference: "AB12C9" });
+    assert.deepEqual(parse("doc: travel insurance policy no. TI-998877"), { kind: "document", text: "Travel insurance policy", documentKind: "insurance", reference: "TI-998877" });
+    const plain = parse("passport Z1234567");
+    assert.deepEqual([plain.kind, plain.alternative.kind, plain.alternative.reference], ["thing", "document", "Z1234567"]);
+    assert.equal(parse("visa 12-18 oct").kind, "event", "dates are not a reference");
+  });
+  test("one of the journey's own habits, kept: did, done, or said in the past", () => {
+    assert.deepEqual(parseCapture("did yoga", away), { kind: "rhythm", checkIn: true, text: "Yoga" });
+    assert.deepEqual(parseCapture("yoga done", away), { kind: "rhythm", checkIn: true, text: "Yoga" });
+    assert.deepEqual(parseCapture("stretched yesterday", away), { kind: "rhythm", checkIn: true, text: "Stretch", when: "2026-09-29" });
+    assert.deepEqual(parseCapture("walked by the river", away), { kind: "rhythm", checkIn: true, text: "Walk by the river" });
+    for (const [line, where] of [["yoga", away], ["did laundry", away], ["did yoga", context]]) {
+      assert.notEqual(parseCapture(line, where).checkIn, true, `${line}: not a habit kept, so read as before`);
+    }
+  });
+  test("a place visited, a budget, and a plan's reminder, each said in so many words", () => {
+    assert.deepEqual(parse("visited the fort yesterday"), { kind: "person", visited: true, text: "The fort", place: "The fort", when: "2026-09-29T12:00" });
+    assert.deepEqual(parse("been to Hampi bazaar"), { kind: "person", visited: true, text: "Hampi bazaar", place: "Hampi bazaar" });
+    assert.deepEqual(parse("budget 20k"), { kind: "expense", budget: true, text: "Budget", amount: 20000 });
+    assert.equal(parse("₹40,000 budget").amount, 40000);
+    assert.equal(parse("budget hotel 2000").budget, undefined, "a budget hotel is spending");
+    reads("dinner 8pm tomorrow, remind me 30 min before", { kind: "event", text: "Dinner", when: "2026-10-01T20:00", remind: 30 });
+    reads("meet Ravi friday 5pm remind me an hour before", { kind: "person", remind: 60 });
+    reads("call the bank remind me", { kind: "task", text: "Call the bank", remind: undefined });
+  });
+  test("each new kind can be chosen by hand for any line", () => {
+    assert.deepEqual(captureAs("Goa 12-18 oct", "journey", context), { kind: "journey", text: "Goa", when: "2026-10-12", until: "2026-10-18" });
+    assert.equal(captureAs("passport", "document", context).documentKind, "passport");
+    assert.equal(captureAs("did yoga", "rhythm", away).checkIn, true);
+  });
+});
+
 describe("written lists", () => {
   const line = (text) => Application.parseThingsLine(text);
 

@@ -94,6 +94,45 @@ describe("the + bar keeps what it understood, where it belongs", () => {
   });
 });
 
+describe("the + bar makes new kinds of things, where they belong", () => {
+  test("a new journey, from anywhere, with its days and its essentials", async () => {
+    const { app } = await journey();
+    await app.library.create({ name: "Passport", essential: true });
+    const outcome = await say(app, undefined, "new journey Goa 12-18 oct", now);
+    const goa = (await everything(app)).trips.find((trip) => trip.name === "Goa");
+    assert.deepEqual([goa.startDate, goa.endDate, goa.kind, outcome.tripId], ["2026-10-12", "2026-10-18", "short", goa.id]);
+    assert.deepEqual((await packingOf(app, goa.id)).entries.map((entry) => entry.item.name), ["Passport"], "essentials are on it, as from the journey editor");
+  });
+  test("a passport outlives journeys; a ticket belongs to the one in view", async () => {
+    const { app, trip } = await journey();
+    await say(app, trip.id, "passport Z1234567 expires 2031", now);
+    await say(app, trip.id, "PNR AB12C9 flight to Goa", now);
+    const { documents } = await everything(app);
+    const byTitle = Object.fromEntries(documents.map((document) => [document.title, document]));
+    assert.deepEqual([byTitle.Passport.reusable, byTitle.Passport.referenceNumber, byTitle.Passport.notes], [true, "Z1234567", "Expires 2031"]);
+    assert.deepEqual([byTitle["Flight to Goa"].reusable, byTitle["Flight to Goa"].tripId, byTitle["Flight to Goa"].kind], [false, trip.id, "ticket"]);
+  });
+  test("a habit kept is checked in for its day, not added again", async () => {
+    const { app, trip } = await journey();
+    await say(app, trip.id, "yoga daily", now);
+    await say(app, trip.id, "did yoga", now);
+    await say(app, trip.id, "yoga done yesterday", now);
+    const { habits, habitCheckIns } = await everything(app);
+    assert.equal(habits.length, 1);
+    assert.deepEqual(habitCheckIns.map((entry) => entry.date).sort(), ["2026-09-29", "2026-09-30"]);
+  });
+  test("a place visited, a budget, and a plan's reminder", async () => {
+    const { app, trip } = await journey();
+    await say(app, trip.id, "visited the Vittala temple yesterday", now);
+    await say(app, trip.id, "budget 20k", now);
+    await say(app, trip.id, "dinner 8pm tomorrow, remind me 30 min before", now);
+    const { places, placeVisits, tripMoneySettings, itineraryEvents } = await everything(app);
+    assert.deepEqual([places[0].name, placeVisits.length], ["The Vittala temple", 1]);
+    assert.equal(tripMoneySettings[0].budgetAmount, 20000);
+    assert.deepEqual([itineraryEvents[0].title, itineraryEvents[0].reminderMinutesBefore], ["Dinner", 30]);
+  });
+});
+
 describe("the + bar answers questions from what is kept, and changes nothing", () => {
   test("spending, a day, what's left, what's owed, to-dos and who's expected", async () => {
     const { app, trip } = await journey();

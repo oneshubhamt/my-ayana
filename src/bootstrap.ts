@@ -210,6 +210,8 @@ export function composeServices(themePreference: () => ThemePreference = () => k
     inboxService,
     goalsHabitsService,
     peopleService,
+    documentService,
+    travelService,
   );
 
   return {

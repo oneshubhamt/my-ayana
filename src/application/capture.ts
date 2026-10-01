@@ -18,8 +18,8 @@ import type { DocumentKind, HabitCadence } from "../domain";
 import { Temporal } from "./foundation";
 import { guessItemCategory } from "./item-knowledge";
 
-export type CaptureKind = "thing" | "expense" | "event" | "task" | "note" | "rhythm" | "person";
-export const CAPTURE_KINDS: readonly CaptureKind[] = ["thing", "task", "event", "expense", "person", "rhythm", "note"];
+export type CaptureKind = "thing" | "expense" | "event" | "task" | "note" | "rhythm" | "person" | "journey" | "document";
+export const CAPTURE_KINDS: readonly CaptureKind[] = ["thing", "task", "event", "expense", "person", "rhythm", "note", "journey", "document"];
 
 export interface ThingLine {
     readonly name: string;
@@ -34,6 +34,10 @@ export interface ThingLine {
 export interface CaptureContext {
     readonly now: Date;
     readonly timeZone: string;
+    /** The habits of the journey in view, by title, so "did yoga" is that habit kept. */
+    readonly habits?: readonly string[];
+    /** No journey is in view, so a line over several days may be a new journey. */
+    readonly noJourney?: boolean;
 }
 
 export interface CaptureIntent {
@@ -81,6 +85,18 @@ export interface CaptureIntent {
      * spent), "next friday" said on a Tuesday (this Friday, or the one after), "tursday".
      */
     readonly alternative?: CaptureIntent;
+    /** Rhythm: one of the journey's habits (by its title) kept on a day, rather than a new one. */
+    readonly checkIn?: boolean;
+    /** People and places: somewhere visited, rather than someone met. */
+    readonly visited?: boolean;
+    /** Money: the journey's budget, rather than spending. */
+    readonly budget?: boolean;
+    /** A plan's reminder, in minutes before it. */
+    readonly remind?: number;
+    /** Documents: what kind, its reference, and when it expires, as written. */
+    readonly documentKind?: DocumentKind;
+    readonly reference?: string;
+    readonly expires?: string;
 }
 
 const CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)`;
@@ -119,7 +135,7 @@ const TASK_VERBS = [
 ];
 const TASK_PATTERN = new RegExp(String.raw`^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)?\s*(${TASK_VERBS.map((verb) => verb.replace(/[-]/g, "\\-")).join("|")})\b`, "i");
 const TASK_LEAD = /^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)\s*/i;
-const EXPLICIT_PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person)\s*[:\-]\s*/i;
+const EXPLICIT_PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person|journey|trip|document|doc)\s*[:\-]\s*/i;
 
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const WEEKDAY_WORDS = [...WEEKDAYS, "tues", "weds", "thurs", "thur", ...WEEKDAYS.map((day) => day.slice(0, 3))]
@@ -712,6 +728,33 @@ function moneyIn(text: string, spent: boolean): FoundMoney | undefined {
 }
 
 export function parseCapture(input: string, context: CaptureContext): CaptureIntent | undefined {
+    const text = tidy(input);
+    // "dinner 8pm, remind me 30 min before": the reminder is read off a plan with a time.
+    const remind = REMIND.exec(text);
+    const reminded = remind && remind.index > 0 ? readCapture(text.slice(0, remind.index), context) : undefined;
+    // Without a time there is nothing to remind before; the words still aren't part of the title.
+    const read = reminded?.hasTime && (reminded.kind === "event" || (reminded.kind === "person" && reminded.expected))
+        ? { ...reminded, remind: reminderMinutes(remind) }
+        : reminded ?? readCapture(text, context);
+    return read && offerNewKinds(read, text, context);
+}
+
+/**
+ * A new kind takes the guess only when the line is unmistakable: an explicit word, or something
+ * of yours ("did yoga" with a yoga habit). Otherwise it is offered beside the guess, so lines
+ * keep the meaning they had: "passport Z1234567" stays a thing, with the document offered;
+ * a stay over days with no journey in view offers a new journey.
+ */
+function offerNewKinds(read: CaptureIntent, text: string, context: CaptureContext): CaptureIntent {
+    if (read.alternative) return read;
+    if (read.kind !== "document" && DOCUMENT_WORD.test(text) && referenceIn(text)) return orElse(read, asDocument(text));
+    if (context.noJourney && read.kind === "event" && read.until && read.when) {
+        return orElse(read, { kind: "journey", text: read.text, when: read.when.slice(0, 10), until: read.until });
+    }
+    return read;
+}
+
+function readCapture(input: string, context: CaptureContext): CaptureIntent | undefined {
     let text = tidy(input);
     // Words or numbers make a line mean something; punctuation alone ("?", "-") does not.
     if (!MEANINGFUL.test(text)) return undefined;
@@ -721,9 +764,19 @@ export function parseCapture(input: string, context: CaptureContext): CaptureInt
         text = tidy(text.slice(prefix[0].length));
         const word = prefix[1]?.toLowerCase() ?? "";
         if (word === "goal" || word === "intention") return text ? { kind: "rhythm", text: sentence(text) } : undefined;
-        const forced = ({ note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense", habit: "rhythm", person: "person" } as const)[word as "note"];
+        const forced = ({ note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense", habit: "rhythm", person: "person", journey: "journey", trip: "journey", document: "document", doc: "document" } as const)[word as "note"];
         if (text) return captureAs(text, forced, context);
     }
+
+    const journey = NEW_JOURNEY.exec(text);
+    if (journey) return asJourney(journey[1] ?? "", context);
+    if (DOCUMENT_WORD.test(text) && referenceIn(text) && DOCUMENT_MARKER.test(text)) return asDocument(text);
+    const kept = asCheckIn(text, context);
+    if (kept) return kept;
+    const visit = asVisit(text, context);
+    if (visit) return visit;
+    const budget = asBudget(text);
+    if (budget) return budget;
 
     const before = BEFORE_TRIP.exec(text);
     if (before) {
@@ -804,9 +857,11 @@ export function captureAs(input: string, kind: CaptureKind, context: CaptureCont
         case "note": return { kind, text: sentence(text) };
         case "rhythm": {
             const hope = HOPE.exec(text);
-            return asHabit(text) ?? { kind, text: sentence(hope?.[1] ?? text) };
+            return asCheckIn(text, context) ?? asHabit(text) ?? { kind, text: sentence(hope?.[1] ?? text) };
         }
-        case "person": return asPerson(text, context) ?? asPersonLoosely(text, context);
+        case "person": return asVisit(text, context) ?? asPerson(text, context) ?? asPersonLoosely(text, context);
+        case "journey": return asJourney(NEW_JOURNEY.exec(text)?.[1] ?? text, context);
+        case "document": return asDocument(text);
         // Chosen as a plan or to-do by hand, a bare number at the end is its hour: "coffee 4".
         case "task": return withWhen("task", text, context, { trailingHour: true });
         case "event": return withWhen("event", text, context, { trailingHour: true });
@@ -929,4 +984,106 @@ export function guessDocumentKind(text: string): DocumentKind {
     if (/\binsurance\b/i.test(text)) return "insurance";
     if (/\b(?:permit|visa|licen[cs]e)\b/i.test(text)) return "permit";
     return "other";
+}
+
+// ---------------------------------------------------------------- journeys, documents, habits kept, places, budget, reminders
+
+const NEW_JOURNEY = /^(?:new|start a|plan a)\s+(?:journey|trip)\b\s*[:\-]?\s*(.*)$/i;
+
+/** "Goa 12-18 oct": a journey's name and its days, the first and the last. */
+function asJourney(words: string, context: CaptureContext): CaptureIntent {
+    const { found, until } = findWhenAndUntil(words, context);
+    const name = sentence((found?.rest ?? words).replace(/^(?:to|for)\s+/i, ""));
+    return { kind: "journey", text: name || "New journey", ...(found ? { when: found.date, until: until ?? found.date } : {}) };
+}
+
+const DOCUMENT_WORD = /\b(?:passport|visa|tickets?|boarding pass|e-?ticket|pnr|booking|reservation|voucher|confirmation|insurance|permit|licen[cs]e|id card|aadhaar|pan card)\b/i;
+/** Words that say a line is about a document's details: "no.", "ref", "PNR", "expires". */
+const DOCUMENT_MARKER = /(?:\b(?:no\.?|number|ref(?:erence)?|pnr|code|expires?|expiry|valid (?:till|until|to))\b|#)/i;
+/** A reference: five or more letters and digits, with at least one digit ("Z1234567", "AB12CD9"). */
+const REFERENCE = /\b(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{4,}\b/gi;
+const EXPIRES = /\b(?:expires?|expiry|exp\.?|valid (?:till|until|to))\s*(?:on\s+|in\s+)?(.+)$/i;
+const DOCUMENT_TITLES: Readonly<Record<DocumentKind, string>> = { passport: "Passport", ticket: "Ticket", booking: "Booking", insurance: "Insurance", permit: "Permit", other: "Document" };
+
+/** A reference in the words, but not a date ("12-18") or a year. */
+function referenceIn(text: string): string | undefined {
+    return [...text.matchAll(REFERENCE)].map((match) => match[0]).find((token) => !/^\d{1,2}-\d{1,2}$/.test(token) && !/^\d{4}$/.test(token));
+}
+
+/** "passport Z1234567 expires 2031", "doc: Goa flight PNR AB12CD". */
+function asDocument(text: string): CaptureIntent {
+    const body = tidy(text.replace(/^(?:document|doc)\s*[:\-]\s*/i, ""));
+    const expiry = EXPIRES.exec(body);
+    const before = expiry ? tidy(body.slice(0, expiry.index)) : body;
+    const reference = referenceIn(before);
+    const documentKind = guessDocumentKind(body);
+    const words = tidy((reference ? before.replace(reference, " ") : before).replace(/(?:\b(?:no\.?|number|ref(?:erence)?|code|pnr)\b|#)\s*[:\-]?/gi, " "));
+    return {
+        kind: "document",
+        text: sentence(words) || DOCUMENT_TITLES[documentKind],
+        documentKind,
+        ...(reference ? { reference: reference.toUpperCase() } : {}),
+        ...(expiry?.[1] ? { expires: tidy(expiry[1]) } : {}),
+    };
+}
+
+const KEPT = /^(?:did|done|kept|finished|✓|✔)\s*[:\-]?\s*(.+)$|^(.+?)\s*(?:done|✓|✔)$/i;
+
+/** "stretched" for "Stretch", "walked by the river" for "Walk by the river". */
+function pastOf(said: string, title: string): boolean {
+    const [typed = "", ...rest] = said.split(" ");
+    const [word = "", ...others] = title.split(" ");
+    if (rest.join(" ") !== others.join(" ") || word.length < 2) return false;
+    return typed === `${word}ed` || typed === `${word}d` || typed === `${word}${word.slice(-1)}ed` || (word.endsWith("y") && typed === `${word.slice(0, -1)}ied`);
+}
+
+/** "did yoga", "yoga done", "stretched yesterday": one of the journey's own habits, kept on a day. */
+function asCheckIn(text: string, context: CaptureContext): CaptureIntent | undefined {
+    if (!context.habits?.length) return undefined;
+    const found = findWhen(text, context);
+    const words = found?.dayFrom ? found.rest : text;
+    const kept = KEPT.exec(words);
+    const said = tidy(kept?.[1] ?? kept?.[2] ?? words).toLowerCase().replace(/^(?:my|the|some)\s+/, "");
+    const habit = context.habits.find((title) => {
+        const name = title.toLowerCase();
+        const same = said === name || said.startsWith(`${name} `) || name.startsWith(`${said} `);
+        return kept ? same : pastOf(said, name);
+    });
+    if (!habit) return undefined;
+    const day = found?.dayFrom ? dayGone(found, context) : undefined;
+    return { kind: "rhythm", checkIn: true, text: habit, ...(day ? { when: day } : {}) };
+}
+
+const VISITED = /^(?:visited|been to|went to see)\s+(.+)$/i;
+
+/** "visited the fort yesterday": a place, and when. */
+function asVisit(text: string, context: CaptureContext): CaptureIntent | undefined {
+    const visited = VISITED.exec(text);
+    if (!visited?.[1]) return undefined;
+    const found = findWhen(visited[1], context);
+    const day = found?.dayFrom ? dayGone(found, context) : undefined;
+    const place = sentence(found?.dayFrom ? found.rest : visited[1]);
+    if (!place) return undefined;
+    return { kind: "person", visited: true, text: place, place, ...(day ? { when: `${day}T12:00` } : {}) };
+}
+
+const BUDGET = /^(?:(?:trip|journey|total|my|our|the)\s+)?budget(?:\s+is|\s+of)?\s*[:\-]?\s*(.+)$|^(.+?)\s+budget$/i;
+const BUDGET_AMOUNT = /^(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:₹|rs\.?|inr|rupees|dollars|euros|usd|eur)?$/i;
+
+/** "budget 20k", "₹40,000 budget": the journey's budget, set. */
+function asBudget(text: string): CaptureIntent | undefined {
+    const budget = BUDGET.exec(text);
+    const amount = BUDGET_AMOUNT.exec(tidy(budget?.[1] ?? budget?.[2] ?? ""));
+    if (!amount?.[1]) return undefined;
+    const value = parseAmount(amount[1]) * (amount[2] ? 1000 : 1);
+    return value > 0 ? { kind: "expense", budget: true, text: "Budget", amount: value } : undefined;
+}
+
+const REMIND = /\s*[,;]?\s*(?:and\s+)?remind me(?:\s+(\d{1,3}|an?|one|half an?)\s*(minutes?|mins?|m|hours?|hrs?|h))?(?:\s+(?:before|earlier|ahead))?\s*$/i;
+
+/** "remind me" is half an hour before; "remind me an hour before" is sixty minutes. */
+function reminderMinutes(match: RegExpExecArray | null): number {
+    if (!match?.[1] || !match[2]) return 30;
+    const count = /^half/i.test(match[1]) ? 0.5 : COUNTS[match[1].toLowerCase()] ?? Number(match[1]);
+    return Math.round(count * (/^h/i.test(match[2]) ? 60 : 1));
 }

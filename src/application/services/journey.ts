@@ -1,5 +1,5 @@
 import type { InboxRepository, ItemRepository, TripItemRepository } from "../../data";
-import type { Item, Trip, TripId, TripItem, TripItemId } from "../../domain";
+import type { ISODate, Item, Trip, TripId, TripItem, TripItemId } from "../../domain";
 import type { Ask } from "../ask";
 import { captureAs, parseCapture, spendingCategoryOf, type CaptureIntent, type CaptureKind } from "../capture";
 import { Temporal } from "../foundation";
@@ -12,7 +12,8 @@ import type { PackingService } from "./packing";
 import type { RememberService } from "./remember";
 import type { TripService } from "./trips";
 import type { GoalsHabitsService, PreparationService, TaskService } from "./work-items";
-import type { PeopleService } from "./resources";
+import type { DocumentService, PeopleService } from "./resources";
+import type { TravelService } from "./travel";
 
 export interface ShelfTrip {
     readonly trip: Trip;
@@ -185,19 +186,45 @@ export class CaptureService {
         private readonly preparation: PreparationService,
         private readonly remember: RememberService,
         private readonly inbox: InboxService,
-        private readonly goalsHabits: Pick<GoalsHabitsService, "createGoal" | "createHabit">,
+        private readonly goalsHabits: Pick<GoalsHabitsService, "createGoal" | "createHabit" | "catalog">,
         private readonly people: Pick<PeopleService, "idsFor">,
+        private readonly documents: Pick<DocumentService, "create">,
+        private readonly travel: Pick<TravelService, "setHabitSatisfied">,
     ) {}
 
     async understand(text: string, tripId: TripId | undefined, kind?: CaptureKind, now: Date = new Date()): Promise<CaptureIntent | undefined> {
         const trip = tripId ? await this.trips.get(tripId) : undefined;
-        const context = { now, timeZone: trip?.timeZone ?? Temporal.systemTimeZone() };
+        const habits = trip ? (await this.goalsHabits.catalog(trip.id)).habits.map((habit) => habit.title) : [];
+        const context = { now, timeZone: trip?.timeZone ?? Temporal.systemTimeZone(), ...(trip ? { habits } : { noJourney: true }) };
         if (!text.trim()) return undefined;
         return kind ? captureAs(text, kind, context) : parseCapture(text, context);
     }
 
     async save(intent: CaptureIntent, tripId: TripId | undefined, original: string, now: Date = new Date()): Promise<CaptureOutcome> {
         const trip = tripId ? await this.trips.get(tripId) : undefined;
+        if (intent.kind === "journey") {
+            const timeZone = Temporal.systemTimeZone();
+            const startDate = intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, timeZone);
+            const endDate = intent.until ?? startDate;
+            const created = await this.trips.create({
+                name: intent.text, startDate, endDate, timeZone,
+                kind: Temporal.dayDistance(startDate, endDate) > 30 ? "extended" : "short",
+            });
+            await this.packing.addEssentials(created.id);
+            return { kind: "journey", label: `New journey · ${created.name}`, tripId: created.id };
+        }
+        if (intent.kind === "document") {
+            // A passport or an insurance outlives any journey; a ticket or a booking belongs to the one in view.
+            const kind = intent.documentKind ?? "other";
+            const reusable = !trip || kind === "passport" || kind === "insurance" || kind === "permit";
+            await this.documents.create({
+                title: intent.text, kind,
+                ...(reusable ? { reusable: true } : { reusable: false, tripId: trip.id }),
+                ...(intent.reference ? { referenceNumber: intent.reference } : {}),
+                ...(intent.expires ? { notes: `Expires ${intent.expires}` } : {}),
+            });
+            return { kind: "document", label: `Document · ${intent.text}`, ...(reusable ? {} : { tripId: trip.id }) };
+        }
         if (!trip) {
             if (intent.kind === "thing") {
                 const drafts = intent.items ?? [{ name: intent.text, ...(intent.category ? { category: intent.category } : {}) }];
@@ -231,6 +258,11 @@ export class CaptureService {
                 return { kind: "thing", label: `${parts}${where}`, tripId: trip.id };
             }
             case "expense":
+                if (intent.budget) {
+                    const { settings } = await this.money.catalog(trip.id, now);
+                    await this.money.saveSettings(trip.id, { currency: settings.currency, budgetAmount: intent.amount ?? 0 });
+                    return { kind: "expense", label: "Budget set", tripId: trip.id };
+                }
                 if (intent.planned) {
                     await this.money.createPayable(trip.id, {
                         title: intent.text,
@@ -251,6 +283,7 @@ export class CaptureService {
                     startsAtLocal: intent.when ?? defaultWhen(trip, now),
                     allDay: !intent.hasTime,
                     ...(intent.until ? { endDate: intent.until } : {}),
+                    ...(intent.remind && intent.hasTime ? { reminderMinutesBefore: intent.remind } : {}),
                 });
                 return { kind: "event", label: `Planned · ${intent.text}`, tripId: trip.id };
             case "task":
@@ -264,6 +297,12 @@ export class CaptureService {
                 await this.remember.createJournalEntry(trip.id, { type: "note", content: intent.text });
                 return { kind: "note", label: "Note kept", tripId: trip.id };
             case "rhythm":
+                if (intent.checkIn) {
+                    const { habits } = await this.goalsHabits.catalog(trip.id);
+                    const habit = habits.find((entry) => entry.title === intent.text) ?? await this.goalsHabits.createHabit(trip.id, { title: intent.text, cadence: "flexible" });
+                    await this.travel.setHabitSatisfied(habit.id, trip.id, (intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, trip.timeZone)) as ISODate, true);
+                    return { kind: "rhythm", label: `Kept · ${habit.title}`, tripId: trip.id };
+                }
                 if (intent.cadence && intent.cadence !== "flexible") {
                     await this.goalsHabits.createHabit(trip.id, { title: intent.text, cadence: intent.cadence });
                     return { kind: "rhythm", label: `A ${intent.cadence} habit · ${intent.text}`, tripId: trip.id };
@@ -271,6 +310,10 @@ export class CaptureService {
                 await this.goalsHabits.createGoal(trip.id, { title: intent.text });
                 return { kind: "rhythm", label: `An intention · ${intent.text}`, tripId: trip.id };
             case "person": {
+                if (intent.visited) {
+                    await this.remember.createPlaceVisit(trip.id, { name: intent.place ?? intent.text, ...(intent.when ? { occurredAtLocal: intent.when } : {}) });
+                    return { kind: "person", label: `Visited ${intent.place ?? intent.text}`, tripId: trip.id };
+                }
                 const names = intent.names?.length ? intent.names : [intent.text];
                 if (!intent.expected) {
                     for (const name of names) {
@@ -293,6 +336,7 @@ export class CaptureService {
                     personIds,
                     ...(intent.place ? { location: intent.place } : {}),
                     ...(intent.detail ? { notes: intent.detail } : {}),
+                    ...(intent.remind && intent.hasTime ? { reminderMinutesBefore: intent.remind } : {}),
                 });
                 return { kind: "person", label: `Expecting ${names.join(" and ")}`, tripId: trip.id };
             }

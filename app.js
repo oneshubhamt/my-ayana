@@ -2426,7 +2426,7 @@
   ];
 
   // src/application/capture.ts
-  var CAPTURE_KINDS = ["thing", "task", "event", "expense", "person", "rhythm", "note"];
+  var CAPTURE_KINDS = ["thing", "task", "event", "expense", "person", "rhythm", "note", "journey", "document"];
   var CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)`;
   var NUMBER = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
   var CURRENCY_WORD = /[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)(?=\s|\d|$)/i;
@@ -2500,7 +2500,7 @@
   ];
   var TASK_PATTERN = new RegExp(String.raw`^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)?\s*(${TASK_VERBS.map((verb) => verb.replace(/[-]/g, "\\-")).join("|")})\b`, "i");
   var TASK_LEAD = /^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)\s*/i;
-  var EXPLICIT_PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person)\s*[:\-]\s*/i;
+  var EXPLICIT_PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person|journey|trip|document|doc)\s*[:\-]\s*/i;
   var WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
   var WEEKDAY_WORDS = [...WEEKDAYS, "tues", "weds", "thurs", "thur", ...WEEKDAYS.map((day) => day.slice(0, 3))].map((word) => word === "sun" ? String.raw`sun(?!\s+(?:hat|cream|block|dress|lotion|glasses|shade|cap|screen))` : word).join("|");
   var MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
@@ -2959,6 +2959,21 @@
     return void 0;
   }
   function parseCapture(input, context) {
+    const text = tidy(input);
+    const remind = REMIND.exec(text);
+    const reminded = remind && remind.index > 0 ? readCapture(text.slice(0, remind.index), context) : void 0;
+    const read = reminded?.hasTime && (reminded.kind === "event" || reminded.kind === "person" && reminded.expected) ? { ...reminded, remind: reminderMinutes(remind) } : reminded ?? readCapture(text, context);
+    return read && offerNewKinds(read, text, context);
+  }
+  function offerNewKinds(read, text, context) {
+    if (read.alternative) return read;
+    if (read.kind !== "document" && DOCUMENT_WORD.test(text) && referenceIn(text)) return orElse(read, asDocument(text));
+    if (context.noJourney && read.kind === "event" && read.until && read.when) {
+      return orElse(read, { kind: "journey", text: read.text, when: read.when.slice(0, 10), until: read.until });
+    }
+    return read;
+  }
+  function readCapture(input, context) {
     let text = tidy(input);
     if (!MEANINGFUL.test(text)) return void 0;
     const prefix = EXPLICIT_PREFIX.exec(text);
@@ -2966,9 +2981,18 @@
       text = tidy(text.slice(prefix[0].length));
       const word = prefix[1]?.toLowerCase() ?? "";
       if (word === "goal" || word === "intention") return text ? { kind: "rhythm", text: sentence(text) } : void 0;
-      const forced = { note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense", habit: "rhythm", person: "person" }[word];
+      const forced = { note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense", habit: "rhythm", person: "person", journey: "journey", trip: "journey", document: "document", doc: "document" }[word];
       if (text) return captureAs(text, forced, context);
     }
+    const journey = NEW_JOURNEY.exec(text);
+    if (journey) return asJourney(journey[1] ?? "", context);
+    if (DOCUMENT_WORD.test(text) && referenceIn(text) && DOCUMENT_MARKER.test(text)) return asDocument(text);
+    const kept = asCheckIn(text, context);
+    if (kept) return kept;
+    const visit = asVisit(text, context);
+    if (visit) return visit;
+    const budget = asBudget(text);
+    if (budget) return budget;
     const before = BEFORE_TRIP.exec(text);
     if (before) {
       const task = tidy((before[1] ?? "") || (before[2] ?? ""));
@@ -3030,10 +3054,14 @@
         return { kind, text: sentence(text) };
       case "rhythm": {
         const hope = HOPE.exec(text);
-        return asHabit(text) ?? { kind, text: sentence(hope?.[1] ?? text) };
+        return asCheckIn(text, context) ?? asHabit(text) ?? { kind, text: sentence(hope?.[1] ?? text) };
       }
       case "person":
-        return asPerson(text, context) ?? asPersonLoosely(text, context);
+        return asVisit(text, context) ?? asPerson(text, context) ?? asPersonLoosely(text, context);
+      case "journey":
+        return asJourney(NEW_JOURNEY.exec(text)?.[1] ?? text, context);
+      case "document":
+        return asDocument(text);
       // Chosen as a plan or to-do by hand, a bare number at the end is its hour: "coffee 4".
       case "task":
         return withWhen("task", text, context, { trailingHour: true });
@@ -3145,6 +3173,82 @@
     if (/\binsurance\b/i.test(text)) return "insurance";
     if (/\b(?:permit|visa|licen[cs]e)\b/i.test(text)) return "permit";
     return "other";
+  }
+  var NEW_JOURNEY = /^(?:new|start a|plan a)\s+(?:journey|trip)\b\s*[:\-]?\s*(.*)$/i;
+  function asJourney(words, context) {
+    const { found, until: until2 } = findWhenAndUntil(words, context);
+    const name = sentence((found?.rest ?? words).replace(/^(?:to|for)\s+/i, ""));
+    return { kind: "journey", text: name || "New journey", ...found ? { when: found.date, until: until2 ?? found.date } : {} };
+  }
+  var DOCUMENT_WORD = /\b(?:passport|visa|tickets?|boarding pass|e-?ticket|pnr|booking|reservation|voucher|confirmation|insurance|permit|licen[cs]e|id card|aadhaar|pan card)\b/i;
+  var DOCUMENT_MARKER = /(?:\b(?:no\.?|number|ref(?:erence)?|pnr|code|expires?|expiry|valid (?:till|until|to))\b|#)/i;
+  var REFERENCE = /\b(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{4,}\b/gi;
+  var EXPIRES = /\b(?:expires?|expiry|exp\.?|valid (?:till|until|to))\s*(?:on\s+|in\s+)?(.+)$/i;
+  var DOCUMENT_TITLES = { passport: "Passport", ticket: "Ticket", booking: "Booking", insurance: "Insurance", permit: "Permit", other: "Document" };
+  function referenceIn(text) {
+    return [...text.matchAll(REFERENCE)].map((match) => match[0]).find((token2) => !/^\d{1,2}-\d{1,2}$/.test(token2) && !/^\d{4}$/.test(token2));
+  }
+  function asDocument(text) {
+    const body = tidy(text.replace(/^(?:document|doc)\s*[:\-]\s*/i, ""));
+    const expiry = EXPIRES.exec(body);
+    const before = expiry ? tidy(body.slice(0, expiry.index)) : body;
+    const reference = referenceIn(before);
+    const documentKind = guessDocumentKind(body);
+    const words = tidy((reference ? before.replace(reference, " ") : before).replace(/(?:\b(?:no\.?|number|ref(?:erence)?|code|pnr)\b|#)\s*[:\-]?/gi, " "));
+    return {
+      kind: "document",
+      text: sentence(words) || DOCUMENT_TITLES[documentKind],
+      documentKind,
+      ...reference ? { reference: reference.toUpperCase() } : {},
+      ...expiry?.[1] ? { expires: tidy(expiry[1]) } : {}
+    };
+  }
+  var KEPT = /^(?:did|done|kept|finished|✓|✔)\s*[:\-]?\s*(.+)$|^(.+?)\s*(?:done|✓|✔)$/i;
+  function pastOf(said, title) {
+    const [typed = "", ...rest] = said.split(" ");
+    const [word = "", ...others] = title.split(" ");
+    if (rest.join(" ") !== others.join(" ") || word.length < 2) return false;
+    return typed === `${word}ed` || typed === `${word}d` || typed === `${word}${word.slice(-1)}ed` || word.endsWith("y") && typed === `${word.slice(0, -1)}ied`;
+  }
+  function asCheckIn(text, context) {
+    if (!context.habits?.length) return void 0;
+    const found = findWhen(text, context);
+    const words = found?.dayFrom ? found.rest : text;
+    const kept = KEPT.exec(words);
+    const said = tidy(kept?.[1] ?? kept?.[2] ?? words).toLowerCase().replace(/^(?:my|the|some)\s+/, "");
+    const habit = context.habits.find((title) => {
+      const name = title.toLowerCase();
+      const same = said === name || said.startsWith(`${name} `) || name.startsWith(`${said} `);
+      return kept ? same : pastOf(said, name);
+    });
+    if (!habit) return void 0;
+    const day = found?.dayFrom ? dayGone(found, context) : void 0;
+    return { kind: "rhythm", checkIn: true, text: habit, ...day ? { when: day } : {} };
+  }
+  var VISITED = /^(?:visited|been to|went to see)\s+(.+)$/i;
+  function asVisit(text, context) {
+    const visited = VISITED.exec(text);
+    if (!visited?.[1]) return void 0;
+    const found = findWhen(visited[1], context);
+    const day = found?.dayFrom ? dayGone(found, context) : void 0;
+    const place = sentence(found?.dayFrom ? found.rest : visited[1]);
+    if (!place) return void 0;
+    return { kind: "person", visited: true, text: place, place, ...day ? { when: `${day}T12:00` } : {} };
+  }
+  var BUDGET = /^(?:(?:trip|journey|total|my|our|the)\s+)?budget(?:\s+is|\s+of)?\s*[:\-]?\s*(.+)$|^(.+?)\s+budget$/i;
+  var BUDGET_AMOUNT = /^(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:₹|rs\.?|inr|rupees|dollars|euros|usd|eur)?$/i;
+  function asBudget(text) {
+    const budget = BUDGET.exec(text);
+    const amount = BUDGET_AMOUNT.exec(tidy(budget?.[1] ?? budget?.[2] ?? ""));
+    if (!amount?.[1]) return void 0;
+    const value = parseAmount(amount[1]) * (amount[2] ? 1e3 : 1);
+    return value > 0 ? { kind: "expense", budget: true, text: "Budget", amount: value } : void 0;
+  }
+  var REMIND = /\s*[,;]?\s*(?:and\s+)?remind me(?:\s+(\d{1,3}|an?|one|half an?)\s*(minutes?|mins?|m|hours?|hrs?|h))?(?:\s+(?:before|earlier|ahead))?\s*$/i;
+  function reminderMinutes(match) {
+    if (!match?.[1] || !match[2]) return 30;
+    const count = /^half/i.test(match[1]) ? 0.5 : COUNTS[match[1].toLowerCase()] ?? Number(match[1]);
+    return Math.round(count * (/^h/i.test(match[2]) ? 60 : 1));
   }
 
   // src/application/journey.ts
@@ -5766,7 +5870,7 @@
     return counts;
   }
   var CaptureService = class {
-    constructor(trips, packing, library, money2, itinerary, tasks, preparation, remember, inbox, goalsHabits, people) {
+    constructor(trips, packing, library, money2, itinerary, tasks, preparation, remember, inbox, goalsHabits, people, documents, travel) {
       this.trips = trips;
       this.packing = packing;
       this.library = library;
@@ -5778,15 +5882,44 @@
       this.inbox = inbox;
       this.goalsHabits = goalsHabits;
       this.people = people;
+      this.documents = documents;
+      this.travel = travel;
     }
     async understand(text, tripId, kind, now = /* @__PURE__ */ new Date()) {
       const trip = tripId ? await this.trips.get(tripId) : void 0;
-      const context = { now, timeZone: trip?.timeZone ?? Temporal.systemTimeZone() };
+      const habits = trip ? (await this.goalsHabits.catalog(trip.id)).habits.map((habit) => habit.title) : [];
+      const context = { now, timeZone: trip?.timeZone ?? Temporal.systemTimeZone(), ...trip ? { habits } : { noJourney: true } };
       if (!text.trim()) return void 0;
       return kind ? captureAs(text, kind, context) : parseCapture(text, context);
     }
     async save(intent, tripId, original, now = /* @__PURE__ */ new Date()) {
       const trip = tripId ? await this.trips.get(tripId) : void 0;
+      if (intent.kind === "journey") {
+        const timeZone = Temporal.systemTimeZone();
+        const startDate = intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, timeZone);
+        const endDate = intent.until ?? startDate;
+        const created = await this.trips.create({
+          name: intent.text,
+          startDate,
+          endDate,
+          timeZone,
+          kind: Temporal.dayDistance(startDate, endDate) > 30 ? "extended" : "short"
+        });
+        await this.packing.addEssentials(created.id);
+        return { kind: "journey", label: `New journey · ${created.name}`, tripId: created.id };
+      }
+      if (intent.kind === "document") {
+        const kind = intent.documentKind ?? "other";
+        const reusable = !trip || kind === "passport" || kind === "insurance" || kind === "permit";
+        await this.documents.create({
+          title: intent.text,
+          kind,
+          ...reusable ? { reusable: true } : { reusable: false, tripId: trip.id },
+          ...intent.reference ? { referenceNumber: intent.reference } : {},
+          ...intent.expires ? { notes: `Expires ${intent.expires}` } : {}
+        });
+        return { kind: "document", label: `Document · ${intent.text}`, ...reusable ? {} : { tripId: trip.id } };
+      }
       if (!trip) {
         if (intent.kind === "thing") {
           const drafts = intent.items ?? [{ name: intent.text, ...intent.category ? { category: intent.category } : {} }];
@@ -5821,6 +5954,11 @@
           return { kind: "thing", label: `${parts}${where}`, tripId: trip.id };
         }
         case "expense":
+          if (intent.budget) {
+            const { settings } = await this.money.catalog(trip.id, now);
+            await this.money.saveSettings(trip.id, { currency: settings.currency, budgetAmount: intent.amount ?? 0 });
+            return { kind: "expense", label: "Budget set", tripId: trip.id };
+          }
           if (intent.planned) {
             await this.money.createPayable(trip.id, {
               title: intent.text,
@@ -5841,7 +5979,8 @@
             title: intent.text,
             startsAtLocal: intent.when ?? defaultWhen(trip, now),
             allDay: !intent.hasTime,
-            ...intent.until ? { endDate: intent.until } : {}
+            ...intent.until ? { endDate: intent.until } : {},
+            ...intent.remind && intent.hasTime ? { reminderMinutesBefore: intent.remind } : {}
           });
           return { kind: "event", label: `Planned · ${intent.text}`, tripId: trip.id };
         case "task":
@@ -5855,6 +5994,12 @@
           await this.remember.createJournalEntry(trip.id, { type: "note", content: intent.text });
           return { kind: "note", label: "Note kept", tripId: trip.id };
         case "rhythm":
+          if (intent.checkIn) {
+            const { habits } = await this.goalsHabits.catalog(trip.id);
+            const habit = habits.find((entry) => entry.title === intent.text) ?? await this.goalsHabits.createHabit(trip.id, { title: intent.text, cadence: "flexible" });
+            await this.travel.setHabitSatisfied(habit.id, trip.id, intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, trip.timeZone), true);
+            return { kind: "rhythm", label: `Kept · ${habit.title}`, tripId: trip.id };
+          }
           if (intent.cadence && intent.cadence !== "flexible") {
             await this.goalsHabits.createHabit(trip.id, { title: intent.text, cadence: intent.cadence });
             return { kind: "rhythm", label: `A ${intent.cadence} habit · ${intent.text}`, tripId: trip.id };
@@ -5862,6 +6007,10 @@
           await this.goalsHabits.createGoal(trip.id, { title: intent.text });
           return { kind: "rhythm", label: `An intention · ${intent.text}`, tripId: trip.id };
         case "person": {
+          if (intent.visited) {
+            await this.remember.createPlaceVisit(trip.id, { name: intent.place ?? intent.text, ...intent.when ? { occurredAtLocal: intent.when } : {} });
+            return { kind: "person", label: `Visited ${intent.place ?? intent.text}`, tripId: trip.id };
+          }
           const names = intent.names?.length ? intent.names : [intent.text];
           if (!intent.expected) {
             for (const name of names) {
@@ -5882,7 +6031,8 @@
             ...intent.until ? { endDate: intent.until } : {},
             personIds,
             ...intent.place ? { location: intent.place } : {},
-            ...intent.detail ? { notes: intent.detail } : {}
+            ...intent.detail ? { notes: intent.detail } : {},
+            ...intent.remind && intent.hasTime ? { reminderMinutesBefore: intent.remind } : {}
           });
           return { kind: "person", label: `Expecting ${names.join(" and ")}`, tripId: trip.id };
         }
@@ -9347,9 +9497,10 @@
         html`A whole line becomes a group: a heading, a colon or dash, then things with commas.`,
         html`Write times and days loosely: <em>dinner at 8</em>, <em>lunch at noon</em>, <em>in 2 days</em>, <em>the 12th</em>, <em>next week</em>, <em>spent 450 on taxi yesterday</em>. A small slip like <em>fridya</em> is fine. When a line could mean two things, like <em>dinner 8</em> (eight o'clock or eight spent) or <em>next friday</em> said early in the week (this Friday or the one after), the other reading waits under the guess, one tap away.`,
         html`Ask it, too: <em>how much did I spend on food</em>, <em>what's tomorrow</em>, <em>what's left to pack</em>, <em>what do I still owe</em>, <em>who am I meeting</em>. The answer shows in the bar and nothing is saved; Enter opens the part it came from. Add <em>in Goa</em> to ask about another journey. <em>open</em>, <em>go to</em> or <em>show</em> takes you somewhere: <em>open Goa</em>, <em>open money</em>, <em>go to settings</em>. Only a line that begins like a question or a jump is one; anything else is kept, and the kinds beneath turn any line, a question too, into a note, a plan or anything else.`,
+        html`It makes more than lines on a journey: <em>new journey Goa 12-18 oct</em> starts a journey; <em>passport Z1234567 expires 2031</em> keeps a document; <em>did yoga</em> or <em>stretched</em> ticks a habit you keep; <em>visited the fort</em> remembers a place; <em>budget 20k</em> sets the budget; <em>…, remind me 30 min before</em> puts a reminder on a plan. Each needs its words; otherwise a line means what it always did, and the new kind is offered beneath it.`,
         html`With no journey open, things go to <strong>Your things</strong> and anything else waits in the <strong>Inbox</strong>, to be moved later.`
       ],
-      tries: ["charger", "3 t-shirts", "Toiletries: toothbrush, paste, razor?", "buy sunscreen", "dinner 8pm tomorrow", "call the bank friday", "before I go: water the plants", "₹450 taxi", "spent 300 on lunch yesterday", "dinner tmrw at 8", "pay homestay 3200 by friday", "bought a scarf", "meet Ravi at the station friday 5pm", "met Ana at the café", "hope to see the sunrise from the hill", "stretch daily", "note: the sunset from the fort is worth the climb", "how much did I spend on food", "what's tomorrow", "what's left to pack"]
+      tries: ["charger", "3 t-shirts", "Toiletries: toothbrush, paste, razor?", "buy sunscreen", "dinner 8pm tomorrow", "call the bank friday", "before I go: water the plants", "₹450 taxi", "spent 300 on lunch yesterday", "dinner tmrw at 8", "pay homestay 3200 by friday", "bought a scarf", "meet Ravi at the station friday 5pm", "met Ana at the café", "hope to see the sunrise from the hill", "stretch daily", "note: the sunset from the fort is worth the climb", "how much did I spend on food", "what's tomorrow", "what's left to pack", "new journey Goa 12-18 oct", "passport Z1234567 expires 2031", "visited the fort", "budget 20k", "dinner 8pm tomorrow, remind me 30 min before"]
     },
     {
       id: "days",
@@ -11255,7 +11406,9 @@
     expense: { label: "Spend", icon: "wallet" },
     note: { label: "Note", icon: "note" },
     person: { label: "Person", icon: "pin" },
-    rhythm: { label: "Rhythm", icon: "sparkle" }
+    rhythm: { label: "Rhythm", icon: "sparkle" },
+    journey: { label: "Journey", icon: "suitcase" },
+    document: { label: "Document", icon: "passport" }
   };
   var EXAMPLES = ["charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "meet Ravi friday 5pm", "stretch daily"];
   var SNAPSHOT_DELAY_MS = 4e3;
@@ -11264,6 +11417,7 @@
       this.deps = deps;
       this.screen = null;
       this.route = null;
+      this.habits = /* @__PURE__ */ new Map();
       this.snapshotTimer = 0;
       this.mounting = false;
       /** Journeys opened from Home during this visit: their cards arrive one after another only the first time. */
@@ -11574,7 +11728,23 @@
       return this.chosenTarget === null ? void 0 : this.chosenTarget ?? this.target;
     }
     captureContext() {
-      return { now: /* @__PURE__ */ new Date(), timeZone: this.activeTarget()?.timeZone ?? Temporal.systemTimeZone() };
+      const target = this.activeTarget();
+      return {
+        now: /* @__PURE__ */ new Date(),
+        timeZone: target?.timeZone ?? Temporal.systemTimeZone(),
+        ...target ? { habits: this.habits.get(target.id) ?? [] } : { noJourney: true }
+      };
+    }
+    /** The habits of the journey in view, so "did yoga" can be that habit kept. Read again each time the bar opens. */
+    learnHabits() {
+      const target = this.activeTarget();
+      if (!target) return;
+      void this.deps.goalsHabits.catalog(target.id).then((catalog) => {
+        const titles = catalog.habits.map((habit) => habit.title);
+        const before = this.habits.get(target.id) ?? [];
+        this.habits.set(target.id, titles);
+        if (titles.join("\n") !== before.join("\n") && this.input.value.trim()) this.paintHint();
+      }, () => void 0);
     }
     intent() {
       const text = this.input.value;
@@ -11636,6 +11806,7 @@
           }
           return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
         case "expense":
+          if (intent.budget) return html`<strong>${new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount ?? 0)}</strong><small>for the whole journey</small>`;
           if (intent.planned) {
             const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
             return html`<strong>${intent.text}</strong>${intent.amount !== void 0 ? html`<small>${new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount)}</small>` : ""}${intent.when ? html`<small>by ${dayName(intent.when.slice(0, 10), today)}</small>` : ""}`;
@@ -11647,24 +11818,32 @@
           const [date = "", time = "12:00"] = intent.when.split("T");
           const [hour = 12, minute = 0] = time.split(":").map(Number);
           const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
-          return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : intent.kind === "event" && !intent.until ? " · all day" : ""}</small>`;
+          return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : intent.kind === "event" && !intent.until ? " · all day" : ""}</small>${intent.remind ? html`<small>reminder ${reminderWords(intent.remind)} before</small>` : ""}`;
         }
         case "note":
           return html`<strong>${intent.text.length > 48 ? `${intent.text.slice(0, 48)}…` : intent.text}</strong>`;
         case "rhythm":
+          if (intent.checkIn) return html`<strong>${intent.text}</strong><small>${dayName(intent.when ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>`;
           return html`<strong>${intent.text}</strong>${intent.cadence && intent.cadence !== "flexible" ? html`<small>${intent.cadence}</small>` : html`<small>for this journey</small>`}`;
+        case "journey":
+          return html`<strong>${intent.text}</strong><small>${intent.when ? dateRange(intent.when, intent.until ?? intent.when) : "from today · add its days, e.g. “12-18 oct”"}</small>`;
+        case "document":
+          return html`<strong>${intent.text}</strong>${intent.reference ? html`<small>${intent.reference}</small>` : ""}${intent.expires ? html`<small>expires ${intent.expires}</small>` : ""}`;
         case "person": {
+          if (intent.visited) return html`<strong>${intent.place ?? intent.text}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}`;
           const names = (intent.names ?? [intent.text]).join(" and ");
           if (!intent.expected) return html`<strong>${names}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
           const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
           const [date = "", time = "00:00"] = (intent.when ?? "").split("T");
           const [hour = 0, minute = 0] = time.split(":").map(Number);
-          return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}`;
+          return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.remind ? html`<small>reminder ${reminderWords(intent.remind)} before</small>` : ""}`;
         }
       }
     }
     destination(intent) {
+      if (intent?.kind === "journey") return "Journeys";
       const target = this.activeTarget();
+      if (intent?.kind === "document" && (!target || ["passport", "insurance", "permit"].includes(intent.documentKind ?? ""))) return "Documents";
       if (target) return target.name;
       return intent?.kind === "thing" ? "Your things" : "Inbox";
     }
@@ -11699,7 +11878,7 @@
         return;
       }
       const base = KIND_WORDS[intent.kind];
-      const kind = intent.planned ? { ...base, label: "To pay" } : intent.beforeTrip ? { ...base, label: "Before you go" } : intent.acquired ? { ...base, label: "Bought here" } : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" } : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" } : intent.kind === "person" ? { ...base, label: intent.expected ? "To meet" : "Met" } : base;
+      const kind = intent.budget ? { ...base, label: "Budget" } : intent.checkIn ? { ...base, label: "Kept" } : intent.visited ? { ...base, label: "Visited" } : intent.planned ? { ...base, label: "To pay" } : intent.beforeTrip ? { ...base, label: "Before you go" } : intent.acquired ? { ...base, label: "Bought here" } : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" } : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" } : intent.kind === "person" ? { ...base, label: intent.expected ? "To meet" : "Met" } : base;
       const other = this.forcedKind ? void 0 : intent.alternative;
       morph(this.hint, html`
             <div class="capture-hint__guess" data-kind="${intent.kind}">
@@ -11754,6 +11933,7 @@
       this.input.addEventListener("focus", () => {
         document.documentElement.dataset.capturing = "";
         this.answered = void 0;
+        this.learnHabits();
         this.paintHint();
       });
       this.input.addEventListener("blur", () => {
@@ -11853,6 +12033,11 @@
       else window.setTimeout(run, 0);
     }
   };
+  function reminderWords(minutes) {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return [hours ? `${hours} h` : "", rest ? `${rest} min` : ""].filter(Boolean).join(" ");
+  }
 
   // src/presentation/backup-destination.ts
   var BrowserDownloadBackupDestination = class {
@@ -12013,7 +12198,9 @@
       rememberService,
       inboxService,
       goalsHabitsService,
-      peopleService
+      peopleService,
+      documentService,
+      travelService
     );
     return {
       database,

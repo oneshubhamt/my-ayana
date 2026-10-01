@@ -77,6 +77,19 @@ describe("the + bar", () => {
     await page.until(async () => (await page.stored()).journalEntries.some((entry) => entry.content === "What's tomorrow"), "It is kept in the journal.");
   });
 
+  test("a habit kept, and a new journey, each from one line", async () => {
+    const { page } = await journeyPage();
+    await page.type("stretched");
+    await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Kept"`, "“stretched” is the journey's stretch habit, kept today.");
+    const before = (await page.stored()).habitCheckIns.length;
+    await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
+    await page.until(async () => (await page.stored()).habitCheckIns.length === before + 1, "It is checked in.");
+    await page.type("new journey Goa 12-18 oct");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "journey"`, "Saying so makes a new journey.");
+    await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
+    await page.until(async () => (await page.stored()).trips.some((trip) => trip.name === "Goa" && trip.startDate === "2026-10-12" && trip.endDate === "2026-10-18"), "The journey is made with its days.");
+  });
+
   test("what is saved lands where it belongs, on the journey's own clock", async () => {
     const { page } = await journeyPage();
     const before = await page.stored();

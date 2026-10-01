@@ -51,6 +51,16 @@
   }
  },
  {
+  "phrase": "₹40,000 budget",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "budget": true,
+   "text": "Budget",
+   "amount": 40000
+  }
+ },
+ {
   "phrase": "₹450 taxi",
   "ask": null,
   "keep": {
@@ -296,6 +306,16 @@
   }
  },
  {
+  "phrase": "been to Hampi bazaar",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "visited": true,
+   "text": "Hampi bazaar",
+   "place": "Hampi bazaar"
+  }
+ },
+ {
   "phrase": "before I go - renew insurance",
   "ask": null,
   "keep": {
@@ -388,6 +408,26 @@
    "kind": "thing",
    "text": "Sunscreen",
    "category": "Personal care"
+  }
+ },
+ {
+  "phrase": "budget 20k",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "budget": true,
+   "text": "Budget",
+   "amount": 20000
+  }
+ },
+ {
+  "phrase": "budget hotel 2000",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Budget hotel",
+   "amount": 2000,
+   "category": "Stay"
   }
  },
  {
@@ -517,6 +557,14 @@
    "text": "Call the bank",
    "when": "2026-09-30T12:00",
    "hasTime": true
+  }
+ },
+ {
+  "phrase": "call the bank remind me",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Call the bank"
   }
  },
  {
@@ -711,6 +759,14 @@
   }
  },
  {
+  "phrase": "did laundry",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Did laundry"
+  }
+ },
+ {
   "phrase": "did yoga",
   "ask": null,
   "keep": {
@@ -782,6 +838,17 @@
    "text": "Dinner",
    "when": "2026-10-01T20:00",
    "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner 8pm tomorrow, remind me 30 min before",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-10-01T20:00",
+   "hasTime": true,
+   "remind": 30
   }
  },
  {
@@ -971,6 +1038,26 @@
    "text": "Do laundry",
    "when": "2026-10-01T12:00",
    "hasTime": false
+  }
+ },
+ {
+  "phrase": "doc: travel insurance policy no. TI-998877",
+  "ask": null,
+  "keep": {
+   "kind": "document",
+   "text": "Travel insurance policy",
+   "documentKind": "insurance",
+   "reference": "TI-998877"
+  }
+ },
+ {
+  "phrase": "document: hotel booking ref HB-55120",
+  "ask": null,
+  "keep": {
+   "kind": "document",
+   "text": "Hotel booking",
+   "documentKind": "booking",
+   "reference": "HB-55120"
   }
  },
  {
@@ -1458,6 +1545,14 @@
   }
  },
  {
+  "phrase": "journey: Goa",
+  "ask": null,
+  "keep": {
+   "kind": "journey",
+   "text": "Goa"
+  }
+ },
+ {
   "phrase": "last night dinner at the fort",
   "ask": null,
   "keep": {
@@ -1582,6 +1677,22 @@
    "planTitle": "Meet Ravi",
    "when": "2026-10-02T17:00",
    "hasTime": true
+  }
+ },
+ {
+  "phrase": "meet Ravi friday 5pm remind me an hour before",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Ravi",
+   "names": [
+    "Ravi"
+   ],
+   "planTitle": "Meet Ravi",
+   "when": "2026-10-02T17:00",
+   "hasTime": true,
+   "remind": 60
   }
  },
  {
@@ -1770,6 +1881,24 @@
     "when": "2026-10-06T15:00",
     "hasTime": true
    }
+  }
+ },
+ {
+  "phrase": "new journey Goa 12-18 oct",
+  "ask": null,
+  "keep": {
+   "kind": "journey",
+   "text": "Goa",
+   "when": "2026-10-12",
+   "until": "2026-10-18"
+  }
+ },
+ {
+  "phrase": "new trip to Ladakh",
+  "ask": null,
+  "keep": {
+   "kind": "journey",
+   "text": "Ladakh"
   }
  },
  {
@@ -1968,7 +2097,24 @@
   "keep": {
    "kind": "thing",
    "text": "Passport Z1234567",
-   "category": "Books & documents"
+   "category": "Books & documents",
+   "alternative": {
+    "kind": "document",
+    "text": "Passport",
+    "documentKind": "passport",
+    "reference": "Z1234567"
+   }
+  }
+ },
+ {
+  "phrase": "passport Z1234567 expires 2031",
+  "ask": null,
+  "keep": {
+   "kind": "document",
+   "text": "Passport",
+   "documentKind": "passport",
+   "reference": "Z1234567",
+   "expires": "2031"
   }
  },
  {
@@ -2087,6 +2233,16 @@
    "text": "Picnic by the river",
    "when": "2026-10-03T12:00",
    "hasTime": false
+  }
+ },
+ {
+  "phrase": "PNR AB12C9 flight to Goa",
+  "ask": null,
+  "keep": {
+   "kind": "document",
+   "text": "Flight to Goa",
+   "documentKind": "ticket",
+   "reference": "AB12C9"
   }
  },
  {
@@ -2370,6 +2526,16 @@
   }
  },
  {
+  "phrase": "stretched yesterday",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Stretched",
+   "when": "2026-09-29T12:00",
+   "hasTime": false
+  }
+ },
+ {
   "phrase": "sun cream",
   "ask": null,
   "keep": {
@@ -2639,12 +2805,52 @@
   }
  },
  {
+  "phrase": "trip: Hampi oct 20 to 25",
+  "ask": null,
+  "keep": {
+   "kind": "journey",
+   "text": "Hampi",
+   "when": "2026-10-20",
+   "until": "2026-10-25"
+  }
+ },
+ {
+  "phrase": "visa 12-18 oct",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Visa",
+   "when": "2026-10-12T12:00",
+   "hasTime": false,
+   "until": "2026-10-18"
+  }
+ },
+ {
+  "phrase": "visited the fort yesterday",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "visited": true,
+   "text": "The fort",
+   "place": "The fort",
+   "when": "2026-09-29T12:00"
+  }
+ },
+ {
   "phrase": "walk daily",
   "ask": null,
   "keep": {
    "kind": "rhythm",
    "text": "Walk",
    "cadence": "daily"
+  }
+ },
+ {
+  "phrase": "walked by the river",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Walked by the river"
   }
  },
  {
@@ -2899,6 +3105,14 @@
    "text": "Yoga",
    "when": "2026-10-01T07:00",
    "hasTime": true
+  }
+ },
+ {
+  "phrase": "yoga done",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Yoga done"
   }
  }
 ]

@@ -1,9 +1,9 @@
-import { CAPTURE_KINDS, Routes, Temporal, captureAs, parseAsk, parseCapture, type Answer, type Ask, type CaptureIntent, type CaptureKind, type ResolvedRoute } from "../application";
+import { CAPTURE_KINDS, Routes, Temporal, captureAs, parseAsk, parseCapture, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type ResolvedRoute } from "../application";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
 import { attachSwitcher, offerSwitcherTip } from "./switcher";
 import { MOTION, cascade, closestAction, errorMessage, haptic, html, morph, reducedMotion, type SafeHtml, transition } from "./dom";
-import { dayName, localClock } from "./format";
+import { dateRange, dayName, localClock } from "./format";
 import { icon, type IconName } from "./icons";
 import { DocumentsScreen, PeopleDirectoryScreen } from "./screens/directory";
 import { HomeScreen } from "./screens/home";
@@ -29,6 +29,8 @@ const KIND_WORDS: Readonly<Record<CaptureKind, { label: string; icon: IconName }
     note: { label: "Note", icon: "note" },
     person: { label: "Person", icon: "pin" },
     rhythm: { label: "Rhythm", icon: "sparkle" },
+    journey: { label: "Journey", icon: "suitcase" },
+    document: { label: "Document", icon: "passport" },
 };
 
 const EXAMPLES = ["charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "meet Ravi friday 5pm", "stretch daily"];
@@ -48,6 +50,7 @@ export class AppShell {
     private forcedKind: CaptureKind | undefined;
     /** The last answer to a question in the bar, for the words and journey it was asked about. */
     private answered: { readonly key: string; readonly answer: Answer | undefined } | undefined;
+    private readonly habits = new Map<string, readonly string[]>();
     /** The other reading, once tapped: it holds while the words stay the same. */
     private chosenReading: { readonly text: string; readonly intent: CaptureIntent } | undefined;
     private afterCapture: (() => Promise<void>) | undefined;
@@ -378,8 +381,24 @@ export class AppShell {
         return this.chosenTarget === null ? undefined : this.chosenTarget ?? this.target;
     }
 
-    private captureContext(): { now: Date; timeZone: string } {
-        return { now: new Date(), timeZone: this.activeTarget()?.timeZone ?? Temporal.systemTimeZone() };
+    private captureContext(): CaptureContext {
+        const target = this.activeTarget();
+        return {
+            now: new Date(), timeZone: target?.timeZone ?? Temporal.systemTimeZone(),
+            ...(target ? { habits: this.habits.get(target.id) ?? [] } : { noJourney: true }),
+        };
+    }
+
+    /** The habits of the journey in view, so "did yoga" can be that habit kept. Read again each time the bar opens. */
+    private learnHabits(): void {
+        const target = this.activeTarget();
+        if (!target) return;
+        void this.deps.goalsHabits.catalog(target.id).then((catalog) => {
+            const titles = catalog.habits.map((habit) => habit.title);
+            const before = this.habits.get(target.id) ?? [];
+            this.habits.set(target.id, titles);
+            if (titles.join("\n") !== before.join("\n") && this.input.value.trim()) this.paintHint();
+        }, () => undefined);
     }
 
     private intent(): CaptureIntent | undefined {
@@ -442,6 +461,7 @@ export class AppShell {
                 }
                 return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
             case "expense":
+                if (intent.budget) return html`<strong>${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(intent.amount ?? 0)}</strong><small>for the whole journey</small>`;
                 if (intent.planned) {
                     const today = Temporal.dateInTimeZone(new Date(), zone);
                     return html`<strong>${intent.text}</strong>${intent.amount !== undefined ? html`<small>${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(intent.amount)}</small>` : ""}${intent.when ? html`<small>by ${dayName(intent.when.slice(0, 10), today)}</small>` : ""}`;
@@ -453,25 +473,33 @@ export class AppShell {
                 const [date = "", time = "12:00"] = intent.when.split("T");
                 const [hour = 12, minute = 0] = time.split(":").map(Number);
                 const today = Temporal.dateInTimeZone(new Date(), zone);
-                return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : intent.kind === "event" && !intent.until ? " · all day" : ""}</small>`;
+                return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : intent.kind === "event" && !intent.until ? " · all day" : ""}</small>${intent.remind ? html`<small>reminder ${reminderWords(intent.remind)} before</small>` : ""}`;
             }
             case "note":
                 return html`<strong>${intent.text.length > 48 ? `${intent.text.slice(0, 48)}…` : intent.text}</strong>`;
             case "rhythm":
+                if (intent.checkIn) return html`<strong>${intent.text}</strong><small>${dayName(intent.when ?? Temporal.dateInTimeZone(new Date(), zone), Temporal.dateInTimeZone(new Date(), zone))}</small>`;
                 return html`<strong>${intent.text}</strong>${intent.cadence && intent.cadence !== "flexible" ? html`<small>${intent.cadence}</small>` : html`<small>for this journey</small>`}`;
+            case "journey":
+                return html`<strong>${intent.text}</strong><small>${intent.when ? dateRange(intent.when, intent.until ?? intent.when) : "from today · add its days, e.g. “12-18 oct”"}</small>`;
+            case "document":
+                return html`<strong>${intent.text}</strong>${intent.reference ? html`<small>${intent.reference}</small>` : ""}${intent.expires ? html`<small>expires ${intent.expires}</small>` : ""}`;
             case "person": {
+                if (intent.visited) return html`<strong>${intent.place ?? intent.text}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(new Date(), zone))}</small>` : ""}`;
                 const names = (intent.names ?? [intent.text]).join(" and ");
                 if (!intent.expected) return html`<strong>${names}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(new Date(), zone))}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
                 const today = Temporal.dateInTimeZone(new Date(), zone);
                 const [date = "", time = "00:00"] = (intent.when ?? "").split("T");
                 const [hour = 0, minute = 0] = time.split(":").map(Number);
-                return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}`;
+                return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.remind ? html`<small>reminder ${reminderWords(intent.remind)} before</small>` : ""}`;
             }
         }
     }
 
     private destination(intent: CaptureIntent | undefined): string {
+        if (intent?.kind === "journey") return "Journeys";
         const target = this.activeTarget();
+        if (intent?.kind === "document" && (!target || ["passport", "insurance", "permit"].includes(intent.documentKind ?? ""))) return "Documents";
         if (target) return target.name;
         return intent?.kind === "thing" ? "Your things" : "Inbox";
     }
@@ -507,7 +535,10 @@ export class AppShell {
             return;
         }
         const base = KIND_WORDS[intent.kind];
-        const kind = intent.planned ? { ...base, label: "To pay" }
+        const kind = intent.budget ? { ...base, label: "Budget" }
+            : intent.checkIn ? { ...base, label: "Kept" }
+            : intent.visited ? { ...base, label: "Visited" }
+            : intent.planned ? { ...base, label: "To pay" }
             : intent.beforeTrip ? { ...base, label: "Before you go" }
             : intent.acquired ? { ...base, label: "Bought here" }
             : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" }
@@ -571,7 +602,7 @@ export class AppShell {
             if (!this.input.value.trim()) this.forcedKind = undefined;
             this.paintHint();
         });
-        this.input.addEventListener("focus", () => { document.documentElement.dataset.capturing = ""; this.answered = undefined; this.paintHint(); });
+        this.input.addEventListener("focus", () => { document.documentElement.dataset.capturing = ""; this.answered = undefined; this.learnHabits(); this.paintHint(); });
         this.input.addEventListener("blur", () => {
             window.setTimeout(() => {
                 if (this.hint.contains(document.activeElement) || document.activeElement === this.input) return;
@@ -660,3 +691,9 @@ export class AppShell {
     }
 }
 
+/** "30 min", "1 h", "1 h 30 min". */
+function reminderWords(minutes: number): string {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return [hours ? `${hours} h` : "", rest ? `${rest} min` : ""].filter(Boolean).join(" ");
+}
