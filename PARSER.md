@@ -82,8 +82,8 @@ Each reading's cost is a pair, compared tier first:
 2. **Soft cost**, the sum of its pieces' costs, settling everything within a tier.
 
 - **The guess** is the cheapest reading.
-- **The "or"** is the cheapest reading that *differs* from it, offered only if its cost is within a margin θ of the guess. The k cheapest paths fall out of the same pass (k-best Viterbi), so the runner-up costs nothing extra.
-- **Picks**: when the best readings differ only in *which record* they name, at the same cost, the bar lists them to pick from rather than choosing.
+- **The "or"** is the cheapest reading that *differs* from it. Whether it is offered is decided by **entropy** (see *How sure is the bar*): when the readings' probabilities are spread, not only when the top two are close. The k cheapest paths fall out of the same pass (k-best Viterbi), so the runner-up costs nothing extra.
+- **Picks**: when the best readings differ only in *which record* they name, entropy over those records decides: concentrated on one, it is the guess; spread over several, the bar lists them to pick from rather than choosing.
 
 **As probabilities.** If a reading's probability is taken as proportional to e^(−cost), the cheapest path is the most probable reading, and the margin test becomes "offer the runner-up when it's at least e^(−θ) as likely". The costs then mean something: they can be read, compared and fitted to data.
 
@@ -164,8 +164,9 @@ It is used in five places:
 ## Where it lives
 
 - `src/application/reader/`: `scan.ts` (scanners), `lattice.ts`, `frames.ts`, `costs.ts` (the one table: features and weights), `rank.ts` (Viterbi and k-best, forward pass, entropy), `index.ts` (records), `learn.ts` (fitting the weights, offline and adaptive), `read.ts` (the function).
-- Both engines answer the same `read()` interface. The rules engine becomes an adapter around today's reader, so the screen's ordering code goes away for both.
-- A setting, *Reading engine: rules / lattice (experimental)*, in Settings.
+- Both engines answer the same interface (`src/application/reader/reading.ts`): `read()` gives one `LineReading`, and `settle()` decides it once records are known, for the preview and Enter alike. The rules engine (`reader/rules.ts`) is today's reader behind it. *(Built in phase 1.)*
+- *Reading the + bar* in Settings: Rules, or Lattice (experimental), selectable once the lattice engine reads. *(Built in phase 1.)*
+- *Learn from my corrections* in Settings, off by default (phase 7).
 
 ## Phases
 
@@ -187,5 +188,5 @@ The journey's phase as a prior is noted in [LATER.md](LATER.md).
 
 - **A graph database** (Neo4j and the like). The lattice is a graph, but a small one in memory for one line; a database would need a server and break *offline, nothing uploaded*.
 - **A neural language model in the reader.** Tens of megabytes, harder to predict and explain, and at odds with an app that opens from a file. Meaning comes from the small, fixed word vectors above instead.
-- **Silent learning.** Tomorrow's reading must not change without a reason the person can see: learning is off until switched on, and shows what it has learned.
+- **Learning you can't see.** Learning *is* part of the design (see *Learning the cost table*): the shipped table is learned from labelled lines, and *Learn from my corrections* adapts it to you. What it will never do is learn invisibly: adaptive learning is off until you switch it on, shows what it has learned in plain words, and can be forgotten, so tomorrow's reading never changes without a reason you can see.
 - **A web worker, for now.** A keystroke is read in about 0.1 ms today; record matching is the only growing cost, and the index removes it. A performance budget will say if that ever changes.
