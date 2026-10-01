@@ -171,7 +171,7 @@ export class CaptureService {
                     return { kind: "expense", label: `To pay · ${intent.text}`, tripId: trip.id };
                 }
                 await this.money.createExpense(trip.id, {
-                    amount: intent.amount ?? 0, note: intent.text, occurredOn: Temporal.dateInTimeZone(now, trip.timeZone),
+                    amount: intent.amount ?? 0, note: intent.text, occurredOn: intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, trip.timeZone),
                     ...(intent.category ? { categoryName: intent.category } : {}),
                 });
                 return { kind: "expense", label: `Spent · ${intent.text}`, tripId: trip.id };
@@ -209,6 +209,7 @@ export class CaptureService {
                             name,
                             ...(intent.place ? { place: intent.place } : {}),
                             ...(intent.detail ? { context: intent.detail } : {}),
+                            ...(intent.when ? { occurredAtLocal: intent.when } : {}),
                         });
                     }
                     return { kind: "person", label: `Met ${names.join(" and ")}`, tripId: trip.id };

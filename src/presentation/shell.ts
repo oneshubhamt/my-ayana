@@ -372,12 +372,14 @@ export class AppShell {
         return this.chosenTarget === null ? undefined : this.chosenTarget ?? this.target;
     }
 
+    private captureContext(): { now: Date; timeZone: string } {
+        return { now: new Date(), timeZone: this.activeTarget()?.timeZone ?? Temporal.systemTimeZone() };
+    }
+
     private intent(): CaptureIntent | undefined {
         const text = this.input.value;
-        const target = this.activeTarget();
-        const context = { now: new Date(), timeZone: target?.timeZone ?? Temporal.systemTimeZone() };
         if (!text.trim()) return undefined;
-        return this.forcedKind ? captureAs(text, this.forcedKind, context) : parseCapture(text, context);
+        return this.forcedKind ? captureAs(text, this.forcedKind, this.captureContext()) : parseCapture(text, this.captureContext());
     }
 
     private describe(intent: CaptureIntent): SafeHtml {
@@ -395,7 +397,7 @@ export class AppShell {
                     const today = Temporal.dateInTimeZone(new Date(), zone);
                     return html`<strong>${intent.text}</strong>${intent.amount !== undefined ? html`<small>${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(intent.amount)}</small>` : ""}${intent.when ? html`<small>by ${dayName(intent.when.slice(0, 10), today)}</small>` : ""}`;
                 }
-                return html`<strong>${intent.amount !== undefined ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(intent.amount) : "?"}</strong> ${intent.text}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
+                return html`<strong>${intent.amount !== undefined ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(intent.amount) : "?"}</strong> ${intent.text}${intent.category ? html`<small>${intent.category}</small>` : ""}${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(new Date(), zone))}</small>` : ""}`;
             case "event":
             case "task": {
                 if (!intent.when) return html`<strong>${intent.text}</strong>${intent.kind === "event" ? html`<small>add a time, e.g. “8pm”</small>` : ""}`;
@@ -410,7 +412,7 @@ export class AppShell {
                 return html`<strong>${intent.text}</strong>${intent.cadence && intent.cadence !== "flexible" ? html`<small>${intent.cadence}</small>` : html`<small>for this journey</small>`}`;
             case "person": {
                 const names = (intent.names ?? [intent.text]).join(" and ");
-                if (!intent.expected) return html`<strong>${names}</strong>${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
+                if (!intent.expected) return html`<strong>${names}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(new Date(), zone))}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
                 const today = Temporal.dateInTimeZone(new Date(), zone);
                 const [date = "", time = "00:00"] = (intent.when ?? "").split("T");
                 const [hour = 0, minute = 0] = time.split(":").map(Number);
@@ -448,12 +450,15 @@ export class AppShell {
             : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" }
             : intent.kind === "person" ? { ...base, label: intent.expected ? "To meet" : "Met" }
             : base;
+        // A line that could as well mean something else ("dinner 8") says so, one tap from it.
+        const other = intent.alternative && !this.forcedKind ? captureAs(this.input.value, intent.alternative, this.captureContext()) : undefined;
         morph(this.hint, html`
             <div class="capture-hint__guess" data-kind="${intent.kind}">
                 <span class="capture-hint__icon">${icon(kind.icon)}</span>
                 <span class="capture-hint__what"><span class="capture-hint__kind">${kind.label}</span>${this.describe(intent)}</span>
                 <button class="capture-hint__to" type="button" data-act="target" aria-label="Change where this goes">${icon("route", "icon icon--xs")} ${this.destination(intent)}</button>
             </div>
+            ${other ? html`<button class="capture-hint__or" type="button" data-act="kind" data-kind="${other.kind}"><span class="capture-hint__or-word">or ${KIND_WORDS[other.kind].label.toLocaleLowerCase()}</span>${this.describe(other)}</button>` : ""}
             <div class="capture-hint__kinds" role="radiogroup" aria-label="Save as">
                 ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind ${option === intent.kind ? "is-on" : ""}" type="button" role="radio" aria-checked="${option === intent.kind ? "true" : "false"}" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
             </div>`);

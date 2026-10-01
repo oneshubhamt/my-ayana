@@ -30,6 +30,10 @@ describe("the + bar keeps what it understood, where it belongs", () => {
       assert.equal(expense.amount, 450);
       assert.equal(expense.occurredOn, "2026-09-30", "on the journey's local day");
     }],
+    ["₹450 taxi yesterday", async (app) => {
+      const [expense] = (await everything(app)).expenses;
+      assert.deepEqual([expense.amount, expense.note, expense.occurredOn], [450, "Taxi", "2026-09-29"]);
+    }],
     ["dinner at Mango Tree 8pm tomorrow", async (app, trip) => {
       const [event] = (await everything(app)).itineraryEvents;
       assert.equal(event.startsAt, "2026-10-01T14:30:00.000Z", "8 pm in Kolkata");
@@ -56,6 +60,11 @@ describe("the + bar keeps what it understood, where it belongs", () => {
       const { people, encounters } = await everything(app);
       assert.deepEqual(people.map((person) => person.name), ["Lakshmi"]);
       assert.equal(encounters[0].place, "the homestay");
+    }],
+    ["met Lakshmi yesterday at the temple", async (app) => {
+      const { people, encounters: [encounter] } = await everything(app);
+      assert.deepEqual(people.map((person) => person.name), ["Lakshmi"]);
+      assert.deepEqual([encounter.place, encounter.occurredAt], ["the temple", "2026-09-29T06:30:00.000Z"], "yesterday, at noon in Kolkata");
     }],
     ["staying with Meera from thu to sat", async (app) => {
       const { people, itineraryEvents: [event] } = await everything(app);

@@ -58,7 +58,7 @@ export interface CaptureIntent {
     readonly planned?: boolean;
     readonly amount?: number;
     readonly category?: string;
-    /** Local wall-clock "YYYY-MM-DDTHH:mm" in the trip's time zone. */
+    /** Local wall-clock "YYYY-MM-DDTHH:mm" in the trip's time zone; for money, only the day ("YYYY-MM-DD"). */
     readonly when?: string;
     /** True when the phrase named a time, not only a day. */
     readonly hasTime?: boolean;
@@ -76,16 +76,28 @@ export interface CaptureIntent {
     readonly planTitle?: string;
     /** A plan over several days: its last day ("YYYY-MM-DD"), as in "sat to mon" or "for 3 nights". */
     readonly until?: string;
+    /** Another reading just as likely ("dinner 8": eight o'clock, or eight spent), offered beside the guess. */
+    readonly alternative?: CaptureKind;
 }
 
-const CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb)`;
+const CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)`;
 const NUMBER = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
-const CURRENCY_WORD = /[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb)(?=\s|\d|$)/i;
+const CURRENCY_WORD = /[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)(?=\s|\d|$)/i;
 const MONEY_LEADING = new RegExp(String.raw`^${CURRENCY}\s*${NUMBER}\s+(.+)$`, "i");
 const MONEY_TRAILING = new RegExp(String.raw`^(.+?)\s+${CURRENCY}\s*${NUMBER}$`, "i");
 const MONEY_SUFFIX_CURRENCY = new RegExp(String.raw`^${NUMBER}\s*${CURRENCY}\s+(.+)$`, "i");
+const MONEY_LAST_SUFFIX_CURRENCY = new RegExp(String.raw`^(.+?)\s+${NUMBER}\s*${CURRENCY}$`, "i");
 const BARE_NUMBER_LEADING = new RegExp(String.raw`^${NUMBER}\s+(.+)$`);
 const BARE_NUMBER_TRAILING = new RegExp(String.raw`^(.+?)\s+${NUMBER}$`);
+/** "2k", "1.5k": thousands, as amounts are often written. */
+const THOUSANDS = /(\d+(?:\.\d+)?)\s?k\b/gi;
+/** "dinner at 8" is a time, not eight spent. */
+const BEFORE_A_CLOCK = /\b(?:at|by|around|from|till|until|before|after)$|@$/i;
+const SPENT = /^(?:spent|paid)\s+(.+)$/i;
+/** "spent 3 hours at the fort" is time, not money. */
+const TIME_SPENT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)\b/i;
+/** Meals and drinks happen at a time: "dinner 8" is more likely eight o'clock than eight spent. */
+const MEAL = /\b(?:breakfast|brunch|lunch|dinner|supper|drinks)\b/i;
 
 const SPENDING: ReadonlyArray<readonly [category: string, words: readonly string[]]> = [
     ["Transport", ["taxi", "cab", "uber", "ola", "lyft", "grab", "metro", "subway", "bus", "train", "flight", "fuel", "petrol", "diesel", "gas", "parking", "toll", "auto", "rickshaw", "tuktuk", "ferry", "tram", "fare", "car"]],
@@ -103,17 +115,42 @@ const TASK_VERBS = [
     "ask", "tell", "find", "get", "change", "update", "backup", "back up", "remind", "water the", "lock", "drop off",
 ];
 const TASK_PATTERN = new RegExp(String.raw`^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)?\s*(${TASK_VERBS.map((verb) => verb.replace(/[-]/g, "\\-")).join("|")})\b`, "i");
+const TASK_LEAD = /^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)\s*/i;
 const EXPLICIT_PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person)\s*[:\-]\s*/i;
 
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const WEEKDAY_WORDS = [...WEEKDAYS, "tues", "weds", "thurs", "thur", ...WEEKDAYS.map((day) => day.slice(0, 3))]
+    // "sun hat" and "sun cream" are things to pack, not Sunday.
+    .map((word) => (word === "sun" ? String.raw`sun(?!\s+(?:hat|cream|block|dress|lotion|glasses|shade|cap|screen))` : word)).join("|");
+/** A month, whole or short, and nothing longer: "2 decks" is not the 2nd of December. */
+const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const TIME_12H = /\b(?:at\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/i;
-const TIME_24H = /\b(?:at\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/;
-const DAY_WORDS = /\b(today|tonight|tomorrow|tmrw|tmr|day after tomorrow)\b/i;
-const WEEKDAY = new RegExp(String.raw`\b(?:on\s+|this\s+|next\s+)?(${WEEKDAYS.join("|")}|${WEEKDAYS.map((day) => day.slice(0, 3)).join("|")})\b`, "i");
-const DATE_DAY_MONTH = new RegExp(String.raw`\b(?:on\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(${MONTHS.join("|")})[a-z]*\b`, "i");
-const DATE_MONTH_DAY = new RegExp(String.raw`\b(?:on\s+)?(${MONTHS.join("|")})[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b`, "i");
+const TIME_12H = /\b(?:at\s+|around\s+|by\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?m\b\.?/i;
+const TIME_24H = /\b(?:at\s+|around\s+|by\s+)?(0\d|1\d|2[0-3]|\d)[:.]([0-5]\d)\b/;
+const NOON = /\b(?:at\s+|around\s+|by\s+)?(noon|midday|midnight)\b/i;
+/** A bare hour that is plainly a time: "at 8", "around 5", "@7", "6 o'clock". */
+const AT_HOUR = new RegExp(String.raw`(?:\b(?:at|around|by)\s+|@\s*)(\d{1,2})(?:\s*o['’]?clock)?(?![\d:.]|\s*(?:st|nd|rd|th|%|[ap]\.?m\b))(?!\s+(?:of\s+)?${MONTH}\b)(?=\s|[,.;!?]|$)|\b(\d{1,2})\s*o['’]?clock\b`, "i");
+/** "dinner 8", "lunch 1 tomorrow": a meal's number is its hour (but "dinner 8 people" is not). */
+const MEAL_HOUR = /\b(?:breakfast|brunch|lunch|dinner|supper|drinks)\s+(\d{1,2})(?![\d:.,]|\s*(?:st|nd|rd|th|%|x\b|people|persons|guests|pax|of\b))\b/i;
+const TRAILING_HOUR = /(?:^|\s)(\d{1,2})\s*$/;
+const DAY_WORDS = /\b(today|tonight|tomorrow|tmrw|tmr|day after tomorrow|day before yesterday|yesterday|last night)\b/i;
+const WEEKDAY = new RegExp(String.raw`\b(?:on\s+)?(?:this\s+|next\s+|last\s+)?(${WEEKDAY_WORDS})\b`, "i");
+const WEEK_WORDS = /\b(?:on\s+|over\s+|this\s+)?(?:the\s+)?(next\s+week(?:end)?|weekend)\b/i;
+const DATE_DAY_MONTH = new RegExp(String.raw`\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(${MONTH})\b`, "i");
+const DATE_MONTH_DAY = new RegExp(String.raw`\b(?:on\s+)?(${MONTH})\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b`, "i");
+/** "on the 12th", "by the 5th": a day of the month, with no month named. */
+const ORDINAL_DAY = /\b(?:on|by|the|till|until)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b/i;
+const RELATIVE = /\bin\s+(\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten)\s+(minutes?|mins?|hours?|hrs?|days?|weeks?)\b/i;
 const PART_OF_DAY = /\b(?:in the\s+)?(morning|afternoon|evening|night)\b/i;
+
+/** Common ways of writing a day word that are more than one slip away. */
+const DAY_ALIASES: Readonly<Record<string, string>> = {
+    tommorow: "tomorrow", "2moro": "tomorrow", "2morrow": "tomorrow", tmw: "tomorrow",
+    tonite: "tonight", "2nite": "tonight", yday: "yesterday", wensday: "wednesday",
+};
+const SLIP_WORDS = [...WEEKDAYS, "tomorrow", "tonight", "yesterday", "january", "february", "august", "september", "october", "november", "december"];
+/** Real words one slip from a day or month. */
+const NOT_SLIPS = new Set(["sundae", "sundry", "sunray", "augusta"]);
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const tidy = (text: string) => text.replace(/\s+/g, " ").replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, "").trim();
@@ -122,6 +159,56 @@ const sentence = (text: string) => {
     return cleaned ? cleaned.charAt(0).toLocaleUpperCase() + cleaned.slice(1) : cleaned;
 };
 const parseAmount = (raw: string) => Number(raw.replace(/,/g, ""));
+
+/** One letter wrong, missing, extra or swapped with its neighbour. A missing letter only counts in longer words, so "Frida" stays a name. */
+function oneSlipFrom(typed: string, word: string): boolean {
+    if (typed === word) return false;
+    if (typed.length === word.length) {
+        const differ = [...typed].flatMap((char, index) => (char === word[index] ? [] : [index]));
+        const [first = 0, second = 0] = differ;
+        return differ.length === 1 || (differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first]);
+    }
+    if (typed.length === word.length - 1 && word.length < 7) return false;
+    const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
+    if (long.length - short.length !== 1) return false;
+    for (let index = 0; index < short.length; index += 1) {
+        if (short[index] !== long[index]) return short.slice(index) === long.slice(index + 1);
+    }
+    return true;
+}
+
+/** Puts right a slip in a day or month ("fridya", "tommorow", "septmber"), so the date reader sees it. */
+function fixSlips(text: string): string {
+    return text.replace(/[a-z0-9]+/gi, (token) => {
+        const lower = token.toLowerCase();
+        const alias = DAY_ALIASES[lower];
+        if (alias) return alias;
+        if (lower.length < 5 || NOT_SLIPS.has(lower) || SLIP_WORDS.includes(lower)) return token;
+        const matches = SLIP_WORDS.filter((word) => oneSlipFrom(lower, word));
+        return matches.length === 1 && matches[0] ? matches[0] : token;
+    });
+}
+
+/** "at 8" names no half of the day; the words around it usually do. */
+function onTheClock(hour: number, words: string): number {
+    if (hour > 12) return hour;
+    if (/\b(?:morning|breakfast|brunch)\b/i.test(words)) return hour;
+    if (/\b(?:afternoon|evening|tonight|night|dinner|supper|drinks)\b/i.test(words)) return hour === 12 ? 12 : hour + 12;
+    if (/\blunch\b/i.test(words)) return hour >= 11 ? hour : hour + 12;
+    // Seven to noon reads as the morning; one to six as the afternoon.
+    return hour >= 7 ? hour : hour + 12;
+}
+
+/** The next time a day of the month comes round: on the 30th, "the 2nd" is next month's. */
+function nextDayOfMonth(today: string, day: number): string | undefined {
+    let year = Number(today.slice(0, 4));
+    let month = Number(today.slice(5, 7)) + (day < Number(today.slice(8, 10)) ? 1 : 0);
+    for (let tries = 0; tries < 3; tries += 1, month += 1) {
+        if (month > 12) { month = 1; year += 1; }
+        if (new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day) return `${year}-${pad(month)}-${pad(day)}`;
+    }
+    return undefined;
+}
 
 function guessSpendingCategory(text: string): string | undefined {
     const lower = text.toLocaleLowerCase();
@@ -133,28 +220,53 @@ interface FoundWhen {
     readonly hour: number;
     readonly minute: number;
     readonly hasTime: boolean;
+    /** How the day was named, if it was: a bare weekday ("friday"), or otherwise ("tomorrow", "12 oct", "next friday"). */
+    readonly dayFrom?: "weekday" | "named";
     readonly rest: string;
 }
 
-const DAY_TOKEN = String.raw`(?:today|tonight|tomorrow|${WEEKDAYS.join("|")}|${WEEKDAYS.map((day) => day.slice(0, 3)).join("|")}|\d{1,2}(?:st|nd|rd|th)?\s+(?:${MONTHS.join("|")})[a-z]*|(?:${MONTHS.join("|")})[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?)`;
+interface WhenOptions {
+    /** A bare number at the end is a clock time, as in a line chosen as a plan by hand: "coffee 4". */
+    readonly trailingHour?: boolean;
+    /** The whole phrase, whose words tell morning from evening: "dinner with Ravi at 8". */
+    readonly words?: string;
+}
+
+const DAY_TOKEN = String.raw`(?:today|tonight|tomorrow|${WEEKDAY_WORDS}|\d{1,2}(?:st|nd|rd|th)?\s+${MONTH}|${MONTH}\s+\d{1,2}(?:st|nd|rd|th)?)`;
 const DAY_RANGE = new RegExp(String.raw`\b(?:from\s+)?(?:on\s+)?(${DAY_TOKEN})\s*(?:to|till|until|through|thru|–|—|-)\s*(?:the\s+)?(${DAY_TOKEN})\b`, "i");
+const SPAN_SEPARATOR = String.raw`\s*(?:-|–|—|to|till|until|through|thru)\s*`;
+/** "12-18 oct", "12th to 18th of october": days of one month. */
+const RANGE_IN_MONTH = new RegExp(String.raw`\b(?:from\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?${SPAN_SEPARATOR}(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(${MONTH})\b`, "i");
+/** "oct 12-18". */
+const MONTH_RANGE = new RegExp(String.raw`\b(?:from\s+)?(${MONTH})\s+(\d{1,2})(?:st|nd|rd|th)?${SPAN_SEPARATOR}(\d{1,2})(?:st|nd|rd|th)?\b`, "i");
 const FOR_NIGHTS = /\bfor\s+(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+(nights?|days?)\b/i;
-const COUNTS: Readonly<Record<string, number>> = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const COUNTS: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+
+/** A span written with a dash or "to" between days: "fri - sun", "12-18 oct". */
+function spansDays(text: string): boolean {
+    const fixed = fixSlips(text);
+    return DAY_RANGE.test(fixed) || RANGE_IN_MONTH.test(fixed) || MONTH_RANGE.test(fixed);
+}
 
 /**
  * A day and time, and for a plan over several days its last day: "sat to mon",
- * "from friday till sunday", "for 3 nights". The range stays in the phrase as its first
- * day, so the rest of the reading is unchanged.
+ * "from friday till sunday", "12-18 oct", "for 3 nights". The range stays in the phrase
+ * as its first day, so the rest of the reading is unchanged.
  */
-function findWhenAndUntil(text: string, context: CaptureContext): { found: FoundWhen | undefined; until?: string } {
-    let body = text;
+function findWhenAndUntil(text: string, context: CaptureContext, options: WhenOptions = {}): { found: FoundWhen | undefined; until?: string } {
+    let body = fixSlips(text);
     let lastToken: string | undefined;
     let nights: number | undefined;
-    const range = DAY_RANGE.exec(body);
-    if (range?.[1] && range[2]) {
-        body = `${body.slice(0, range.index)} ${range[1]} ${body.slice(range.index + range[0].length)}`;
-        lastToken = range[2];
-    }
+    const replace = (match: RegExpExecArray, first: string, last: string) => {
+        body = `${body.slice(0, match.index)} ${first} ${body.slice(match.index + match[0].length)}`;
+        lastToken = last;
+    };
+    const inMonth = RANGE_IN_MONTH.exec(body);
+    const monthFirst = inMonth ? null : MONTH_RANGE.exec(body);
+    const range = inMonth || monthFirst ? null : DAY_RANGE.exec(body);
+    if (inMonth?.[1] && inMonth[2] && inMonth[3]) replace(inMonth, `${inMonth[1]} ${inMonth[3]}`, `${inMonth[2]} ${inMonth[3]}`);
+    else if (monthFirst?.[1] && monthFirst[2] && monthFirst[3]) replace(monthFirst, `${monthFirst[2]} ${monthFirst[1]}`, `${monthFirst[3]} ${monthFirst[1]}`);
+    else if (range?.[1] && range[2]) replace(range, range[1], range[2]);
     else {
         const stay = FOR_NIGHTS.exec(body);
         if (stay?.[1] && stay[2]) {
@@ -163,7 +275,7 @@ function findWhenAndUntil(text: string, context: CaptureContext): { found: Found
             body = `${body.slice(0, stay.index)} ${body.slice(stay.index + stay[0].length)}`;
         }
     }
-    const found = findWhen(tidy(body), context);
+    const found = findWhen(tidy(body), context, { ...options, words: options.words ?? text });
     if (!found) return { found };
     let until: string | undefined;
     if (lastToken) {
@@ -178,45 +290,84 @@ function findWhenAndUntil(text: string, context: CaptureContext): { found: Found
 }
 
 /** Finds a day and/or time in the phrase, returning it in trip-local terms and the phrase without it. */
-function findWhen(text: string, context: CaptureContext): FoundWhen | undefined {
+function findWhen(input: string, context: CaptureContext, options: WhenOptions = {}): FoundWhen | undefined {
+    const text = fixSlips(input);
+    const words = options.words ? fixSlips(options.words) : text;
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    const weekday = Temporal.isoDateAtNoon(today).getDay();
     let rest = text;
     let date: string | undefined;
+    let dayFrom: FoundWhen["dayFrom"];
     let hour: number | undefined;
     let minute = 0;
-    const take = (pattern: RegExp): RegExpExecArray | null => {
+    let evening = false;
+    let loose = false;
+    const take = (pattern: RegExp, keep: (match: RegExpExecArray) => string = () => ""): RegExpExecArray | null => {
         const match = pattern.exec(rest);
-        if (match) rest = `${rest.slice(0, match.index)} ${rest.slice(match.index + match[0].length)}`;
+        if (match) rest = `${rest.slice(0, match.index)} ${keep(match)} ${rest.slice(match.index + match[0].length)}`;
         return match;
     };
+    const on = (day: string, from: "weekday" | "named" = "named") => { date = day; dayFrom = from; };
 
-    const time12 = take(TIME_12H);
-    if (time12) {
-        const base = Number(time12[1]) % 12;
-        hour = time12[3]?.toLowerCase() === "pm" ? base + 12 : base;
-        minute = Number(time12[2] ?? 0);
-    }
-    else {
-        const time24 = take(TIME_24H);
-        if (time24) { hour = Number(time24[1]); minute = Number(time24[2]); }
+    const later = take(RELATIVE);
+    if (later?.[1] && later[2]) {
+        const count = COUNTS[later[1].toLowerCase()] ?? Number(later[1]);
+        const unit = later[2].toLowerCase();
+        if (/^(?:min|hour|hr)/.test(unit)) {
+            const instant = new Date(context.now.getTime() + count * (unit.startsWith("min") ? 60_000 : 3_600_000));
+            const clock = Temporal.zonedParts(instant, context.timeZone);
+            on(Temporal.dateInTimeZone(instant, context.timeZone));
+            hour = clock.hour;
+            minute = clock.minute;
+        }
+        else on(Temporal.addDays(today, unit.startsWith("week") ? count * 7 : count));
     }
 
-    const dayWord = take(DAY_WORDS);
-    if (dayWord) {
-        const word = dayWord[1]?.toLowerCase() ?? "";
-        const offset = word === "day after tomorrow" ? 2 : word.startsWith("tom") || word.startsWith("tm") ? 1 : 0;
-        date = Temporal.addDays(today, offset);
-        if (word === "tonight" && hour === undefined) hour = 20;
+    if (hour === undefined) {
+        const time12 = take(TIME_12H);
+        const time24 = time12 ? null : take(TIME_24H);
+        const midday = time12 || time24 ? null : take(NOON);
+        if (time12) {
+            hour = Number(time12[1]) % 12 + (time12[3]?.toLowerCase() === "p" ? 12 : 0);
+            minute = Number(time12[2] ?? 0);
+        }
+        else if (time24?.[1]) {
+            // "08:30" is the morning as written; "8:30" is read like "at 8".
+            hour = time24[1].startsWith("0") ? Number(time24[1]) : onTheClock(Number(time24[1]), words);
+            minute = Number(time24[2]);
+        }
+        else if (midday?.[1]) hour = midday[1].toLowerCase() === "midnight" ? 0 : 12;
+    }
+
+    const dayWord = date ? null : take(DAY_WORDS);
+    if (dayWord?.[1]) {
+        const word = dayWord[1].toLowerCase();
+        const offset = word === "day after tomorrow" ? 2 : word === "day before yesterday" ? -2
+            : word === "yesterday" || word === "last night" ? -1 : word.startsWith("tom") || word.startsWith("tm") ? 1 : 0;
+        on(Temporal.addDays(today, offset));
+        evening = word === "tonight" || word === "last night";
     }
     if (!date) {
-        const weekday = take(WEEKDAY);
-        if (weekday) {
-            const name = weekday[1]?.toLowerCase() ?? "";
-            const target = WEEKDAYS.findIndex((day) => day.startsWith(name.slice(0, 3)));
-            const current = Temporal.isoDateAtNoon(today).getDay();
-            let offset = (target - current + 7) % 7;
-            if (/next\s/i.test(weekday[0]) && offset === 0) offset = 7;
-            date = Temporal.addDays(today, offset);
+        const day = take(WEEKDAY);
+        if (day?.[1]) {
+            const name = day[1].toLowerCase().slice(0, 3);
+            const target = WEEKDAYS.findIndex((weekdayName) => weekdayName.startsWith(name));
+            const ahead = (target - weekday + 7) % 7;
+            if (/\blast\s/i.test(day[0])) on(Temporal.addDays(today, -((weekday - target + 7) % 7 || 7)));
+            else if (/\bnext\s/i.test(day[0])) on(Temporal.addDays(today, ahead || 7));
+            else on(Temporal.addDays(today, ahead), "weekday");
+        }
+    }
+    if (!date) {
+        const week = take(WEEK_WORDS);
+        if (week?.[1]) {
+            const word = week[1].toLowerCase().replace(/\s+/g, " ");
+            // Sunday is still the weekend; "next" is always the next one to come.
+            const saturday = weekday === 0 ? 0 : 6 - weekday;
+            const offset = word === "next week" ? (1 - weekday + 7) % 7 || 7
+                : word === "next weekend" ? (weekday === 0 ? 6 : weekday === 6 ? 7 : saturday)
+                : saturday;
+            on(Temporal.addDays(today, offset));
         }
     }
     if (!date) {
@@ -229,14 +380,32 @@ function findWhen(text: string, context: CaptureContext): FoundWhen | undefined 
             const year = Number(today.slice(0, 4));
             let candidate = `${year}-${pad(month)}-${pad(day)}`;
             if (candidate < Temporal.addDays(today, -30)) candidate = `${year + 1}-${pad(month)}-${pad(day)}`;
-            date = candidate;
+            on(candidate);
+        }
+    }
+    if (!date) {
+        const ordinal = take(ORDINAL_DAY);
+        const day = ordinal ? nextDayOfMonth(today, Number(ordinal[1])) : undefined;
+        if (day) on(day);
+    }
+
+    if (hour === undefined) {
+        // "dinner 8" keeps its meal; only the hour is taken.
+        const said = take(AT_HOUR) ?? take(MEAL_HOUR, (match) => match[0].replace(/\d+$/, "")) ?? (options.trailingHour ? take(TRAILING_HOUR) : null);
+        const value = Number(said?.[1] ?? said?.[2]);
+        if (said && value >= 1 && value <= 23) {
+            hour = onTheClock(value, words);
+            loose = true;
         }
     }
     if (hour === undefined) {
         const part = take(PART_OF_DAY);
         if (part) hour = { morning: 9, afternoon: 14, evening: 18, night: 20 }[part[1]?.toLowerCase() as "morning"] ?? undefined;
+        else if (evening) hour = 20;
         else if (!date) return undefined;
     }
+    // "at 8 in the evening": the words that told the hour are part of the time.
+    else if (loose) take(PART_OF_DAY);
     const hasTime = hour !== undefined;
     if (!date) {
         // A time with no day means the next time that clock time comes round.
@@ -244,7 +413,14 @@ function findWhen(text: string, context: CaptureContext): FoundWhen | undefined 
         const passed = (hour ?? 0) < clock.hour || ((hour ?? 0) === clock.hour && minute <= clock.minute);
         date = passed ? Temporal.addDays(today, 1) : today;
     }
-    return { date, hour: hour ?? 12, minute, hasTime, rest: tidy(rest.replace(/\s+(at|on|by)\s*$/i, "")) };
+    return { date, hour: hour ?? 12, minute, hasTime, ...(dayFrom ? { dayFrom } : {}), rest: tidy(rest.replace(/\s+(at|on|by|around)\s*$/i, "")) };
+}
+
+/** The day money was spent or someone was met: a bare weekday is the last one; a day still to come is not a past day. */
+function dayGone(found: FoundWhen, context: CaptureContext): string | undefined {
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    if (found.date <= today) return found.date;
+    return found.dayFrom === "weekday" ? Temporal.addDays(found.date, -7) : undefined;
 }
 
 const TO_GET_PREFIX = /^(?:buy|get|borrow)\s+(?:a\s+|an\s+|some\s+|new\s+)?/i;
@@ -389,7 +565,7 @@ function looksLikeList(text: string, context: CaptureContext): boolean {
     if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
     if (CURRENCY_WORD.test(text)) return false;
     // "fri - sun" is a span of days, not a list.
-    if (DAY_RANGE.test(text)) return false;
+    if (spansDays(text)) return false;
     const when = findWhen(text, context);
     if (when?.hasTime) return false;
     // A list is short names; a sentence with a comma in it is prose.
@@ -398,39 +574,67 @@ function looksLikeList(text: string, context: CaptureContext): boolean {
     return parts.every((part) => part.trim().split(/\s+/).length <= 5);
 }
 
-function asExpense(amount: number, text: string): CaptureIntent {
+function asExpense(amount: number, text: string, day?: string): CaptureIntent {
     const note = sentence(text);
     const category = guessSpendingCategory(note);
-    return { kind: "expense", text: note, amount, ...(category ? { category } : {}) };
+    return { kind: "expense", text: note, amount, ...(category ? { category } : {}), ...(day ? { when: day } : {}) };
 }
 
-function withWhen(kind: "event" | "task", text: string, context: CaptureContext): CaptureIntent {
-    const { found, until } = kind === "event" ? findWhenAndUntil(text, context) : { found: findWhen(text, context), until: undefined };
-    if (!found) return { kind, text: sentence(text) };
+/** Money spent, on the day it names: "₹450 taxi yesterday". Money for a day still to come is money still to pay. */
+function asSpending(money: FoundMoney, context: CaptureContext): CaptureIntent {
+    const found = findWhen(money.rest, context);
+    return found?.dayFrom ? spentOn(money.amount, found.rest || money.rest, found, context) : asExpense(money.amount, money.rest);
+}
+
+function spentOn(amount: number, words: string, found: FoundWhen, context: CaptureContext): CaptureIntent {
+    const day = dayGone(found, context);
+    return day ? asExpense(amount, words, day) : { kind: "expense", planned: true, text: sentence(words), amount, when: found.date };
+}
+
+function withWhen(kind: "event" | "task", text: string, context: CaptureContext, options: WhenOptions = {}): CaptureIntent {
+    const { found, until } = kind === "event" ? findWhenAndUntil(text, context, options) : { found: findWhen(text, context, options), until: undefined };
+    const title = (words: string) => sentence(kind === "task" ? words.replace(TASK_LEAD, "") : words);
+    if (!found) return { kind, text: title(text) };
     // A task given only a day is due that day; midnight marks "no particular time".
     const hour = kind === "task" && !found.hasTime ? 0 : found.hour;
     return {
         kind,
-        text: sentence(found.rest || text),
+        text: title(found.rest || text),
         when: `${found.date}T${pad(hour)}:${pad(found.minute)}`,
         hasTime: found.hasTime,
         ...(until ? { until } : {}),
     };
 }
 
-function findMoney(text: string): { amount: number; rest: string } | undefined {
+interface FoundMoney {
+    readonly amount: number;
+    readonly rest: string;
+    /** A bare number after the words, with no currency: "coffee 4". */
+    readonly bareAfter?: boolean;
+}
+
+/** An amount and what it was for. With `spent`, a bare number is money whatever the words ("spent 450 on a sweater"). */
+function findMoney(raw: string, spent = false): FoundMoney | undefined {
+    const text = raw.replace(THOUSANDS, (_, digits: string) => String(Math.round(Number(digits) * 1000)));
+    const found = moneyIn(text, spent);
+    return found && { ...found, rest: tidy(found.rest.replace(/^(?:on|for)\s+/i, "").replace(/\s+(?:on|for|at)$/i, "")) };
+}
+
+function moneyIn(text: string, spent: boolean): FoundMoney | undefined {
     const leading = MONEY_LEADING.exec(text);
     if (leading?.[1] && leading[2]) return { amount: parseAmount(leading[1]), rest: leading[2] };
     const suffix = MONEY_SUFFIX_CURRENCY.exec(text);
     if (suffix?.[1] && suffix[2]) return { amount: parseAmount(suffix[1]), rest: suffix[2] };
     const trailing = MONEY_TRAILING.exec(text);
     if (trailing?.[1] && trailing[2]) return { amount: parseAmount(trailing[2]), rest: trailing[1] };
+    const lastSuffix = MONEY_LAST_SUFFIX_CURRENCY.exec(text);
+    if (lastSuffix?.[1] && lastSuffix[2]) return { amount: parseAmount(lastSuffix[2]), rest: lastSuffix[1] };
     // Without a currency sign, only treat a number as money when the words are about spending.
     const bareLeading = BARE_NUMBER_LEADING.exec(text);
     const bareTrailing = BARE_NUMBER_TRAILING.exec(text);
-    const bare = bareLeading?.[1] && bareLeading[2] ? { amount: parseAmount(bareLeading[1]), rest: bareLeading[2] }
-        : bareTrailing?.[1] && bareTrailing[2] ? { amount: parseAmount(bareTrailing[2]), rest: bareTrailing[1] } : undefined;
-    if (bare && guessSpendingCategory(bare.rest) && !guessItemCategory(bare.rest)) return bare;
+    const bare: FoundMoney | undefined = bareLeading?.[1] && bareLeading[2] ? { amount: parseAmount(bareLeading[1]), rest: bareLeading[2] }
+        : bareTrailing?.[1] && bareTrailing[2] && !BEFORE_A_CLOCK.test(bareTrailing[1]) ? { amount: parseAmount(bareTrailing[2]), rest: bareTrailing[1], bareAfter: true } : undefined;
+    if (bare && (spent || (guessSpendingCategory(bare.rest) && !guessItemCategory(bare.rest)))) return bare;
     return undefined;
 }
 
@@ -469,11 +673,25 @@ export function parseCapture(input: string, context: CaptureContext): CaptureInt
 
     if (/^(?:pay|owe)\b/i.test(text)) return asPlannedPayment(text, context);
 
+    const spent = SPENT.exec(text);
+    const paid = spent?.[1] ? findMoney(spent[1], true) : undefined;
+    if (paid && paid.amount > 0 && !TIME_SPENT.test(paid.rest)) return asSpending(paid, context);
+
     const bought = /^(?:bought|got|picked up)\s+(?:a\s+|an\s+|some\s+)?(.+)$/i.exec(text);
     if (bought?.[1] && !findMoney(text)) return { ...asThing(bought[1]), acquired: true };
 
     const money = findMoney(text);
-    if (money && money.amount > 0) return asExpense(money.amount, money.rest);
+    if (money && money.amount > 0) {
+        if (money.bareAfter && Number.isInteger(money.amount) && money.amount <= 12) {
+            // "dinner 8", "coffee 4": a time or an amount. Both are offered; a meal is more likely a time.
+            return MEAL.test(money.rest) ? { ...withWhen("event", text, context), alternative: "expense" } : { ...asSpending(money, context), alternative: "event" };
+        }
+        return asSpending(money, context);
+    }
+    // "lunch 300 friday": the day can come after the amount.
+    const day = findWhen(text, context);
+    const beforeDay = day?.dayFrom && !day.hasTime ? findMoney(day.rest) : undefined;
+    if (day && beforeDay && beforeDay.amount > 0 && !(beforeDay.bareAfter && beforeDay.amount <= 12)) return spentOn(beforeDay.amount, beforeDay.rest, day, context);
 
     // "buy sunscreen" is a belonging still to get; "buy tickets" stays a to-do.
     const toGet = TO_GET_PREFIX.exec(text);
@@ -481,14 +699,14 @@ export function parseCapture(input: string, context: CaptureContext): CaptureInt
     if (toGet && !findWhen(text, context) && !BOOKED.test(wanted) && guessItemCategory(wanted)) return asThing(text);
 
     // Something lasting several days is a plan, never a to-do: "book fair fri to sun".
-    if ((DAY_RANGE.test(text) || FOR_NIGHTS.test(text)) && findWhen(text, context)) return withWhen("event", text, context);
+    if ((spansDays(text) || FOR_NIGHTS.test(text)) && findWhen(text, context)) return withWhen("event", text, context);
 
     const words = text.split(/\s+/).length;
     if (words >= 9 || text.length > 70) return { kind: "note", text: sentence(text) };
-    if (TASK_PATTERN.test(text)) {
-        return withWhen("task", text.replace(/^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)\s*/i, ""), context);
-    }
-    if (findWhen(text, context)) return withWhen("event", text, context);
+    const when = findWhen(text, context);
+    // The day can come first: "tomorrow call the bank", "in 2 days renew insurance".
+    if (TASK_PATTERN.test(text) || (when && TASK_PATTERN.test(when.rest))) return withWhen("task", text, context);
+    if (when) return withWhen("event", text, context);
     return asThing(text);
 }
 
@@ -506,14 +724,15 @@ export function captureAs(input: string, kind: CaptureKind, context: CaptureCont
             return asHabit(text) ?? { kind, text: sentence(hope?.[1] ?? text) };
         }
         case "person": return asPerson(text, context) ?? asPersonLoosely(text, context);
-        case "task": return withWhen("task", text, context);
-        case "event": return withWhen("event", text, context);
+        // Chosen as a plan or to-do by hand, a bare number at the end is its hour: "coffee 4".
+        case "task": return withWhen("task", text, context, { trailingHour: true });
+        case "event": return withWhen("event", text, context, { trailingHour: true });
         case "expense": {
             const money = findMoney(text) ?? (() => {
                 const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(text);
-                return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(text.replace(match[0], "").replace(new RegExp(CURRENCY, "i"), "")) } : undefined;
+                return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(text.replace(match[0], "").replace(CURRENCY_WORD, "")) } : undefined;
             })();
-            return money ? asExpense(money.amount, money.rest || text) : { kind, text: sentence(text) };
+            return money ? asSpending({ ...money, rest: money.rest || text }, context) : { kind, text: sentence(text) };
         }
     }
 }
@@ -559,20 +778,25 @@ function splitNames(text: string): { names: string[]; rest: string; joiner: stri
 function asPerson(text: string, context: CaptureContext): CaptureIntent | undefined {
     const met = MET.exec(text);
     if (met?.[1] && !NOT_A_NAME.test(met[1])) {
-        const { names, rest, joiner } = splitNames(met[1]);
-        if (!names.length || names.some((name) => name.split(" ").length > 4)) return undefined;
+        // "met Ana yesterday at the café": the day is when, not part of her name.
+        const found = findWhen(met[1], context, { words: text });
+        const day = found ? dayGone(found, context) : undefined;
+        const { names, rest, joiner } = splitNames(found?.rest || met[1]);
+        if (!names.length || names.some((name) => name.split(" ").length > 4 || /\d/.test(name))) return undefined;
         return {
             kind: "person", text: names.join(", "), names,
             ...(rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {}),
+            ...(found && day && (found.dayFrom || found.hasTime) ? { when: `${day}T${pad(found.hour)}:${pad(found.minute)}`, hasTime: found.hasTime } : {}),
         };
     }
     const expect = EXPECT.exec(text);
     if (expect?.[1] && expect[2]) {
-        const { found, until } = findWhenAndUntil(expect[2], context);
+        const { found, until } = findWhenAndUntil(expect[2], context, { trailingHour: true, words: text });
         const body = found?.rest ?? expect[2];
         if (NOT_A_NAME.test(body)) return undefined;
         const { names, rest, joiner } = splitNames(body);
-        if (!names.length || names.some((name) => name.split(" ").length > 3)) return undefined;
+        // A number is never part of a name: "coffee with Ana 3.5" is money.
+        if (!names.length || names.some((name) => name.split(" ").length > 3 || /\d/.test(name))) return undefined;
         const verb = expect[1].toLowerCase() === "meeting" ? "meet" : expect[1].toLowerCase() === "stay with" ? "staying with" : expect[1].toLowerCase();
         return {
             kind: "person", expected: true, text: names.join(", "), names,
@@ -587,7 +811,7 @@ function asPerson(text: string, context: CaptureContext): CaptureIntent | undefi
 
 /** Chosen as "Person" by hand: with a day it's someone to meet, otherwise someone met ("Ana - guide"). */
 function asPersonLoosely(text: string, context: CaptureContext): CaptureIntent {
-    const { found, until } = findWhenAndUntil(text, context);
+    const { found, until } = findWhenAndUntil(text, context, { trailingHour: true });
     if (found) {
         const { names, rest, joiner } = splitNames(found.rest || text);
         const list = names.length ? names : [sentence(found.rest || text)];

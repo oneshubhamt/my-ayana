@@ -1381,6 +1381,14 @@ button.ledger__what { text-align: left; min-height: 44px; }
   background: var(--paper-deep); color: var(--ink-2); font-size: .8rem; font-weight: 600;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.capture-hint__or {
+  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px;
+  min-height: 36px; padding: 6px 12px; border-radius: 14px; text-align: left;
+  background: var(--paper-deep); color: var(--ink-2); font-size: .9rem;
+}
+.capture-hint__or-word { color: var(--accent); font-weight: 600; }
+.capture-hint__or strong { font-weight: 600; color: var(--ink); }
+.capture-hint__or small { color: var(--ink-3); }
 .capture-hint__kinds { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 0 2px; }
 .capture-hint__kinds::-webkit-scrollbar { display: none; }
 .chip--kind { flex: 1 0 auto; justify-content: center; min-height: 34px; padding: 0 9px; gap: 4px; font-size: .8rem; }

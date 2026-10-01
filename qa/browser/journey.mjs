@@ -38,6 +38,16 @@ describe("the + bar", () => {
     await page.until(async () => (await page.stored()).workItems.some((item) => item.kind === "task" && item.title === "Call the bank"), "It is saved as the kind chosen.");
   });
 
+  test("a line that could mean two things offers the other, one tap away", async () => {
+    const { page } = await journeyPage();
+    await page.type("dinner 8");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "event" && document.querySelector(".capture-hint__or")?.dataset.kind === "expense"`, "“dinner 8” reads as a plan at eight, with eight spent offered beside it.");
+    await page.click(".capture-hint__or");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "expense" && !document.querySelector(".capture-hint__or")`, "One tap takes the other reading.");
+    await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
+    await page.until(async () => (await page.stored()).expenses.some((expense) => expense.amount === 8 && expense.note === "Dinner"), "It is saved as money spent.");
+  });
+
   test("what is saved lands where it belongs, on the journey's own clock", async () => {
     const { page } = await journeyPage();
     const before = await page.stored();

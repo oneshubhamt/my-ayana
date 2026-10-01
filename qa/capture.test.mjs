@@ -234,6 +234,140 @@ describe("capture: plans over days, and plans without a time", () => {
   });
 });
 
+// Lines as people actually write them: loose times, days said in passing, slips, and amounts
+// written every which way. Each row lists only the parts of the reading it is about.
+const reads = (phrase, expected) => {
+  const intent = parse(phrase);
+  for (const [key, value] of Object.entries(expected)) assert.deepEqual(intent?.[key], value, `${JSON.stringify(phrase)}: ${key}`);
+};
+
+describe("capture: times as people say them", () => {
+  test("a bare hour after 'at' is a time, its half of the day read from the words around it", () => {
+    reads("dinner tmrw at 8", { kind: "event", text: "Dinner", when: "2026-10-01T20:00", hasTime: true });
+    reads("meet Ravi at 5", { kind: "person", names: ["Ravi"], place: undefined, when: "2026-09-30T17:00" });
+    reads("dinner with Ravi at 8", { planTitle: "Dinner with Ravi", when: "2026-09-30T20:00" });
+    reads("call mom at 6", { kind: "task", text: "Call mom", when: "2026-09-30T18:00" });
+    reads("yoga at 7 in the morning", { text: "Yoga", when: "2026-10-01T07:00" });
+  });
+  test("a clock time without am or pm is read the same way; a leading zero is the morning as written", () => {
+    reads("breakfast at 8:30", { when: "2026-10-01T08:30" });
+    reads("dinner at 8:30", { when: "2026-09-30T20:30" });
+    reads("show 6:30", { when: "2026-09-30T18:30" });
+    reads("bus 06:30", { when: "2026-10-01T06:30" });
+  });
+  test("noon and midnight", () => {
+    reads("lunch at noon", { kind: "event", text: "Lunch", when: "2026-09-30T12:00" });
+    reads("call home at midnight", { when: "2026-10-01T00:00" });
+  });
+  test("a meal's number is its hour, unless it counts people", () => {
+    reads("dinner 8 tomorrow", { kind: "event", text: "Dinner", when: "2026-10-01T20:00" });
+    reads("lunch 1 tomorrow", { when: "2026-10-01T13:00" });
+    reads("dinner 8 people tomorrow", { text: "Dinner 8 people", hasTime: false });
+  });
+});
+
+describe("capture: days as people say them", () => {
+  test("yesterday, in so many days or hours, next week, the weekend", () => {
+    reads("in 2 days renew insurance", { kind: "task", text: "Renew insurance", when: "2026-10-02T00:00" });
+    reads("call the bank in 2 hours", { kind: "task", when: "2026-09-30T12:00", hasTime: true });
+    reads("call mom next week", { kind: "task", text: "Call mom", when: "2026-10-05T00:00" });
+    reads("hike this weekend", { kind: "event", text: "Hike", when: "2026-10-03T12:00", hasTime: false });
+    reads("last night dinner at the fort", { text: "Dinner at the fort", when: "2026-09-29T20:00" });
+  });
+  test("a day of the month is the next one to come", () => {
+    reads("flight on the 12th", { kind: "event", text: "Flight", when: "2026-10-12T12:00" });
+    reads("pay rent by the 2nd", { planned: true, text: "Rent", when: "2026-10-02" });
+    reads("flight on the 31st", { when: "2026-10-31T12:00" });
+  });
+  test("days of one month, or across the new year, make a span", () => {
+    reads("Goa trip 12-18 oct", { kind: "event", text: "Goa trip", when: "2026-10-12T12:00", until: "2026-10-18" });
+    reads("retreat oct 12 to 18", { text: "Retreat", until: "2026-10-18" });
+    reads("festival 28 dec - 3 jan", { when: "2026-12-28T12:00", until: "2027-01-03" });
+  });
+  test("the day can come first in a to-do", () => {
+    reads("tomorrow call the bank", { kind: "task", text: "Call the bank", when: "2026-10-01T00:00" });
+    reads("tomorrow remember to book the ferry", { kind: "task", text: "Book the ferry" });
+  });
+  test("someone met on a day: the day is when, not part of a name, and a weekday is the last one", () => {
+    reads("met Ana yesterday at the café", { kind: "person", names: ["Ana"], place: "the café", when: "2026-09-29T12:00" });
+    reads("met Ana friday", { names: ["Ana"], when: "2026-09-25T12:00" });
+  });
+});
+
+describe("capture: slips", () => {
+  const weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+  test("a day's name with two letters swapped, one doubled, or (in a longer name) one missing still reads as that day", () => {
+    for (const day of weekdays) {
+      const right = parse(`museum ${day} 3pm`).when;
+      const slips = new Set();
+      for (let index = 0; index < day.length; index += 1) {
+        if (index < day.length - 1) slips.add(day.slice(0, index) + day[index + 1] + day[index] + day.slice(index + 2));
+        slips.add(day.slice(0, index) + day[index] + day.slice(index));
+        if (day.length >= 7) slips.add(day.slice(0, index) + day.slice(index + 1));
+      }
+      slips.delete(day);
+      // One slip from Thursday and from Tuesday alike, so it is left as written.
+      slips.delete("tursday");
+      for (const slip of slips) assert.equal(parse(`museum ${slip} 3pm`).when, right, `${slip} is ${day}`);
+    }
+  });
+  test("common spellings of tomorrow and the months", () => {
+    reads("dinner tommorow 9pm", { text: "Dinner", when: "2026-10-01T21:00" });
+    reads("wensday museum 3pm", { text: "Museum", when: "2026-09-30T15:00" });
+    reads("concert 12 octber 9pm", { when: "2026-10-12T21:00" });
+  });
+  test("words that only look like days stay what they are", () => {
+    reads("Frida", { kind: "thing", text: "Frida" });
+    reads("meet Frida at the café", { names: ["Frida"], when: undefined });
+    reads("sun hat", { kind: "thing", category: "Clothing" });
+    reads("sun cream", { kind: "thing", category: "Personal care" });
+    reads("2 decks of cards", { kind: "thing", quantity: 2 });
+    reads("3 marbles", { kind: "thing", quantity: 3 });
+  });
+});
+
+describe("capture: money as people write it", () => {
+  test("'spent' and 'paid' make any amount money, but time spent is not", () => {
+    reads("spent 450 on taxi", { kind: "expense", text: "Taxi", amount: 450, category: "Transport" });
+    reads("paid 300 for lunch", { kind: "expense", text: "Lunch", amount: 300 });
+    reads("spent ₹1,200 on a sweater", { kind: "expense", amount: 1200 });
+    assert.notEqual(parse("spent 3 hours at the fort").kind, "expense");
+  });
+  test("currency in words, after the amount, and thousands as k", () => {
+    reads("lunch 300 rs", { kind: "expense", text: "Lunch", amount: 300 });
+    reads("300 rupees lunch", { amount: 300 });
+    reads("hotel 2.5k", { kind: "expense", amount: 2500, category: "Stay" });
+    reads("₹2k hotel", { amount: 2000 });
+    assert.notEqual(parse("5k run tomorrow").kind, "expense");
+    reads("500 for the museum", { text: "The museum", amount: 500 });
+  });
+  test("money is spent on the day it names; a weekday is the last one; a day to come is money still to pay", () => {
+    reads("₹450 taxi yesterday", { kind: "expense", text: "Taxi", amount: 450, when: "2026-09-29", planned: undefined });
+    reads("lunch 300 friday", { kind: "expense", text: "Lunch", when: "2026-09-25" });
+    reads("₹600 taxi tomorrow", { kind: "expense", planned: true, text: "Taxi", when: "2026-10-01" });
+    reads("₹450 taxi", { when: undefined });
+  });
+  test("a number is never part of a name", () => {
+    reads("coffee with Ana 3.5", { kind: "expense", amount: 3.5 });
+  });
+});
+
+describe("capture: a line that could mean two things", () => {
+  test("a meal and a small number: a time first, with the amount offered", () => {
+    reads("dinner 8", { kind: "event", text: "Dinner", when: "2026-09-30T20:00", alternative: "expense" });
+    assert.equal(captureAs("dinner 8", "expense", context).amount, 8);
+  });
+  test("anything else and a small number: an amount first, with the time offered", () => {
+    reads("coffee 4", { kind: "expense", amount: 4, alternative: "event" });
+    assert.equal(captureAs("coffee 4", "event", context).when, "2026-09-30T16:00");
+  });
+  test("a line that says which it is offers nothing else", () => {
+    for (const phrase of ["taxi 450", "dinner at 8", "dinner 8pm", "₹8 dinner", "charger", "3 t-shirts"]) {
+      assert.equal(parse(phrase).alternative, undefined, phrase);
+    }
+  });
+});
+
 describe("written lists", () => {
   const line = (text) => Application.parseThingsLine(text);
 
@@ -263,11 +397,13 @@ describe("odd input", () => {
   // Totality: whatever is typed, the + bar reads it as one of its kinds, or as nothing when
   // it holds no letter or digit, and it never throws.
   const alphabet = [..."abcdefghijklmnopqrstuvwxyz ABCDEFGHIJ 0123456789 ,.:;-–?!()₹$€£×x@#/\\'\"\n\t🙂é"];
-  const words = ["pay", "buy", "met", "meet", "with", "hope to", "every", "daily", "at", "from", "to", "tomorrow", "mon", "8pm", "25:99", "₹", "rs", "x5", "3", "Clothes:", "-", ",", "?", "(note)", "before we leave", "for 3 nights", "sat to mon"];
+  const words = ["pay", "buy", "met", "meet", "with", "hope to", "every", "daily", "at", "from", "to", "tomorrow", "mon", "8pm", "25:99", "₹", "rs", "x5", "3", "Clothes:", "-", ",", "?", "(note)", "before we leave", "for 3 nights", "sat to mon",
+    "dinner", "at 8", "spent", "paid", "yesterday", "the 12th", "in 2 days", "next week", "fridya", "2k", "noon", "12-18 oct", "Ana"];
   const check = (text) => {
     const read = parse(text);
     if (!/[\p{L}\p{N}]/u.test(text)) assert.equal(read, undefined, "without a letter or a digit, a line means nothing");
     else assert.ok(read && Application.CAPTURE_KINDS.includes(read.kind), `${JSON.stringify(text)} is read as one of the kinds`);
+    if (read?.alternative) assert.notEqual(read.alternative, read.kind, `${JSON.stringify(text)} offers another kind, not the same one`);
     for (const kind of Application.CAPTURE_KINDS) assert.doesNotThrow(() => captureAs(text, kind, context));
   };
 
