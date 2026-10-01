@@ -483,6 +483,13 @@ export function dayIn(text: string, context: CaptureContext): { readonly date: s
     return found?.dayFrom && !found.hasTime ? { date: found.date, rest: found.rest } : undefined;
 }
 
+/** A day and/or a time in the words ("friday 9pm", "9pm", "tomorrow"), for moving a plan. */
+export function whenIn(text: string, context: CaptureContext): { readonly date?: string; readonly hour?: number; readonly minute?: number; readonly rest: string } | undefined {
+    const found = findWhen(text, context);
+    if (!found) return undefined;
+    return { ...(found.dayFrom ? { date: found.date } : {}), ...(found.hasTime ? { hour: found.hour, minute: found.minute } : {}), rest: found.rest };
+}
+
 /** The kind of spending some words are about: "taxis" are Transport. */
 export function spendingCategoryOf(words: string): string | undefined {
     return guessSpendingCategory(words);

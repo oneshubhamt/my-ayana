@@ -1,4 +1,5 @@
 import type {
+    ActService,
   BackupService,
   CaptureService,
   DocumentService,
@@ -27,6 +28,8 @@ export interface AppDependencies {
     readonly router: HashRouter;
     readonly journeys: JourneyService;
     readonly capture: CaptureService;
+    /** Acting on what is already kept: "packed charger", "taxi was 500". */
+    readonly acts: ActService;
     readonly trips: TripService;
     readonly packing: PackingService;
     readonly library: ItemLibraryService;

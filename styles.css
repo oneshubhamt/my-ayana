@@ -1389,6 +1389,8 @@ button.ledger__what { text-align: left; min-height: 44px; }
 .capture-hint__or-word { color: var(--accent); font-weight: 600; }
 .capture-hint__or strong { font-weight: 600; color: var(--ink); }
 .capture-hint__or small { color: var(--ink-3); }
+.capture-hint__picks { display: grid; gap: 6px; }
+.capture-hint__more { color: var(--ink-3); font-size: .8rem; padding: 0 4px; }
 .capture-hint__kinds { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 0 2px; }
 .capture-hint__kinds::-webkit-scrollbar { display: none; }
 .chip--kind { flex: 1 0 auto; justify-content: center; min-height: 34px; padding: 0 9px; gap: 4px; font-size: .8rem; }

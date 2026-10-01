@@ -32,6 +32,7 @@ import {
 } from "./data";
 import {
   BackupService,
+  ActService,
   CaptureService,
   DocumentService,
   GoalsHabitsService,
@@ -214,10 +215,13 @@ export function composeServices(themePreference: () => ThemePreference = () => k
     travelService,
   );
 
+  const actService = new ActService(journeyService, packingService, itemLibraryService, moneyService, itineraryService, taskService, preparationService);
+
   return {
     database,
     journeys: journeyService,
     capture: captureService,
+    acts: actService,
     trips: tripService,
     packing: packingService,
     library: itemLibraryService,

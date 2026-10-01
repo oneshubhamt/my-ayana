@@ -2,6 +2,7 @@
  {
   "phrase": "₹120 chai",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Chai",
@@ -12,6 +13,7 @@
  {
   "phrase": "₹120 chai and pakoras",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Chai and pakoras",
@@ -22,6 +24,7 @@
  {
   "phrase": "₹200 tea yesterday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Tea",
@@ -33,6 +36,7 @@
  {
   "phrase": "₹2k hotel",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Hotel",
@@ -43,6 +47,7 @@
  {
   "phrase": "₹300 lunch",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Lunch",
@@ -53,6 +58,7 @@
  {
   "phrase": "₹40,000 budget",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "budget": true,
@@ -63,6 +69,7 @@
  {
   "phrase": "₹450 taxi",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Taxi",
@@ -73,6 +80,7 @@
  {
   "phrase": "₹450 taxi yesterday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Taxi",
@@ -84,6 +92,7 @@
  {
   "phrase": "₹600 taxi tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "planned": true,
@@ -95,6 +104,7 @@
  {
   "phrase": "₹8 dinner",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Dinner",
@@ -105,6 +115,7 @@
  {
   "phrase": "1,200 rs hotel",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Hotel",
@@ -115,6 +126,7 @@
  {
   "phrase": "12-18 oct",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "12-18 oct",
@@ -126,6 +138,7 @@
  {
   "phrase": "2 bananas",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Bananas",
@@ -135,6 +148,7 @@
  {
   "phrase": "2 chargers",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Chargers",
@@ -145,6 +159,7 @@
  {
   "phrase": "2 decks of cards",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Decks of cards",
@@ -155,6 +170,7 @@
  {
   "phrase": "3 blankets, 3 towels, 1 bedsheet, 2 pillow covers",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Blankets, Towels, Bedsheet, Pillow covers",
@@ -181,6 +197,7 @@
  {
   "phrase": "3 marbles",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Marbles",
@@ -190,6 +207,7 @@
  {
   "phrase": "3 t-shirts",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "T-shirts",
@@ -200,6 +218,7 @@
  {
   "phrase": "300 rupees lunch",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Lunch",
@@ -208,8 +227,32 @@
   }
  },
  {
+  "phrase": "4 socks, not 3",
+  "ask": null,
+  "act": {
+   "verb": "quantity",
+   "target": "socks",
+   "amount": 4
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Socks, Not 3",
+   "items": [
+    {
+     "name": "Socks",
+     "quantity": 4,
+     "category": "Clothing"
+    },
+    {
+     "name": "Not 3"
+    }
+   ]
+  }
+ },
+ {
   "phrase": "500 for the museum",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "The museum",
@@ -220,6 +263,7 @@
  {
   "phrase": "5k run tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "5k run",
@@ -230,6 +274,7 @@
  {
   "phrase": "adapter (to buy)",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Adapter",
@@ -240,6 +285,7 @@
  {
   "phrase": "Ana - guide at the fort",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Guide at the fort",
@@ -256,6 +302,7 @@
   "ask": {
    "kind": "todo"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Any to-dos"
@@ -266,6 +313,7 @@
   "ask": {
    "kind": "left"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Anything left to pack",
@@ -278,6 +326,7 @@
    "kind": "day",
    "date": "2026-10-12"
   },
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Anything planned for",
@@ -288,6 +337,7 @@
  {
   "phrase": "ask Meera about the night bus",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Ask Meera about the bus",
@@ -298,6 +348,7 @@
  {
   "phrase": "at 8",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "At 8",
@@ -308,6 +359,7 @@
  {
   "phrase": "been to Hampi bazaar",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "visited": true,
@@ -318,6 +370,7 @@
  {
   "phrase": "before I go - renew insurance",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Renew insurance",
@@ -327,6 +380,7 @@
  {
   "phrase": "before I go: renew insurance",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Renew insurance",
@@ -336,6 +390,7 @@
  {
   "phrase": "before I go: water the plants",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Water the plants",
@@ -345,6 +400,7 @@
  {
   "phrase": "before we leave: lock the cycle",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Lock the cycle",
@@ -354,6 +410,7 @@
  {
   "phrase": "book fair from friday till sunday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Book fair",
@@ -365,6 +422,7 @@
  {
   "phrase": "Books",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Books",
@@ -374,6 +432,7 @@
  {
   "phrase": "borrow a raincoat",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Raincoat",
@@ -384,6 +443,7 @@
  {
   "phrase": "bought a scarf",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Scarf",
@@ -394,6 +454,7 @@
  {
   "phrase": "breakfast at 8:30",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Breakfast",
@@ -404,6 +465,7 @@
  {
   "phrase": "bring sunscreen",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Sunscreen",
@@ -413,6 +475,7 @@
  {
   "phrase": "budget 20k",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "budget": true,
@@ -423,6 +486,7 @@
  {
   "phrase": "budget hotel 2000",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Budget hotel",
@@ -433,6 +497,7 @@
  {
   "phrase": "bus 06:30",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Bus",
@@ -443,6 +508,7 @@
  {
   "phrase": "buy sunscreen",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Sunscreen",
@@ -453,6 +519,7 @@
  {
   "phrase": "buy sunscreen tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Buy sunscreen",
@@ -463,6 +530,7 @@
  {
   "phrase": "buy tickets",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Buy tickets"
@@ -471,6 +539,7 @@
  {
   "phrase": "buy travel insurance",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Buy travel insurance"
@@ -479,6 +548,7 @@
  {
   "phrase": "call bank tursday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Call bank",
@@ -495,6 +565,7 @@
  {
   "phrase": "call home at midnight",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Call home",
@@ -505,6 +576,7 @@
  {
   "phrase": "call home weekly",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "rhythm",
    "text": "Call home",
@@ -514,6 +586,7 @@
  {
   "phrase": "call mom at 6",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Call mom",
@@ -524,6 +597,7 @@
  {
   "phrase": "call mom next week",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Call mom",
@@ -534,6 +608,7 @@
  {
   "phrase": "call the bank",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Call the bank"
@@ -542,6 +617,7 @@
  {
   "phrase": "call the bank friday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Call the bank",
@@ -552,6 +628,7 @@
  {
   "phrase": "call the bank in 2 hours",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Call the bank",
@@ -562,6 +639,7 @@
  {
   "phrase": "call the bank remind me",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Call the bank"
@@ -570,6 +648,7 @@
  {
   "phrase": "call the homestay tomorrow 6pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Call the homestay",
@@ -578,8 +657,48 @@
   }
  },
  {
+  "phrase": "cancel dinner",
+  "ask": null,
+  "act": {
+   "verb": "cancel",
+   "target": "dinner"
+  },
+  "keep": {
+   "kind": "task",
+   "text": "Cancel dinner"
+  }
+ },
+ {
+  "phrase": "cancel the hotel booking",
+  "ask": null,
+  "act": {
+   "verb": "cancel",
+   "target": "hotel booking"
+  },
+  "keep": {
+   "kind": "task",
+   "text": "Cancel the hotel booking"
+  }
+ },
+ {
+  "phrase": "change dinner to ₹1,200",
+  "ask": null,
+  "act": {
+   "verb": "amount",
+   "target": "dinner",
+   "amount": 1200
+  },
+  "keep": {
+   "kind": "expense",
+   "text": "Change dinner to",
+   "amount": 1200,
+   "category": "Food"
+  }
+ },
+ {
   "phrase": "charger",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Charger",
@@ -589,6 +708,7 @@
  {
   "phrase": "charger and adapter",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Charger and adapter",
@@ -598,6 +718,7 @@
  {
   "phrase": "charger?",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Charger",
@@ -608,6 +729,7 @@
  {
   "phrase": "chargr",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Chargr"
@@ -616,6 +738,7 @@
  {
   "phrase": "Clothes - 3 pajamas, socks x5, belt, sunscreen (spf 50), trimmer charger?",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Pajamas, Socks, Belt, Sunscreen, Trimmer charger",
@@ -651,6 +774,7 @@
  {
   "phrase": "clothes: 3 pajamas, 3 shirts, 4 shirts, socks x5, belt?",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Pajamas, Shirts, Shirts, Socks, Belt",
@@ -687,6 +811,7 @@
  {
   "phrase": "coffee 4",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Coffee",
@@ -703,6 +828,7 @@
  {
   "phrase": "coffee with Ana 3.5",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Coffee with Ana",
@@ -713,6 +839,7 @@
  {
   "phrase": "concert 12 oct 9pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Concert",
@@ -723,6 +850,7 @@
  {
   "phrase": "concert 12 octber 9pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Concert",
@@ -733,6 +861,7 @@
  {
   "phrase": "concert 12th of october 9pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Concert",
@@ -741,8 +870,21 @@
   }
  },
  {
+  "phrase": "coracle ride done",
+  "ask": null,
+  "act": {
+   "verb": "done",
+   "target": "coracle ride"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Coracle ride done"
+  }
+ },
+ {
   "phrase": "coracle ride tomorrow 9am",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Coracle ride",
@@ -753,6 +895,7 @@
  {
   "phrase": "covers",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Covers"
@@ -761,6 +904,10 @@
  {
   "phrase": "did laundry",
   "ask": null,
+  "act": {
+   "verb": "done",
+   "target": "laundry"
+  },
   "keep": {
    "kind": "thing",
    "text": "Did laundry"
@@ -769,6 +916,10 @@
  {
   "phrase": "did yoga",
   "ask": null,
+  "act": {
+   "verb": "done",
+   "target": "yoga"
+  },
   "keep": {
    "kind": "thing",
    "text": "Did yoga"
@@ -777,6 +928,7 @@
  {
   "phrase": "dinner €32.50",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Dinner",
@@ -787,6 +939,7 @@
  {
   "phrase": "dinner 8",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -803,6 +956,7 @@
  {
   "phrase": "dinner 8 people tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner 8 people",
@@ -813,6 +967,7 @@
  {
   "phrase": "dinner 8 tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -823,6 +978,7 @@
  {
   "phrase": "dinner 8pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -833,6 +989,7 @@
  {
   "phrase": "dinner 8pm tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -843,6 +1000,7 @@
  {
   "phrase": "dinner 8pm tomorrow, remind me 30 min before",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -854,6 +1012,7 @@
  {
   "phrase": "dinner at ₹800",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Dinner",
@@ -864,6 +1023,7 @@
  {
   "phrase": "dinner at 8",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -874,6 +1034,7 @@
  {
   "phrase": "dinner at 8:30",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -884,6 +1045,7 @@
  {
   "phrase": "dinner at the river friday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner at the river",
@@ -894,6 +1056,7 @@
  {
   "phrase": "dinner friday 8pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -904,6 +1067,7 @@
  {
   "phrase": "dinner next friday 8pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -920,6 +1084,7 @@
  {
   "phrase": "dinner on fri 8pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -930,6 +1095,7 @@
  {
   "phrase": "dinner tmrw at 8",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -940,6 +1106,7 @@
  {
   "phrase": "dinner tommorow 9pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -950,6 +1117,7 @@
  {
   "phrase": "dinner with Meera and Ravi at Mango Tree 8pm tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -967,6 +1135,7 @@
  {
   "phrase": "dinner with my sister 8pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner with my sister",
@@ -977,6 +1146,7 @@
  {
   "phrase": "dinner with Ravi 8",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -992,6 +1162,7 @@
  {
   "phrase": "dinner with Ravi and Meera tomorrow 8pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -1008,6 +1179,7 @@
  {
   "phrase": "dinner with Ravi at 8",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -1025,6 +1197,7 @@
   "ask": {
    "kind": "owed"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Do I owe anything"
@@ -1033,6 +1206,7 @@
  {
   "phrase": "do laundry tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Do laundry",
@@ -1043,6 +1217,7 @@
  {
   "phrase": "doc: travel insurance policy no. TI-998877",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "document",
    "text": "Travel insurance policy",
@@ -1053,6 +1228,7 @@
  {
   "phrase": "document: hotel booking ref HB-55120",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "document",
    "text": "Hotel booking",
@@ -1061,8 +1237,27 @@
   }
  },
  {
+  "phrase": "done: call the bank",
+  "ask": null,
+  "act": {
+   "verb": "done",
+   "target": "call the bank"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Call the bank",
+   "items": [
+    {
+     "name": "Call the bank"
+    }
+   ],
+   "group": "Done"
+  }
+ },
+ {
   "phrase": "drinks 7 last friday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Drinks",
@@ -1073,6 +1268,7 @@
  {
   "phrase": "drive to Sintra friday 9am",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Drive to Sintra",
@@ -1083,6 +1279,7 @@
  {
   "phrase": "Electronics - laptop + charger, phone charger (the long braided one), power bank",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Laptop + charger, Phone charger, Power bank",
@@ -1107,6 +1304,7 @@
  {
   "phrase": "every morning: meditate",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "rhythm",
    "text": "Meditate",
@@ -1116,6 +1314,7 @@
  {
   "phrase": "festival 28 dec - 3 jan",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Festival",
@@ -1127,6 +1326,7 @@
  {
   "phrase": "flight friday 6am",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Flight",
@@ -1137,6 +1337,7 @@
  {
   "phrase": "flight on the 12th",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Flight",
@@ -1147,6 +1348,7 @@
  {
   "phrase": "flight on the 31st",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Flight",
@@ -1157,6 +1359,7 @@
  {
   "phrase": "Foodstuff - walnut, almond, 2 gingers, fruits",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Walnut, Almond, Gingers, Fruits",
@@ -1181,6 +1384,7 @@
  {
   "phrase": "Frida",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Frida"
@@ -1189,6 +1393,7 @@
  {
   "phrase": "friday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Friday",
@@ -1199,6 +1404,7 @@
  {
   "phrase": "fridya",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Fridya",
@@ -1209,6 +1415,7 @@
  {
   "phrase": "fridya dinner 8pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner",
@@ -1219,6 +1426,7 @@
  {
   "phrase": "get the car washed",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Get the car washed"
@@ -1227,6 +1435,7 @@
  {
   "phrase": "gingers",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Gingers"
@@ -1235,6 +1444,7 @@
  {
   "phrase": "go hiking tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Go hiking",
@@ -1248,6 +1458,7 @@
    "kind": "go",
    "place": "settings"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Go to settings"
@@ -1259,6 +1470,7 @@
    "kind": "go",
    "place": "library"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Go to your things"
@@ -1267,6 +1479,7 @@
  {
   "phrase": "Goa",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Goa"
@@ -1275,6 +1488,7 @@
  {
   "phrase": "Goa money",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Goa money"
@@ -1283,6 +1497,7 @@
  {
   "phrase": "Goa trip 12-18 oct",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Goa trip",
@@ -1294,6 +1509,7 @@
  {
   "phrase": "goal: swim in the river",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "rhythm",
    "text": "Swim in the river"
@@ -1302,6 +1518,7 @@
  {
   "phrase": "got 2 postcards",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Postcards",
@@ -1312,6 +1529,7 @@
  {
   "phrase": "half a thought",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Half a thought"
@@ -1320,6 +1538,7 @@
  {
   "phrase": "hike this weekend",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Hike",
@@ -1330,6 +1549,7 @@
  {
   "phrase": "home",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Home"
@@ -1338,6 +1558,7 @@
  {
   "phrase": "home made pickle",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Home made pickle"
@@ -1346,6 +1567,7 @@
  {
   "phrase": "hope to see the sunrise",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "rhythm",
    "text": "See the sunrise"
@@ -1354,6 +1576,7 @@
  {
   "phrase": "hope to see the sunrise from the hill",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "rhythm",
    "text": "See the sunrise from the hill"
@@ -1362,6 +1585,7 @@
  {
   "phrase": "hope to see Vittala at sunset",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "rhythm",
    "text": "See Vittala at sunset"
@@ -1370,6 +1594,7 @@
  {
   "phrase": "hope to swim in the river",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "rhythm",
    "text": "Swim in the river"
@@ -1378,6 +1603,7 @@
  {
   "phrase": "hoping to see the sunrise",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "rhythm",
    "text": "See the sunrise"
@@ -1386,6 +1612,7 @@
  {
   "phrase": "hostel friday for 3 nights",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Hostel",
@@ -1397,6 +1624,7 @@
  {
   "phrase": "hostel in Porto friday for 3 nights",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Hostel in Porto",
@@ -1408,6 +1636,7 @@
  {
   "phrase": "hotel 2.5k",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Hotel",
@@ -1418,6 +1647,7 @@
  {
   "phrase": "hotel desk",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Hotel desk"
@@ -1428,6 +1658,7 @@
   "ask": {
    "kind": "spent"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "How much did I spend"
@@ -1439,6 +1670,7 @@
    "kind": "spent",
    "tripId": "goa"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "How much did I spend in Goa"
@@ -1450,6 +1682,7 @@
    "kind": "spent",
    "on": "food"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "How much did I spend on food"
@@ -1462,6 +1695,7 @@
    "on": "food",
    "tripId": "goa"
   },
+  "act": null,
   "keep": {
    "kind": "note",
    "text": "How much did we spend on food in goa"
@@ -1473,6 +1707,7 @@
    "kind": "spent",
    "on": "food"
   },
+  "act": null,
   "keep": {
    "kind": "note",
    "text": "How much have we spent on food so far?"
@@ -1481,6 +1716,7 @@
  {
   "phrase": "I'd love to learn a dosa recipe",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "rhythm",
    "text": "Learn a dosa recipe"
@@ -1489,6 +1725,7 @@
  {
   "phrase": "I'm hoping to see the sunrise",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "rhythm",
    "text": "See the sunrise"
@@ -1497,6 +1734,7 @@
  {
   "phrase": "in 2 days",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "In 2 days",
@@ -1507,6 +1745,7 @@
  {
   "phrase": "in 2 days renew insurance",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Renew insurance",
@@ -1517,6 +1756,7 @@
  {
   "phrase": "jazz festival fri - sun",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Jazz festival",
@@ -1528,6 +1768,7 @@
  {
   "phrase": "journal",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Journal",
@@ -1537,6 +1778,7 @@
  {
   "phrase": "journal?",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Journal",
@@ -1547,6 +1789,7 @@
  {
   "phrase": "journey: Goa",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "journey",
    "text": "Goa"
@@ -1555,6 +1798,7 @@
  {
   "phrase": "last night dinner at the fort",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Dinner at the fort",
@@ -1565,6 +1809,7 @@
  {
   "phrase": "lunch 1 tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Lunch",
@@ -1575,6 +1820,7 @@
  {
   "phrase": "lunch 300 friday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Lunch",
@@ -1586,6 +1832,7 @@
  {
   "phrase": "lunch 300 rs",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Lunch",
@@ -1596,6 +1843,7 @@
  {
   "phrase": "lunch at noon",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Lunch",
@@ -1604,8 +1852,23 @@
   }
  },
  {
+  "phrase": "make socks 4",
+  "ask": null,
+  "act": {
+   "verb": "quantity",
+   "target": "socks",
+   "amount": 4
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Make socks 4",
+   "category": "Clothing"
+  }
+ },
+ {
   "phrase": "meet Frida at the café",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -1620,6 +1883,7 @@
  {
   "phrase": "meet Ravi at 5",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -1635,6 +1899,7 @@
  {
   "phrase": "meet Ravi at the station friday 5pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -1651,6 +1916,7 @@
  {
   "phrase": "meet Ravi at the station today 11pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -1667,6 +1933,7 @@
  {
   "phrase": "meet Ravi friday 5pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -1682,6 +1949,7 @@
  {
   "phrase": "meet Ravi friday 5pm remind me an hour before",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -1698,6 +1966,7 @@
  {
   "phrase": "meet Ravi next friday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -1724,6 +1993,7 @@
  {
   "phrase": "meet the guide at 9am tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Meet the guide",
@@ -1734,6 +2004,7 @@
  {
   "phrase": "meeting at 5pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Meeting",
@@ -1744,6 +2015,10 @@
  {
   "phrase": "met ana and luis - surfers from Porto",
   "ask": null,
+  "act": {
+   "verb": "met",
+   "target": "ana and luis"
+  },
   "keep": {
    "kind": "person",
    "text": "Ana, Luis",
@@ -1757,6 +2032,10 @@
  {
   "phrase": "met Ana at the café",
   "ask": null,
+  "act": {
+   "verb": "met",
+   "target": "ana"
+  },
   "keep": {
    "kind": "person",
    "text": "Ana",
@@ -1769,6 +2048,10 @@
  {
   "phrase": "met Ana friday",
   "ask": null,
+  "act": {
+   "verb": "met",
+   "target": "ana friday"
+  },
   "keep": {
    "kind": "person",
    "text": "Ana",
@@ -1782,6 +2065,10 @@
  {
   "phrase": "met Ana yesterday at the café",
   "ask": null,
+  "act": {
+   "verb": "met",
+   "target": "ana"
+  },
   "keep": {
    "kind": "person",
    "text": "Ana",
@@ -1794,8 +2081,27 @@
   }
  },
  {
+  "phrase": "met Ravi",
+  "ask": null,
+  "act": {
+   "verb": "met",
+   "target": "ravi"
+  },
+  "keep": {
+   "kind": "person",
+   "text": "Ravi",
+   "names": [
+    "Ravi"
+   ]
+  }
+ },
+ {
   "phrase": "met the owner",
   "ask": null,
+  "act": {
+   "verb": "met",
+   "target": "owner"
+  },
   "keep": {
    "kind": "thing",
    "text": "Met the owner"
@@ -1804,6 +2110,7 @@
  {
   "phrase": "Mobile-charger, earphone - laptop-charger",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Mobile-charger, Earphone, Laptop-charger",
@@ -1826,6 +2133,7 @@
  {
   "phrase": "money",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Money"
@@ -1834,6 +2142,7 @@
  {
   "phrase": "money belt",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Money belt",
@@ -1841,8 +2150,58 @@
   }
  },
  {
+  "phrase": "move cables to electronics",
+  "ask": null,
+  "act": {
+   "verb": "move",
+   "target": "cables",
+   "to": "electronics"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Move cables to electronics",
+   "category": "Electronics"
+  }
+ },
+ {
+  "phrase": "move dinner to 9pm",
+  "ask": null,
+  "act": {
+   "verb": "move",
+   "target": "dinner",
+   "when": {
+    "hour": 21,
+    "minute": 0
+   }
+  },
+  "keep": {
+   "kind": "event",
+   "text": "Move dinner to",
+   "when": "2026-09-30T21:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "move the ferry to friday",
+  "ask": null,
+  "act": {
+   "verb": "move",
+   "target": "ferry",
+   "when": {
+    "date": "2026-10-02"
+   }
+  },
+  "keep": {
+   "kind": "event",
+   "text": "Move the ferry to",
+   "when": "2026-10-02T12:00",
+   "hasTime": false
+  }
+ },
+ {
   "phrase": "museum 15:30",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Museum",
@@ -1853,6 +2212,7 @@
  {
   "phrase": "museum 2 tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Museum",
@@ -1870,6 +2230,7 @@
  {
   "phrase": "museum tursday 3pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Museum",
@@ -1886,6 +2247,7 @@
  {
   "phrase": "new journey Goa 12-18 oct",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "journey",
    "text": "Goa",
@@ -1896,6 +2258,7 @@
  {
   "phrase": "new trip to Ladakh",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "journey",
    "text": "Ladakh"
@@ -1904,6 +2267,7 @@
  {
   "phrase": "next",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Next"
@@ -1912,6 +2276,7 @@
  {
   "phrase": "next friday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Next friday",
@@ -1928,6 +2293,7 @@
  {
   "phrase": "next week",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Next week",
@@ -1938,6 +2304,7 @@
  {
   "phrase": "next weekend hike",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Hike",
@@ -1954,6 +2321,7 @@
  {
   "phrase": "noon",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Noon",
@@ -1964,6 +2332,7 @@
  {
   "phrase": "note: charger",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "note",
    "text": "Charger"
@@ -1972,6 +2341,7 @@
  {
   "phrase": "note: the sunset from the fort is worth the climb",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "note",
    "text": "The sunset from the fort is worth the climb"
@@ -1980,6 +2350,7 @@
  {
   "phrase": "notes",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Notes"
@@ -1991,6 +2362,7 @@
    "kind": "go",
    "tripId": "goa"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Open Goa"
@@ -2003,6 +2375,7 @@
    "tripId": "goa",
    "part": "money"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Open goa money"
@@ -2014,6 +2387,7 @@
    "kind": "go",
    "tripId": "hampi"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Open hampi"
@@ -2025,6 +2399,7 @@
    "kind": "go",
    "part": "money"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Open money"
@@ -2036,6 +2411,7 @@
    "kind": "go",
    "part": "company"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Open people"
@@ -2047,6 +2423,7 @@
    "kind": "go",
    "part": "journal"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Open the journal",
@@ -2056,6 +2433,7 @@
  {
   "phrase": "owe Ana €20",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "planned": true,
@@ -2066,6 +2444,7 @@
  {
   "phrase": "pack my toothbrush",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Toothbrush",
@@ -2075,6 +2454,10 @@
  {
   "phrase": "packed charger",
   "ask": null,
+  "act": {
+   "verb": "pack",
+   "target": "charger"
+  },
   "keep": {
    "kind": "thing",
    "text": "Packed charger",
@@ -2082,8 +2465,25 @@
   }
  },
  {
+  "phrase": "packed toothbrush",
+  "ask": null,
+  "act": {
+   "verb": "pack",
+   "target": "toothbrush"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Packed toothbrush",
+   "category": "Personal care"
+  }
+ },
+ {
   "phrase": "paid 300 for lunch",
   "ask": null,
+  "act": {
+   "verb": "paid",
+   "target": "300 for lunch"
+  },
   "keep": {
    "kind": "expense",
    "text": "Lunch",
@@ -2092,8 +2492,36 @@
   }
  },
  {
+  "phrase": "paid the guide ₹800",
+  "ask": null,
+  "act": {
+   "verb": "paid",
+   "target": "guide",
+   "amount": 800
+  },
+  "keep": {
+   "kind": "expense",
+   "text": "The guide",
+   "amount": 800,
+   "category": "Activities"
+  }
+ },
+ {
+  "phrase": "paid the homestay",
+  "ask": null,
+  "act": {
+   "verb": "paid",
+   "target": "homestay"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Paid the homestay"
+  }
+ },
+ {
   "phrase": "passport Z1234567",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Passport Z1234567",
@@ -2109,6 +2537,7 @@
  {
   "phrase": "passport Z1234567 expires 2031",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "document",
    "text": "Passport",
@@ -2120,6 +2549,7 @@
  {
   "phrase": "pay homestay ₹3200 by friday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "planned": true,
@@ -2131,6 +2561,7 @@
  {
   "phrase": "pay homestay ₹3200 on friday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "planned": true,
@@ -2142,6 +2573,7 @@
  {
   "phrase": "pay homestay 3200 by friday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "planned": true,
@@ -2153,6 +2585,7 @@
  {
   "phrase": "pay rent by the 2nd",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "planned": true,
@@ -2163,6 +2596,7 @@
  {
   "phrase": "pay rent by the 5th",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "planned": true,
@@ -2173,6 +2607,7 @@
  {
   "phrase": "pay rent next friday 500",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "planned": true,
@@ -2191,6 +2626,7 @@
  {
   "phrase": "pay the guide ₹800",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "planned": true,
@@ -2201,6 +2637,7 @@
  {
   "phrase": "pay the guide 800",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "planned": true,
@@ -2211,6 +2648,7 @@
  {
   "phrase": "people",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "People"
@@ -2219,6 +2657,7 @@
  {
   "phrase": "picked up a sim card",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Sim card",
@@ -2228,6 +2667,7 @@
  {
   "phrase": "picnic by the river saturday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Picnic by the river",
@@ -2238,6 +2678,7 @@
  {
   "phrase": "PNR AB12C9 flight to Goa",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "document",
    "text": "Flight to Goa",
@@ -2248,6 +2689,7 @@
  {
   "phrase": "Ravi friday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Ravi",
@@ -2258,6 +2700,7 @@
  {
   "phrase": "remember to book the ferry friday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Book the ferry",
@@ -2266,8 +2709,24 @@
   }
  },
  {
+  "phrase": "remove kite",
+  "ask": null,
+  "act": {
+   "verb": "remove",
+   "target": "kite"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Remove kite"
+  }
+ },
+ {
   "phrase": "remove sunscreen",
   "ask": null,
+  "act": {
+   "verb": "remove",
+   "target": "sunscreen"
+  },
   "keep": {
    "kind": "thing",
    "text": "Remove sunscreen",
@@ -2275,8 +2734,22 @@
   }
  },
  {
+  "phrase": "rename cream to eye cream",
+  "ask": null,
+  "act": {
+   "verb": "rename",
+   "target": "cream",
+   "to": "eye cream"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Rename cream to eye cream"
+  }
+ },
+ {
   "phrase": "retreat oct 12 to 18",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Retreat",
@@ -2288,6 +2761,7 @@
  {
   "phrase": "retreat oct 12-18",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Retreat",
@@ -2299,6 +2773,7 @@
  {
   "phrase": "retreat saturday for 2 days",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Retreat",
@@ -2310,6 +2785,7 @@
  {
   "phrase": "see the ghats",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "See the ghats"
@@ -2318,6 +2794,7 @@
  {
   "phrase": "settings",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Settings"
@@ -2326,6 +2803,7 @@
  {
   "phrase": "show 6:30",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Show",
@@ -2340,6 +2818,7 @@
    "tripId": "goa",
    "part": "money"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Show goa money"
@@ -2351,6 +2830,7 @@
    "kind": "go",
    "part": "money"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Show money"
@@ -2359,6 +2839,7 @@
  {
   "phrase": "Snacks: 4 granola bars, dates?",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Granola bars, Dates",
@@ -2378,6 +2859,7 @@
  {
   "phrase": "socks x4",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Socks",
@@ -2388,6 +2870,7 @@
  {
   "phrase": "spent ₹1,200 on a sweater",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "A sweater",
@@ -2397,6 +2880,7 @@
  {
   "phrase": "spent ₹450 on taxi",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Taxi",
@@ -2407,6 +2891,7 @@
  {
   "phrase": "spent 3 hours at the fort",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Spent 3 hours at the fort"
@@ -2415,6 +2900,7 @@
  {
   "phrase": "spent 300 on lunch yesterday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Lunch",
@@ -2426,6 +2912,7 @@
  {
   "phrase": "spent 450 on taxi",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Taxi",
@@ -2436,6 +2923,7 @@
  {
   "phrase": "spent the day at the beach",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Spent the day at the beach"
@@ -2444,6 +2932,7 @@
  {
   "phrase": "staying with Meera from wed to fri",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -2460,6 +2949,7 @@
  {
   "phrase": "staying with Meera next sat to mon",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -2488,6 +2978,7 @@
  {
   "phrase": "staying with Meera sat to mon",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -2504,6 +2995,7 @@
  {
   "phrase": "staying with Meera saturday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "expected": true,
@@ -2519,6 +3011,7 @@
  {
   "phrase": "stretch daily",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "rhythm",
    "text": "Stretch",
@@ -2528,6 +3021,7 @@
  {
   "phrase": "stretched yesterday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Stretched",
@@ -2538,6 +3032,7 @@
  {
   "phrase": "sun cream",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Sun cream",
@@ -2547,6 +3042,7 @@
  {
   "phrase": "sun hat",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Sun hat",
@@ -2556,6 +3052,7 @@
  {
   "phrase": "sunday market",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Market",
@@ -2566,6 +3063,7 @@
  {
   "phrase": "table for 4 at 8",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Table for 4",
@@ -2576,6 +3074,7 @@
  {
   "phrase": "taxi 450",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Taxi",
@@ -2586,6 +3085,7 @@
  {
   "phrase": "taxi 8 yesterday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "expense",
    "text": "Taxi",
@@ -2603,6 +3103,11 @@
  {
   "phrase": "taxi was 500 not 450",
   "ask": null,
+  "act": {
+   "verb": "amount",
+   "target": "taxi",
+   "amount": 500
+  },
   "keep": {
    "kind": "expense",
    "text": "Taxi was 500 not",
@@ -2613,6 +3118,7 @@
  {
   "phrase": "the 12th",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "The 12th",
@@ -2621,8 +3127,22 @@
   }
  },
  {
+  "phrase": "the chargers are packed",
+  "ask": null,
+  "act": {
+   "verb": "pack",
+   "target": "chargers"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "The chargers are packed",
+   "category": "Electronics"
+  }
+ },
+ {
   "phrase": "The old tram line closes early on Sundays, worth knowing next time",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "note",
    "text": "The old tram line closes early on Sundays, worth knowing next time"
@@ -2631,6 +3151,7 @@
  {
   "phrase": "The river was loud all night and the stars were out",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "note",
    "text": "The river was loud all night and the stars were out"
@@ -2639,6 +3160,7 @@
  {
   "phrase": "The tram up to the castle was the best part of the whole day",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "note",
    "text": "The tram up to the castle was the best part of the whole day"
@@ -2647,6 +3169,7 @@
  {
   "phrase": "to pay",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "To pay"
@@ -2655,6 +3178,7 @@
  {
   "phrase": "todo: passport photos",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Passport photos"
@@ -2663,6 +3187,7 @@
  {
   "phrase": "Toiletries: buy razor, paste (to buy), soap (the lavender one)",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Razor, Paste, Soap",
@@ -2688,6 +3213,7 @@
  {
   "phrase": "Toiletries: toothbrush, paste",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Toothbrush, Paste",
@@ -2706,6 +3232,7 @@
  {
   "phrase": "Toiletries: toothbrush, paste, razor?",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Toothbrush, Paste, Razor",
@@ -2729,6 +3256,7 @@
  {
   "phrase": "tomorrow",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Tomorrow",
@@ -2739,6 +3267,7 @@
  {
   "phrase": "tomorrow call the bank",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Call the bank",
@@ -2749,6 +3278,7 @@
  {
   "phrase": "tomorrow remember to book the ferry",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "task",
    "text": "Book the ferry",
@@ -2759,6 +3289,7 @@
  {
   "phrase": "tonight fado show",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Fado show",
@@ -2769,6 +3300,7 @@
  {
   "phrase": "total spent",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Total spent"
@@ -2777,6 +3309,7 @@
  {
   "phrase": "train 07:15",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Train",
@@ -2787,6 +3320,7 @@
  {
   "phrase": "train 7:15",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Train",
@@ -2797,6 +3331,7 @@
  {
   "phrase": "trimmer charger?",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Trimmer charger",
@@ -2807,6 +3342,7 @@
  {
   "phrase": "trip: Hampi oct 20 to 25",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "journey",
    "text": "Hampi",
@@ -2815,8 +3351,22 @@
   }
  },
  {
+  "phrase": "unpacked my towel",
+  "ask": null,
+  "act": {
+   "verb": "unpack",
+   "target": "towel"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Unpacked my towel",
+   "category": "Personal care"
+  }
+ },
+ {
   "phrase": "visa 12-18 oct",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Visa",
@@ -2828,6 +3378,7 @@
  {
   "phrase": "visited the fort yesterday",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "person",
    "visited": true,
@@ -2839,6 +3390,7 @@
  {
   "phrase": "walk daily",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "rhythm",
    "text": "Walk",
@@ -2848,6 +3400,7 @@
  {
   "phrase": "walked by the river",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Walked by the river"
@@ -2856,6 +3409,7 @@
  {
   "phrase": "wensday museum 3pm",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Museum",
@@ -2866,6 +3420,7 @@
  {
   "phrase": "what a view",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What a view"
@@ -2874,6 +3429,7 @@
  {
   "phrase": "what a view from the fort",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What a view from the fort"
@@ -2886,6 +3442,7 @@
    "on": "taxis",
    "day": "2026-09-30"
   },
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "What did I spend on taxis",
@@ -2899,6 +3456,7 @@
    "kind": "spent",
    "day": "2026-09-29"
   },
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "What did I spend",
@@ -2911,6 +3469,7 @@
   "ask": {
    "kind": "todo"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What do I need to do"
@@ -2921,6 +3480,7 @@
   "ask": {
    "kind": "owed"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What do I still owe"
@@ -2931,6 +3491,7 @@
   "ask": {
    "kind": "left"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What haven't I packed"
@@ -2941,6 +3502,7 @@
   "ask": {
    "kind": "left"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What's left"
@@ -2951,6 +3513,7 @@
   "ask": {
    "kind": "todo"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What's left to do"
@@ -2961,6 +3524,7 @@
   "ask": {
    "kind": "left"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What's left to pack"
@@ -2972,6 +3536,7 @@
    "kind": "left",
    "tripId": "hampi"
   },
+  "act": null,
   "keep": {
    "kind": "note",
    "text": "What's left to pack for the Hampi with Meera trip"
@@ -2982,6 +3547,7 @@
   "ask": {
    "kind": "next"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What's next"
@@ -2993,6 +3559,7 @@
    "kind": "day",
    "date": "2026-10-02"
   },
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "What's ?",
@@ -3005,6 +3572,7 @@
   "ask": {
    "kind": "todo"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What's overdue"
@@ -3015,6 +3583,7 @@
   "ask": {
    "kind": "owed"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What's still to pay"
@@ -3023,6 +3592,7 @@
  {
   "phrase": "what's the wifi password at the homestay",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What's the wifi password at the homestay"
@@ -3033,6 +3603,7 @@
   "ask": {
    "kind": "todo"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "What's to do"
@@ -3044,6 +3615,7 @@
    "kind": "day",
    "date": "2026-10-01"
   },
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "What's",
@@ -3058,6 +3630,7 @@
    "date": "2026-10-01",
    "tripId": "goa"
   },
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "What's in Goa",
@@ -3070,6 +3643,7 @@
   "ask": {
    "kind": "meeting"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Who am I meeting"
@@ -3080,6 +3654,7 @@
   "ask": {
    "kind": "meeting"
   },
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Who am I meeting",
@@ -3092,6 +3667,7 @@
   "ask": {
    "kind": "meeting"
   },
+  "act": null,
   "keep": {
    "kind": "thing",
    "text": "Who's expected"
@@ -3100,6 +3676,7 @@
  {
   "phrase": "yoga at 7 in the morning",
   "ask": null,
+  "act": null,
   "keep": {
    "kind": "event",
    "text": "Yoga",
@@ -3110,6 +3687,10 @@
  {
   "phrase": "yoga done",
   "ask": null,
+  "act": {
+   "verb": "done",
+   "target": "yoga"
+  },
   "keep": {
    "kind": "thing",
    "text": "Yoga done"

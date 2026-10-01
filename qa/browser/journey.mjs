@@ -90,6 +90,41 @@ describe("the + bar", () => {
     await page.until(async () => (await page.stored()).trips.some((trip) => trip.name === "Goa" && trip.startDate === "2026-10-12" && trip.endDate === "2026-10-18"), "The journey is made with its days.");
   });
 
+  test("acting on something kept: before → after, Enter, and Undo", async () => {
+    const { page } = await journeyPage();
+    await page.type("paid the homestay");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "act" && document.querySelector(".capture-hint__kind")?.textContent === "Paid"`, "It shows which payment, and that it will be paid.");
+    await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
+    await page.until(async () => (await page.stored()).payables.every((payable) => payable.paid), "Enter pays it.");
+    await page.click(".toast button");
+    await page.until(async () => (await page.stored()).payables.every((payable) => !payable.paid), "Undo takes it back.");
+  });
+
+  test("when several of yours match, each is offered and nothing happens until one is picked", async () => {
+    const { page } = await journeyPage();
+    await page.say("laptop charger");
+    await page.until(async () => (await page.stored()).tripItems.length > 0, "A second charger is on the list.");
+    await page.type("packed charg");
+    await page.waitFor(`document.querySelectorAll('[data-act="pick"]').length === 2`, "Both chargers are offered.");
+    await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
+    await page.waitFor(`document.querySelectorAll('[data-act="pick"]').length === 2`, "Enter alone changes nothing: the choice waits.");
+    await page.click(['[data-act="pick"]', "Laptop charger"]);
+    await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Packed"`, "The one picked shows what will change.");
+    await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
+    await page.until(async () => {
+      const { items, tripItems } = await page.stored();
+      const laptop = items.find((item) => item.name === "Laptop charger");
+      return tripItems.some((entry) => entry.itemId === laptop?.id && entry.state === "packed");
+    }, "Only the one picked is packed.");
+  });
+
+  test("an act that matches nothing of yours reads as it always did", async () => {
+    const { page } = await journeyPage();
+    await page.type("remove kite");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "thing"`, "“remove kite” with no kite is read as before.");
+  });
+
   test("what is saved lands where it belongs, on the journey's own clock", async () => {
     const { page } = await journeyPage();
     const before = await page.stored();

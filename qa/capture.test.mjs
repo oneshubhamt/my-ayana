@@ -498,6 +498,43 @@ describe("capture: new kinds, taken only when the line is unmistakable", () => {
   });
 });
 
+describe("acting on what you have: reading the verb, never the records", () => {
+  const act = (text) => Application.parseAct(text, context);
+  test("things: packed, unpacked, renamed, how many, into another group", () => {
+    assert.deepEqual(act("packed charger"), { verb: "pack", target: "charger" });
+    assert.deepEqual(act("the chargers are packed"), { verb: "pack", target: "chargers" });
+    assert.deepEqual(act("unpacked my towel"), { verb: "unpack", target: "towel" });
+    assert.deepEqual(act("rename cream to eye cream"), { verb: "rename", target: "cream", to: "eye cream" });
+    assert.deepEqual(act("make socks 4"), { verb: "quantity", target: "socks", amount: 4 });
+    assert.deepEqual(act("4 socks, not 3"), { verb: "quantity", target: "socks", amount: 4 });
+    assert.deepEqual(act("move cables to electronics"), { verb: "move", target: "cables", to: "electronics" });
+  });
+  test("plans and to-dos: moved to a day or time, done, cancelled", () => {
+    assert.deepEqual(act("move dinner to 9pm"), { verb: "move", target: "dinner", when: { hour: 21, minute: 0 } });
+    assert.deepEqual(act("move the ferry to friday"), { verb: "move", target: "ferry", when: { date: "2026-10-02" } });
+    assert.deepEqual(act("done: call the bank"), { verb: "done", target: "call the bank" });
+    assert.deepEqual(act("coracle ride done"), { verb: "done", target: "coracle ride" });
+    assert.deepEqual(act("cancel the hotel booking"), { verb: "cancel", target: "hotel booking" });
+  });
+  test("money and people: corrected, paid, met, removed", () => {
+    assert.deepEqual(act("taxi was 500 not 450"), { verb: "amount", target: "taxi", amount: 500 });
+    assert.deepEqual(act("change dinner to ₹1,200"), { verb: "amount", target: "dinner", amount: 1200 });
+    assert.deepEqual(act("paid the homestay"), { verb: "paid", target: "homestay" });
+    assert.deepEqual(act("paid the guide ₹800"), { verb: "paid", target: "guide", amount: 800 });
+    assert.deepEqual(act("met Ravi"), { verb: "met", target: "ravi" });
+    assert.deepEqual(act("remove sunscreen"), { verb: "remove", target: "sunscreen" });
+  });
+  test("a line without one of those verbs names no act", () => {
+    for (const text of ["charger", "pack my toothbrush", "dinner 8pm tomorrow", "call the bank", "₹450 taxi", "spent 450 on taxi", "pay rent by the 2nd", "stretch daily", "what's left to pack"]) {
+      assert.equal(act(text), undefined, text);
+    }
+  });
+  test("how well words name a record: the same words, then all of them in the name, then a part", () => {
+    const score = Application.matchScore;
+    assert.deepEqual([score("charger", "Charger"), score("chargers", "charger"), score("charger", "Phone charger"), score("charg", "Phone charger"), score("towel", "Charger")], [3, 3, 2, 1, 0]);
+  });
+});
+
 describe("written lists", () => {
   const line = (text) => Application.parseThingsLine(text);
 
@@ -566,6 +603,7 @@ describe("every phrase in the reference list reads as it did", () => {
   const readingOf = (phrase) => ({
     phrase,
     ask: Application.parseAsk(phrase, { ...context, journeys, inJourney: true }) ?? null,
+    act: Application.parseAct(phrase, context) ?? null,
     keep: parse(phrase) ?? null,
   });
   test("no reading has changed", () => {
@@ -578,7 +616,7 @@ describe("every phrase in the reference list reads as it did", () => {
     const changed = now.filter((reading, index) => JSON.stringify(reading) !== JSON.stringify(stored[index]));
     assert.deepEqual(changed.map((reading) => reading.phrase), [], `These now read differently:\n${changed.map((reading) => {
       const before = stored.find((entry) => entry.phrase === reading.phrase);
-      return `  ${JSON.stringify(reading.phrase)}\n    was ${JSON.stringify({ ask: before.ask, keep: before.keep })}\n    now ${JSON.stringify({ ask: reading.ask, keep: reading.keep })}`;
+      return `  ${JSON.stringify(reading.phrase)}\n    was ${JSON.stringify({ ask: before.ask, act: before.act, keep: before.keep })}\n    now ${JSON.stringify({ ask: reading.ask, act: reading.act, keep: reading.keep })}`;
     }).join("\n")}`);
   });
 });
