@@ -6,6 +6,7 @@ export * from "./journey";
 export * from "./capture";
 export * from "./ask";
 export * from "./act";
+export * from "./reader";
 export * from "./snapshots";
 export * from "./services";
 export * from "./router";

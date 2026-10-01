@@ -1,4 +1,4 @@
-import { CAPTURE_KINDS, MOST_CANDIDATES, Routes, Temporal, captureAs, parseAct, parseAsk, parseCapture, type Act, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type ResolvedRoute } from "../application";
+import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, rulesEngine, settle, type Act, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type ResolvedRoute, type SettledReading } from "../application";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
 import { attachSwitcher, offerSwitcherTip } from "./switcher";
@@ -16,6 +16,7 @@ import { SettingsScreen } from "./screens/settings";
 import { FOCUS_GUIDE_KEY, GuideScreen } from "./screens/guide";
 import { ThingsScreen } from "./screens/things";
 import { TripScreen } from "./screens/trip";
+import { readerChoice } from "./reader-choice";
 import { tripHue } from "./sky";
 import { ASK_LOADING, ASK_WITHOUT_JOURNEY, answerView, goView, whereTo, type AskView } from "./views/answers";
 import { FOCUS_CHAPTER_KEY } from "./views/chapters";
@@ -404,18 +405,30 @@ export class AppShell {
         }, () => undefined);
     }
 
-    private intent(): CaptureIntent | undefined {
+    /** The line in the bar, read once by the engine chosen in Settings: the screen only shows what it says. */
+    private reading(): LineReading {
         const text = this.input.value;
-        if (!text.trim()) return undefined;
-        if (this.chosenReading?.text === text) return this.chosenReading.intent;
-        return this.forcedKind ? captureAs(text, this.forcedKind, this.captureContext()) : parseCapture(text, this.captureContext());
+        const engine = READER_ENGINES[readerChoice()] ?? rulesEngine;
+        const chosen = this.chosenReading?.text === text ? this.chosenReading.intent : undefined;
+        return engine.read(text, { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(this.activeTarget()) }, {
+            ...(this.forcedKind ? { kind: this.forcedKind } : {}),
+            ...(chosen ? { chosen } : {}),
+        });
     }
 
-    /** A question or jump ("how much did I spend", "open Goa"), unless a kind was chosen to keep it as. */
-    private ask(): Ask | undefined {
-        const text = this.input.value;
-        if (!text.trim() || this.forcedKind || this.chosenReading?.text === text) return undefined;
-        return parseAsk(text, { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(this.activeTarget()) });
+    /** The reading, settled against the records it may name; finding them starts here if it hasn't. */
+    private settled(reading: LineReading): SettledReading {
+        if (reading.as !== "act") return settle(reading);
+        const key = this.actKey();
+        if (this.acting?.key !== key) {
+            this.acting = { key, act: reading.act };
+            void this.candidatesFor(key, reading.act).then(() => { if (this.actKey() === key) this.paintHint(); });
+        }
+        return settle(reading, this.acting?.candidates, this.acting?.picked);
+    }
+
+    private actKey(): string {
+        return `${this.activeTarget()?.id ?? ""}|${this.input.value}`;
     }
 
     /** The journey a question is about: the one named in it ("in Goa"), else the one in view. */
@@ -439,15 +452,6 @@ export class AppShell {
         return this.answered.answer ? answerView(this.answered.answer, Temporal.dateInTimeZone(new Date(), target.timeZone ?? Temporal.systemTimeZone())) : ASK_WITHOUT_JOURNEY;
     }
 
-    /** An act on something kept, read from its verb, unless a kind was chosen to keep the line as. */
-    private act(): { readonly key: string; readonly act: Act } | undefined {
-        const text = this.input.value;
-        const target = this.activeTarget();
-        if (!target || !text.trim() || this.forcedKind || this.chosenReading?.text === text) return undefined;
-        const act = parseAct(text, this.captureContext());
-        return act ? { key: `${target.id}|${text}`, act } : undefined;
-    }
-
     /** The records an act could mean, found once per line and journey. */
     private async candidatesFor(key: string, act: Act): Promise<readonly ActCandidate[]> {
         if (this.acting?.key === key && this.acting.candidates) return this.acting.candidates;
@@ -456,12 +460,6 @@ export class AppShell {
         if (this.acting?.key !== key) this.acting = { key, act };
         this.acting.candidates = candidates;
         return candidates;
-    }
-
-    /** The one record an act will change: the only match, or the one picked from several. */
-    private chosenCandidate(): ActCandidate | undefined {
-        const candidates = this.acting?.candidates ?? [];
-        return candidates.length === 1 ? candidates[0] : this.acting?.picked !== undefined ? candidates[this.acting.picked] : undefined;
     }
 
     private async applyAct(candidate: ActCandidate): Promise<void> {
@@ -560,8 +558,9 @@ export class AppShell {
         if (!this.hint) return;
         const focused = document.activeElement === this.input;
         this.paintPlus(focused || Boolean(this.input.value));
-        const ask = this.ask();
-        if (ask) {
+        const settled = this.settled(this.reading());
+        if (settled.as === "ask") {
+            const { ask } = settled;
             const view = this.askView(ask);
             morph(this.hint, html`
                 <div class="capture-hint__guess" data-kind="ask" data-ask="${ask.kind}">
@@ -575,33 +574,24 @@ export class AppShell {
             this.hint.hidden = false;
             return;
         }
-        const acting = this.act();
-        if (acting) {
-            if (this.acting?.key !== acting.key) {
-                this.acting = { key: acting.key, act: acting.act };
-                void this.candidatesFor(acting.key, acting.act).then(() => { if (this.act()?.key === acting.key) this.paintHint(); });
-            }
-            const candidates = this.acting?.candidates;
-            const chosen = this.chosenCandidate();
-            // Until the records are found, and when none fits, the line reads as it always did.
-            if (candidates?.length && (chosen || candidates.length > 1)) {
-                const target = this.activeTarget();
-                const view = chosen ? actView(chosen, todayIn(target?.timeZone)) : undefined;
-                morph(this.hint, html`
-                    <div class="capture-hint__guess" data-kind="act" data-act-verb="${acting.act.verb}">
-                        <span class="capture-hint__icon">${icon(view?.icon ?? "edit")}</span>
-                        <span class="capture-hint__what">${view ? html`<span class="capture-hint__kind">${view.label}</span>${view.body}` : html`<span class="capture-hint__kind">Which one?</span><strong>${String(candidates.length)} of yours match</strong>`}</span>
-                        <button class="capture-hint__to" type="button" data-act="target" aria-label="Change which journey">${icon("route", "icon icon--xs")} ${this.destination(undefined)}</button>
-                    </div>
-                    ${chosen ? "" : pickList(candidates, MOST_CANDIDATES)}
-                    <div class="capture-hint__kinds" role="radiogroup" aria-label="Keep it instead as">
-                        ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind" type="button" role="radio" aria-checked="false" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
-                    </div>`);
-                this.hint.hidden = false;
-                return;
-            }
+        if (settled.as === "act") {
+            const { candidates, chosen, act } = settled;
+            const target = this.activeTarget();
+            const view = chosen ? actView(chosen, todayIn(target?.timeZone)) : undefined;
+            morph(this.hint, html`
+                <div class="capture-hint__guess" data-kind="act" data-act-verb="${act.verb}">
+                    <span class="capture-hint__icon">${icon(view?.icon ?? "edit")}</span>
+                    <span class="capture-hint__what">${view ? html`<span class="capture-hint__kind">${view.label}</span>${view.body}` : html`<span class="capture-hint__kind">Which one?</span><strong>${String(candidates.length)} of yours match</strong>`}</span>
+                    <button class="capture-hint__to" type="button" data-act="target" aria-label="Change which journey">${icon("route", "icon icon--xs")} ${this.destination(undefined)}</button>
+                </div>
+                ${chosen ? "" : pickList(candidates, MOST_CANDIDATES)}
+                <div class="capture-hint__kinds" role="radiogroup" aria-label="Keep it instead as">
+                    ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind" type="button" role="radio" aria-checked="false" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
+                </div>`);
+            this.hint.hidden = false;
+            return;
         }
-        const intent = this.intent();
+        const intent = settled.as === "keep" ? settled.intent : undefined;
         if (!focused && !intent) {
             this.hint.hidden = true;
             return;
@@ -704,7 +694,8 @@ export class AppShell {
                 this.paintHint();
             }
             if (action.dataset.act === "reading") {
-                const other = this.intent()?.alternative;
+                const settled = this.settled(this.reading());
+                const other = settled.as === "keep" ? settled.intent.alternative : undefined;
                 if (other) this.chosenReading = { text: this.input.value, intent: other };
                 haptic(4);
                 this.paintHint();
@@ -732,17 +723,18 @@ export class AppShell {
     }
 
     private async save(): Promise<void> {
-        const ask = this.ask();
-        if (ask) { this.go(ask); return; }
-        const acting = this.act();
-        if (acting) {
-            const candidates = await this.candidatesFor(acting.key, acting.act);
-            const chosen = this.chosenCandidate();
-            if (chosen) { await this.applyAct(chosen); return; }
+        const reading = this.reading();
+        // Enter decides exactly as the preview does: the same reading, settled the same way.
+        const candidates = reading.as === "act" ? await this.candidatesFor(this.actKey(), reading.act) : undefined;
+        const settled = settle(reading, candidates, this.acting?.picked);
+        if (settled.as === "ask") { this.go(settled.ask); return; }
+        if (settled.as === "act") {
+            if (settled.chosen) await this.applyAct(settled.chosen);
             // Several match and none is picked yet: the list waits for a tap.
-            if (candidates.length > 1) { this.paintHint(); this.input.focus(); return; }
+            else { this.paintHint(); this.input.focus(); }
+            return;
         }
-        const intent = this.intent();
+        const intent = settled.as === "keep" ? settled.intent : undefined;
         if (!intent) { this.input.focus(); return; }
         const original = this.input.value;
         const target = this.activeTarget();

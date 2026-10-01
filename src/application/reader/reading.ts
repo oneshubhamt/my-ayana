@@ -1,0 +1,53 @@
+import type { Act } from "../act";
+import type { Ask, AskContext } from "../ask";
+import type { CaptureIntent, CaptureKind } from "../capture";
+import type { ActCandidate } from "../services/act";
+
+/**
+ * What a line in the + bar is, as one value, whichever engine read it. The screen shows it
+ * and does what it says; it never decides between readings itself.
+ */
+export type LineReading =
+    | { readonly as: "nothing" }
+    | { readonly as: "ask"; readonly ask: Ask }
+    /** An act on something kept, until the journey's records say whether it names one; else `otherwise`. */
+    | { readonly as: "act"; readonly act: Act; readonly otherwise?: CaptureIntent }
+    | { readonly as: "keep"; readonly intent: CaptureIntent };
+
+/** Everything a reader needs besides the words: the clock, the journey in view, its habits, the journeys by name. */
+export type ReaderContext = AskContext;
+
+export interface ReadOptions {
+    /** A kind chosen by hand from the chips. */
+    readonly kind?: CaptureKind;
+    /** The other reading, once tapped. */
+    readonly chosen?: CaptureIntent;
+}
+
+/** A way of reading a line. Engines differ in how; they all answer the same question. */
+export interface ReaderEngine {
+    readonly name: ReaderEngineName;
+    read(text: string, context: ReaderContext, options?: ReadOptions): LineReading;
+}
+
+export type ReaderEngineName = "rules" | "lattice";
+
+/** A reading once the records it may name are known: what the bar shows, and what Enter does. */
+export type SettledReading =
+    | { readonly as: "nothing" }
+    | { readonly as: "ask"; readonly ask: Ask }
+    /** One record, or the one picked: `chosen`. Several and none picked yet: the list waits. */
+    | { readonly as: "act"; readonly act: Act; readonly candidates: readonly ActCandidate[]; readonly chosen?: ActCandidate }
+    | { readonly as: "keep"; readonly intent: CaptureIntent };
+
+/**
+ * The one decision between readings, for the preview and for Enter alike. An act names one of
+ * your records or it isn't an act: until its records are known (`candidates` undefined), and when
+ * none match, the line reads as it always did.
+ */
+export function settle(reading: LineReading, candidates?: readonly ActCandidate[], picked?: number): SettledReading {
+    if (reading.as !== "act") return reading;
+    if (!candidates?.length) return reading.otherwise ? { as: "keep", intent: reading.otherwise } : { as: "nothing" };
+    const chosen = candidates.length === 1 ? candidates[0] : picked !== undefined ? candidates[picked] : undefined;
+    return { as: "act", act: reading.act, candidates, ...(chosen ? { chosen } : {}) };
+}

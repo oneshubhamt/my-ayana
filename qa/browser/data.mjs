@@ -79,6 +79,14 @@ describe("keeping your data", () => {
     await page.waitFor(`document.documentElement.dataset.theme === "dark"`, "It stays chosen.");
   });
 
+  test("Settings chooses the engine that reads the + bar; the one being built can't be chosen yet", async () => {
+    const page = await pages.open();
+    const { data } = await away();
+    await page.seed(data, "#/settings", "settings");
+    await page.waitFor(`document.querySelector('[data-act="reader"][data-engine="rules"]')?.getAttribute("aria-checked") === "true"`, "Rules reads the bar.");
+    assert.equal(await page.evaluate(`document.querySelector('[data-act="reader"][data-engine="lattice"]').disabled`), true, "The lattice engine waits until it is built.");
+  });
+
   test("an unknown link recovers to home", async () => {
     const page = await pages.open();
     await page.go("#/", "home");

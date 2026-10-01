@@ -1,5 +1,6 @@
 import { SHORTCUTS, shortcut, writeShortcut, type ShortcutChoice } from "../shortcut";
-import type { CheckpointSummary, SafetyStatus, StorageStatus } from "../../application";
+import { READER_CHOICES, readerChoice, writeReaderChoice } from "../reader-choice";
+import { READER_ENGINES, type CheckpointSummary, type SafetyStatus, type StorageStatus } from "../../application";
 import type { ThemePreference } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, haptic, errorMessage, formValue, html, morph } from "../dom";
@@ -72,6 +73,20 @@ export class SettingsScreen implements Screen {
                     ${SHORTCUTS.map((option) => html`<button class="option ${chosen === option.choice ? "is-on" : ""}" type="button" role="radio" aria-checked="${chosen === option.choice ? "true" : "false"}" data-act="shortcut" data-choice="${option.choice}">
                         ${icon(option.icon)}<span><strong>${option.label}</strong><small>${option.hint}</small></span>
                     </button>`)}
+                </div>
+            </section>
+
+            <section class="card" aria-labelledby="reader-title">
+                <h2 class="card__title" id="reader-title">Reading the + bar</h2>
+                <p class="card__sub">Which engine understands what you write. The lattice engine is new and being built; try it, and switch back any time.</p>
+                <div class="shortcut-options" role="radiogroup" aria-labelledby="reader-title">
+                    ${READER_CHOICES.map((option) => {
+                        const ready = Boolean(READER_ENGINES[option.name]);
+                        const on = readerChoice() === option.name && ready;
+                        return html`<button class="option ${on ? "is-on" : ""}" type="button" role="radio" aria-checked="${on ? "true" : "false"}" data-act="reader" data-engine="${option.name}" ${ready ? "" : "disabled"}>
+                            ${icon(option.name === "rules" ? "edit" : "sparkle")}<span><strong>${option.label}</strong><small>${ready ? option.hint : "Being built"}</small></span>
+                        </button>`;
+                    })}
                 </div>
             </section>
 
@@ -160,6 +175,11 @@ export class SettingsScreen implements Screen {
         const deps = this.context.deps;
         try {
             switch (action.dataset.act) {
+                case "reader":
+                    haptic(4);
+                    writeReaderChoice(action.dataset.engine === "lattice" ? "lattice" : "rules");
+                    this.paint();
+                    return;
                 case "shortcut":
                     haptic(4);
                     writeShortcut(action.dataset.choice as ShortcutChoice);

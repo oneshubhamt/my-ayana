@@ -620,3 +620,36 @@ describe("every phrase in the reference list reads as it did", () => {
     }).join("\n")}`);
   });
 });
+
+describe("one reading function, whichever engine", () => {
+  const journeys = [{ id: "goa", name: "Goa" }, { id: "hampi", name: "Hampi with Meera" }];
+  const inJourney = { ...context, journeys, inJourney: true };
+  const { rulesEngine, settle } = Application;
+  test("the rules engine reads every reference phrase exactly as recorded: question, then act, then something to keep", () => {
+    const stored = JSON.parse(readFileSync(new URL("./reference/phrases.json", import.meta.url), "utf8"));
+    for (const { phrase, ask, act, keep } of stored) {
+      const expected = ask ? { as: "ask", ask } : act ? { as: "act", act, ...(keep ? { otherwise: keep } : {}) } : keep ? { as: "keep", intent: keep } : { as: "nothing" };
+      assert.deepEqual(rulesEngine.read(phrase, inJourney), expected, phrase);
+    }
+  });
+  test("with no journey in view there is nothing to act on", () => {
+    assert.equal(rulesEngine.read("packed charger", { ...context, journeys, inJourney: false }).as, "keep");
+  });
+  test("a kind chosen by hand, or the other reading tapped, is kept as chosen", () => {
+    assert.deepEqual(rulesEngine.read("what's tomorrow", inJourney, { kind: "note" }), { as: "keep", intent: { kind: "note", text: "What's tomorrow" } });
+    const other = parse("dinner 8").alternative;
+    assert.deepEqual(rulesEngine.read("dinner 8", inJourney, { chosen: other }), { as: "keep", intent: other });
+  });
+  test("settling an act: unknown records or none read as before; one is chosen; several wait for a pick", () => {
+    const act = { as: "act", act: { verb: "pack", target: "charger" }, otherwise: { kind: "thing", text: "Packed charger" } };
+    const one = { record: "thing", id: "a", name: "Charger", change: { kind: "remove" }, currency: "INR" };
+    const two = { ...one, id: "b", name: "Phone charger" };
+    assert.deepEqual(settle(act), { as: "keep", intent: act.otherwise }, "records not yet known");
+    assert.deepEqual(settle(act, []), { as: "keep", intent: act.otherwise }, "nothing of yours matches");
+    assert.equal(settle(act, [one]).chosen, one);
+    assert.equal(settle(act, [one, two]).chosen, undefined);
+    assert.equal(settle(act, [one, two], 1).chosen, two);
+    assert.deepEqual(settle({ as: "ask", ask: { kind: "next" } }), { as: "ask", ask: { kind: "next" } });
+  });
+});
+
