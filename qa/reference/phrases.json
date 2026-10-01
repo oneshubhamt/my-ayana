@@ -1,0 +1,2904 @@
+[
+ {
+  "phrase": "₹120 chai",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Chai",
+   "amount": 120,
+   "category": "Food"
+  }
+ },
+ {
+  "phrase": "₹120 chai and pakoras",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Chai and pakoras",
+   "amount": 120,
+   "category": "Food"
+  }
+ },
+ {
+  "phrase": "₹200 tea yesterday",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Tea",
+   "amount": 200,
+   "category": "Food",
+   "when": "2026-09-29"
+  }
+ },
+ {
+  "phrase": "₹2k hotel",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Hotel",
+   "amount": 2000,
+   "category": "Stay"
+  }
+ },
+ {
+  "phrase": "₹300 lunch",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Lunch",
+   "amount": 300,
+   "category": "Food"
+  }
+ },
+ {
+  "phrase": "₹450 taxi",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Taxi",
+   "amount": 450,
+   "category": "Transport"
+  }
+ },
+ {
+  "phrase": "₹450 taxi yesterday",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Taxi",
+   "amount": 450,
+   "category": "Transport",
+   "when": "2026-09-29"
+  }
+ },
+ {
+  "phrase": "₹600 taxi tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "planned": true,
+   "text": "Taxi",
+   "amount": 600,
+   "when": "2026-10-01"
+  }
+ },
+ {
+  "phrase": "₹8 dinner",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Dinner",
+   "amount": 8,
+   "category": "Food"
+  }
+ },
+ {
+  "phrase": "1,200 rs hotel",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Hotel",
+   "amount": 1200,
+   "category": "Stay"
+  }
+ },
+ {
+  "phrase": "12-18 oct",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "12-18 oct",
+   "when": "2026-10-12T12:00",
+   "hasTime": false,
+   "until": "2026-10-18"
+  }
+ },
+ {
+  "phrase": "2 bananas",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Bananas",
+   "quantity": 2
+  }
+ },
+ {
+  "phrase": "2 chargers",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Chargers",
+   "quantity": 2,
+   "category": "Electronics"
+  }
+ },
+ {
+  "phrase": "2 decks of cards",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Decks of cards",
+   "quantity": 2,
+   "category": "Books & documents"
+  }
+ },
+ {
+  "phrase": "3 blankets, 3 towels, 1 bedsheet, 2 pillow covers",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Blankets, Towels, Bedsheet, Pillow covers",
+   "items": [
+    {
+     "name": "Blankets",
+     "quantity": 3
+    },
+    {
+     "name": "Towels",
+     "quantity": 3,
+     "category": "Personal care"
+    },
+    {
+     "name": "Bedsheet"
+    },
+    {
+     "name": "Pillow covers",
+     "quantity": 2
+    }
+   ]
+  }
+ },
+ {
+  "phrase": "3 marbles",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Marbles",
+   "quantity": 3
+  }
+ },
+ {
+  "phrase": "3 t-shirts",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "T-shirts",
+   "quantity": 3,
+   "category": "Clothing"
+  }
+ },
+ {
+  "phrase": "300 rupees lunch",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Lunch",
+   "amount": 300,
+   "category": "Food"
+  }
+ },
+ {
+  "phrase": "500 for the museum",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "The museum",
+   "amount": 500,
+   "category": "Activities"
+  }
+ },
+ {
+  "phrase": "5k run tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "5k run",
+   "when": "2026-10-01T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "adapter (to buy)",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Adapter",
+   "category": "Electronics",
+   "toGet": true
+  }
+ },
+ {
+  "phrase": "Ana - guide at the fort",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Guide at the fort",
+   "items": [
+    {
+     "name": "Guide at the fort"
+    }
+   ],
+   "group": "Ana"
+  }
+ },
+ {
+  "phrase": "any to-dos",
+  "ask": {
+   "kind": "todo"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Any to-dos"
+  }
+ },
+ {
+  "phrase": "anything left to pack?",
+  "ask": {
+   "kind": "left"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Anything left to pack",
+   "maybe": true
+  }
+ },
+ {
+  "phrase": "anything planned for the 12th",
+  "ask": {
+   "kind": "day",
+   "date": "2026-10-12"
+  },
+  "keep": {
+   "kind": "event",
+   "text": "Anything planned for",
+   "when": "2026-10-12T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "ask Meera about the night bus",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Ask Meera about the bus",
+   "when": "2026-09-30T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "at 8",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "At 8",
+   "when": "2026-10-01T08:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "before I go - renew insurance",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Renew insurance",
+   "beforeTrip": true
+  }
+ },
+ {
+  "phrase": "before I go: renew insurance",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Renew insurance",
+   "beforeTrip": true
+  }
+ },
+ {
+  "phrase": "before I go: water the plants",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Water the plants",
+   "beforeTrip": true
+  }
+ },
+ {
+  "phrase": "before we leave: lock the cycle",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Lock the cycle",
+   "beforeTrip": true
+  }
+ },
+ {
+  "phrase": "book fair from friday till sunday",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Book fair",
+   "when": "2026-10-02T12:00",
+   "hasTime": false,
+   "until": "2026-10-04"
+  }
+ },
+ {
+  "phrase": "Books",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Books",
+   "category": "Books & documents"
+  }
+ },
+ {
+  "phrase": "borrow a raincoat",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Raincoat",
+   "category": "Clothing",
+   "toGet": true
+  }
+ },
+ {
+  "phrase": "bought a scarf",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Scarf",
+   "category": "Clothing",
+   "acquired": true
+  }
+ },
+ {
+  "phrase": "breakfast at 8:30",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Breakfast",
+   "when": "2026-10-01T08:30",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "bring sunscreen",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Sunscreen",
+   "category": "Personal care"
+  }
+ },
+ {
+  "phrase": "bus 06:30",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Bus",
+   "when": "2026-10-01T06:30",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "buy sunscreen",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Sunscreen",
+   "category": "Personal care",
+   "toGet": true
+  }
+ },
+ {
+  "phrase": "buy sunscreen tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Buy sunscreen",
+   "when": "2026-10-01T00:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "buy tickets",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Buy tickets"
+  }
+ },
+ {
+  "phrase": "buy travel insurance",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Buy travel insurance"
+  }
+ },
+ {
+  "phrase": "call bank tursday",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Call bank",
+   "when": "2026-10-01T00:00",
+   "hasTime": false,
+   "alternative": {
+    "kind": "task",
+    "text": "Call bank",
+    "when": "2026-10-06T00:00",
+    "hasTime": false
+   }
+  }
+ },
+ {
+  "phrase": "call home at midnight",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Call home",
+   "when": "2026-10-01T00:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "call home weekly",
+  "ask": null,
+  "keep": {
+   "kind": "rhythm",
+   "text": "Call home",
+   "cadence": "weekly"
+  }
+ },
+ {
+  "phrase": "call mom at 6",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Call mom",
+   "when": "2026-09-30T18:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "call mom next week",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Call mom",
+   "when": "2026-10-05T00:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "call the bank",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Call the bank"
+  }
+ },
+ {
+  "phrase": "call the bank friday",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Call the bank",
+   "when": "2026-10-02T00:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "call the bank in 2 hours",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Call the bank",
+   "when": "2026-09-30T12:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "call the homestay tomorrow 6pm",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Call the homestay",
+   "when": "2026-10-01T18:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "charger",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Charger",
+   "category": "Electronics"
+  }
+ },
+ {
+  "phrase": "charger and adapter",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Charger and adapter",
+   "category": "Electronics"
+  }
+ },
+ {
+  "phrase": "charger?",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Charger",
+   "maybe": true,
+   "category": "Electronics"
+  }
+ },
+ {
+  "phrase": "chargr",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Chargr"
+  }
+ },
+ {
+  "phrase": "Clothes - 3 pajamas, socks x5, belt, sunscreen (spf 50), trimmer charger?",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Pajamas, Socks, Belt, Sunscreen, Trimmer charger",
+   "items": [
+    {
+     "name": "Pajamas",
+     "quantity": 3,
+     "category": "Clothing"
+    },
+    {
+     "name": "Socks",
+     "quantity": 5,
+     "category": "Clothing"
+    },
+    {
+     "name": "Belt",
+     "category": "Clothing"
+    },
+    {
+     "name": "Sunscreen",
+     "note": "spf 50",
+     "category": "Personal care"
+    },
+    {
+     "name": "Trimmer charger",
+     "maybe": true,
+     "category": "Electronics"
+    }
+   ],
+   "group": "Clothes"
+  }
+ },
+ {
+  "phrase": "clothes: 3 pajamas, 3 shirts, 4 shirts, socks x5, belt?",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Pajamas, Shirts, Shirts, Socks, Belt",
+   "items": [
+    {
+     "name": "Pajamas",
+     "quantity": 3,
+     "category": "Clothing"
+    },
+    {
+     "name": "Shirts",
+     "quantity": 3,
+     "category": "Clothing"
+    },
+    {
+     "name": "Shirts",
+     "quantity": 4,
+     "category": "Clothing"
+    },
+    {
+     "name": "Socks",
+     "quantity": 5,
+     "category": "Clothing"
+    },
+    {
+     "name": "Belt",
+     "maybe": true,
+     "category": "Clothing"
+    }
+   ],
+   "group": "Clothes"
+  }
+ },
+ {
+  "phrase": "coffee 4",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Coffee",
+   "amount": 4,
+   "category": "Food",
+   "alternative": {
+    "kind": "event",
+    "text": "Coffee",
+    "when": "2026-09-30T16:00",
+    "hasTime": true
+   }
+  }
+ },
+ {
+  "phrase": "coffee with Ana 3.5",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Coffee with Ana",
+   "amount": 3.5,
+   "category": "Food"
+  }
+ },
+ {
+  "phrase": "concert 12 oct 9pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Concert",
+   "when": "2026-10-12T21:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "concert 12 octber 9pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Concert",
+   "when": "2026-10-12T21:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "concert 12th of october 9pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Concert",
+   "when": "2026-10-12T21:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "coracle ride tomorrow 9am",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Coracle ride",
+   "when": "2026-10-01T09:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "covers",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Covers"
+  }
+ },
+ {
+  "phrase": "did yoga",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Did yoga"
+  }
+ },
+ {
+  "phrase": "dinner €32.50",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Dinner",
+   "amount": 32.5,
+   "category": "Food"
+  }
+ },
+ {
+  "phrase": "dinner 8",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-09-30T20:00",
+   "hasTime": true,
+   "alternative": {
+    "kind": "expense",
+    "text": "Dinner",
+    "amount": 8,
+    "category": "Food"
+   }
+  }
+ },
+ {
+  "phrase": "dinner 8 people tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner 8 people",
+   "when": "2026-10-01T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "dinner 8 tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-10-01T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner 8pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-09-30T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner 8pm tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-10-01T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner at ₹800",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Dinner",
+   "amount": 800,
+   "category": "Food"
+  }
+ },
+ {
+  "phrase": "dinner at 8",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-09-30T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner at 8:30",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-09-30T20:30",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner at the river friday",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner at the river",
+   "when": "2026-10-02T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "dinner friday 8pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-10-02T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner next friday 8pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-10-02T20:00",
+   "hasTime": true,
+   "alternative": {
+    "kind": "event",
+    "text": "Dinner",
+    "when": "2026-10-09T20:00",
+    "hasTime": true
+   }
+  }
+ },
+ {
+  "phrase": "dinner on fri 8pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-10-02T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner tmrw at 8",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-10-01T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner tommorow 9pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-10-01T21:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner with Meera and Ravi at Mango Tree 8pm tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Meera, Ravi",
+   "names": [
+    "Meera",
+    "Ravi"
+   ],
+   "planTitle": "Dinner with Meera and Ravi",
+   "place": "Mango Tree",
+   "when": "2026-10-01T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner with my sister 8pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner with my sister",
+   "when": "2026-09-30T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner with Ravi 8",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Ravi",
+   "names": [
+    "Ravi"
+   ],
+   "planTitle": "Dinner with Ravi",
+   "when": "2026-09-30T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner with Ravi and Meera tomorrow 8pm",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Ravi, Meera",
+   "names": [
+    "Ravi",
+    "Meera"
+   ],
+   "planTitle": "Dinner with Ravi and Meera",
+   "when": "2026-10-01T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "dinner with Ravi at 8",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Ravi",
+   "names": [
+    "Ravi"
+   ],
+   "planTitle": "Dinner with Ravi",
+   "when": "2026-09-30T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "do I owe anything",
+  "ask": {
+   "kind": "owed"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Do I owe anything"
+  }
+ },
+ {
+  "phrase": "do laundry tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Do laundry",
+   "when": "2026-10-01T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "drinks 7 last friday",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Drinks",
+   "when": "2026-09-25T19:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "drive to Sintra friday 9am",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Drive to Sintra",
+   "when": "2026-10-02T09:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "Electronics - laptop + charger, phone charger (the long braided one), power bank",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Laptop + charger, Phone charger, Power bank",
+   "items": [
+    {
+     "name": "Laptop + charger",
+     "category": "Electronics"
+    },
+    {
+     "name": "Phone charger",
+     "note": "the long braided one",
+     "category": "Electronics"
+    },
+    {
+     "name": "Power bank",
+     "category": "Electronics"
+    }
+   ],
+   "group": "Electronics"
+  }
+ },
+ {
+  "phrase": "every morning: meditate",
+  "ask": null,
+  "keep": {
+   "kind": "rhythm",
+   "text": "Meditate",
+   "cadence": "daily"
+  }
+ },
+ {
+  "phrase": "festival 28 dec - 3 jan",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Festival",
+   "when": "2026-12-28T12:00",
+   "hasTime": false,
+   "until": "2027-01-03"
+  }
+ },
+ {
+  "phrase": "flight friday 6am",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Flight",
+   "when": "2026-10-02T06:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "flight on the 12th",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Flight",
+   "when": "2026-10-12T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "flight on the 31st",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Flight",
+   "when": "2026-10-31T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "Foodstuff - walnut, almond, 2 gingers, fruits",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Walnut, Almond, Gingers, Fruits",
+   "items": [
+    {
+     "name": "Walnut"
+    },
+    {
+     "name": "Almond"
+    },
+    {
+     "name": "Gingers",
+     "quantity": 2
+    },
+    {
+     "name": "Fruits"
+    }
+   ],
+   "group": "Foodstuff"
+  }
+ },
+ {
+  "phrase": "Frida",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Frida"
+  }
+ },
+ {
+  "phrase": "friday",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Friday",
+   "when": "2026-10-02T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "fridya",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Fridya",
+   "when": "2026-10-02T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "fridya dinner 8pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner",
+   "when": "2026-10-02T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "get the car washed",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Get the car washed"
+  }
+ },
+ {
+  "phrase": "gingers",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Gingers"
+  }
+ },
+ {
+  "phrase": "go hiking tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Go hiking",
+   "when": "2026-10-01T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "go to settings",
+  "ask": {
+   "kind": "go",
+   "place": "settings"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Go to settings"
+  }
+ },
+ {
+  "phrase": "go to your things",
+  "ask": {
+   "kind": "go",
+   "place": "library"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Go to your things"
+  }
+ },
+ {
+  "phrase": "Goa",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Goa"
+  }
+ },
+ {
+  "phrase": "Goa money",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Goa money"
+  }
+ },
+ {
+  "phrase": "Goa trip 12-18 oct",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Goa trip",
+   "when": "2026-10-12T12:00",
+   "hasTime": false,
+   "until": "2026-10-18"
+  }
+ },
+ {
+  "phrase": "goal: swim in the river",
+  "ask": null,
+  "keep": {
+   "kind": "rhythm",
+   "text": "Swim in the river"
+  }
+ },
+ {
+  "phrase": "got 2 postcards",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Postcards",
+   "quantity": 2,
+   "acquired": true
+  }
+ },
+ {
+  "phrase": "half a thought",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Half a thought"
+  }
+ },
+ {
+  "phrase": "hike this weekend",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Hike",
+   "when": "2026-10-03T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "home",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Home"
+  }
+ },
+ {
+  "phrase": "home made pickle",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Home made pickle"
+  }
+ },
+ {
+  "phrase": "hope to see the sunrise",
+  "ask": null,
+  "keep": {
+   "kind": "rhythm",
+   "text": "See the sunrise"
+  }
+ },
+ {
+  "phrase": "hope to see the sunrise from the hill",
+  "ask": null,
+  "keep": {
+   "kind": "rhythm",
+   "text": "See the sunrise from the hill"
+  }
+ },
+ {
+  "phrase": "hope to see Vittala at sunset",
+  "ask": null,
+  "keep": {
+   "kind": "rhythm",
+   "text": "See Vittala at sunset"
+  }
+ },
+ {
+  "phrase": "hope to swim in the river",
+  "ask": null,
+  "keep": {
+   "kind": "rhythm",
+   "text": "Swim in the river"
+  }
+ },
+ {
+  "phrase": "hoping to see the sunrise",
+  "ask": null,
+  "keep": {
+   "kind": "rhythm",
+   "text": "See the sunrise"
+  }
+ },
+ {
+  "phrase": "hostel friday for 3 nights",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Hostel",
+   "when": "2026-10-02T12:00",
+   "hasTime": false,
+   "until": "2026-10-05"
+  }
+ },
+ {
+  "phrase": "hostel in Porto friday for 3 nights",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Hostel in Porto",
+   "when": "2026-10-02T12:00",
+   "hasTime": false,
+   "until": "2026-10-05"
+  }
+ },
+ {
+  "phrase": "hotel 2.5k",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Hotel",
+   "amount": 2500,
+   "category": "Stay"
+  }
+ },
+ {
+  "phrase": "hotel desk",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Hotel desk"
+  }
+ },
+ {
+  "phrase": "how much did I spend",
+  "ask": {
+   "kind": "spent"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "How much did I spend"
+  }
+ },
+ {
+  "phrase": "how much did I spend in Goa",
+  "ask": {
+   "kind": "spent",
+   "tripId": "goa"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "How much did I spend in Goa"
+  }
+ },
+ {
+  "phrase": "how much did I spend on food",
+  "ask": {
+   "kind": "spent",
+   "on": "food"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "How much did I spend on food"
+  }
+ },
+ {
+  "phrase": "how much did we spend on food in goa",
+  "ask": {
+   "kind": "spent",
+   "on": "food",
+   "tripId": "goa"
+  },
+  "keep": {
+   "kind": "note",
+   "text": "How much did we spend on food in goa"
+  }
+ },
+ {
+  "phrase": "How much have we spent on food so far?",
+  "ask": {
+   "kind": "spent",
+   "on": "food"
+  },
+  "keep": {
+   "kind": "note",
+   "text": "How much have we spent on food so far?"
+  }
+ },
+ {
+  "phrase": "I'd love to learn a dosa recipe",
+  "ask": null,
+  "keep": {
+   "kind": "rhythm",
+   "text": "Learn a dosa recipe"
+  }
+ },
+ {
+  "phrase": "I'm hoping to see the sunrise",
+  "ask": null,
+  "keep": {
+   "kind": "rhythm",
+   "text": "See the sunrise"
+  }
+ },
+ {
+  "phrase": "in 2 days",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "In 2 days",
+   "when": "2026-10-02T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "in 2 days renew insurance",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Renew insurance",
+   "when": "2026-10-02T00:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "jazz festival fri - sun",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Jazz festival",
+   "when": "2026-10-02T12:00",
+   "hasTime": false,
+   "until": "2026-10-04"
+  }
+ },
+ {
+  "phrase": "journal",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Journal",
+   "category": "Books & documents"
+  }
+ },
+ {
+  "phrase": "journal?",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Journal",
+   "maybe": true,
+   "category": "Books & documents"
+  }
+ },
+ {
+  "phrase": "last night dinner at the fort",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Dinner at the fort",
+   "when": "2026-09-29T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "lunch 1 tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Lunch",
+   "when": "2026-10-01T13:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "lunch 300 friday",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Lunch",
+   "amount": 300,
+   "category": "Food",
+   "when": "2026-09-25"
+  }
+ },
+ {
+  "phrase": "lunch 300 rs",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Lunch",
+   "amount": 300,
+   "category": "Food"
+  }
+ },
+ {
+  "phrase": "lunch at noon",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Lunch",
+   "when": "2026-09-30T12:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "meet Frida at the café",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Frida",
+   "names": [
+    "Frida"
+   ],
+   "planTitle": "Meet Frida",
+   "place": "the café"
+  }
+ },
+ {
+  "phrase": "meet Ravi at 5",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Ravi",
+   "names": [
+    "Ravi"
+   ],
+   "planTitle": "Meet Ravi",
+   "when": "2026-09-30T17:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "meet Ravi at the station friday 5pm",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Ravi",
+   "names": [
+    "Ravi"
+   ],
+   "planTitle": "Meet Ravi",
+   "place": "the station",
+   "when": "2026-10-02T17:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "meet Ravi at the station today 11pm",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Ravi",
+   "names": [
+    "Ravi"
+   ],
+   "planTitle": "Meet Ravi",
+   "place": "the station",
+   "when": "2026-09-30T23:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "meet Ravi friday 5pm",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Ravi",
+   "names": [
+    "Ravi"
+   ],
+   "planTitle": "Meet Ravi",
+   "when": "2026-10-02T17:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "meet Ravi next friday",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Ravi",
+   "names": [
+    "Ravi"
+   ],
+   "planTitle": "Meet Ravi",
+   "when": "2026-10-02T00:00",
+   "hasTime": false,
+   "alternative": {
+    "kind": "person",
+    "expected": true,
+    "text": "Ravi",
+    "names": [
+     "Ravi"
+    ],
+    "planTitle": "Meet Ravi",
+    "when": "2026-10-09T00:00",
+    "hasTime": false
+   }
+  }
+ },
+ {
+  "phrase": "meet the guide at 9am tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Meet the guide",
+   "when": "2026-10-01T09:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "meeting at 5pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Meeting",
+   "when": "2026-09-30T17:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "met ana and luis - surfers from Porto",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "text": "Ana, Luis",
+   "names": [
+    "Ana",
+    "Luis"
+   ],
+   "detail": "surfers from Porto"
+  }
+ },
+ {
+  "phrase": "met Ana at the café",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "text": "Ana",
+   "names": [
+    "Ana"
+   ],
+   "place": "the café"
+  }
+ },
+ {
+  "phrase": "met Ana friday",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "text": "Ana",
+   "names": [
+    "Ana"
+   ],
+   "when": "2026-09-25T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "met Ana yesterday at the café",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "text": "Ana",
+   "names": [
+    "Ana"
+   ],
+   "place": "the café",
+   "when": "2026-09-29T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "met the owner",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Met the owner"
+  }
+ },
+ {
+  "phrase": "Mobile-charger, earphone - laptop-charger",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Mobile-charger, Earphone, Laptop-charger",
+   "items": [
+    {
+     "name": "Mobile-charger",
+     "category": "Electronics"
+    },
+    {
+     "name": "Earphone",
+     "category": "Electronics"
+    },
+    {
+     "name": "Laptop-charger",
+     "category": "Electronics"
+    }
+   ]
+  }
+ },
+ {
+  "phrase": "money",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Money"
+  }
+ },
+ {
+  "phrase": "money belt",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Money belt",
+   "category": "Clothing"
+  }
+ },
+ {
+  "phrase": "museum 15:30",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Museum",
+   "when": "2026-09-30T15:30",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "museum 2 tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Museum",
+   "when": "2026-10-01T14:00",
+   "hasTime": true,
+   "alternative": {
+    "kind": "expense",
+    "planned": true,
+    "text": "Museum",
+    "amount": 2,
+    "when": "2026-10-01"
+   }
+  }
+ },
+ {
+  "phrase": "museum tursday 3pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Museum",
+   "when": "2026-10-01T15:00",
+   "hasTime": true,
+   "alternative": {
+    "kind": "event",
+    "text": "Museum",
+    "when": "2026-10-06T15:00",
+    "hasTime": true
+   }
+  }
+ },
+ {
+  "phrase": "next",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Next"
+  }
+ },
+ {
+  "phrase": "next friday",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Next friday",
+   "when": "2026-10-02T12:00",
+   "hasTime": false,
+   "alternative": {
+    "kind": "event",
+    "text": "Next friday",
+    "when": "2026-10-09T12:00",
+    "hasTime": false
+   }
+  }
+ },
+ {
+  "phrase": "next week",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Next week",
+   "when": "2026-10-05T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "next weekend hike",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Hike",
+   "when": "2026-10-03T12:00",
+   "hasTime": false,
+   "alternative": {
+    "kind": "event",
+    "text": "Hike",
+    "when": "2026-10-10T12:00",
+    "hasTime": false
+   }
+  }
+ },
+ {
+  "phrase": "noon",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Noon",
+   "when": "2026-09-30T12:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "note: charger",
+  "ask": null,
+  "keep": {
+   "kind": "note",
+   "text": "Charger"
+  }
+ },
+ {
+  "phrase": "note: the sunset from the fort is worth the climb",
+  "ask": null,
+  "keep": {
+   "kind": "note",
+   "text": "The sunset from the fort is worth the climb"
+  }
+ },
+ {
+  "phrase": "notes",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Notes"
+  }
+ },
+ {
+  "phrase": "open Goa",
+  "ask": {
+   "kind": "go",
+   "tripId": "goa"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Open Goa"
+  }
+ },
+ {
+  "phrase": "open goa money",
+  "ask": {
+   "kind": "go",
+   "tripId": "goa",
+   "part": "money"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Open goa money"
+  }
+ },
+ {
+  "phrase": "open hampi",
+  "ask": {
+   "kind": "go",
+   "tripId": "hampi"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Open hampi"
+  }
+ },
+ {
+  "phrase": "open money",
+  "ask": {
+   "kind": "go",
+   "part": "money"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Open money"
+  }
+ },
+ {
+  "phrase": "open people",
+  "ask": {
+   "kind": "go",
+   "part": "company"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Open people"
+  }
+ },
+ {
+  "phrase": "open the journal",
+  "ask": {
+   "kind": "go",
+   "part": "journal"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Open the journal",
+   "category": "Books & documents"
+  }
+ },
+ {
+  "phrase": "owe Ana €20",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "planned": true,
+   "text": "Ana",
+   "amount": 20
+  }
+ },
+ {
+  "phrase": "pack my toothbrush",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Toothbrush",
+   "category": "Personal care"
+  }
+ },
+ {
+  "phrase": "packed charger",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Packed charger",
+   "category": "Electronics"
+  }
+ },
+ {
+  "phrase": "paid 300 for lunch",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Lunch",
+   "amount": 300,
+   "category": "Food"
+  }
+ },
+ {
+  "phrase": "passport Z1234567",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Passport Z1234567",
+   "category": "Books & documents"
+  }
+ },
+ {
+  "phrase": "pay homestay ₹3200 by friday",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "planned": true,
+   "text": "Homestay",
+   "amount": 3200,
+   "when": "2026-10-02"
+  }
+ },
+ {
+  "phrase": "pay homestay ₹3200 on friday",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "planned": true,
+   "text": "Homestay",
+   "amount": 3200,
+   "when": "2026-10-02"
+  }
+ },
+ {
+  "phrase": "pay homestay 3200 by friday",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "planned": true,
+   "text": "Homestay",
+   "amount": 3200,
+   "when": "2026-10-02"
+  }
+ },
+ {
+  "phrase": "pay rent by the 2nd",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "planned": true,
+   "text": "Rent",
+   "when": "2026-10-02"
+  }
+ },
+ {
+  "phrase": "pay rent by the 5th",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "planned": true,
+   "text": "Rent",
+   "when": "2026-10-05"
+  }
+ },
+ {
+  "phrase": "pay rent next friday 500",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "planned": true,
+   "text": "Rent",
+   "amount": 500,
+   "when": "2026-10-02",
+   "alternative": {
+    "kind": "expense",
+    "planned": true,
+    "text": "Rent",
+    "amount": 500,
+    "when": "2026-10-09"
+   }
+  }
+ },
+ {
+  "phrase": "pay the guide ₹800",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "planned": true,
+   "text": "Guide",
+   "amount": 800
+  }
+ },
+ {
+  "phrase": "pay the guide 800",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "planned": true,
+   "text": "Guide",
+   "amount": 800
+  }
+ },
+ {
+  "phrase": "people",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "People"
+  }
+ },
+ {
+  "phrase": "picked up a sim card",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Sim card",
+   "acquired": true
+  }
+ },
+ {
+  "phrase": "picnic by the river saturday",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Picnic by the river",
+   "when": "2026-10-03T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "Ravi friday",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Ravi",
+   "when": "2026-10-02T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "remember to book the ferry friday",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Book the ferry",
+   "when": "2026-10-02T00:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "remove sunscreen",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Remove sunscreen",
+   "category": "Personal care"
+  }
+ },
+ {
+  "phrase": "retreat oct 12 to 18",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Retreat",
+   "when": "2026-10-12T12:00",
+   "hasTime": false,
+   "until": "2026-10-18"
+  }
+ },
+ {
+  "phrase": "retreat oct 12-18",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Retreat",
+   "when": "2026-10-12T12:00",
+   "hasTime": false,
+   "until": "2026-10-18"
+  }
+ },
+ {
+  "phrase": "retreat saturday for 2 days",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Retreat",
+   "when": "2026-10-03T12:00",
+   "hasTime": false,
+   "until": "2026-10-04"
+  }
+ },
+ {
+  "phrase": "see the ghats",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "See the ghats"
+  }
+ },
+ {
+  "phrase": "settings",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Settings"
+  }
+ },
+ {
+  "phrase": "show 6:30",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Show",
+   "when": "2026-09-30T18:30",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "show goa money",
+  "ask": {
+   "kind": "go",
+   "tripId": "goa",
+   "part": "money"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Show goa money"
+  }
+ },
+ {
+  "phrase": "show money",
+  "ask": {
+   "kind": "go",
+   "part": "money"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Show money"
+  }
+ },
+ {
+  "phrase": "Snacks: 4 granola bars, dates?",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Granola bars, Dates",
+   "items": [
+    {
+     "name": "Granola bars",
+     "quantity": 4
+    },
+    {
+     "name": "Dates",
+     "maybe": true
+    }
+   ],
+   "group": "Snacks"
+  }
+ },
+ {
+  "phrase": "socks x4",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Socks",
+   "quantity": 4,
+   "category": "Clothing"
+  }
+ },
+ {
+  "phrase": "spent ₹1,200 on a sweater",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "A sweater",
+   "amount": 1200
+  }
+ },
+ {
+  "phrase": "spent ₹450 on taxi",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Taxi",
+   "amount": 450,
+   "category": "Transport"
+  }
+ },
+ {
+  "phrase": "spent 3 hours at the fort",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Spent 3 hours at the fort"
+  }
+ },
+ {
+  "phrase": "spent 300 on lunch yesterday",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Lunch",
+   "amount": 300,
+   "category": "Food",
+   "when": "2026-09-29"
+  }
+ },
+ {
+  "phrase": "spent 450 on taxi",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Taxi",
+   "amount": 450,
+   "category": "Transport"
+  }
+ },
+ {
+  "phrase": "spent the day at the beach",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Spent the day at the beach"
+  }
+ },
+ {
+  "phrase": "staying with Meera from wed to fri",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Meera",
+   "names": [
+    "Meera"
+   ],
+   "planTitle": "Staying with Meera",
+   "when": "2026-09-30T00:00",
+   "hasTime": false,
+   "until": "2026-10-02"
+  }
+ },
+ {
+  "phrase": "staying with Meera next sat to mon",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Meera",
+   "names": [
+    "Meera"
+   ],
+   "planTitle": "Staying with Meera",
+   "when": "2026-10-03T00:00",
+   "hasTime": false,
+   "until": "2026-10-05",
+   "alternative": {
+    "kind": "person",
+    "expected": true,
+    "text": "Meera",
+    "names": [
+     "Meera"
+    ],
+    "planTitle": "Staying with Meera",
+    "when": "2026-10-10T00:00",
+    "hasTime": false,
+    "until": "2026-10-12"
+   }
+  }
+ },
+ {
+  "phrase": "staying with Meera sat to mon",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Meera",
+   "names": [
+    "Meera"
+   ],
+   "planTitle": "Staying with Meera",
+   "when": "2026-10-03T00:00",
+   "hasTime": false,
+   "until": "2026-10-05"
+  }
+ },
+ {
+  "phrase": "staying with Meera saturday",
+  "ask": null,
+  "keep": {
+   "kind": "person",
+   "expected": true,
+   "text": "Meera",
+   "names": [
+    "Meera"
+   ],
+   "planTitle": "Staying with Meera",
+   "when": "2026-10-03T00:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "stretch daily",
+  "ask": null,
+  "keep": {
+   "kind": "rhythm",
+   "text": "Stretch",
+   "cadence": "daily"
+  }
+ },
+ {
+  "phrase": "sun cream",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Sun cream",
+   "category": "Personal care"
+  }
+ },
+ {
+  "phrase": "sun hat",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Sun hat",
+   "category": "Clothing"
+  }
+ },
+ {
+  "phrase": "sunday market",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Market",
+   "when": "2026-10-04T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "table for 4 at 8",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Table for 4",
+   "when": "2026-10-01T08:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "taxi 450",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Taxi",
+   "amount": 450,
+   "category": "Transport"
+  }
+ },
+ {
+  "phrase": "taxi 8 yesterday",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Taxi",
+   "amount": 8,
+   "category": "Transport",
+   "when": "2026-09-29",
+   "alternative": {
+    "kind": "event",
+    "text": "Taxi",
+    "when": "2026-09-29T08:00",
+    "hasTime": true
+   }
+  }
+ },
+ {
+  "phrase": "taxi was 500 not 450",
+  "ask": null,
+  "keep": {
+   "kind": "expense",
+   "text": "Taxi was 500 not",
+   "amount": 450,
+   "category": "Transport"
+  }
+ },
+ {
+  "phrase": "the 12th",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "The 12th",
+   "when": "2026-10-12T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "The old tram line closes early on Sundays, worth knowing next time",
+  "ask": null,
+  "keep": {
+   "kind": "note",
+   "text": "The old tram line closes early on Sundays, worth knowing next time"
+  }
+ },
+ {
+  "phrase": "The river was loud all night and the stars were out",
+  "ask": null,
+  "keep": {
+   "kind": "note",
+   "text": "The river was loud all night and the stars were out"
+  }
+ },
+ {
+  "phrase": "The tram up to the castle was the best part of the whole day",
+  "ask": null,
+  "keep": {
+   "kind": "note",
+   "text": "The tram up to the castle was the best part of the whole day"
+  }
+ },
+ {
+  "phrase": "to pay",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "To pay"
+  }
+ },
+ {
+  "phrase": "todo: passport photos",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Passport photos"
+  }
+ },
+ {
+  "phrase": "Toiletries: buy razor, paste (to buy), soap (the lavender one)",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Razor, Paste, Soap",
+   "items": [
+    {
+     "name": "Razor",
+     "category": "Personal care",
+     "toGet": true
+    },
+    {
+     "name": "Paste",
+     "toGet": true
+    },
+    {
+     "name": "Soap",
+     "note": "the lavender one",
+     "category": "Personal care"
+    }
+   ],
+   "group": "Toiletries"
+  }
+ },
+ {
+  "phrase": "Toiletries: toothbrush, paste",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Toothbrush, Paste",
+   "items": [
+    {
+     "name": "Toothbrush",
+     "category": "Personal care"
+    },
+    {
+     "name": "Paste"
+    }
+   ],
+   "group": "Toiletries"
+  }
+ },
+ {
+  "phrase": "Toiletries: toothbrush, paste, razor?",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Toothbrush, Paste, Razor",
+   "items": [
+    {
+     "name": "Toothbrush",
+     "category": "Personal care"
+    },
+    {
+     "name": "Paste"
+    },
+    {
+     "name": "Razor",
+     "maybe": true,
+     "category": "Personal care"
+    }
+   ],
+   "group": "Toiletries"
+  }
+ },
+ {
+  "phrase": "tomorrow",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Tomorrow",
+   "when": "2026-10-01T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "tomorrow call the bank",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Call the bank",
+   "when": "2026-10-01T00:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "tomorrow remember to book the ferry",
+  "ask": null,
+  "keep": {
+   "kind": "task",
+   "text": "Book the ferry",
+   "when": "2026-10-01T00:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "tonight fado show",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Fado show",
+   "when": "2026-09-30T20:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "total spent",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Total spent"
+  }
+ },
+ {
+  "phrase": "train 07:15",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Train",
+   "when": "2026-10-01T07:15",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "train 7:15",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Train",
+   "when": "2026-10-01T07:15",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "trimmer charger?",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "Trimmer charger",
+   "maybe": true,
+   "category": "Electronics"
+  }
+ },
+ {
+  "phrase": "walk daily",
+  "ask": null,
+  "keep": {
+   "kind": "rhythm",
+   "text": "Walk",
+   "cadence": "daily"
+  }
+ },
+ {
+  "phrase": "wensday museum 3pm",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Museum",
+   "when": "2026-09-30T15:00",
+   "hasTime": true
+  }
+ },
+ {
+  "phrase": "what a view",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "What a view"
+  }
+ },
+ {
+  "phrase": "what a view from the fort",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "What a view from the fort"
+  }
+ },
+ {
+  "phrase": "what did I spend on taxis today",
+  "ask": {
+   "kind": "spent",
+   "on": "taxis",
+   "day": "2026-09-30"
+  },
+  "keep": {
+   "kind": "event",
+   "text": "What did I spend on taxis",
+   "when": "2026-09-30T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "what did I spend yesterday",
+  "ask": {
+   "kind": "spent",
+   "day": "2026-09-29"
+  },
+  "keep": {
+   "kind": "event",
+   "text": "What did I spend",
+   "when": "2026-09-29T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "what do I need to do",
+  "ask": {
+   "kind": "todo"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "What do I need to do"
+  }
+ },
+ {
+  "phrase": "what do I still owe",
+  "ask": {
+   "kind": "owed"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "What do I still owe"
+  }
+ },
+ {
+  "phrase": "what haven't I packed",
+  "ask": {
+   "kind": "left"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "What haven't I packed"
+  }
+ },
+ {
+  "phrase": "what's left",
+  "ask": {
+   "kind": "left"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "What's left"
+  }
+ },
+ {
+  "phrase": "what's left to do",
+  "ask": {
+   "kind": "todo"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "What's left to do"
+  }
+ },
+ {
+  "phrase": "what's left to pack",
+  "ask": {
+   "kind": "left"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "What's left to pack"
+  }
+ },
+ {
+  "phrase": "what's left to pack for the Hampi with Meera trip",
+  "ask": {
+   "kind": "left",
+   "tripId": "hampi"
+  },
+  "keep": {
+   "kind": "note",
+   "text": "What's left to pack for the Hampi with Meera trip"
+  }
+ },
+ {
+  "phrase": "what's next",
+  "ask": {
+   "kind": "next"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "What's next"
+  }
+ },
+ {
+  "phrase": "what's on friday?",
+  "ask": {
+   "kind": "day",
+   "date": "2026-10-02"
+  },
+  "keep": {
+   "kind": "event",
+   "text": "What's ?",
+   "when": "2026-10-02T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "what's overdue",
+  "ask": {
+   "kind": "todo"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "What's overdue"
+  }
+ },
+ {
+  "phrase": "what's still to pay",
+  "ask": {
+   "kind": "owed"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "What's still to pay"
+  }
+ },
+ {
+  "phrase": "what's the wifi password at the homestay",
+  "ask": null,
+  "keep": {
+   "kind": "thing",
+   "text": "What's the wifi password at the homestay"
+  }
+ },
+ {
+  "phrase": "what's to do",
+  "ask": {
+   "kind": "todo"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "What's to do"
+  }
+ },
+ {
+  "phrase": "what's tomorrow",
+  "ask": {
+   "kind": "day",
+   "date": "2026-10-01"
+  },
+  "keep": {
+   "kind": "event",
+   "text": "What's",
+   "when": "2026-10-01T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "what's tomorrow in Goa",
+  "ask": {
+   "kind": "day",
+   "date": "2026-10-01",
+   "tripId": "goa"
+  },
+  "keep": {
+   "kind": "event",
+   "text": "What's in Goa",
+   "when": "2026-10-01T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "who am I meeting",
+  "ask": {
+   "kind": "meeting"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Who am I meeting"
+  }
+ },
+ {
+  "phrase": "who am I meeting today",
+  "ask": {
+   "kind": "meeting"
+  },
+  "keep": {
+   "kind": "event",
+   "text": "Who am I meeting",
+   "when": "2026-09-30T12:00",
+   "hasTime": false
+  }
+ },
+ {
+  "phrase": "who's expected",
+  "ask": {
+   "kind": "meeting"
+  },
+  "keep": {
+   "kind": "thing",
+   "text": "Who's expected"
+  }
+ },
+ {
+  "phrase": "yoga at 7 in the morning",
+  "ask": null,
+  "keep": {
+   "kind": "event",
+   "text": "Yoga",
+   "when": "2026-10-01T07:00",
+   "hasTime": true
+  }
+ }
+]

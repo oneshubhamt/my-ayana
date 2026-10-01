@@ -396,15 +396,21 @@ export class AppShell {
         return parseAsk(text, { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(this.activeTarget()) });
     }
 
+    /** The journey a question is about: the one named in it ("in Goa"), else the one in view. */
+    private askedAbout(ask: Ask): CaptureTarget | undefined {
+        const named = ask.kind === "go" ? undefined : ask.tripId;
+        return named ? this.trips.find((trip) => trip.id === named) : this.activeTarget();
+    }
+
     private askView(ask: Ask): AskView {
         if (ask.kind === "go") return goView(ask, this.trips.find((trip) => trip.id === (ask.tripId ?? this.activeTarget()?.id))?.name);
-        const target = this.activeTarget();
+        const target = this.askedAbout(ask);
         if (!target) return ASK_WITHOUT_JOURNEY;
         const key = `${target.id}|${this.input.value}`;
         if (this.answered?.key !== key) {
             void this.deps.journeys.answer(ask, target.id).then((answer) => {
                 this.answered = { key, answer };
-                if (`${this.activeTarget()?.id}|${this.input.value}` === key) this.paintHint();
+                if (`${this.askedAbout(ask)?.id}|${this.input.value}` === key) this.paintHint();
             }, () => undefined);
             return ASK_LOADING;
         }
@@ -413,7 +419,7 @@ export class AppShell {
 
     /** Enter on a question or jump goes where it lives; nothing is saved. */
     private go(ask: Ask): void {
-        const where = whereTo(ask, this.activeTarget()?.id);
+        const where = whereTo(ask, this.askedAbout(ask)?.id);
         if (!where) { this.input.focus(); return; }
         if (where.chapter) {
             try { sessionStorage.setItem(FOCUS_CHAPTER_KEY, where.chapter); }
@@ -481,7 +487,7 @@ export class AppShell {
                 <div class="capture-hint__guess" data-kind="ask" data-ask="${ask.kind}">
                     <span class="capture-hint__icon">${icon(view.icon)}</span>
                     <span class="capture-hint__what"><span class="capture-hint__kind">${view.label}</span>${view.body}</span>
-                    ${ask.kind !== "go" && this.trips.length > 1 ? html`<button class="capture-hint__to" type="button" data-act="target" aria-label="Ask about another journey">${icon("route", "icon icon--xs")} ${this.destination(undefined)}</button>` : ""}
+                    ${ask.kind !== "go" && (ask.tripId || this.trips.length > 1) ? html`<button class="capture-hint__to" type="button" data-act="target" aria-label="Ask about another journey">${icon("route", "icon icon--xs")} ${this.askedAbout(ask)?.name ?? this.destination(undefined)}</button>` : ""}
                 </div>
                 <div class="capture-hint__kinds" role="radiogroup" aria-label="Keep it instead as">
                     ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind" type="button" role="radio" aria-checked="false" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}

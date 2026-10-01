@@ -1,5 +1,6 @@
 // The "+" bar's understanding of short phrases, and the journey read model.
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import test, { describe } from "node:test";
 
 import { Application } from "./support/app.mjs";
@@ -397,41 +398,52 @@ describe("the + bar's questions and jumps", () => {
     assert.deepEqual(ask("how much did I spend"), { kind: "spent" });
     assert.deepEqual(ask("How much have we spent on food so far?"), { kind: "spent", on: "food" });
     assert.deepEqual(ask("what did I spend yesterday"), { kind: "spent", day: "2026-09-29" });
-    assert.deepEqual(ask("spent on taxis today"), { kind: "spent", on: "taxis", day: "2026-09-30" });
-    assert.deepEqual(ask("total spent"), { kind: "spent" });
+    assert.deepEqual(ask("what did I spend on taxis today"), { kind: "spent", on: "taxis", day: "2026-09-30" });
   });
   test("what's on a day, and what's next", () => {
     assert.deepEqual(ask("what's tomorrow"), { kind: "day", date: "2026-10-01" });
     assert.deepEqual(ask("what's on friday?"), { kind: "day", date: "2026-10-02" });
-    assert.deepEqual(ask("plans for the 12th"), { kind: "day", date: "2026-10-12" });
-    assert.deepEqual(ask("tomorrow"), { kind: "day", date: "2026-10-01" }, "a day alone is a question about it");
+    assert.deepEqual(ask("anything planned for the 12th"), { kind: "day", date: "2026-10-12" });
     assert.deepEqual(ask("what's next"), { kind: "next" });
   });
   test("what's left, owed, to do, and who's expected", () => {
     for (const text of ["what's left to pack", "what's left", "anything left to pack?", "what haven't I packed"]) assert.deepEqual(ask(text), { kind: "left" }, text);
-    for (const text of ["what do I still owe", "what's still to pay", "to pay"]) assert.deepEqual(ask(text), { kind: "owed" }, text);
+    for (const text of ["what do I still owe", "what's still to pay", "do I owe anything"]) assert.deepEqual(ask(text), { kind: "owed" }, text);
     for (const text of ["what's left to do", "what do I need to do", "any to-dos", "what's overdue"]) assert.deepEqual(ask(text), { kind: "todo" }, text);
     for (const text of ["who am I meeting today", "who's expected"]) assert.deepEqual(ask(text), { kind: "meeting" }, text);
   });
-  test("going somewhere: a page, a journey by name, or a part of one", () => {
-    assert.deepEqual(ask("money"), { kind: "go", part: "money" });
-    assert.deepEqual(ask("open the journal"), { kind: "go", part: "journal" });
-    assert.deepEqual(ask("settings"), { kind: "go", place: "settings" });
-    assert.deepEqual(ask("go to your things"), { kind: "go", place: "library" });
-    assert.deepEqual(ask("Goa"), { kind: "go", tripId: "goa" });
-    assert.deepEqual(ask("open goa money"), { kind: "go", tripId: "goa", part: "money" });
-    assert.deepEqual(ask("open hampi"), { kind: "go", tripId: "hampi" }, "the start of a name is enough after 'open'");
-    assert.deepEqual(ask("people"), { kind: "go", part: "company" });
-    assert.deepEqual(ask("people", false), { kind: "go", place: "people" }, "with no journey in view, people means everyone");
+  test("a question about another journey names it", () => {
+    assert.deepEqual(ask("how much did I spend in Goa"), { kind: "spent", tripId: "goa" });
+    assert.deepEqual(ask("how much did we spend on food in goa"), { kind: "spent", on: "food", tripId: "goa" });
+    assert.deepEqual(ask("what's left to pack for the Hampi with Meera trip"), { kind: "left", tripId: "hampi" });
+    assert.deepEqual(ask("what's tomorrow in Goa"), { kind: "day", date: "2026-10-01", tripId: "goa" });
   });
-  test("a line to keep is never taken for a question", () => {
-    const keep = ["charger", "journal", "notes", "3 t-shirts", "₹450 taxi", "spent 450 on taxi", "spent the day at the beach", "dinner 8", "dinner 8pm tomorrow",
-      "call the bank friday", "todo: passport photos", "pay rent by the 2nd", "met Ana at the café", "meet Ravi friday 5pm", "hope to see the sunrise",
-      "stretch daily", "what a view from the fort", "Toiletries: toothbrush, paste", "buy sunscreen", "money belt", "home made pickle"];
+  test("going somewhere: open, go to or show, then a page, a journey, or a part of one", () => {
+    assert.deepEqual(ask("open money"), { kind: "go", part: "money" });
+    assert.deepEqual(ask("open the journal"), { kind: "go", part: "journal" });
+    assert.deepEqual(ask("go to settings"), { kind: "go", place: "settings" });
+    assert.deepEqual(ask("go to your things"), { kind: "go", place: "library" });
+    assert.deepEqual(ask("open Goa"), { kind: "go", tripId: "goa" });
+    assert.deepEqual(ask("show goa money"), { kind: "go", tripId: "goa", part: "money" });
+    assert.deepEqual(ask("open hampi"), { kind: "go", tripId: "hampi" }, "the start of a name is enough");
+    assert.deepEqual(ask("open people"), { kind: "go", part: "company" });
+    assert.deepEqual(ask("open people", false), { kind: "go", place: "people" }, "with no journey in view, people means everyone");
+  });
+  test("a line that doesn't begin by asking is kept, read as before", () => {
+    const keep = ["charger", "journal", "notes", "money", "settings", "people", "home", "Goa", "tomorrow", "friday", "to pay", "next", "spent", "total spent",
+      "charger?", "journal?", "3 t-shirts", "₹450 taxi", "spent 450 on taxi", "spent the day at the beach", "dinner 8", "dinner 8pm tomorrow", "show 6:30",
+      "go hiking tomorrow", "do laundry tomorrow", "call the bank friday", "todo: passport photos", "pay rent by the 2nd", "met Ana at the café",
+      "meet Ravi friday 5pm", "hope to see the sunrise", "stretch daily", "what a view from the fort", "what's the wifi password at the homestay",
+      "Toiletries: toothbrush, paste", "buy sunscreen", "money belt", "home made pickle"];
     for (const text of keep) assert.equal(ask(text), undefined, text);
   });
+  test("any line, a question included, can still be kept as any kind", () => {
+    for (const text of ["how much did I spend on food", "what's tomorrow", "open Goa", "who am I meeting", "what a view", "money"]) {
+      for (const kind of Application.CAPTURE_KINDS) assert.equal(captureAs(text, kind, context).kind, kind, `${text} as ${kind}`);
+    }
+  });
   test("any text is read as a question, a jump or nothing, and never throws", async () => {
-    const words = ["how much", "what's", "spent", "on", "food", "tomorrow", "left", "to pack", "open", "goa", "money", "who", "meeting", "?", "next", "the 12th", "₹", "3"];
+    const words = ["how much", "what's", "spent", "on", "in", "food", "goa", "tomorrow", "left", "to pack", "open", "go to", "money", "who", "meeting", "?", "next", "the 12th", "₹", "3"];
     await forAll((gen) => gen.list((g) => g.pick(words), 0, 8).join(" "), (text) => {
       const read = ask(text);
       assert.ok(read === undefined || ["go", "spent", "day", "next", "left", "owed", "todo", "meeting"].includes(read.kind), text);
@@ -479,7 +491,7 @@ describe("odd input", () => {
       assert.equal(read.alternative.alternative, undefined, "the other reading offers nothing further");
       assert.ok(Application.CAPTURE_KINDS.includes(read.alternative.kind));
     }
-    for (const kind of Application.CAPTURE_KINDS) assert.doesNotThrow(() => captureAs(text, kind, context));
+    for (const kind of Application.CAPTURE_KINDS) assert.equal(captureAs(text, kind, context).kind, kind, "any line can be kept as any kind");
   };
 
   test("random characters", async () => {
@@ -493,5 +505,33 @@ describe("odd input", () => {
   test("very long lines", () => {
     check("a".repeat(5000));
     check("socks, ".repeat(400));
+  });
+});
+
+describe("every phrase in the reference list reads as it did", () => {
+  // qa/reference/phrases.json holds a few hundred lines with how each is read, as a question or
+  // jump and as something to keep. Any change in any reading fails here, so a new rule can't
+  // quietly change what a simple line means. When a change is intended, accept it with
+  // AYANA_UPDATE_REFERENCES=1 npm test, and look at the diff. A new phrase can be added with
+  // only its words; accepting fills in its reading.
+  const file = new URL("./reference/phrases.json", import.meta.url);
+  const journeys = [{ id: "goa", name: "Goa" }, { id: "hampi", name: "Hampi with Meera" }];
+  const readingOf = (phrase) => ({
+    phrase,
+    ask: Application.parseAsk(phrase, { ...context, journeys, inJourney: true }) ?? null,
+    keep: parse(phrase) ?? null,
+  });
+  test("no reading has changed", () => {
+    const stored = JSON.parse(readFileSync(file, "utf8"));
+    const now = stored.map(({ phrase }) => readingOf(phrase));
+    if (process.env.AYANA_UPDATE_REFERENCES) {
+      writeFileSync(file, `${JSON.stringify(now, null, 1)}\n`);
+      return;
+    }
+    const changed = now.filter((reading, index) => JSON.stringify(reading) !== JSON.stringify(stored[index]));
+    assert.deepEqual(changed.map((reading) => reading.phrase), [], `These now read differently:\n${changed.map((reading) => {
+      const before = stored.find((entry) => entry.phrase === reading.phrase);
+      return `  ${JSON.stringify(reading.phrase)}\n    was ${JSON.stringify({ ask: before.ask, keep: before.keep })}\n    now ${JSON.stringify({ ask: reading.ask, keep: reading.keep })}`;
+    }).join("\n")}`);
   });
 });

@@ -3523,65 +3523,45 @@
     library: "library",
     settings: "settings",
     inbox: "inbox",
-    "everyone": "people",
+    everyone: "people",
     documents: "documents",
     docs: "documents",
     guide: "guide",
     help: "guide",
     "how ayana works": "guide"
   };
-  var ALONE = /* @__PURE__ */ new Set([
-    "days",
-    "plans",
-    "timeline",
-    "schedule",
-    "itinerary",
-    "people",
-    "places",
-    "money",
-    "spending",
-    "expenses",
-    "budget",
-    "things",
-    "packing",
-    "rhythm",
-    "habits",
-    "intentions",
-    "home",
-    "journeys",
-    "all journeys",
-    "your things",
-    "my things",
-    "settings",
-    "inbox",
-    "help"
-  ]);
-  var GO = /^(?:open|go to|goto|go|show me|show|take me to|jump to|switch to|see)\s+(?:the\s+|my\s+)?(.+)$/i;
-  var SPENT2 = /^(?:how much|what(?:'s|s| is| did| have)?|total|show me)\b.*\b(?:spen[dt]|spending|paid|cost)\b|^how much\s+(?:on|for)\b/i;
-  var SPENT_ALONE = /^(?:total\s+)?spen(?:t|ding)(?:\s+(?:so far|today|yesterday))?(?:\s+on\s+[a-z][a-z &'-]{0,30}?)?(?:\s+(?:so far|today|yesterday))?$/i;
+  var ASKING = /^(?:how|what|what's|whats|when|where|who|who's|whos|which|any|anything|do|did|open|go|show|take me|jump|switch)\b/i;
+  var GO = /^(?:open|go to|goto|go|show me|show|take me to|jump to|switch to)\s+(?:the\s+|my\s+)?(.+)$/i;
+  var SPENT2 = /^(?:how much|what(?:'s|s| is| did| have)?|show me)\b.*\b(?:spen[dt]|spending|paid|cost)\b|^how much\s+(?:on|for)\b/i;
   var FILLER = /\b(?:so far|in total|altogether|this (?:trip|journey)|on this (?:trip|journey)|here)\b/gi;
   var ON = /\b(?:on|for)\s+(?:the\s+|my\s+)?([a-z][a-z &'-]*?)\s*$/i;
-  var DAY = /^(?:what(?:'s|s| is)?\s+(?:on\s+|happening\s+|planned\s+|up\s+|the plan\s+)?(?:for\s+)?|what am i doing\s+|what do i have\s+|anything\s+(?:on\s+)?|plans?\s+(?:for\s+)?|agenda\s+(?:for\s+)?|show me\s+|show\s+)(.+)$/i;
-  var NEXT = /^(?:what(?:'s|s| is)\s+next|next|what now|what's coming up|whats coming up|coming up)$/i;
-  var LEFT = /^(?:what(?:'s|s| is)\s+)?(?:still\s+)?(?:left|remaining)(?:\s+to\s+(?:pack|get))?$|^what (?:haven't i|have i not|do i still need to|still needs to be) pack(?:ed)?$|^(?:anything|what(?:'s|s| is)?)\s+(?:still\s+)?(?:left\s+)?to pack$|^(?:still\s+)?to pack$|^what(?:'s|s| is) not packed$/i;
-  var OWED = /^(?:what|how much)\s+(?:do|does|did)\s+(?:i|we)\s+(?:still\s+)?(?:owe|have to pay|need to pay)\b|^(?:what(?:'s|s| is)\s+)?(?:still\s+)?(?:to pay|owed|unpaid|due)$|^who (?:do|does) (?:i|we) (?:still\s+)?(?:owe|have to pay)\b/i;
-  var TODO = /^(?:what(?:'s|s| is)\s+)?(?:left\s+|still\s+)?to do$|^what do i (?:still\s+)?(?:have|need) to do\b|^(?:my|open|any)\s+to-?dos?$|^to-?dos$|^what(?:'s|s| is) overdue$/i;
+  var DAY = /^(?:what(?:'s|s| is)?\s+(?:on\s+|happening\s+|planned\s+|up\s+|the plan\s+)?(?:for\s+)?|what am i doing\s+|what do i have\s+|anything\s+(?:on\s+|planned\s+)?(?:for\s+)?|show me\s+)(.+)$/i;
+  var NEXT = /^(?:what(?:'s|s| is)\s+(?:next|coming up)|what now)$/i;
+  var LEFT = /^what(?:'s|s| is)\s+(?:still\s+)?(?:left|remaining)(?:\s+to\s+(?:pack|get))?$|^what (?:haven't i|have i not|do i still need to|still needs to be) pack(?:ed)?$|^(?:anything|what(?:'s|s| is)?)\s+(?:still\s+)?(?:left\s+)?to pack$|^what(?:'s|s| is) not packed$/i;
+  var OWED = /^(?:what|how much)\s+(?:do|does|did)\s+(?:i|we)\s+(?:still\s+)?(?:owe|have to pay|need to pay)\b|^do (?:i|we) (?:still )?owe\b|^what(?:'s|s| is)\s+(?:still\s+)?(?:to pay|owed|unpaid|due)$|^who (?:do|does) (?:i|we) (?:still\s+)?(?:owe|have to pay)\b/i;
+  var TODO = /^what(?:'s|s| is)\s+(?:left\s+|still\s+)?to do$|^what do i (?:still\s+)?(?:have|need) to do\b|^any\s+to-?dos?$|^what(?:'s|s| is) overdue$/i;
   var MEETING = /^who(?:'s|s| is| am i| are we| do i| will i)?\s+(?:meeting|seeing|expected|coming|meet|see)\b/i;
   var normalize = (text) => text.toLowerCase().replace(/[’]/g, "'").replace(/[?!.]+$/, "").replace(/\s+/g, " ").trim();
+  var escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   function parseAsk(input, context) {
     const text = normalize(input);
-    if (!text) return void 0;
-    if (NEXT.test(text)) return { kind: "next" };
-    if (LEFT.test(text)) return { kind: "left" };
-    if (OWED.test(text)) return { kind: "owed" };
-    if (TODO.test(text)) return { kind: "todo" };
-    if (MEETING.test(text)) return { kind: "meeting" };
-    if (SPENT2.test(text) || SPENT_ALONE.test(text)) return spentAsk(text, context);
-    const asked = DAY.exec(text)?.[1] ?? text;
-    const day = dayIn(asked, context);
-    if (day && !day.rest) return { kind: "day", date: day.date };
+    if (!ASKING.test(text)) return void 0;
     const go = GO.exec(text);
-    return destination(go?.[1] ?? text, context, Boolean(go));
+    if (go?.[1]) {
+      const place = destination(go[1], context);
+      if (place) return place;
+    }
+    const { tripId, words } = journeyIn(text, context);
+    const about = tripId ? { tripId } : {};
+    if (NEXT.test(words)) return { kind: "next", ...about };
+    if (LEFT.test(words)) return { kind: "left", ...about };
+    if (OWED.test(words)) return { kind: "owed", ...about };
+    if (TODO.test(words)) return { kind: "todo", ...about };
+    if (MEETING.test(words)) return { kind: "meeting", ...about };
+    if (SPENT2.test(words)) return { ...spentAsk(words, context), ...about };
+    const asked = DAY.exec(words)?.[1];
+    const day = asked ? dayIn(asked, context) : void 0;
+    return day && !day.rest ? { kind: "day", date: day.date, ...about } : void 0;
   }
   function spentAsk(text, context) {
     const plain = text.replace(FILLER, " ").replace(/\s+/g, " ").trim();
@@ -3590,28 +3570,30 @@
     const on = ON.exec(words)?.[1]?.trim();
     return { kind: "spent", ...on ? { on } : {}, ...day ? { day: day.date } : {} };
   }
-  function destination(words, context, asked) {
-    const known = (phrase, alone) => {
-      if (!asked && !alone) return void 0;
-      const part = PARTS[phrase];
-      if (part === "company" && !context.inJourney && (phrase === "people" || phrase === "company")) return { kind: "go", place: "people" };
-      if (part) return { kind: "go", part };
-      const place = PLACES[phrase];
-      return place ? { kind: "go", place } : void 0;
-    };
-    const page = known(words, ALONE.has(words));
-    if (page) return page;
-    const journeys = [...context.journeys].sort((a, b) => b.name.length - a.name.length);
-    for (const journey of journeys) {
+  function journeyIn(text, context) {
+    for (const journey of [...context.journeys].sort((a, b) => b.name.length - a.name.length)) {
+      const name = normalize(journey.name);
+      if (!name) continue;
+      const named = new RegExp(String.raw`\s+(?:in|on|for|during|at)\s+(?:the\s+|my\s+)?${escape(name)}(?:\s+(?:trip|journey))?(?=\s|$)`, "i").exec(text);
+      if (named) return { tripId: journey.id, words: `${text.slice(0, named.index)}${text.slice(named.index + named[0].length)}`.trim() };
+    }
+    return { words: text };
+  }
+  function destination(words, context) {
+    const part = PARTS[words];
+    if (part === "company" && !context.inJourney && (words === "people" || words === "company")) return { kind: "go", place: "people" };
+    if (part) return { kind: "go", part };
+    const place = PLACES[words];
+    if (place) return { kind: "go", place };
+    for (const journey of [...context.journeys].sort((a, b) => b.name.length - a.name.length)) {
       const name = normalize(journey.name);
       if (!name || !(words === name || words.startsWith(`${name} `) || words.startsWith(`${name}'s `))) continue;
       const rest = words.slice(name.length).replace(/^'s/, "").trim();
-      if (!rest) return asked || !guessItemCategory(words) ? { kind: "go", tripId: journey.id } : void 0;
-      const part = PARTS[rest];
-      if (part) return { kind: "go", tripId: journey.id, part };
+      if (!rest) return { kind: "go", tripId: journey.id };
+      const named = PARTS[rest];
+      if (named) return { kind: "go", tripId: journey.id, part: named };
     }
-    if (!asked) return void 0;
-    const partial = context.journeys.find((journey) => normalize(journey.name).startsWith(words) || normalize(journey.name).includes(` ${words}`));
+    const partial = context.journeys.find((journey) => normalize(journey.name).startsWith(words));
     return partial ? { kind: "go", tripId: partial.id } : void 0;
   }
 
@@ -9364,7 +9346,7 @@
         html`It knows people too: <em>met Ana at the café</em> is someone met; <em>meet Ravi friday 5pm</em> is someone to meet, a plan with them in it. <em>hope to…</em> is an intention for the journey; <em>… daily</em> is a habit.`,
         html`A whole line becomes a group: a heading, a colon or dash, then things with commas.`,
         html`Write times and days loosely: <em>dinner at 8</em>, <em>lunch at noon</em>, <em>in 2 days</em>, <em>the 12th</em>, <em>next week</em>, <em>spent 450 on taxi yesterday</em>. A small slip like <em>fridya</em> is fine. When a line could mean two things, like <em>dinner 8</em> (eight o'clock or eight spent) or <em>next friday</em> said early in the week (this Friday or the one after), the other reading waits under the guess, one tap away.`,
-        html`Ask it, too: <em>how much did I spend on food</em>, <em>what's tomorrow</em>, <em>what's left to pack</em>, <em>what do I still owe</em>, <em>who am I meeting</em>. The answer shows in the bar and nothing is saved; Enter opens the part it came from. A name or a page takes you there: <em>open Goa</em>, <em>money</em>, <em>settings</em>.`,
+        html`Ask it, too: <em>how much did I spend on food</em>, <em>what's tomorrow</em>, <em>what's left to pack</em>, <em>what do I still owe</em>, <em>who am I meeting</em>. The answer shows in the bar and nothing is saved; Enter opens the part it came from. Add <em>in Goa</em> to ask about another journey. <em>open</em>, <em>go to</em> or <em>show</em> takes you somewhere: <em>open Goa</em>, <em>open money</em>, <em>go to settings</em>. Only a line that begins like a question or a jump is one; anything else is kept, and the kinds beneath turn any line, a question too, into a note, a plan or anything else.`,
         html`With no journey open, things go to <strong>Your things</strong> and anything else waits in the <strong>Inbox</strong>, to be moved later.`
       ],
       tries: ["charger", "3 t-shirts", "Toiletries: toothbrush, paste, razor?", "buy sunscreen", "dinner 8pm tomorrow", "call the bank friday", "before I go: water the plants", "₹450 taxi", "spent 300 on lunch yesterday", "dinner tmrw at 8", "pay homestay 3200 by friday", "bought a scarf", "meet Ravi at the station friday 5pm", "met Ana at the café", "hope to see the sunrise from the hill", "stretch daily", "note: the sunset from the fort is worth the climb", "how much did I spend on food", "what's tomorrow", "what's left to pack"]
@@ -11606,15 +11588,20 @@
       if (!text.trim() || this.forcedKind || this.chosenReading?.text === text) return void 0;
       return parseAsk(text, { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(this.activeTarget()) });
     }
+    /** The journey a question is about: the one named in it ("in Goa"), else the one in view. */
+    askedAbout(ask) {
+      const named = ask.kind === "go" ? void 0 : ask.tripId;
+      return named ? this.trips.find((trip) => trip.id === named) : this.activeTarget();
+    }
     askView(ask) {
       if (ask.kind === "go") return goView(ask, this.trips.find((trip) => trip.id === (ask.tripId ?? this.activeTarget()?.id))?.name);
-      const target = this.activeTarget();
+      const target = this.askedAbout(ask);
       if (!target) return ASK_WITHOUT_JOURNEY;
       const key2 = `${target.id}|${this.input.value}`;
       if (this.answered?.key !== key2) {
         void this.deps.journeys.answer(ask, target.id).then((answer) => {
           this.answered = { key: key2, answer };
-          if (`${this.activeTarget()?.id}|${this.input.value}` === key2) this.paintHint();
+          if (`${this.askedAbout(ask)?.id}|${this.input.value}` === key2) this.paintHint();
         }, () => void 0);
         return ASK_LOADING;
       }
@@ -11622,7 +11609,7 @@
     }
     /** Enter on a question or jump goes where it lives; nothing is saved. */
     go(ask) {
-      const where = whereTo(ask, this.activeTarget()?.id);
+      const where = whereTo(ask, this.askedAbout(ask)?.id);
       if (!where) {
         this.input.focus();
         return;
@@ -11692,7 +11679,7 @@
                 <div class="capture-hint__guess" data-kind="ask" data-ask="${ask.kind}">
                     <span class="capture-hint__icon">${icon(view.icon)}</span>
                     <span class="capture-hint__what"><span class="capture-hint__kind">${view.label}</span>${view.body}</span>
-                    ${ask.kind !== "go" && this.trips.length > 1 ? html`<button class="capture-hint__to" type="button" data-act="target" aria-label="Ask about another journey">${icon("route", "icon icon--xs")} ${this.destination(void 0)}</button>` : ""}
+                    ${ask.kind !== "go" && (ask.tripId || this.trips.length > 1) ? html`<button class="capture-hint__to" type="button" data-act="target" aria-label="Ask about another journey">${icon("route", "icon icon--xs")} ${this.askedAbout(ask)?.name ?? this.destination(void 0)}</button>` : ""}
                 </div>
                 <div class="capture-hint__kinds" role="radiogroup" aria-label="Keep it instead as">
                     ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind" type="button" role="radio" aria-checked="false" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
