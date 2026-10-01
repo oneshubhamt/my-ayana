@@ -1,0 +1,146 @@
+# The + bar's reader: the lattice design
+
+How the + bar should read a line, designed from first principles. This is a plan to agree on before building; nothing here is built yet.
+
+The reader in use today is rule-based: an ordered list of patterns where the first match wins, with questions, acts and new kinds added as gates. It is kept, unchanged, as the **rules** engine (its last commit before this design is `2ec7bef`, tagged `parser-rules-v1` locally). The new **lattice** engine is built beside it, and a setting chooses between them, so both can be tried live and compared phrase by phrase.
+
+## What it must be
+
+- **Simple on the surface.** One guess, at most one "or", a short list only when several of your records match, the chips. The design below changes nothing a person has to learn.
+- **Well defined.** One pure function: the same line and context always give the same reading, and every reading can say why.
+- **Superior, measurably.** Not just different: better on a labelled corpus, by the measures in *Proving it's better*, and never worse on the lines that already read well.
+- **Local, small, fast.** Offline, no network, no model files; a keystroke read in under 2 ms with 10,000 records.
+
+## The five shortfalls it answers
+
+| Today | In the lattice design |
+| --- | --- |
+| The reading order is implicit: the position of a rule in a long file | Precedence is written in one cost table, as numbers and tiers |
+| The top-level decision (question, act, keep) lives in the screen code | One function in the application layer returns the whole reading; the screen only shows it |
+| The "or" readings are handwritten special cases | The "or" is the cheapest *other* reading, shown when it is close |
+| Each line is read many times | Each line is read once, into a lattice everything else works from |
+| Matching your records is three fixed scores, with no typo tolerance | A fuzzy index of your records; a match is just another piece with a cost |
+
+## The function
+
+```
+read(line, context, index) → { guess, alternative?, picks?, why }
+```
+
+- `context`: now, the time zone, the journey in view (its habits, its people), whether a journey is in view.
+- `index`: the fuzzy index of the journey's records (things, spending, payments, plans, to-dos, people), built once and updated as records change.
+- `why`: the path that produced the guess, piece by piece.
+
+It has three stages.
+
+### Stage 1: the pieces, found once
+
+The line is split into words, and **scanners** each look for one kind of piece:
+
+| Scanner | Finds | Example |
+| --- | --- | --- |
+| Time | a clock time | `8pm`, `at 8`, `noon` |
+| Day | a day, or a span of days | `tomorrow`, `the 12th`, `12-18 oct`, `for 3 nights` |
+| Amount | money, with or without a currency | `₹450`, `300 rs`, `2.5k` |
+| Quantity | a count of things | `3`, `x4` |
+| Verb | the words that decide a kind or an act | `met`, `paid`, `packed`, `hope to`, `before I go`, `what's` |
+| Name | someone you know | `Ravi`, `Meera` |
+| Record | one of your records, fuzzily | `charger`, `chargr`, `the homestay` |
+| Word | any word at all, as itself | everything |
+
+Each piece covers a run of words and carries a **cost**: how much it would take for that reading to be wrong. Together the pieces form a **lattice**: a graph whose points are the gaps between words and whose edges are pieces.
+
+```
+ dinner   with   Ravi   friday   8pm
+ ●───────●──────●──────●────────●──────●
+  word     verb   name    day     time
+  word     word   word    word    word
+```
+
+Every word always has a plain *word* edge, so there is always at least one path from start to end. That is what makes the reader **total**: any line has a reading.
+
+### Stage 2: every candidate reading
+
+A **frame** is the shape of a kind of line, written as a small grammar over pieces:
+
+- *plan*: words, then one or more days or times, then words
+- *spending*: an amount and words, in either order
+- *person to meet*: `meet` / `dinner with` …, names, then a day or time
+- *act*: an act verb, then one of your records, then its change
+- *question*: a question word, then what it asks about
+- … one for each kind the bar knows.
+
+Each frame is a **weighted finite-state automaton**. Running it along the lattice yields every path the frame accepts, each with a total cost. A reading is a path plus its frame.
+
+### Stage 3: one ranking
+
+Costs combine in the **tropical semiring**: along a path they add, and between paths the smaller wins. The best reading is the **shortest path** through the lattice under the frames. Because the lattice only goes forward, this is a single left-to-right pass (the Viterbi algorithm), the same problem Dijkstra's algorithm solves on general graphs.
+
+Each reading's cost is a pair, compared tier first:
+
+1. **Tier**, the hard precedence, written once: explicit prefix (`note:`) › question › act with one match › new kind in its own words › every other reading.
+2. **Soft cost**, the sum of its pieces' costs, settling everything within a tier.
+
+- **The guess** is the cheapest reading.
+- **The "or"** is the cheapest reading that *differs* from it, offered only if its cost is within a margin θ of the guess. The k cheapest paths fall out of the same pass (k-best Viterbi), so the runner-up costs nothing extra.
+- **Picks**: when the best readings differ only in *which record* they name, at the same cost, the bar lists them to pick from rather than choosing.
+
+**As probabilities.** If a reading's probability is taken as proportional to e^(−cost), the cheapest path is the most probable reading, and the margin test becomes "offer the runner-up when it's at least e^(−θ) as likely". The costs then mean something: they can be read, compared and, later, fitted to data.
+
+## The records index
+
+- Names are normalised (case, accents, plural endings) and indexed by word.
+- **Typo tolerance**: names within one or two slips (letters missing, extra, wrong or swapped: Damerau–Levenshtein distance) are found with a precomputed **Levenshtein automaton** or a BK-tree, without comparing against every record.
+- **Scoring**: slips, how much of the name the words cover (rarer words weigh more, as in BM25), and a small preference for recent records (exponential decay). This becomes the Record piece's cost.
+- Built when the journey's records are first read and updated incrementally, so a keystroke never waits on it.
+
+## Laws the tests will state
+
+- **Totality**: every line has a reading, or none only when it holds no letter or digit.
+- **Determinism**: the same line and context always give the same reading.
+- **Reachability**: every kind can be chosen for any line (the chips).
+- **Locality**: a scanner or frame can only change lines in which it finds something.
+- **Records matter only where named**: adding records changes a line only if a Record or Name piece appears in it.
+- **Invariances**, checked by rewriting lines: `friday 8pm` reads as `8pm friday`; case, extra spaces and a trailing full stop change nothing; `₹450`, `450 rs` and `rs 450` are the same amount.
+- **Generated lines**: frames are grammars, so tests can *generate* lines from them (a plan with a random day and time, say) and check each is read back as that frame with those values.
+
+## Proving it's better
+
+- **The corpus**: the 301 phrases in `qa/reference/phrases.json`, plus a held-out set written without looking at the reader, each labelled with the reading it should give.
+- **Measures**:
+  - exact readings right;
+  - kinds right;
+  - the right reading among the guess and the "or";
+  - an "or" offered when a line is genuinely ambiguous, and *not* offered when it isn't;
+  - time per keystroke.
+- **Shadow comparison**: both engines read every phrase, and every disagreement is listed. The lattice engine becomes the default only if it is at least as good on every measure and better on some.
+
+## Where it lives
+
+- `src/application/reader/`: `scan.ts` (scanners), `lattice.ts`, `frames.ts`, `costs.ts` (the one table), `rank.ts` (shortest and k-best paths), `index.ts` (records), `read.ts` (the function).
+- Both engines answer the same `read()` interface. The rules engine becomes an adapter around today's reader, so the screen's ordering code goes away for both.
+- A setting, *Reading engine: rules / lattice (experimental)*, in Settings.
+
+## Phases
+
+0. **Done**: today's reader preserved; undo restores records with their own identity.
+1. **One reading function**: the `Reading` interface, the rules engine behind it, the decision moved out of the screen, and the Settings switch. Behaviour unchanged, proved by the phrase list.
+2. **Pieces and lattice**: scanners and stage 1, each scanner tested on its own.
+3. **Frames and ranking**: stages 2 and 3, the cost table, k-best, the margin. Shadow comparison with the rules engine begins.
+4. **The records index**: fuzzy matching, Record and Name pieces, acts through the lattice.
+5. **Laws, measures and budgets**: the laws above as tests, the held-out corpus, a performance budget in `qa/perf`.
+6. **Live**: both engines switchable in the app; tune costs; decide.
+
+## Experiments for later, for fun and for gain
+
+- **Learning the cost table offline.** Fit the costs to the labelled corpus with a structured perceptron or a max-margin method, at test time, then ship the learned table as a constant. The bar stays deterministic; the numbers are earned rather than guessed. Cross-validation tells whether they generalise.
+- **Uncertainty as information.** The entropy of the top few readings' probabilities is a single number for "how unsure is the bar". It could decide when to offer the "or", or one day shade the preview.
+- **Context as a prior.** Small cost shifts by the journey's phase: things are likelier before leaving, spending and plans while away. Visible and explainable, never learned silently.
+- **Names by sound.** Phonetic matching (Double Metaphone) so `Mira` finds `Meera`.
+
+## What it will not use
+
+- **A graph database** (Neo4j and the like). The lattice is a graph, but a small one in memory for one line; a database would need a server and break *offline, nothing uploaded*.
+- **A neural language model in the reader.** Tens of megabytes, harder to predict and explain, and at odds with an app that opens from a file. A separate experiment one day at most.
+- **Silent learning.** Tomorrow's reading must not change without a reason the person can see.
+- **A web worker, for now.** A keystroke is read in about 0.1 ms today; record matching is the only growing cost, and the index removes it. A performance budget will say if that ever changes.
