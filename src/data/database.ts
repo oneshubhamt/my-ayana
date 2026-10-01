@@ -39,7 +39,7 @@ function transactionCompletion(
   });
 }
 
-export async function abortTransactionAndDrain(
+async function abortTransactionAndDrain(
   transaction: IDBTransaction,
   completed: Promise<void>,
 ): Promise<void> {
@@ -55,8 +55,78 @@ export async function abortTransactionAndDrain(
   }
 }
 
+/** Freezes a record read from storage, so shared cached copies can never be changed in place. */
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const inner of Object.values(value as Record<string, unknown>)) deepFreeze(inner);
+  }
+  return value;
+}
+
+const CACHE_CHANNEL = "ayana.database";
+
 export class AppDatabase {
   public db: IDBDatabase | null = null;
+  /**
+   * Reads are remembered until a write touches their store, so a screen that
+   * refreshes after one change reads only what changed. Other tabs are told
+   * about every write, so their memory never goes stale.
+   */
+  private readonly reads = new Map<string, Promise<unknown>>();
+  /** Counts writes (here or in another tab), so "has anything changed since…" is one comparison. */
+  private changes = 0;
+  get generation(): number {
+    this.listenForOtherTabs();
+    return this.changes;
+  }
+  private channel: BroadcastChannel | null | undefined;
+
+  private remembered<T>(store: StoreName, key: string, read: () => Promise<T>): Promise<T> {
+    this.listenForOtherTabs();
+    const id = `${store}\u0000${key}`;
+    let pending = this.reads.get(id) as Promise<T> | undefined;
+    if (!pending) {
+      pending = read().then(deepFreeze);
+      this.reads.set(id, pending);
+      pending.catch(() => { if (this.reads.get(id) === pending) this.reads.delete(id); });
+    }
+    return pending;
+  }
+
+  private forget(stores: Iterable<StoreName> | "all", tell = true): void {
+    this.changes += 1;
+    const names = stores === "all" ? null : new Set<string>(stores);
+    for (const id of [...this.reads.keys()]) {
+      if (!names || names.has(id.slice(0, id.indexOf("\u0000")))) this.reads.delete(id);
+    }
+    if (tell) {
+      try { this.channel?.postMessage(names ? [...names] : "all"); }
+      catch { /* Other tabs re-read on their next load. */ }
+    }
+  }
+
+  private listenForOtherTabs(): void {
+    if (this.channel !== undefined) return;
+    this.channel = null;
+    if (typeof window === "undefined" || typeof BroadcastChannel !== "function") return;
+    try {
+      this.channel = new BroadcastChannel(CACHE_CHANNEL);
+      this.channel.onmessage = (event: MessageEvent<unknown>) => {
+        const data = event.data;
+        this.forget(Array.isArray(data) ? data as StoreName[] : "all", false);
+      };
+    }
+    catch {
+      this.channel = null;
+    }
+  }
+
+  /** Runs a write, then forgets what it may have changed, whether it succeeded or not. */
+  private async writing<T>(stores: Iterable<StoreName> | "all", write: () => Promise<T>): Promise<T> {
+    try { return await write(); }
+    finally { this.forget(stores); }
+  }
 
   async open(): Promise<IDBDatabase> {
     if (this.db) {
@@ -81,6 +151,7 @@ export class AppDatabase {
           if (this.db === database) {
             this.db = null;
           }
+          this.forget("all", false);
         };
         resolve(database);
       };
@@ -97,31 +168,40 @@ export class AppDatabase {
   close(): void {
     this.db?.close();
     this.db = null;
+    this.forget("all", false);
   }
 
   async getAll<K extends StoreName>(
     storeName: K,
   ): Promise<DatabaseRecordMap[K][]> {
-    const database = await this.open();
-    const request = database
-      .transaction(storeName, "readonly")
-      .objectStore(storeName)
-      .getAll();
-    return (await this.requestToPromise(request)) as DatabaseRecordMap[K][];
+    const records = await this.remembered(storeName, "*", async () => {
+      const database = await this.open();
+      const request = database
+        .transaction(storeName, "readonly")
+        .objectStore(storeName)
+        .getAll();
+      return (await this.requestToPromise(request)) as DatabaseRecordMap[K][];
+    });
+    return records.slice();
   }
 
   async getRecord<K extends StoreName>(
     storeName: K,
     key: IDBValidKey,
   ): Promise<DatabaseRecordMap[K] | undefined> {
-    const database = await this.open();
-    const request = database
-      .transaction(storeName, "readonly")
-      .objectStore(storeName)
-      .get(key);
-    return (await this.requestToPromise(request)) as
-      | DatabaseRecordMap[K]
-      | undefined;
+    const read = async () => {
+      const database = await this.open();
+      const request = database
+        .transaction(storeName, "readonly")
+        .objectStore(storeName)
+        .get(key);
+      return (await this.requestToPromise(request)) as
+        | DatabaseRecordMap[K]
+        | undefined;
+    };
+    return typeof key === "string" || typeof key === "number"
+      ? this.remembered(storeName, `=${typeof key}:${key}`, read)
+      : read();
   }
 
   async getAllFromIndex<K extends StoreName>(
@@ -129,39 +209,53 @@ export class AppDatabase {
     indexName: string,
     query: IDBValidKey | IDBKeyRange,
   ): Promise<DatabaseRecordMap[K][]> {
-    const database = await this.open();
-    const request = database
-      .transaction(storeName, "readonly")
-      .objectStore(storeName)
-      .index(indexName)
-      .getAll(query);
-    return (await this.requestToPromise(request)) as DatabaseRecordMap[K][];
+    const read = async () => {
+      const database = await this.open();
+      const request = database
+        .transaction(storeName, "readonly")
+        .objectStore(storeName)
+        .index(indexName)
+        .getAll(query);
+      return (await this.requestToPromise(request)) as DatabaseRecordMap[K][];
+    };
+    const records = typeof query === "string" || typeof query === "number"
+      ? await this.remembered(storeName, `${indexName}:${typeof query}:${query}`, read)
+      : await read();
+    return records.slice();
   }
 
   async putRecord<K extends StoreName>(
     storeName: K,
     record: DatabaseRecordMap[K],
   ): Promise<IDBValidKey> {
-    const database = await this.open();
-    return this.requestToPromise(
-      database.transaction(storeName, "readwrite").objectStore(storeName).put(record),
-    );
+    return this.writing([storeName], async () => {
+      const database = await this.open();
+      return this.requestToPromise(
+        database.transaction(storeName, "readwrite").objectStore(storeName).put(record),
+      );
+    });
   }
 
   async deleteRecord(
     storeName: StoreName,
     key: IDBValidKey,
   ): Promise<void> {
-    const database = await this.open();
-    await this.requestToPromise(
-      database.transaction(storeName, "readwrite").objectStore(storeName).delete(key),
-    );
+    await this.writing([storeName], async () => {
+      const database = await this.open();
+      await this.requestToPromise(
+        database.transaction(storeName, "readwrite").objectStore(storeName).delete(key),
+      );
+    });
   }
 
   async writeAtomically(operations: readonly AtomicWrite[]): Promise<void> {
     if (operations.length === 0) {
       return;
     }
+    await this.writing(operations.map((operation) => operation.storeName), () => this.writeAtomicallyNow(operations));
+  }
+
+  private async writeAtomicallyNow(operations: readonly AtomicWrite[]): Promise<void> {
 
     const database = await this.open();
     const storeNames = [
@@ -192,6 +286,13 @@ export class AppDatabase {
   }
 
   async replaceUserDataAtomically(
+    dataByStore: Partial<Record<UserStoreName, readonly unknown[]>>,
+    metaRecords: readonly AppMetaRecord[] = [],
+  ): Promise<void> {
+    return this.writing("all", () => this.replaceUserDataAtomicallyNow(dataByStore, metaRecords));
+  }
+
+  private async replaceUserDataAtomicallyNow(
     dataByStore: Partial<Record<UserStoreName, readonly unknown[]>>,
     metaRecords: readonly AppMetaRecord[] = [],
   ): Promise<void> {
@@ -233,6 +334,10 @@ export class AppDatabase {
   }
 
   async deleteTripAggregate(tripId: TripId): Promise<void> {
+    return this.writing("all", () => this.deleteTripAggregateNow(tripId));
+  }
+
+  private async deleteTripAggregateNow(tripId: TripId): Promise<void> {
     const database = await this.open();
     const transaction = database.transaction(
       [...TRIP_AGGREGATE_STORES],
@@ -285,6 +390,14 @@ export class AppDatabase {
     newPlace?: PersistedUserRecordMap[typeof STORES.places],
     oldPlaceId?: Place["id"],
   ): Promise<void> {
+    return this.writing([STORES.places, STORES.placeVisits], () => this.savePlaceVisitLifecycleNow(visit, newPlace, oldPlaceId));
+  }
+
+  private async savePlaceVisitLifecycleNow(
+    visit: PersistedUserRecordMap[typeof STORES.placeVisits],
+    newPlace?: PersistedUserRecordMap[typeof STORES.places],
+    oldPlaceId?: Place["id"],
+  ): Promise<void> {
     const database = await this.open();
     const transaction = database.transaction(
       [STORES.places, STORES.placeVisits],
@@ -326,6 +439,12 @@ export class AppDatabase {
   }
 
   async deletePlaceVisitLifecycle(
+    visit: PersistedUserRecordMap[typeof STORES.placeVisits],
+  ): Promise<void> {
+    return this.writing([STORES.places, STORES.placeVisits], () => this.deletePlaceVisitLifecycleNow(visit));
+  }
+
+  private async deletePlaceVisitLifecycleNow(
     visit: PersistedUserRecordMap[typeof STORES.placeVisits],
   ): Promise<void> {
     const database = await this.open();
@@ -377,6 +496,10 @@ export class AppDatabase {
   }
 
   async healthCheck(): Promise<boolean> {
+    return this.writing([STORES.appMeta], () => this.healthCheckNow());
+  }
+
+  private async healthCheckNow(): Promise<boolean> {
     const database = await this.open();
     const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const key = `foundation-health:${marker}`;

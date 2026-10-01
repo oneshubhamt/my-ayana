@@ -41,17 +41,8 @@ import type {
   WorkItemRepository,
 } from "../data";
 
-export type TripSnapshotProfile =
-  | "plan"
-  | "itinerary"
-  | "travel"
-  | "return"
-  | "remember"
-  | "remember-content"
-  | "money"
-  | "today";
+export type TripSnapshotProfile = "itinerary" | "travel" | "journey";
 
-export type TripLifecycle = "plan" | "travel" | "return" | "remember";
 
 export type PreparationView = Omit<Preparation, "kind">;
 export type TaskView = Omit<Task, "kind">;
@@ -104,14 +95,22 @@ export interface TripSnapshotRepositories {
   appSettings: Pick<AppSettingsRepository, "getDefaultCurrency">;
 }
 
-export type TopLevelRouteName = "trips" | "today" | "inbox" | "more";
-export type MoreSection = "items" | "people" | "documents" | "export" | "settings";
-
+/** Screens of the app. Trip pages are one scrolling journey; money and belongings live inside them. */
 export type ResolvedRoute =
-  | { readonly kind: "top-level"; readonly name: TopLevelRouteName; readonly hash: string }
-  | { readonly kind: "more"; readonly name: "more"; readonly section: MoreSection; readonly hash: string }
-  | { readonly kind: "trip"; readonly name: "trip"; readonly tripId: TripId; readonly lifecycle: TripLifecycle; readonly hash: string }
-  | { readonly kind: "trip-money"; readonly name: "money"; readonly tripId: TripId; readonly hash: string };
+  | { readonly name: "home"; readonly hash: string }
+  | { readonly name: "journeys"; readonly hash: string }
+  | { readonly name: "things"; readonly hash: string }
+  | { readonly name: "settings"; readonly hash: string }
+  | { readonly name: "inbox"; readonly hash: string }
+  | { readonly name: "people"; readonly hash: string }
+  | { readonly name: "documents"; readonly hash: string }
+  | { readonly name: "guide"; readonly hash: string }
+  | { readonly name: "trip"; readonly tripId: TripId; readonly hash: string }
+  | { readonly name: "trip-section"; readonly tripId: TripId; readonly section: TripSection; readonly hash: string };
+
+/** The quieter layers of a journey. */
+export type TripSection = "things" | "journal" | "rhythm" | "people";
+
 
 export interface StorageStatus {
   readonly databaseOk: boolean;

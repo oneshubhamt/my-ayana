@@ -27,37 +27,44 @@ import {
   TripMoneySettingsRepository,
   TripRepository,
   WorkItemRepository,
+  IndexedDbCheckpointRepository,
   type BackupEnvelope,
 } from "./data";
 import {
   BackupService,
+  CaptureService,
   DocumentService,
-  GlobalTodayService,
   GoalsHabitsService,
   HashRouter,
   InboxDestinationHandlers,
   InboxService,
   ItineraryService,
   ItemLibraryService,
+  JourneyService,
   MoneyService,
   PackingService,
   PeopleService,
   PreparationService,
+  TravelService,
   RememberService,
-  ReturnService,
+  SafetyNetService,
   SettingsService,
   StoragePersistenceService,
   StorageStatusService,
   TaskService,
-  TravelService,
-  TripReadModelService,
   TripService,
   TripSnapshotLoader,
+  type CheckpointPayload,
 } from "./application";
+import type { ThemePreference } from "./domain";
 import { AppShell, kernel } from "./presentation";
 import { BrowserDownloadBackupDestination } from "./presentation/backup-destination";
 
-export function composeAyana(): AppShell {
+/**
+ * Wires the data layer and services, exactly as the app uses them. The tests build the
+ * same wiring over an in-memory IndexedDB, so what they check is what ships.
+ */
+export function composeServices(themePreference: () => ThemePreference = () => kernel.themePreference()) {
   const database = new AppDatabase();
   const tripRepository = new TripRepository(database);
   const tripAggregateRepository = new TripAggregateRepository(database);
@@ -105,7 +112,6 @@ export function composeAyana(): AppShell {
     appSettings: appSettingsRepository,
   });
 
-  const readModels = new TripReadModelService(snapshotLoader);
   const preparationService = new PreparationService(preparationRepository);
   const taskService = new TaskService(taskRepository, tripRepository);
   const packingService = new PackingService(itemRepository, tripItemRepository);
@@ -129,12 +135,6 @@ export function composeAyana(): AppShell {
     itineraryRepository,
     tripRepository,
   );
-  const itineraryService = new ItineraryService(
-    itineraryRepository,
-    documentService,
-    snapshotLoader,
-    tripRepository,
-  );
   const rememberService = new RememberService(
     journalRepository,
     personRepository,
@@ -143,23 +143,21 @@ export function composeAyana(): AppShell {
     placeVisitRepository,
     tripRepository,
   );
+  const itineraryService = new ItineraryService(
+    itineraryRepository,
+    documentService,
+    snapshotLoader,
+    tripRepository,
+    rememberService,
+  );
+  const tripService = new TripService(tripRepository, tripAggregateRepository);
+  const peopleService = new PeopleService(personRepository, encounterRepository, itineraryRepository);
   const travelService = new TravelService(
-    preparationService,
-    taskService,
-    packingService,
     goalsHabitsService,
     habitCheckInRepository,
     snapshotLoader,
   );
-  const returnService = new ReturnService(taskService, packingService, snapshotLoader);
-  const tripService = new TripService(tripRepository, tripAggregateRepository);
-  const globalTodayService = new GlobalTodayService(tripService, readModels, travelService);
   const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository);
-  const peopleService = new PeopleService(
-    personRepository,
-    encounterRepository,
-    itineraryRepository,
-  );
   const settingsService = new SettingsService(appSettingsRepository);
   const backupService = new BackupService(
     new BackupRepository(database),
@@ -186,30 +184,66 @@ export function composeAyana(): AppShell {
     inboxDestinations,
   );
 
-  return new AppShell({
-    router: new HashRouter(),
-    storageStatus: storageStatusService,
+  const backupSafety = new SafetyNetService(
+    backupService,
+    new IndexedDbCheckpointRepository<CheckpointPayload>(),
+    appSettingsRepository,
+    themePreference,
+    () => database.generation,
+  );
+  const journeyService = new JourneyService(
+    tripService,
+    snapshotLoader,
+    itemRepository,
+    tripItemRepository,
+    inboxRepository,
+  );
+  const captureService = new CaptureService(
+    tripService,
+    packingService,
+    itemLibraryService,
+    moneyService,
+    itineraryService,
+    taskService,
+    preparationService,
+    rememberService,
+    inboxService,
+    goalsHabitsService,
+    peopleService,
+  );
+
+  return {
+    database,
+    journeys: journeyService,
+    capture: captureService,
     trips: tripService,
-    preparation: preparationService,
-    tasks: taskService,
     packing: packingService,
+    library: itemLibraryService,
+    money: moneyService,
     itinerary: itineraryService,
+    tasks: taskService,
+    preparation: preparationService,
+    remember: rememberService,
+    inbox: inboxService,
+    backup: backupService,
+    safety: backupSafety,
+    settings: settingsService,
+    storage: storageStatusService,
+    people: peopleService,
+    documents: documentService,
     goalsHabits: goalsHabitsService,
     travel: travelService,
-    today: globalTodayService,
-    returns: returnService,
-    remember: rememberService,
-    money: moneyService,
-    readModels,
-    inbox: inboxService,
-    more: {
-      items: itemLibraryService,
-      people: peopleService,
-      documents: documentService,
-      backup: backupService,
-      backupDestination: new BrowserDownloadBackupDestination(),
-      settings: settingsService,
-    },
+  };
+}
+
+export type AyanaServices = ReturnType<typeof composeServices>;
+
+export function composeAyana(): AppShell {
+  const { database: _database, ...services } = composeServices();
+  return new AppShell({
+    ...services,
+    router: new HashRouter(),
+    backupDestination: new BrowserDownloadBackupDestination(),
   });
 }
 

@@ -1,0 +1,245 @@
+import type { InboxRepository, ItemRepository, TripItemRepository } from "../../data";
+import type { Item, Trip, TripId, TripItem, TripItemId } from "../../domain";
+import { captureAs, parseCapture, type CaptureIntent, type CaptureKind } from "../capture";
+import { Temporal } from "../foundation";
+import { selectFocusTrip, selectJourney, toggledState, type JourneyModel, type ThingsMode, type TimelineEntry } from "../journey";
+import type { TripSnapshotLoader } from "../snapshots";
+import type { ItineraryService } from "./itinerary";
+import type { InboxService } from "./inbox";
+import type { MoneyService } from "./money";
+import type { PackingService } from "./packing";
+import type { RememberService } from "./remember";
+import type { TripService } from "./trips";
+import type { GoalsHabitsService, PreparationService, TaskService } from "./work-items";
+import type { PeopleService } from "./resources";
+
+export interface ShelfTrip {
+    readonly trip: Trip;
+    readonly status: "active" | "upcoming" | "past";
+    readonly itemCount: number;
+    /** For another journey under way at the same time: where it stands today. */
+    readonly now?: { readonly dayNumber?: number; readonly dayCount: number; readonly next?: TimelineEntry };
+}
+
+export interface HomeModel {
+    readonly focus?: JourneyModel;
+    readonly shelf: ShelfTrip[];
+    readonly libraryCount: number;
+    readonly inboxCount: number;
+}
+
+const UNSETTLED_STATES = new Set(["packed", "with-me", "return-packed"]);
+
+/** Read models for the redesigned screens: the home journey and a single trip. */
+export class JourneyService {
+    constructor(
+        private readonly trips: TripService,
+        private readonly loader: TripSnapshotLoader,
+        private readonly items: ItemRepository,
+        private readonly tripItems: TripItemRepository,
+        private readonly inbox: InboxRepository,
+    ) {}
+
+    async journey(tripId: TripId, now: Date = new Date(), mode?: ThingsMode): Promise<JourneyModel | undefined> {
+        const trip = await this.trips.get(tripId);
+        if (!trip) return undefined;
+        const [snapshot, allTripItems] = await Promise.all([this.loader.load(trip.id, "journey"), this.tripItems.list()]);
+        return selectJourney(snapshot, trip, now, { allTripItems, ...(mode ? { mode } : {}) });
+    }
+
+    async home(now: Date = new Date()): Promise<HomeModel> {
+        const [catalog, allTripItems, items, inboxItems] = await Promise.all([
+            this.trips.catalog("all"),
+            this.tripItems.list(),
+            this.items.list(),
+            this.inbox.list(),
+        ]);
+        const unsettled = new Set(allTripItems.filter((entry) => UNSETTLED_STATES.has(entry.state)).map((entry) => entry.tripId));
+        const focusTrip = selectFocusTrip(catalog.items, now, unsettled);
+        const itemCounts = countBy(allTripItems, (entry) => entry.tripId);
+        const focus = focusTrip ? await this.journeyFor(focusTrip, now, allTripItems) : undefined;
+        const others = catalog.items.filter((trip) => trip.id !== focusTrip?.id);
+        // Journeys overlapping the focus one come first, each with its day and next moment.
+        const shelf = await Promise.all(others.map(async (trip): Promise<ShelfTrip> => {
+            const status = this.trips.classify(trip, now);
+            const base = { trip, status, itemCount: itemCounts.get(trip.id) ?? 0 };
+            if (status !== "active") return base;
+            const journey = await this.journeyFor(trip, now, allTripItems);
+            return { ...base, now: { dayCount: journey.dayCount, ...(journey.dayNumber ? { dayNumber: journey.dayNumber } : {}), ...(journey.next ? { next: journey.next } : {}) } };
+        }));
+        return {
+            ...(focus ? { focus } : {}),
+            shelf: [...shelf.filter((entry) => entry.status === "active"), ...shelf.filter((entry) => entry.status !== "active")],
+            libraryCount: items.length,
+            inboxCount: inboxItems.length,
+        };
+    }
+
+    /** Trips with belongings that can seed another trip, most recent first. */
+    async copySources(tripId: TripId): Promise<ShelfTrip[]> {
+        const [catalog, allTripItems] = await Promise.all([this.trips.catalog("all"), this.tripItems.list()]);
+        const counts = countBy(allTripItems, (entry) => entry.tripId);
+        return catalog.items
+            .filter((trip) => trip.id !== tripId && (counts.get(trip.id) ?? 0) > 0)
+            .sort((a, b) => b.startDate.localeCompare(a.startDate))
+            .slice(0, 4)
+            .map((trip) => ({ trip, status: this.trips.classify(trip), itemCount: counts.get(trip.id) ?? 0 }));
+    }
+
+    private async journeyFor(trip: Trip, now: Date, allTripItems: readonly TripItem[]): Promise<JourneyModel> {
+        const snapshot = await this.loader.load(trip.id, "journey");
+        return selectJourney(snapshot, trip, now, { allTripItems });
+    }
+}
+
+function countBy<T, K>(values: readonly T[], key: (value: T) => K): Map<K, number> {
+    const counts = new Map<K, number>();
+    for (const value of values) counts.set(key(value), (counts.get(key(value)) ?? 0) + 1);
+    return counts;
+}
+
+export interface CaptureOutcome {
+    readonly kind: CaptureKind | "inbox";
+    readonly label: string;
+    readonly tripId?: TripId;
+}
+
+/** Saves what the "+" bar understood, into the right place. */
+export class CaptureService {
+    constructor(
+        private readonly trips: TripService,
+        private readonly packing: PackingService,
+        private readonly library: { create(input: { name: string; category?: string }): Promise<Item> },
+        private readonly money: MoneyService,
+        private readonly itinerary: ItineraryService,
+        private readonly tasks: TaskService,
+        private readonly preparation: PreparationService,
+        private readonly remember: RememberService,
+        private readonly inbox: InboxService,
+        private readonly goalsHabits: Pick<GoalsHabitsService, "createGoal" | "createHabit">,
+        private readonly people: Pick<PeopleService, "idsFor">,
+    ) {}
+
+    async understand(text: string, tripId: TripId | undefined, kind?: CaptureKind, now: Date = new Date()): Promise<CaptureIntent | undefined> {
+        const trip = tripId ? await this.trips.get(tripId) : undefined;
+        const context = { now, timeZone: trip?.timeZone ?? Temporal.systemTimeZone() };
+        if (!text.trim()) return undefined;
+        return kind ? captureAs(text, kind, context) : parseCapture(text, context);
+    }
+
+    async save(intent: CaptureIntent, tripId: TripId | undefined, original: string, now: Date = new Date()): Promise<CaptureOutcome> {
+        const trip = tripId ? await this.trips.get(tripId) : undefined;
+        if (!trip) {
+            if (intent.kind === "thing") {
+                const drafts = intent.items ?? [{ name: intent.text, ...(intent.category ? { category: intent.category } : {}) }];
+                let added = 0;
+                for (const draft of drafts) {
+                    const category = intent.group ?? draft.category;
+                    await this.library.create({ name: draft.name, ...(category ? { category } : {}) }).then(() => { added += 1; }, () => undefined);
+                }
+                return { kind: "thing", label: drafts.length === 1 ? `${intent.text} added to your things` : `${added} added to your things` };
+            }
+            // "note: …" was only a hint to the + bar; the inbox keeps the words themselves.
+            await this.inbox.capture(original.replace(/^\s*(?:note|task|todo|pack|thing|plan|event|spent|expense)\s*[:\-]\s*/i, "") || original);
+            return { kind: "inbox", label: "Saved to your inbox" };
+        }
+        switch (intent.kind) {
+            case "thing": {
+                const drafts = intent.items ?? [{
+                    name: intent.text,
+                    ...(intent.acquired ? { acquired: true } : {}),
+                    ...(intent.quantity ? { quantity: intent.quantity } : {}),
+                    ...(intent.maybe ? { maybe: true } : {}),
+                    ...(intent.toGet ? { toGet: true } : {}),
+                    ...(intent.note ? { note: intent.note } : {}),
+                    ...(intent.category ? { category: intent.category } : {}),
+                }];
+                const result = await this.packing.addDrafts(trip.id, drafts, intent.group);
+                const where = result.group ? ` · ${result.group}` : "";
+                if (drafts.length === 1 && result.updated) return { kind: "thing", label: `${intent.text} updated${where}`, tripId: trip.id };
+                if (drafts.length === 1) return { kind: "thing", label: `${intent.text}${intent.maybe ? " (maybe)" : ""} · ${intent.toGet ? "to get" : "to pack"}${where}`, tripId: trip.id };
+                const parts = [result.added ? `${result.added} added` : "", result.updated ? `${result.updated} updated` : ""].filter(Boolean).join(", ");
+                return { kind: "thing", label: `${parts}${where}`, tripId: trip.id };
+            }
+            case "expense":
+                if (intent.planned) {
+                    await this.money.createPayable(trip.id, {
+                        title: intent.text,
+                        ...(intent.amount ? { amount: intent.amount } : {}),
+                        ...(intent.when ? { dueDate: intent.when.slice(0, 10) } : {}),
+                    });
+                    return { kind: "expense", label: `To pay · ${intent.text}`, tripId: trip.id };
+                }
+                await this.money.createExpense(trip.id, {
+                    amount: intent.amount ?? 0, note: intent.text, occurredOn: Temporal.dateInTimeZone(now, trip.timeZone),
+                    ...(intent.category ? { categoryName: intent.category } : {}),
+                });
+                return { kind: "expense", label: `Spent · ${intent.text}`, tripId: trip.id };
+            case "event":
+                // Written without a time, a plan belongs to the whole day.
+                await this.itinerary.create(trip.id, {
+                    title: intent.text,
+                    startsAtLocal: intent.when ?? defaultWhen(trip, now),
+                    allDay: !intent.hasTime,
+                    ...(intent.until ? { endDate: intent.until } : {}),
+                });
+                return { kind: "event", label: `Planned · ${intent.text}`, tripId: trip.id };
+            case "task":
+                if (intent.beforeTrip) {
+                    await this.preparation.create(trip.id, { title: intent.text });
+                    return { kind: "task", label: `Before you go · ${intent.text}`, tripId: trip.id };
+                }
+                await this.tasks.create(trip.id, { title: intent.text, ...(intent.when ? { dueAtLocal: intent.when } : {}) });
+                return { kind: "task", label: `To do · ${intent.text}`, tripId: trip.id };
+            case "note":
+                await this.remember.createJournalEntry(trip.id, { type: "note", content: intent.text });
+                return { kind: "note", label: "Note kept", tripId: trip.id };
+            case "rhythm":
+                if (intent.cadence && intent.cadence !== "flexible") {
+                    await this.goalsHabits.createHabit(trip.id, { title: intent.text, cadence: intent.cadence });
+                    return { kind: "rhythm", label: `A ${intent.cadence} habit · ${intent.text}`, tripId: trip.id };
+                }
+                await this.goalsHabits.createGoal(trip.id, { title: intent.text });
+                return { kind: "rhythm", label: `An intention · ${intent.text}`, tripId: trip.id };
+            case "person": {
+                const names = intent.names?.length ? intent.names : [intent.text];
+                if (!intent.expected) {
+                    for (const name of names) {
+                        await this.remember.createEncounter(trip.id, {
+                            name,
+                            ...(intent.place ? { place: intent.place } : {}),
+                            ...(intent.detail ? { context: intent.detail } : {}),
+                        });
+                    }
+                    return { kind: "person", label: `Met ${names.join(" and ")}`, tripId: trip.id };
+                }
+                // Someone to meet: a plan with them in it. Without a time it belongs to the whole day.
+                const personIds = await this.people.idsFor(names);
+                await this.itinerary.create(trip.id, {
+                    title: intent.planTitle ?? `Meet ${names.join(" and ")}`,
+                    startsAtLocal: intent.when ?? `${defaultWhen(trip, now).slice(0, 10)}T00:00`,
+                    allDay: !intent.hasTime,
+                    ...(intent.until ? { endDate: intent.until } : {}),
+                    personIds,
+                    ...(intent.place ? { location: intent.place } : {}),
+                    ...(intent.detail ? { notes: intent.detail } : {}),
+                });
+                return { kind: "person", label: `Expecting ${names.join(" and ")}`, tripId: trip.id };
+            }
+        }
+    }
+}
+
+function defaultWhen(trip: Trip, now: Date): string {
+    const today = Temporal.dateInTimeZone(now, trip.timeZone);
+    const date = today < trip.startDate ? trip.startDate : today;
+    return `${date}T12:00`;
+}
+
+/** Moves one belonging the way the current mode means, or back if it was already done. */
+export async function toggleThing(packing: PackingService, id: TripItemId, mode: ThingsMode): Promise<TripItem | undefined> {
+    const tripItem = await packing.getTripItem(id);
+    if (!tripItem) return undefined;
+    const next = toggledState(tripItem.state, mode);
+    return next ? packing.setState(id, next) : tripItem;
+}

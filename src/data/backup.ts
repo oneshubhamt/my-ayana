@@ -11,7 +11,7 @@ import {
 } from "./schema";
 import { DEFAULT_CURRENCY_KEY } from "./repositories";
 
-export const BACKUP_FORMAT = "travel-companion.backup";
+export const BACKUP_FORMAT = "ayana.backup";
 export const BACKUP_FORMAT_VERSION = 1;
 
 export const BackupContract = Object.freeze({
@@ -43,14 +43,14 @@ const BACKUP_RECORD_SCHEMAS: Readonly<Record<UserStoreName, RecordSchema>> =
   Object.freeze({
     [STORES.trips]: { key: "id", required: ["id", "name", "kind", "startDate", "endDate", "timeZone", "createdAt", "updatedAt"], optional: [] },
     [STORES.inboxItems]: { key: "id", required: ["id", "content", "createdAt", "updatedAt"], optional: [] },
-    [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note"] },
+    [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note", "completedAt"] },
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
-    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: [] },
-    [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes"] },
+    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity"] },
+    [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe", "toGet", "position"] },
     [STORES.people]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: ["phone", "email", "otherContact", "socialLink", "notes"] },
-    [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote"] },
-    [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone"] },
+    [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote", "fromPlanId"] },
+    [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone", "allDay", "endDate"] },
     [STORES.documents]: { key: "id", required: ["id", "title", "kind", "reusable", "createdAt", "updatedAt"], optional: ["tripId", "referenceNumber", "externalUrl", "notes"] },
     [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
     [STORES.places]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
@@ -83,7 +83,7 @@ const BACKUP_TEXT_LIMITS: Readonly<
   [STORES.payables]: { title: 180, notes: 1200 },
 });
 
-export class BackupValidationError extends Error {
+class BackupValidationError extends Error {
   constructor(
     message: string,
     readonly details: readonly string[] = [],
@@ -184,17 +184,19 @@ function fieldIsValid(
   field: string,
   value: unknown,
 ): boolean {
-  if (["id", "tripId", "habitId", "itemId", "personId", "placeId", "categoryId", "expenseId"].includes(field)) return isNonEmptyText(value);
-  if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt"].includes(field)) return isInstant(value);
+  if (["id", "tripId", "habitId", "itemId", "personId", "placeId", "categoryId", "expenseId", "fromPlanId"].includes(field)) return isNonEmptyText(value);
+  if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt"].includes(field)) return isInstant(value);
   if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
   if (field === "timeZone") return isTimeZone(value);
-  if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday"].includes(field)) return typeof value === "boolean";
+  if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "maybe", "toGet", "allDay"].includes(field)) return typeof value === "boolean";
   if (field === "budgetAmount") return isNonNegativeNumber(value);
   if (field === "amount") return isPositiveNumber(value);
-  if (field === "quantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
+  if (field === "position") return Number.isInteger(value) && Number(value) >= 0 && Number(value) < 100_000;
+  if (field === "quantity" || field === "defaultQuantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
   if (field === "reminderMinutesBefore") return [0, 15, 30, 60, 120, 1440].includes(Number(value));
   if (["personIds", "documentIds", "expenseIds"].includes(field)) return isIdArray(value);
-  if (field === "currency") return isCurrencyCode(value);
+  // Amounts are kept to two decimals, so a currency must have two (as the default must too).
+  if (field === "currency") return isTwoDecimalCurrency(value);
 
   if (field === "kind") {
     if (store === STORES.trips) return value === "short" || value === "extended";
@@ -293,7 +295,7 @@ function validateRecord(
   }
 }
 
-export function validateBackup(value: unknown): BackupEnvelope {
+function validateBackup(value: unknown): BackupEnvelope {
   if (!isObject(value)) {
     throw new BackupValidationError("Backup must be a JSON object.");
   }
@@ -388,9 +390,6 @@ export function validateBackup(value: unknown): BackupEnvelope {
 export class BackupRepository {
   constructor(private readonly database: AppDatabase) {}
 
-  userStores(): UserStoreName[] {
-    return [...USER_STORES];
-  }
 
   async exportData(): Promise<UserData> {
     const entries = await Promise.all(

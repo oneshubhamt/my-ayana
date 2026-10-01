@@ -15,6 +15,9 @@ import type {
   TripId,
   TripMoneySettings,
   StorageHealthProvider,
+  Item,
+  TripItem,
+  TripItemId,
   WorkItem,
   WorkItemId,
 } from "../domain";
@@ -26,7 +29,7 @@ import {
   type UserStoreName,
 } from "./schema";
 
-export class EntityRepository<K extends UserStoreName> {
+class EntityRepository<K extends UserStoreName> {
   constructor(
     protected readonly database: AppDatabase,
     protected readonly store: K,
@@ -58,7 +61,7 @@ export class EntityRepository<K extends UserStoreName> {
   }
 }
 
-export class TripScopedRepository<
+class TripScopedRepository<
   K extends UserStoreName,
 > extends EntityRepository<K> {
   async listForTrip(tripId: TripId): Promise<DomainEntityMap[K][]> {
@@ -93,7 +96,7 @@ export class InboxRepository extends EntityRepository<
 
 type WorkItemKind = WorkItem["kind"];
 type WorkItemFor<K extends WorkItemKind> = Extract<WorkItem, { kind: K }>;
-type LegacyWorkItem<K extends WorkItemKind> = Omit<WorkItemFor<K>, "kind">;
+type WorkItemWithoutKind<K extends WorkItemKind> = Omit<WorkItemFor<K>, "kind">;
 
 const WORK_ITEM_KINDS: readonly WorkItemKind[] = [
   "preparation",
@@ -111,7 +114,7 @@ export class WorkItemRepository extends TripScopedRepository<
   async listForTripKind<K extends WorkItemKind>(
     tripId: TripId,
     kind: K,
-  ): Promise<LegacyWorkItem<K>[]> {
+  ): Promise<WorkItemWithoutKind<K>[]> {
     return (await super.listForTrip(tripId))
       .filter((item): item is WorkItemFor<K> => item.kind === kind)
       .map(stripKind);
@@ -120,14 +123,14 @@ export class WorkItemRepository extends TripScopedRepository<
   async getKind<K extends WorkItemKind>(
     id: WorkItemId,
     kind: K,
-  ): Promise<LegacyWorkItem<K> | undefined> {
+  ): Promise<WorkItemWithoutKind<K> | undefined> {
     const item = await super.get(id);
     return item?.kind === kind ? stripKind(item as WorkItemFor<K>) : undefined;
   }
 
   saveKind<K extends WorkItemKind>(
     kind: K,
-    entity: LegacyWorkItem<K>,
+    entity: WorkItemWithoutKind<K>,
   ): Promise<void> {
     if (!WORK_ITEM_KINDS.includes(kind)) {
       throw new Error(`Unknown work-item kind: ${kind}`);
@@ -138,9 +141,9 @@ export class WorkItemRepository extends TripScopedRepository<
 
 function stripKind<K extends WorkItemKind>(
   item: WorkItemFor<K>,
-): LegacyWorkItem<K> {
+): WorkItemWithoutKind<K> {
   const { kind: _kind, ...entity } = item;
-  return entity as LegacyWorkItem<K>;
+  return entity as WorkItemWithoutKind<K>;
 }
 
 class TypedWorkItemRepository<K extends WorkItemKind> {
@@ -149,15 +152,15 @@ class TypedWorkItemRepository<K extends WorkItemKind> {
     private readonly kind: K,
   ) {}
 
-  listForTrip(tripId: TripId): Promise<LegacyWorkItem<K>[]> {
+  listForTrip(tripId: TripId): Promise<WorkItemWithoutKind<K>[]> {
     return this.repository.listForTripKind(tripId, this.kind);
   }
 
-  get(id: WorkItemId): Promise<LegacyWorkItem<K> | undefined> {
+  get(id: WorkItemId): Promise<WorkItemWithoutKind<K> | undefined> {
     return this.repository.getKind(id, this.kind);
   }
 
-  save(entity: LegacyWorkItem<K>): Promise<void> {
+  save(entity: WorkItemWithoutKind<K>): Promise<void> {
     return this.repository.saveKind(this.kind, entity);
   }
 
@@ -235,6 +238,17 @@ export class TripItemRepository extends TripScopedRepository<
 > {
   constructor(database: AppDatabase) {
     super(database, STORES.tripItems);
+  }
+
+  /** Saves new permanent items and trip items together: all or nothing. */
+  /** Library items and trip items written together, with trip items removed, in one transaction. */
+  saveBatch(items: readonly Item[], tripItems: readonly TripItem[], removedTripItemIds: readonly TripItemId[] = []): Promise<void> {
+    if (items.length === 0 && tripItems.length === 0 && removedTripItemIds.length === 0) return Promise.resolve();
+    return this.database.writeAtomically([
+      ...items.map((item) => persistedPut(STORES.items, item)),
+      ...tripItems.map((tripItem) => persistedPut(STORES.tripItems, tripItem)),
+      ...removedTripItemIds.map((key): AtomicWrite => ({ kind: "delete", storeName: STORES.tripItems, key })),
+    ]);
   }
 }
 
@@ -506,6 +520,7 @@ export class PayableRepository extends TripScopedRepository<
 }
 
 export const DEFAULT_CURRENCY_KEY = "settings.defaultCurrency";
+const LAST_EXPORT_KEY = "backup.lastExportedAt";
 
 export class AppSettingsRepository {
   constructor(private readonly database: AppDatabase) {}
@@ -519,6 +534,15 @@ export class AppSettingsRepository {
 
   setDefaultCurrency(currency: string): Promise<void> {
     return this.database.setMeta(DEFAULT_CURRENCY_KEY, currency);
+  }
+
+  async getLastExportedAt(): Promise<string | undefined> {
+    const value = await this.database.getMeta(LAST_EXPORT_KEY);
+    return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : undefined;
+  }
+
+  setLastExportedAt(instant: string): Promise<void> {
+    return this.database.setMeta(LAST_EXPORT_KEY, instant);
   }
 }
 

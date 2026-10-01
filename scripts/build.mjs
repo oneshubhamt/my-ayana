@@ -27,7 +27,7 @@ await Promise.all([
     outfile: ".build/qa-runtime.mjs",
     legalComments: "none",
     minify: false,
-    sourcemap: false,
+    sourcemap: true,
     treeShaking: true,
     logLevel: "silent",
   }),

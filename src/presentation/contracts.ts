@@ -1,69 +1,72 @@
-import type { BackupDestination, ThemePreference, TripId } from "../domain";
 import type {
   BackupService,
+  CaptureService,
   DocumentService,
-  GlobalTodayService,
   GoalsHabitsService,
+  PeopleService,
+  TravelService,
   HashRouter,
   InboxService,
-  ItineraryService,
   ItemLibraryService,
+  ItineraryService,
+  JourneyService,
   MoneyService,
   PackingService,
-  PeopleService,
   PreparationService,
   RememberService,
-  ReturnService,
+  SafetyNetService,
   SettingsService,
   StorageStatusService,
   TaskService,
-  TravelService,
-  TripReadModelService,
   TripService,
-  ResolvedRoute,
 } from "../application";
+import type { BackupDestination, Trip } from "../domain";
+import type { JourneyMarks } from "./shortcut";
 
-export type PresentationContainer = HTMLElement;
-export type TripDataChangedHandler = (
-  container: PresentationContainer,
-  tripId: TripId,
-) => void | Promise<void>;
-
-export interface PresentationKernelContract {
-  start(): void;
-  setThemePreference(preference: ThemePreference, persist?: boolean): ThemePreference;
-  activeThemeId(): "travel-light" | "travel-dark";
-  themePreference(): ThemePreference;
-}
-
-export interface AppShellDependencies {
-  readonly router: HashRouter;
-  readonly storageStatus: StorageStatusService;
-  readonly trips: TripService;
-  readonly preparation: PreparationService;
-  readonly tasks: TaskService;
-  readonly packing: PackingService;
-  readonly itinerary: ItineraryService;
-  readonly goalsHabits: GoalsHabitsService;
-  readonly travel: TravelService;
-  readonly today: GlobalTodayService;
-  readonly returns: ReturnService;
-  readonly remember: RememberService;
-  readonly money: MoneyService;
-  readonly readModels: TripReadModelService;
-  readonly inbox: InboxService;
-  readonly more: {
-    readonly items: ItemLibraryService;
-    readonly people: PeopleService;
-    readonly documents: DocumentService;
+export interface AppDependencies {
+    readonly router: HashRouter;
+    readonly journeys: JourneyService;
+    readonly capture: CaptureService;
+    readonly trips: TripService;
+    readonly packing: PackingService;
+    readonly library: ItemLibraryService;
+    readonly money: MoneyService;
+    readonly itinerary: ItineraryService;
+    readonly tasks: TaskService;
+    readonly preparation: PreparationService;
+    readonly remember: RememberService;
+    readonly inbox: InboxService;
     readonly backup: BackupService;
     readonly backupDestination: BackupDestination;
+    readonly safety: SafetyNetService;
     readonly settings: SettingsService;
-  };
+    readonly storage: StorageStatusService;
+    readonly people: PeopleService;
+    readonly documents: DocumentService;
+    readonly goalsHabits: GoalsHabitsService;
+    /** Habit check-ins. */
+    readonly travel: TravelService;
 }
 
-export type PresentationRoute = ResolvedRoute;
+/** What the "+" bar adds to: the trip on screen, if any. */
+export type CaptureTarget = Pick<Trip, "id" | "name" | "timeZone">;
 
-export interface RouteScreen {
-  mount(container: PresentationContainer, route?: ResolvedRoute): void | Promise<void>;
+export interface ScreenContext {
+    readonly deps: AppDependencies;
+    /**
+     * Tell the shell which trip is in focus: the "+" bar adds to it, and the shortcut opens
+     * its part of it. `marks` is what the shortcut can show without opening anything.
+     */
+    setCaptureTarget(target: CaptureTarget | undefined, marks?: JourneyMarks): void;
+    /** Ask the shell to take a snapshot soon, after a change. */
+    changed(): void;
+    /** Pre-fill the "+" bar, e.g. when sorting an inbox item. */
+    prefillCapture(text: string, onSaved?: () => Promise<void>): void;
+}
+
+export interface Screen {
+    mount(root: HTMLElement): Promise<void>;
+    refresh(): Promise<void>;
+    /** Called once the screen is on stage and scrolled to the top, for anything that needs its final place. */
+    settled?(): void;
 }

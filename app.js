@@ -24,7 +24,7 @@
   });
 
   // src/data/schema.ts
-  var DATABASE_NAME = "travel-companion";
+  var DATABASE_NAME = "ayana";
   var DATABASE_VERSION = 15;
   var DATA_LIMITS = Object.freeze({
     moneyAmount: 1e12,
@@ -191,73 +191,160 @@
     } catch {
     }
   }
+  function deepFreeze(value) {
+    if (value && typeof value === "object" && !Object.isFrozen(value)) {
+      Object.freeze(value);
+      for (const inner of Object.values(value)) deepFreeze(inner);
+    }
+    return value;
+  }
+  var CACHE_CHANNEL = "ayana.database";
   var AppDatabase = class {
     constructor() {
       this.db = null;
+      /**
+       * Reads are remembered until a write touches their store, so a screen that
+       * refreshes after one change reads only what changed. Other tabs are told
+       * about every write, so their memory never goes stale.
+       */
+      this.reads = /* @__PURE__ */ new Map();
+      /** Counts writes (here or in another tab), so "has anything changed since…" is one comparison. */
+      this.changes = 0;
+    }
+    get generation() {
+      this.listenForOtherTabs();
+      return this.changes;
+    }
+    remembered(store, key2, read) {
+      this.listenForOtherTabs();
+      const id = `${store}\0${key2}`;
+      let pending = this.reads.get(id);
+      if (!pending) {
+        pending = read().then(deepFreeze);
+        this.reads.set(id, pending);
+        pending.catch(() => {
+          if (this.reads.get(id) === pending) this.reads.delete(id);
+        });
+      }
+      return pending;
+    }
+    forget(stores, tell = true) {
+      this.changes += 1;
+      const names = stores === "all" ? null : new Set(stores);
+      for (const id of [...this.reads.keys()]) {
+        if (!names || names.has(id.slice(0, id.indexOf("\0")))) this.reads.delete(id);
+      }
+      if (tell) {
+        try {
+          this.channel?.postMessage(names ? [...names] : "all");
+        } catch {
+        }
+      }
+    }
+    listenForOtherTabs() {
+      if (this.channel !== void 0) return;
+      this.channel = null;
+      if (typeof window === "undefined" || typeof BroadcastChannel !== "function") return;
+      try {
+        this.channel = new BroadcastChannel(CACHE_CHANNEL);
+        this.channel.onmessage = (event) => {
+          const data = event.data;
+          this.forget(Array.isArray(data) ? data : "all", false);
+        };
+      } catch {
+        this.channel = null;
+      }
+    }
+    /** Runs a write, then forgets what it may have changed, whether it succeeded or not. */
+    async writing(stores, write) {
+      try {
+        return await write();
+      } finally {
+        this.forget(stores);
+      }
     }
     async open() {
       if (this.db) {
         return this.db;
       }
       this.db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
-        request.onupgradeneeded = () => {
-          const transaction = request.transaction;
+        const request2 = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+        request2.onupgradeneeded = () => {
+          const transaction = request2.transaction;
           if (!transaction) {
             throw new Error("IndexedDB upgrade transaction is unavailable.");
           }
-          ensureCurrentSchema(request.result, transaction);
+          ensureCurrentSchema(request2.result, transaction);
         };
-        request.onsuccess = () => {
-          const database = request.result;
+        request2.onsuccess = () => {
+          const database = request2.result;
           database.onversionchange = () => {
             database.close();
             if (this.db === database) {
               this.db = null;
             }
+            this.forget("all", false);
           };
           resolve(database);
         };
-        request.onerror = () => reject(request.error ?? new Error("IndexedDB failed to open."));
-        request.onblocked = () => reject(new Error("IndexedDB upgrade is blocked by another open tab."));
+        request2.onerror = () => reject(request2.error ?? new Error("IndexedDB failed to open."));
+        request2.onblocked = () => reject(new Error("IndexedDB upgrade is blocked by another open tab."));
       });
       return this.db;
     }
     close() {
       this.db?.close();
       this.db = null;
+      this.forget("all", false);
     }
     async getAll(storeName) {
-      const database = await this.open();
-      const request = database.transaction(storeName, "readonly").objectStore(storeName).getAll();
-      return await this.requestToPromise(request);
+      const records2 = await this.remembered(storeName, "*", async () => {
+        const database = await this.open();
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).getAll();
+        return await this.requestToPromise(request2);
+      });
+      return records2.slice();
     }
     async getRecord(storeName, key2) {
-      const database = await this.open();
-      const request = database.transaction(storeName, "readonly").objectStore(storeName).get(key2);
-      return await this.requestToPromise(request);
+      const read = async () => {
+        const database = await this.open();
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).get(key2);
+        return await this.requestToPromise(request2);
+      };
+      return typeof key2 === "string" || typeof key2 === "number" ? this.remembered(storeName, `=${typeof key2}:${key2}`, read) : read();
     }
-    async getAllFromIndex(storeName, indexName, query) {
-      const database = await this.open();
-      const request = database.transaction(storeName, "readonly").objectStore(storeName).index(indexName).getAll(query);
-      return await this.requestToPromise(request);
+    async getAllFromIndex(storeName, indexName, query2) {
+      const read = async () => {
+        const database = await this.open();
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).index(indexName).getAll(query2);
+        return await this.requestToPromise(request2);
+      };
+      const records2 = typeof query2 === "string" || typeof query2 === "number" ? await this.remembered(storeName, `${indexName}:${typeof query2}:${query2}`, read) : await read();
+      return records2.slice();
     }
     async putRecord(storeName, record) {
-      const database = await this.open();
-      return this.requestToPromise(
-        database.transaction(storeName, "readwrite").objectStore(storeName).put(record)
-      );
+      return this.writing([storeName], async () => {
+        const database = await this.open();
+        return this.requestToPromise(
+          database.transaction(storeName, "readwrite").objectStore(storeName).put(record)
+        );
+      });
     }
     async deleteRecord(storeName, key2) {
-      const database = await this.open();
-      await this.requestToPromise(
-        database.transaction(storeName, "readwrite").objectStore(storeName).delete(key2)
-      );
+      await this.writing([storeName], async () => {
+        const database = await this.open();
+        await this.requestToPromise(
+          database.transaction(storeName, "readwrite").objectStore(storeName).delete(key2)
+        );
+      });
     }
     async writeAtomically(operations) {
       if (operations.length === 0) {
         return;
       }
+      await this.writing(operations.map((operation) => operation.storeName), () => this.writeAtomicallyNow(operations));
+    }
+    async writeAtomicallyNow(operations) {
       const database = await this.open();
       const storeNames = [
         ...new Set(operations.map((operation) => operation.storeName))
@@ -284,6 +371,9 @@
       await completed;
     }
     async replaceUserDataAtomically(dataByStore, metaRecords = []) {
+      return this.writing("all", () => this.replaceUserDataAtomicallyNow(dataByStore, metaRecords));
+    }
+    async replaceUserDataAtomicallyNow(dataByStore, metaRecords = []) {
       const userStores = Object.keys(dataByStore);
       const storeNames = [
         .../* @__PURE__ */ new Set([
@@ -319,6 +409,9 @@
       await completed;
     }
     async deleteTripAggregate(tripId) {
+      return this.writing("all", () => this.deleteTripAggregateNow(tripId));
+    }
+    async deleteTripAggregateNow(tripId) {
       const database = await this.open();
       const transaction = database.transaction(
         [...TRIP_AGGREGATE_STORES],
@@ -330,12 +423,12 @@
         "Trip aggregate deletion was aborted."
       );
       const deleteIndexedRecords = (storeName) => new Promise((resolve, reject) => {
-        const request = transaction.objectStore(storeName).index("byTripId").openCursor(tripId);
-        request.onerror = () => reject(
-          request.error ?? new Error(`Failed to delete trip-owned records from ${storeName}.`)
+        const request2 = transaction.objectStore(storeName).index("byTripId").openCursor(tripId);
+        request2.onerror = () => reject(
+          request2.error ?? new Error(`Failed to delete trip-owned records from ${storeName}.`)
         );
-        request.onsuccess = () => {
-          const cursor = request.result;
+        request2.onsuccess = () => {
+          const cursor = request2.result;
           if (!cursor) {
             resolve();
             return;
@@ -357,6 +450,9 @@
       }
     }
     async savePlaceVisitLifecycle(visit, newPlace, oldPlaceId) {
+      return this.writing([STORES.places, STORES.placeVisits], () => this.savePlaceVisitLifecycleNow(visit, newPlace, oldPlaceId));
+    }
+    async savePlaceVisitLifecycleNow(visit, newPlace, oldPlaceId) {
       const database = await this.open();
       const transaction = database.transaction(
         [STORES.places, STORES.placeVisits],
@@ -395,6 +491,9 @@
       }
     }
     async deletePlaceVisitLifecycle(visit) {
+      return this.writing([STORES.places, STORES.placeVisits], () => this.deletePlaceVisitLifecycleNow(visit));
+    }
+    async deletePlaceVisitLifecycleNow(visit) {
       const database = await this.open();
       const transaction = database.transaction(
         [STORES.places, STORES.placeVisits],
@@ -439,6 +538,9 @@
       return record?.value;
     }
     async healthCheck() {
+      return this.writing([STORES.appMeta], () => this.healthCheckNow());
+    }
+    async healthCheckNow() {
       const database = await this.open();
       const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const key2 = `foundation-health:${marker}`;
@@ -466,10 +568,10 @@
         };
       });
     }
-    requestToPromise(request) {
+    requestToPromise(request2) {
       return new Promise((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed."));
+        request2.onsuccess = () => resolve(request2.result);
+        request2.onerror = () => reject(request2.error ?? new Error("IndexedDB request failed."));
       });
     }
   };
@@ -743,7 +845,6 @@
       details
     };
   }
-  var Integrity = Object.freeze({ analyze: analyzeIntegrity });
 
   // src/data/repositories.ts
   var EntityRepository = class {
@@ -899,6 +1000,16 @@
   var TripItemRepository = class extends TripScopedRepository {
     constructor(database) {
       super(database, STORES.tripItems);
+    }
+    /** Saves new permanent items and trip items together: all or nothing. */
+    /** Library items and trip items written together, with trip items removed, in one transaction. */
+    saveBatch(items, tripItems, removedTripItemIds = []) {
+      if (items.length === 0 && tripItems.length === 0 && removedTripItemIds.length === 0) return Promise.resolve();
+      return this.database.writeAtomically([
+        ...items.map((item) => persistedPut(STORES.items, item)),
+        ...tripItems.map((tripItem) => persistedPut(STORES.tripItems, tripItem)),
+        ...removedTripItemIds.map((key2) => ({ kind: "delete", storeName: STORES.tripItems, key: key2 }))
+      ]);
     }
   };
   var PersonRepository = class extends EntityRepository {
@@ -1080,6 +1191,7 @@
     }
   };
   var DEFAULT_CURRENCY_KEY = "settings.defaultCurrency";
+  var LAST_EXPORT_KEY = "backup.lastExportedAt";
   var AppSettingsRepository = class {
     constructor(database) {
       this.database = database;
@@ -1088,8 +1200,15 @@
       const value = await this.database.getMeta(DEFAULT_CURRENCY_KEY);
       return typeof value === "string" && /^[A-Z]{3}$/.test(value) ? value : "INR";
     }
-    setDefaultCurrency(currency2) {
-      return this.database.setMeta(DEFAULT_CURRENCY_KEY, currency2);
+    setDefaultCurrency(currency) {
+      return this.database.setMeta(DEFAULT_CURRENCY_KEY, currency);
+    }
+    async getLastExportedAt() {
+      const value = await this.database.getMeta(LAST_EXPORT_KEY);
+      return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : void 0;
+    }
+    setLastExportedAt(instant) {
+      return this.database.setMeta(LAST_EXPORT_KEY, instant);
     }
   };
   var StorageInfoRepository = class {
@@ -1102,7 +1221,7 @@
   };
 
   // src/data/backup.ts
-  var BACKUP_FORMAT = "travel-companion.backup";
+  var BACKUP_FORMAT = "ayana.backup";
   var BACKUP_FORMAT_VERSION = 1;
   var BackupContract = Object.freeze({
     format: BACKUP_FORMAT,
@@ -1111,14 +1230,14 @@
   var BACKUP_RECORD_SCHEMAS = Object.freeze({
     [STORES.trips]: { key: "id", required: ["id", "name", "kind", "startDate", "endDate", "timeZone", "createdAt", "updatedAt"], optional: [] },
     [STORES.inboxItems]: { key: "id", required: ["id", "content", "createdAt", "updatedAt"], optional: [] },
-    [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note"] },
+    [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note", "completedAt"] },
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
-    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: [] },
-    [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes"] },
+    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity"] },
+    [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe", "toGet", "position"] },
     [STORES.people]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: ["phone", "email", "otherContact", "socialLink", "notes"] },
-    [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote"] },
-    [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone"] },
+    [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote", "fromPlanId"] },
+    [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone", "allDay", "endDate"] },
     [STORES.documents]: { key: "id", required: ["id", "title", "kind", "reusable", "createdAt", "updatedAt"], optional: ["tripId", "referenceNumber", "externalUrl", "notes"] },
     [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
     [STORES.places]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
@@ -1163,8 +1282,8 @@
     if (!isText(value) || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
       return false;
     }
-    const date2 = /* @__PURE__ */ new Date(`${value}T00:00:00Z`);
-    return !Number.isNaN(date2.getTime()) && date2.toISOString().slice(0, 10) === value;
+    const date = /* @__PURE__ */ new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
   };
   var isTimeZone = (value) => {
     if (!isNonEmptyText(value) || value.length > 64) {
@@ -1201,17 +1320,18 @@
     return limit !== void 0 && isText(value) && value.trim().length > 0 && value.length <= limit;
   };
   function fieldIsValid(store, field, value) {
-    if (["id", "tripId", "habitId", "itemId", "personId", "placeId", "categoryId", "expenseId"].includes(field)) return isNonEmptyText(value);
-    if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt"].includes(field)) return isInstant(value);
+    if (["id", "tripId", "habitId", "itemId", "personId", "placeId", "categoryId", "expenseId", "fromPlanId"].includes(field)) return isNonEmptyText(value);
+    if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt"].includes(field)) return isInstant(value);
     if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
     if (field === "timeZone") return isTimeZone(value);
-    if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday"].includes(field)) return typeof value === "boolean";
+    if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "maybe", "toGet", "allDay"].includes(field)) return typeof value === "boolean";
     if (field === "budgetAmount") return isNonNegativeNumber(value);
     if (field === "amount") return isPositiveNumber(value);
-    if (field === "quantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
+    if (field === "position") return Number.isInteger(value) && Number(value) >= 0 && Number(value) < 1e5;
+    if (field === "quantity" || field === "defaultQuantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
     if (field === "reminderMinutesBefore") return [0, 15, 30, 60, 120, 1440].includes(Number(value));
     if (["personIds", "documentIds", "expenseIds"].includes(field)) return isIdArray(value);
-    if (field === "currency") return isCurrencyCode(value);
+    if (field === "currency") return isTwoDecimalCurrency(value);
     if (field === "kind") {
       if (store === STORES.trips) return value === "short" || value === "extended";
       if (store === STORES.workItems) return value === "preparation" || value === "task" || value === "goal";
@@ -1363,9 +1483,6 @@
     constructor(database) {
       this.database = database;
     }
-    userStores() {
-      return [...USER_STORES];
-    }
     async exportData() {
       const entries = await Promise.all(
         USER_STORES.map(async (store) => [store, await this.database.getAll(store)])
@@ -1403,6 +1520,62 @@
     }
   };
 
+  // src/data/checkpoints.ts
+  var CHECKPOINT_DATABASE_NAME = "ayana-checkpoints";
+  var CHECKPOINT_STORE = "checkpoints";
+  function request(req) {
+    return new Promise((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error ?? new Error("Checkpoint storage failed."));
+    });
+  }
+  var IndexedDbCheckpointRepository = class {
+    constructor(name = CHECKPOINT_DATABASE_NAME) {
+      this.name = name;
+      this.database = null;
+    }
+    async save(checkpoint) {
+      await this.write((store) => store.put(checkpoint));
+    }
+    async latest() {
+      return (await this.list())[0];
+    }
+    async list() {
+      const database = await this.open();
+      const all = await request(database.transaction(CHECKPOINT_STORE, "readonly").objectStore(CHECKPOINT_STORE).getAll());
+      return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    }
+    async get(id) {
+      const database = await this.open();
+      return await request(database.transaction(CHECKPOINT_STORE, "readonly").objectStore(CHECKPOINT_STORE).get(id));
+    }
+    async delete(id) {
+      await this.write((store) => store.delete(id));
+    }
+    async write(operation) {
+      const database = await this.open();
+      await new Promise((resolve, reject) => {
+        const transaction = database.transaction(CHECKPOINT_STORE, "readwrite");
+        operation(transaction.objectStore(CHECKPOINT_STORE));
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error ?? new Error("Checkpoint storage failed."));
+        transaction.onabort = () => reject(transaction.error ?? new Error("Checkpoint storage was aborted."));
+      });
+    }
+    open() {
+      this.database ?? (this.database = new Promise((resolve, reject) => {
+        const opening = indexedDB.open(this.name, 1);
+        opening.onupgradeneeded = () => {
+          if (!opening.result.objectStoreNames.contains(CHECKPOINT_STORE))
+            opening.result.createObjectStore(CHECKPOINT_STORE, { keyPath: "id" });
+        };
+        opening.onsuccess = () => resolve(opening.result);
+        opening.onerror = () => reject(opening.error ?? new Error("Checkpoint storage failed to open."));
+      }));
+      return this.database;
+    }
+  };
+
   // src/application/foundation.ts
   var StoragePersistenceService = class {
     async request() {
@@ -1436,8 +1609,17 @@
       if (typeof crypto.randomUUID === "function")
         return crypto.randomUUID();
       return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    }, patch2 = function(base, changes) {
+      const next = { ...base };
+      for (const [key2, value] of Object.entries(changes)) {
+        if (value === void 0)
+          delete next[key2];
+        else
+          next[key2] = value;
+      }
+      return next;
     };
-    createId = createId2;
+    createId = createId2, patch = patch2;
     Records.createId = createId2;
     async function require2(value, message) {
       const record = await value;
@@ -1446,8 +1628,11 @@
       return record;
     }
     Records.require = require2;
+    Records.patch = patch2;
+    Records.now = () => (/* @__PURE__ */ new Date()).toISOString();
   }
   var createId;
+  var patch;
   var Text = {};
   {
     let required2 = function(value, maxLength, emptyMessage, longMessage, makeError, collapseWhitespace = true) {
@@ -1509,7 +1694,7 @@
   var indexByName;
   var Completion = {};
   {
-    let summarize2 = function(items) {
+    let summarize3 = function(items) {
       const total = items.length;
       const completed = items.filter((item) => item.completed).length;
       const outstanding = total - completed;
@@ -1521,8 +1706,8 @@
         complete: total > 0 && outstanding === 0
       };
     };
-    summarize = summarize2;
-    Completion.summarize = summarize2;
+    summarize = summarize3;
+    Completion.summarize = summarize3;
   }
   var summarize;
   var Dates = {};
@@ -1534,8 +1719,8 @@
       const year = Number(yearText);
       const month = Number(monthText);
       const day = Number(dayText);
-      const date2 = new Date(year, month - 1, day);
-      return date2.getFullYear() === year && date2.getMonth() === month - 1 && date2.getDate() === day;
+      const date = new Date(year, month - 1, day);
+      return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
     }, localDateTimeToIso2 = function(value, timeZone, emptyMessage, invalidMessage, makeError) {
       const normalized = value.trim();
       if (!normalized)
@@ -1568,22 +1753,22 @@
     return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
   }
   function normalizeTwoDecimalCurrencyCode(value) {
-    const currency2 = normalizeCurrencyCode(value);
-    if (!currency2)
+    const currency = normalizeCurrencyCode(value);
+    if (!currency)
       return null;
     try {
-      const options = new Intl.NumberFormat("en", { style: "currency", currency: currency2 }).resolvedOptions();
-      return options.minimumFractionDigits === 2 && options.maximumFractionDigits === 2 ? currency2 : null;
+      const options = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions();
+      return options.minimumFractionDigits === 2 && options.maximumFractionDigits === 2 ? currency : null;
     } catch {
       return null;
     }
   }
   var Temporal = {};
   {
-    let localIsoDate2 = function(date2 = /* @__PURE__ */ new Date()) {
-      const year = date2.getFullYear();
-      const month = String(date2.getMonth() + 1).padStart(2, "0");
-      const day = String(date2.getDate()).padStart(2, "0");
+    let localIsoDate2 = function(date = /* @__PURE__ */ new Date()) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day = String(date.getDate()).padStart(2, "0");
       return `${year}-${month}-${day}`;
     }, classifyTrip2 = function(trip, today = localIsoDate2()) {
       if (trip.endDate < today)
@@ -1599,24 +1784,40 @@
       const [year, month, day] = value.split("-").map(Number);
       return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1, 12);
     }, addDays2 = function(value, days) {
-      const date2 = isoDateAtNoon2(value);
-      date2.setDate(date2.getDate() + days);
-      return localIsoDate2(date2);
+      const date = isoDateAtNoon2(value);
+      date.setDate(date.getDate() + days);
+      return localIsoDate2(date);
     }, startOfIsoWeek2 = function(value) {
-      const date2 = isoDateAtNoon2(value);
-      const day = date2.getDay() || 7;
-      date2.setDate(date2.getDate() - day + 1);
-      return localIsoDate2(date2);
-    }, systemTimeZone2 = function() {
-      try {
-        return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-      } catch {
-        return "UTC";
+      const date = isoDateAtNoon2(value);
+      const day = date.getDay() || 7;
+      date.setDate(date.getDate() - day + 1);
+      return localIsoDate2(date);
+    }, formatter2 = function(locale, options) {
+      const key2 = `${locale ?? ""}|${JSON.stringify(options)}`;
+      let cached = formatters.get(key2);
+      if (!cached) {
+        cached = new Intl.DateTimeFormat(locale, options);
+        if (formatters.size > 200) formatters.clear();
+        formatters.set(key2, cached);
       }
+      return cached;
+    }, systemTimeZone2 = function() {
+      const now = Date.now();
+      if (systemZone && now - systemZone.at < 6e4) return systemZone.zone;
+      let zone;
+      try {
+        zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      } catch {
+        zone = "UTC";
+      }
+      systemZone = { zone, at: now };
+      return zone;
     }, isValidTimeZone2 = function(value) {
       if (!value || typeof value !== "string") return false;
+      if (validZones.has(value)) return true;
       try {
-        new Intl.DateTimeFormat("en-US", { timeZone: value }).format(0);
+        formatter2("en-US", { timeZone: value }).format(0);
+        validZones.add(value);
         return true;
       } catch {
         return false;
@@ -1626,8 +1827,8 @@
       if (!normalized) return fallback;
       if (!isValidTimeZone2(normalized)) throw new RangeError("Invalid IANA time zone.");
       return normalized;
-    }, zonedParts2 = function(date2, timeZone) {
-      const formatter = new Intl.DateTimeFormat("en-CA", {
+    }, zonedParts2 = function(date, timeZone) {
+      const parts = Object.fromEntries(formatter2("en-CA", {
         timeZone: normalizeTimeZone2(timeZone),
         year: "numeric",
         month: "2-digit",
@@ -1636,27 +1837,26 @@
         minute: "2-digit",
         second: "2-digit",
         hourCycle: "h23"
-      });
-      const parts = Object.fromEntries(formatter.formatToParts(date2).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+      }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
       return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
-    }, dateInTimeZone2 = function(date2 = /* @__PURE__ */ new Date(), timeZone = systemTimeZone2()) {
-      const parts = zonedParts2(date2, timeZone);
-      const pad = (value) => String(value).padStart(2, "0");
-      return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
+    }, dateInTimeZone2 = function(date = /* @__PURE__ */ new Date(), timeZone = systemTimeZone2()) {
+      const parts = zonedParts2(date, timeZone);
+      const pad2 = (value) => String(value).padStart(2, "0");
+      return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
     }, instantToTripLocal2 = function(instant, timeZone = systemTimeZone2()) {
       if (!instant) return "";
-      const date2 = instant instanceof Date ? instant : new Date(instant);
-      if (Number.isNaN(date2.getTime())) return "";
-      const parts = zonedParts2(date2, timeZone);
-      const pad = (value) => String(value).padStart(2, "0");
-      return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`;
-    }, offsetMilliseconds2 = function(date2, timeZone) {
-      const parts = zonedParts2(date2, timeZone);
-      return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(date2.getTime() / 1e3) * 1e3;
+      const date = instant instanceof Date ? instant : new Date(instant);
+      if (Number.isNaN(date.getTime())) return "";
+      const parts = zonedParts2(date, timeZone);
+      const pad2 = (value) => String(value).padStart(2, "0");
+      return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}T${pad2(parts.hour)}:${pad2(parts.minute)}`;
+    }, offsetMilliseconds2 = function(date, timeZone) {
+      const parts = zonedParts2(date, timeZone);
+      return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(date.getTime() / 1e3) * 1e3;
     }, parseLocalDateTime2 = function(value) {
       const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
       if (!match) throw new RangeError("Invalid local date-time.");
-      const [year, month, day, hour, minute] = match.slice(1, 6).map(Number);
+      const [year = 0, month = 1, day = 1, hour = 0, minute = 0] = match.slice(1, 6).map(Number);
       const second = Number(match[6] ?? "0");
       const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
       if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second)
@@ -1677,16 +1877,20 @@
     }, resolveEventTimeZone2 = function(event, trip) {
       return normalizeTimeZone2(event?.timeZone, normalizeTimeZone2(trip?.timeZone));
     }, formatTripDateTime2 = function(instant, timeZone, options) {
-      return new Intl.DateTimeFormat(void 0, { ...options, timeZone: normalizeTimeZone2(timeZone) }).format(new Date(instant));
+      return formatter2(void 0, { ...options, timeZone: normalizeTimeZone2(timeZone) }).format(new Date(instant));
     };
-    localIsoDate = localIsoDate2, classifyTrip = classifyTrip2, dayDistance = dayDistance2, isoDateAtNoon = isoDateAtNoon2, addDays = addDays2, startOfIsoWeek = startOfIsoWeek2, systemTimeZone = systemTimeZone2, isValidTimeZone = isValidTimeZone2, normalizeTimeZone = normalizeTimeZone2, zonedParts = zonedParts2, dateInTimeZone = dateInTimeZone2, instantToTripLocal = instantToTripLocal2, offsetMilliseconds = offsetMilliseconds2, parseLocalDateTime = parseLocalDateTime2, localDateTimeToInstant = localDateTimeToInstant2, resolveEventTimeZone = resolveEventTimeZone2, formatTripDateTime = formatTripDateTime2;
+    localIsoDate = localIsoDate2, classifyTrip = classifyTrip2, dayDistance = dayDistance2, isoDateAtNoon = isoDateAtNoon2, addDays = addDays2, startOfIsoWeek = startOfIsoWeek2, formatter = formatter2, systemTimeZone = systemTimeZone2, isValidTimeZone = isValidTimeZone2, normalizeTimeZone = normalizeTimeZone2, zonedParts = zonedParts2, dateInTimeZone = dateInTimeZone2, instantToTripLocal = instantToTripLocal2, offsetMilliseconds = offsetMilliseconds2, parseLocalDateTime = parseLocalDateTime2, localDateTimeToInstant = localDateTimeToInstant2, resolveEventTimeZone = resolveEventTimeZone2, formatTripDateTime = formatTripDateTime2;
     Temporal.localIsoDate = localIsoDate2;
     Temporal.classifyTrip = classifyTrip2;
     Temporal.dayDistance = dayDistance2;
     Temporal.isoDateAtNoon = isoDateAtNoon2;
     Temporal.addDays = addDays2;
     Temporal.startOfIsoWeek = startOfIsoWeek2;
+    const formatters = /* @__PURE__ */ new Map();
+    Temporal.formatter = formatter2;
+    let systemZone;
     Temporal.systemTimeZone = systemTimeZone2;
+    const validZones = /* @__PURE__ */ new Set();
     Temporal.isValidTimeZone = isValidTimeZone2;
     Temporal.normalizeTimeZone = normalizeTimeZone2;
     Temporal.zonedParts = zonedParts2;
@@ -1702,6 +1906,7 @@
   var isoDateAtNoon;
   var addDays;
   var startOfIsoWeek;
+  var formatter;
   var systemTimeZone;
   var isValidTimeZone;
   var normalizeTimeZone;
@@ -1747,16 +1952,1323 @@
     }
   });
 
+  // src/application/selectors.ts
+  var FAR_FUTURE_INSTANT = "9999-12-31T23:59:59.999Z";
+  var FAR_FUTURE_DATE = "9999-12-31";
+  var byText = (a, b) => a.localeCompare(b, void 0, { sensitivity: "base" });
+  var openFirst = (a, b) => a.completed === b.completed ? 0 : a.completed ? 1 : -1;
+  var byName = (a, b) => byText(a.name, b.name) || a.id.localeCompare(b.id);
+  var plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  var inStates = (...states) => (entry) => !entry.tripItem.maybe && states.includes(entry.tripItem.state);
+  var sum = (values) => values.reduce((total, value) => total + value, 0);
+  function indexById(records2) {
+    return new Map(records2.map((record) => [record.id, record]));
+  }
+  function present(value) {
+    return value !== void 0 && value !== null;
+  }
+  function selectPreparation(snapshot) {
+    const items = [...snapshot.preparationTasks].sort((a, b) => openFirst(a, b) || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
+    const base = Completion.summarize(items);
+    return {
+      items,
+      summary: { total: base.total, completed: base.completed, outstanding: base.outstanding, completionPercent: base.percent, complete: base.complete }
+    };
+  }
+  function selectTasks(snapshot) {
+    const important = (task) => task.priority === "important";
+    const items = [...snapshot.tasks].sort((a, b) => openFirst(a, b) || (important(a) === important(b) ? 0 : important(a) ? -1 : 1) || (a.dueAt ?? FAR_FUTURE_INSTANT).localeCompare(b.dueAt ?? FAR_FUTURE_INSTANT) || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
+    const base = Completion.summarize(items);
+    return {
+      items,
+      summary: {
+        total: base.total,
+        completed: base.completed,
+        outstanding: base.outstanding,
+        completionPercent: base.percent,
+        importantOutstanding: items.filter((task) => !task.completed && important(task)).length,
+        scheduledOutstanding: items.filter((task) => !task.completed && Boolean(task.dueAt)).length,
+        complete: base.complete
+      }
+    };
+  }
+  function emptyPackingCounts() {
+    return { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
+  }
+  function writtenOrder(a, b) {
+    const pa = a.tripItem.position;
+    const pb = b.tripItem.position;
+    if (pa !== void 0 && pb !== void 0 && pa !== pb) return pa - pb;
+    if (pa !== void 0 && pb === void 0) return -1;
+    if (pa === void 0 && pb !== void 0) return 1;
+    return a.tripItem.createdAt.localeCompare(b.tripItem.createdAt) || byText(a.item.name, b.item.name);
+  }
+  function selectPacking(snapshot) {
+    const itemsById = indexById(snapshot.items);
+    const entries = snapshot.tripItems.map((tripItem) => {
+      const item = itemsById.get(tripItem.itemId);
+      return item ? { item, tripItem } : void 0;
+    }).filter(present).sort(writtenOrder);
+    const onTripIds = new Set(entries.map((entry) => entry.item.id));
+    const counts = emptyPackingCounts();
+    const decided = entries.filter((entry) => !entry.tripItem.maybe);
+    decided.forEach(({ tripItem }) => {
+      counts[tripItem.state] += 1;
+    });
+    const total = decided.length;
+    const notPacked = counts.need + counts.ready;
+    const departureReady = total - notPacked;
+    return {
+      entries,
+      library: [...snapshot.items].sort((a, b) => byText(ItemCategories.value(a), ItemCategories.value(b)) || byText(a.name, b.name)).map((item) => ({ item, onTrip: onTripIds.has(item.id) })),
+      categories: ItemCategories.list(snapshot.items),
+      summary: { total, notPacked, departureReady, completionPercent: total === 0 ? 0 : Math.round(departureReady / total * 100), counts }
+    };
+  }
+  var CADENCE_RANK = { daily: 0, weekly: 1, flexible: 2 };
+  function selectGoalsHabits(snapshot) {
+    const goals = [...snapshot.goals].sort((a, b) => openFirst(a, b) || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
+    const habits = [...snapshot.habits].sort((a, b) => CADENCE_RANK[a.cadence] - CADENCE_RANK[b.cadence] || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
+    const goalSummary = Completion.summarize(goals);
+    return {
+      goals,
+      habits,
+      summary: {
+        goalsTotal: goalSummary.total,
+        goalsCompleted: goalSummary.completed,
+        goalsOutstanding: goalSummary.outstanding,
+        goalCompletionPercent: goalSummary.percent,
+        habitsTotal: habits.length,
+        dailyHabits: habits.filter((habit) => habit.cadence === "daily").length,
+        weeklyHabits: habits.filter((habit) => habit.cadence === "weekly").length,
+        flexibleHabits: habits.filter((habit) => habit.cadence === "flexible").length
+      }
+    };
+  }
+  function selectMoneySummary(snapshot, now, timeZone = Temporal.systemTimeZone()) {
+    if (snapshot.moneyCatalog)
+      return snapshot.moneyCatalog;
+    const settings = snapshot.moneySettings ?? {
+      tripId: snapshot.tripId,
+      currency: snapshot.defaultCurrency || "INR",
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString()
+    };
+    const categoryById = indexById(snapshot.expenseCategories);
+    const expenseById = indexById(snapshot.expenses);
+    const expenses = snapshot.expenses.map((expense) => {
+      const category = expense.categoryId ? categoryById.get(expense.categoryId) : void 0;
+      return category ? { expense, category } : { expense };
+    }).sort((a, b) => b.expense.occurredOn.localeCompare(a.expense.occurredOn) || b.expense.createdAt.localeCompare(a.expense.createdAt));
+    const payables = snapshot.payables.map((payable) => {
+      const category = payable.categoryId ? categoryById.get(payable.categoryId) : void 0;
+      const linkedExpense = payable.expenseId ? expenseById.get(payable.expenseId) : void 0;
+      return { payable, ...category ? { category } : {}, ...linkedExpense ? { linkedExpense } : {} };
+    }).sort((a, b) => Number(a.payable.paid) - Number(b.payable.paid) || (a.payable.dueDate ?? FAR_FUTURE_DATE).localeCompare(b.payable.dueDate ?? FAR_FUTURE_DATE) || a.payable.title.localeCompare(b.payable.title));
+    const actualByCategory = /* @__PURE__ */ new Map();
+    let uncategorizedActual = 0;
+    snapshot.expenses.forEach((expense) => {
+      if (!expense.categoryId)
+        uncategorizedActual += expense.amount;
+      else
+        actualByCategory.set(expense.categoryId, (actualByCategory.get(expense.categoryId) ?? 0) + expense.amount);
+    });
+    const budgetByCategory = new Map(snapshot.categoryBudgets.map((budget) => [budget.categoryId, budget]));
+    const relevantCategoryIds = /* @__PURE__ */ new Set([
+      ...snapshot.categoryBudgets.map((budget) => budget.categoryId),
+      ...snapshot.expenses.flatMap((expense) => expense.categoryId ? [expense.categoryId] : [])
+    ]);
+    const categorySummaries = [...relevantCategoryIds].map((categoryId) => {
+      const category = categoryById.get(categoryId);
+      if (!category)
+        return void 0;
+      const budget = budgetByCategory.get(categoryId);
+      const actual2 = actualByCategory.get(categoryId) ?? 0;
+      return { category, actual: actual2, ...budget ? { budget, remaining: budget.amount - actual2 } : {} };
+    }).filter(present).sort((a, b) => byText(a.category.name, b.category.name));
+    const categoryManagement = snapshot.expenseCategories.map((category) => {
+      const budgetCount = snapshot.categoryBudgets.filter((budget) => budget.categoryId === category.id).length;
+      const expenseCount = snapshot.expenses.filter((expense) => expense.categoryId === category.id).length;
+      const payableCount = snapshot.payables.filter((payable) => payable.categoryId === category.id).length;
+      return { category, budgetCount, expenseCount, payableCount, referenceCount: budgetCount + expenseCount + payableCount };
+    }).sort((a, b) => byText(a.category.name, b.category.name));
+    const actual = sum(snapshot.expenses.map((expense) => expense.amount));
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
+    return {
+      tripId: snapshot.tripId,
+      settings,
+      expenses,
+      payables,
+      categories: [...snapshot.expenseCategories].sort((a, b) => byText(a.name, b.name)),
+      categorySummaries,
+      categoryManagement,
+      uncategorizedActual,
+      currencyLocked: settings.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0,
+      summary: {
+        actual,
+        allocated: sum(snapshot.categoryBudgets.map((budget) => budget.amount)),
+        spentToday: sum(snapshot.expenses.filter((expense) => expense.occurredOn === today).map((expense) => expense.amount)),
+        payableCount: outstandingPayables.length,
+        payableAmount: sum(outstandingPayables.map((payable) => payable.amount ?? 0)),
+        ...settings.budgetAmount !== void 0 ? { planned: settings.budgetAmount, remaining: settings.budgetAmount - actual } : {}
+      }
+    };
+  }
+  function selectItinerary(snapshot, now, trip) {
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const money2 = selectMoneySummary(snapshot, now, timeZone);
+    const peopleById = indexById(snapshot.people);
+    const documentsById = indexById(snapshot.documents);
+    const expensesById = new Map(money2.expenses.map((entry) => [entry.expense.id, entry]));
+    const events = [...snapshot.itineraryEvents].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    const entries = events.map((event) => ({
+      event,
+      timeZone: Temporal.resolveEventTimeZone(event, trip),
+      people: event.personIds.map((id) => peopleById.get(id)).filter(present),
+      documents: event.documentIds.map((id) => documentsById.get(id)).filter(present),
+      expenses: (event.expenseIds ?? []).map((id) => expensesById.get(id)).filter(present)
+    }));
+    const nowIso = now.toISOString();
+    const upcoming = events.filter((event) => !event.completed && event.startsAt >= nowIso);
+    const next = upcoming[0];
+    return {
+      entries,
+      peopleOptions: [...snapshot.people].sort(byName),
+      expenseOptions: money2.expenses,
+      summary: {
+        total: events.length,
+        completed: events.filter((event) => Boolean(event.completed)).length,
+        upcoming: upcoming.length,
+        past: events.filter((event) => event.startsAt < nowIso).length,
+        ...next ? { nextStartsAt: next.startsAt, nextTimeZone: Temporal.resolveEventTimeZone(next, trip) } : {}
+      },
+      timeZone
+    };
+  }
+  function selectRemember(snapshot, trip) {
+    const peopleById = indexById(snapshot.people);
+    const placesById = indexById(snapshot.places);
+    const journal = [...snapshot.journalEntries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+    const finalReflection = journal.find((entry) => entry.type === "final-reflection");
+    const journalEntries = journal.filter((entry) => entry.type !== "final-reflection");
+    const newestFirst = (a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt);
+    const encounters = snapshot.encounters.map((encounter) => {
+      const person = peopleById.get(encounter.personId);
+      return person ? { encounter, person } : void 0;
+    }).filter(present).sort((a, b) => newestFirst(a.encounter, b.encounter));
+    const places = snapshot.placeVisits.map((visit) => {
+      const place = placesById.get(visit.placeId);
+      return place ? { visit, place } : void 0;
+    }).filter(present).sort((a, b) => newestFirst(a.visit, b.visit));
+    return {
+      timeZone: trip.timeZone ?? Temporal.systemTimeZone(),
+      journalEntries,
+      encounters,
+      places,
+      peopleOptions: [...snapshot.people].sort(byName),
+      placeOptions: [...snapshot.places].sort(byName),
+      summary: { journalEntries: journalEntries.length, peopleMet: encounters.length, placesVisited: places.length, hasFinalReflection: Boolean(finalReflection) },
+      ...finalReflection ? { finalReflection } : {}
+    };
+  }
+  function selectImportantNotes(journalEntries, today) {
+    return journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  function taskDueDate(task, timeZone) {
+    return task.dueAt ? Temporal.dateInTimeZone(new Date(task.dueAt), timeZone) : void 0;
+  }
+  var dueBy = (task, timeZone, cutoff) => {
+    const due = taskDueDate(task, timeZone);
+    return due !== void 0 && due <= cutoff;
+  };
+  function reminderWindow(event) {
+    const startMs = new Date(event.startsAt).getTime();
+    const minutes = event.reminderMinutesBefore ?? 0;
+    return { startMs, triggerMs: startMs - minutes * 6e4, visibleUntilMs: minutes === 0 ? startMs + 15 * 6e4 : startMs };
+  }
+  function reminderIsActive(event, now) {
+    if (event.completed || event.reminderMinutesBefore === void 0) return false;
+    const window2 = reminderWindow(event);
+    return now.getTime() >= window2.triggerMs && now.getTime() <= window2.visibleUntilMs;
+  }
+  function inHabitPeriod(checkInDate, referenceDate, cadence) {
+    if (cadence === "daily" || cadence === "flexible")
+      return checkInDate === referenceDate;
+    const start = Temporal.startOfIsoWeek(referenceDate);
+    const end = Temporal.addDays(start, 6);
+    return checkInDate >= start && checkInDate <= end;
+  }
+  function habitStatuses(habits, checkIns, today, active) {
+    return [...habits].sort((a, b) => CADENCE_RANK[a.cadence] - CADENCE_RANK[b.cadence] || byText(a.title, b.title)).map((habit) => ({
+      habit,
+      satisfied: checkIns.some((checkIn) => checkIn.habitId === habit.id && inHabitPeriod(checkIn.date, today, habit.cadence)),
+      due: active && habit.cadence !== "flexible",
+      periodLabel: habit.cadence === "daily" ? "Today" : habit.cadence === "weekly" ? "This week" : "Optional today"
+    }));
+  }
+  function selectTripStatus(snapshot, trip, reference = /* @__PURE__ */ new Date()) {
+    const now = reference instanceof Date ? reference : Temporal.isoDateAtNoon(reference);
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const temporal = Temporal.classifyTrip(trip, today);
+    const phase = temporal === "upcoming" ? "departure" : temporal === "past" ? "closure" : today === trip.endDate ? "return" : "active";
+    const preparation = selectPreparation(snapshot);
+    const tasks = selectTasks(snapshot);
+    const packing = selectPacking(snapshot);
+    const money2 = selectMoneySummary(snapshot, now, timeZone);
+    const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
+    const packingOutstandingByPhase = {
+      departure: packing.entries.filter(inStates("need", "ready")).length,
+      active: packing.entries.filter(inStates("need", "ready", "packed")).length,
+      return: packing.entries.filter(inStates("with-me", "packed")).length,
+      closure: packing.entries.filter(inStates("packed", "with-me", "return-packed")).length
+    };
+    const openTasks = tasks.items.filter((task) => !task.completed);
+    const tasksOutstandingByPhase = {
+      departure: openTasks.filter((task) => dueBy(task, timeZone, trip.startDate)).length,
+      active: openTasks.filter((task) => dueBy(task, timeZone, today)).length,
+      return: openTasks.filter((task) => dueBy(task, timeZone, trip.endDate)).length,
+      closure: openTasks.length
+    };
+    const payables = money2.payables.map((entry) => entry.payable);
+    const unpaidDueBy = (cutoff) => payables.filter((payable) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= cutoff).length;
+    const payablesOutstandingByPhase = {
+      departure: unpaidDueBy(trip.startDate),
+      active: unpaidDueBy(today),
+      return: payables.filter((payable) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate)).length,
+      closure: payables.filter((payable) => !payable.paid).length
+    };
+    const habitsOutstanding = phase === "active" ? habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, true).filter((habit) => habit.due && !habit.satisfied).length : 0;
+    const remindersOutstanding = phase === "active" ? snapshot.itineraryEvents.filter((event) => reminderIsActive(event, now)).length : 0;
+    const overBudget = phase === "active" && money2.summary.remaining !== void 0 && money2.summary.remaining < 0;
+    const packingOutstanding = packingOutstandingByPhase[phase];
+    const tasksOutstanding = tasksOutstandingByPhase[phase];
+    const payablesOutstanding = payablesOutstandingByPhase[phase];
+    const issues = [];
+    let status;
+    if (phase === "departure") {
+      if (preparationOutstanding) issues.push(`${plural(preparationOutstanding, "preparation task", "preparation tasks")}`);
+      if (packingOutstanding) issues.push(`${plural(packingOutstanding, "item", "items")} not departure-ready`);
+      if (tasksOutstanding) issues.push(`${plural(tasksOutstanding, "task", "tasks")} due by departure`);
+      if (payablesOutstanding) issues.push(`${plural(payablesOutstanding, "payment", "payments")} due by departure`);
+      const relevantTotal = preparation.items.length + packing.summary.total + tasks.items.filter((task) => dueBy(task, timeZone, trip.startDate)).length + payables.filter((payable) => Boolean(payable.dueDate) && (payable.dueDate ?? "") <= trip.startDate).length;
+      status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
+    } else if (phase === "active") {
+      if (preparationOutstanding) issues.push(`${preparationOutstanding} unresolved preparation ${preparationOutstanding === 1 ? "item" : "items"}`);
+      if (tasksOutstanding) issues.push(`${tasksOutstanding} due ${tasksOutstanding === 1 ? "task" : "tasks"}`);
+      if (habitsOutstanding) issues.push(`${habitsOutstanding} due ${habitsOutstanding === 1 ? "habit" : "habits"}`);
+      if (packingOutstanding) issues.push(`${packingOutstanding} ${packingOutstanding === 1 ? "item needs" : "items need"} attention`);
+      if (remindersOutstanding) issues.push(`${remindersOutstanding} active ${remindersOutstanding === 1 ? "reminder" : "reminders"}`);
+      if (payablesOutstanding) issues.push(`${payablesOutstanding} due ${payablesOutstanding === 1 ? "payment" : "payments"}`);
+      if (overBudget) issues.push("trip budget exceeded");
+      status = issues.length ? "needs-attention" : "in-progress";
+    } else if (phase === "return") {
+      if (packingOutstanding) issues.push(`${plural(packingOutstanding, "item", "items")} still need return action`);
+      if (tasksOutstanding) issues.push(`${plural(tasksOutstanding, "task", "tasks")} due by return`);
+      if (payablesOutstanding) issues.push(`${plural(payablesOutstanding, "payment", "payments")} due by return`);
+      status = issues.length ? "needs-attention" : "ready";
+    } else {
+      if (packingOutstanding) issues.push(`${packingOutstanding} carried ${packingOutstanding === 1 ? "item is" : "items are"} not confirmed home`);
+      if (tasksOutstanding) issues.push(`${tasksOutstanding} open ${tasksOutstanding === 1 ? "task" : "tasks"}`);
+      if (payablesOutstanding) issues.push(`${payablesOutstanding} outstanding ${payablesOutstanding === 1 ? "payment" : "payments"}`);
+      status = issues.length ? "needs-attention" : "complete";
+    }
+    return {
+      status,
+      phase,
+      issues,
+      preparationTotal: preparation.items.length,
+      preparationOutstanding,
+      packingTotal: packing.summary.total,
+      packingOutstanding,
+      tasksTotal: tasks.items.length,
+      tasksOutstanding,
+      habitsOutstanding,
+      remindersOutstanding,
+      payablesTotal: payables.length,
+      payablesOutstanding,
+      spentToday: money2.summary.spentToday,
+      ...money2.summary.remaining !== void 0 ? { remainingBudget: money2.summary.remaining } : {}
+    };
+  }
+  function selectTravel(snapshot, trip, now) {
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const preparation = selectPreparation(snapshot);
+    const tasks = selectTasks(snapshot);
+    const packing = selectPacking(snapshot);
+    const itinerary = selectItinerary(snapshot, now, trip);
+    const goalsHabits = selectGoalsHabits(snapshot);
+    const money2 = selectMoneySummary(snapshot, now, timeZone);
+    const tripStatus = selectTripStatus(snapshot, trip, now);
+    const importantNotes = selectImportantNotes(snapshot.journalEntries, today);
+    const status = Temporal.classifyTrip(trip, today);
+    const active = status === "active";
+    const eventDate = (entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
+    const todayEvents = itinerary.entries.filter((entry) => eventDate(entry) === today);
+    const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && new Date(entry.event.startsAt).getTime() >= now.getTime());
+    const upcomingEvents = upcoming.filter((entry) => eventDate(entry) !== today).slice(0, 4);
+    const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active);
+    const packingAttention = packing.entries.filter(inStates("need", "ready", "packed"));
+    const withMe = packing.entries.filter(inStates("with-me"));
+    const activeReminders = itinerary.entries.filter((entry) => reminderIsActive(entry.event, now)).map((entry) => {
+      const window2 = reminderWindow(entry.event);
+      return {
+        entry,
+        triggerAt: new Date(window2.triggerMs).toISOString(),
+        minutesUntilStart: Math.max(0, Math.ceil((window2.startMs - now.getTime()) / 6e4))
+      };
+    }).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
+    const duePayables = money2.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= today);
+    const dueHabits = habits.filter((habit) => habit.due);
+    const preparationOutstanding = preparation.items.filter((task) => !task.completed);
+    const tasksOutstanding = tasks.items.filter((task) => !task.completed);
+    const goalsOutstanding = goalsHabits.goals.filter((goal) => !goal.completed);
+    const nextEvent = upcoming[0];
+    return {
+      trip,
+      context: {
+        status,
+        today,
+        dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1,
+        ...active ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {}
+      },
+      summary: {
+        taskCount: tasksOutstanding.length,
+        goalCount: goalsOutstanding.length,
+        preparationAttentionCount: preparationOutstanding.length,
+        habitsDue: dueHabits.length,
+        habitsSatisfied: dueHabits.filter((habit) => habit.satisfied).length,
+        itemAttentionCount: packingAttention.length,
+        withMeCount: withMe.length,
+        reminderCount: activeReminders.length,
+        importantNoteCount: importantNotes.length,
+        spentToday: money2.summary.spentToday,
+        payableDueCount: duePayables.length,
+        ...money2.summary.remaining !== void 0 ? { remainingBudget: money2.summary.remaining } : {},
+        ...nextEvent ? { nextEvent } : {}
+      },
+      todayEvents,
+      upcomingEvents,
+      preparationOutstanding,
+      preparationCompleted: preparation.items.filter((task) => task.completed),
+      tasksOutstanding,
+      tasksCompleted: tasks.items.filter((task) => task.completed),
+      goalsOutstanding,
+      goalsCompleted: goalsHabits.goals.filter((goal) => goal.completed),
+      habits,
+      packingAttention,
+      withMe,
+      activeReminders,
+      importantNotes,
+      duePayables,
+      money: money2,
+      tripStatus
+    };
+  }
+  var TripSelectors = Object.freeze({
+    selectPreparation,
+    selectTasks,
+    selectPacking,
+    selectGoalsHabits,
+    selectMoneySummary,
+    selectItinerary,
+    selectRemember,
+    selectTripStatus,
+    selectTravel
+  });
+
+  // src/application/item-knowledge.ts
+  var CATEGORY_KEYWORDS = [
+    ["Electronics", ["charger", "cable", "adapter", "adaptor", "phone", "laptop", "tablet", "ipad", "kindle", "headphone", "earphone", "earbuds", "airpods", "power bank", "powerbank", "camera", "battery", "batteries", "usb", "plug", "watch", "speaker", "hard drive", "sd card", "tripod", "mouse", "keyboard"]],
+    ["Clothing", ["shirt", "t-shirt", "tee", "trouser", "pants", "jeans", "shorts", "dress", "skirt", "sock", "underwear", "jacket", "coat", "sweater", "hoodie", "scarf", "hat", "cap", "shoe", "sandal", "slipper", "boots", "swimsuit", "swimwear", "belt", "gloves", "kurta", "saree", "pyjama", "pajama", "raincoat", "sneakers"]],
+    ["Personal care", ["toothbrush", "toothpaste", "floss", "shampoo", "conditioner", "soap", "body wash", "deodorant", "razor", "shaver", "comb", "brush", "moisturiser", "moisturizer", "lotion", "sunscreen", "sunblock", "lip balm", "perfume", "cologne", "towel", "makeup", "cleanser", "hair tie", "nail clipper", "tissues", "wipes", "sanitizer", "sanitiser"]],
+    ["Medicines", ["medicine", "tablet", "pills", "paracetamol", "ibuprofen", "aspirin", "antacid", "antihistamine", "inhaler", "insulin", "vitamins", "bandage", "band-aid", "plaster", "first aid", "ors", "prescription", "eye drops", "mosquito", "repellent"]],
+    ["Books & documents", ["passport", "visa", "ticket", "boarding pass", "id card", "licence", "license", "insurance", "book", "notebook", "journal", "pen", "wallet", "cards", "cash", "itinerary", "aadhaar", "pan card", "forex"]]
+  ];
+  var ESCAPE = /[.*+?^${}()|[\]\\]/g;
+  var MATCHERS = CATEGORY_KEYWORDS.map(([category, keywords]) => ({
+    category,
+    pattern: new RegExp(`\\b(${keywords.map((keyword) => keyword.replace(ESCAPE, "\\$&")).join("|")})s?\\b`, "i")
+  }));
+  function guessItemCategory(name) {
+    const normalized = name.trim();
+    if (!normalized) return void 0;
+    if (/\b(pain|headache|fever|allergy)\b/i.test(normalized)) return "Medicines";
+    return MATCHERS.find(({ pattern }) => pattern.test(normalized))?.category;
+  }
+  var STARTER_ITEMS = [
+    { name: "Passport", category: "Books & documents", essential: true },
+    { name: "Wallet", category: "Books & documents", essential: true },
+    { name: "Phone", category: "Electronics", essential: true },
+    { name: "Phone charger", category: "Electronics", essential: true },
+    { name: "Power bank", category: "Electronics", essential: false },
+    { name: "Travel adapter", category: "Electronics", essential: false },
+    { name: "Earphones", category: "Electronics", essential: true },
+    { name: "Laptop", category: "Electronics", essential: false },
+    { name: "Laptop charger", category: "Electronics", essential: false },
+    { name: "Toothbrush", category: "Personal care", essential: true },
+    { name: "Toothpaste", category: "Personal care", essential: true },
+    { name: "Deodorant", category: "Personal care", essential: true },
+    { name: "Sunscreen", category: "Personal care", essential: false },
+    { name: "Razor", category: "Personal care", essential: false },
+    { name: "Glasses", category: "Personal care", essential: false },
+    { name: "Medicines", category: "Medicines", essential: true },
+    { name: "T-shirts", category: "Clothing", essential: true },
+    { name: "Underwear", category: "Clothing", essential: true },
+    { name: "Socks", category: "Clothing", essential: true },
+    { name: "Sleepwear", category: "Clothing", essential: false },
+    { name: "Jacket", category: "Clothing", essential: false },
+    { name: "Comfortable shoes", category: "Clothing", essential: false },
+    { name: "Water bottle", category: "Miscellaneous", essential: false },
+    { name: "House keys", category: "Miscellaneous", essential: true }
+  ];
+
+  // src/application/capture.ts
+  var CAPTURE_KINDS = ["thing", "task", "event", "expense", "person", "rhythm", "note"];
+  var CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb)`;
+  var NUMBER = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
+  var CURRENCY_WORD = /[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb)(?=\s|\d|$)/i;
+  var MONEY_LEADING = new RegExp(String.raw`^${CURRENCY}\s*${NUMBER}\s+(.+)$`, "i");
+  var MONEY_TRAILING = new RegExp(String.raw`^(.+?)\s+${CURRENCY}\s*${NUMBER}$`, "i");
+  var MONEY_SUFFIX_CURRENCY = new RegExp(String.raw`^${NUMBER}\s*${CURRENCY}\s+(.+)$`, "i");
+  var BARE_NUMBER_LEADING = new RegExp(String.raw`^${NUMBER}\s+(.+)$`);
+  var BARE_NUMBER_TRAILING = new RegExp(String.raw`^(.+?)\s+${NUMBER}$`);
+  var SPENDING = [
+    ["Transport", ["taxi", "cab", "uber", "ola", "lyft", "grab", "metro", "subway", "bus", "train", "flight", "fuel", "petrol", "diesel", "gas", "parking", "toll", "auto", "rickshaw", "tuktuk", "ferry", "tram", "fare", "car"]],
+    ["Food", ["dinner", "lunch", "breakfast", "brunch", "coffee", "tea", "chai", "snack", "snacks", "restaurant", "cafe", "drinks", "beer", "wine", "groceries", "food", "meal", "dessert", "ice cream", "water"]],
+    ["Stay", ["hotel", "hostel", "airbnb", "room", "stay", "lodge", "homestay", "rent", "deposit"]],
+    ["Activities", ["museum", "entry", "tour", "show", "tickets", "ticket", "concert", "park", "guide", "spa", "class"]],
+    ["Shopping", ["souvenir", "souvenirs", "gift", "gifts", "shopping", "clothes", "market"]],
+    ["Other", ["tip", "fee", "sim", "laundry", "atm", "charges", "visa"]]
+  ];
+  var TASK_VERBS = [
+    "call",
+    "email",
+    "mail",
+    "book",
+    "buy",
+    "pay",
+    "confirm",
+    "cancel",
+    "renew",
+    "print",
+    "send",
+    "pick up",
+    "pickup",
+    "return",
+    "collect",
+    "check in",
+    "check-in",
+    "check out",
+    "check-out",
+    "submit",
+    "apply",
+    "message",
+    "text",
+    "whatsapp",
+    "order",
+    "reserve",
+    "exchange",
+    "withdraw",
+    "top up",
+    "recharge",
+    "download",
+    "upload",
+    "fill",
+    "sign",
+    "schedule",
+    "ask",
+    "tell",
+    "find",
+    "get",
+    "change",
+    "update",
+    "backup",
+    "back up",
+    "remind",
+    "water the",
+    "lock",
+    "drop off"
+  ];
+  var TASK_PATTERN = new RegExp(String.raw`^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)?\s*(${TASK_VERBS.map((verb) => verb.replace(/[-]/g, "\\-")).join("|")})\b`, "i");
+  var EXPLICIT_PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person)\s*[:\-]\s*/i;
+  var WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  var MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  var TIME_12H = /\b(?:at\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/i;
+  var TIME_24H = /\b(?:at\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/;
+  var DAY_WORDS = /\b(today|tonight|tomorrow|tmrw|tmr|day after tomorrow)\b/i;
+  var WEEKDAY = new RegExp(String.raw`\b(?:on\s+|this\s+|next\s+)?(${WEEKDAYS.join("|")}|${WEEKDAYS.map((day) => day.slice(0, 3)).join("|")})\b`, "i");
+  var DATE_DAY_MONTH = new RegExp(String.raw`\b(?:on\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(${MONTHS.join("|")})[a-z]*\b`, "i");
+  var DATE_MONTH_DAY = new RegExp(String.raw`\b(?:on\s+)?(${MONTHS.join("|")})[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b`, "i");
+  var PART_OF_DAY = /\b(?:in the\s+)?(morning|afternoon|evening|night)\b/i;
+  var pad = (value) => String(value).padStart(2, "0");
+  var tidy = (text) => text.replace(/\s+/g, " ").replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, "").trim();
+  var sentence = (text) => {
+    const cleaned = tidy(text);
+    return cleaned ? cleaned.charAt(0).toLocaleUpperCase() + cleaned.slice(1) : cleaned;
+  };
+  var parseAmount = (raw) => Number(raw.replace(/,/g, ""));
+  function guessSpendingCategory(text) {
+    const lower = text.toLocaleLowerCase();
+    return SPENDING.find(([, words]) => words.some((word) => new RegExp(String.raw`\b${word}s?\b`).test(lower)))?.[0];
+  }
+  var DAY_TOKEN = String.raw`(?:today|tonight|tomorrow|${WEEKDAYS.join("|")}|${WEEKDAYS.map((day) => day.slice(0, 3)).join("|")}|\d{1,2}(?:st|nd|rd|th)?\s+(?:${MONTHS.join("|")})[a-z]*|(?:${MONTHS.join("|")})[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?)`;
+  var DAY_RANGE = new RegExp(String.raw`\b(?:from\s+)?(?:on\s+)?(${DAY_TOKEN})\s*(?:to|till|until|through|thru|–|—|-)\s*(?:the\s+)?(${DAY_TOKEN})\b`, "i");
+  var FOR_NIGHTS = /\bfor\s+(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+(nights?|days?)\b/i;
+  var COUNTS = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  function findWhenAndUntil(text, context) {
+    let body = text;
+    let lastToken;
+    let nights;
+    const range = DAY_RANGE.exec(body);
+    if (range?.[1] && range[2]) {
+      body = `${body.slice(0, range.index)} ${range[1]} ${body.slice(range.index + range[0].length)}`;
+      lastToken = range[2];
+    } else {
+      const stay = FOR_NIGHTS.exec(body);
+      if (stay?.[1] && stay[2]) {
+        const count = COUNTS[stay[1].toLowerCase()] ?? Number(stay[1]);
+        nights = /night/i.test(stay[2]) ? count : count - 1;
+        body = `${body.slice(0, stay.index)} ${body.slice(stay.index + stay[0].length)}`;
+      }
+    }
+    const found = findWhen(tidy(body), context);
+    if (!found) return { found };
+    let until2;
+    if (lastToken) {
+      const from = { now: new Date(Temporal.localDateTimeToInstant(`${found.date}T12:00`, context.timeZone)), timeZone: context.timeZone };
+      until2 = findWhen(lastToken, from)?.date;
+    } else if (nights && nights > 0) {
+      until2 = Temporal.addDays(found.date, nights);
+    }
+    return { found, ...until2 && until2 > found.date ? { until: until2 } : {} };
+  }
+  function findWhen(text, context) {
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    let rest = text;
+    let date;
+    let hour;
+    let minute = 0;
+    const take = (pattern) => {
+      const match = pattern.exec(rest);
+      if (match) rest = `${rest.slice(0, match.index)} ${rest.slice(match.index + match[0].length)}`;
+      return match;
+    };
+    const time12 = take(TIME_12H);
+    if (time12) {
+      const base = Number(time12[1]) % 12;
+      hour = time12[3]?.toLowerCase() === "pm" ? base + 12 : base;
+      minute = Number(time12[2] ?? 0);
+    } else {
+      const time24 = take(TIME_24H);
+      if (time24) {
+        hour = Number(time24[1]);
+        minute = Number(time24[2]);
+      }
+    }
+    const dayWord = take(DAY_WORDS);
+    if (dayWord) {
+      const word = dayWord[1]?.toLowerCase() ?? "";
+      const offset = word === "day after tomorrow" ? 2 : word.startsWith("tom") || word.startsWith("tm") ? 1 : 0;
+      date = Temporal.addDays(today, offset);
+      if (word === "tonight" && hour === void 0) hour = 20;
+    }
+    if (!date) {
+      const weekday2 = take(WEEKDAY);
+      if (weekday2) {
+        const name = weekday2[1]?.toLowerCase() ?? "";
+        const target = WEEKDAYS.findIndex((day) => day.startsWith(name.slice(0, 3)));
+        const current = Temporal.isoDateAtNoon(today).getDay();
+        let offset = (target - current + 7) % 7;
+        if (/next\s/i.test(weekday2[0]) && offset === 0) offset = 7;
+        date = Temporal.addDays(today, offset);
+      }
+    }
+    if (!date) {
+      const dayMonth = take(DATE_DAY_MONTH);
+      const monthDay = dayMonth ? null : take(DATE_MONTH_DAY);
+      const day = Number(dayMonth?.[1] ?? monthDay?.[2]);
+      const monthName = (dayMonth?.[2] ?? monthDay?.[1] ?? "").toLowerCase().slice(0, 3);
+      const month = MONTHS.indexOf(monthName) + 1;
+      if (month > 0 && day >= 1 && day <= 31) {
+        const year = Number(today.slice(0, 4));
+        let candidate = `${year}-${pad(month)}-${pad(day)}`;
+        if (candidate < Temporal.addDays(today, -30)) candidate = `${year + 1}-${pad(month)}-${pad(day)}`;
+        date = candidate;
+      }
+    }
+    if (hour === void 0) {
+      const part = take(PART_OF_DAY);
+      if (part) hour = { morning: 9, afternoon: 14, evening: 18, night: 20 }[part[1]?.toLowerCase()] ?? void 0;
+      else if (!date) return void 0;
+    }
+    const hasTime = hour !== void 0;
+    if (!date) {
+      const clock2 = Temporal.zonedParts(context.now, context.timeZone);
+      const passed = (hour ?? 0) < clock2.hour || (hour ?? 0) === clock2.hour && minute <= clock2.minute;
+      date = passed ? Temporal.addDays(today, 1) : today;
+    }
+    return { date, hour: hour ?? 12, minute, hasTime, rest: tidy(rest.replace(/\s+(at|on|by)\s*$/i, "")) };
+  }
+  var TO_GET_PREFIX = /^(?:buy|get|borrow)\s+(?:a\s+|an\s+|some\s+|new\s+)?/i;
+  var BOOKED = /\b(?:tickets?|pass(?:es)?|visas?|insurance|bookings?|reservations?|sim\s+recharge)\b/i;
+  var TO_GET_NOTE = /^(?:to\s+)?(?:buy|get|borrow|find)$/i;
+  function thingFrom(raw) {
+    let text = tidy(raw.replace(/^(?:pack|bring|take|carry|don'?t forget)\s+(?:my\s+|the\s+)?/i, ""));
+    const getPrefix = TO_GET_PREFIX.exec(text);
+    if (getPrefix) text = tidy(text.slice(getPrefix[0].length));
+    const maybe = /\?+$/.test(text);
+    text = tidy(text.replace(/\?+$/, ""));
+    const noteMatch = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(text);
+    const noteText = noteMatch?.[2] && !/^\d{1,3}$/.test(noteMatch[2].trim()) ? tidy(noteMatch[2]) : void 0;
+    if (noteText !== void 0 && noteMatch?.[1]) text = tidy(noteMatch[1]);
+    const toGet = Boolean(getPrefix) || noteText !== void 0 && TO_GET_NOTE.test(noteText);
+    const leading = /^(\d{1,3})\s*x?\s+(.+)$/i.exec(text);
+    const trailing = leading ? null : /^(.+?)\s*(?:x\s*(\d{1,3})|\((\d{1,3})\))$/i.exec(text);
+    const quantity = Number(leading?.[1] ?? trailing?.[2] ?? trailing?.[3] ?? 1);
+    const name = sentence(leading?.[2] ?? trailing?.[1] ?? text);
+    if (!name) return void 0;
+    const category = guessItemCategory(name);
+    return {
+      name,
+      ...quantity > 1 ? { quantity } : {},
+      ...maybe ? { maybe: true } : {},
+      ...noteText && !TO_GET_NOTE.test(noteText) ? { note: noteText } : {},
+      ...category ? { category } : {},
+      ...toGet ? { toGet: true } : {}
+    };
+  }
+  function asThing(raw) {
+    const thing = thingFrom(raw);
+    if (!thing) return { kind: "thing", text: sentence(raw) };
+    const { name, ...rest } = thing;
+    return { kind: "thing", text: name, ...rest };
+  }
+  var GROUP_HEADING = /^([^,:\d][^,:]{0,38}?)\s*(?::|\s[-–—]\s)\s*(.+)$/;
+  var LIST_SEPARATORS = /\s*[,;]\s*|\s+[-–—]\s+/;
+  function splitThings(body) {
+    const parts = [];
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index < body.length; index += 1) {
+      const char = body[index];
+      if (char === "(") depth += 1;
+      else if (char === ")") depth = Math.max(0, depth - 1);
+      if (depth > 0) continue;
+      const rest = body.slice(index);
+      const separator = /^(?:\s*[,;]\s*|\s+[-–—]\s+)/.exec(rest);
+      if (separator && (char === "," || char === ";" || /\s/.test(char ?? ""))) {
+        parts.push(body.slice(start, index));
+        index += separator[0].length - 1;
+        start = index + 1;
+      }
+    }
+    parts.push(body.slice(start));
+    return parts;
+  }
+  function parseThingsLine(input) {
+    const text = tidy(input);
+    const heading = GROUP_HEADING.exec(text);
+    const group = heading?.[1] && heading[2] ? sentence(heading[1]) : void 0;
+    const body = heading?.[2] && group ? heading[2] : text;
+    const items = splitThings(body).map(thingFrom).filter((item) => item !== void 0);
+    if (!items.length || !group && items.length < 2) return void 0;
+    return { ...group ? { group } : {}, items };
+  }
+  function parseList(text) {
+    return text.split(/\r?\n/).flatMap((raw) => {
+      const line = tidy(raw.replace(/^\s*[-*•]\s+/, ""));
+      if (!line) return [];
+      const heading = GROUP_HEADING.exec(line);
+      const group = heading?.[1] && heading[2] ? sentence(heading[1]) : void 0;
+      const body = group && heading?.[2] ? heading[2] : line;
+      const items = splitThings(body).map(thingFrom).filter((item) => item !== void 0);
+      return items.length ? [{ ...group ? { group } : {}, items }] : [];
+    });
+  }
+  function writeThing(thing) {
+    return [
+      thing.toGet ? "buy " : "",
+      thing.quantity && thing.quantity > 1 ? `${thing.quantity} ` : "",
+      thing.name,
+      thing.note ? ` (${thing.note.replace(/[()]/g, "")})` : "",
+      thing.maybe ? "?" : ""
+    ].join("");
+  }
+  function asThings(line) {
+    const text = line.items.map((item) => item.name).join(", ");
+    return { kind: "thing", text, items: line.items, ...line.group ? { group: line.group } : {} };
+  }
+  var BEFORE_TRIP = /^before\s+(?:i|we)\s+(?:go|leave)\s*[:,-]?\s*(.+)$|^(.+?)\s+before\s+(?:i|we)\s+(?:go|leave)$/i;
+  function asPlannedPayment(text, context) {
+    const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
+    const found = findWhen(body, context);
+    const rest = found?.rest ?? body;
+    const money2 = findMoney(rest) ?? (() => {
+      const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(rest);
+      return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(rest.replace(match[0], "").replace(CURRENCY_WORD, "")) } : void 0;
+    })();
+    const title = sentence((money2?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
+    return {
+      kind: "expense",
+      planned: true,
+      text: title || sentence(body),
+      ...money2 ? { amount: money2.amount } : {},
+      ...found ? { when: found.date } : {}
+    };
+  }
+  function looksLikeList(text, context) {
+    if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
+    if (CURRENCY_WORD.test(text)) return false;
+    if (DAY_RANGE.test(text)) return false;
+    const when = findWhen(text, context);
+    if (when?.hasTime) return false;
+    const body = GROUP_HEADING.exec(text)?.[2] ?? text;
+    const parts = body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS);
+    return parts.every((part) => part.trim().split(/\s+/).length <= 5);
+  }
+  function asExpense(amount, text) {
+    const note = sentence(text);
+    const category = guessSpendingCategory(note);
+    return { kind: "expense", text: note, amount, ...category ? { category } : {} };
+  }
+  function withWhen(kind, text, context) {
+    const { found, until: until2 } = kind === "event" ? findWhenAndUntil(text, context) : { found: findWhen(text, context), until: void 0 };
+    if (!found) return { kind, text: sentence(text) };
+    const hour = kind === "task" && !found.hasTime ? 0 : found.hour;
+    return {
+      kind,
+      text: sentence(found.rest || text),
+      when: `${found.date}T${pad(hour)}:${pad(found.minute)}`,
+      hasTime: found.hasTime,
+      ...until2 ? { until: until2 } : {}
+    };
+  }
+  function findMoney(text) {
+    const leading = MONEY_LEADING.exec(text);
+    if (leading?.[1] && leading[2]) return { amount: parseAmount(leading[1]), rest: leading[2] };
+    const suffix = MONEY_SUFFIX_CURRENCY.exec(text);
+    if (suffix?.[1] && suffix[2]) return { amount: parseAmount(suffix[1]), rest: suffix[2] };
+    const trailing = MONEY_TRAILING.exec(text);
+    if (trailing?.[1] && trailing[2]) return { amount: parseAmount(trailing[2]), rest: trailing[1] };
+    const bareLeading = BARE_NUMBER_LEADING.exec(text);
+    const bareTrailing = BARE_NUMBER_TRAILING.exec(text);
+    const bare = bareLeading?.[1] && bareLeading[2] ? { amount: parseAmount(bareLeading[1]), rest: bareLeading[2] } : bareTrailing?.[1] && bareTrailing[2] ? { amount: parseAmount(bareTrailing[2]), rest: bareTrailing[1] } : void 0;
+    if (bare && guessSpendingCategory(bare.rest) && !guessItemCategory(bare.rest)) return bare;
+    return void 0;
+  }
+  function parseCapture(input, context) {
+    let text = tidy(input);
+    if (!MEANINGFUL.test(text)) return void 0;
+    const prefix = EXPLICIT_PREFIX.exec(text);
+    if (prefix) {
+      text = tidy(text.slice(prefix[0].length));
+      const word = prefix[1]?.toLowerCase() ?? "";
+      if (word === "goal" || word === "intention") return text ? { kind: "rhythm", text: sentence(text) } : void 0;
+      const forced = { note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense", habit: "rhythm", person: "person" }[word];
+      if (text) return captureAs(text, forced, context);
+    }
+    const before = BEFORE_TRIP.exec(text);
+    if (before) {
+      const task = tidy((before[1] ?? "") || (before[2] ?? ""));
+      if (task) return { ...withWhen("task", task, context), beforeTrip: true };
+    }
+    const person = asPerson(text, context);
+    if (person) return person;
+    const hope = HOPE.exec(text);
+    if (hope?.[1]) return { kind: "rhythm", text: sentence(hope[1]) };
+    const habit = asHabit(text);
+    if (habit) return habit;
+    if (looksLikeList(text, context) && !TASK_PATTERN.test(text)) {
+      const line = parseThingsLine(text);
+      if (line) return asThings(line);
+    }
+    if (/^(?:pay|owe)\b/i.test(text)) return asPlannedPayment(text, context);
+    const bought = /^(?:bought|got|picked up)\s+(?:a\s+|an\s+|some\s+)?(.+)$/i.exec(text);
+    if (bought?.[1] && !findMoney(text)) return { ...asThing(bought[1]), acquired: true };
+    const money2 = findMoney(text);
+    if (money2 && money2.amount > 0) return asExpense(money2.amount, money2.rest);
+    const toGet = TO_GET_PREFIX.exec(text);
+    const wanted = toGet ? text.slice(toGet[0].length) : "";
+    if (toGet && !findWhen(text, context) && !BOOKED.test(wanted) && guessItemCategory(wanted)) return asThing(text);
+    if ((DAY_RANGE.test(text) || FOR_NIGHTS.test(text)) && findWhen(text, context)) return withWhen("event", text, context);
+    const words = text.split(/\s+/).length;
+    if (words >= 9 || text.length > 70) return { kind: "note", text: sentence(text) };
+    if (TASK_PATTERN.test(text)) {
+      return withWhen("task", text.replace(/^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)\s*/i, ""), context);
+    }
+    if (findWhen(text, context)) return withWhen("event", text, context);
+    return asThing(text);
+  }
+  function captureAs(input, kind, context) {
+    const text = tidy(input);
+    switch (kind) {
+      case "thing": {
+        const line = parseThingsLine(text);
+        return line ? asThings(line) : asThing(text);
+      }
+      case "note":
+        return { kind, text: sentence(text) };
+      case "rhythm": {
+        const hope = HOPE.exec(text);
+        return asHabit(text) ?? { kind, text: sentence(hope?.[1] ?? text) };
+      }
+      case "person":
+        return asPerson(text, context) ?? asPersonLoosely(text, context);
+      case "task":
+        return withWhen("task", text, context);
+      case "event":
+        return withWhen("event", text, context);
+      case "expense": {
+        const money2 = findMoney(text) ?? (() => {
+          const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(text);
+          return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(text.replace(match[0], "").replace(new RegExp(CURRENCY, "i"), "")) } : void 0;
+        })();
+        return money2 ? asExpense(money2.amount, money2.rest || text) : { kind, text: sentence(text) };
+      }
+    }
+  }
+  var MEANINGFUL = /[\p{L}\p{N}]/u;
+  var HOPE = /^(?:i\s*|i['’]?m\s+|i\s+am\s+)?(?:hope|hoping|wish|wishing|would love|['’]d love|really want|dream|dreaming)\s+(?:to|of)\s+(.+)$/i;
+  var HABIT_TRAILING = /\s*(?:,\s*)?(daily|every ?day|each day|every (?:morning|evening|night)|weekly|every ?week|once a week)\s*$/i;
+  var HABIT_LEADING = /^(?:every|each)\s+(day|morning|evening|night|week)\s*[:,-]?\s+(.+)$/i;
+  function habitParts(text) {
+    const leading = HABIT_LEADING.exec(text);
+    if (leading?.[1] && leading[2]) return { title: tidy(leading[2]), cadence: leading[1].toLowerCase() === "week" ? "weekly" : "daily" };
+    const trailing = HABIT_TRAILING.exec(text);
+    if (trailing?.[1] && trailing.index > 0) return { title: tidy(text.slice(0, trailing.index)), cadence: /week/i.test(trailing[1]) ? "weekly" : "daily" };
+    return void 0;
+  }
+  function asHabit(text) {
+    const parts = habitParts(text);
+    return parts ? { kind: "rhythm", text: sentence(parts.title), cadence: parts.cadence } : void 0;
+  }
+  var MET = /^(?:met|ran into|bumped into|made friends with)\s+(.+)$/i;
+  var EXPECT = /^(meet|meeting|staying with|stay with|(?:breakfast|lunch|dinner|coffee|tea|drinks|chai) with)\s+(.+)$/i;
+  var NOT_A_NAME = /^(?:the|a|an|my|our|your|his|her|their|some|someone|people|everyone)\b/i;
+  var NAME_END = /\s+(?:at|in|near|from|by|for|who|about|over|on)\s+|\s[-–—]\s|,\s*(?![A-Z][a-z]*\s*(?:,|and\b|$))|:\s*/;
+  function splitNames(text) {
+    const end = NAME_END.exec(text);
+    const head = end ? text.slice(0, end.index) : text;
+    const rest = end ? text.slice(end.index + end[0].length) : "";
+    const names = head.split(/\s*(?:,|&|\band\b)\s*/i).map((name) => tidy(name)).filter(Boolean).map((name) => name.split(/\s+/).map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1)).join(" "));
+    return { names, rest: tidy(rest), joiner: end ? end[0].trim().toLowerCase() : "" };
+  }
+  function asPerson(text, context) {
+    const met = MET.exec(text);
+    if (met?.[1] && !NOT_A_NAME.test(met[1])) {
+      const { names, rest, joiner } = splitNames(met[1]);
+      if (!names.length || names.some((name) => name.split(" ").length > 4)) return void 0;
+      return {
+        kind: "person",
+        text: names.join(", "),
+        names,
+        ...rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {}
+      };
+    }
+    const expect = EXPECT.exec(text);
+    if (expect?.[1] && expect[2]) {
+      const { found, until: until2 } = findWhenAndUntil(expect[2], context);
+      const body = found?.rest ?? expect[2];
+      if (NOT_A_NAME.test(body)) return void 0;
+      const { names, rest, joiner } = splitNames(body);
+      if (!names.length || names.some((name) => name.split(" ").length > 3)) return void 0;
+      const verb = expect[1].toLowerCase() === "meeting" ? "meet" : expect[1].toLowerCase() === "stay with" ? "staying with" : expect[1].toLowerCase();
+      return {
+        kind: "person",
+        expected: true,
+        text: names.join(", "),
+        names,
+        planTitle: sentence(`${verb} ${names.join(" and ")}`),
+        ...rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {},
+        ...found ? { when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`, hasTime: found.hasTime } : {},
+        ...until2 ? { until: until2 } : {}
+      };
+    }
+    return void 0;
+  }
+  function asPersonLoosely(text, context) {
+    const { found, until: until2 } = findWhenAndUntil(text, context);
+    if (found) {
+      const { names, rest, joiner } = splitNames(found.rest || text);
+      const list = names.length ? names : [sentence(found.rest || text)];
+      return {
+        kind: "person",
+        expected: true,
+        text: list.join(", "),
+        names: list,
+        planTitle: sentence(`meet ${list.join(" and ")}`),
+        ...rest && joiner === "at" ? { place: rest } : {},
+        when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`,
+        hasTime: found.hasTime,
+        ...until2 ? { until: until2 } : {}
+      };
+    }
+    const { name, detail } = splitDetail(text);
+    return { kind: "person", text: sentence(name), names: [sentence(name)], ...detail ? { detail } : {} };
+  }
+  function splitDetail(text) {
+    const match = /^(.+?)\s*(?:\s[-–—]\s|:|,)\s*(.+)$/.exec(text.trim());
+    return match?.[1] && match[2] ? { name: match[1].trim(), detail: match[2].trim() } : { name: text.trim() };
+  }
+  function parseHabit(text) {
+    const title = text.trim();
+    return habitParts(title) ?? { title, cadence: "flexible" };
+  }
+  function guessDocumentKind(text) {
+    if (/\bpassport\b/i.test(text)) return "passport";
+    if (/\b(?:ticket|boarding pass|e-?ticket|pnr)\b/i.test(text)) return "ticket";
+    if (/\b(?:booking|reservation|voucher|confirmation)\b/i.test(text)) return "booking";
+    if (/\binsurance\b/i.test(text)) return "insurance";
+    if (/\b(?:permit|visa|licen[cs]e)\b/i.test(text)) return "permit";
+    return "other";
+  }
+
+  // src/application/journey.ts
+  var THINGS_MODES = Object.freeze({
+    pack: { pending: ["need", "ready"], done: ["packed", "with-me", "return-packed", "home"], target: "packed", undo: "need" },
+    away: { pending: ["packed"], done: ["with-me", "return-packed", "home"], target: "with-me", undo: "packed" },
+    return: { pending: ["with-me", "packed"], done: ["return-packed", "home"], target: "return-packed", undo: "with-me" },
+    home: { pending: ["return-packed", "with-me", "packed"], done: ["home"], target: "home", undo: "return-packed" }
+  });
+  var DEFAULT_MODE = Object.freeze({
+    before: "pack",
+    away: "away",
+    return: "return",
+    after: "home"
+  });
+  function suggestedMode(phase, counts) {
+    const leftHome = counts["with-me"] + counts["return-packed"] + counts.home;
+    if ((phase === "away" || phase === "return") && leftHome === 0 && counts.need + counts.ready > 0) return "pack";
+    return DEFAULT_MODE[phase];
+  }
+  function planDays(event, timeZone) {
+    const start = Temporal.dateInTimeZone(new Date(event.startsAt), timeZone);
+    if (!event.endDate || event.endDate <= start) return [start];
+    const days = [];
+    for (let date = start; date <= event.endDate && days.length < 60; date = Temporal.addDays(date, 1)) days.push(date);
+    return days;
+  }
+  function selectExpected(snapshot, trip, today) {
+    const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
+    const met = new Set(snapshot.encounters.map((encounter) => encounter.personId));
+    const soonest = /* @__PURE__ */ new Map();
+    const plans = snapshot.itineraryEvents.filter((event) => !event.completed && event.personIds.length).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    for (const event of plans) {
+      const zone = Temporal.resolveEventTimeZone(event, trip);
+      for (const personId of event.personIds) {
+        const person = peopleById.get(personId);
+        if (!person || met.has(personId) || soonest.has(personId)) continue;
+        soonest.set(personId, {
+          id: person.id,
+          name: person.name,
+          planId: event.id,
+          plan: event.title,
+          at: event.startsAt,
+          timeZone: zone,
+          allDay: Boolean(event.allDay),
+          ...event.location ? { location: event.location } : {},
+          ...event.endDate ? { until: event.endDate } : {},
+          // A stay counts on every one of its days.
+          isToday: planDays(event, zone).includes(today)
+        });
+      }
+    }
+    return [...soonest.values()];
+  }
+  function selectGlance(snapshot, trip, today, habits) {
+    const zone = trip.timeZone ?? Temporal.systemTimeZone();
+    const dayCount = Math.max(1, Temporal.dayDistance(trip.startDate, trip.endDate) + 1);
+    const dates = Array.from({ length: Math.min(dayCount, 120) }, (_, index) => Temporal.addDays(trip.startDate, index));
+    const counts = /* @__PURE__ */ new Map();
+    const bump = (date) => {
+      if (date) counts.set(date, (counts.get(date) ?? 0) + 1);
+    };
+    for (const event of snapshot.itineraryEvents) planDays(event, Temporal.resolveEventTimeZone(event, trip)).forEach(bump);
+    for (const task of snapshot.tasks) if (task.dueAt) bump(Temporal.dateInTimeZone(new Date(task.dueAt), zone));
+    for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueDate);
+    const spentOn = /* @__PURE__ */ new Map();
+    for (const expense of snapshot.expenses) spentOn.set(expense.occurredOn, (spentOn.get(expense.occurredOn) ?? 0) + expense.amount);
+    const names = new Map(snapshot.expenseCategories.map((category) => [category.id, category.name]));
+    const byCategory = /* @__PURE__ */ new Map();
+    for (const expense of snapshot.expenses) {
+      const name = expense.categoryId && names.get(expense.categoryId) || "Other";
+      byCategory.set(name, (byCategory.get(name) ?? 0) + expense.amount);
+    }
+    const budgets = new Map(snapshot.categoryBudgets.map((budget) => [names.get(budget.categoryId) ?? "", budget.amount]));
+    for (const name of budgets.keys()) if (name && !byCategory.has(name)) byCategory.set(name, 0);
+    const lastDay = today < trip.startDate ? void 0 : today > trip.endDate ? trip.endDate : today;
+    const soFar = lastDay ? dates.filter((date) => date <= lastDay) : [];
+    const kept = (habitId, date) => snapshot.habitCheckIns.some((checkIn) => checkIn.habitId === habitId && checkIn.date === date);
+    const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
+    const placesById = new Map(snapshot.places.map((place) => [place.id, place]));
+    const seenPeople = /* @__PURE__ */ new Set();
+    const seenPlaces = /* @__PURE__ */ new Set();
+    return {
+      days: dates.map((date) => ({ date, count: counts.get(date) ?? 0, spent: spentOn.get(date) ?? 0, isToday: date === today, isPast: date < today })),
+      money: {
+        spent: snapshot.expenses.reduce((sum2, expense) => sum2 + expense.amount, 0),
+        ...snapshot.moneySettings?.budgetAmount !== void 0 ? { budget: snapshot.moneySettings.budgetAmount } : {},
+        toPay: (snapshot.payables ?? []).filter((payable) => !payable.paid).reduce((sum2, payable) => sum2 + (payable.amount ?? 0), 0),
+        categories: [...byCategory.entries()].map(([name, amount]) => ({ name, amount, ...budgets.has(name) ? { budget: budgets.get(name) ?? 0 } : {} })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
+      },
+      rhythm: {
+        goals: snapshot.goals.map((goal) => ({ id: goal.id, title: goal.title, done: goal.completed, ...goal.completedAt ? { completedAt: goal.completedAt } : {} })),
+        habits: habits.map((status) => ({ status, days: soFar.map((date) => kept(status.habit.id, date)) }))
+      },
+      company: {
+        people: [...snapshot.encounters].sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt)).flatMap((encounter) => {
+          const person = peopleById.get(encounter.personId);
+          if (!person || seenPeople.has(person.id)) return [];
+          seenPeople.add(person.id);
+          return [{ id: person.id, name: person.name, ...encounter.context ? { context: encounter.context } : {} }];
+        }),
+        places: [...snapshot.placeVisits].sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt)).flatMap((visit) => {
+          const place = placesById.get(visit.placeId);
+          if (!place || seenPlaces.has(place.id)) return [];
+          seenPlaces.add(place.id);
+          return [{ id: place.id, name: place.name }];
+        }),
+        expected: selectExpected(snapshot, trip, today)
+      }
+    };
+  }
+  function selectLeaving(snapshot, packing) {
+    const toPack = selectThings(packing, "return").pending.length;
+    const unpaid = (snapshot.payables ?? []).filter((payable) => !payable.paid);
+    const openTasks = snapshot.tasks.filter((task) => !task.completed).length;
+    return {
+      toPack,
+      unpaid: unpaid.length,
+      unpaidAmount: unpaid.reduce((sum2, payable) => sum2 + (payable.amount ?? 0), 0),
+      openTasks,
+      clear: toPack === 0 && unpaid.length === 0 && openTasks === 0
+    };
+  }
+  function journeyPhase(trip, today) {
+    const temporal = Temporal.classifyTrip(trip, today);
+    if (temporal === "upcoming") return "before";
+    if (temporal === "past") return "after";
+    return today === trip.endDate ? "return" : "away";
+  }
+  function selectThings(packing, mode) {
+    const rule = THINGS_MODES[mode];
+    const isPending = (entry) => rule.pending.includes(entry.tripItem.state);
+    const isDone = (entry) => rule.done.includes(entry.tripItem.state);
+    const decided = packing.entries.filter((entry) => !entry.tripItem.maybe);
+    const maybe = packing.entries.filter((entry) => entry.tripItem.maybe && isPending(entry));
+    const pending = decided.filter(isPending);
+    const done = decided.filter(isDone);
+    const aside = packing.entries.filter((entry) => !isPending(entry) && !isDone(entry));
+    const inView = packing.entries.filter((entry) => isPending(entry) || isDone(entry));
+    const groups = /* @__PURE__ */ new Map();
+    for (const entry of inView) {
+      const name = groupOf(entry);
+      groups.set(name, [...groups.get(name) ?? [], entry]);
+    }
+    const total = pending.length + done.length;
+    return {
+      mode,
+      // Groups appear in the order their first thing was written; things inside keep their order too.
+      groups: [...groups.entries()].map(([name, entries]) => {
+        const counted = entries.filter((entry) => !entry.tripItem.maybe);
+        const finished = counted.filter(isDone).length;
+        return { name, entries, done: finished, total: counted.length, complete: counted.length > 0 && finished === counted.length };
+      }),
+      maybe,
+      pending,
+      toGet: mode === "pack" ? [...pending, ...maybe].filter((entry) => entry.tripItem.toGet) : [],
+      done,
+      aside,
+      total,
+      percent: total === 0 ? 0 : Math.round(done.length / total * 100)
+    };
+  }
+  function groupOf(entry) {
+    return entry.item.category.trim() || "Miscellaneous";
+  }
+  function toggledState(state, mode) {
+    const rule = THINGS_MODES[mode];
+    if (rule.pending.includes(state)) return rule.target;
+    if (state === rule.target) return rule.undo;
+    return void 0;
+  }
+  function selectTimeline(snapshot, trip, now, phase) {
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const byDate = /* @__PURE__ */ new Map();
+    const overdue = [];
+    const anytime = [];
+    const push = (date, entry) => {
+      const list = byDate.get(date) ?? [];
+      list.push(entry);
+      byDate.set(date, list);
+    };
+    const peopleById = new Map((snapshot.people ?? []).map((person) => [person.id, person]));
+    const met = new Set((snapshot.encounters ?? []).map((encounter) => encounter.personId));
+    for (const event of snapshot.itineraryEvents) {
+      const zone = Temporal.resolveEventTimeZone(event, trip);
+      const days = planDays(event, zone);
+      if ((days[days.length - 1] ?? "") < today) continue;
+      const people = event.personIds.flatMap((id) => {
+        const person = peopleById.get(id);
+        return person ? [{ id: person.id, name: person.name, met: met.has(person.id) }] : [];
+      });
+      days.forEach((date, index) => {
+        if (date < today) return;
+        push(date, {
+          kind: "event",
+          id: event.id,
+          title: event.title,
+          done: event.completed,
+          at: event.startsAt,
+          timeZone: zone,
+          ...event.location ? { location: event.location } : {},
+          ...event.allDay || index > 0 ? { allDay: true } : {},
+          ...people.length ? { people } : {},
+          ...days.length > 1 ? { span: { day: index + 1, of: days.length } } : {}
+        });
+      });
+    }
+    const recentlyDone = (updatedAt) => Temporal.dateInTimeZone(new Date(updatedAt), timeZone) === today;
+    for (const task of snapshot.tasks) {
+      if (task.completed && !recentlyDone(task.updatedAt)) continue;
+      const entry = {
+        kind: "task",
+        id: task.id,
+        title: task.title,
+        done: task.completed,
+        ...task.dueAt ? { at: task.dueAt, timeZone, ...isMidnight(task.dueAt, timeZone) ? { allDay: true } : {} } : {},
+        ...task.priority === "important" ? { important: true } : {}
+      };
+      if (!task.dueAt) {
+        anytime.push(entry);
+        continue;
+      }
+      const date = Temporal.dateInTimeZone(new Date(task.dueAt), timeZone);
+      if (date < today && !task.completed) overdue.push(entry);
+      else if (date >= today) push(date, entry);
+    }
+    for (const payable of snapshot.payables ?? []) {
+      if (payable.paid && !recentlyDone(payable.updatedAt)) continue;
+      const entry = {
+        kind: "payment",
+        id: payable.id,
+        title: payable.title,
+        done: payable.paid,
+        ...payable.amount !== void 0 ? { amount: payable.amount } : {}
+      };
+      if (!payable.dueDate) anytime.push(entry);
+      else if (payable.dueDate < today) {
+        if (!payable.paid) overdue.push(entry);
+      } else push(payable.dueDate, entry);
+    }
+    const before = phase === "before" || phase === "away" ? snapshot.preparationTasks.filter((prep) => !prep.completed || recentlyDone(prep.updatedAt)).map((prep) => ({ kind: "prep", id: prep.id, title: prep.title, done: prep.completed })) : [];
+    const byTime = (a, b) => (a.at ?? "").localeCompare(b.at ?? "") || a.title.localeCompare(b.title);
+    const openFirst2 = (a, b) => Number(a.done) - Number(b.done);
+    const groups = [];
+    if (overdue.length) groups.push({ key: "overdue", entries: overdue.sort(byTime) });
+    if (before.length) groups.push({ key: "before", entries: before.sort(openFirst2) });
+    for (const date of [...byDate.keys()].sort()) groups.push({ key: "day", date, entries: (byDate.get(date) ?? []).sort(byTime) });
+    if (anytime.length) groups.push({ key: "anytime", entries: anytime.sort((a, b) => openFirst2(a, b) || Number(Boolean(b.important)) - Number(Boolean(a.important))) });
+    return groups;
+  }
+  function isMidnight(instant, timeZone) {
+    const parts = Temporal.zonedParts(new Date(instant), timeZone);
+    return parts.hour === 0 && parts.minute === 0;
+  }
+  function selectSuggestions(items, allTripItems, tripId, limit = 12) {
+    const onTrip = new Set(allTripItems.filter((entry) => entry.tripId === tripId).map((entry) => entry.itemId));
+    const tripsPerItem = /* @__PURE__ */ new Map();
+    for (const entry of allTripItems) {
+      if (entry.tripId === tripId) continue;
+      const trips = tripsPerItem.get(entry.itemId) ?? /* @__PURE__ */ new Set();
+      trips.add(entry.tripId);
+      tripsPerItem.set(entry.itemId, trips);
+    }
+    return items.filter((item) => !onTrip.has(item.id)).map((item) => ({ item, reason: item.essential ? "essential" : "frequent", trips: tripsPerItem.get(item.id)?.size ?? 0 })).filter((suggestion) => suggestion.reason === "essential" || suggestion.trips > 0).sort((a, b) => Number(b.reason === "essential") - Number(a.reason === "essential") || b.trips - a.trips || a.item.name.localeCompare(b.item.name)).slice(0, limit);
+  }
+  function selectJourney(snapshot, trip, now, context) {
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const temporal = Temporal.classifyTrip(trip, today);
+    const phase = journeyPhase(trip, today);
+    const packing = selectPacking(snapshot);
+    const timeline = selectTimeline(snapshot, trip, now, phase);
+    const nowIso = now.toISOString();
+    const open = (entry) => !entry.done && entry.at !== void 0 && (entry.kind !== "event" || entry.allDay || (entry.at ?? "") >= nowIso);
+    const nextGroup = timeline.find((group) => group.entries.some(open));
+    const nextEntries = nextGroup?.entries.filter(open) ?? [];
+    const next = nextEntries.find((entry) => !entry.allDay) ?? nextEntries[0];
+    const clock2 = Temporal.zonedParts(now, timeZone);
+    const habits = habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active");
+    return {
+      trip,
+      temporal,
+      phase,
+      today,
+      dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1,
+      ...temporal === "active" ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {},
+      ...temporal === "upcoming" ? { daysUntil: Temporal.dayDistance(today, trip.startDate) } : {},
+      ...temporal === "past" ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {},
+      localHour: clock2.hour,
+      localMinute: clock2.minute,
+      packing,
+      suggestedMode: suggestedMode(phase, packing.summary.counts),
+      things: selectThings(packing, context.mode ?? suggestedMode(phase, packing.summary.counts)),
+      timeline,
+      ...next ? { next } : {},
+      ...phase === "return" ? { leaving: selectLeaving(snapshot, packing) } : {},
+      money: selectMoneySummary(snapshot, now, timeZone),
+      notes: [...snapshot.journalEntries].filter((entry) => entry.type !== "final-reflection").sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 5),
+      pinned: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      reminders: snapshot.itineraryEvents.filter((event) => {
+        if (event.completed || event.reminderMinutesBefore === void 0) return false;
+        const window2 = reminderWindow(event);
+        return now.getTime() >= window2.triggerMs && now.getTime() <= window2.visibleUntilMs;
+      }).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((event) => ({ kind: "event", id: event.id, title: event.title, done: false, at: event.startsAt, timeZone: Temporal.resolveEventTimeZone(event, trip), ...event.location ? { location: event.location } : {} })),
+      status: selectTripStatus(snapshot, trip, now),
+      suggestions: selectSuggestions(snapshot.items, context.allTripItems, trip.id),
+      habits,
+      glance: selectGlance(snapshot, trip, today, habits),
+      more: {
+        journal: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection").length,
+        goals: snapshot.goals.length,
+        habits: snapshot.habits.length,
+        people: snapshot.encounters.length,
+        places: snapshot.placeVisits.length,
+        reflection: snapshot.journalEntries.some((entry) => entry.type === "final-reflection")
+      }
+    };
+  }
+  function selectFocusTrip(trips, now, unsettled) {
+    const today = (trip) => Temporal.dateInTimeZone(now, trip.timeZone ?? Temporal.systemTimeZone());
+    const status = (trip) => Temporal.classifyTrip(trip, today(trip));
+    const active = trips.filter((trip) => status(trip) === "active").sort((a, b) => a.endDate.localeCompare(b.endDate));
+    if (active[0]) return active[0];
+    const recentPast = trips.filter((trip) => status(trip) === "past" && unsettled.has(trip.id) && Temporal.dayDistance(trip.endDate, today(trip)) <= 14).sort((a, b) => b.endDate.localeCompare(a.endDate));
+    if (recentPast[0]) return recentPast[0];
+    return trips.filter((trip) => status(trip) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+  }
+  function listText(packing) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const entry of packing.entries) groups.set(groupOf(entry), [...groups.get(groupOf(entry)) ?? [], entry]);
+    return [...groups.entries()].map(([group, entries]) => `${group}: ${entries.map(({ item, tripItem }) => writeThing({
+      name: item.name,
+      quantity: tripItem.quantity,
+      ...tripItem.maybe ? { maybe: true } : {},
+      ...tripItem.notes ? { note: tripItem.notes } : {},
+      ...tripItem.toGet && (tripItem.state === "need" || tripItem.state === "ready") ? { toGet: true } : {}
+    })).join(", ")}`).join("\n");
+  }
+
   // src/application/snapshots.ts
   var TRIP_SNAPSHOT_PROFILES = Object.freeze({
-    plan: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     itinerary: ["itineraryEvents", "people", "documents", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    return: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    remember: ["journalEntries", "encounters", "people", "placeVisits", "places", "preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    "remember-content": ["journalEntries", "encounters", "people", "placeVisits", "places"],
-    money: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "habits", "habitCheckIns", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    today: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"]
+    journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"]
   });
   var TRIP_SNAPSHOT_SHARED_FIELDS = /* @__PURE__ */ new Set(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);
   var TripSnapshotLoader = class {
@@ -1767,15 +3279,6 @@
       const fields = this.fields(profile);
       const shared = await this.loadShared(fields);
       return this.loadTrip(tripId, fields, shared);
-    }
-    async loadMany(tripIds, profile) {
-      const uniqueTripIds = [...new Set(tripIds)];
-      if (uniqueTripIds.length === 0)
-        return /* @__PURE__ */ new Map();
-      const fields = this.fields(profile);
-      const shared = await this.loadShared(fields);
-      const snapshots = await Promise.all(uniqueTripIds.map((tripId) => this.loadTrip(tripId, fields, shared)));
-      return new Map(snapshots.map((snapshot) => [snapshot.tripId, snapshot]));
     }
     fields(profile) {
       const configured = TRIP_SNAPSHOT_PROFILES[profile];
@@ -1812,11 +3315,10 @@
       const shared = {};
       const jobs = [];
       const load = (field, job) => {
-        if (!fields.has(field))
-          return;
-        jobs.push(Promise.resolve(job()).then((value) => {
-          shared[field] = value;
-        }));
+        if (fields.has(field))
+          jobs.push(job().then((value) => {
+            shared[field] = value;
+          }));
       };
       load("items", () => this.repositories.items.list());
       load("people", () => this.repositories.people.list());
@@ -1831,18 +3333,19 @@
       const snapshot = { ...this.empty(tripId), ...shared };
       const jobs = [];
       const load = (field, job) => {
-        if (!fields.has(field) || TRIP_SNAPSHOT_SHARED_FIELDS.has(field))
-          return;
-        jobs.push(Promise.resolve(job()).then((value) => {
-          snapshot[field] = value;
-        }));
+        if (fields.has(field) && !TRIP_SNAPSHOT_SHARED_FIELDS.has(field))
+          jobs.push(job().then((value) => {
+            snapshot[field] = value;
+          }));
       };
-      const finiteWorkFields = ["preparationTasks", "tasks", "goals"].filter((field) => fields.has(field));
-      if (finiteWorkFields.length) {
-        jobs.push(Promise.resolve(this.repositories.workItems.listForTrip(tripId)).then((workItems) => {
-          if (fields.has("preparationTasks")) snapshot.preparationTasks = workItems.filter((item) => item.kind === "preparation").map(({ kind: _kind, ...item }) => item);
-          if (fields.has("tasks")) snapshot.tasks = workItems.filter((item) => item.kind === "task").map(({ kind: _kind, ...item }) => item);
-          if (fields.has("goals")) snapshot.goals = workItems.filter((item) => item.kind === "goal").map(({ kind: _kind, ...item }) => item);
+      if (fields.has("preparationTasks") || fields.has("tasks") || fields.has("goals")) {
+        jobs.push(this.repositories.workItems.listForTrip(tripId).then((workItems) => {
+          for (const workItem of workItems) {
+            const { kind, ...item } = workItem;
+            if (kind === "preparation" && fields.has("preparationTasks")) snapshot.preparationTasks.push(item);
+            else if (kind === "task" && fields.has("tasks")) snapshot.tasks.push(item);
+            else if (kind === "goal" && fields.has("goals")) snapshot.goals.push(item);
+          }
         }));
       }
       load("tripItems", () => this.repositories.tripItems.listForTrip(tripId));
@@ -1860,524 +3363,34 @@
       return snapshot;
     }
   };
-  var TripSelectors = {};
-  {
-    let selectPreparation2 = function(snapshot) {
-      const items = [...snapshot.preparationTasks].sort((a, b) => {
-        if (a.completed !== b.completed)
-          return a.completed ? 1 : -1;
-        const byCreated = a.createdAt.localeCompare(b.createdAt);
-        if (byCreated !== 0)
-          return byCreated;
-        return a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
-      });
-      const base = Completion.summarize(items);
-      return {
-        items,
-        summary: {
-          total: base.total,
-          completed: base.completed,
-          outstanding: base.outstanding,
-          completionPercent: base.percent,
-          complete: base.complete
-        }
-      };
-    }, selectTasks2 = function(snapshot) {
-      const tasks = [...snapshot.tasks ?? []].sort((a, b) => {
-        if (a.completed !== b.completed) return a.completed ? 1 : -1;
-        if (a.priority === "important" !== (b.priority === "important")) return a.priority === "important" ? -1 : 1;
-        const dueA = a.dueAt ?? "9999-12-31T23:59:59.999Z";
-        const dueB = b.dueAt ?? "9999-12-31T23:59:59.999Z";
-        const byDue = dueA.localeCompare(dueB);
-        if (byDue !== 0) return byDue;
-        const byCreated = a.createdAt.localeCompare(b.createdAt);
-        return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
-      });
-      const base = Completion.summarize(tasks);
-      return {
-        items: tasks,
-        summary: {
-          total: base.total,
-          completed: base.completed,
-          outstanding: base.outstanding,
-          completionPercent: base.percent,
-          importantOutstanding: tasks.filter((task) => !task.completed && task.priority === "important").length,
-          scheduledOutstanding: tasks.filter((task) => !task.completed && Boolean(task.dueAt)).length,
-          complete: base.complete
-        }
-      };
-    }, selectPacking2 = function(snapshot) {
-      const itemsById = new Map(snapshot.items.map((item) => [item.id, item]));
-      const rank = new Map(PACKING_STATE_ORDER2.map((state, index) => [state, index]));
-      const entries = snapshot.tripItems.map((tripItem) => {
-        const item = itemsById.get(tripItem.itemId);
-        return item ? { item, tripItem } : null;
-      }).filter((entry) => entry !== null).sort((a, b) => {
-        const stateDifference = (rank.get(a.tripItem.state) ?? 99) - (rank.get(b.tripItem.state) ?? 99);
-        return stateDifference || a.item.name.localeCompare(b.item.name, void 0, { sensitivity: "base" });
-      });
-      const onTripIds = new Set(entries.map((entry) => entry.item.id));
-      const counts = { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
-      entries.forEach(({ tripItem }) => {
-        counts[tripItem.state] += 1;
-      });
-      const total = entries.length;
-      const notPacked = counts.need + counts.ready;
-      const departureReady = total - notPacked;
-      return {
-        entries,
-        library: [...snapshot.items].sort((a, b) => ItemCategories.value(a).localeCompare(ItemCategories.value(b), void 0, { sensitivity: "base" }) || a.name.localeCompare(b.name, void 0, { sensitivity: "base" })).map((item) => ({ item, onTrip: onTripIds.has(item.id) })),
-        categories: ItemCategories.list(snapshot.items),
-        summary: { total, notPacked, departureReady, completionPercent: total === 0 ? 0 : Math.round(departureReady / total * 100), counts }
-      };
-    }, selectGoalsHabits2 = function(snapshot) {
-      const goals = [...snapshot.goals].sort((a, b) => {
-        if (a.completed !== b.completed)
-          return a.completed ? 1 : -1;
-        const byCreated = a.createdAt.localeCompare(b.createdAt);
-        return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
-      });
-      const cadenceRank = { daily: 0, weekly: 1, flexible: 2 };
-      const habits = [...snapshot.habits].sort((a, b) => {
-        const cadence = cadenceRank[a.cadence] - cadenceRank[b.cadence];
-        if (cadence !== 0)
-          return cadence;
-        const byCreated = a.createdAt.localeCompare(b.createdAt);
-        return byCreated || a.title.localeCompare(b.title, void 0, { sensitivity: "base" });
-      });
-      const goalSummary = Completion.summarize(goals);
-      return {
-        goals,
-        habits,
-        summary: {
-          goalsTotal: goalSummary.total,
-          goalsCompleted: goalSummary.completed,
-          goalsOutstanding: goalSummary.outstanding,
-          goalCompletionPercent: goalSummary.percent,
-          habitsTotal: habits.length,
-          dailyHabits: habits.filter((habit) => habit.cadence === "daily").length,
-          weeklyHabits: habits.filter((habit) => habit.cadence === "weekly").length,
-          flexibleHabits: habits.filter((habit) => habit.cadence === "flexible").length
-        }
-      };
-    }, selectMoney2 = function(snapshot, now, timeZone = Temporal.systemTimeZone()) {
-      if (snapshot.moneyCatalog)
-        return snapshot.moneyCatalog;
-      const settings = snapshot.moneySettings ?? {
-        tripId: snapshot.tripId,
-        currency: snapshot.defaultCurrency || "INR",
-        createdAt: now.toISOString(),
-        updatedAt: now.toISOString()
-      };
-      const categoryById = new Map(snapshot.expenseCategories.map((category) => [category.id, category]));
-      const expenseEntries = snapshot.expenses.map((expense) => {
-        const category = expense.categoryId ? categoryById.get(expense.categoryId) : void 0;
-        return category ? { expense, category } : { expense };
-      }).sort((a, b) => b.expense.occurredOn.localeCompare(a.expense.occurredOn) || b.expense.createdAt.localeCompare(a.expense.createdAt));
-      const expenseById = new Map(snapshot.expenses.map((expense) => [expense.id, expense]));
-      const payableEntries = snapshot.payables.map((payable) => {
-        const category = payable.categoryId ? categoryById.get(payable.categoryId) : void 0;
-        const linkedExpense = payable.expenseId ? expenseById.get(payable.expenseId) : void 0;
-        return { payable, ...category ? { category } : {}, ...linkedExpense ? { linkedExpense } : {} };
-      }).sort((a, b) => Number(a.payable.paid) - Number(b.payable.paid) || (a.payable.dueDate ?? "9999-12-31").localeCompare(b.payable.dueDate ?? "9999-12-31") || a.payable.title.localeCompare(b.payable.title));
-      const actualByCategory = /* @__PURE__ */ new Map();
-      let uncategorizedActual = 0;
-      snapshot.expenses.forEach((expense) => {
-        if (!expense.categoryId) {
-          uncategorizedActual += expense.amount;
-          return;
-        }
-        actualByCategory.set(expense.categoryId, (actualByCategory.get(expense.categoryId) ?? 0) + expense.amount);
-      });
-      const budgetByCategory = new Map(snapshot.categoryBudgets.map((budget) => [budget.categoryId, budget]));
-      const relevantCategoryIds = /* @__PURE__ */ new Set([
-        ...snapshot.categoryBudgets.map((budget) => budget.categoryId),
-        ...snapshot.expenses.flatMap((expense) => expense.categoryId ? [expense.categoryId] : [])
-      ]);
-      const categorySummaries = [...relevantCategoryIds].map((categoryId) => {
-        const category = categoryById.get(categoryId);
-        if (!category)
-          return null;
-        const budget = budgetByCategory.get(categoryId);
-        const actual2 = actualByCategory.get(categoryId) ?? 0;
-        return { category, ...budget ? { budget } : {}, actual: actual2, ...budget ? { remaining: budget.amount - actual2 } : {} };
-      }).filter((entry) => entry !== null).sort((a, b) => a.category.name.localeCompare(b.category.name, void 0, { sensitivity: "base" }));
-      const categoryManagement = snapshot.expenseCategories.map((category) => {
-        const budgetCount = snapshot.categoryBudgets.filter((budget) => budget.categoryId === category.id).length;
-        const expenseCount = snapshot.expenses.filter((expense) => expense.categoryId === category.id).length;
-        const payableCount = snapshot.payables.filter((payable) => payable.categoryId === category.id).length;
-        return { category, budgetCount, expenseCount, payableCount, referenceCount: budgetCount + expenseCount + payableCount };
-      }).sort((a, b) => a.category.name.localeCompare(b.category.name, void 0, { sensitivity: "base" }));
-      const actual = snapshot.expenses.reduce((sum, expense) => sum + expense.amount, 0);
-      const allocated = snapshot.categoryBudgets.reduce((sum, budget) => sum + budget.amount, 0);
-      const spentToday = snapshot.expenses.filter((expense) => expense.occurredOn === Temporal.dateInTimeZone(now, timeZone)).reduce((sum, expense) => sum + expense.amount, 0);
-      const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
-      const currencyLocked = settings.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0;
-      const summary = {
-        actual,
-        allocated,
-        spentToday,
-        payableCount: outstandingPayables.length,
-        payableAmount: outstandingPayables.reduce((sum, payable) => sum + (payable.amount ?? 0), 0)
-      };
-      if (settings.budgetAmount !== void 0) {
-        summary.planned = settings.budgetAmount;
-        summary.remaining = settings.budgetAmount - actual;
-      }
-      return {
-        tripId: snapshot.tripId,
-        settings,
-        expenses: expenseEntries,
-        payables: payableEntries,
-        categories: [...snapshot.expenseCategories].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" })),
-        categorySummaries,
-        categoryManagement,
-        uncategorizedActual,
-        currencyLocked,
-        summary
-      };
-    }, selectItinerary2 = function(snapshot, now, trip) {
-      const timeZone = trip?.timeZone ?? Temporal.systemTimeZone();
-      const money = selectMoney2(snapshot, now, timeZone);
-      const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
-      const documentsById = new Map(snapshot.documents.map((document2) => [document2.id, document2]));
-      const expensesById = new Map(money.expenses.map((entry) => [entry.expense.id, entry]));
-      const events = [...snapshot.itineraryEvents];
-      const entries = events.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((event) => ({
-        event,
-        timeZone: Temporal.resolveEventTimeZone(event, trip),
-        people: event.personIds.map((id) => peopleById.get(id)).filter((item) => Boolean(item)),
-        documents: event.documentIds.map((id) => documentsById.get(id)).filter((item) => Boolean(item)),
-        expenses: (event.expenseIds ?? []).map((id) => expensesById.get(id)).filter((item) => Boolean(item))
-      }));
-      const upcoming = events.filter((event) => !event.completed && event.startsAt >= now.toISOString());
-      const summary = {
-        total: events.length,
-        completed: events.filter((event) => Boolean(event.completed)).length,
-        upcoming: upcoming.length,
-        past: events.filter((event) => event.startsAt < now.toISOString()).length
-      };
-      if (upcoming[0]) {
-        summary.nextStartsAt = upcoming[0].startsAt;
-        summary.nextTimeZone = Temporal.resolveEventTimeZone(upcoming[0], trip);
-      }
-      const peopleOptions = [...snapshot.people].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id));
-      return { entries, peopleOptions, expenseOptions: money.expenses, summary, timeZone };
-    }, selectRemember2 = function(snapshot, trip) {
-      const peopleById = new Map(snapshot.people.map((person) => [person.id, person]));
-      const placesById = new Map(snapshot.places.map((place) => [place.id, place]));
-      const sortedJournal = [...snapshot.journalEntries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
-      const finalReflection = sortedJournal.find((entry) => entry.type === "final-reflection");
-      const regularJournal = sortedJournal.filter((entry) => entry.type !== "final-reflection");
-      const dateDesc = (aDate, aCreated, bDate, bCreated) => (bDate ?? bCreated).localeCompare(aDate ?? aCreated);
-      const encounterEntries = snapshot.encounters.map((encounter) => ({ encounter, person: peopleById.get(encounter.personId) })).filter((entry) => Boolean(entry.person)).sort((a, b) => dateDesc(a.encounter.occurredAt, a.encounter.createdAt, b.encounter.occurredAt, b.encounter.createdAt));
-      const placeEntries = snapshot.placeVisits.map((visit) => ({ visit, place: placesById.get(visit.placeId) })).filter((entry) => Boolean(entry.place)).sort((a, b) => dateDesc(a.visit.occurredAt, a.visit.createdAt, b.visit.occurredAt, b.visit.createdAt));
-      const catalog = {
-        timeZone: trip?.timeZone ?? Temporal.systemTimeZone(),
-        journalEntries: regularJournal,
-        encounters: encounterEntries,
-        places: placeEntries,
-        peopleOptions: [...snapshot.people].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id)),
-        placeOptions: [...snapshot.places].sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.id.localeCompare(b.id)),
-        summary: { journalEntries: regularJournal.length, peopleMet: encounterEntries.length, placesVisited: placeEntries.length, hasFinalReflection: Boolean(finalReflection) }
-      };
-      if (finalReflection)
-        catalog.finalReflection = finalReflection;
-      return catalog;
-    }, selectImportantNotes2 = function(snapshot, today) {
-      return snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    }, taskDueDate2 = function(task, timeZone) {
-      return task.dueAt ? Temporal.dateInTimeZone(new Date(task.dueAt), timeZone) : void 0;
-    }, payableDueBy2 = function(payable, cutoff) {
-      return !payable.paid && Boolean(payable.dueDate) && payable.dueDate <= cutoff;
-    }, activeReminderCount2 = function(snapshot, now) {
-      return (snapshot.itineraryEvents ?? []).filter((event) => {
-        if (event.completed || event.reminderMinutesBefore === void 0) return false;
-        const start = new Date(event.startsAt).getTime();
-        const trigger = start - (event.reminderMinutesBefore ?? 0) * 6e4;
-        const visibleUntil = (event.reminderMinutesBefore ?? 0) === 0 ? start + 15 * 6e4 : start;
-        return now.getTime() >= trigger && now.getTime() <= visibleUntil;
-      }).length;
-    }, selectTripStatus2 = function(snapshot, trip, reference = /* @__PURE__ */ new Date()) {
-      const now = reference instanceof Date ? reference : Temporal.isoDateAtNoon(reference);
-      const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-      const today = Temporal.dateInTimeZone(now, timeZone);
-      const temporal = Temporal.classifyTrip(trip, today);
-      const phase = temporal === "upcoming" ? "departure" : temporal === "past" ? "closure" : today === trip.endDate ? "return" : "active";
-      const preparation = selectPreparation2(snapshot);
-      const tasks = selectTasks2(snapshot);
-      const packing = selectPacking2(snapshot);
-      const money = selectMoney2(snapshot, now, timeZone);
-      const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
-      const packingDepartureOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready").length;
-      const packingActiveAttention = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready" || tripItem.state === "packed").length;
-      const returnItemOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me" || tripItem.state === "packed").length;
-      const closureItemOutstanding = packing.entries.filter(({ tripItem }) => tripItem.state === "packed" || tripItem.state === "with-me" || tripItem.state === "return-packed").length;
-      const openTasks = tasks.items.filter((task) => !task.completed);
-      const departureTaskOutstanding = openTasks.filter((task) => {
-        const due = taskDueDate2(task, timeZone);
-        return due !== void 0 && due <= trip.startDate;
-      }).length;
-      const activeTaskOutstanding = openTasks.filter((task) => {
-        const due = taskDueDate2(task, timeZone);
-        return due !== void 0 && due <= today;
-      }).length;
-      const returnTaskOutstanding = openTasks.filter((task) => {
-        const due = taskDueDate2(task, timeZone);
-        return due !== void 0 && due <= trip.endDate;
-      }).length;
-      const closureTaskOutstanding = openTasks.length;
-      const payables = money.payables.map((entry) => entry.payable);
-      const payablesOutstanding = payables.filter((payable) => !payable.paid).length;
-      const departurePayablesOutstanding = payables.filter((payable) => payableDueBy2(payable, trip.startDate)).length;
-      const activePayablesOutstanding = payables.filter((payable) => payableDueBy2(payable, today)).length;
-      const returnPayablesOutstanding = payables.filter((payable) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate)).length;
-      const dueHabits = phase === "active" ? habitStatuses2(snapshot.habits ?? [], snapshot.habitCheckIns ?? [], today, true) : [];
-      const habitsOutstanding = dueHabits.filter((habit) => habit.due && !habit.satisfied).length;
-      const remindersOutstanding = phase === "active" ? activeReminderCount2(snapshot, now) : 0;
-      const overBudget = phase === "active" && money.summary.remaining !== void 0 && money.summary.remaining < 0;
-      const issues = [];
-      let status = "in-progress";
-      if (phase === "departure") {
-        if (preparationOutstanding) issues.push(`${preparationOutstanding} preparation ${preparationOutstanding === 1 ? "task" : "tasks"}`);
-        if (packingDepartureOutstanding) issues.push(`${packingDepartureOutstanding} ${packingDepartureOutstanding === 1 ? "item" : "items"} not departure-ready`);
-        if (departureTaskOutstanding) issues.push(`${departureTaskOutstanding} ${departureTaskOutstanding === 1 ? "task" : "tasks"} due by departure`);
-        if (departurePayablesOutstanding) issues.push(`${departurePayablesOutstanding} ${departurePayablesOutstanding === 1 ? "payment" : "payments"} due by departure`);
-        const relevantTotal = preparation.items.length + packing.entries.length + tasks.items.filter((task) => {
-          const due = taskDueDate2(task, timeZone);
-          return due !== void 0 && due <= trip.startDate;
-        }).length + payables.filter((payable) => Boolean(payable.dueDate) && payable.dueDate <= trip.startDate).length;
-        status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
-      } else if (phase === "active") {
-        if (preparationOutstanding) issues.push(`${preparationOutstanding} unresolved preparation ${preparationOutstanding === 1 ? "item" : "items"}`);
-        if (activeTaskOutstanding) issues.push(`${activeTaskOutstanding} due ${activeTaskOutstanding === 1 ? "task" : "tasks"}`);
-        if (habitsOutstanding) issues.push(`${habitsOutstanding} due ${habitsOutstanding === 1 ? "habit" : "habits"}`);
-        if (packingActiveAttention) issues.push(`${packingActiveAttention} ${packingActiveAttention === 1 ? "item needs" : "items need"} attention`);
-        if (remindersOutstanding) issues.push(`${remindersOutstanding} active ${remindersOutstanding === 1 ? "reminder" : "reminders"}`);
-        if (activePayablesOutstanding) issues.push(`${activePayablesOutstanding} due ${activePayablesOutstanding === 1 ? "payment" : "payments"}`);
-        if (overBudget) issues.push("trip budget exceeded");
-        status = issues.length ? "needs-attention" : "in-progress";
-      } else if (phase === "return") {
-        if (returnItemOutstanding) issues.push(`${returnItemOutstanding} ${returnItemOutstanding === 1 ? "item" : "items"} still need return action`);
-        if (returnTaskOutstanding) issues.push(`${returnTaskOutstanding} ${returnTaskOutstanding === 1 ? "task" : "tasks"} due by return`);
-        if (returnPayablesOutstanding) issues.push(`${returnPayablesOutstanding} ${returnPayablesOutstanding === 1 ? "payment" : "payments"} due by return`);
-        status = issues.length ? "needs-attention" : "ready";
-      } else {
-        if (closureItemOutstanding) issues.push(`${closureItemOutstanding} carried ${closureItemOutstanding === 1 ? "item is" : "items are"} not confirmed home`);
-        if (closureTaskOutstanding) issues.push(`${closureTaskOutstanding} open ${closureTaskOutstanding === 1 ? "task" : "tasks"}`);
-        if (payablesOutstanding) issues.push(`${payablesOutstanding} outstanding ${payablesOutstanding === 1 ? "payment" : "payments"}`);
-        status = issues.length ? "needs-attention" : "complete";
-      }
-      return {
-        status,
-        phase,
-        issues,
-        preparationTotal: preparation.items.length,
-        preparationOutstanding,
-        packingTotal: packing.entries.length,
-        packingOutstanding: phase === "departure" ? packingDepartureOutstanding : phase === "active" ? packingActiveAttention : phase === "return" ? returnItemOutstanding : closureItemOutstanding,
-        tasksTotal: tasks.items.length,
-        tasksOutstanding: phase === "departure" ? departureTaskOutstanding : phase === "active" ? activeTaskOutstanding : phase === "return" ? returnTaskOutstanding : closureTaskOutstanding,
-        habitsOutstanding,
-        remindersOutstanding,
-        payablesTotal: payables.length,
-        payablesOutstanding: phase === "departure" ? departurePayablesOutstanding : phase === "active" ? activePayablesOutstanding : phase === "return" ? returnPayablesOutstanding : payablesOutstanding,
-        spentToday: money.summary.spentToday,
-        remainingBudget: money.summary.remaining
-      };
-    }, inHabitPeriod2 = function(checkInDate, referenceDate, cadence) {
-      if (cadence === "daily" || cadence === "flexible")
-        return checkInDate === referenceDate;
-      const start = Temporal.startOfIsoWeek(referenceDate);
-      const end = Temporal.addDays(start, 6);
-      return checkInDate >= start && checkInDate <= end;
-    }, habitStatuses2 = function(habits, checkIns, today, active) {
-      const rank = { daily: 0, weekly: 1, flexible: 2 };
-      return [...habits].sort((a, b) => rank[a.cadence] - rank[b.cadence] || a.title.localeCompare(b.title, void 0, { sensitivity: "base" })).map((habit) => ({
-        habit,
-        satisfied: checkIns.some((checkIn) => checkIn.habitId === habit.id && inHabitPeriod2(checkIn.date, today, habit.cadence)),
-        due: active && habit.cadence !== "flexible",
-        periodLabel: habit.cadence === "daily" ? "Today" : habit.cadence === "weekly" ? "This week" : "Optional today"
-      }));
-    }, selectTravel2 = function(snapshot, trip, now) {
-      const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-      const today = Temporal.dateInTimeZone(now, timeZone);
-      const preparation = selectPreparation2(snapshot);
-      const tasks = selectTasks2(snapshot);
-      const packing = selectPacking2(snapshot);
-      const itinerary = selectItinerary2(snapshot, now, trip);
-      const goalsHabits = selectGoalsHabits2(snapshot);
-      const money = selectMoney2(snapshot, now, timeZone);
-      const tripStatus2 = selectTripStatus2(snapshot, trip, now);
-      const importantNotes = selectImportantNotes2(snapshot, today);
-      const status = Temporal.classifyTrip(trip, today);
-      const active = status === "active";
-      const todayEvents = itinerary.entries.filter((entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === today);
-      const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && new Date(entry.event.startsAt).getTime() >= now.getTime());
-      const upcomingEvents = upcoming.filter((entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) !== today).slice(0, 4);
-      const preparationOutstanding = preparation.items.filter((task) => !task.completed);
-      const preparationCompleted = preparation.items.filter((task) => task.completed);
-      const tasksOutstanding = tasks.items.filter((task) => !task.completed);
-      const tasksCompleted = tasks.items.filter((task) => task.completed);
-      const goalsOutstanding = goalsHabits.goals.filter((goal) => !goal.completed);
-      const goalsCompleted = goalsHabits.goals.filter((goal) => goal.completed);
-      const habits = habitStatuses2(goalsHabits.habits, snapshot.habitCheckIns, today, active);
-      const packingAttention = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready" || tripItem.state === "packed");
-      const withMe = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me");
-      const activeReminders = itinerary.entries.filter((entry) => !entry.event.completed && entry.event.reminderMinutesBefore !== void 0).map((entry) => {
-        const start = new Date(entry.event.startsAt).getTime();
-        const reminderMinutes = entry.event.reminderMinutesBefore ?? 0;
-        const trigger = start - reminderMinutes * 6e4;
-        const visibleUntil = reminderMinutes === 0 ? start + 15 * 6e4 : start;
-        if (now.getTime() < trigger || now.getTime() > visibleUntil) return null;
-        return { entry, triggerAt: new Date(trigger).toISOString(), minutesUntilStart: Math.max(0, Math.ceil((start - now.getTime()) / 6e4)) };
-      }).filter((item) => item !== null).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
-      const duePayables = money.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && payable.dueDate <= today);
-      const dueHabits = habits.filter((habit) => habit.due);
-      const summary = {
-        taskCount: tasksOutstanding.length,
-        goalCount: goalsOutstanding.length,
-        preparationAttentionCount: preparationOutstanding.length,
-        habitsDue: dueHabits.length,
-        habitsSatisfied: dueHabits.filter((habit) => habit.satisfied).length,
-        itemAttentionCount: packingAttention.length,
-        withMeCount: withMe.length,
-        reminderCount: activeReminders.length,
-        importantNoteCount: importantNotes.length,
-        spentToday: money.summary.spentToday,
-        payableDueCount: duePayables.length
-      };
-      if (money.summary.remaining !== void 0) summary.remainingBudget = money.summary.remaining;
-      if (upcoming[0]) summary.nextEvent = upcoming[0];
-      const context = { status, today, dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1 };
-      if (active) context.dayNumber = Temporal.dayDistance(trip.startDate, today) + 1;
-      return { trip, context, summary, todayEvents, upcomingEvents, preparationOutstanding, preparationCompleted, tasksOutstanding, tasksCompleted, goalsOutstanding, goalsCompleted, habits, packingAttention, withMe, activeReminders, importantNotes, duePayables, money, tripStatus: tripStatus2 };
-    }, selectReturn2 = function(snapshot, trip, now) {
-      const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-      const tasks = selectTasks2(snapshot);
-      const packing = selectPacking2(snapshot);
-      const itinerary = selectItinerary2(snapshot, now, trip);
-      const money = selectMoney2(snapshot, now, timeZone);
-      const today = Temporal.dateInTimeZone(now, timeZone);
-      const needsReturnPacking = packing.entries.filter(({ tripItem }) => tripItem.state === "with-me");
-      const returnPacked = packing.entries.filter(({ tripItem }) => tripItem.state === "return-packed");
-      const home = packing.entries.filter(({ tripItem }) => tripItem.state === "home");
-      const needsStatus = packing.entries.filter(({ tripItem }) => tripItem.state === "packed");
-      const notCarried = packing.entries.filter(({ tripItem }) => tripItem.state === "need" || tripItem.state === "ready");
-      const tasksOutstanding = tasks.items.filter((task) => !task.completed);
-      const tasksCompleted = tasks.items.filter((task) => task.completed);
-      const outstandingPayables = money.payables.filter(({ payable }) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate));
-      const duePayables = outstandingPayables.filter(({ payable }) => Boolean(payable.dueDate) && payable.dueDate <= trip.endDate);
-      const departureEvents = itinerary.entries.filter((entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone) === trip.endDate);
-      const trackedItems = needsStatus.length + needsReturnPacking.length + returnPacked.length + home.length;
-      const obligations = tasksOutstanding.length + outstandingPayables.length;
-      const attention = needsStatus.length + needsReturnPacking.length + returnPacked.length + tasksOutstanding.length + outstandingPayables.length;
-      return {
-        trip,
-        context: { status: Temporal.classifyTrip(trip, today), today, dayOffset: Temporal.dayDistance(today, trip.endDate) },
-        summary: { toPack: needsReturnPacking.length, returnPacked: returnPacked.length, home: home.length, trackedItems, needsStatus: needsStatus.length, obligations, paymentCount: outstandingPayables.length, reconciliationPercent: trackedItems === 0 ? 100 : Math.round(home.length / trackedItems * 100), clear: attention === 0 },
-        needsReturnPacking,
-        returnPacked,
-        home,
-        needsStatus,
-        notCarried,
-        tasksOutstanding,
-        tasksCompleted,
-        outstandingPayables,
-        duePayables,
-        departureEvents,
-        money
-      };
-    }, selectTripHeader2 = function(snapshot, trip, now) {
-      return { tripStatus: selectTripStatus2(snapshot, trip, now), money: selectMoney2(snapshot, now, trip.timeZone ?? Temporal.systemTimeZone()) };
-    }, selectToday2 = function(snapshot, trip, now) {
-      return selectTravel2(snapshot, trip, now);
-    };
-    selectPreparation = selectPreparation2, selectTasks = selectTasks2, selectPacking = selectPacking2, selectGoalsHabits = selectGoalsHabits2, selectMoney = selectMoney2, selectItinerary = selectItinerary2, selectRemember = selectRemember2, selectImportantNotes = selectImportantNotes2, taskDueDate = taskDueDate2, payableDueBy = payableDueBy2, activeReminderCount = activeReminderCount2, selectTripStatus = selectTripStatus2, inHabitPeriod = inHabitPeriod2, habitStatuses = habitStatuses2, selectTravel = selectTravel2, selectReturn = selectReturn2, selectTripHeader = selectTripHeader2, selectToday = selectToday2;
-    const PACKING_STATE_ORDER2 = ["need", "ready", "packed", "with-me", "return-packed", "home"];
-    TripSelectors.selectPreparation = selectPreparation2;
-    TripSelectors.selectTasks = selectTasks2;
-    TripSelectors.selectPacking = selectPacking2;
-    TripSelectors.selectGoalsHabits = selectGoalsHabits2;
-    TripSelectors.selectMoneySummary = selectMoney2;
-    TripSelectors.selectItinerary = selectItinerary2;
-    TripSelectors.selectRemember = selectRemember2;
-    TripSelectors.selectTravel = selectTravel2;
-    TripSelectors.selectReturn = selectReturn2;
-    TripSelectors.selectTripHeader = selectTripHeader2;
-    TripSelectors.selectToday = selectToday2;
-  }
-  var selectPreparation;
-  var selectTasks;
-  var selectPacking;
-  var selectGoalsHabits;
-  var selectMoney;
-  var selectItinerary;
-  var selectRemember;
-  var selectImportantNotes;
-  var taskDueDate;
-  var payableDueBy;
-  var activeReminderCount;
-  var selectTripStatus;
-  var inHabitPeriod;
-  var habitStatuses;
-  var selectTravel;
-  var selectReturn;
-  var selectTripHeader;
-  var selectToday;
-  var TripReadModelService = class {
-    constructor(loader) {
-      this.loader = loader;
-    }
-    async workspace(trip, lifecycle, now = /* @__PURE__ */ new Date()) {
-      const snapshot = await this.loader.load(trip.id, lifecycle);
-      const header = TripSelectors.selectTripHeader(snapshot, trip, now);
-      return {
-        plan: lifecycle === "plan" ? this.plan(snapshot, trip, now) : null,
-        travel: lifecycle === "travel" ? TripSelectors.selectTravel(snapshot, trip, now) : null,
-        returns: lifecycle === "return" ? TripSelectors.selectReturn(snapshot, trip, now) : null,
-        remember: lifecycle === "remember" ? TripSelectors.selectRemember(snapshot, trip) : null,
-        tripStatus: header.tripStatus,
-        money: header.money
-      };
-    }
-    async lifecycle(trip, lifecycle, now = /* @__PURE__ */ new Date()) {
-      const profile = lifecycle === "remember" ? "remember-content" : lifecycle;
-      const snapshot = await this.loader.load(trip.id, profile);
-      if (lifecycle === "plan")
-        return this.plan(snapshot, trip, now);
-      if (lifecycle === "travel")
-        return TripSelectors.selectTravel(snapshot, trip, now);
-      if (lifecycle === "return")
-        return TripSelectors.selectReturn(snapshot, trip, now);
-      if (lifecycle === "remember")
-        return TripSelectors.selectRemember(snapshot, trip);
-      return null;
-    }
-    async moneyWorkspace(trip, now = /* @__PURE__ */ new Date()) {
-      const snapshot = await this.loader.load(trip.id, "money");
-      return TripSelectors.selectTripHeader(snapshot, trip, now);
-    }
-    async todayTrips(trips, now = /* @__PURE__ */ new Date()) {
-      const snapshots = await this.loader.loadMany(trips.map((trip) => trip.id), "today");
-      return new Map(trips.map((trip) => [trip.id, TripSelectors.selectToday(snapshots.get(trip.id), trip, now)]));
-    }
-    plan(snapshot, trip, now) {
-      const tasks = {
-        ...TripSelectors.selectTasks(snapshot),
-        timeZone: trip.timeZone ?? Temporal.systemTimeZone()
-      };
-      return {
-        preparation: TripSelectors.selectPreparation(snapshot),
-        tasks,
-        packing: TripSelectors.selectPacking(snapshot),
-        itinerary: TripSelectors.selectItinerary(snapshot, now, trip),
-        goalsHabits: TripSelectors.selectGoalsHabits(snapshot)
-      };
+
+  // src/application/services/validation.ts
+  var ResourceValidationError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "ResourceValidationError";
     }
   };
+  var ResourceValidation = Object.freeze({
+    unique(entries, name, exceptId) {
+      const key2 = Text.key(name);
+      if (entries.some((entry) => entry.id !== exceptId && Text.key(entry.name) === key2))
+        throw new ResourceValidationError("A permanent record with this name already exists.");
+    },
+    requiredName(value, max, emptyMessage) {
+      return Text.required(value, max, emptyMessage, `Keep this under ${max} characters.`, (message) => new ResourceValidationError(message));
+    },
+    optionalText(value, max, longMessage, collapseWhitespace = true) {
+      return Text.optional(value, max, longMessage, (message) => new ResourceValidationError(message), collapseWhitespace);
+    }
+  });
+  function oneOf(value, allowed, fail) {
+    if (!allowed.includes(value))
+      throw fail();
+    return value;
+  }
 
-  // src/application/services.ts
+  // src/application/services/work-items.ts
   var PreparationValidationError = class extends Error {
     constructor(message) {
       super(message);
@@ -2388,19 +3401,15 @@
     constructor(repository) {
       this.repository = repository;
     }
-    async catalog(tripId) {
-      return TripSelectors.selectPreparation({ preparationTasks: await this.repository.listForTrip(tripId) });
-    }
     get(id) {
       return this.repository.get(id);
     }
     async create(tripId, input) {
-      const title = this.validateTitle(input.title);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const task = {
         id: Records.createId("prep"),
         tripId,
-        title,
+        title: this.validateTitle(input.title),
         completed: false,
         createdAt: timestamp,
         updatedAt: timestamp
@@ -2410,11 +3419,7 @@
     }
     async update(id, input) {
       const existing = await this.requireTask(id);
-      const task = {
-        ...existing,
-        title: this.validateTitle(input.title),
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+      const task = Records.patch(existing, { title: this.validateTitle(input.title), updatedAt: Records.now() });
       await this.repository.save(task);
       return task;
     }
@@ -2422,11 +3427,7 @@
       const existing = await this.requireTask(id);
       if (existing.completed === completed)
         return existing;
-      const task = {
-        ...existing,
-        completed,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+      const task = Records.patch(existing, { completed, updatedAt: Records.now() });
       await this.repository.save(task);
       return task;
     }
@@ -2436,11 +3437,12 @@
     validateTitle(value) {
       return Text.required(value, 180, "Add something that needs to be done.", "Keep the preparation task under 180 characters.", (message) => new PreparationValidationError(message));
     }
-    async requireTask(id) {
+    requireTask(id) {
       return Records.require(this.repository.get(id), "Preparation task not found.");
     }
   };
   var TASK_PRIORITIES = ["normal", "important"];
+  var isTaskPriority = (value) => TASK_PRIORITIES.includes(value);
   var TaskValidationError = class extends Error {
     constructor(message) {
       super(message);
@@ -2452,19 +3454,12 @@
       this.repository = repository;
       this.tripRepository = tripRepository;
     }
-    async catalog(tripId) {
-      const [tasks, trip] = await Promise.all([this.repository.listForTrip(tripId), this.tripRepository.get(tripId)]);
-      return {
-        ...TripSelectors.selectTasks({ tasks }),
-        timeZone: trip?.timeZone ?? Temporal.systemTimeZone()
-      };
-    }
     get(id) {
       return this.repository.get(id);
     }
     async create(tripId, input) {
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const task = {
+      const timestamp = Records.now();
+      const base = {
         id: Records.createId("task"),
         tripId,
         title: this.validateTitle(input.title),
@@ -2473,31 +3468,29 @@
         createdAt: timestamp,
         updatedAt: timestamp
       };
-      const dueAt = await this.normalizeDueAt(tripId, input.dueAtLocal);
-      if (dueAt) task.dueAt = dueAt;
-      Text.setOptional(task, "note", this.validateNote(input.note));
+      const task = Records.patch(base, {
+        dueAt: await this.normalizeDueAt(tripId, input.dueAtLocal),
+        note: this.validateNote(input.note)
+      });
       await this.repository.save(task);
       return task;
     }
     async update(id, input) {
       const existing = await this.requireTask(id);
-      const task = {
-        ...existing,
+      const task = Records.patch(existing, {
         title: this.validateTitle(input.title),
         priority: this.validatePriority(input.priority ?? "normal"),
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      const dueAt = await this.normalizeDueAt(existing.tripId, input.dueAtLocal);
-      if (dueAt) task.dueAt = dueAt;
-      else delete task.dueAt;
-      Text.setOptional(task, "note", this.validateNote(input.note));
+        dueAt: await this.normalizeDueAt(existing.tripId, input.dueAtLocal),
+        note: this.validateNote(input.note),
+        updatedAt: Records.now()
+      });
       await this.repository.save(task);
       return task;
     }
     async setCompleted(id, completed) {
       const existing = await this.requireTask(id);
       if (existing.completed === completed) return existing;
-      const task = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      const task = Records.patch(existing, { completed, updatedAt: Records.now() });
       await this.repository.save(task);
       return task;
     }
@@ -2508,24 +3501,25 @@
       return Text.required(value, 180, "Add a task to do.", "Keep the task under 180 characters.", (message) => new TaskValidationError(message));
     }
     validatePriority(value) {
-      if (!TASK_PRIORITIES.includes(value)) throw new TaskValidationError("Choose a valid task priority.");
+      if (!isTaskPriority(value)) throw new TaskValidationError("Choose a valid task priority.");
       return value;
     }
     validateNote(value) {
       const normalized = value?.replace(/\r\n?/g, "\n").trim();
       if (normalized && normalized.length > 1200) throw new TaskValidationError("Keep the task note under 1,200 characters.");
-      return normalized;
+      return normalized || void 0;
     }
     async normalizeDueAt(tripId, value) {
       if (!value?.trim()) return void 0;
       const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
       return Dates.optionalLocalDateTimeToIso(value, trip.timeZone ?? Temporal.systemTimeZone(), "Choose a valid task date and time.", (message) => new TaskValidationError(message));
     }
-    async requireTask(id) {
+    requireTask(id) {
       return Records.require(this.repository.get(id), "Task not found.");
     }
   };
   var HABIT_CADENCES = ["daily", "weekly", "flexible"];
+  var isHabitCadence = (value) => HABIT_CADENCES.includes(value);
   var GoalsHabitsValidationError = class extends Error {
     constructor(message) {
       super(message);
@@ -2542,14 +3536,11 @@
       const [goals, habits] = await Promise.all([this.goals.listForTrip(tripId), this.habits.listForTrip(tripId)]);
       return TripSelectors.selectGoalsHabits({ goals, habits });
     }
-    goal(id) {
-      return this.goals.get(id);
-    }
     habit(id) {
       return this.habits.get(id);
     }
     async createGoal(tripId, input) {
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const goal = {
         id: Records.createId("goal"),
         tripId,
@@ -2563,11 +3554,7 @@
     }
     async updateGoal(id, input) {
       const existing = await this.requireGoal(id);
-      const goal = {
-        ...existing,
-        title: this.validateTitle(input.title, "goal"),
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+      const goal = Records.patch(existing, { title: this.validateTitle(input.title, "goal"), updatedAt: Records.now() });
       await this.goals.save(goal);
       return goal;
     }
@@ -2575,7 +3562,8 @@
       const existing = await this.requireGoal(id);
       if (existing.completed === completed)
         return existing;
-      const goal = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      const now = Records.now();
+      const goal = Records.patch(existing, { completed, completedAt: completed ? now : void 0, updatedAt: now });
       await this.goals.save(goal);
       return goal;
     }
@@ -2583,7 +3571,7 @@
       return this.goals.delete(id);
     }
     async createHabit(tripId, input) {
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const habit = {
         id: Records.createId("habit"),
         tripId,
@@ -2597,12 +3585,11 @@
     }
     async updateHabit(id, input) {
       const existing = await this.requireHabit(id);
-      const habit = {
-        ...existing,
+      const habit = Records.patch(existing, {
         title: this.validateTitle(input.title, "habit"),
         cadence: this.validateCadence(input.cadence),
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+        updatedAt: Records.now()
+      });
       await this.habits.save(habit);
       return habit;
     }
@@ -2614,25 +3601,30 @@
       return Text.required(value, 180, kind === "goal" ? "Add a goal to accomplish." : "Add a habit to maintain.", `Keep the ${kind} under 180 characters.`, (message) => new GoalsHabitsValidationError(message));
     }
     validateCadence(value) {
-      if (!HABIT_CADENCES.includes(value))
+      if (!isHabitCadence(value))
         throw new GoalsHabitsValidationError("Choose a valid habit cadence.");
       return value;
     }
-    async requireGoal(id) {
+    requireGoal(id) {
       return Records.require(this.goals.get(id), "Goal not found.");
     }
-    async requireHabit(id) {
+    requireHabit(id) {
       return Records.require(this.habits.get(id), "Habit not found.");
     }
   };
-  var PACKING_STATES = [
-    "need",
-    "ready",
-    "packed",
-    "with-me",
-    "return-packed",
-    "home"
-  ];
+
+  // src/application/services/packing.ts
+  function gotten(state) {
+    return state === "need" || state === "ready" ? {} : { toGet: void 0 };
+  }
+  var PACKING_STATES = ["need", "ready", "packed", "with-me", "return-packed", "home"];
+  var isTripItemState = (value) => PACKING_STATES.includes(value);
+  var lastStamp = 0;
+  function stamps(count) {
+    const base = Math.max(Date.now(), lastStamp + 1);
+    lastStamp = base + Math.max(0, count - 1);
+    return Array.from({ length: count }, (_, index) => new Date(base + index).toISOString());
+  }
   var PackingValidationError = class extends Error {
     constructor(message) {
       super(message);
@@ -2644,31 +3636,22 @@
       this.itemRepository = itemRepository;
       this.tripItemRepository = tripItemRepository;
     }
-    async catalog(tripId) {
-      const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
-      return TripSelectors.selectPacking({ items, tripItems });
-    }
     getTripItem(id) {
       return this.tripItemRepository.get(id);
-    }
-    getItem(id) {
-      return this.itemRepository.get(id);
     }
     async add(tripId, input) {
       const name = this.validateName(input.name);
       const quantity = this.validateQuantity(input.quantity);
-      const category = ItemCategories.normalize(input.category, (message) => new PackingValidationError(message));
-      const existingItems = await this.itemRepository.list();
-      const itemIndex = Reusable.indexByName(existingItems, (candidate) => candidate.name);
-      const resolvedItem = await Reusable.resolveByName(name, itemIndex, () => {
-        const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const category = ItemCategories.normalize(input.category?.trim() || guessItemCategory(name), (message) => new PackingValidationError(message));
+      const itemIndex = Reusable.indexByName(await this.itemRepository.list(), (candidate) => candidate.name);
+      const resolved = await Reusable.resolveByName(name, itemIndex, () => {
+        const timestamp = Records.now();
         return { id: Records.createId("item"), name, category, createdAt: timestamp, updatedAt: timestamp };
       }, (item2) => this.itemRepository.save(item2));
-      const item = resolvedItem.record;
-      const createdItem = resolvedItem.created;
+      const item = resolved.record;
       const tripItems = await this.tripItemRepository.listForTrip(tripId);
       if (tripItems.some((candidate) => candidate.itemId === item.id)) {
-        if (createdItem)
+        if (resolved.created)
           await this.itemRepository.delete(item.id);
         throw new PackingValidationError("That item is already on this trip.");
       }
@@ -2676,58 +3659,238 @@
       try {
         await this.tripItemRepository.save(tripItem);
       } catch (error) {
-        if (createdItem)
+        if (resolved.created)
           await this.itemRepository.delete(item.id);
         throw error;
       }
       return { item, tripItem };
     }
-    async addLibraryItem(tripId, itemId) {
-      const item = await Records.require(this.itemRepository.get(itemId), "Item not found.");
-      const tripItems = await this.tripItemRepository.listForTrip(tripId);
-      if (tripItems.some((candidate) => candidate.itemId === item.id)) {
-        throw new PackingValidationError("That item is already on this trip.");
-      }
-      const tripItem = this.createTripItem(tripId, item.id, 1, false);
-      await this.tripItemRepository.save(tripItem);
-      return { item, tripItem };
+    /** Adds library items that are not on the trip yet, in one atomic write. Returns how many were added. */
+    async addItems(tripId, itemIds) {
+      const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
+      const byId = new Map(items.map((item) => [item.id, item]));
+      const onTrip = new Set(tripItems.map((tripItem) => tripItem.itemId));
+      const chosen = [...new Set(itemIds)].map((id) => byId.get(id)).filter((item) => item !== void 0 && !onTrip.has(item.id));
+      const times = stamps(chosen.length);
+      const additions = chosen.map((item, index) => this.createTripItem(tripId, item.id, item.defaultQuantity ?? 1, false, times[index]));
+      await this.tripItemRepository.saveBatch([], additions);
+      return additions.length;
     }
-    async updateTripItem(id, input) {
+    /** Puts every "always bring" item on the trip. */
+    async addEssentials(tripId) {
+      const items = await this.itemRepository.list();
+      return this.addItems(tripId, items.filter((item) => item.essential).map((item) => item.id));
+    }
+    /** Brings over everything from another trip, with its quantities, as fresh "to pack" items. */
+    async copyFromTrip(tripId, sourceTripId) {
+      if (tripId === sourceTripId) return 0;
+      const [source, current] = await Promise.all([this.tripItemRepository.listForTrip(sourceTripId), this.tripItemRepository.listForTrip(tripId)]);
+      const onTrip = new Set(current.map((tripItem) => tripItem.itemId));
+      const chosen = source.filter((tripItem) => !tripItem.acquiredDuringTrip && !onTrip.has(tripItem.itemId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      const times = stamps(chosen.length);
+      const additions = chosen.map((tripItem, index) => Records.patch(
+        this.createTripItem(tripId, tripItem.itemId, tripItem.quantity, false, times[index]),
+        { notes: tripItem.notes, bag: tripItem.bag }
+      ));
+      await this.tripItemRepository.saveBatch([], additions);
+      return additions.length;
+    }
+    /** Moves several items of one trip to the same state at once. */
+    async setStates(tripId, ids, state) {
+      const validState = this.validateState(state);
+      const wanted = new Set(ids);
+      const timestamp = Records.now();
+      const changed = (await this.tripItemRepository.listForTrip(tripId)).filter((tripItem) => wanted.has(tripItem.id) && tripItem.state !== validState).map((tripItem) => Records.patch(tripItem, { state: validState, ...gotten(validState), updatedAt: timestamp }));
+      await this.tripItemRepository.saveBatch([], changed);
+      return changed.length;
+    }
+    async setState(id, state) {
       const existing = await this.requireTripItem(id);
-      const next = {
-        ...existing,
-        quantity: this.validateQuantity(input.quantity),
-        state: this.validateState(input.state),
-        acquiredDuringTrip: input.acquiredDuringTrip,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      this.applyOptional(next, "bag", input.bag, 100, "Keep the bag name under 100 characters.");
-      this.applyOptional(next, "location", input.location, 120, "Keep the location under 120 characters.");
-      this.applyOptional(next, "notes", input.notes, 600, "Keep notes under 600 characters.");
+      const validState = this.validateState(state);
+      if (existing.state === validState) return existing;
+      const next = Records.patch(existing, { state: validState, ...gotten(validState), updatedAt: Records.now() });
       await this.tripItemRepository.save(next);
       return next;
     }
-    async advance(id) {
+    /**
+     * Adds a written line of things in one atomic step, in order. Things already on the
+     * trip are updated (quantity, maybe, note) rather than duplicated. When a group is
+     * named, the things move into it, so the list reads the way it was written.
+     */
+    async addDrafts(tripId, drafts, group) {
+      const fail = (message) => new PackingValidationError(message);
+      const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
+      const itemsByKey = Reusable.indexByName(items, (item) => item.name);
+      const onTrip = new Map(tripItems.map((tripItem) => [tripItem.itemId, tripItem]));
+      const groupName = group?.trim() ? matchCategory(capitalize(ItemCategories.normalize(group, fail)), items) : void 0;
+      const merged = /* @__PURE__ */ new Map();
+      for (const draft of drafts.filter((candidate) => candidate.name.trim())) {
+        const key2 = Text.key(draft.name);
+        const previous = merged.get(key2);
+        merged.set(key2, previous ? { ...previous, ...draft, name: previous.name, quantity: (previous.quantity ?? 1) + (draft.quantity ?? 1) } : draft);
+      }
+      const unique = [...merged.values()];
+      const times = stamps(unique.length);
+      const itemWrites = /* @__PURE__ */ new Map();
+      const tripItemWrites = [];
+      let added = 0;
+      let updated = 0;
+      unique.forEach((draft, index) => {
+        const name = this.validateName(draft.name);
+        const at = times[index] ?? Records.now();
+        let item = itemsByKey.get(Text.key(name));
+        if (!item) {
+          const category = ItemCategories.normalize(groupName ?? draft.category ?? guessItemCategory(name), fail);
+          item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
+          itemsByKey.set(Text.key(name), item);
+          itemWrites.set(item.id, item);
+        } else if (groupName && Text.key(ItemCategories.value(item)) !== Text.key(groupName)) {
+          item = Records.patch(item, { category: groupName, updatedAt: at });
+          itemWrites.set(item.id, item);
+        }
+        const note = this.optional(draft.note, 600, "Keep notes under 600 characters.");
+        const existing = onTrip.get(item.id);
+        if (existing) {
+          tripItemWrites.push(Records.patch(existing, {
+            quantity: draft.quantity ? this.validateQuantity(draft.quantity) : existing.quantity,
+            maybe: draft.maybe || void 0,
+            toGet: draft.toGet || existing.toGet,
+            notes: note ?? existing.notes,
+            updatedAt: at
+          }));
+          updated += 1;
+          return;
+        }
+        const created = Records.patch(
+          this.createTripItem(tripId, item.id, this.validateQuantity(draft.quantity ?? item.defaultQuantity ?? 1), Boolean(draft.acquired), at),
+          { maybe: draft.maybe || void 0, toGet: draft.toGet || void 0, notes: note }
+        );
+        onTrip.set(item.id, created);
+        tripItemWrites.push(created);
+        added += 1;
+      });
+      await this.tripItemRepository.saveBatch([...itemWrites.values()], tripItemWrites);
+      return { added, updated, ...groupName ? { group: groupName } : {} };
+    }
+    async setToGet(id, toGet) {
       const existing = await this.requireTripItem(id);
-      const currentIndex = PACKING_STATES.indexOf(existing.state);
-      if (currentIndex < 0 || currentIndex === PACKING_STATES.length - 1)
-        return existing;
-      const state = PACKING_STATES[currentIndex + 1];
-      if (!state)
-        return existing;
-      const next = {
-        ...existing,
+      const next = Records.patch(existing, { toGet: toGet || void 0, updatedAt: Records.now() });
+      await this.tripItemRepository.save(next);
+      return next;
+    }
+    async setMaybe(id, maybe) {
+      const existing = await this.requireTripItem(id);
+      const next = Records.patch(existing, { maybe: maybe || void 0, updatedAt: Records.now() });
+      await this.tripItemRepository.save(next);
+      return next;
+    }
+    /** Decides a "maybe" by packing it: sets the state and clears the doubt in one step. */
+    async settle(id, state) {
+      const existing = await this.requireTripItem(id);
+      const valid = this.validateState(state);
+      const next = Records.patch(existing, { state: valid, maybe: void 0, ...gotten(valid), updatedAt: Records.now() });
+      await this.tripItemRepository.save(next);
+      return next;
+    }
+    async updateTripItem(id, input) {
+      const existing = await this.requireTripItem(id);
+      const state = this.validateState(input.state);
+      const next = Records.patch(existing, {
+        quantity: this.validateQuantity(input.quantity),
         state,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+        ...gotten(state),
+        acquiredDuringTrip: input.acquiredDuringTrip,
+        bag: this.optional(input.bag, 100, "Keep the bag name under 100 characters."),
+        location: this.optional(input.location, 120, "Keep the location under 120 characters."),
+        notes: this.optional(input.notes, 600, "Keep notes under 600 characters."),
+        updatedAt: Records.now()
+      });
       await this.tripItemRepository.save(next);
       return next;
     }
     removeFromTrip(id) {
       return this.tripItemRepository.delete(id);
     }
-    createTripItem(tripId, itemId, quantity, acquiredDuringTrip) {
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+    /**
+     * Makes the trip's list match a written-out list, in one atomic step. The text is the
+     * truth for what is on the list, its groups, quantities, maybes, notes and "to get";
+     * where each thing is on the journey (packed, with you…) is kept. Things no longer
+     * written are taken off this trip. With `preview`, nothing is saved.
+     */
+    async writeList(tripId, lines, preview = false) {
+      const fail = (message) => new PackingValidationError(message);
+      const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
+      const itemsByKey = Reusable.indexByName(items, (item) => item.name);
+      const itemsById = new Map(items.map((item) => [item.id, item]));
+      const onTrip = new Map(tripItems.map((tripItem) => [tripItem.itemId, tripItem]));
+      const wanted = /* @__PURE__ */ new Map();
+      for (const line of lines) {
+        const group = line.group?.trim() ? matchCategory(capitalize(ItemCategories.normalize(line.group, fail)), items) : void 0;
+        for (const draft of line.items) {
+          const key2 = Text.key(draft.name);
+          if (!key2) continue;
+          const previous = wanted.get(key2);
+          wanted.set(key2, previous ? { ...previous, draft: { ...previous.draft, quantity: (previous.draft.quantity ?? 1) + (draft.quantity ?? 1) } } : { draft, ...group ? { group } : {} });
+        }
+      }
+      const times = stamps(wanted.size);
+      const itemWrites = /* @__PURE__ */ new Map();
+      const tripItemWrites = [];
+      const kept = /* @__PURE__ */ new Set();
+      const added = [];
+      const updated = [];
+      let position = 0;
+      for (const { draft, group } of wanted.values()) {
+        const at = times[position] ?? Records.now();
+        const name = this.validateName(draft.name);
+        let item = itemsByKey.get(Text.key(name));
+        let regrouped = false;
+        if (!item) {
+          const category = ItemCategories.normalize(group ?? draft.category ?? guessItemCategory(name), fail);
+          item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
+          itemsByKey.set(Text.key(name), item);
+          itemWrites.set(item.id, item);
+        } else if (group && Text.key(ItemCategories.value(item)) !== Text.key(group)) {
+          item = Records.patch(item, { category: group, updatedAt: at });
+          itemWrites.set(item.id, item);
+          regrouped = true;
+        }
+        const quantity = this.validateQuantity(draft.quantity ?? 1);
+        const notes = this.optional(draft.note, 600, "Keep notes under 600 characters.");
+        const existing = onTrip.get(item.id);
+        if (existing) {
+          const unpacked = existing.state === "need" || existing.state === "ready";
+          const toGet = draft.toGet && unpacked || void 0;
+          const changed = regrouped || existing.quantity !== quantity || Boolean(existing.maybe) !== Boolean(draft.maybe) || (existing.notes ?? "") !== (notes ?? "") || unpacked && Boolean(existing.toGet) !== Boolean(toGet);
+          if (changed) updated.push(item.name);
+          if (changed || existing.position !== position) {
+            tripItemWrites.push(Records.patch(existing, {
+              quantity,
+              maybe: draft.maybe || void 0,
+              notes,
+              toGet: unpacked ? toGet : existing.toGet,
+              position,
+              ...changed ? { updatedAt: at } : {}
+            }));
+          }
+          kept.add(existing.id);
+        } else {
+          tripItemWrites.push(Records.patch(this.createTripItem(tripId, item.id, quantity, false, at), {
+            maybe: draft.maybe || void 0,
+            toGet: draft.toGet || void 0,
+            notes,
+            position
+          }));
+          added.push(item.name);
+        }
+        position += 1;
+      }
+      const removed = tripItems.filter((tripItem) => !kept.has(tripItem.id));
+      if (!preview) await this.tripItemRepository.saveBatch([...itemWrites.values()], tripItemWrites, removed.map((tripItem) => tripItem.id));
+      return { added, updated, removed: removed.map((tripItem) => itemsById.get(tripItem.itemId)?.name ?? "something") };
+    }
+    createTripItem(tripId, itemId, quantity, acquiredDuringTrip, at) {
+      const timestamp = at ?? stamps(1)[0] ?? Records.now();
       return {
         id: Records.createId("trip-item"),
         tripId,
@@ -2739,27 +3902,113 @@
         updatedAt: timestamp
       };
     }
-    async requireTripItem(id) {
+    requireTripItem(id) {
       return Records.require(this.tripItemRepository.get(id), "Trip item not found.");
     }
     validateName(value) {
-      return Text.required(value, 120, "Add an item name.", "Keep the item name under 120 characters.", (message) => new PackingValidationError(message));
+      return Text.required(value, 140, "Add an item name.", "Keep the item name under 140 characters.", (message) => new PackingValidationError(message));
     }
     validateQuantity(value) {
-      if (!Number.isInteger(value) || value < 1 || value > DATA_LIMITS.tripItemQuantity) {
+      if (value === void 0 || !Number.isInteger(value) || value < 1 || value > DATA_LIMITS.tripItemQuantity) {
         throw new PackingValidationError("Quantity must be a whole number from 1 to 9,999.");
       }
       return value;
     }
     validateState(value) {
-      if (!PACKING_STATES.includes(value))
+      if (!isTripItemState(value))
         throw new PackingValidationError("Choose a valid item state.");
       return value;
     }
-    applyOptional(target, key2, value, maxLength, message) {
-      Text.setOptional(target, key2, Text.optional(value, maxLength, message, (error) => new PackingValidationError(error)));
+    optional(value, maxLength, message) {
+      return Text.optional(value, maxLength, message, (error) => new PackingValidationError(error));
     }
   };
+  var ItemLibraryService = class {
+    constructor(items, tripItems) {
+      this.items = items;
+      this.tripItems = tripItems;
+    }
+    async catalog() {
+      const [items, tripItems] = await Promise.all([this.items.list(), this.tripItems.list()]);
+      const usage = /* @__PURE__ */ new Map();
+      tripItems.forEach((entry) => {
+        const current = usage.get(entry.itemId) ?? { trips: /* @__PURE__ */ new Set(), references: 0 };
+        current.trips.add(entry.tripId);
+        current.references += 1;
+        usage.set(entry.itemId, current);
+      });
+      return items.map((item) => {
+        const itemUsage = usage.get(item.id);
+        return { item, tripCount: itemUsage?.trips.size ?? 0, referenceCount: itemUsage?.references ?? 0 };
+      }).sort((a, b) => a.item.name.localeCompare(b.item.name, void 0, { sensitivity: "base" }));
+    }
+    async create(input) {
+      const normalized = await this.normalize(input);
+      const timestamp = Records.now();
+      const item = Records.patch(
+        { id: Records.createId("item"), name: normalized.name, category: normalized.category, createdAt: timestamp, updatedAt: timestamp },
+        { essential: normalized.essential, defaultQuantity: normalized.defaultQuantity }
+      );
+      await this.items.save(item);
+      return item;
+    }
+    async update(id, input) {
+      const existing = await Records.require(this.items.get(id), "Item not found.");
+      const normalized = await this.normalize({ essential: existing.essential ?? false, defaultQuantity: existing.defaultQuantity, ...input }, id);
+      const item = Records.patch(existing, { ...normalized, updatedAt: Records.now() });
+      await this.items.save(item);
+      return item;
+    }
+    async setEssential(id, essential) {
+      const existing = await Records.require(this.items.get(id), "Item not found.");
+      const item = Records.patch(existing, { essential: essential || void 0, updatedAt: Records.now() });
+      await this.items.save(item);
+      return item;
+    }
+    /** Fills an empty library with common belongings in one step. Skips names that already exist. */
+    async addStarterItems() {
+      const existing = new Set((await this.items.list()).map((item) => Text.key(item.name)));
+      const timestamp = Records.now();
+      const additions = STARTER_ITEMS.filter((starter) => !existing.has(Text.key(starter.name))).map((starter) => Records.patch(
+        { id: Records.createId("item"), name: starter.name, category: starter.category, createdAt: timestamp, updatedAt: timestamp },
+        { essential: starter.essential || void 0 }
+      ));
+      await this.tripItems.saveBatch(additions, []);
+      return additions.length;
+    }
+    /** Renames a group everywhere. Naming it like another group merges the two. */
+    async renameGroup(from, to) {
+      const items = await this.items.list();
+      const target = matchCategory(capitalize(ItemCategories.normalize(to, (message) => new ResourceValidationError(message))), items.filter((item) => Text.key(ItemCategories.value(item)) !== Text.key(from)));
+      const timestamp = Records.now();
+      const moved = items.filter((item) => Text.key(ItemCategories.value(item)) === Text.key(from) && ItemCategories.value(item) !== target).map((item) => Records.patch(item, { category: target, updatedAt: timestamp }));
+      await this.tripItems.saveBatch(moved, []);
+      return { group: target, moved: moved.length };
+    }
+    async delete(id) {
+      if ((await this.tripItems.list()).some((entry) => entry.itemId === id))
+        throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
+      await this.items.delete(id);
+    }
+    async normalize(input, exceptId) {
+      const name = ResourceValidation.requiredName(input.name, 140, "Add an item name.");
+      const category = ItemCategories.normalize(input.category?.trim() || guessItemCategory(name), (message) => new ResourceValidationError(message));
+      ResourceValidation.unique((await this.items.list()).map((item) => ({ id: item.id, name: item.name })), name, exceptId);
+      const quantity = input.defaultQuantity;
+      if (quantity !== void 0 && (!Number.isInteger(quantity) || quantity < 1 || quantity > DATA_LIMITS.tripItemQuantity))
+        throw new ResourceValidationError("Quantity must be a whole number from 1 to 9,999.");
+      return { name, category, essential: input.essential ? true : void 0, defaultQuantity: quantity === 1 ? void 0 : quantity };
+    }
+  };
+  function matchCategory(name, items) {
+    const key2 = Text.key(name);
+    return ItemCategories.list(items).find((category) => Text.key(category) === key2) ?? name;
+  }
+  function capitalize(name) {
+    return name.charAt(0).toLocaleUpperCase() + name.slice(1);
+  }
+
+  // src/application/services/itinerary.ts
   var REMINDER_VALUES = [0, 15, 30, 60, 120, 1440];
   var ItineraryValidationError = class extends Error {
     constructor(message) {
@@ -2768,76 +4017,45 @@
     }
   };
   var ItineraryService = class {
-    constructor(itineraryRepository, documents, snapshotLoader, tripRepository) {
+    constructor(itineraryRepository, documents, snapshotLoader, tripRepository, meetings) {
       this.itineraryRepository = itineraryRepository;
       this.documents = documents;
       this.snapshotLoader = snapshotLoader;
       this.tripRepository = tripRepository;
+      this.meetings = meetings;
     }
     async catalog(tripId) {
-      const now = /* @__PURE__ */ new Date();
       const [snapshot, trip] = await Promise.all([
         this.snapshotLoader.load(tripId, "itinerary"),
         this.tripRepository.get(tripId)
       ]);
-      return TripSelectors.selectItinerary(snapshot, now, trip ?? { timeZone: Temporal.systemTimeZone() });
+      return TripSelectors.selectItinerary(snapshot, /* @__PURE__ */ new Date(), trip ?? { timeZone: Temporal.systemTimeZone() });
     }
     get(id) {
       return this.itineraryRepository.get(id);
     }
-    async entry(id) {
-      const event = await this.itineraryRepository.get(id);
-      if (!event)
-        return void 0;
-      const [snapshot, trip] = await Promise.all([
-        this.snapshotLoader.load(event.tripId, "itinerary"),
-        this.tripRepository.get(event.tripId)
-      ]);
-      const catalog = TripSelectors.selectItinerary(snapshot, /* @__PURE__ */ new Date(), trip ?? { timeZone: Temporal.systemTimeZone() });
-      return catalog.entries.find((entry) => entry.event.id === id);
-    }
     async create(tripId, input) {
-      const normalized = await this.normalize(input, tripId);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const event = {
+      const { title, startsAt, personIds, documentIds, expenseIds, ...optional2 } = await this.normalize(input, tripId);
+      const timestamp = Records.now();
+      const event = Records.patch({
         id: Records.createId("event"),
         tripId,
-        title: normalized.title,
-        startsAt: normalized.startsAt,
-        personIds: normalized.personIds,
-        documentIds: normalized.documentIds,
-        expenseIds: normalized.expenseIds,
+        title,
+        startsAt,
+        personIds,
+        documentIds,
+        expenseIds,
         completed: false,
         createdAt: timestamp,
         updatedAt: timestamp
-      };
-      Text.setOptional(event, "location", normalized.location);
-      Text.setOptional(event, "timeZone", normalized.timeZone);
-      if (normalized.reminderMinutesBefore !== void 0)
-        event.reminderMinutesBefore = normalized.reminderMinutesBefore;
-      Text.setOptional(event, "notes", normalized.notes);
+      }, optional2);
       await this.itineraryRepository.save(event);
       return event;
     }
     async update(id, input) {
       const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
       const normalized = await this.normalize(input, existing.tripId);
-      const next = {
-        ...existing,
-        title: normalized.title,
-        startsAt: normalized.startsAt,
-        personIds: normalized.personIds,
-        documentIds: normalized.documentIds,
-        expenseIds: normalized.expenseIds,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      Text.setOptional(next, "location", normalized.location);
-      Text.setOptional(next, "timeZone", normalized.timeZone);
-      if (normalized.reminderMinutesBefore === void 0)
-        delete next.reminderMinutesBefore;
-      else
-        next.reminderMinutesBefore = normalized.reminderMinutesBefore;
-      Text.setOptional(next, "notes", normalized.notes);
+      const next = Records.patch(existing, { ...normalized, updatedAt: Records.now() });
       await this.itineraryRepository.save(next);
       return next;
     }
@@ -2848,24 +4066,34 @@
       const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
       if (Boolean(existing.completed) === completed)
         return existing;
-      const next = { ...existing, completed, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      const next = Records.patch(existing, { completed, updatedAt: Records.now() });
       await this.itineraryRepository.save(next);
+      if (completed) await this.meetings?.meetFromPlan(next);
+      else await this.meetings?.unmeetFromPlan(next);
       return next;
     }
     async normalize(input, tripId) {
-      const title = Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", (message) => new ItineraryValidationError(message));
+      const fail = (message) => new ItineraryValidationError(message);
+      const title = Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", fail);
       const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
       const tripTimeZone = trip.timeZone ?? Temporal.systemTimeZone();
       const override = input.timeZone?.trim();
       if (override && !Temporal.isValidTimeZone(override))
         throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
       const effectiveTimeZone = override || tripTimeZone;
-      const startsAt = Dates.localDateTimeToIso(input.startsAtLocal ?? "", effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", (message) => new ItineraryValidationError(message));
+      const allDay = Boolean(input.allDay);
+      const local = input.startsAtLocal ?? "";
+      const startsAt = Dates.localDateTimeToIso(allDay && local.length >= 10 ? `${local.slice(0, 10)}T00:00` : local, effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", fail);
+      const startDate = Temporal.dateInTimeZone(new Date(startsAt), effectiveTimeZone);
+      const rawEnd = input.endDate?.trim();
+      if (rawEnd && !Dates.isIsoDate(rawEnd))
+        throw new ItineraryValidationError("Choose a valid last day.");
+      if (rawEnd && rawEnd < startDate)
+        throw new ItineraryValidationError("The last day can't come before the first.");
+      const endDate = rawEnd && rawEnd > startDate ? rawEnd : void 0;
       const timeZone = override && override !== tripTimeZone ? override : void 0;
-      const location = Text.optional(input.location, 180, "Keep the location under 180 characters.", (message) => new ItineraryValidationError(message));
-      const notes = Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", (message) => new ItineraryValidationError(message));
-      const reminderMinutesBefore = this.normalizeReminder(input.reminderMinutesBefore);
       const personIds = [...new Set(input.personIds ?? [])];
+      const expenseIds = [...new Set(input.expenseIds ?? [])];
       const documentTitles = this.parseRelationshipNames(input.documents ?? "", 180, "document");
       const [snapshot, documentIds] = await Promise.all([
         this.snapshotLoader.load(tripId, "itinerary"),
@@ -2875,17 +4103,28 @@
       if (personIds.some((id) => !validPersonIds.has(id)))
         throw new ItineraryValidationError("Choose saved people for this event.");
       const validExpenseIds = new Set(snapshot.expenses.map((expense) => expense.id));
-      const expenseIds = [...new Set(input.expenseIds ?? [])];
       if (expenseIds.some((id) => !validExpenseIds.has(id)))
         throw new ItineraryValidationError("Choose expenses from this trip.");
-      return { title, startsAt, timeZone, location, reminderMinutesBefore, personIds, documentIds, expenseIds, notes };
+      return {
+        title,
+        startsAt,
+        personIds,
+        documentIds,
+        expenseIds,
+        timeZone,
+        location: Text.optional(input.location, 180, "Keep the location under 180 characters.", fail),
+        // A reminder needs a time to count back from.
+        reminderMinutesBefore: allDay ? void 0 : this.normalizeReminder(input.reminderMinutesBefore),
+        allDay: allDay || void 0,
+        endDate,
+        notes: Text.optional(input.notes, 1200, "Keep notes under 1,200 characters.", fail)
+      };
     }
     normalizeReminder(value) {
       if (value === null || value === void 0 || Number.isNaN(value))
         return void 0;
-      if (!REMINDER_VALUES.includes(value)) {
+      if (!REMINDER_VALUES.includes(value))
         throw new ItineraryValidationError("Choose a valid reminder time.");
-      }
       return value;
     }
     parseRelationshipNames(raw, maxLength, label) {
@@ -2906,11 +4145,10 @@
       return values;
     }
   };
+
+  // src/application/services/travel.ts
   var TravelService = class {
-    constructor(preparation, tasks, packing, goalsHabits, habitCheckIns, snapshotLoader) {
-      this.preparation = preparation;
-      this.tasks = tasks;
-      this.packing = packing;
+    constructor(goalsHabits, habitCheckIns, snapshotLoader) {
       this.goalsHabits = goalsHabits;
       this.habitCheckIns = habitCheckIns;
       this.snapshotLoader = snapshotLoader;
@@ -2919,136 +4157,36 @@
       const snapshot = await this.snapshotLoader.load(trip.id, "travel");
       return TripSelectors.selectTravel(snapshot, trip, now);
     }
-    setPreparationCompleted(id, completed) {
-      return this.preparation.setCompleted(id, completed);
-    }
-    setTaskCompleted(id, completed) {
-      return this.tasks.setCompleted(id, completed);
-    }
-    setGoalCompleted(id, completed) {
-      return this.goalsHabits.setGoalCompleted(id, completed);
-    }
-    advanceItem(id) {
-      return this.packing.advance(id);
-    }
-    async setHabitSatisfied(habitId, tripId, date2, satisfied) {
+    async setHabitSatisfied(habitId, tripId, date, satisfied) {
       const habit = await this.goalsHabits.habit(habitId);
       if (!habit || habit.tripId !== tripId)
         throw new Error("Habit not found for this trip.");
       const existing = await this.habitCheckIns.listForHabit(habitId);
-      const matching = existing.filter((checkIn) => this.inHabitPeriod(checkIn.date, date2, habit.cadence));
+      const matching = existing.filter((checkIn) => inHabitPeriod2(checkIn.date, date, habit.cadence));
       if (!satisfied) {
         await Promise.all(matching.map((checkIn) => this.habitCheckIns.delete(checkIn.id)));
         return;
       }
       if (matching.length > 0)
         return;
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       await this.habitCheckIns.save({
         id: Records.createId("habit-checkin"),
         tripId,
         habitId,
-        date: date2,
-        createdAt: timestamp
+        date,
+        createdAt: Records.now()
       });
     }
-    inHabitPeriod(checkInDate, referenceDate, cadence) {
-      if (cadence === "daily" || cadence === "flexible")
-        return checkInDate === referenceDate;
-      const start = Temporal.startOfIsoWeek(referenceDate);
-      const end = Temporal.addDays(start, 6);
-      return checkInDate >= start && checkInDate <= end;
-    }
   };
-  var GlobalTodayService = class {
-    constructor(trips, readModels, travel) {
-      this.trips = trips;
-      this.readModels = readModels;
-      this.travel = travel;
-    }
-    async catalog(now = /* @__PURE__ */ new Date()) {
-      const today = Temporal.localIsoDate(now);
-      const tripCatalog = await this.trips.catalog("all");
-      const activeTrips = tripCatalog.items.filter((trip) => this.trips.classify(trip, now) === "active");
-      const nextUpcoming = tripCatalog.items.filter((trip) => this.trips.classify(trip, now) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate) || a.name.localeCompare(b.name, void 0, { sensitivity: "base" }))[0];
-      const focusSources = [...activeTrips.map((trip) => ({ trip, scope: "active" }))];
-      if (nextUpcoming) focusSources.push({ trip: nextUpcoming, scope: "next" });
-      const catalogs = await this.readModels.todayTrips(focusSources.map((focus) => focus.trip), now);
-      const focusTrips = focusSources.map(({ trip, scope }) => ({ trip, scope, catalog: catalogs.get(trip.id) }));
-      const activeFocus = focusTrips.filter((focus) => focus.scope === "active");
-      const nextFocus = focusTrips.find((focus) => focus.scope === "next");
-      const todayEvents = activeFocus.flatMap((focus) => focus.catalog.todayEvents.map((entry) => ({ trip: focus.trip, entry, timing: "today" }))).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
-      const upcomingEvents = focusTrips.flatMap((focus) => focus.catalog.upcomingEvents.map((entry) => ({ trip: focus.trip, entry, timing: "upcoming" }))).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt)).slice(0, 8);
-      const tasks = focusTrips.flatMap((focus) => focus.catalog.tasksOutstanding.map((task) => ({ trip: focus.trip, task, completed: false })));
-      const completedTasks = focusTrips.flatMap((focus) => focus.catalog.tasksCompleted.map((task) => ({ trip: focus.trip, task, completed: true })));
-      const goals = focusTrips.flatMap((focus) => focus.catalog.goalsOutstanding.map((goal) => ({ trip: focus.trip, goal, completed: false })));
-      const completedGoals = focusTrips.flatMap((focus) => focus.catalog.goalsCompleted.map((goal) => ({ trip: focus.trip, goal, completed: true })));
-      const preparationAttention = focusTrips.flatMap((focus) => focus.catalog.preparationOutstanding.map((task) => ({ trip: focus.trip, task })));
-      const habits = activeFocus.flatMap((focus) => focus.catalog.habits.map((status) => ({ trip: focus.trip, status, date: focus.catalog.context.today })));
-      const packingAttention = focusTrips.flatMap((focus) => focus.catalog.packingAttention.map((entry) => ({ trip: focus.trip, entry })));
-      const withMe = activeFocus.flatMap((focus) => focus.catalog.withMe.map((entry) => ({ trip: focus.trip, entry })));
-      const reminders = focusTrips.flatMap((focus) => focus.catalog.activeReminders.map((reminder) => ({ trip: focus.trip, reminder })));
-      const importantNotes = focusTrips.flatMap((focus) => focus.catalog.importantNotes.map((entry) => ({ trip: focus.trip, entry })));
-      const moneySignals = focusTrips.map((focus) => ({ trip: focus.trip, money: focus.catalog.money, duePayables: focus.catalog.duePayables })).filter(({ money, duePayables }) => money.summary.actual > 0 || money.summary.planned !== void 0 || money.summary.payableCount > 0 || duePayables.length > 0);
-      const dueHabits = habits.filter(({ status }) => status.due);
-      const nextEvent = this.nextEvent(focusTrips, now);
-      const summary = {
-        taskCount: tasks.length,
-        goalCount: goals.length,
-        preparationAttentionCount: preparationAttention.length,
-        habitsDue: dueHabits.length,
-        habitsSatisfied: dueHabits.filter(({ status }) => status.satisfied).length,
-        itemAttentionCount: packingAttention.length,
-        withMeCount: withMe.length,
-        reminderCount: reminders.length,
-        importantNoteCount: importantNotes.length,
-        paymentDueCount: moneySignals.reduce((sum, signal) => sum + signal.duePayables.length, 0)
-      };
-      if (nextEvent) summary.nextEvent = nextEvent;
-      return { today, activeTrips: activeFocus, ...nextFocus ? { nextTrip: nextFocus } : {}, focusTrips, summary, todayEvents, upcomingEvents, tasks, completedTasks, goals, completedGoals, preparationAttention, habits, packingAttention, withMe, reminders, importantNotes, moneySignals };
-    }
-    setPreparationCompleted(id, completed) {
-      return this.travel.setPreparationCompleted(id, completed);
-    }
-    setTaskCompleted(id, completed) {
-      return this.travel.setTaskCompleted(id, completed);
-    }
-    setGoalCompleted(id, completed) {
-      return this.travel.setGoalCompleted(id, completed);
-    }
-    setHabitSatisfied(habitId, tripId, date2, satisfied) {
-      return this.travel.setHabitSatisfied(habitId, tripId, date2, satisfied);
-    }
-    advanceItem(id) {
-      return this.travel.advanceItem(id);
-    }
-    nextEvent(focusTrips, now) {
-      const candidates = focusTrips.flatMap((focus) => focus.catalog.summary.nextEvent ? [{ trip: focus.trip, entry: focus.catalog.summary.nextEvent }] : []).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
-      const candidate = candidates[0];
-      if (!candidate) return void 0;
-      const timeZone = candidate.entry.timeZone ?? Temporal.resolveEventTimeZone(candidate.entry.event, candidate.trip);
-      const eventDate = Temporal.dateInTimeZone(new Date(candidate.entry.event.startsAt), timeZone);
-      const today = Temporal.dateInTimeZone(now, candidate.trip.timeZone ?? Temporal.systemTimeZone());
-      return { ...candidate, timing: eventDate === today ? "today" : "upcoming" };
-    }
-  };
-  var ReturnService = class {
-    constructor(tasks, packing, snapshotLoader) {
-      this.tasks = tasks;
-      this.packing = packing;
-      this.snapshotLoader = snapshotLoader;
-    }
-    async catalog(trip, now = /* @__PURE__ */ new Date()) {
-      const snapshot = await this.snapshotLoader.load(trip.id, "return");
-      return TripSelectors.selectReturn(snapshot, trip, now);
-    }
-    setTaskCompleted(id, completed) {
-      return this.tasks.setCompleted(id, completed);
-    }
-    advanceItem(id) {
-      return this.packing.advance(id);
-    }
-  };
+  function inHabitPeriod2(checkInDate, referenceDate, cadence) {
+    if (cadence === "daily" || cadence === "flexible")
+      return checkInDate === referenceDate;
+    const start = Temporal.startOfIsoWeek(referenceDate);
+    const end = Temporal.addDays(start, 6);
+    return checkInDate >= start && checkInDate <= end;
+  }
+
+  // src/application/services/remember.ts
   var JOURNAL_TYPES = ["journal", "note", "decision", "reflection"];
   var RememberValidationError = class extends Error {
     constructor(message) {
@@ -3076,24 +4214,13 @@
       ]);
       return TripSelectors.selectRemember({ journalEntries, encounters, people, placeVisits, places }, trip ?? { timeZone: Temporal.systemTimeZone() });
     }
-    journalEntry(id) {
-      return this.journal.get(id);
-    }
     async createJournalEntry(tripId, input) {
-      const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const entry = {
-        id: Records.createId("journal"),
-        tripId,
-        type: normalized.type,
-        content: normalized.content,
-        occurredAt: normalized.occurredAt,
-        createdAt: timestamp,
-        updatedAt: timestamp
-      };
-      if (normalized.pinnedToToday)
-        entry.pinnedToToday = true;
-      Text.setOptional(entry, "importantUntil", normalized.importantUntil);
+      const { pinnedToToday, importantUntil, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
+      const timestamp = Records.now();
+      const entry = Records.patch(
+        { id: Records.createId("journal"), tripId, ...normalized, createdAt: timestamp, updatedAt: timestamp },
+        { pinnedToToday: pinnedToToday || void 0, importantUntil }
+      );
       await this.journal.save(entry);
       return entry;
     }
@@ -3101,19 +4228,8 @@
       const existing = await Records.require(this.journal.get(id), "Journal entry not found.");
       if (existing.type === "final-reflection")
         throw new RememberValidationError("Edit the final reflection in its dedicated field.");
-      const normalized = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
-      const entry = {
-        ...existing,
-        type: normalized.type,
-        content: normalized.content,
-        occurredAt: normalized.occurredAt,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      if (normalized.pinnedToToday)
-        entry.pinnedToToday = true;
-      else
-        delete entry.pinnedToToday;
-      Text.setOptional(entry, "importantUntil", normalized.importantUntil);
+      const { pinnedToToday, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
+      const entry = Records.patch(existing, { ...normalized, pinnedToToday: pinnedToToday || void 0, updatedAt: Records.now() });
       await this.journal.save(entry);
       return entry;
     }
@@ -3121,83 +4237,82 @@
       return this.journal.delete(id);
     }
     async saveFinalReflection(tripId, contentValue) {
-      const content = this.normalizeRequiredText(contentValue, 6e3, "Write a final reflection before saving it.", "Keep the final reflection under 6,000 characters.", false);
+      const content = this.requiredText(contentValue, 6e3, "Write a final reflection before saving it.", "Keep the final reflection under 6,000 characters.", false);
       const entries = await this.journal.listForTrip(tripId);
       const existing = entries.find((entry2) => entry2.type === "final-reflection");
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const entry = existing ? { ...existing, content, updatedAt: timestamp } : { id: Records.createId("reflection"), tripId, type: "final-reflection", content, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
       await this.journal.save(entry);
       return entry;
     }
-    encounterEntry(id) {
-      return this.encounters.get(id);
-    }
     async createEncounter(tripId, input) {
-      const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(tripId));
-      const personState = await this.resolvePerson(normalized);
-      const person = personState.record;
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const encounter = { id: Records.createId("encounter"), tripId, personId: person.id, createdAt: timestamp, updatedAt: timestamp };
-      Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
-      Text.setOptional(encounter, "place", normalized.place);
-      Text.setOptional(encounter, "context", normalized.context);
-      Text.setOptional(encounter, "notes", normalized.notes);
-      Text.setOptional(encounter, "followUpNote", normalized.followUpNote);
-      if (personState.created)
-        await this.encounters.saveWithNewPerson(person, encounter);
-      else
-        await this.encounters.save(encounter);
+      const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(tripId));
+      const personState = await this.resolvePerson(personInput);
+      const timestamp = Records.now();
+      const encounter = Records.patch(
+        { id: Records.createId("encounter"), tripId, personId: personState.record.id, createdAt: timestamp, updatedAt: timestamp },
+        details
+      );
+      await this.saveEncounter(encounter, personState);
       return encounter;
     }
     async updateEncounter(id, input) {
       const existing = await Records.require(this.encounters.get(id), "Encounter not found.");
-      const normalized = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
-      const personState = await this.resolvePerson(normalized);
-      const person = personState.record;
-      const encounter = { ...existing, personId: person.id, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      Text.setOptional(encounter, "occurredAt", normalized.occurredAt);
-      Text.setOptional(encounter, "place", normalized.place);
-      Text.setOptional(encounter, "context", normalized.context);
-      Text.setOptional(encounter, "notes", normalized.notes);
-      Text.setOptional(encounter, "followUpNote", normalized.followUpNote);
-      if (personState.created)
-        await this.encounters.saveWithNewPerson(person, encounter);
-      else
-        await this.encounters.save(encounter);
+      const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
+      const personState = await this.resolvePerson(personInput);
+      const encounter = Records.patch(existing, { personId: personState.record.id, ...details, fromPlanId: void 0, updatedAt: Records.now() });
+      await this.saveEncounter(encounter, personState);
       return encounter;
     }
     deleteEncounter(id) {
       return this.encounters.delete(id);
     }
-    async personForEncounter(id) {
-      const encounter = await this.encounters.get(id);
-      return encounter ? this.people.get(encounter.personId) : void 0;
+    /**
+     * A plan with people in it has happened: everyone on it who hasn't been met yet on this
+     * journey is now met, at the plan's time and place. Meeting someone twice stays one face.
+     */
+    async meetFromPlan(event) {
+      if (!event.personIds.length) return 0;
+      const met = new Set((await this.encounters.listForTrip(event.tripId)).map((encounter) => encounter.personId));
+      let added = 0;
+      for (const personId of event.personIds) {
+        if (met.has(personId) || !await this.people.get(personId)) continue;
+        const timestamp = Records.now();
+        await this.encounters.save(Records.patch(
+          { id: Records.createId("encounter"), tripId: event.tripId, personId, createdAt: timestamp, updatedAt: timestamp },
+          { occurredAt: event.startsAt, place: event.location, context: event.title, fromPlanId: event.id }
+        ));
+        met.add(personId);
+        added += 1;
+      }
+      return added;
     }
-    placeVisit(id) {
-      return this.placeVisits.get(id);
+    /**
+     * The plan was unticked: the meetings its tick recorded are taken back, so those faces are
+     * expected again. A meeting you've since written into (a note, a follow-up, a change) stays.
+     */
+    async unmeetFromPlan(event) {
+      const recorded = (await this.encounters.listForTrip(event.tripId)).filter((encounter) => encounter.fromPlanId === event.id);
+      for (const encounter of recorded) await this.encounters.delete(encounter.id);
+      return recorded.length;
     }
     async createPlaceVisit(tripId, input) {
-      const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
-      const placeState = await this.resolvePlace(normalized);
-      const place = placeState.record;
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const visit = { id: Records.createId("visit"), tripId, placeId: place.id, createdAt: timestamp, updatedAt: timestamp };
-      Text.setOptional(visit, "occurredAt", normalized.occurredAt);
-      Text.setOptional(visit, "context", normalized.context);
-      Text.setOptional(visit, "notes", normalized.notes);
-      await this.placeVisits.saveWithLifecycle(visit, placeState.created ? place : void 0);
+      const { placeId, name, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
+      const placeState = await this.resolvePlace(placeId, name);
+      const timestamp = Records.now();
+      const visit = Records.patch(
+        { id: Records.createId("visit"), tripId, placeId: placeState.record.id, createdAt: timestamp, updatedAt: timestamp },
+        details
+      );
+      await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : void 0);
       return visit;
     }
     async updatePlaceVisit(id, input) {
       const existing = await Records.require(this.placeVisits.get(id), "Place visit not found.");
-      const normalized = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
-      const placeState = await this.resolvePlace(normalized);
-      const place = placeState.record;
-      const visit = { ...existing, placeId: place.id, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      Text.setOptional(visit, "occurredAt", normalized.occurredAt);
-      Text.setOptional(visit, "context", normalized.context);
-      Text.setOptional(visit, "notes", normalized.notes);
-      await this.placeVisits.saveWithLifecycle(visit, placeState.created ? place : void 0, existing.placeId);
+      const { placeId, name, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
+      const placeState = await this.resolvePlace(placeId, name);
+      const visit = Records.patch(existing, { placeId: placeState.record.id, ...details, updatedAt: Records.now() });
+      await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : void 0, existing.placeId);
       return visit;
     }
     async deletePlaceVisit(id) {
@@ -3205,111 +4320,106 @@
       if (visit)
         await this.placeVisits.deleteWithLifecycle(visit);
     }
-    async placeForVisit(id) {
-      const visit = await this.placeVisits.get(id);
-      return visit ? this.places.get(visit.placeId) : void 0;
-    }
-    journalTypeLabel(type) {
-      if (type === "journal")
-        return "Journal";
-      if (type === "note")
-        return "Note";
-      if (type === "decision")
-        return "Decision";
-      if (type === "reflection")
-        return "Reflection";
-      return "Final reflection";
+    async saveEncounter(encounter, personState) {
+      if (personState.created)
+        await this.encounters.saveWithNewPerson(personState.record, encounter);
+      else
+        await this.encounters.save(encounter);
     }
     normalizeJournal(input, timeZone) {
-      if (!JOURNAL_TYPES.includes(input.type))
-        throw new RememberValidationError("Choose a valid journal entry type.");
-      const content = this.normalizeRequiredText(input.content, 6e3, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
-      const occurredAt = this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone) ?? (/* @__PURE__ */ new Date()).toISOString();
-      const importantUntil = input.importantUntil?.trim();
-      if (importantUntil && !Dates.isIsoDate(importantUntil))
-        throw new RememberValidationError("Choose a valid important-until date.");
-      return { type: input.type, content, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), ...importantUntil ? { importantUntil } : {} };
+      const type = oneOf(input.type, JOURNAL_TYPES, () => new RememberValidationError("Choose a valid journal entry type."));
+      const content = this.requiredText(input.content, 6e3, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
+      const occurredAt = this.optionalDateTime(input.occurredAtLocal, timeZone) ?? Records.now();
+      const rawImportantUntil = input.importantUntil?.trim();
+      let importantUntil;
+      if (rawImportantUntil) {
+        if (!Dates.isIsoDate(rawImportantUntil))
+          throw new RememberValidationError("Choose a valid important-until date.");
+        importantUntil = rawImportantUntil;
+      }
+      return { type, content, occurredAt, pinnedToToday: Boolean(input.pinnedToToday), importantUntil };
     }
     normalizeEncounter(input, timeZone) {
-      const result = {};
       const personId = input.personId?.trim();
-      if (personId)
-        result.personId = personId;
-      else
-        result.name = this.normalizeRequiredText(input.name, 120, "Add the person's name or choose a saved person.", "Keep the name under 120 characters.", true);
-      Text.assignOptional(result, "phone", this.normalizeOptionalTextShared(input.phone, 80, "Keep the phone number under 80 characters."));
-      const email = this.normalizeOptionalTextShared(input.email, 180, "Keep the email under 180 characters.");
+      const email = this.optionalText(input.email, 180, "Keep the email under 180 characters.");
       if (email && !/^\S+@\S+\.\S+$/.test(email))
         throw new RememberValidationError("Enter a valid email address or leave it blank.");
-      Text.assignOptional(result, "email", email);
-      Text.assignOptional(result, "otherContact", this.normalizeOptionalTextShared(input.otherContact, 240, "Keep other contact details under 240 characters."));
-      const socialLink = this.normalizeOptionalTextShared(input.socialLink, 500, "Keep the social link under 500 characters.", false);
+      const socialLink = this.optionalText(input.socialLink, 500, "Keep the social link under 500 characters.", false);
       if (socialLink && !/^https?:\/\//i.test(socialLink))
         throw new RememberValidationError("Social links must start with http:// or https://.");
-      Text.assignOptional(result, "socialLink", socialLink);
-      Text.assignOptional(result, "personNotes", this.normalizeOptionalTextShared(input.personNotes, 1500, "Keep person notes under 1,500 characters.", false));
-      Text.assignOptional(result, "occurredAt", this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone));
-      Text.assignOptional(result, "place", this.normalizeOptionalTextShared(input.place, 180, "Keep where you met under 180 characters."));
-      Text.assignOptional(result, "context", this.normalizeOptionalTextShared(input.context, 500, "Keep the context under 500 characters."));
-      Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep encounter notes under 1,500 characters.", false));
-      Text.assignOptional(result, "followUpNote", this.normalizeOptionalTextShared(input.followUpNote, 500, "Keep the follow-up note under 500 characters.", false));
-      return result;
+      const person = {
+        ...personId ? { personId } : { name: this.requiredText(input.name, 120, "Add the person's name or choose a saved person.", "Keep the name under 120 characters.", true) },
+        phone: this.optionalText(input.phone, 80, "Keep the phone number under 80 characters."),
+        email,
+        otherContact: this.optionalText(input.otherContact, 240, "Keep other contact details under 240 characters."),
+        socialLink,
+        notes: this.optionalText(input.personNotes, 1500, "Keep person notes under 1,500 characters.", false)
+      };
+      return {
+        person,
+        occurredAt: this.optionalDateTime(input.occurredAtLocal, timeZone),
+        place: this.optionalText(input.place, 180, "Keep where you met under 180 characters."),
+        context: this.optionalText(input.context, 500, "Keep the context under 500 characters."),
+        notes: this.optionalText(input.notes, 1500, "Keep encounter notes under 1,500 characters.", false),
+        followUpNote: this.optionalText(input.followUpNote, 500, "Keep the follow-up note under 500 characters.", false)
+      };
     }
     normalizePlaceVisit(input, timeZone) {
-      const result = {};
       const placeId = input.placeId?.trim();
-      if (placeId)
-        result.placeId = placeId;
-      else
-        result.name = this.normalizeRequiredText(input.name, 180, "Add the place name or choose a saved place.", "Keep the place name under 180 characters.", true);
-      Text.assignOptional(result, "occurredAt", this.normalizeOptionalDateTimeShared(input.occurredAtLocal, timeZone));
-      Text.assignOptional(result, "context", this.normalizeOptionalTextShared(input.context, 500, "Keep the context under 500 characters."));
-      Text.assignOptional(result, "notes", this.normalizeOptionalTextShared(input.notes, 1500, "Keep place notes under 1,500 characters.", false));
-      return result;
+      return {
+        ...placeId ? { placeId } : { name: this.requiredText(input.name, 180, "Add the place name or choose a saved place.", "Keep the place name under 180 characters.", true) },
+        occurredAt: this.optionalDateTime(input.occurredAtLocal, timeZone),
+        context: this.optionalText(input.context, 500, "Keep the context under 500 characters."),
+        notes: this.optionalText(input.notes, 1500, "Keep place notes under 1,500 characters.", false)
+      };
     }
     async resolvePerson(input) {
-      if (input.personId) {
-        const person2 = await this.people.get(input.personId);
+      const { personId, name, ...details } = input;
+      if (personId) {
+        const person2 = await this.people.get(personId);
         if (!person2)
           throw new RememberValidationError("Choose a valid saved person or create a new one.");
         return { record: person2, created: false };
       }
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const person = { id: Records.createId("person"), name: input.name, createdAt: timestamp, updatedAt: timestamp };
-      for (const [field, source] of [["phone", "phone"], ["email", "email"], ["otherContact", "otherContact"], ["socialLink", "socialLink"], ["notes", "personNotes"]])
-        Text.setOptional(person, field, input[source]);
+      const known = name ? (await this.people.list()).find((person2) => Text.key(person2.name) === Text.key(name)) : void 0;
+      if (known) return { record: known, created: false };
+      const timestamp = Records.now();
+      const person = Records.patch({ id: Records.createId("person"), name: name ?? "", createdAt: timestamp, updatedAt: timestamp }, details);
       return { record: person, created: true };
     }
-    async resolvePlace(input) {
-      if (input.placeId) {
-        const place = await this.places.get(input.placeId);
+    async resolvePlace(placeId, name) {
+      if (placeId) {
+        const place = await this.places.get(placeId);
         if (!place)
           throw new RememberValidationError("Choose a valid saved place or create a new one.");
         return { record: place, created: false };
       }
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      return { record: { id: Records.createId("place"), name: input.name, createdAt: timestamp, updatedAt: timestamp }, created: true };
+      const timestamp = Records.now();
+      return { record: { id: Records.createId("place"), name: name ?? "", createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
-    normalizeOptionalDateTimeShared(value, timeZone) {
+    optionalDateTime(value, timeZone) {
       return Dates.optionalLocalDateTimeToIso(value, timeZone, "Choose a valid date and time for this trip's time zone.", (message) => new RememberValidationError(message));
     }
     async timeZoneForTrip(tripId) {
       const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
       return trip.timeZone ?? Temporal.systemTimeZone();
     }
-    normalizeRequiredText(value, max, emptyMessage, longMessage, collapseWhitespace) {
+    requiredText(value, max, emptyMessage, longMessage, collapseWhitespace) {
       return Text.required(value, max, emptyMessage, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
     }
-    normalizeOptionalTextShared(value, max, longMessage, collapseWhitespace = true) {
+    optionalText(value, max, longMessage, collapseWhitespace = true) {
       return Text.optional(value, max, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
     }
   };
+
+  // src/application/services/trips.ts
   var TripValidationError = class extends Error {
     constructor(message) {
       super(message);
       this.name = "TripValidationError";
     }
   };
+  var STATUS_RANK = { active: 0, upcoming: 1, past: 2 };
   var TripService = class {
     constructor(repository, aggregateRepository) {
       this.repository = repository;
@@ -3326,11 +4436,10 @@
       return this.repository.get(id);
     }
     async create(input) {
-      const normalized = this.validateAndNormalize(input);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const trip = {
         id: Records.createId("trip"),
-        ...normalized,
+        ...this.validateAndNormalize(input),
         createdAt: timestamp,
         updatedAt: timestamp
       };
@@ -3339,12 +4448,7 @@
     }
     async update(id, input) {
       const existing = await Records.require(this.repository.get(id), "Trip not found.");
-      const normalized = this.validateAndNormalize(input);
-      const trip = {
-        ...existing,
-        ...normalized,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+      const trip = Records.patch(existing, { ...this.validateAndNormalize(input), updatedAt: Records.now() });
       await this.repository.save(trip);
       return trip;
     }
@@ -3372,82 +4476,76 @@
       return this.classify(trip) === filter;
     }
     sortTrips(trips) {
-      const statusRank = {
-        active: 0,
-        upcoming: 1,
-        past: 2
-      };
       return [...trips].sort((a, b) => {
         const aStatus = this.classify(a);
         const bStatus = this.classify(b);
-        const rankDifference = statusRank[aStatus] - statusRank[bStatus];
+        const rankDifference = STATUS_RANK[aStatus] - STATUS_RANK[bStatus];
         if (rankDifference !== 0)
           return rankDifference;
-        if (aStatus === "past" && bStatus === "past") {
-          const byEnd = b.endDate.localeCompare(a.endDate);
-          if (byEnd !== 0)
-            return byEnd;
-        } else {
-          const byStart = a.startDate.localeCompare(b.startDate);
-          if (byStart !== 0)
-            return byStart;
-        }
-        return a.name.localeCompare(b.name, void 0, { sensitivity: "base" });
+        const byDate = aStatus === "past" && bStatus === "past" ? b.endDate.localeCompare(a.endDate) : a.startDate.localeCompare(b.startDate);
+        return byDate || a.name.localeCompare(b.name, void 0, { sensitivity: "base" });
       });
     }
     validateAndNormalize(input) {
       const name = Text.required(input.name, 120, "Give this trip a name.", "Keep the trip name under 120 characters.", (message) => new TripValidationError(message));
       if (input.kind !== "short" && input.kind !== "extended")
         throw new TripValidationError("Choose a valid trip type.");
+      const kind = input.kind;
       if (!Dates.isIsoDate(input.startDate) || !Dates.isIsoDate(input.endDate))
         throw new TripValidationError("Choose valid start and end dates.");
-      if (input.endDate < input.startDate)
+      const startDate = input.startDate;
+      const endDate = input.endDate;
+      if (endDate < startDate)
         throw new TripValidationError("End date cannot be before the start date.");
       const timeZone = input.timeZone?.trim() || Temporal.systemTimeZone();
       if (!Temporal.isValidTimeZone(timeZone))
         throw new TripValidationError("Choose a valid IANA time zone, such as Asia/Kolkata or Europe/London.");
-      return { name, kind: input.kind, startDate: input.startDate, endDate: input.endDate, timeZone };
+      return { name, kind, startDate, endDate, timeZone };
     }
   };
+
+  // src/application/services/inbox.ts
   var InboxValidationError = class extends Error {
     constructor(message) {
       super(message);
       this.name = "InboxValidationError";
     }
   };
+  function requireTrip(trip) {
+    if (!trip)
+      throw new InboxValidationError("Choose a trip for this destination.");
+    return trip;
+  }
   var InboxDestinationHandlers = class {
     constructor(services) {
+      const tripHandler = (label, move) => ({
+        label,
+        tripRequired: true,
+        move: (item, input, trip) => move(item, input, requireTrip(trip))
+      });
       this.handlers = /* @__PURE__ */ new Map([
-        ["preparation", { label: "Preparation", tripRequired: true, move: (item, _input, trip) => services.preparation.create(trip.id, { title: item.content }) }],
-        ["task", { label: "Task", tripRequired: true, move: (item, _input, trip) => services.tasks.create(trip.id, { title: item.content }) }],
-        ["packing", { label: "Packing", tripRequired: true, move: (item, _input, trip) => services.packing.add(trip.id, { name: item.content, quantity: 1, acquiredDuringTrip: false }) }],
-        ["itinerary", {
-          label: "Itinerary",
-          tripRequired: true,
-          move: (item, input, trip) => {
-            if (!input.startsAtLocal?.trim())
-              throw new InboxValidationError("Add when this event happens.");
-            return services.itinerary.create(trip.id, { title: item.content, startsAtLocal: input.startsAtLocal });
-          }
-        }],
-        ["goal", { label: "Goal", tripRequired: true, move: (item, _input, trip) => services.goalsHabits.createGoal(trip.id, { title: item.content }) }],
-        ["habit", { label: "Habit", tripRequired: true, move: (item, input, trip) => services.goalsHabits.createHabit(trip.id, { title: item.content, cadence: input.cadence ?? "flexible" }) }],
-        ["note", { label: "Remember · Note", tripRequired: true, move: (item, _input, trip) => services.remember.createJournalEntry(trip.id, { type: "note", content: item.content }) }],
-        ["person", { label: "Remember · Person", tripRequired: true, move: (item, _input, trip) => services.remember.createEncounter(trip.id, { name: item.content }) }],
-        ["place", { label: "Remember · Place", tripRequired: true, move: (item, _input, trip) => services.remember.createPlaceVisit(trip.id, { name: item.content }) }],
-        ["expense", {
-          label: "Money · Expense",
-          tripRequired: true,
-          move: (item, input, trip) => {
-            if (input.amount === void 0)
-              throw new InboxValidationError("Add the expense amount.");
-            return services.money.createExpense(trip.id, {
-              amount: input.amount,
-              ...input.categoryName?.trim() ? { categoryName: input.categoryName } : {},
-              note: item.content
-            });
-          }
-        }],
+        ["preparation", tripHandler("Preparation", (item, _input, trip) => services.preparation.create(trip.id, { title: item.content }))],
+        ["task", tripHandler("Task", (item, _input, trip) => services.tasks.create(trip.id, { title: item.content }))],
+        ["packing", tripHandler("Packing", (item, _input, trip) => services.packing.add(trip.id, { name: item.content, quantity: 1, acquiredDuringTrip: false }))],
+        ["itinerary", tripHandler("Itinerary", async (item, input, trip) => {
+          if (!input.startsAtLocal?.trim())
+            throw new InboxValidationError("Add when this event happens.");
+          return services.itinerary.create(trip.id, { title: item.content, startsAtLocal: input.startsAtLocal });
+        })],
+        ["goal", tripHandler("Goal", (item, _input, trip) => services.goalsHabits.createGoal(trip.id, { title: item.content }))],
+        ["habit", tripHandler("Habit", (item, input, trip) => services.goalsHabits.createHabit(trip.id, { title: item.content, cadence: input.cadence ?? "flexible" }))],
+        ["note", tripHandler("Remember · Note", (item, _input, trip) => services.remember.createJournalEntry(trip.id, { type: "note", content: item.content }))],
+        ["person", tripHandler("Remember · Person", (item, _input, trip) => services.remember.createEncounter(trip.id, { name: item.content }))],
+        ["place", tripHandler("Remember · Place", (item, _input, trip) => services.remember.createPlaceVisit(trip.id, { name: item.content }))],
+        ["expense", tripHandler("Money · Expense", async (item, input, trip) => {
+          if (input.amount === void 0)
+            throw new InboxValidationError("Add the expense amount.");
+          return services.money.createExpense(trip.id, {
+            amount: input.amount,
+            ...input.categoryName?.trim() ? { categoryName: input.categoryName } : {},
+            note: item.content
+          });
+        })],
         ["document", {
           label: "Document",
           tripRequired: false,
@@ -3455,7 +4553,7 @@
             title: item.content,
             kind: input.documentKind ?? "other",
             reusable: input.documentScope !== "trip",
-            ...input.documentScope === "trip" ? { tripId: input.tripId } : {},
+            ...input.documentScope === "trip" && input.tripId ? { tripId: input.tripId } : {},
             ...input.documentReference?.trim() ? { referenceNumber: input.documentReference } : {},
             ...input.documentUrl?.trim() ? { externalUrl: input.documentUrl } : {},
             ...input.documentNotes?.trim() ? { notes: input.documentNotes } : {}
@@ -3495,11 +4593,8 @@
         trips: tripCatalog.items
       };
     }
-    get(id) {
-      return this.repository.get(id);
-    }
     async capture(contentValue) {
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const item = {
         id: Records.createId("inbox"),
         content: this.validateContent(contentValue),
@@ -3511,11 +4606,7 @@
     }
     async update(id, contentValue) {
       const existing = await this.requireItem(id);
-      const item = {
-        ...existing,
-        content: this.validateContent(contentValue),
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
+      const item = Records.patch(existing, { content: this.validateContent(contentValue), updatedAt: Records.now() });
       await this.repository.save(item);
       return item;
     }
@@ -3548,10 +4639,12 @@
         throw new InboxValidationError("Keep an Inbox item under 1,200 characters.");
       return content;
     }
-    async requireItem(id) {
+    requireItem(id) {
       return Records.require(this.repository.get(id), "Inbox item not found.");
     }
   };
+
+  // src/application/services/money.ts
   var MoneyValidationError = class extends Error {
     constructor(message) {
       super(message);
@@ -3589,23 +4682,6 @@
         defaultCurrency
       }, now, trip?.timeZone ?? Temporal.systemTimeZone());
     }
-    async ensureCanonicalSettingsForWrite(tripId) {
-      const existing = await this.settingsRepository.get(tripId);
-      if (existing) {
-        if (!normalizeTwoDecimalCurrencyCode(existing.currency))
-          throw new MoneyValidationError(`This trip uses legacy currency ${existing.currency}. Historical Money is preserved read-only; clear its Money records, then choose a supported two-decimal currency before adding or editing Money.`);
-        return { settings: existing, created: false };
-      }
-      const currency2 = this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      return {
-        settings: { tripId, currency: currency2, createdAt: timestamp, updatedAt: timestamp },
-        created: true
-      };
-    }
-    hasMoneyData(settings, categoryBudgets, expenses, payables) {
-      return settings?.budgetAmount !== void 0 || categoryBudgets.length > 0 || expenses.length > 0 || payables.length > 0;
-    }
     async saveSettings(tripId, input) {
       const [existing, categoryBudgets, expenses, payables] = await Promise.all([
         this.settingsRepository.get(tripId),
@@ -3613,34 +4689,18 @@
         this.expenseRepository.listForTrip(tripId),
         this.payableRepository.listForTrip(tripId)
       ]);
-      const hasMoneyData = this.hasMoneyData(existing, categoryBudgets, expenses, payables);
-      const existingCurrency = existing ? normalizeCurrencyCode(existing.currency) : null;
-      const legacyCurrency = existingCurrency && !normalizeTwoDecimalCurrencyCode(existingCurrency) ? existingCurrency : null;
-      let currency2;
-      if (legacyCurrency && hasMoneyData) {
-        const requestedCurrency = normalizeCurrencyCode(input.currency);
-        if (requestedCurrency !== legacyCurrency)
-          throw new MoneyValidationError(`Trip currency is locked to legacy ${legacyCurrency} while Money records exist. Clear those records first, then choose a supported two-decimal currency.`);
-        if (input.budgetAmount !== void 0 && input.budgetAmount !== existing?.budgetAmount)
-          throw new MoneyValidationError(`Historical ${legacyCurrency} Money is read-only. Clear the existing trip budget before changing monetary values.`);
-        currency2 = legacyCurrency;
-      } else {
-        currency2 = this.validateCurrency(input.currency);
-        if (hasMoneyData) {
-          const canonicalCurrency = existing?.currency ?? this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
-          if (currency2 !== canonicalCurrency)
-            throw new MoneyValidationError(`Trip currency is locked to ${canonicalCurrency} while Money records exist. Clear the trip budget, category budgets, expenses and planned payments before changing it.`);
-        }
+      const hasMoneyData = existing?.budgetAmount !== void 0 || categoryBudgets.length > 0 || expenses.length > 0 || payables.length > 0;
+      const currency = this.validateCurrency(input.currency);
+      if (hasMoneyData) {
+        const canonicalCurrency = existing?.currency ?? this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
+        if (currency !== canonicalCurrency)
+          throw new MoneyValidationError(`Trip currency is locked to ${canonicalCurrency} while Money records exist. Clear the trip budget, category budgets, expenses and planned payments before changing it.`);
       }
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const next = {
-        tripId,
-        currency: currency2,
-        createdAt: existing?.createdAt ?? timestamp,
-        updatedAt: timestamp
-      };
-      if (input.budgetAmount !== void 0)
-        next.budgetAmount = this.validateNonNegativeAmount(input.budgetAmount, "Trip budget");
+      const timestamp = Records.now();
+      const next = Records.patch(
+        { tripId, currency, createdAt: existing?.createdAt ?? timestamp, updatedAt: timestamp },
+        { budgetAmount: input.budgetAmount === void 0 ? void 0 : this.validateNonNegativeAmount(input.budgetAmount, "Trip budget") }
+      );
       await this.settingsRepository.save(next);
       return next;
     }
@@ -3654,9 +4714,9 @@
       ]);
       const category = categoryState.record;
       const existing = budgets.find((budget2) => budget2.categoryId === category.id);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const budget = existing ? { ...existing, amount, updatedAt: timestamp } : { id: Records.createId("category-budget"), tripId, categoryId: category.id, amount, createdAt: timestamp, updatedAt: timestamp };
-      await this.settingsRepository.saveCategoryBudget(settingsState.created ? settingsState.settings : void 0, categoryState.created ? category : void 0, budget);
+      await this.settingsRepository.saveCategoryBudget(this.createdOnly(settingsState), this.createdOnly(categoryState), budget);
       return budget;
     }
     async deleteCategoryBudget(id) {
@@ -3667,106 +4727,77 @@
     }
     async createExpense(tripId, input) {
       const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
-      const defaultOccurredOn = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? Temporal.systemTimeZone());
-      const normalized = this.normalizeExpense(input, defaultOccurredOn);
+      const { categoryName, amount, occurredOn, ...details } = this.normalizeExpense(input, Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? Temporal.systemTimeZone()));
       const [categoryState, settingsState] = await Promise.all([
-        normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
+        categoryName ? this.prepareCategory(categoryName) : Promise.resolve(void 0),
         this.ensureCanonicalSettingsForWrite(tripId)
       ]);
-      const category = categoryState?.record;
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const expense = {
-        id: Records.createId("expense"),
-        tripId,
-        amount: normalized.amount,
-        occurredOn: normalized.occurredOn,
-        createdAt: timestamp,
-        updatedAt: timestamp
-      };
-      if (category)
-        expense.categoryId = category.id;
-      Text.setOptional(expense, "place", normalized.place);
-      Text.setOptional(expense, "note", normalized.note);
-      Text.setOptional(expense, "paymentMethod", normalized.paymentMethod);
-      await this.settingsRepository.saveExpense(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, expense);
+      const timestamp = Records.now();
+      const expense = Records.patch(
+        { id: Records.createId("expense"), tripId, amount, occurredOn, createdAt: timestamp, updatedAt: timestamp },
+        { categoryId: categoryState?.record.id, ...details }
+      );
+      await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense);
       return expense;
     }
     async updateExpense(id, input) {
       const existing = await Records.require(this.expenseRepository.get(id), "Expense not found.");
-      const normalized = this.normalizeExpense(input, existing.occurredOn);
+      const { categoryName, ...fields } = this.normalizeExpense(input, existing.occurredOn);
       const [categoryState, settingsState] = await Promise.all([
-        normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
+        categoryName ? this.prepareCategory(categoryName) : Promise.resolve(void 0),
         this.ensureCanonicalSettingsForWrite(existing.tripId)
       ]);
-      const category = categoryState?.record;
-      const expense = {
-        ...existing,
-        amount: normalized.amount,
-        occurredOn: normalized.occurredOn,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      if (category)
-        expense.categoryId = category.id;
-      else
-        delete expense.categoryId;
-      Text.setOptional(expense, "place", normalized.place);
-      Text.setOptional(expense, "note", normalized.note);
-      Text.setOptional(expense, "paymentMethod", normalized.paymentMethod);
-      await this.settingsRepository.saveExpense(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, expense);
+      const expense = Records.patch(existing, { ...fields, categoryId: categoryState?.record.id, updatedAt: Records.now() });
+      await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense);
       if (existing.categoryId && existing.categoryId !== expense.categoryId)
         await this.cleanupCategoryIfUnused(existing.categoryId);
       return expense;
-    }
-    expense(id) {
-      return this.expenseRepository.get(id);
     }
     async deleteExpense(id) {
       const expense = await this.expenseRepository.get(id);
       if (!expense)
         return;
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       const [events, payables] = await Promise.all([
         this.itineraryRepository.listForTrip(expense.tripId),
         this.payableRepository.listForTrip(expense.tripId)
       ]);
-      const changedEvents = events.filter((event) => (event.expenseIds ?? []).includes(id)).map((event) => ({ ...event, expenseIds: (event.expenseIds ?? []).filter((expenseId) => expenseId !== id), updatedAt: timestamp }));
-      const changedPayables = payables.filter((payable) => payable.expenseId === id).map((payable) => {
-        const next = { ...payable, updatedAt: timestamp };
-        delete next.expenseId;
-        return next;
-      });
+      const changedEvents = events.filter((event) => (event.expenseIds ?? []).includes(id)).map((event) => Records.patch(event, { expenseIds: (event.expenseIds ?? []).filter((expenseId) => expenseId !== id), updatedAt: timestamp }));
+      const changedPayables = payables.filter((payable) => payable.expenseId === id).map((payable) => Records.patch(payable, { expenseId: void 0, updatedAt: timestamp }));
       await this.expenseRepository.deleteWithReferenceUpdates(id, changedEvents, changedPayables);
       if (expense.categoryId)
         await this.cleanupCategoryIfUnused(expense.categoryId);
     }
-    async categoryForExpense(id) {
-      const expense = await this.expenseRepository.get(id);
-      return expense?.categoryId ? this.categoryRepository.get(expense.categoryId) : void 0;
-    }
     async createPayable(tripId, input) {
-      const normalized = this.normalizePayable(input);
+      const { categoryName, title, ...details } = this.normalizePayable(input);
       const [categoryState, settingsState] = await Promise.all([
-        normalized.categoryName ? this.prepareCategory(normalized.categoryName) : Promise.resolve(void 0),
+        categoryName ? this.prepareCategory(categoryName) : Promise.resolve(void 0),
         this.ensureCanonicalSettingsForWrite(tripId)
       ]);
-      const category = categoryState?.record;
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const payable = {
-        id: Records.createId("payable"),
-        tripId,
-        title: normalized.title,
-        paid: false,
-        createdAt: timestamp,
-        updatedAt: timestamp
-      };
-      if (normalized.amount !== void 0)
-        payable.amount = normalized.amount;
-      if (category)
-        payable.categoryId = category.id;
-      Text.setOptional(payable, "dueDate", normalized.dueDate);
-      Text.setOptional(payable, "notes", normalized.notes);
-      await this.settingsRepository.savePayable(settingsState.created ? settingsState.settings : void 0, categoryState?.created ? category : void 0, payable);
+      const timestamp = Records.now();
+      const payable = Records.patch(
+        { id: Records.createId("payable"), tripId, title, paid: false, createdAt: timestamp, updatedAt: timestamp },
+        { categoryId: categoryState?.record.id, ...details }
+      );
+      await this.settingsRepository.savePayable(this.createdOnly(settingsState), this.createdOnly(categoryState), payable);
       return payable;
+    }
+    /** Changes a payment still to make (or already made): what, how much, when, its category and notes. */
+    async updatePayable(id, input) {
+      const existing = await Records.require(this.payableRepository.get(id), "Payment not found.");
+      const { categoryName, title, ...details } = this.normalizePayable(input);
+      const categoryState = categoryName ? await this.prepareCategory(categoryName) : void 0;
+      const next = Records.patch(existing, {
+        title,
+        amount: details.amount,
+        dueDate: details.dueDate,
+        notes: details.notes,
+        categoryId: categoryState?.record.id,
+        updatedAt: Records.now()
+      });
+      await this.settingsRepository.savePayable(void 0, this.createdOnly(categoryState), next);
+      if (existing.categoryId && existing.categoryId !== next.categoryId) await this.cleanupCategoryIfUnused(existing.categoryId);
+      return next;
     }
     async deletePayable(id) {
       const payable = await this.payableRepository.get(id);
@@ -3781,13 +4812,13 @@
         throw new MoneyValidationError("This payment is linked to an expense. Remove that expense before marking it unpaid.");
       }
       const settingsState = await this.ensureCanonicalSettingsForWrite(existing.tripId);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const next = { ...existing, paid, updatedAt: timestamp };
+      const timestamp = Records.now();
+      const next = Records.patch(existing, { paid, updatedAt: timestamp });
       if (paid && createExpense && !next.expenseId) {
         if (next.amount === void 0)
           throw new MoneyValidationError("Add an amount before recording this payment as an expense.");
         const trip = await this.tripRepository.get(next.tripId);
-        const expense = {
+        const expense = Records.patch({
           id: Records.createId("expense"),
           tripId: next.tripId,
           amount: next.amount,
@@ -3795,57 +4826,19 @@
           note: `Paid: ${next.title}`,
           createdAt: timestamp,
           updatedAt: timestamp
-        };
-        if (next.categoryId)
-          expense.categoryId = next.categoryId;
-        next.expenseId = expense.id;
+        }, { categoryId: next.categoryId });
+        const linked = Records.patch(next, { expenseId: expense.id });
         if (settingsState.created)
-          await this.settingsRepository.savePaidExpense(settingsState.settings, next, expense);
+          await this.settingsRepository.savePaidExpense(settingsState.record, linked, expense);
         else
-          await this.payableRepository.savePaidWithExpense(next, expense);
-        return next;
+          await this.payableRepository.savePaidWithExpense(linked, expense);
+        return linked;
       }
       if (settingsState.created)
-        await this.settingsRepository.savePayable(settingsState.settings, void 0, next);
+        await this.settingsRepository.savePayable(settingsState.record, void 0, next);
       else
         await this.payableRepository.save(next);
       return next;
-    }
-    normalizePayable(input) {
-      const result = {
-        title: Text.required(input.title, 180, "Add what needs to be paid.", "Keep the payment title under 180 characters.", (message) => new MoneyValidationError(message))
-      };
-      if (input.amount !== void 0)
-        result.amount = this.validatePositiveAmount(input.amount, "Payment amount");
-      const categoryName = input.categoryName?.trim();
-      if (categoryName)
-        result.categoryName = this.validateCategoryName(categoryName);
-      if (input.dueDate?.trim())
-        result.dueDate = this.validateDate(input.dueDate);
-      Text.assignOptional(result, "notes", this.normalizeOptionalText(input.notes, 1200, "Keep payment notes under 1,200 characters.", false));
-      return result;
-    }
-    normalizeExpense(input, defaultOccurredOn) {
-      const result = {
-        amount: this.validatePositiveAmount(input.amount, "Expense amount"),
-        occurredOn: this.validateDate(input.occurredOn ?? defaultOccurredOn)
-      };
-      const categoryName = input.categoryName?.trim();
-      if (categoryName)
-        result.categoryName = this.validateCategoryName(categoryName);
-      Text.assignOptional(result, "place", this.normalizeOptionalText(input.place, 180, "Keep the place under 180 characters."));
-      Text.assignOptional(result, "note", this.normalizeOptionalText(input.note, 1200, "Keep the expense note under 1,200 characters.", false));
-      Text.assignOptional(result, "paymentMethod", this.normalizeOptionalText(input.paymentMethod, 100, "Keep the payment method under 100 characters."));
-      return result;
-    }
-    async categoryUsage(categoryId) {
-      const category = await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
-      const [budgets, expenses, payables] = await Promise.all([
-        this.categoryBudgetRepository.listForCategory(categoryId),
-        this.expenseRepository.listForCategory(categoryId),
-        this.payableRepository.listForCategory(categoryId)
-      ]);
-      return { category, budgetCount: budgets.length, expenseCount: expenses.length, payableCount: payables.length, referenceCount: budgets.length + expenses.length + payables.length };
     }
     async renameCategory(categoryId, name) {
       const existing = await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
@@ -3856,31 +4849,67 @@
         throw new MoneyValidationError(`A category named ${collision.name} already exists.`);
       if (existing.name === normalized)
         return existing;
-      const next = { ...existing, name: normalized, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      const next = Records.patch(existing, { name: normalized, updatedAt: Records.now() });
       await this.categoryRepository.save(next);
       return next;
     }
     async deleteCategory(categoryId) {
-      const usage = await this.categoryUsage(categoryId);
-      if (usage.referenceCount > 0)
-        throw new MoneyValidationError(`This category is still used by ${usage.referenceCount} Money record${usage.referenceCount === 1 ? "" : "s"}. Remove or reassign those references first.`);
+      await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
+      const referenceCount = await this.categoryReferenceCount(categoryId);
+      if (referenceCount > 0)
+        throw new MoneyValidationError(`This category is still used by ${referenceCount} Money record${referenceCount === 1 ? "" : "s"}. Remove or reassign those references first.`);
       await this.categoryRepository.delete(categoryId);
     }
-    async cleanupCategoryIfUnused(categoryId) {
-      if (!categoryId) return;
+    async ensureCanonicalSettingsForWrite(tripId) {
+      const existing = await this.settingsRepository.get(tripId);
+      if (existing) return { record: existing, created: false };
+      const currency = this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
+      const timestamp = Records.now();
+      return { record: { tripId, currency, createdAt: timestamp, updatedAt: timestamp }, created: true };
+    }
+    /** The record to write alongside the main one: only when it was created for this write. */
+    createdOnly(state) {
+      return state?.created ? state.record : void 0;
+    }
+    normalizePayable(input) {
+      const categoryName = input.categoryName?.trim();
+      return {
+        title: Text.required(input.title, 180, "Add what needs to be paid.", "Keep the payment title under 180 characters.", (message) => new MoneyValidationError(message)),
+        amount: input.amount === void 0 ? void 0 : this.validatePositiveAmount(input.amount, "Payment amount"),
+        categoryName: categoryName ? this.validateCategoryName(categoryName) : void 0,
+        dueDate: input.dueDate?.trim() ? this.validateDate(input.dueDate) : void 0,
+        notes: this.optionalText(input.notes, 1200, "Keep payment notes under 1,200 characters.", false)
+      };
+    }
+    normalizeExpense(input, defaultOccurredOn) {
+      const categoryName = input.categoryName?.trim();
+      return {
+        amount: this.validatePositiveAmount(input.amount, "Expense amount"),
+        occurredOn: this.validateDate(input.occurredOn ?? defaultOccurredOn),
+        categoryName: categoryName ? this.validateCategoryName(categoryName) : void 0,
+        place: this.optionalText(input.place, 180, "Keep the place under 180 characters."),
+        note: this.optionalText(input.note, 1200, "Keep the expense note under 1,200 characters.", false),
+        paymentMethod: this.optionalText(input.paymentMethod, 100, "Keep the payment method under 100 characters.")
+      };
+    }
+    async categoryReferenceCount(categoryId) {
       const [budgets, expenses, payables] = await Promise.all([
         this.categoryBudgetRepository.listForCategory(categoryId),
         this.expenseRepository.listForCategory(categoryId),
         this.payableRepository.listForCategory(categoryId)
       ]);
-      if (budgets.length === 0 && expenses.length === 0 && payables.length === 0)
+      return budgets.length + expenses.length + payables.length;
+    }
+    async cleanupCategoryIfUnused(categoryId) {
+      if (!categoryId) return;
+      if (await this.categoryReferenceCount(categoryId) === 0)
         await this.categoryRepository.delete(categoryId);
     }
     async prepareCategory(name) {
       const index = Reusable.indexByName(await this.categoryRepository.list(), (category) => category.name);
       const existing = index.get(Text.key(name));
       if (existing) return { record: existing, created: false };
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const timestamp = Records.now();
       return { record: { id: Records.createId("expense-category"), name, createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
     validateCategoryName(value) {
@@ -3893,15 +4922,13 @@
       return normalized;
     }
     validatePositiveAmount(value, label) {
-      if (!Number.isFinite(value) || value <= 0 || value > DATA_LIMITS.moneyAmount) {
+      if (value === void 0 || !Number.isFinite(value) || value <= 0 || value > DATA_LIMITS.moneyAmount)
         throw new MoneyValidationError(`${label} must be greater than zero.`);
-      }
       return Math.round(value * 100) / 100;
     }
     validateNonNegativeAmount(value, label) {
-      if (!Number.isFinite(value) || value < 0 || value > DATA_LIMITS.moneyAmount) {
+      if (!Number.isFinite(value) || value < 0 || value > DATA_LIMITS.moneyAmount)
         throw new MoneyValidationError(`${label} must be zero or greater.`);
-      }
       return Math.round(value * 100) / 100;
     }
     validateDate(value) {
@@ -3909,72 +4936,12 @@
         throw new MoneyValidationError("Choose a valid expense date.");
       return value;
     }
-    normalizeOptionalText(value, max, message, collapseWhitespace = true) {
+    optionalText(value, max, message, collapseWhitespace = true) {
       return Text.optional(value, max, message, (error) => new MoneyValidationError(error), collapseWhitespace);
     }
   };
-  var ResourceValidationError = class extends Error {
-    constructor(message) {
-      super(message);
-      this.name = "ResourceValidationError";
-    }
-  };
-  var ResourceValidation = {
-    unique(entries, name, exceptId = void 0) {
-      const key2 = Text.key(name);
-      if (entries.some((entry) => entry.id !== exceptId && Text.key(entry.name) === key2))
-        throw new ResourceValidationError("A permanent record with this name already exists.");
-    },
-    requiredName(value, max, emptyMessage) {
-      return Text.required(value, max, emptyMessage, `Keep this under ${max} characters.`, (message) => new ResourceValidationError(message));
-    },
-    optionalText(value, max, longMessage, collapseWhitespace = true) {
-      return Text.optional(value, max, longMessage, (message) => new ResourceValidationError(message), collapseWhitespace);
-    }
-  };
-  var ItemLibraryService = class {
-    constructor(items, tripItems) {
-      this.items = items;
-      this.tripItems = tripItems;
-    }
-    async catalog() {
-      const [items, tripItems] = await Promise.all([this.items.list(), this.tripItems.list()]);
-      const usage = /* @__PURE__ */ new Map();
-      tripItems.forEach((entry) => {
-        const current = usage.get(entry.itemId) ?? { trips: /* @__PURE__ */ new Set(), references: 0 };
-        current.trips.add(entry.tripId);
-        current.references += 1;
-        usage.set(entry.itemId, current);
-      });
-      return items.map((item) => {
-        const itemUsage = usage.get(item.id);
-        return { item, tripCount: itemUsage?.trips.size ?? 0, referenceCount: itemUsage?.references ?? 0 };
-      }).sort((a, b) => a.item.name.localeCompare(b.item.name, void 0, { sensitivity: "base" }));
-    }
-    async create(name, category) {
-      const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
-      const normalizedCategory = ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
-      ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const item = { id: Records.createId("item"), name: normalized, category: normalizedCategory, createdAt: timestamp, updatedAt: timestamp };
-      await this.items.save(item);
-      return item;
-    }
-    async update(id, name, category) {
-      const existing = await Records.require(this.items.get(id), "Item not found.");
-      const normalized = ResourceValidation.requiredName(name, 140, "Add an item name.");
-      const normalizedCategory = ItemCategories.normalize(category, (message) => new ResourceValidationError(message));
-      ResourceValidation.unique((await this.items.list()).map((item2) => ({ id: item2.id, name: item2.name })), normalized, id);
-      const item = { ...existing, name: normalized, category: normalizedCategory, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      await this.items.save(item);
-      return item;
-    }
-    async delete(id) {
-      if ((await this.tripItems.list()).some((entry) => entry.itemId === id))
-        throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
-      await this.items.delete(id);
-    }
-  };
+
+  // src/application/services/resources.ts
   var PeopleService = class {
     constructor(people, encounters, itinerary) {
       this.people = people;
@@ -4004,32 +4971,30 @@
         return { person, tripCount: personUsage?.trips.size ?? 0, encounterCount: personUsage?.encounters ?? 0, itineraryCount: personUsage?.itinerary ?? 0 };
       }).sort((a, b) => a.person.name.localeCompare(b.person.name, void 0, { sensitivity: "base" }));
     }
-    normalize(input) {
-      const result = { name: ResourceValidation.requiredName(input.name, 120, "Add the person's name.") };
-      Text.assignOptional(result, "phone", ResourceValidation.optionalText(input.phone, 80, "Keep the phone number under 80 characters."));
-      const email = ResourceValidation.optionalText(input.email, 180, "Keep the email under 180 characters.");
-      if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new ResourceValidationError("Enter a valid email address or leave it blank.");
-      Text.assignOptional(result, "email", email);
-      Text.assignOptional(result, "otherContact", ResourceValidation.optionalText(input.otherContact, 240, "Keep other contact details under 240 characters."));
-      const socialLink = ResourceValidation.optionalText(input.socialLink, 500, "Keep the social link under 500 characters.", false);
-      if (socialLink && !/^https?:\/\//i.test(socialLink)) throw new ResourceValidationError("Social links must start with http:// or https://.");
-      Text.assignOptional(result, "socialLink", socialLink);
-      Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep person notes under 1,500 characters.", false));
-      return result;
-    }
     async create(input) {
-      const normalized = this.normalize(input);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const person = { id: Records.createId("person"), name: normalized.name, createdAt: timestamp, updatedAt: timestamp };
-      for (const key2 of ["phone", "email", "otherContact", "socialLink", "notes"]) Text.setOptional(person, key2, normalized[key2]);
+      const { name, details } = this.normalize(input);
+      const timestamp = Records.now();
+      const person = Records.patch({ id: Records.createId("person"), name, createdAt: timestamp, updatedAt: timestamp }, details);
       await this.people.save(person);
       return person;
     }
+    /** The people with these names: someone already known is found again, anyone new is added. */
+    async idsFor(names) {
+      const known = await this.people.list();
+      const ids = [];
+      for (const raw of names) {
+        const name = ResourceValidation.requiredName(raw, 120, "Add the person's name.");
+        const match = known.find((person2) => Text.key(person2.name) === Text.key(name));
+        const person = match ?? await this.create({ name });
+        if (!match) known.push(person);
+        if (!ids.includes(person.id)) ids.push(person.id);
+      }
+      return ids;
+    }
     async update(id, input) {
       const existing = await Records.require(this.people.get(id), "Person not found.");
-      const normalized = this.normalize(input);
-      const person = { ...existing, name: normalized.name, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      for (const key2 of ["phone", "email", "otherContact", "socialLink", "notes"]) Text.setOptional(person, key2, normalized[key2]);
+      const { name, details } = this.normalize(input);
+      const person = Records.patch(existing, { name, ...details, updatedAt: Records.now() });
       await this.people.save(person);
       return person;
     }
@@ -4039,7 +5004,25 @@
         throw new ResourceValidationError("This person is still referenced by a trip. Remove those trip relationships before deleting the permanent contact.");
       await this.people.delete(id);
     }
+    normalize(input) {
+      const name = ResourceValidation.requiredName(input.name, 120, "Add the person's name.");
+      const email = ResourceValidation.optionalText(input.email, 180, "Keep the email under 180 characters.");
+      if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new ResourceValidationError("Enter a valid email address or leave it blank.");
+      const socialLink = ResourceValidation.optionalText(input.socialLink, 500, "Keep the social link under 500 characters.", false);
+      if (socialLink && !/^https?:\/\//i.test(socialLink)) throw new ResourceValidationError("Social links must start with http:// or https://.");
+      return {
+        name,
+        details: {
+          phone: ResourceValidation.optionalText(input.phone, 80, "Keep the phone number under 80 characters."),
+          email,
+          otherContact: ResourceValidation.optionalText(input.otherContact, 240, "Keep other contact details under 240 characters."),
+          socialLink,
+          notes: ResourceValidation.optionalText(input.notes, 1500, "Keep person notes under 1,500 characters.", false)
+        }
+      };
+    }
   };
+  var DOCUMENT_KINDS = ["passport", "ticket", "booking", "insurance", "permit", "other"];
   var DocumentService = class {
     constructor(documents, itinerary, trips) {
       this.documents = documents;
@@ -4048,9 +5031,6 @@
     }
     list() {
       return this.documents.list();
-    }
-    get(id) {
-      return this.documents.get(id);
     }
     async catalog() {
       const [documents, itinerary, trips] = await Promise.all([this.documents.list(), this.itinerary.list(), this.trips.list()]);
@@ -4064,51 +5044,15 @@
       const tripById = new Map(trips.map((trip) => [trip.id, trip]));
       return documents.map((document2) => {
         const documentUsage = usage.get(document2.id);
-        const reusable = document2.reusable !== false;
+        const ownerTrip = document2.reusable === false ? tripById.get(document2.tripId) : void 0;
         return {
           document: document2,
-          scope: reusable ? "global" : "trip",
-          ownerTrip: !reusable && document2.tripId ? tripById.get(document2.tripId) : void 0,
+          scope: document2.reusable === false ? "trip" : "global",
+          ...ownerTrip ? { ownerTrip } : {},
           tripCount: documentUsage?.trips.size ?? 0,
           itineraryCount: documentUsage?.itinerary ?? 0
         };
       }).sort((a, b) => a.document.title.localeCompare(b.document.title, void 0, { sensitivity: "base" }));
-    }
-    normalize(input) {
-      const kinds = ["passport", "ticket", "booking", "insurance", "permit", "other"];
-      const kind = input.kind ?? "other";
-      if (!kinds.includes(kind)) throw new ResourceValidationError("Choose a valid document type.");
-      const result = { title: ResourceValidation.requiredName(input.title, 180, "Add a document title."), kind };
-      Text.assignOptional(result, "referenceNumber", ResourceValidation.optionalText(input.referenceNumber, 180, "Keep the reference under 180 characters."));
-      const externalUrl = ResourceValidation.optionalText(input.externalUrl, 1e3, "Keep the link under 1,000 characters.", false);
-      if (externalUrl) {
-        let url;
-        try {
-          url = new URL(externalUrl);
-        } catch {
-          throw new ResourceValidationError("Enter a valid http or https link.");
-        }
-        if (url.protocol !== "http:" && url.protocol !== "https:") throw new ResourceValidationError("Document links must use http or https.");
-        result.externalUrl = url.toString();
-      }
-      Text.assignOptional(result, "notes", ResourceValidation.optionalText(input.notes, 1500, "Keep document notes under 1,500 characters.", false));
-      return result;
-    }
-    async normalizeLifecycle(input) {
-      const reusable = input.reusable !== false;
-      if (reusable)
-        return { reusable: true };
-      const tripId = String(input.tripId ?? "").trim();
-      if (!tripId)
-        throw new ResourceValidationError("Choose a trip for a trip-specific document.");
-      if (!await this.trips.get(tripId))
-        throw new ResourceValidationError("Choose a valid trip for this document.");
-      return { reusable: false, tripId };
-    }
-    sameScope(document2, lifecycle) {
-      if (lifecycle.reusable)
-        return document2.reusable !== false;
-      return document2.reusable === false && document2.tripId === lifecycle.tripId;
     }
     async create(input) {
       const [normalized, lifecycle, existing] = await Promise.all([
@@ -4116,21 +5060,11 @@
         this.normalizeLifecycle(input),
         this.documents.list()
       ]);
-      ResourceValidation.unique(existing.filter((document3) => this.sameScope(document3, lifecycle)).map((document3) => ({ id: document3.id, name: document3.title })), normalized.title);
-      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const document2 = {
-        id: Records.createId("document"),
-        title: normalized.title,
-        kind: normalized.kind,
-        reusable: lifecycle.reusable,
-        createdAt: timestamp,
-        updatedAt: timestamp
-      };
-      if (!lifecycle.reusable)
-        document2.tripId = lifecycle.tripId;
-      Text.setOptional(document2, "referenceNumber", normalized.referenceNumber);
-      Text.setOptional(document2, "externalUrl", normalized.externalUrl);
-      Text.setOptional(document2, "notes", normalized.notes);
+      this.assertUnique(existing, lifecycle, normalized.title);
+      const timestamp = Records.now();
+      const id = Records.createId("document");
+      const base = lifecycle.reusable ? { id, title: normalized.title, kind: normalized.kind, reusable: true, createdAt: timestamp, updatedAt: timestamp } : { id, title: normalized.title, kind: normalized.kind, reusable: false, tripId: lifecycle.tripId, createdAt: timestamp, updatedAt: timestamp };
+      const document2 = Records.patch(base, normalized.details);
       await this.documents.save(document2);
       return document2;
     }
@@ -4140,16 +5074,9 @@
     async update(id, input) {
       const existing = await Records.require(this.documents.get(id), "Document not found.");
       const normalized = this.normalize(input);
-      const lifecycle = { reusable: existing.reusable !== false, ...existing.reusable === false ? { tripId: existing.tripId } : {} };
-      ResourceValidation.unique((await this.documents.list()).filter((document3) => this.sameScope(document3, lifecycle)).map((document3) => ({ id: document3.id, name: document3.title })), normalized.title, id);
-      const document2 = { ...existing, title: normalized.title, kind: normalized.kind, reusable: lifecycle.reusable, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      if (lifecycle.reusable)
-        delete document2.tripId;
-      else
-        document2.tripId = lifecycle.tripId;
-      Text.setOptional(document2, "referenceNumber", normalized.referenceNumber);
-      Text.setOptional(document2, "externalUrl", normalized.externalUrl);
-      Text.setOptional(document2, "notes", normalized.notes);
+      const lifecycle = existing.reusable === false ? { reusable: false, tripId: existing.tripId } : { reusable: true };
+      this.assertUnique(await this.documents.list(), lifecycle, normalized.title, id);
+      const document2 = Records.patch(existing, { title: normalized.title, kind: normalized.kind, ...normalized.details, updatedAt: Records.now() });
       await this.documents.save(document2);
       return document2;
     }
@@ -4181,13 +5108,52 @@
         throw new ResourceValidationError("This document is still linked to an itinerary event. Remove that relationship before deleting the document record.");
       await this.documents.delete(id);
     }
-    kindLabel(kind) {
-      if (kind === "passport") return "Passport";
-      if (kind === "ticket") return "Ticket";
-      if (kind === "booking") return "Booking";
-      if (kind === "insurance") return "Insurance";
-      if (kind === "permit") return "Permit";
-      return "Reference";
+    normalize(input) {
+      const kind = oneOf(input.kind ?? "other", DOCUMENT_KINDS, () => new ResourceValidationError("Choose a valid document type."));
+      const title = ResourceValidation.requiredName(input.title, 180, "Add a document title.");
+      const rawUrl = ResourceValidation.optionalText(input.externalUrl, 1e3, "Keep the link under 1,000 characters.", false);
+      let externalUrl;
+      if (rawUrl) {
+        let url;
+        try {
+          url = new URL(rawUrl);
+        } catch {
+          throw new ResourceValidationError("Enter a valid http or https link.");
+        }
+        if (url.protocol !== "http:" && url.protocol !== "https:") throw new ResourceValidationError("Document links must use http or https.");
+        externalUrl = url.toString();
+      }
+      return {
+        title,
+        kind,
+        details: {
+          referenceNumber: ResourceValidation.optionalText(input.referenceNumber, 180, "Keep the reference under 180 characters."),
+          externalUrl,
+          notes: ResourceValidation.optionalText(input.notes, 1500, "Keep document notes under 1,500 characters.", false)
+        }
+      };
+    }
+    async normalizeLifecycle(input) {
+      if (input.reusable !== false)
+        return { reusable: true };
+      const tripId = String(input.tripId ?? "").trim();
+      if (!tripId)
+        throw new ResourceValidationError("Choose a trip for a trip-specific document.");
+      if (!await this.trips.get(tripId))
+        throw new ResourceValidationError("Choose a valid trip for this document.");
+      return { reusable: false, tripId };
+    }
+    sameScope(document2, lifecycle) {
+      if (lifecycle.reusable)
+        return document2.reusable !== false;
+      return document2.reusable === false && document2.tripId === lifecycle.tripId;
+    }
+    assertUnique(documents, lifecycle, title, exceptId) {
+      ResourceValidation.unique(
+        documents.filter((document2) => this.sameScope(document2, lifecycle)).map((document2) => ({ id: document2.id, name: document2.title })),
+        title,
+        exceptId
+      );
     }
   };
   var SettingsService = class {
@@ -4198,18 +5164,14 @@
       return this.settings.getDefaultCurrency();
     }
     async setDefaultCurrency(value) {
-      const currency2 = normalizeTwoDecimalCurrencyCode(value);
-      if (!currency2) throw new ResourceValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
-      await this.settings.setDefaultCurrency(currency2);
-      return currency2;
+      const currency = normalizeTwoDecimalCurrencyCode(value);
+      if (!currency) throw new ResourceValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
+      await this.settings.setDefaultCurrency(currency);
+      return currency;
     }
   };
-  var BackupPrivacyContract = Object.freeze({
-    manualExport: "plaintext-user-initiated",
-    automaticCloudBackup: "encrypted-or-explicit-plaintext-opt-in",
-    localDatabaseEncryptionRequired: false,
-    silentCloudUploadAllowed: false
-  });
+
+  // src/application/services/backup.ts
   var BackupService = class {
     constructor(backupRepository, settings, codec) {
       this.backupRepository = backupRepository;
@@ -4220,11 +5182,12 @@
       return this.backupRepository.summary();
     }
     async exportBackup(themePreference) {
+      const contract = this.backupRepository.backupContract();
       return {
-        format: this.backupRepository.backupContract().format,
-        formatVersion: this.backupRepository.backupContract().formatVersion,
+        format: contract.format,
+        formatVersion: contract.formatVersion,
         databaseSchemaVersion: this.backupRepository.databaseVersion(),
-        exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        exportedAt: Records.now(),
         settings: { themePreference, defaultCurrency: await this.settings.getDefaultCurrency() },
         data: await this.backupRepository.exportData()
       };
@@ -4256,40 +5219,348 @@
       };
     }
     async restoreBackup(text) {
-      const inspected = this.inspectBackup(text);
-      await this.backupRepository.restoreData(inspected.backup.data, inspected.defaultCurrency);
-      return {
-        recordCount: inspected.recordCount,
-        tripCount: inspected.tripCount,
-        exportedAt: inspected.exportedAt,
-        defaultCurrency: inspected.defaultCurrency,
-        themePreference: inspected.themePreference
-      };
+      const { backup, ...result } = this.inspectBackup(text);
+      await this.backupRepository.restoreData(backup.data, result.defaultCurrency);
+      return result;
     }
   };
 
+  // src/application/services/safety-net.ts
+  var CHECKPOINT_LIMIT = 12;
+  var CHECKPOINT_MERGE_MS = 60 * 60 * 1e3;
+  var EXPORT_NUDGE_DAYS = 14;
+  var DAY_MS = 24 * 60 * 60 * 1e3;
+  function fingerprint(text) {
+    let hash = 2166136261;
+    for (let index = 0; index < text.length; index += 1) {
+      hash ^= text.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(16).padStart(8, "0");
+  }
+  var SafetyNetService = class {
+    constructor(backups, checkpoints, settings, themePreference, changes) {
+      this.backups = backups;
+      this.checkpoints = checkpoints;
+      this.settings = settings;
+      this.themePreference = themePreference;
+      this.changes = changes;
+    }
+    async capture(now = /* @__PURE__ */ new Date()) {
+      const mark = this.changes?.();
+      if (mark !== void 0 && mark === this.capturedAt)
+        return "unchanged";
+      const result = await this.captureNow(now);
+      this.capturedAt = mark;
+      return result;
+    }
+    async captureNow(now) {
+      const envelope = await this.backups.exportBackup(this.themePreference());
+      const recordCount = countRecords(envelope);
+      if (recordCount === 0)
+        return "empty";
+      const print = fingerprint(JSON.stringify(envelope.data));
+      const latest = await this.checkpoints.latest();
+      if (latest?.payload.fingerprint === print)
+        return "unchanged";
+      if (latest && now.getTime() - Date.parse(latest.createdAt) < CHECKPOINT_MERGE_MS)
+        await this.checkpoints.delete(latest.id);
+      await this.checkpoints.save({
+        id: Records.createId("checkpoint"),
+        createdAt: now.toISOString(),
+        payload: { fingerprint: print, recordCount, tripCount: envelope.data.trips.length, envelope }
+      });
+      await this.prune();
+      return "saved";
+    }
+    async list() {
+      return (await this.checkpoints.list()).map(summarize2);
+    }
+    /** Restores a snapshot. The current state is captured first, so a restore can itself be undone. */
+    async restore(id, now = /* @__PURE__ */ new Date()) {
+      const checkpoint = await Records.require(this.checkpoints.get(id), "That snapshot is no longer available.");
+      await this.capture(now);
+      return this.backups.restoreBackup(this.backups.encodeBackup(checkpoint.payload.envelope));
+    }
+    async markExported(now = /* @__PURE__ */ new Date()) {
+      await this.settings.setLastExportedAt(now.toISOString());
+    }
+    async status(now = /* @__PURE__ */ new Date()) {
+      const [latest, lastExportedAt, summary] = await Promise.all([
+        this.checkpoints.latest(),
+        this.settings.getLastExportedAt(),
+        this.backups.summary()
+      ]);
+      const recordCount = summary.recordCount;
+      const daysSinceExport = lastExportedAt === void 0 ? void 0 : Math.floor((now.getTime() - Date.parse(lastExportedAt)) / DAY_MS);
+      const changedSinceExport = lastExportedAt === void 0 || latest !== void 0 && latest.createdAt > lastExportedAt;
+      return {
+        recordCount,
+        ...latest ? { lastCheckpointAt: latest.createdAt } : {},
+        ...lastExportedAt !== void 0 ? { lastExportedAt } : {},
+        ...daysSinceExport !== void 0 ? { daysSinceExport } : {},
+        suggestExport: recordCount > 0 && changedSinceExport && (daysSinceExport === void 0 || daysSinceExport >= EXPORT_NUDGE_DAYS)
+      };
+    }
+    async prune() {
+      const all = await this.checkpoints.list();
+      await Promise.all(all.slice(CHECKPOINT_LIMIT).map((checkpoint) => this.checkpoints.delete(checkpoint.id)));
+    }
+  };
+  function countRecords(envelope) {
+    return Object.values(envelope.data).reduce((total, records2) => total + records2.length, 0);
+  }
+  function summarize2(checkpoint) {
+    return {
+      id: checkpoint.id,
+      createdAt: checkpoint.createdAt,
+      recordCount: checkpoint.payload.recordCount,
+      tripCount: checkpoint.payload.tripCount
+    };
+  }
+
+  // src/application/services/journey.ts
+  var UNSETTLED_STATES = /* @__PURE__ */ new Set(["packed", "with-me", "return-packed"]);
+  var JourneyService = class {
+    constructor(trips, loader, items, tripItems, inbox) {
+      this.trips = trips;
+      this.loader = loader;
+      this.items = items;
+      this.tripItems = tripItems;
+      this.inbox = inbox;
+    }
+    async journey(tripId, now = /* @__PURE__ */ new Date(), mode) {
+      const trip = await this.trips.get(tripId);
+      if (!trip) return void 0;
+      const [snapshot, allTripItems] = await Promise.all([this.loader.load(trip.id, "journey"), this.tripItems.list()]);
+      return selectJourney(snapshot, trip, now, { allTripItems, ...mode ? { mode } : {} });
+    }
+    async home(now = /* @__PURE__ */ new Date()) {
+      const [catalog, allTripItems, items, inboxItems] = await Promise.all([
+        this.trips.catalog("all"),
+        this.tripItems.list(),
+        this.items.list(),
+        this.inbox.list()
+      ]);
+      const unsettled = new Set(allTripItems.filter((entry) => UNSETTLED_STATES.has(entry.state)).map((entry) => entry.tripId));
+      const focusTrip = selectFocusTrip(catalog.items, now, unsettled);
+      const itemCounts = countBy(allTripItems, (entry) => entry.tripId);
+      const focus = focusTrip ? await this.journeyFor(focusTrip, now, allTripItems) : void 0;
+      const others = catalog.items.filter((trip) => trip.id !== focusTrip?.id);
+      const shelf = await Promise.all(others.map(async (trip) => {
+        const status = this.trips.classify(trip, now);
+        const base = { trip, status, itemCount: itemCounts.get(trip.id) ?? 0 };
+        if (status !== "active") return base;
+        const journey = await this.journeyFor(trip, now, allTripItems);
+        return { ...base, now: { dayCount: journey.dayCount, ...journey.dayNumber ? { dayNumber: journey.dayNumber } : {}, ...journey.next ? { next: journey.next } : {} } };
+      }));
+      return {
+        ...focus ? { focus } : {},
+        shelf: [...shelf.filter((entry) => entry.status === "active"), ...shelf.filter((entry) => entry.status !== "active")],
+        libraryCount: items.length,
+        inboxCount: inboxItems.length
+      };
+    }
+    /** Trips with belongings that can seed another trip, most recent first. */
+    async copySources(tripId) {
+      const [catalog, allTripItems] = await Promise.all([this.trips.catalog("all"), this.tripItems.list()]);
+      const counts = countBy(allTripItems, (entry) => entry.tripId);
+      return catalog.items.filter((trip) => trip.id !== tripId && (counts.get(trip.id) ?? 0) > 0).sort((a, b) => b.startDate.localeCompare(a.startDate)).slice(0, 4).map((trip) => ({ trip, status: this.trips.classify(trip), itemCount: counts.get(trip.id) ?? 0 }));
+    }
+    async journeyFor(trip, now, allTripItems) {
+      const snapshot = await this.loader.load(trip.id, "journey");
+      return selectJourney(snapshot, trip, now, { allTripItems });
+    }
+  };
+  function countBy(values, key2) {
+    const counts = /* @__PURE__ */ new Map();
+    for (const value of values) counts.set(key2(value), (counts.get(key2(value)) ?? 0) + 1);
+    return counts;
+  }
+  var CaptureService = class {
+    constructor(trips, packing, library, money2, itinerary, tasks, preparation, remember, inbox, goalsHabits, people) {
+      this.trips = trips;
+      this.packing = packing;
+      this.library = library;
+      this.money = money2;
+      this.itinerary = itinerary;
+      this.tasks = tasks;
+      this.preparation = preparation;
+      this.remember = remember;
+      this.inbox = inbox;
+      this.goalsHabits = goalsHabits;
+      this.people = people;
+    }
+    async understand(text, tripId, kind, now = /* @__PURE__ */ new Date()) {
+      const trip = tripId ? await this.trips.get(tripId) : void 0;
+      const context = { now, timeZone: trip?.timeZone ?? Temporal.systemTimeZone() };
+      if (!text.trim()) return void 0;
+      return kind ? captureAs(text, kind, context) : parseCapture(text, context);
+    }
+    async save(intent, tripId, original, now = /* @__PURE__ */ new Date()) {
+      const trip = tripId ? await this.trips.get(tripId) : void 0;
+      if (!trip) {
+        if (intent.kind === "thing") {
+          const drafts = intent.items ?? [{ name: intent.text, ...intent.category ? { category: intent.category } : {} }];
+          let added = 0;
+          for (const draft of drafts) {
+            const category = intent.group ?? draft.category;
+            await this.library.create({ name: draft.name, ...category ? { category } : {} }).then(() => {
+              added += 1;
+            }, () => void 0);
+          }
+          return { kind: "thing", label: drafts.length === 1 ? `${intent.text} added to your things` : `${added} added to your things` };
+        }
+        await this.inbox.capture(original.replace(/^\s*(?:note|task|todo|pack|thing|plan|event|spent|expense)\s*[:\-]\s*/i, "") || original);
+        return { kind: "inbox", label: "Saved to your inbox" };
+      }
+      switch (intent.kind) {
+        case "thing": {
+          const drafts = intent.items ?? [{
+            name: intent.text,
+            ...intent.acquired ? { acquired: true } : {},
+            ...intent.quantity ? { quantity: intent.quantity } : {},
+            ...intent.maybe ? { maybe: true } : {},
+            ...intent.toGet ? { toGet: true } : {},
+            ...intent.note ? { note: intent.note } : {},
+            ...intent.category ? { category: intent.category } : {}
+          }];
+          const result = await this.packing.addDrafts(trip.id, drafts, intent.group);
+          const where = result.group ? ` · ${result.group}` : "";
+          if (drafts.length === 1 && result.updated) return { kind: "thing", label: `${intent.text} updated${where}`, tripId: trip.id };
+          if (drafts.length === 1) return { kind: "thing", label: `${intent.text}${intent.maybe ? " (maybe)" : ""} · ${intent.toGet ? "to get" : "to pack"}${where}`, tripId: trip.id };
+          const parts = [result.added ? `${result.added} added` : "", result.updated ? `${result.updated} updated` : ""].filter(Boolean).join(", ");
+          return { kind: "thing", label: `${parts}${where}`, tripId: trip.id };
+        }
+        case "expense":
+          if (intent.planned) {
+            await this.money.createPayable(trip.id, {
+              title: intent.text,
+              ...intent.amount ? { amount: intent.amount } : {},
+              ...intent.when ? { dueDate: intent.when.slice(0, 10) } : {}
+            });
+            return { kind: "expense", label: `To pay · ${intent.text}`, tripId: trip.id };
+          }
+          await this.money.createExpense(trip.id, {
+            amount: intent.amount ?? 0,
+            note: intent.text,
+            occurredOn: Temporal.dateInTimeZone(now, trip.timeZone),
+            ...intent.category ? { categoryName: intent.category } : {}
+          });
+          return { kind: "expense", label: `Spent · ${intent.text}`, tripId: trip.id };
+        case "event":
+          await this.itinerary.create(trip.id, {
+            title: intent.text,
+            startsAtLocal: intent.when ?? defaultWhen(trip, now),
+            allDay: !intent.hasTime,
+            ...intent.until ? { endDate: intent.until } : {}
+          });
+          return { kind: "event", label: `Planned · ${intent.text}`, tripId: trip.id };
+        case "task":
+          if (intent.beforeTrip) {
+            await this.preparation.create(trip.id, { title: intent.text });
+            return { kind: "task", label: `Before you go · ${intent.text}`, tripId: trip.id };
+          }
+          await this.tasks.create(trip.id, { title: intent.text, ...intent.when ? { dueAtLocal: intent.when } : {} });
+          return { kind: "task", label: `To do · ${intent.text}`, tripId: trip.id };
+        case "note":
+          await this.remember.createJournalEntry(trip.id, { type: "note", content: intent.text });
+          return { kind: "note", label: "Note kept", tripId: trip.id };
+        case "rhythm":
+          if (intent.cadence && intent.cadence !== "flexible") {
+            await this.goalsHabits.createHabit(trip.id, { title: intent.text, cadence: intent.cadence });
+            return { kind: "rhythm", label: `A ${intent.cadence} habit · ${intent.text}`, tripId: trip.id };
+          }
+          await this.goalsHabits.createGoal(trip.id, { title: intent.text });
+          return { kind: "rhythm", label: `An intention · ${intent.text}`, tripId: trip.id };
+        case "person": {
+          const names = intent.names?.length ? intent.names : [intent.text];
+          if (!intent.expected) {
+            for (const name of names) {
+              await this.remember.createEncounter(trip.id, {
+                name,
+                ...intent.place ? { place: intent.place } : {},
+                ...intent.detail ? { context: intent.detail } : {}
+              });
+            }
+            return { kind: "person", label: `Met ${names.join(" and ")}`, tripId: trip.id };
+          }
+          const personIds = await this.people.idsFor(names);
+          await this.itinerary.create(trip.id, {
+            title: intent.planTitle ?? `Meet ${names.join(" and ")}`,
+            startsAtLocal: intent.when ?? `${defaultWhen(trip, now).slice(0, 10)}T00:00`,
+            allDay: !intent.hasTime,
+            ...intent.until ? { endDate: intent.until } : {},
+            personIds,
+            ...intent.place ? { location: intent.place } : {},
+            ...intent.detail ? { notes: intent.detail } : {}
+          });
+          return { kind: "person", label: `Expecting ${names.join(" and ")}`, tripId: trip.id };
+        }
+      }
+    }
+  };
+  function defaultWhen(trip, now) {
+    const today = Temporal.dateInTimeZone(now, trip.timeZone);
+    const date = today < trip.startDate ? trip.startDate : today;
+    return `${date}T12:00`;
+  }
+  async function toggleThing(packing, id, mode) {
+    const tripItem = await packing.getTripItem(id);
+    if (!tripItem) return void 0;
+    const next = toggledState(tripItem.state, mode);
+    return next ? packing.setState(id, next) : tripItem;
+  }
+
   // src/application/router.ts
-  var freezeRouteList = (values) => Object.freeze([...values]);
-  var LIFECYCLE_ROUTES = freezeRouteList(["plan", "travel", "return", "remember"]);
-  var MONEY_ROUTE = "money";
-  var ROUTE_VOCABULARY = Object.freeze({
-    topLevel: freezeRouteList(["trips", "today", "inbox", "more"]),
-    lifecycle: LIFECYCLE_ROUTES,
-    money: MONEY_ROUTE,
-    more: freezeRouteList(["items", "people", "documents", "export", "settings"])
+  var SIMPLE_ROUTES = Object.freeze({
+    "#/": "home",
+    "#/journeys": "journeys",
+    "#/things": "things",
+    "#/settings": "settings",
+    "#/inbox": "inbox",
+    "#/people": "people",
+    "#/documents": "documents",
+    "#/guide": "guide"
   });
-  var ROUTES = Object.freeze(
-    Object.fromEntries(
-      ROUTE_VOCABULARY.topLevel.map((name) => [
-        name,
-        Object.freeze({ kind: "top-level", name, hash: `#/${name}` })
-      ])
-    )
-  );
-  var DEFAULT_MORE_SECTION = ROUTE_VOCABULARY.more[0];
-  var MORE_ROUTE_PATTERN = new RegExp(`^#/more/(${ROUTE_VOCABULARY.more.join("|")})$`);
-  var WORKSPACE_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/(${ROUTE_VOCABULARY.lifecycle.join("|")})$`);
-  var MONEY_ROUTE_PATTERN = new RegExp(`^#/trip/([^/?#]+)/${MONEY_ROUTE}$`);
+  var TRIP_ROUTE = /^#\/trip\/([^/?#]+)$/;
+  var TRIP_SECTION_ROUTE = /^#\/trip\/([^/?#]+)\/(things|journal|rhythm|people)$/;
+  var Routes = Object.freeze({
+    home: "#/",
+    journeys: "#/journeys",
+    things: "#/things",
+    settings: "#/settings",
+    inbox: "#/inbox",
+    trip: (id) => `#/trip/${encodeURIComponent(id)}`,
+    tripSection: (id, section) => `#/trip/${encodeURIComponent(id)}/${section}`,
+    people: "#/people",
+    documents: "#/documents",
+    guide: "#/guide"
+  });
+  function resolveRoute(hash) {
+    const normalized = hash === "" || hash === "#" ? "#/" : hash;
+    if (normalized in SIMPLE_ROUTES) {
+      const name = SIMPLE_ROUTES[normalized];
+      return { name, hash: normalized };
+    }
+    const section = TRIP_SECTION_ROUTE.exec(normalized);
+    if (section?.[1] && section[2]) {
+      try {
+        return { name: "trip-section", tripId: decodeURIComponent(section[1]), section: section[2], hash: normalized };
+      } catch {
+        return null;
+      }
+    }
+    const trip = TRIP_ROUTE.exec(normalized);
+    if (trip?.[1]) {
+      try {
+        return { name: "trip", tripId: decodeURIComponent(trip[1]), hash: normalized };
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
   var HashRouter = class {
     constructor() {
       this.listener = null;
@@ -4298,84 +5569,3085 @@
     start(listener) {
       this.listener = listener;
       window.addEventListener("hashchange", this.onHashChange);
-      if (!this.resolve(window.location.hash)) {
-        window.location.replace(ROUTES.trips.hash);
-        return;
-      }
       this.emit();
     }
-    resolve(hash) {
-      if (hash === ROUTES.more.hash)
-        return { kind: "more", name: "more", section: DEFAULT_MORE_SECTION, hash };
-      const moreMatch = MORE_ROUTE_PATTERN.exec(hash);
-      if (moreMatch?.[1]) {
-        return { kind: "more", name: "more", section: moreMatch[1], hash };
-      }
-      const topLevel = Object.values(ROUTES).find((route) => route.hash === hash);
-      if (topLevel)
-        return topLevel;
-      const workspaceMatch = WORKSPACE_ROUTE_PATTERN.exec(hash);
-      if (workspaceMatch?.[1] && workspaceMatch[2]) {
-        try {
-          const tripId = decodeURIComponent(workspaceMatch[1]);
-          const lifecycle = workspaceMatch[2];
-          return { kind: "trip", name: "trip", tripId, lifecycle, hash };
-        } catch {
-          return null;
-        }
-      }
-      const moneyMatch = MONEY_ROUTE_PATTERN.exec(hash);
-      if (moneyMatch?.[1]) {
-        try {
-          const tripId = decodeURIComponent(moneyMatch[1]);
-          return { kind: "trip-money", name: MONEY_ROUTE, tripId, hash };
-        } catch {
-          return null;
-        }
-      }
-      return null;
-    }
-    routeFor(name) {
-      return ROUTES[name];
-    }
-    tripWorkspaceHash(id, lifecycle) {
-      return `#/trip/${encodeURIComponent(id)}/${lifecycle}`;
-    }
-    tripMoneyHash(id) {
-      return `#/trip/${encodeURIComponent(id)}/${MONEY_ROUTE}`;
-    }
-    moreHash(section) {
-      return `#/more/${section}`;
+    go(hash) {
+      if (window.location.hash === hash) this.emit();
+      else window.location.hash = hash;
     }
     emit() {
-      const route = this.resolve(window.location.hash);
+      const route = resolveRoute(window.location.hash);
       if (!route) {
-        window.location.replace(ROUTES.trips.hash);
+        window.location.replace(Routes.home);
         return;
       }
       this.listener?.(route);
     }
   };
 
-  // src/presentation/backup-destination.ts
-  var BrowserDownloadBackupDestination = class {
-    async write(artifact) {
-      const blob = new Blob([artifact.content], { type: artifact.mediaType });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = artifact.filename;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 0);
-      return { bytes: blob.size };
+  // src/presentation/shortcut.ts
+  var SHORTCUTS = [
+    { choice: "things", label: "Things", icon: "bag", hint: "Pack, tick, leave nothing behind" },
+    { choice: "people", label: "People & places", icon: "pin", hint: "Who you'll meet and who you met" },
+    { choice: "journal", label: "Journal & rhythm", icon: "note", hint: "Today's words and habits" }
+  ];
+  var KEY = "ayana.shortcut";
+  var SHORTCUT_EVENT = "ayana:shortcutchange";
+  function readShortcut() {
+    try {
+      const value = localStorage.getItem(KEY);
+      return value === "people" || value === "journal" ? value : "things";
+    } catch {
+      return "things";
+    }
+  }
+  function writeShortcut(choice) {
+    try {
+      localStorage.setItem(KEY, choice);
+    } catch {
+    }
+    remembered = choice;
+    window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: choice }));
+  }
+  var remembered;
+  function shortcut() {
+    remembered ?? (remembered = readShortcut());
+    return remembered;
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", (event) => {
+      if (event.key !== KEY) return;
+      remembered = void 0;
+      window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: shortcut() }));
+    });
+  }
+  function marksFor(journey) {
+    const habits = journey.glance.rhythm.habits;
+    return {
+      things: { done: journey.things.done.length, total: journey.things.total },
+      ...journey.temporal === "active" && habits.length ? { habits: { done: habits.filter(({ status }) => status.satisfied).length, total: habits.length } } : {},
+      expectedToday: journey.glance.company.expected.some((person) => person.isToday)
+    };
+  }
+
+  // src/presentation/device.ts
+  var query = (media) => typeof window !== "undefined" ? window.matchMedia?.(media) : void 0;
+  var MOUSE = query("(hover: hover) and (pointer: fine)");
+  var TABLET = query("(min-width: 760px)");
+  var DESKTOP = query("(min-width: 1100px)");
+  function mouseFirst() {
+    return MOUSE?.matches ?? false;
+  }
+  function wideScreen() {
+    return TABLET?.matches ?? false;
+  }
+  function spreadColumns() {
+    return DESKTOP?.matches ? 4 : TABLET?.matches ? 3 : 2;
+  }
+  function whenLayoutChanges(root, repaint) {
+    const lists = [MOUSE, TABLET, DESKTOP].filter((list) => Boolean(list));
+    const listener = () => {
+      if (!root.isConnected) {
+        lists.forEach((list) => list.removeEventListener("change", listener));
+        return;
+      }
+      repaint();
+    };
+    lists.forEach((list) => list.addEventListener("change", listener));
+  }
+
+  // src/presentation/dom.ts
+  var SafeHtml = class {
+    constructor(value) {
+      this.value = value;
+    }
+    toString() {
+      return this.value;
+    }
+  };
+  var ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  function escapeText(value) {
+    return value.replace(/[&<>"']/g, (character) => ESCAPES[character] ?? character);
+  }
+  function renderValue(value) {
+    if (value === null || value === void 0 || value === false || value === true) return "";
+    if (value instanceof SafeHtml) return value.value;
+    if (Array.isArray(value)) return value.map(renderValue).join("");
+    return escapeText(String(value));
+  }
+  function html(strings, ...values) {
+    let out = strings[0] ?? "";
+    values.forEach((value, index) => {
+      out += renderValue(value) + (strings[index + 1] ?? "");
+    });
+    return new SafeHtml(out);
+  }
+  function trusted(markup) {
+    return new SafeHtml(markup);
+  }
+  function reducedMotion() {
+    return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  }
+  var keyOf = (node) => node instanceof Element ? node.getAttribute("data-key") : null;
+  var sameKind = (a, b) => a.nodeType === b.nodeType && (!(a instanceof Element) || b instanceof Element && a.tagName === b.tagName);
+  function patchAttributes(current, next) {
+    for (const { name } of [...current.attributes]) {
+      if (!next.hasAttribute(name) && !(name === "open" && current.hasAttribute("data-keep-open"))) current.removeAttribute(name);
+    }
+    for (const { name, value } of [...next.attributes]) {
+      if (name === "open" && current.hasAttribute("data-keep-open")) continue;
+      if (current.getAttribute(name) !== value) current.setAttribute(name, value);
+    }
+    if (current instanceof HTMLInputElement && next instanceof HTMLInputElement) {
+      if (document.activeElement !== current && current.value !== next.value) current.value = next.value;
+      if (current.checked !== next.checked) current.checked = next.checked;
+    }
+    if (current instanceof HTMLTextAreaElement && next instanceof HTMLTextAreaElement && document.activeElement !== current) {
+      current.value = next.value;
+    }
+  }
+  function patchNode(current, next) {
+    if (current.nodeType === Node.TEXT_NODE || current.nodeType === Node.COMMENT_NODE) {
+      if (current.nodeValue !== next.nodeValue) current.nodeValue = next.nodeValue;
+      return;
+    }
+    if (current instanceof Element && next instanceof Element) {
+      patchAttributes(current, next);
+      if (!current.hasAttribute("data-morph-skip")) patchChildren(current, next);
+    }
+  }
+  function patchChildren(parent, next) {
+    const keyed = /* @__PURE__ */ new Map();
+    parent.childNodes.forEach((child) => {
+      const key2 = keyOf(child);
+      if (key2 && child instanceof Element) keyed.set(key2, child);
+    });
+    let cursor = parent.firstChild;
+    for (const incoming of [...next.childNodes]) {
+      const key2 = keyOf(incoming);
+      let match = null;
+      if (key2) {
+        const candidate = keyed.get(key2);
+        if (candidate && sameKind(candidate, incoming)) {
+          match = candidate;
+          keyed.delete(key2);
+        }
+      } else if (cursor && !keyOf(cursor) && sameKind(cursor, incoming)) {
+        match = cursor;
+      }
+      if (match) {
+        if (match === cursor) cursor = cursor.nextSibling;
+        else parent.insertBefore(match, cursor);
+        patchNode(match, incoming);
+      } else {
+        parent.insertBefore(incoming, cursor);
+        if (incoming instanceof HTMLElement && key2) incoming.dataset.entering = "";
+      }
+    }
+    while (cursor) {
+      const following = cursor.nextSibling;
+      parent.removeChild(cursor);
+      cursor = following;
+    }
+  }
+  function measure(root) {
+    const rects = /* @__PURE__ */ new Map();
+    root.querySelectorAll("[data-key]").forEach((element) => {
+      const key2 = element.dataset.key;
+      if (key2) rects.set(key2, element.getBoundingClientRect());
+    });
+    return rects;
+  }
+  var MOTION = {
+    spring: "cubic-bezier(.2,.9,.25,1)",
+    settle: "cubic-bezier(.16,1,.3,1)",
+    quick: 180,
+    enter: 320,
+    move: 420
+  };
+  var STILL = { x: 0, y: 0 };
+  function play(root, before) {
+    const viewport = window.innerHeight;
+    const offscreen = (rect) => rect.bottom < -80 || rect.top > viewport + 80;
+    const elements = [...root.querySelectorAll("[data-key]")];
+    const after = elements.map((element) => element.getBoundingClientRect());
+    const start = /* @__PURE__ */ new Map();
+    elements.forEach((element, index) => {
+      const key2 = element.dataset.key;
+      const now = after[index];
+      if (!key2 || !now) return;
+      const parent = element.parentElement?.closest("[data-key]");
+      const carried = (parent && root.contains(parent) ? start.get(parent) : void 0) ?? STILL;
+      const previous = before.get(key2);
+      const entering = element.dataset.entering !== void 0;
+      if (entering) delete element.dataset.entering;
+      if (!previous) {
+        start.set(element, carried);
+        if (entering && !offscreen(now)) element.animate([{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: MOTION.enter, easing: MOTION.spring });
+        return;
+      }
+      const x = previous.left - now.left;
+      const y = previous.top - now.top;
+      const own = { x: x - carried.x, y: y - carried.y };
+      if (Math.abs(own.x) < 1 && Math.abs(own.y) < 1 || offscreen(previous) && offscreen(now)) {
+        start.set(element, carried);
+        return;
+      }
+      start.set(element, { x, y });
+      element.animate([{ transform: `translate(${own.x}px, ${own.y}px)` }, { transform: "none" }], { duration: MOTION.move, easing: MOTION.spring });
+    });
+  }
+  function morph(root, content) {
+    const template = document.createElement("template");
+    template.innerHTML = content.value;
+    const animate = !reducedMotion() && typeof root.animate === "function";
+    const before = animate ? measure(root) : null;
+    patchChildren(root, template.content);
+    if (before) play(root, before);
+    else root.querySelectorAll("[data-entering]").forEach((element) => {
+      delete element.dataset.entering;
+    });
+  }
+  function swallowNextClick() {
+    const swallow = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener("click", swallow, { capture: true, once: true });
+    window.setTimeout(() => document.removeEventListener("click", swallow, { capture: true }), 0);
+  }
+  function haptic(pattern = 8) {
+    try {
+      navigator.vibrate?.(pattern);
+    } catch {
+    }
+  }
+  function transition(update) {
+    const start = document.startViewTransition;
+    if (!start || reducedMotion()) return Promise.resolve(update());
+    return start.call(document, update).finished.catch(() => void 0);
+  }
+  function closestAction(event, attribute = "data-act") {
+    const target = event.target;
+    return target instanceof Element ? target.closest(`[${attribute}]`) : null;
+  }
+  function formValue(form, name) {
+    const field = form.elements.namedItem(name);
+    return field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement ? field.value : "";
+  }
+  function formChecked(form, name) {
+    const field = form.elements.namedItem(name);
+    return field instanceof HTMLInputElement ? field.checked : false;
+  }
+  function errorMessage(error) {
+    return error instanceof Error && error.message ? error.message : "Something went wrong. Please try again.";
+  }
+
+  // src/presentation/icons.ts
+  var PATHS = {
+    home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><path d="M10 19v-5h4v5"/>',
+    bag: '<path d="M5.5 8.5h13l-1 11h-11z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+    back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+    more: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
+    check: '<path d="m5.5 12.5 4 4 9-9.5"/>',
+    star: '<path d="m12 4.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3l-4.6 2.5.9-5.2L4.5 10l5.2-.7z"/>',
+    starFilled: '<path fill="currentColor" d="m12 4.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3l-4.6 2.5.9-5.2L4.5 10l5.2-.7z"/>',
+    arrow: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
+    close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
+    help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7"/><path d="M12 16.9v.2"/>',
+    calendar: '<rect x="4.5" y="6" width="15" height="13.5" rx="2.5"/><path d="M4.5 10.5h15M9 4v4M15 4v4"/>',
+    wallet: '<path d="M5 7.5h12.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2H16"/><circle cx="16" cy="13.5" r="1"/>',
+    note: '<path d="M6.5 4.5h8l3 3v12h-11z"/><path d="M9.5 11h5M9.5 14.5h5"/>',
+    task: '<circle cx="12" cy="12" r="7.5"/><path d="m9 12 2 2 4-4"/>',
+    sparkle: '<path d="M12 4.5c.6 3.7 2.8 5.9 6.5 6.5-3.7.6-5.9 2.8-6.5 6.5-.6-3.7-2.8-5.9-6.5-6.5 3.7-.6 5.9-2.8 6.5-6.5z"/>',
+    undo: '<path d="M8 8.5H14a4.5 4.5 0 0 1 0 9h-4"/><path d="M10.5 5.5 7.5 8.5l3 3"/>',
+    download: '<path d="M12 4.5v10M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+    upload: '<path d="M12 15.5v-10M7.5 9.5 12 5l4.5 4.5M5 19.5h14"/>',
+    clock: '<circle cx="12" cy="12" r="7.5"/><path d="M12 8v4.5l3 2"/>',
+    pin: '<path d="M12 20s6-5.4 6-10a6 6 0 0 0-12 0c0 4.6 6 10 6 10z"/><circle cx="12" cy="10" r="2"/>',
+    inbox: '<path d="M4.5 13.5 7 6.5h10l2.5 7v5h-15z"/><path d="M4.5 13.5h4l1 2h5l1-2h4"/>',
+    route: '<circle cx="6" cy="17.5" r="2"/><circle cx="18" cy="6.5" r="2"/><path d="M8 17.5h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>',
+    shield: '<path d="M12 4.5 18.5 7v4.5c0 4-2.8 7-6.5 8.5-3.7-1.5-6.5-4.5-6.5-8.5V7z"/>',
+    minus: '<path d="M6 12h12"/>',
+    edit: '<path d="M5 19l1-4L15.5 5.5l3 3L9 18z"/><path d="M13.5 7.5l3 3"/>',
+    leave: '<path d="M14 5.5h4.5v13H14"/><path d="M10.5 8.5 7 12l3.5 3.5M7 12h9"/>',
+    suitcase: '<rect x="4.5" y="7.5" width="15" height="11.5" rx="2"/><path d="M9.5 7.5V5.5h5v2M9 7.5v11.5M15 7.5v11.5"/>',
+    sun: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/>',
+    plug: '<path d="M9 4.5v4M15 4.5v4M7 8.5h10v3a5 5 0 0 1-10 0z"/><path d="M12 16.5v3"/>',
+    shirt: '<path d="M9 4.5 4.5 7l1.8 3.6 2.2-1v9.9h7v-9.9l2.2 1L19.5 7 15 4.5a3 3 0 0 1-6 0z"/>',
+    drop: '<path d="M12 4.5s5.5 5.8 5.5 9.6a5.5 5.5 0 0 1-11 0c0-3.8 5.5-9.6 5.5-9.6z"/>',
+    pill: '<rect x="4" y="9" width="16" height="7" rx="3.5" transform="rotate(-35 12 12.5)"/><path d="m10.2 8.6 3.9 5.6"/>',
+    passport: '<rect x="6" y="4" width="12" height="16" rx="2"/><circle cx="12" cy="11" r="2.8"/><path d="M9.5 16.5h5"/>',
+    moon: '<path d="M18.5 14.5A7 7 0 0 1 9.5 5.5a7 7 0 1 0 9 9z"/>'
+  };
+  function icon(name, className = "icon") {
+    return trusted(`<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name]}</svg>`);
+  }
+
+  // src/presentation/ui.ts
+  var toastHost = null;
+  function setToastHost(host) {
+    toastHost = host;
+  }
+  function toast(message, action, tone = "plain") {
+    if (!toastHost) return;
+    const element = document.createElement("div");
+    element.className = `toast toast--${tone}`;
+    element.setAttribute("role", tone === "bad" ? "alert" : "status");
+    const text = document.createElement("span");
+    text.textContent = message;
+    element.append(text);
+    let timer = 0;
+    const dismiss = () => {
+      window.clearTimeout(timer);
+      element.classList.add("is-leaving");
+      window.setTimeout(() => element.remove(), reducedMotion() ? 0 : 220);
+    };
+    if (action) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "toast__action";
+      button.textContent = action.label;
+      button.addEventListener("click", () => {
+        dismiss();
+        void action.run();
+      });
+      element.append(button);
+    }
+    toastHost.querySelectorAll(".toast").forEach((old) => old.remove());
+    toastHost.append(element);
+    timer = window.setTimeout(dismiss, action ? 5200 : 2800);
+  }
+  function openSheet(options) {
+    const dialog = document.createElement("dialog");
+    dialog.className = `sheet ${options.className ?? ""}`;
+    dialog.setAttribute("aria-label", options.title);
+    const frame2 = (body) => html`
+        <div class="sheet__grip" aria-hidden="true"></div>
+        <header class="sheet__head">
+            <h2 class="sheet__title">${options.title}</h2>
+            <button class="icon-btn" type="button" data-act="sheet-close" aria-label="Close">${icon("close")}</button>
+        </header>
+        <div class="sheet__body">${body}</div>`;
+    morph(dialog, frame2(options.body));
+    document.body.append(dialog);
+    let closed = false;
+    const handle = {
+      element: dialog,
+      update(body) {
+        morph(dialog, frame2(body));
+      },
+      close() {
+        if (closed) return;
+        closed = true;
+        dialog.inert = true;
+        dialog.classList.add("is-closing");
+        window.setTimeout(() => {
+          dialog.close();
+          dialog.remove();
+          options.onClose?.();
+        }, reducedMotion() ? 0 : 200);
+      }
+    };
+    dialog.addEventListener("click", async (event) => {
+      if (event.target === dialog) {
+        handle.close();
+        return;
+      }
+      const action = closestAction(event);
+      if (!action) return;
+      if (action.dataset.act === "sheet-close") {
+        handle.close();
+        return;
+      }
+      if (options.onAction && await options.onAction(action, handle) === true) handle.close();
+    });
+    dialog.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.target;
+      if (form instanceof HTMLFormElement && options.onSubmit && await options.onSubmit(form, handle) === true) handle.close();
+    });
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      handle.close();
+    });
+    dialog.showModal();
+    const focusTarget = dialog.querySelector("[autofocus]");
+    focusTarget?.focus();
+    return handle;
+  }
+  function confirmSheet(title, message, confirmLabel, danger = false) {
+    return new Promise((resolve) => {
+      let answered = false;
+      openSheet({
+        title,
+        className: "sheet--compact",
+        body: html`
+                <p class="sheet__lead">${message}</p>
+                <div class="sheet__actions">
+                    <button class="btn btn--quiet" type="button" data-act="no">Keep it</button>
+                    <button class="btn ${danger ? "btn--danger" : "btn--primary"}" type="button" data-act="yes" autofocus>${confirmLabel}</button>
+                </div>`,
+        onAction(action) {
+          answered = true;
+          resolve(action.dataset.act === "yes");
+          return true;
+        },
+        onClose() {
+          if (!answered) resolve(false);
+        }
+      });
+    });
+  }
+  var TIP_PREFIX = "ayana.tip.";
+  function tipSeen(id) {
+    try {
+      return localStorage.getItem(TIP_PREFIX + id) === "seen";
+    } catch {
+      return false;
+    }
+  }
+  function dismissTip(id) {
+    try {
+      localStorage.setItem(TIP_PREFIX + id, "seen");
+    } catch {
+    }
+  }
+  function tip(id, body) {
+    if (tipSeen(id)) return html``;
+    return html`<aside class="tip" data-key="tip-${id}" data-tip="${id}">
+        ${icon("sparkle", "icon icon--sm")}<p>${body}</p>
+        <button class="icon-btn icon-btn--sm" type="button" data-act="tip-close" data-tip="${id}" aria-label="Got it">${icon("close", "icon icon--sm")}</button>
+    </aside>`;
+  }
+  function emptyNote(title, body) {
+    return html`<div class="empty"><p class="empty__title">${title}</p><p class="empty__body">${body}</p></div>`;
+  }
+
+  // src/presentation/switcher.ts
+  var HOLD_MS = 450;
+  var SLOP = 10;
+  var TIP = "ayana.tip.shortcut";
+  function attachSwitcher(button, host) {
+    const menu = document.createElement("div");
+    menu.className = "switcher";
+    menu.id = "shortcut-switcher";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Shortcut in the bar");
+    menu.hidden = true;
+    host.append(menu);
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-controls", menu.id);
+    button.setAttribute("aria-expanded", "false");
+    let timer = 0;
+    let pointer;
+    let origin = { x: 0, y: 0 };
+    let holding = false;
+    let moved = false;
+    let hovered;
+    const items = () => [...menu.querySelectorAll("[data-switch]")];
+    const paint = () => {
+      const chosen = shortcut();
+      morph(menu, html`${[...SHORTCUTS].reverse().map((option, index) => html`<button class="switcher__item ${option.choice === chosen ? "is-current" : ""}" type="button" role="menuitemradio" aria-checked="${option.choice === chosen ? "true" : "false"}" data-switch="${option.choice}" style="--i:${index}" tabindex="-1">
+            <span class="switcher__glyph">${icon(option.icon)}</span><span class="switcher__label">${option.label}</span>
+        </button>`)}`);
+    };
+    const hover = (item) => {
+      if (item === hovered) return;
+      hovered?.classList.remove("is-hovered");
+      hovered = item;
+      if (item) {
+        item.classList.add("is-hovered");
+        haptic(4);
+      }
+    };
+    const open = (focus) => {
+      if (!menu.hidden) return;
+      dismissTip("shortcut");
+      document.querySelector(".switcher-tip")?.remove();
+      paint();
+      menu.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      document.documentElement.dataset.switching = "";
+      if (focus) (items().find((item) => item.classList.contains("is-current")) ?? items()[0])?.focus();
+    };
+    const close = (refocus = false) => {
+      window.clearTimeout(timer);
+      holding = false;
+      hover(void 0);
+      if (menu.hidden) return;
+      menu.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+      delete document.documentElement.dataset.switching;
+      if (refocus) button.focus();
+    };
+    const choose = (choice) => {
+      close();
+      if (choice === shortcut()) return;
+      haptic([6, 30, 10]);
+      writeShortcut(choice);
+      toast(`Shortcut · ${SHORTCUTS.find((option) => option.choice === choice)?.label ?? ""}`);
+    };
+    button.draggable = false;
+    button.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      if (!holding && menu.hidden) {
+        window.clearTimeout(timer);
+        pointer = void 0;
+        open(true);
+      }
+    });
+    button.addEventListener("dragstart", (event) => event.preventDefault());
+    button.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !menu.hidden) return;
+      pointer = event.pointerId;
+      origin = { x: event.clientX, y: event.clientY };
+      moved = false;
+      timer = window.setTimeout(() => {
+        holding = true;
+        haptic(12);
+        try {
+          button.setPointerCapture(event.pointerId);
+        } catch {
+        }
+        open(false);
+      }, HOLD_MS);
+    });
+    button.addEventListener("pointermove", (event) => {
+      if (event.pointerId !== pointer) return;
+      const far = Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > SLOP;
+      if (!holding) {
+        if (far) window.clearTimeout(timer);
+        return;
+      }
+      if (far) moved = true;
+      const under = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-switch]") ?? void 0;
+      hover(under && menu.contains(under) ? under : void 0);
+    });
+    const release = (event) => {
+      if (event.pointerId !== pointer) return;
+      pointer = void 0;
+      window.clearTimeout(timer);
+      if (!holding) return;
+      holding = false;
+      swallowNextClick();
+      const choice = hovered?.dataset.switch;
+      if (choice) choose(choice);
+      else if (moved) close();
+      else hover(void 0);
+    };
+    button.addEventListener("pointerup", release);
+    button.addEventListener("pointercancel", (event) => {
+      release(event);
+      close();
+    });
+    button.addEventListener("click", (event) => {
+      if (!menu.hidden) {
+        event.preventDefault();
+        close();
+      }
+    });
+    button.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        open(true);
+      }
+    });
+    menu.addEventListener("click", (event) => {
+      const item = event.target instanceof Element ? event.target.closest("[data-switch]") : null;
+      if (item?.dataset.switch) choose(item.dataset.switch);
+    });
+    menu.addEventListener("keydown", (event) => {
+      const list = items();
+      const index = list.indexOf(document.activeElement);
+      if (event.key === "Escape" || event.key === "Tab") {
+        event.preventDefault();
+        close(true);
+      }
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        list[(index + (event.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
+      }
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (!menu.hidden && !holding && event.target instanceof Node && !menu.contains(event.target) && !button.contains(event.target)) close();
+    }, true);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !menu.hidden) close(true);
+    });
+  }
+  function offerSwitcherTip(host, button) {
+    try {
+      if (localStorage.getItem(TIP) === "seen") return;
+    } catch {
+      return;
+    }
+    window.setTimeout(() => {
+      if (document.querySelector(".switcher-tip") || document.documentElement.dataset.capturing !== void 0) return;
+      const tip2 = document.createElement("button");
+      tip2.type = "button";
+      tip2.className = "switcher-tip";
+      tip2.textContent = `${mouseFirst() ? "Right-click" : "Hold"} to switch: things, people, journal`;
+      const leave = () => {
+        dismissTip("shortcut");
+        if (reducedMotion()) {
+          tip2.remove();
+          return;
+        }
+        tip2.classList.add("is-leaving");
+        window.setTimeout(() => tip2.remove(), 220);
+      };
+      tip2.addEventListener("click", leave);
+      button.addEventListener("pointerdown", leave, { once: true });
+      host.append(tip2);
+      window.setTimeout(() => {
+        if (tip2.isConnected) leave();
+      }, 6500);
+    }, 2500);
+  }
+
+  // src/presentation/format.ts
+  var noon = (date) => Temporal.isoDateAtNoon(date);
+  var numberFormats = /* @__PURE__ */ new Map();
+  function numberFormat(options) {
+    const key2 = JSON.stringify(options);
+    let cached = numberFormats.get(key2);
+    if (!cached) {
+      cached = new Intl.NumberFormat(void 0, options);
+      numberFormats.set(key2, cached);
+    }
+    return cached;
+  }
+  function money(amount, currency) {
+    const whole = Math.abs(amount % 1) < 5e-3;
+    try {
+      return numberFormat({ style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(amount);
+    } catch {
+      return `${currency} ${amount.toFixed(whole ? 0 : 2)}`;
+    }
+  }
+  function dateRange(start, end) {
+    const format = Temporal.formatter(void 0, { day: "numeric", month: "short", year: "numeric" });
+    try {
+      const ranged = format;
+      return start === end ? format.format(noon(start)) : ranged.formatRange(noon(start), noon(end));
+    } catch {
+      return `${format.format(noon(start))} – ${format.format(noon(end))}`;
+    }
+  }
+  function dayName(date, today) {
+    const distance = Temporal.dayDistance(today, date);
+    if (distance === 0) return "Today";
+    if (distance === 1) return "Tomorrow";
+    if (distance === -1) return "Yesterday";
+    const options = distance > 0 && distance < 7 ? { weekday: "long" } : { weekday: "short", day: "numeric", month: "short" };
+    return Temporal.formatter(void 0, options).format(noon(date));
+  }
+  function clock(instant, timeZone) {
+    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(instant));
+  }
+  function localClock(hour, minute) {
+    const date = new Date(2e3, 0, 1, hour, minute);
+    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit" }).format(date);
+  }
+  function until(instant, now = /* @__PURE__ */ new Date()) {
+    const minutes = Math.round((new Date(instant).getTime() - now.getTime()) / 6e4);
+    if (minutes < -1) return "now";
+    if (minutes < 1) return "now";
+    if (minutes < 60) return `in ${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) {
+      const rest = minutes % 60;
+      return rest && hours < 4 ? `in ${hours} h ${rest} min` : `in ${hours} h`;
+    }
+    return "";
+  }
+  function ago(instant, now = /* @__PURE__ */ new Date()) {
+    const minutes = Math.round((now.getTime() - new Date(instant).getTime()) / 6e4);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} h ago`;
+    const days = Math.round(hours / 24);
+    if (days === 1) return "yesterday";
+    if (days < 7) return `${days} days ago`;
+    return Temporal.formatter(void 0, { day: "numeric", month: "short" }).format(new Date(instant));
+  }
+  function plural2(count, one, many = `${one}s`) {
+    return `${count} ${count === 1 ? one : many}`;
+  }
+
+  // src/presentation/sky.ts
+  function skyFor(hour) {
+    if (hour < 5 || hour >= 21) return "night";
+    if (hour < 7) return "dawn";
+    if (hour < 10) return "morning";
+    if (hour < 16) return "day";
+    if (hour < 19) return "golden";
+    return "dusk";
+  }
+  var HUES = [168, 18, 206, 284, 38, 142, 348, 228, 8, 190, 262, 96];
+  function tripHue(seed) {
+    let hash = 2166136261;
+    for (let index = 0; index < seed.length; index += 1) {
+      hash ^= seed.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return HUES[(hash >>> 0) % HUES.length] ?? 168;
+  }
+  function journeyProgress(dayNumber, dayCount, phase, hour) {
+    if (phase === "before") return 0;
+    if (phase === "after") return 1;
+    const withinDay = Math.min(1, Math.max(0, hour / 24));
+    const elapsed = ((dayNumber ?? 1) - 1 + withinDay) / Math.max(1, dayCount);
+    return Math.min(0.97, Math.max(0.03, elapsed));
+  }
+  function arcPoint(progress, width = 320) {
+    const t = Math.min(1, Math.max(0, progress));
+    const end = width - 16;
+    const middle = width / 2;
+    const x = (1 - t) * (1 - t) * 16 + 2 * (1 - t) * t * middle + t * t * end;
+    const y = (1 - t) * (1 - t) * 104 + 2 * (1 - t) * t * -28 + t * t * 104;
+    return { x, y };
+  }
+  function arcPath(width = 320) {
+    return `M16 104 Q${width / 2} -28 ${width - 16} 104`;
+  }
+
+  // src/presentation/screens/section.ts
+  function sectionFrame(trip, title, lead, content) {
+    return html`<div class="page section-page" style="--hue:${tripHue(trip.id)}">
+        <nav class="topbar"><a class="topbar__back" href="${Routes.trip(trip.id)}">${icon("back")}<span>${trip.name}</span></a></nav>
+        <header class="page-head">
+            <p class="page-head__eyebrow">${trip.name} · ${dateRange(trip.startDate, trip.endDate)}</p>
+            <h1 class="page-head__title" tabindex="-1" data-focus-target>${title}</h1>
+            <p class="page-head__lead">${lead}</p>
+        </header>
+        ${content}
+    </div>`;
+  }
+  function adder(name, placeholder, label) {
+    return html`<form class="add-thing add-thing--flush" data-form="${name}" autocomplete="off">
+        <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
+        <input name="line" maxlength="600" placeholder="${placeholder}" aria-label="${label}" enterkeyhint="done">
+    </form>`;
+  }
+
+  // src/presentation/screens/directory.ts
+  function frame(title, lead, content) {
+    return html`<div class="page">
+        <nav class="topbar"><a class="topbar__back" href="#/settings">${icon("back")}<span>Settings</span></a></nav>
+        <header class="page-head">
+            <h1 class="page-head__title" tabindex="-1" data-focus-target>${title}</h1>
+            <p class="page-head__lead">${lead}</p>
+        </header>
+        ${content}
+    </div>`;
+  }
+  var PeopleDirectoryScreen = class {
+    constructor(context) {
+      this.context = context;
+      this.root = null;
+      this.entries = [];
+    }
+    async mount(root) {
+      this.root = root;
+      this.context.setCaptureTarget(void 0);
+      root.addEventListener("click", (event) => {
+        const action = closestAction(event);
+        if (!action || action.closest("dialog")) return;
+        const entry = this.entries.find((candidate) => candidate.person.id === action.dataset.id);
+        if (entry) this.open(entry);
+      });
+      root.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        const { name, detail } = splitDetail(formValue(form, "line"));
+        if (!name) return;
+        try {
+          await this.context.deps.people.create({ name, ...detail ? { notes: detail } : {} });
+          haptic(6);
+          this.context.changed();
+          await this.refresh();
+        } catch (error) {
+          toast(errorMessage(error), void 0, "bad");
+        }
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.entries = await this.context.deps.people.catalog();
+      if (!this.root) return;
+      morph(this.root, frame("People", "Everyone from your journeys, in one place.", html`
+            <section class="card">
+                ${this.entries.length ? html`<ul class="cards-list" role="list">${this.entries.map((entry) => html`<li data-key="${entry.person.id}">
+                    <button class="person-row" type="button" data-act="person" data-id="${entry.person.id}">
+                        <span class="avatar" aria-hidden="true">${entry.person.name.charAt(0).toLocaleUpperCase()}</span>
+                        <span class="person-row__text"><strong>${entry.person.name}</strong><small>${[entry.person.phone, entry.person.email, entry.tripCount ? `met on ${plural2(entry.tripCount, "journey")}` : ""].filter(Boolean).join(" · ")}</small></span>
+                    </button>
+                </li>`)}</ul>` : html`<p class="muted">People you add on a journey appear here.</p>`}
+                ${adder("person", "Name - a note", "Add a person")}
+            </section>`));
+    }
+    open(entry) {
+      const person = entry.person;
+      const body = (message = "") => html`<form class="form">
+            <label class="field field--hero"><span class="field__label">Name</span><input name="name" maxlength="120" required value="${person.name}"></label>
+            <div class="field-row">
+                <label class="field"><span class="field__label">Phone</span><input name="phone" type="tel" maxlength="80" value="${person.phone ?? ""}"></label>
+                <label class="field"><span class="field__label">Email</span><input name="email" type="email" maxlength="180" value="${person.email ?? ""}"></label>
+            </div>
+            <label class="field"><span class="field__label">Other contact</span><input name="other" maxlength="240" placeholder="WhatsApp, address…" value="${person.otherContact ?? ""}"></label>
+            <label class="field"><span class="field__label">Link</span><input name="social" type="url" maxlength="500" placeholder="https://" value="${person.socialLink ?? ""}"></label>
+            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${person.notes ?? ""}</textarea></label>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: person.name,
+        body: body(),
+        onSubmit: async (form, sheet) => {
+          try {
+            await this.context.deps.people.update(person.id, {
+              name: formValue(form, "name"),
+              phone: formValue(form, "phone"),
+              email: formValue(form, "email"),
+              otherContact: formValue(form, "other"),
+              socialLink: formValue(form, "social"),
+              notes: formValue(form, "notes")
+            });
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        },
+        onAction: async (action, sheet) => {
+          if (action.dataset.act !== "delete" || !await confirmSheet(`Delete ${person.name}?`, "They'll be removed from your People.", "Delete", true)) return false;
+          try {
+            await this.context.deps.people.delete(person.id);
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        }
+      });
+    }
+  };
+  var KINDS = [
+    { kind: "passport", label: "Passport" },
+    { kind: "ticket", label: "Ticket" },
+    { kind: "booking", label: "Booking" },
+    { kind: "insurance", label: "Insurance" },
+    { kind: "permit", label: "Permit" },
+    { kind: "other", label: "Other" }
+  ];
+  var DocumentsScreen = class {
+    constructor(context) {
+      this.context = context;
+      this.root = null;
+      this.entries = [];
+    }
+    async mount(root) {
+      this.root = root;
+      this.context.setCaptureTarget(void 0);
+      root.addEventListener("click", (event) => {
+        const action = closestAction(event);
+        if (!action || action.closest("dialog")) return;
+        const entry = this.entries.find((candidate) => candidate.document.id === action.dataset.id);
+        if (entry) this.open(entry);
+      });
+      root.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        const { name, detail } = splitDetail(formValue(form, "line"));
+        if (!name) return;
+        const kind = guessDocumentKind(name);
+        try {
+          await this.context.deps.documents.create({ title: name, kind, reusable: true, ...detail ? { referenceNumber: detail } : {} });
+          haptic(6);
+          this.context.changed();
+          await this.refresh();
+        } catch (error) {
+          toast(errorMessage(error), void 0, "bad");
+        }
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.entries = await this.context.deps.documents.catalog();
+      if (!this.root) return;
+      morph(this.root, frame("Documents", "Numbers and references you might need on the road. Plans can link to them.", html`
+            <section class="card">
+                ${this.entries.length ? html`<ul class="cards-list" role="list">${this.entries.map((entry) => html`<li data-key="${entry.document.id}">
+                    <button class="person-row" type="button" data-id="${entry.document.id}" data-act="document">
+                        <span class="avatar avatar--place" aria-hidden="true">${icon(entry.document.kind === "passport" ? "passport" : "note", "icon icon--sm")}</span>
+                        <span class="person-row__text"><strong>${entry.document.title}</strong><small>${[KINDS.find((option) => option.kind === entry.document.kind)?.label, entry.document.referenceNumber, entry.ownerTrip ? entry.ownerTrip.name : ""].filter(Boolean).join(" · ")}</small></span>
+                    </button>
+                </li>`)}</ul>` : html`<p class="muted">For example <em>Passport - Z1234567</em>.</p>`}
+                ${adder("document", "Passport - number", "Add a document")}
+            </section>`));
+    }
+    open(entry) {
+      const document2 = entry.document;
+      let kind = document2.kind;
+      const body = (message = "") => html`<form class="form">
+            <label class="field field--hero"><span class="field__label">Title</span><input name="title" maxlength="180" required value="${document2.title}"></label>
+            <fieldset class="choices"><legend class="field__label">Kind</legend>${KINDS.map((option) => html`<button class="chip ${kind === option.kind ? "is-on" : ""}" type="button" data-act="kind" data-kind="${option.kind}">${option.label}</button>`)}</fieldset>
+            <label class="field"><span class="field__label">Number or reference</span><input name="reference" maxlength="180" value="${document2.referenceNumber ?? ""}"></label>
+            <label class="field"><span class="field__label">Link</span><input name="url" type="url" maxlength="1000" placeholder="https://" value="${document2.externalUrl ?? ""}"></label>
+            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${document2.notes ?? ""}</textarea></label>
+            ${entry.itineraryCount ? html`<p class="muted small">Linked to ${plural2(entry.itineraryCount, "plan")}.</p>` : ""}
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: document2.title,
+        body: body(),
+        onSubmit: async (form, sheet) => {
+          try {
+            await this.context.deps.documents.update(document2.id, {
+              title: formValue(form, "title"),
+              kind,
+              referenceNumber: formValue(form, "reference"),
+              externalUrl: formValue(form, "url"),
+              notes: formValue(form, "notes")
+            });
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        },
+        onAction: async (action, sheet) => {
+          if (action.dataset.act === "kind") {
+            kind = action.dataset.kind;
+            const values = Object.fromEntries(["title", "reference", "url", "notes"].map((name) => [name, formValue(sheet.element.querySelector("form"), name)]));
+            sheet.update(body());
+            const next = sheet.element.querySelector("form");
+            if (next) for (const [name, value] of Object.entries(values)) {
+              const field = next.elements.namedItem(name);
+              if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.value = value;
+            }
+            return false;
+          }
+          if (action.dataset.act !== "delete" || !await confirmSheet(`Delete ${document2.title}?`, "It will be removed from your documents.", "Delete", true)) return false;
+          try {
+            await this.context.deps.documents.delete(document2.id);
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        }
+      });
+    }
+  };
+
+  // src/presentation/views/chapters.ts
+  var CHAPTERS = ["days", "company", "money", "things", "rhythm", "journal"];
+  function chapterOrder(journey) {
+    const lead = journey.phase === "before" || journey.phase === "return" ? "things" : journey.phase === "after" ? "journal" : void 0;
+    return lead ? [lead, ...CHAPTERS.filter((chapter) => chapter !== lead)] : [...CHAPTERS];
+  }
+  var CHAPTER_META = {
+    things: { label: "Things", icon: "bag" },
+    days: { label: "Days", icon: "calendar" },
+    money: { label: "Money", icon: "wallet" },
+    journal: { label: "Journal", icon: "note" },
+    rhythm: { label: "Rhythm", icon: "sparkle" },
+    company: { label: "People", icon: "pin" }
+  };
+  function chapterIndex(journey, order) {
+    const g = journey.glance;
+    const currency = journey.money.settings.currency;
+    const habitsKept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
+    const things = journey.things;
+    const thingsWord = { pack: "packed", away: "with you", return: "for home", home: "home" };
+    const planned = g.days.filter((day) => !day.isPast).reduce((sum2, day) => sum2 + day.count, 0);
+    const next = journey.next;
+    const detail = {
+      things: things.total ? `${things.done.length}/${things.total} ${thingsWord[things.mode]}` : "",
+      days: next?.at && !next.allDay && next.timeZone ? `next ${clock(next.at, next.timeZone)}` : planned ? `${planned} planned` : "",
+      money: g.money.spent ? `${money(g.money.spent, currency)} spent` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "",
+      journal: journey.more.journal ? plural2(journey.more.journal, "entry", "entries") : "",
+      rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length} today` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length} goals` : "",
+      company: g.company.expected.some((person) => person.isToday) ? "someone today" : journey.phase === "before" && g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.people.length ? `${g.company.people.length} met` : g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.places.length ? plural2(g.company.places.length, "place") : ""
+    };
+    return html`<nav class="chapters" aria-label="Parts of this journey">
+        ${order.map((chapter) => html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="${chapter}" data-key="chapter-${chapter}">
+            ${icon(CHAPTER_META[chapter].icon, "icon icon--sm")}<span>${CHAPTER_META[chapter].label}</span>${detail[chapter] ? html`<small>${detail[chapter]}</small>` : ""}
+        </button>`)}
+    </nav>`;
+  }
+  function chapterHead(chapter, title, sub, action) {
+    return html`<header class="chapter__head">
+        <span class="chapter__medal" aria-hidden="true">${icon(CHAPTER_META[chapter].icon, "icon icon--sm")}</span>
+        <div class="chapter__titles">
+            <h2 class="card__title" id="chapter-${chapter}-title">${title}</h2>
+            <p class="card__sub">${sub}</p>
+        </div>
+        ${action ?? ""}
+    </header>`;
+  }
+  var WEEKDAY2 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var weekday = (date) => WEEKDAY2[(/* @__PURE__ */ new Date(`${date}T12:00:00Z`)).getUTCDay()] ?? "";
+  function defaultDay(journey) {
+    const days = ribbonDays(journey);
+    return days.find((day) => day.isToday)?.date ?? days.find((day) => day.count > 0)?.date ?? days[0]?.date ?? journey.today;
+  }
+  function ribbonDays(journey) {
+    const ahead = journey.glance.days.filter((day) => !day.isPast);
+    const known = new Set(ahead.map((day) => day.date));
+    const extra = journey.timeline.filter((group) => group.key === "day" && group.date && !known.has(group.date)).map((group) => ({ date: group.date ?? journey.today, count: group.entries.length, spent: 0, isToday: group.date === journey.today, isPast: false }));
+    const days = [...ahead, ...extra].sort((a, b) => a.date.localeCompare(b.date));
+    return days.length ? days : journey.glance.days.slice(-1);
+  }
+  function daysCard(journey, selected) {
+    const days = ribbonDays(journey);
+    const currency = journey.money.settings.currency;
+    const dayGroup = journey.timeline.find((group) => group.key === "day" && group.date === selected);
+    const loose = (key2) => journey.timeline.find((group) => group.key === key2);
+    const next = journey.next;
+    const left = days.filter((day) => !day.isToday).length;
+    const sub = next ? html`Next · ${next.title}${next.at && !next.allDay ? html` <span class="card__sub-soft">${until(next.at) || ""}</span>` : ""}` : journey.phase === "after" ? "The journey is done" : journey.timeline.length ? "All caught up" : "Nothing planned yet";
+    return html`<section class="card chapter chapter--days" id="chapter-days" aria-labelledby="chapter-days-title">
+        ${chapterHead("days", "Days", sub, journey.phase === "away" && left ? html`<span class="chapter__aside">${plural2(left, "day")} left</span>` : void 0)}
+        ${days.length > 1 ? html`<div class="ribbon" role="tablist" aria-label="Days">
+            ${days.map((day) => html`<button class="ribbon__day ${day.date === selected ? "is-on" : ""} ${day.isToday ? "is-today" : ""}" type="button" role="tab"
+                aria-selected="${day.date === selected ? "true" : "false"}" data-act="day" data-date="${day.date}" data-key="day-${day.date}"
+                aria-label="${dayName(day.date, journey.today)}${day.count ? `, ${plural2(day.count, "thing")}` : ""}">
+                <small>${day.isToday ? "Today" : weekday(day.date)}</small>
+                <strong>${Number(day.date.slice(8))}</strong>
+                <span class="ribbon__dots" aria-hidden="true">${Array.from({ length: Math.min(day.count, 3) }, () => html`<i></i>`)}</span>
+            </button>`)}
+        </div>` : ""}
+        ${loose("overdue") ? looseEnds("Overdue", loose("overdue"), currency, true) : ""}
+        ${rail(journey, selected, dayGroup?.entries ?? [], currency)}
+        ${loose("before") ? looseEnds("Before you go", loose("before"), currency) : ""}
+        ${loose("anytime") ? looseEnds("Anytime", loose("anytime"), currency) : ""}
+    </section>`;
+  }
+  function looseEnds(label, group, currency, urgent = false) {
+    if (!group) return html``;
+    return html`<div class="loose" data-key="loose-${group.key}">
+        <p class="loose__label ${urgent ? "is-urgent" : ""}">${label}</p>
+        <ul class="loose__list" role="list">${group.entries.map((entry) => momentRow(entry, currency))}</ul>
+    </div>`;
+  }
+  function rail(journey, date, entries, currency) {
+    const isToday = date === journey.today;
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const nowIndex = isToday ? entries.findIndex((entry) => !entry.allDay && entry.at !== void 0 && entry.at > nowIso) : -1;
+    const rows = entries.map((entry) => momentRow(entry, currency, true));
+    if (isToday && entries.length) rows.splice(nowIndex === -1 ? rows.length : nowIndex, 0, html`<li class="rail__now" data-key="now" aria-label="Now"><span>now</span></li>`);
+    return html`<div class="rail-wrap" data-key="rail-${date}">
+        ${entries.length ? html`<ol class="rail" role="list">${rows}</ol>` : html`<p class="rail__empty">${isToday ? "Nothing planned today." : `A free ${weekday(date)}.`} Type a plan into <strong>+</strong>, like <em>dinner 8pm</em>.</p>`}
+    </div>`;
+  }
+  function momentRow(entry, currency, onRail = false) {
+    const time = entry.kind === "payment" ? entry.amount !== void 0 ? money(entry.amount, currency) : "" : entry.span && entry.allDay ? `${entry.span.day} of ${entry.span.of}` : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
+    const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
+    return html`<li class="moment moment--${entry.kind} ${entry.done ? "is-done" : ""} ${onRail ? "moment--rail" : ""}" data-key="${entry.kind}-${entry.id}">
+        ${onRail ? html`<span class="moment__clock">${time || (entry.allDay ? "all day" : "")}</span>` : ""}
+        <button class="moment__tick" type="button" data-act="complete" data-kind="${entry.kind}" data-id="${entry.id}" data-done="${entry.done ? "1" : "0"}" aria-pressed="${entry.done ? "true" : "false"}" aria-label="${entry.done ? "Mark not done" : entry.kind === "payment" ? "Mark paid" : "Mark done"}: ${entry.title}">
+            <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>
+        </button>
+        <button class="moment__body" type="button" data-act="open-moment" data-kind="${entry.kind}" data-id="${entry.id}">
+            ${onRail ? glyph ? html`<span class="moment__time">${glyph}</span>` : "" : html`<span class="moment__time">${time || glyph}</span>`}
+            <span class="moment__title">${entry.title}</span>
+            ${entry.people?.length ? html`<span class="moment__faces" aria-label="${entry.people.map((person) => `${person.name}${person.met ? "" : ", not met yet"}`).join("; ")}">${entry.people.slice(0, 4).map((person) => faceMark(person.name, !person.met))}</span>` : ""}
+            ${entry.location ? html`<span class="moment__where">${icon("pin", "icon icon--xs")}${entry.location}</span>` : ""}
+        </button>
+    </li>`;
+  }
+  function moneyCard(journey) {
+    const g = journey.glance.money;
+    const currency = journey.money.settings.currency;
+    const remaining = g.budget !== void 0 ? g.budget - g.spent : void 0;
+    const sub = remaining !== void 0 ? remaining < 0 ? html`<span class="is-over">${money(-remaining, currency)} over budget</span>` : `${money(remaining, currency)} left of ${money(g.budget ?? 0, currency)}` : g.spent ? `Spent over ${plural2(journey.glance.days.filter((day) => day.spent > 0).length, "day")}` : "Log spending, or set a budget";
+    const spentCategories = g.categories.filter((category) => category.amount > 0);
+    const scale = Math.max(g.spent, g.budget ?? 0) || 1;
+    const days = journey.glance.days.length <= 21 ? journey.glance.days : journey.glance.days.filter((day) => day.spent > 0 || day.isToday);
+    const peak = Math.max(...days.map((day) => day.spent), 1);
+    return html`<section class="card chapter chapter--money ${remaining !== void 0 && remaining < 0 ? "is-over" : ""}" id="chapter-money" aria-labelledby="chapter-money-title">
+        ${chapterHead("money", "Money", sub, html`<button class="icon-btn icon-btn--sm" type="button" data-act="money" aria-label="Open money">${icon("arrow", "icon icon--sm")}</button>`)}
+        <button class="purse" type="button" data-act="money" aria-label="Open money: ${money(g.spent, currency)} spent">
+            <span class="purse__figure">${money(g.spent, currency)}<small>spent</small></span>
+            ${spentCategories.length || g.budget !== void 0 ? html`<span class="spendbar" aria-hidden="true">
+                ${spentCategories.map((category, index) => html`<i style="flex-grow:${category.amount / scale};--shift:${index * 47}"></i>`)}
+                ${remaining !== void 0 && remaining > 0 ? html`<i class="spendbar__rest" style="flex-grow:${remaining / scale}"></i>` : ""}
+            </span>` : ""}
+            ${spentCategories.length ? html`<span class="purse__legend">${spentCategories.slice(0, 3).map((category, index) => html`<span style="--shift:${index * 47}"><i></i>${category.name} <b>${money(category.amount, currency)}</b></span>`)}</span>` : ""}
+            ${g.spent > 0 && days.length > 1 ? html`<span class="spenddays" aria-hidden="true">
+                ${days.map((day) => html`<span class="spenddays__day ${day.isToday ? "is-today" : ""} ${day.isPast || day.isToday ? "" : "is-ahead"}"><i style="--h:${(day.spent / peak).toFixed(3)}"></i><small>${weekday(day.date).charAt(0)}</small></span>`)}
+            </span>` : ""}
+            ${g.toPay ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${money(g.toPay, currency)} still to pay</span>` : ""}
+        </button>
+    </section>`;
+  }
+  function journalCard(journey) {
+    const entries = [...journey.pinned, ...journey.notes.filter((note) => !journey.pinned.some((pinned) => pinned.id === note.id))].slice(0, 2);
+    const count = journey.more.journal;
+    const when = (instant) => dayName(Temporal.instantToTripLocal(instant, journey.trip.timeZone).slice(0, 10), journey.today);
+    const sub = count ? plural2(count, "entry", "entries") : journey.phase === "after" ? "How was it?" : "A line a day is plenty";
+    return html`<section class="card chapter chapter--journal" id="chapter-journal" aria-labelledby="chapter-journal-title">
+        ${chapterHead("journal", "Journal", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "journal")}" aria-label="Open journal">${icon("arrow", "icon icon--sm")}</a>`)}
+        ${entries.length ? html`<div class="leaf">
+            ${entries.map((entry, index) => html`<a class="leaf__entry ${index === 0 ? "is-first" : ""}" href="${Routes.tripSection(journey.trip.id, "journal")}" data-key="leaf-${entry.id}">
+                <p>${entry.content}</p><small>${entry.pinnedToToday ? html`${icon("sparkle", "icon icon--xs")} ` : ""}${when(entry.occurredAt)}</small>
+            </a>`)}
+        </div>` : ""}
+        <form class="quick-line" data-form="journal" autocomplete="off">
+            <input name="line" maxlength="2000" placeholder="${journey.phase === "after" ? "What will you remember?" : "What stayed with you today?"}" aria-label="Write in the journal" enterkeyhint="send">
+            <button class="icon-btn icon-btn--sm" type="submit" aria-label="Keep it">${icon("arrow", "icon icon--sm")}</button>
+        </form>
+    </section>`;
+  }
+  function rhythmCard(journey) {
+    const { habits, goals } = journey.glance.rhythm;
+    const active = journey.temporal === "active";
+    const kept = habits.filter((habit) => habit.status.satisfied).length;
+    const sub = habits.length || goals.length ? [habits.length ? `${kept} of ${plural2(habits.length, "habit")} ${active ? "today" : ""}`.trim() : "", goals.length ? `${goals.filter((goal) => goal.done).length}/${goals.length} goals` : ""].filter(Boolean).join(" · ") : "A goal to reach, a habit to keep";
+    return html`<section class="card chapter chapter--rhythm" id="chapter-rhythm" aria-labelledby="chapter-rhythm-title">
+        ${chapterHead("rhythm", "Rhythm", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "rhythm")}" aria-label="Open rhythm">${icon("arrow", "icon icon--sm")}</a>`)}
+        ${habits.length ? html`<ul class="beats" role="list">${habits.map(({ status, days }) => html`<li class="beat ${status.satisfied ? "is-kept" : ""}" data-key="beat-${status.habit.id}">
+            <button class="moment__tick" type="button" data-act="habit" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" aria-pressed="${status.satisfied ? "true" : "false"}" ${active ? "" : "disabled"} aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+            <span class="beat__title">${status.habit.title}<small>${status.habit.cadence === "daily" ? "daily" : status.habit.cadence === "weekly" ? "weekly" : "when it fits"}</small></span>
+            ${days.length ? html`<span class="beat__dots" aria-label="${days.filter(Boolean).length} of ${days.length} days kept">${days.slice(-10).map((keptDay) => html`<i class="${keptDay ? "is-on" : ""}"></i>`)}</span>` : ""}
+        </li>`)}</ul>` : ""}
+        ${goals.length ? html`<ul class="loose__list" role="list">${goals.slice(0, 4).map((goal) => html`<li class="moment ${goal.done ? "is-done" : ""}" data-key="goal-${goal.id}">
+            <button class="moment__tick" type="button" data-act="complete" data-kind="goal" data-id="${goal.id}" data-done="${goal.done ? "1" : "0"}" aria-pressed="${goal.done ? "true" : "false"}" aria-label="${goal.done ? "Reopen" : "Done"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+            <a class="moment__body" href="${Routes.tripSection(journey.trip.id, "rhythm")}"><span class="moment__title">${goal.title}</span></a>
+        </li>`)}</ul>` : ""}
+        <form class="quick-line" data-form="rhythm" autocomplete="off">
+            <input name="line" maxlength="180" placeholder="${habits.length || goals.length ? "Another… (end with daily for a habit)" : "See the sunrise · stretch daily"}" aria-label="Add a goal, or a habit ending in daily or weekly" enterkeyhint="done">
+            <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
+        </form>
+    </section>`;
+  }
+  var FOCUS_CHAPTER_KEY = "ayana.focus-chapter";
+  var FOCUS_GROUP_KEY = "ayana.focus-group";
+  function homeTiles(journey) {
+    const g = journey.glance;
+    const currency = journey.money.settings.currency;
+    const things = journey.things;
+    const tile = (chapter, value, detail, visual = "", action = "") => html`
+        <article class="tile tile--${chapter}" data-key="tile-${chapter}">
+            <a class="tile__link" href="${Routes.trip(journey.trip.id)}" data-chapter="${chapter}">
+                <span class="tile__label">${icon(CHAPTER_META[chapter].icon, "icon icon--xs")} ${CHAPTER_META[chapter].label}</span>
+                <span class="tile__value">${value}</span>
+                <span class="tile__detail">${detail}</span>
+                ${visual}
+            </a>
+            ${action}
+        </article>`;
+    const sweepFor = { pack: "Pack one by one", away: "Leaving? Check", return: "Pack for home", home: "Unpack" };
+    const sweepLabel = sweepFor[things.mode];
+    const showSweep = journey.packing.entries.length > 0 && (things.mode === "away" || things.pending.length > 0);
+    const kept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
+    const latest = journey.pinned[0] ?? journey.notes[0];
+    const next = journey.next;
+    const tiles = {
+      things: tile(
+        "things",
+        journey.packing.entries.length ? `${things.done.length}/${things.total}` : "Empty",
+        journey.packing.entries.length ? things.mode === "pack" ? "packed" : things.mode === "away" ? "with you" : things.mode === "return" ? "packed for home" : "home" : "Start the list",
+        journey.packing.entries.length ? html`<span class="tile__suitcase">${things.groups.filter((group) => group.total).map((group) => html`<i style="flex-grow:${group.total};--fill:${(group.done / group.total).toFixed(3)}"></i>`)}</span>` : "",
+        showSweep && sweepLabel ? html`<button class="tile__act" type="button" data-act="sweep" data-mode="${things.mode}">${sweepLabel}</button>` : ""
+      ),
+      days: tile(
+        "days",
+        next ? html`<span class="tile__title">${next.title}</span>` : g.days.some((day) => day.count) ? "Caught up" : "Open",
+        next?.at ? `${next.allDay ? dayName(Temporal.instantToTripLocal(next.at, journey.trip.timeZone).slice(0, 10), journey.today) : `${clock(next.at, next.timeZone ?? journey.trip.timeZone)} · ${until(next.at) || "now"}`}` : journey.phase === "away" ? `${plural2(g.days.filter((day) => !day.isPast && !day.isToday).length, "day")} left` : "Nothing planned",
+        html`<span class="tile__days">${g.days.slice(0, 14).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "is-past" : ""} ${day.count ? "has" : ""}"></i>`)}</span>`
+      ),
+      money: tile(
+        "money",
+        money(g.money.spent, currency),
+        g.money.budget !== void 0 ? `${money(Math.max(0, g.money.budget - g.money.spent), currency)} left` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "spent",
+        g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "" : "is-ahead"}" style="--h:${(day.spent / Math.max(...g.days.map((each) => each.spent), 1)).toFixed(3)}"></i>`)}</span>` : ""
+      ),
+      journal: tile(
+        "journal",
+        latest ? html`<span class="tile__quote">${latest.content}</span>` : "A line",
+        latest ? plural2(journey.more.journal, "entry", "entries") : journey.phase === "after" ? "How was it?" : "What stayed with you?"
+      ),
+      rhythm: tile(
+        "rhythm",
+        g.rhythm.habits.length ? `${kept}/${g.rhythm.habits.length}` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length}` : "Rhythm",
+        g.rhythm.habits.length ? "habits today" : g.rhythm.goals.length ? "goals" : "Goals & habits",
+        g.rhythm.habits.length ? html`<span class="tile__dots">${g.rhythm.habits.map((habit) => html`<i class="${habit.status.satisfied ? "is-on" : ""}"></i>`)}</span>` : ""
+      ),
+      company: tile(
+        "company",
+        g.company.people.length || g.company.expected.length ? html`<span class="tile__faces">${[
+          ...g.company.people.map((person) => ({ name: person.name, expected: false })),
+          ...g.company.expected.map((person) => ({ name: person.name, expected: true }))
+        ].slice(0, 4).map((person) => html`<i class="${person.expected ? "is-expected" : ""}" style="--face:${hueOf(person.name)}">${person.name.charAt(0).toLocaleUpperCase()}</i>`)}</span>` : g.company.places.length ? `${g.company.places.length}` : "Nobody yet",
+        g.company.people.length || g.company.places.length || g.company.expected.length ? [g.company.people.length ? plural2(g.company.people.length, "person", "people") : "", g.company.expected.length ? `${g.company.expected.length} expected` : "", g.company.places.length ? plural2(g.company.places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet"
+      )
+    };
+    return html`<div class="tiles" aria-label="This journey">${CHAPTERS.map((chapter) => tiles[chapter])}</div>`;
+  }
+  var hueOf = (text) => [...text].reduce((sum2, char) => (sum2 * 31 + char.charCodeAt(0)) % 360, 17);
+  function faceMark(name, expected = false) {
+    return html`<i class="face-mark ${expected ? "is-expected" : ""}" style="--face:${hueOf(name)}" aria-hidden="true">${name.charAt(0).toLocaleUpperCase()}</i>`;
+  }
+  function companyCard(journey) {
+    const { people, places, expected } = journey.glance.company;
+    const sub = people.length || places.length || expected.length ? [people.length ? plural2(people.length, "person", "people") : "", expected.length ? `${expected.length} expected` : "", places.length ? plural2(places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet, where you linger";
+    const href = Routes.tripSection(journey.trip.id, "people");
+    const metFaces = people.slice(0, 8).map((person) => html`<a class="face" href="${href}" data-key="face-${person.id}" title="${person.context ?? person.name}">
+            <span class="face__avatar" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
+            <span class="face__name">${person.name.split(/\s+/)[0] ?? person.name}</span>
+        </a>`);
+    const expectedFaces = expected.slice(0, 8).map((person) => html`<a class="face" href="${href}" data-key="face-${person.id}" title="${person.plan}">
+            <span class="face__avatar is-expected" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
+            <span class="face__name">${person.name.split(/\s+/)[0] ?? person.name}</span>
+            <span class="visually-hidden">, expected ${person.isToday ? "today" : ""}</span>
+        </a>`);
+    const faces = journey.phase === "before" ? [...expectedFaces, ...metFaces] : [...metFaces, ...expectedFaces];
+    return html`<section class="card chapter chapter--company" id="chapter-company" aria-labelledby="chapter-company-title">
+        ${chapterHead("company", "People & places", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "people")}" aria-label="Open people and places">${icon("arrow", "icon icon--sm")}</a>`)}
+        ${faces.length ? html`<div class="faces">${faces}</div>` : ""}
+        ${places.length ? html`<div class="pins">${places.slice(0, 6).map((place) => html`<a class="pin-chip" href="${Routes.tripSection(journey.trip.id, "people")}" data-key="pin-${place.id}">${icon("pin", "icon icon--xs")}${place.name}</a>`)}</div>` : ""}
+        <form class="quick-line" data-form="company" autocomplete="off">
+            <input name="line" maxlength="300" placeholder="${journey.phase === "before" ? "Someone to meet: meet Ravi friday 5pm" : "Someone you met: Ana - guide at the fort"}" aria-label="Add someone you met, or someone to meet" enterkeyhint="done">
+            <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
+        </form>
+    </section>`;
+  }
+
+  // src/presentation/views/hero.ts
+  function eyebrow(journey) {
+    switch (journey.phase) {
+      case "before":
+        return journey.daysUntil === 1 ? "Tomorrow" : `In ${journey.daysUntil ?? 0} days`;
+      case "away":
+        return `Day ${journey.dayNumber ?? 1} of ${journey.dayCount} · ${localClock(journey.localHour, journey.localMinute)} there`;
+      case "return":
+        return journey.dayCount > 1 ? `Last day · heading home` : "Today";
+      case "after":
+        return journey.daysSince === 1 ? "Back since yesterday" : `Back ${journey.daysSince ?? 0} days`;
+    }
+  }
+  var STARS = trusted(Array.from({ length: 18 }, (_, index) => {
+    const x = index * 53 % 100;
+    const y = x < 62 ? 34 + index * 29 % 24 : index * 29 % 55;
+    const size = index % 3 === 0 ? 2 : 1.2;
+    return `<i style="left:${x}%;top:${y}%;width:${size}px;height:${size}px;animation-delay:${index % 6 * 0.7}s"></i>`;
+  }).join(""));
+  function horizon(journey) {
+    const progress = journeyProgress(journey.dayNumber, journey.dayCount, journey.phase, journey.localHour + journey.localMinute / 60);
+    const width = wideScreen() ? 640 : 320;
+    const point = arcPoint(progress, width);
+    const night = skyFor(journey.localHour) === "night";
+    const path = arcPath(width);
+    return html`<svg class="horizon" viewBox="0 0 ${width} 120" role="img" aria-label="${Math.round(progress * 100)}% of the way through the journey">
+        <path class="horizon__ground" d="M0 110 H${width}"/>
+        <path class="horizon__ahead" d="${path}" pathLength="100"/>
+        <path class="horizon__done" d="${path}" pathLength="100" style="stroke-dasharray:${(progress * 100).toFixed(2)} 100"/>
+        <circle class="horizon__stop" cx="16" cy="104" r="3.5"/>
+        <circle class="horizon__stop" cx="${width - 16}" cy="104" r="3.5"/>
+        <g class="horizon__you" style="transform:translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px)">
+            <circle class="horizon__glow" r="18"/>
+            <circle class="horizon__body ${night ? "is-moon" : ""}" r="8"/>
+        </g>
+    </svg>`;
+  }
+  function hero(journey, options) {
+    const sky = skyFor(journey.localHour);
+    const title = options.size === "full" ? html`<h1 class="hero__title" tabindex="-1" data-focus-target>${journey.trip.name}</h1>` : html`<h2 class="hero__title">${journey.trip.name}</h2>`;
+    const inner = html`
+        <div class="hero__sky" aria-hidden="true">${sky === "night" ? html`<div class="stars">${STARS}</div>` : ""}</div>
+        <div class="hero__text">
+            <p class="hero__eyebrow">${eyebrow(journey)}</p>
+            ${title}
+            <p class="hero__meta">${dateRange(journey.trip.startDate, journey.trip.endDate)}${journey.trip.kind === "extended" ? " · extended stay" : ""}</p>
+        </div>
+        ${horizon(journey)}`;
+    const style = `--hue:${tripHue(journey.trip.id)}`;
+    return options.href ? html`<a class="hero hero--${options.size}" data-sky="${sky}" style="${style}" href="${options.href}">${inner}</a>` : html`<section class="hero hero--${options.size}" data-sky="${sky}" style="${style}">${inner}</section>`;
+  }
+
+  // src/presentation/views/sweep.ts
+  var COPY = {
+    pack: { title: "Packing", yes: "Packed", no: "Later", done: (count) => `${plural2(count, "thing")} packed`, allDone: "Everything is packed.", target: "packed" },
+    away: { title: "Before you leave", yes: "Got it", no: "Not here", done: (count) => `${plural2(count, "thing")} with you`, allDone: "You have everything.", target: "with-me" },
+    return: { title: "Packing for home", yes: "Packed", no: "Missing", done: (count) => `${plural2(count, "thing")} packed for home`, allDone: "Everything is coming home.", target: "return-packed" },
+    home: { title: "Unpacking", yes: "Home", no: "Not yet", done: (count) => `${plural2(count, "thing")} home`, allDone: "Everything made it home.", target: "home" }
+  };
+  var CATEGORY_ICONS = {
+    Electronics: "plug",
+    Clothing: "shirt",
+    "Personal care": "drop",
+    Medicines: "pill",
+    "Books & documents": "passport"
+  };
+  function queueFor(journey, mode) {
+    const states = mode === "away" ? ["with-me", "packed"] : THINGS_MODES[mode].pending;
+    const chosen = journey.packing.entries.filter((entry) => !entry.tripItem.maybe && states.includes(entry.tripItem.state));
+    const order = /* @__PURE__ */ new Map();
+    journey.packing.entries.forEach((entry) => {
+      if (!order.has(groupOf(entry))) order.set(groupOf(entry), order.size);
+    });
+    return [...chosen].sort((a, b) => (order.get(groupOf(a)) ?? 0) - (order.get(groupOf(b)) ?? 0));
+  }
+  function openSweep(context, journey, mode, onClose) {
+    const copy = COPY[mode];
+    const queue = queueFor(journey, mode);
+    if (queue.length === 0) {
+      toast(copy.allDone, void 0, "good");
+      return;
+    }
+    const decisions = [];
+    const dialog = document.createElement("dialog");
+    dialog.className = "sweep";
+    dialog.style.setProperty("--hue", String(tripHue(journey.trip.id)));
+    dialog.setAttribute("aria-label", copy.title);
+    document.body.append(dialog);
+    const current = () => queue[decisions.length];
+    const render = () => {
+      const entry = current();
+      const done = decisions.length;
+      const percent = Math.round(done / queue.length * 100);
+      if (!entry) {
+        const missing = decisions.filter((decision) => !decision.kept).map((decision) => decision.entry);
+        const kept = decisions.length - missing.length;
+        morph(dialog, html`
+                <div class="sweep__top">
+                    <button class="icon-btn" type="button" data-act="close" aria-label="Close">${icon("close")}</button>
+                </div>
+                <div class="sweep__end">
+                    <div class="sweep__seal ${missing.length ? "is-partial" : ""}" aria-hidden="true">${icon(missing.length ? "sparkle" : "check", "icon icon--xl")}</div>
+                    <h2 class="sweep__headline">${missing.length ? copy.done(kept) : copy.allDone}</h2>
+                    ${missing.length ? html`
+                        <p class="sweep__lead">Not with you: ${missing.map((item) => item.item.name).join(", ")}.</p>
+                        ${mode === "pack" ? "" : html`<button class="btn btn--quiet" type="button" data-act="remind">Remind me to find ${missing.length === 1 ? "it" : "them"}</button>`}` : ""}
+                    <button class="btn btn--primary btn--wide" type="button" data-act="close" autofocus>Done</button>
+                </div>`);
+        dialog.querySelector("[autofocus]")?.focus();
+        return;
+      }
+      morph(dialog, html`
+            <div class="sweep__top">
+                <button class="icon-btn" type="button" data-act="close" aria-label="Close">${icon("close")}</button>
+                <div class="sweep__progress"><span style="width:${percent}%"></span></div>
+                <span class="sweep__count">${done + 1} / ${queue.length}</span>
+                <button class="icon-btn" type="button" data-act="undo" aria-label="Undo last" ${done === 0 ? "disabled" : ""}>${icon("undo")}</button>
+            </div>
+            <p class="sweep__title">${copy.title}</p>
+            <div class="sweep__stage">
+                <article class="sweep-card" data-key="${entry.tripItem.id}" data-card>
+                    <span class="sweep-card__glyph" aria-hidden="true">${icon(CATEGORY_ICONS[groupOf(entry)] ?? "bag", "icon")}</span>
+                    <p class="sweep-card__category">${groupOf(entry)}${(() => {
+        const inGroup = queue.filter((candidate) => groupOf(candidate) === groupOf(entry));
+        return inGroup.length > 1 ? ` · ${inGroup.indexOf(entry) + 1} of ${inGroup.length}` : "";
+      })()}</p>
+                    <h2 class="sweep-card__name">${entry.item.name}</h2>
+                    ${entry.tripItem.quantity > 1 ? html`<p class="sweep-card__qty">× ${entry.tripItem.quantity}</p>` : ""}
+                    ${entry.tripItem.location ? html`<p class="sweep-card__where">${icon("pin", "icon icon--sm")} at ${entry.tripItem.location}</p>` : ""}
+                    ${entry.tripItem.bag ? html`<p class="sweep-card__where">${icon("bag", "icon icon--sm")} in ${entry.tripItem.bag}</p>` : ""}
+                    ${entry.tripItem.toGet ? html`<p class="sweep-card__where sweep-card__where--get">Still to get</p>` : ""}
+                    <span class="sweep-card__stamp sweep-card__stamp--yes" aria-hidden="true">${copy.yes}</span>
+                    <span class="sweep-card__stamp sweep-card__stamp--no" aria-hidden="true">${copy.no}</span>
+                </article>
+            </div>
+            <div class="sweep__actions">
+                <button class="sweep-btn sweep-btn--no" type="button" data-act="no">${icon("close")}<span>${copy.no}</span></button>
+                <button class="sweep-btn sweep-btn--yes" type="button" data-act="yes" autofocus>${icon("check")}<span>${copy.yes}</span></button>
+            </div>
+            <p class="sweep__hint">Swipe right if you have it, left if you don't.</p>`);
+      dialog.querySelector("[data-act=yes]")?.focus({ preventScroll: true });
+    };
+    const decide = async (kept) => {
+      const entry = current();
+      if (!entry) return;
+      const card = dialog.querySelector("[data-card]");
+      decisions.push({ entry, kept, previous: entry.tripItem.state });
+      haptic(kept ? 10 : [6, 40, 6]);
+      if (kept && entry.tripItem.state !== copy.target) {
+        await context.deps.packing.setState(entry.tripItem.id, copy.target).catch(() => void 0);
+      }
+      if (card && !reducedMotion()) {
+        await card.animate(
+          [{ transform: card.style.transform || "none", opacity: 1 }, { transform: `translateX(${kept ? 120 : -120}%) rotate(${kept ? 12 : -12}deg)`, opacity: 0 }],
+          { duration: 260, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" }
+        ).finished.catch(() => void 0);
+      }
+      render();
+    };
+    const undo = async () => {
+      const last = decisions.pop();
+      if (!last) return;
+      if (last.kept && last.previous !== copy.target) await context.deps.packing.setState(last.entry.tripItem.id, last.previous).catch(() => void 0);
+      render();
+    };
+    const close = () => {
+      dialog.classList.add("is-closing");
+      window.setTimeout(() => {
+        dialog.close();
+        dialog.remove();
+      }, reducedMotion() ? 0 : 200);
+      if (decisions.length) context.changed();
+      onClose();
+    };
+    dialog.addEventListener("click", async (event) => {
+      const action = closestAction(event);
+      switch (action?.dataset.act) {
+        case "yes":
+          await decide(true);
+          break;
+        case "no":
+          await decide(false);
+          break;
+        case "undo":
+          await undo();
+          break;
+        case "close":
+          close();
+          break;
+        case "remind": {
+          const missing = decisions.filter((decision) => !decision.kept).map((decision) => decision.entry.item.name);
+          await context.deps.tasks.create(journey.trip.id, { title: `Find ${missing.join(", ")}`, priority: "important" });
+          toast("Reminder added to your plan", void 0, "good");
+          close();
+          break;
+        }
+      }
+    });
+    dialog.addEventListener("keydown", (event) => {
+      if (!current()) return;
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        void decide(true);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        void decide(false);
+      } else if (event.key === "Backspace") {
+        event.preventDefault();
+        void undo();
+      }
+    });
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      close();
+    });
+    let startX = 0;
+    let dragging = null;
+    dialog.addEventListener("pointerdown", (event) => {
+      const card = event.target instanceof Element ? event.target.closest("[data-card]") : null;
+      if (!card) return;
+      dragging = card;
+      startX = event.clientX;
+      card.setPointerCapture(event.pointerId);
+      card.classList.add("is-dragging");
+    });
+    dialog.addEventListener("pointermove", (event) => {
+      if (!dragging) return;
+      const dx = event.clientX - startX;
+      dragging.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
+      dragging.dataset.lean = dx > 40 ? "yes" : dx < -40 ? "no" : "";
+    });
+    const release = (event) => {
+      if (!dragging) return;
+      const dx = event.clientX - startX;
+      const card = dragging;
+      dragging = null;
+      card.classList.remove("is-dragging");
+      if (Math.abs(dx) > 90) {
+        void decide(dx > 0);
+        return;
+      }
+      card.style.transform = "";
+      card.dataset.lean = "";
+    };
+    dialog.addEventListener("pointerup", release);
+    dialog.addEventListener("pointercancel", release);
+    render();
+    dialog.showModal();
+  }
+
+  // src/presentation/views/trip-editor.ts
+  var zones = null;
+  function timeZones() {
+    if (!zones) {
+      const supported = Intl.supportedValuesOf;
+      zones = supported ? supported("timeZone") : [Temporal.systemTimeZone()];
+    }
+    return zones;
+  }
+  function openTripEditor(context, existing, onSaved) {
+    const today = Temporal.localIsoDate();
+    const zone = existing?.timeZone ?? Temporal.systemTimeZone();
+    const body = (message = "") => html`
+        <form class="form" data-trip-form novalidate>
+            <label class="field field--hero">
+                <span class="field__label">Where to?</span>
+                <input name="name" required maxlength="120" autocomplete="off" placeholder="Lisbon, a week in the hills…" value="${existing?.name ?? ""}" autofocus>
+            </label>
+            <div class="field-row">
+                <label class="field"><span class="field__label">Leave</span><input type="date" name="startDate" required value="${existing?.startDate ?? today}"></label>
+                <label class="field"><span class="field__label">Back</span><input type="date" name="endDate" required value="${existing?.endDate ?? Temporal.addDays(today, 4)}"></label>
+            </div>
+            <details class="disclosure">
+                <summary>More options</summary>
+                <label class="toggle"><input type="checkbox" name="extended" ${existing?.kind === "extended" ? "checked" : ""}><span>Extended stay (weeks or months)</span></label>
+                <label class="field"><span class="field__label">Local time zone</span>
+                    <select name="timeZone">${timeZones().map((name) => html`<option value="${name}" ${name === zone ? "selected" : ""}>${name.replace(/_/g, " ")}</option>`)}</select>
+                </label>
+            </details>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                ${existing ? html`<button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete journey</button>` : ""}
+                <button class="btn btn--primary" type="submit">${existing ? "Save" : "Start this journey"}</button>
+            </div>
+        </form>`;
+    openSheet({
+      title: existing ? "Edit journey" : "A new journey",
+      body: body(),
+      async onSubmit(form, sheet) {
+        const input = {
+          name: formValue(form, "name"),
+          kind: formChecked(form, "extended") ? "extended" : "short",
+          startDate: formValue(form, "startDate"),
+          endDate: formValue(form, "endDate"),
+          timeZone: formValue(form, "timeZone") || zone
+        };
+        try {
+          if (existing) {
+            const saved = await context.deps.trips.update(existing.id, input);
+            context.changed();
+            onSaved?.(saved);
+            return true;
+          }
+          const trip = await context.deps.trips.create(input);
+          const added = await context.deps.packing.addEssentials(trip.id);
+          context.changed();
+          sheet.close();
+          context.deps.router.go(Routes.trip(trip.id));
+          if (added) toast(`${added} essentials are already on the list`);
+          onSaved?.(trip);
+          return false;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      },
+      async onAction(action) {
+        if (action.dataset.act !== "delete" || !existing) return false;
+        const sure = await confirmSheet("Delete this journey?", `${existing.name} and everything planned in it will be removed. Your things stay in your library.`, "Delete", true);
+        if (!sure) return false;
+        await context.deps.trips.delete(existing.id);
+        context.changed();
+        context.deps.router.go(Routes.home);
+        toast("Journey deleted");
+        return true;
+      }
+    });
+  }
+
+  // src/presentation/screens/home.ts
+  function greeting(hour) {
+    if (hour < 5) return "Still up";
+    if (hour < 12) return "Good morning";
+    if (hour < 17) return "Good afternoon";
+    return "Good evening";
+  }
+  var HomeScreen = class {
+    constructor(context) {
+      this.context = context;
+      this.root = null;
+    }
+    async mount(root) {
+      this.root = root;
+      root.addEventListener("click", (event) => {
+        void this.onClick(event);
+      });
+      whenLayoutChanges(root, () => this.paint());
+      await this.refresh();
+    }
+    async refresh() {
+      this.model = await this.context.deps.journeys.home();
+      const focus = this.model.focus;
+      this.context.setCaptureTarget(focus?.trip, focus ? marksFor(focus) : void 0);
+      this.paint();
+    }
+    paint() {
+      if (!this.root || !this.model) return;
+      const model = this.model;
+      const now = /* @__PURE__ */ new Date();
+      morph(this.root, html`
+            <div class="page home">
+                <header class="masthead">
+                    <p class="masthead__brand">Ayana</p>
+                    <span class="masthead__actions">
+                        <a class="icon-btn" href="#/guide" aria-label="How Ayana works">${icon("help")}</a>
+                        <a class="icon-btn" href="#/settings" aria-label="Settings">${icon("settings")}</a>
+                    </span>
+                </header>
+                ${model.focus ? this.focus(model.focus) : this.welcome(now)}
+                ${model.focus ? "" : tip("welcome", html`New here? <a href="#/guide">See how Ayana works</a>: every part, with examples to try.`)}
+                ${model.libraryCount === 0 ? this.libraryInvite() : ""}
+                ${model.inboxCount ? html`<a class="card card--link inbox-note" href="#/inbox">${icon("inbox")}<span>${plural2(model.inboxCount, "thing")} waiting in your inbox</span>${icon("arrow", "icon icon--sm")}</a>` : ""}
+                ${this.shelf(model.shelf, Boolean(model.focus))}
+            </div>`);
+    }
+    welcome(now) {
+      const hour = now.getHours();
+      return html`<section class="hero hero--full hero--welcome" data-sky="${skyFor(hour)}" style="--hue:168">
+            <div class="hero__sky" aria-hidden="true"></div>
+            <div class="hero__text">
+                <p class="hero__eyebrow">${greeting(hour)}</p>
+                <h1 class="hero__title" tabindex="-1" data-focus-target>Where to next?</h1>
+                <p class="hero__meta">Ayana keeps track of what you carry, what's planned and what you've spent, so nothing gets left behind.</p>
+            </div>
+            <button class="btn btn--on-sky" type="button" data-act="new-trip">${icon("plus")} Plan a journey</button>
+        </section>`;
+    }
+    focus(journey) {
+      return html`
+            <h1 class="visually-hidden" tabindex="-1" data-focus-target>${journey.trip.name}</h1>
+            ${hero(journey, { size: "card", href: Routes.trip(journey.trip.id) })}
+            ${journey.reminders.map((entry) => html`<a class="reminder" href="${Routes.trip(journey.trip.id)}" data-key="reminder-${entry.id}">
+                <span class="reminder__pulse" aria-hidden="true"></span>
+                <span class="reminder__text"><small>${entry.at ? until(entry.at) || "now" : ""}${entry.location ? ` · ${entry.location}` : ""}</small><strong>${entry.title}</strong></span>
+                <span class="reminder__time">${entry.at && entry.timeZone ? clock(entry.at, entry.timeZone) : ""}</span>
+            </a>`)}
+            ${journey.pinned.slice(0, 2).map((note) => html`<blockquote class="pinned" data-key="pinned-${note.id}">${icon("sparkle", "icon icon--xs")}<p>${note.content}</p></blockquote>`)}
+            ${tip("home", html`Each tile opens the journey right at that part. New here? <a href="#/guide">See how Ayana works</a>.`)}
+            ${homeTiles(journey)}`;
+    }
+    libraryInvite() {
+      return html`<section class="card invite">
+            <h2 class="card__title">What do you always carry?</h2>
+            <p class="card__sub">Start with a common set (passport, charger, toothbrush…) and star what should join every journey.</p>
+            <div class="card__actions">
+                <button class="btn btn--soft" type="button" data-act="starter">${icon("sparkle")} Add common things</button>
+                <a class="btn btn--quiet" href="#/things">Add my own</a>
+            </div>
+        </section>`;
+    }
+    shelf(trips, hasFocus) {
+      if (!hasFocus && trips.length === 0) return html``;
+      const label = (entry) => entry.status === "active" ? "Now" : entry.status === "upcoming" ? "Coming up" : "Remembered";
+      return html`<section class="shelf" aria-labelledby="shelf-title">
+            <div class="shelf__head">
+                <h2 class="section-label" id="shelf-title">${hasFocus ? "Other journeys" : "Journeys"}</h2>
+                ${trips.length > 3 ? html`<a class="link" href="#/journeys">See all</a>` : ""}
+            </div>
+            <div class="shelf__row">
+                ${trips.slice(0, 8).map((entry) => html`<a class="postcard" data-key="${entry.trip.id}" href="${Routes.trip(entry.trip.id)}" style="--hue:${tripHue(entry.trip.id)}">
+                    <span class="postcard__status">${label(entry)}</span>
+                    <strong class="postcard__name">${entry.trip.name}</strong>
+                    ${entry.now ? html`<span class="postcard__dates">Day ${entry.now.dayNumber ?? 1} of ${entry.now.dayCount}</span>
+                            ${entry.now.next ? html`<span class="postcard__next">${entry.now.next.at && entry.now.next.timeZone && !entry.now.next.allDay ? `${clock(entry.now.next.at, entry.now.next.timeZone)} · ` : ""}${entry.now.next.title}</span>` : ""}` : html`<span class="postcard__dates">${dateRange(entry.trip.startDate, entry.trip.endDate)}</span>`}
+                </a>`)}
+                <button class="postcard postcard--new" type="button" data-act="new-trip">${icon("plus")}<span>New journey</span></button>
+            </div>
+        </section>`;
+    }
+    async onClick(event) {
+      const tile = event.target instanceof Element ? event.target.closest("[data-chapter]") : null;
+      if (tile?.dataset.chapter) {
+        try {
+          sessionStorage.setItem(FOCUS_CHAPTER_KEY, tile.dataset.chapter);
+        } catch {
+        }
+      }
+      const action = closestAction(event);
+      if (!action) return;
+      try {
+        switch (action.dataset.act) {
+          case "new-trip":
+            openTripEditor(this.context);
+            return;
+          case "starter": {
+            const added = await this.context.deps.library.addStarterItems();
+            this.context.changed();
+            toast(`${plural2(added, "thing")} added to your things. Star the ones you always bring.`, { label: "Open", run: () => this.context.deps.router.go(Routes.things) }, "good");
+            await this.refresh();
+            return;
+          }
+          case "sweep": {
+            const focus = this.model?.focus;
+            if (focus) openSweep(this.context, focus, action.dataset.mode, () => {
+              void this.refresh();
+            });
+            return;
+          }
+        }
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+  };
+
+  // src/presentation/anticipate.ts
+  function flip(element, className, on) {
+    element.classList.toggle(className, on);
+  }
+  function press(button, on) {
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+    if (button.dataset.done !== void 0) button.dataset.done = on ? "1" : "0";
+  }
+  function settlePouch(pouch2) {
+    const tokens = [...pouch2.querySelectorAll('.token[data-act="toggle"]:not(.is-maybe)')];
+    const done = tokens.filter((token2) => token2.classList.contains("is-done")).length;
+    const complete = tokens.length > 0 && done === tokens.length;
+    flip(pouch2, "is-complete", complete);
+    const tick = pouch2.querySelector(".pouch__tick");
+    if (tick) tick.setAttribute("aria-pressed", complete ? "true" : "false");
+    const arc = pouch2.querySelector(".pouch__arc");
+    const length = Number(arc?.getAttribute("stroke-dasharray"));
+    if (arc && length) arc.setAttribute("stroke-dashoffset", (length * (1 - (tokens.length ? done / tokens.length : 0))).toFixed(2));
+  }
+  function anticipate(button) {
+    if (button.classList.contains("token")) {
+      const on = !button.classList.contains("is-done");
+      flip(button, "is-done", on);
+      if (on) {
+        flip(button, "is-maybe", false);
+        flip(button, "is-get", false);
+      }
+      press(button, on);
+      const pouch2 = button.closest(".pouch");
+      if (pouch2) settlePouch(pouch2);
+      return;
+    }
+    if (button.classList.contains("pouch__tick")) {
+      const pouch2 = button.closest(".pouch");
+      if (!pouch2) return;
+      const on = button.getAttribute("aria-pressed") !== "true";
+      pouch2.querySelectorAll('.token[data-act="toggle"]:not(.is-maybe)').forEach((token2) => {
+        flip(token2, "is-done", on);
+        if (on) flip(token2, "is-get", false);
+        press(token2, on);
+      });
+      settlePouch(pouch2);
+      return;
+    }
+    if (button.classList.contains("moment__tick")) {
+      const row = button.closest(".moment, .beat, .habit-row");
+      if (!row) return;
+      const on = button.dataset.done !== "1";
+      flip(row, row.classList.contains("moment") ? "is-done" : "is-kept", on);
+      press(button, on);
+    }
+  }
+  function inTurn() {
+    let last = Promise.resolve();
+    return (work) => {
+      const next = last.then(work);
+      last = next.catch(() => void 0);
+      return next;
+    };
+  }
+
+  // src/presentation/views/rhythm.ts
+  var CADENCES = [
+    { cadence: "daily", label: "Daily" },
+    { cadence: "weekly", label: "Weekly" },
+    { cadence: "flexible", label: "When it fits" }
+  ];
+  var LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+  var letter = (date) => LETTERS[(/* @__PURE__ */ new Date(`${date}T12:00:00Z`)).getUTCDay()] ?? "";
+  function habitRow(status, marks, days, active) {
+    const keptDays = marks.filter(Boolean).length;
+    return html`<li class="habit-row ${status.satisfied ? "is-kept" : ""}" data-key="${status.habit.id}">
+        <div class="habit-row__top">
+            <button class="moment__tick" type="button" data-act="check" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" ${active ? "" : "disabled"} aria-pressed="${status.satisfied ? "true" : "false"}" aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+            <button class="moment__body" type="button" data-act="habit" data-id="${status.habit.id}">
+                <span class="beat__title">${status.habit.title}<small>${CADENCES.find((option) => option.cadence === status.habit.cadence)?.label}${marks.length ? ` · kept ${keptDays} of ${marks.length} days` : ""}</small></span>
+            </button>
+        </div>
+        ${days.length > 1 ? html`<div class="habit-row__days" aria-hidden="true">${days.map((day, index) => {
+      const state = day.isToday ? marks[index] ? "is-kept is-today" : "is-today" : index < marks.length ? marks[index] ? "is-kept" : "is-missed" : "is-ahead";
+      return html`<span class="habit-day ${state}"><i></i><small>${letter(day.date)}</small></span>`;
+    })}</div>` : ""}
+    </li>`;
+  }
+
+  // src/presentation/screens/journal.ts
+  var TYPES = [
+    { type: "journal", label: "Journal" },
+    { type: "note", label: "Note" },
+    { type: "decision", label: "Decision" },
+    { type: "reflection", label: "Reflection" }
+  ];
+  var JournalScreen = class {
+    constructor(context, tripId) {
+      this.context = context;
+      this.tripId = tripId;
+      this.root = null;
+      this.type = "journal";
+      this.pin = false;
+      /** Quick taps are saved one after another, each as it looked when tapped. */
+      this.saveInTurn = inTurn();
+    }
+    async mount(root) {
+      this.root = root;
+      root.addEventListener("click", (event) => {
+        void this.onClick(event);
+      });
+      root.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (event.target instanceof HTMLFormElement) void this.onSubmit(event.target);
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.trip = await this.context.deps.trips.get(this.tripId);
+      if (!this.trip) {
+        this.context.setCaptureTarget(void 0);
+        if (this.root) morph(this.root, html`<div class="page">${emptyNote("This journey isn't here", "It may have been deleted.")}</div>`);
+        return;
+      }
+      this.context.setCaptureTarget(this.trip);
+      const [catalog, journey] = await Promise.all([
+        this.context.deps.remember.catalog(this.tripId),
+        this.context.deps.journeys.journey(this.tripId)
+      ]);
+      this.catalog = catalog;
+      this.journey = journey;
+      if (journey) this.context.setCaptureTarget(this.trip, marksFor(journey));
+      this.paint();
+    }
+    /**
+     * The journal of a journey, with its rhythm woven in, arranged for the moment:
+     * before leaving, what you hope for; while away, today's habits and today's words;
+     * once home, the look back first.
+     */
+    paint() {
+      if (!this.root || !this.trip || !this.catalog) return;
+      const trip = this.trip;
+      const catalog = this.catalog;
+      const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone);
+      const phase = this.journey?.phase ?? (trip.endDate < today ? "after" : trip.startDate > today ? "before" : "away");
+      const composer = html`<form class="card composer" data-form="entry">
+                <textarea name="content" rows="3" maxlength="6000" placeholder="${phase === "before" ? "What are you looking forward to?" : "What stayed with you today?"}" aria-label="Write an entry"></textarea>
+                <div class="composer__row">
+                    <div class="composer__types" role="radiogroup" aria-label="Kind">
+                        ${TYPES.map(({ type, label }) => html`<button class="chip ${this.type === type ? "is-on" : ""}" type="button" role="radio" aria-checked="${this.type === type ? "true" : "false"}" data-act="type" data-type="${type}">${label}</button>`)}
+                    </div>
+                </div>
+                <div class="composer__row">
+                    <button class="chip ${this.pin ? "is-on" : ""}" type="button" data-act="pin" aria-pressed="${this.pin ? "true" : "false"}">${icon("sparkle", "icon icon--xs")} Keep in view</button>
+                    <button class="btn btn--primary btn--small" type="submit">Keep it</button>
+                </div>
+            </form>`;
+      const entries = catalog.journalEntries.length ? this.days(catalog.journalEntries, today) : html`<p class="muted">Nothing written yet. A line a day is plenty.</p>`;
+      const lead = "Your words, and the rhythm you keep.";
+      const body = phase === "before" ? html`${this.intentions(false)}${this.habitsAhead()}${composer}${entries}${this.reflection(catalog.finalReflection)}` : phase === "after" ? html`${this.reflection(catalog.finalReflection)}${this.lookBack(today)}${composer}${entries}` : html`${this.todayRhythm()}${composer}${entries}${this.intentions(true)}${this.reflection(catalog.finalReflection)}`;
+      morph(this.root, sectionFrame(trip, "Journal", lead, body));
+    }
+    rhythmLine(placeholder) {
+      return adder("rhythm-line", placeholder, "Add an intention, or a habit ending in daily or weekly");
+    }
+    /** What you hope for from this journey: open before leaving, folded to a count while away. */
+    intentions(folded) {
+      const goals = this.journey?.glance.rhythm.goals ?? [];
+      const reached = goals.filter((goal) => goal.done).length;
+      const list = goals.length ? html`<ul class="loose__list" role="list">${goals.map((goal) => html`<li class="moment ${goal.done ? "is-done" : ""}" data-key="goal-${goal.id}">
+            <button class="moment__tick" type="button" data-act="goal-done" data-id="${goal.id}" data-done="${goal.done ? "1" : "0"}" aria-pressed="${goal.done ? "true" : "false"}" aria-label="${goal.done ? "Reopen" : "Reached"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+            <a class="moment__body" href="${Routes.tripSection(this.tripId, "rhythm")}"><span class="moment__title">${goal.title}</span>${goal.done && goal.completedAt ? html`<span class="moment__where">${this.dayOfJourney(goal.completedAt)}</span>` : ""}</a>
+        </li>`)}</ul>` : "";
+      if (folded) {
+        if (!goals.length) return html``;
+        return html`<details class="card fold-card" id="intentions" data-keep-open>
+                <summary><span class="chapter__medal" aria-hidden="true">${icon("sparkle", "icon icon--sm")}</span><span class="fold-card__title">Intentions</span><span class="fold__count">${reached} of ${goals.length}</span></summary>
+                ${list}
+                ${this.rhythmLine("Something to do or see")}
+            </details>`;
+      }
+      return html`<section class="card chapter" id="intentions" aria-labelledby="intentions-title">
+            <header class="chapter__head">
+                <span class="chapter__medal" aria-hidden="true">${icon("sparkle", "icon icon--sm")}</span>
+                <div class="chapter__titles"><h2 class="card__title" id="intentions-title">What do you hope for?</h2><p class="card__sub">${goals.length ? `${goals.length === 1 ? "1 intention" : `${goals.length} intentions`} for this journey` : "An intention or two for this journey, and any habit you mean to keep"}</p></div>
+            </header>
+            ${list}
+            ${this.rhythmLine(goals.length ? "Another: swim in the river" : "See the sunrise at the ghat · stretch daily")}
+        </section>`;
+    }
+    /** Before leaving: the habits you mean to keep, their days still ahead. */
+    habitsAhead() {
+      const habits = this.journey?.glance.rhythm.habits ?? [];
+      if (!habits.length) return html``;
+      const days = this.journey?.glance.days ?? [];
+      return html`<section class="card chapter" aria-labelledby="ahead-title">
+            <header class="chapter__head">
+                <span class="chapter__medal" aria-hidden="true">${icon("check", "icon icon--sm")}</span>
+                <div class="chapter__titles"><h2 class="card__title" id="ahead-title">Habits you'll keep</h2><p class="card__sub">Ticks open once the journey starts</p></div>
+            </header>
+            <ul class="habit-rows" role="list">${habits.map(({ status, days: marks }) => habitRow(status, marks, days, false))}</ul>
+        </section>`;
+    }
+    /** While away: today's habits, one tap each. */
+    todayRhythm() {
+      const habits = this.journey?.glance.rhythm.habits ?? [];
+      if (!habits.length) return html``;
+      const active = this.journey?.temporal === "active";
+      const kept = habits.filter(({ status }) => status.satisfied).length;
+      return html`<section class="card chapter" id="today-rhythm" aria-labelledby="today-rhythm-title">
+            <header class="chapter__head">
+                <span class="chapter__medal" aria-hidden="true">${icon("sparkle", "icon icon--sm")}</span>
+                <div class="chapter__titles"><h2 class="card__title" id="today-rhythm-title">Today's rhythm</h2><p class="card__sub">${kept} of ${habits.length} kept</p></div>
+            </header>
+            <ul class="beats" role="list">${habits.map(({ status, days }) => html`<li class="beat ${status.satisfied ? "is-kept" : ""}" data-key="beat-${status.habit.id}">
+                <button class="moment__tick" type="button" data-act="check" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" aria-pressed="${status.satisfied ? "true" : "false"}" ${active ? "" : "disabled"} aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+                <span class="beat__title">${status.habit.title}<small>${status.habit.cadence === "daily" ? "daily" : status.habit.cadence === "weekly" ? "weekly" : "when it fits"}</small></span>
+                ${days.length ? html`<span class="beat__dots" aria-label="${days.filter(Boolean).length} of ${days.length} days kept">${days.slice(-10).map((keptDay) => html`<i class="${keptDay ? "is-on" : ""}"></i>`)}</span>` : ""}
+            </li>`)}</ul>
+        </section>`;
+    }
+    /** Once home: each habit across the whole journey, and what you hoped for, with the day it happened. */
+    lookBack(today) {
+      const rhythm = this.journey?.glance.rhythm;
+      if (!rhythm || !rhythm.habits.length && !rhythm.goals.length) return html``;
+      const days = this.journey?.glance.days ?? [];
+      const reached = rhythm.goals.filter((goal) => goal.done);
+      const open = rhythm.goals.filter((goal) => !goal.done);
+      return html`<section class="card chapter look-back" id="look-back" aria-labelledby="look-back-title">
+            <header class="chapter__head">
+                <span class="chapter__medal" aria-hidden="true">${icon("sparkle", "icon icon--sm")}</span>
+                <div class="chapter__titles"><h2 class="card__title" id="look-back-title">The journey in rhythm</h2><p class="card__sub">${[rhythm.goals.length ? `${reached.length} of ${rhythm.goals.length} intentions reached` : "", rhythm.habits.length ? `${rhythm.habits.length === 1 ? "1 habit" : `${rhythm.habits.length} habits`} kept up` : ""].filter(Boolean).join(" · ")}</p></div>
+            </header>
+            ${rhythm.habits.length ? html`<ul class="habit-rows" role="list">${rhythm.habits.map(({ status, days: marks }) => habitRow(status, marks, days, false))}</ul>` : ""}
+            ${reached.length ? html`<ul class="achieved" role="list">${reached.map((goal) => html`<li data-key="reached-${goal.id}">${icon("check", "icon icon--sm")}<span>${goal.title}</span><small>${goal.completedAt ? this.dayOfJourney(goal.completedAt, today) : ""}</small></li>`)}</ul>` : ""}
+            ${open.length ? html`<p class="muted small">Not this time: ${open.map((goal) => goal.title).join(" · ")}</p>` : ""}
+        </section>`;
+    }
+    /** "Day 3 · Tuesday": when something happened, in the journey's own days. */
+    dayOfJourney(instant, today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), this.trip?.timeZone)) {
+      const trip = this.trip;
+      if (!trip) return "";
+      const date = Temporal.instantToTripLocal(instant, trip.timeZone).slice(0, 10);
+      const number = Temporal.dayDistance(trip.startDate, date) + 1;
+      const name = dayName(date, today);
+      return number >= 1 && date <= trip.endDate ? `Day ${number} · ${name}` : name;
+    }
+    /** Entries by the day they happened, newest first; anything kept in view sits on top. */
+    days(entries, today) {
+      const trip = this.trip;
+      if (!trip) return html``;
+      const pinned = entries.filter((entry) => entry.pinnedToToday);
+      const byDay = /* @__PURE__ */ new Map();
+      for (const entry of [...entries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))) {
+        const date = Temporal.instantToTripLocal(entry.occurredAt, trip.timeZone).slice(0, 10);
+        byDay.set(date, [...byDay.get(date) ?? [], entry]);
+      }
+      const dayOf = (date) => {
+        const number = Temporal.dayDistance(trip.startDate, date) + 1;
+        return number >= 1 && date <= trip.endDate ? `Day ${number}` : date < trip.startDate ? "Before" : "After";
+      };
+      return html`<div class="memories">
+            ${pinned.length ? html`<section class="journal-day journal-day--pinned" data-key="day-pinned">
+                <h2 class="journal-day__title"><small>${icon("sparkle", "icon icon--xs")} In view</small>Kept at the top</h2>
+                ${pinned.map((entry) => this.memory(entry, today))}
+            </section>` : ""}
+            ${[...byDay.entries()].map(([date, dayEntries]) => html`<section class="journal-day" data-key="day-${date}">
+                <h2 class="journal-day__title"><small>${dayOf(date)}</small>${dayName(date, today)}</h2>
+                ${dayEntries.map((entry) => this.memory(entry, today, false))}
+            </section>`)}
+        </div>`;
+    }
+    memory(entry, today, withDay = true) {
+      const local = Temporal.instantToTripLocal(entry.occurredAt, this.trip?.timeZone);
+      const type = TYPES.find((candidate) => candidate.type === entry.type)?.label ?? "Entry";
+      return html`<button class="memory ${entry.pinnedToToday ? "is-pinned" : ""}" type="button" data-act="edit" data-id="${entry.id}" data-key="${entry.id}">
+            <span class="memory__meta">${type}${withDay ? ` · ${dayName(local.slice(0, 10), today)}` : ""}${entry.pinnedToToday ? html` · ${icon("sparkle", "icon icon--xs")} in view` : ""}</span>
+            <span class="memory__text">${entry.content}</span>
+        </button>`;
+    }
+    reflection(entry) {
+      return html`<form class="card reflection" data-form="reflection">
+            <h2 class="card__title">Looking back</h2>
+            <p class="card__sub">What was this journey, in a few lines? Worth writing once you're home.</p>
+            <textarea name="content" rows="4" maxlength="6000" placeholder="It was…" aria-label="Final reflection">${entry?.content ?? ""}</textarea>
+            <div class="card__actions"><button class="btn btn--soft" type="submit">${entry ? "Update" : "Save"}</button></div>
+        </form>`;
+    }
+    async onSubmit(form) {
+      if (form.dataset.form === "rhythm-line") {
+        await this.addRhythm(form);
+        return;
+      }
+      const content = formValue(form, "content");
+      try {
+        if (form.dataset.form === "reflection") {
+          await this.context.deps.remember.saveFinalReflection(this.tripId, content);
+          toast("Kept", void 0, "good");
+        } else {
+          await this.context.deps.remember.createJournalEntry(this.tripId, { type: this.type, content, pinnedToToday: this.pin });
+          form.reset();
+          this.pin = false;
+          haptic(6);
+        }
+        this.context.changed();
+        await this.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    /** One line: "stretch daily" is a habit, anything else an intention for the journey. */
+    async addRhythm(form) {
+      const text = formValue(form, "line").trim();
+      if (!text) return;
+      try {
+        const parsed = parseHabit(text);
+        const habit = { ...parsed, title: parsed.title.charAt(0).toLocaleUpperCase() + parsed.title.slice(1) };
+        if (habit.cadence === "flexible") await this.context.deps.goalsHabits.createGoal(this.tripId, { title: habit.title });
+        else await this.context.deps.goalsHabits.createHabit(this.tripId, habit);
+        haptic(6);
+        form.reset();
+        toast(habit.cadence === "flexible" ? "An intention for this journey" : `A ${habit.cadence} habit`, void 0, "good");
+        this.context.changed();
+        await this.refresh();
+        this.root?.querySelector('[data-form="rhythm-line"] input')?.focus({ preventScroll: true });
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    openEntry(entry) {
+      const zone = this.trip?.timeZone;
+      let type = entry.type === "final-reflection" ? "journal" : entry.type;
+      const body = (message = "") => html`<form class="form">
+            <textarea class="composer__edit" name="content" rows="6" maxlength="6000" required>${entry.content}</textarea>
+            <fieldset class="choices"><legend class="field__label">Kind</legend>
+                ${TYPES.map((option) => html`<button class="chip ${type === option.type ? "is-on" : ""}" type="button" data-act="type" data-type="${option.type}">${option.label}</button>`)}
+            </fieldset>
+            <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(entry.occurredAt, zone)}"></label>
+            <label class="toggle"><input type="checkbox" name="pinned" ${entry.pinnedToToday ? "checked" : ""}><span>Keep in view on the journey and home</span></label>
+            <label class="field"><span class="field__label">Until (optional)</span><input type="date" name="until" value="${entry.importantUntil ?? ""}"></label>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: "Entry",
+        body: body(),
+        onSubmit: async (form, sheet) => {
+          try {
+            await this.context.deps.remember.updateJournalEntry(entry.id, {
+              type,
+              content: formValue(form, "content"),
+              occurredAtLocal: formValue(form, "when"),
+              pinnedToToday: formChecked(form, "pinned"),
+              importantUntil: formValue(form, "until")
+            });
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        },
+        onAction: async (action, sheet) => {
+          if (action.dataset.act === "type") {
+            type = action.dataset.type;
+            const text = sheet.element.querySelector("textarea")?.value;
+            sheet.update(body());
+            const area = sheet.element.querySelector("textarea");
+            if (area && text !== void 0) area.value = text;
+            return false;
+          }
+          if (action.dataset.act !== "delete") return false;
+          if (!await confirmSheet("Delete this entry?", "It will be removed from the journal.", "Delete", true)) return false;
+          await this.context.deps.remember.deleteJournalEntry(entry.id);
+          this.context.changed();
+          await this.refresh();
+          return true;
+        }
+      });
+    }
+    async onClick(event) {
+      const action = closestAction(event);
+      if (!action || action.closest("dialog")) return;
+      switch (action.dataset.act) {
+        case "type":
+          this.type = action.dataset.type;
+          haptic(4);
+          this.keepTyping(() => this.paint());
+          return;
+        case "pin":
+          this.pin = !this.pin;
+          haptic(4);
+          this.keepTyping(() => this.paint());
+          return;
+        case "edit": {
+          const entry = this.catalog?.journalEntries.find((candidate) => candidate.id === action.dataset.id);
+          if (entry) this.openEntry(entry);
+          return;
+        }
+        case "habit":
+          this.context.deps.router.go(Routes.tripSection(this.tripId, "rhythm"));
+          return;
+        case "goal-done":
+        case "check": {
+          const done = action.dataset.done !== "1";
+          const id = action.dataset.id ?? "";
+          haptic();
+          anticipate(action);
+          try {
+            await this.saveInTurn(async () => {
+              if (action.dataset.act === "goal-done") await this.context.deps.goalsHabits.setGoalCompleted(id, done);
+              else await this.context.deps.travel.setHabitSatisfied(id, this.tripId, this.journey?.today ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), this.trip?.timeZone), done);
+            });
+            this.context.changed();
+            await this.refresh();
+          } catch (error) {
+            toast(errorMessage(error), void 0, "bad");
+            await this.refresh().catch(() => void 0);
+          }
+          return;
+        }
+      }
+    }
+    /** Repaint without losing what is being written in the composer. */
+    keepTyping(repaint) {
+      const area = this.root?.querySelector('[data-form="entry"] textarea');
+      const text = area?.value ?? "";
+      repaint();
+      const next = this.root?.querySelector('[data-form="entry"] textarea');
+      if (next) next.value = text;
+    }
+  };
+
+  // src/presentation/views/plan-sheets.ts
+  var REMINDERS = [
+    { value: "", label: "None" },
+    { value: 0, label: "At the time" },
+    { value: 15, label: "15 min" },
+    { value: 30, label: "30 min" },
+    { value: 60, label: "1 hour" },
+    { value: 120, label: "2 hours" },
+    { value: 1440, label: "A day" }
+  ];
+  function splitLocal(local) {
+    const [date = "", time = ""] = local.split("T");
+    return { date, time: time.slice(0, 5) };
+  }
+  async function removeWithUndo(label, remove, context, done) {
+    const sure = await confirmSheet(`Delete ${label}?`, "This can't be undone, though a snapshot is kept for a while.", "Delete", true);
+    if (!sure) return false;
+    await remove();
+    context.changed();
+    await done();
+    toast("Deleted");
+    return true;
+  }
+  async function openTaskSheet(context, trip, id, done) {
+    const task = await context.deps.tasks.get(id);
+    if (!task) return;
+    const due = task.dueAt ? splitLocal(Temporal.instantToTripLocal(task.dueAt, trip.timeZone)) : { date: "", time: "" };
+    const allDay = due.time === "00:00";
+    const body = (message = "") => html`<form class="form">
+        <label class="field field--hero"><span class="field__label">To do</span><input name="title" maxlength="180" required value="${task.title}"></label>
+        <div class="field-row">
+            <label class="field"><span class="field__label">Due</span><input type="date" name="date" value="${due.date}"></label>
+            <label class="field"><span class="field__label">Time (optional)</span><input type="time" name="time" value="${allDay ? "" : due.time}"></label>
+        </div>
+        <label class="toggle"><input type="checkbox" name="important" ${task.priority === "important" ? "checked" : ""}><span>Important</span></label>
+        <label class="field"><span class="field__label">Note</span><textarea name="note" rows="3" maxlength="1200" placeholder="Anything to remember">${task.note ?? ""}</textarea></label>
+        <p class="form__error" role="alert">${message}</p>
+        <div class="sheet__actions">
+            <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+            <button class="btn btn--primary" type="submit">Save</button>
+        </div>
+    </form>`;
+    openSheet({
+      title: "To do",
+      body: body(),
+      async onSubmit(form, sheet) {
+        const date = formValue(form, "date");
+        const time = formValue(form, "time");
+        try {
+          await context.deps.tasks.update(id, {
+            title: formValue(form, "title"),
+            priority: formChecked(form, "important") ? "important" : "normal",
+            note: formValue(form, "note"),
+            ...date ? { dueAtLocal: `${date}T${time || "00:00"}` } : {}
+          });
+          context.changed();
+          await done();
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      },
+      onAction: (action) => action.dataset.act === "delete" ? removeWithUndo("this to-do", () => context.deps.tasks.delete(id), context, done) : false
+    });
+  }
+  async function openPrepSheet(context, id, done) {
+    const prep = await context.deps.preparation.get(id);
+    if (!prep) return;
+    const body = (message = "") => html`<form class="form">
+        <label class="field field--hero"><span class="field__label">Before you go</span><input name="title" maxlength="180" required value="${prep.title}"></label>
+        <p class="form__error" role="alert">${message}</p>
+        <div class="sheet__actions">
+            <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+            <button class="btn btn--primary" type="submit">Save</button>
+        </div>
+    </form>`;
+    openSheet({
+      title: "Before you go",
+      className: "sheet--compact",
+      body: body(),
+      async onSubmit(form, sheet) {
+        try {
+          await context.deps.preparation.update(id, { title: formValue(form, "title") });
+          context.changed();
+          await done();
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      },
+      onAction: (action) => action.dataset.act === "delete" ? removeWithUndo("this", () => context.deps.preparation.delete(id), context, done) : false
+    });
+  }
+  var zones2;
+  function zoneOptions() {
+    const intl = Intl;
+    zones2 ?? (zones2 = intl.supportedValuesOf?.("timeZone") ?? []);
+    return zones2;
+  }
+  async function openEventSheet(context, trip, id, done) {
+    const [event, people, documents, moneyCatalog] = await Promise.all([
+      context.deps.itinerary.get(id),
+      context.deps.people.catalog(),
+      context.deps.documents.list(),
+      context.deps.money.catalog(trip.id)
+    ]);
+    if (!event) return;
+    const zone = event.timeZone ?? trip.timeZone;
+    const when = splitLocal(Temporal.instantToTripLocal(event.startsAt, zone));
+    let reminder = event.reminderMinutesBefore ?? "";
+    const chosenPeople = new Set(event.personIds);
+    const chosenExpenses = new Set(event.expenseIds);
+    const documentNames = documents.filter((document2) => event.documentIds.includes(document2.id)).map((document2) => document2.title).join(", ");
+    const currency = moneyCatalog.settings.currency;
+    const body = (message = "") => html`<form class="form plan-form">
+        <label class="field field--hero"><span class="field__label">What</span><input name="title" maxlength="180" required value="${event.title}"></label>
+        <div class="field-row">
+            <label class="field"><span class="field__label">Day</span><input type="date" name="date" required value="${when.date}"></label>
+            <label class="field plan-form__time"><span class="field__label">Time</span><input type="time" name="time" value="${event.allDay ? "" : when.time}"></label>
+        </div>
+        <div class="field-row plan-form__span">
+            <label class="toggle"><input type="checkbox" name="allDay" ${event.allDay ? "checked" : ""}><span>All day</span></label>
+            <label class="field"><span class="field__label">Last day, if longer</span><input type="date" name="until" value="${event.endDate ?? ""}" min="${when.date}"></label>
+        </div>
+        <label class="field"><span class="field__label">Where</span><input name="location" maxlength="180" placeholder="Optional" value="${event.location ?? ""}"></label>
+        <fieldset class="choices choices--scroll plan-form__remind">
+            <legend class="field__label">Remind me</legend>
+            ${REMINDERS.map((option) => html`<button class="chip ${option.value === reminder ? "is-on" : ""}" type="button" data-act="reminder" data-value="${option.value}">${option.label}</button>`)}
+        </fieldset>
+        <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1200" placeholder="Booking number, what to bring…">${event.notes ?? ""}</textarea></label>
+        <fieldset class="choices"><legend class="field__label">With</legend>
+            ${people.map(({ person }) => html`<button class="chip ${chosenPeople.has(person.id) ? "is-on" : ""}" type="button" data-act="person" data-id="${person.id}">${person.name}</button>`)}
+            <input class="choices__new" name="newPeople" maxlength="300" placeholder="${people.length ? "Someone new" : "Who you'll meet: Ravi, Meera"}" aria-label="Add someone to this plan" autocomplete="off">
+        </fieldset>
+        <details class="disclosure" data-keep-open ${chosenExpenses.size || documentNames || event.timeZone ? "open" : ""}>
+            <summary>Documents, spending, time zone</summary>
+            <label class="field"><span class="field__label">Documents</span><input name="documents" maxlength="700" placeholder="Train ticket, hotel booking" value="${documentNames}"></label>
+            ${moneyCatalog.expenses.length ? html`<fieldset class="choices"><legend class="field__label">Spending for this</legend>
+                ${moneyCatalog.expenses.slice(0, 20).map(({ expense }) => html`<button class="chip ${chosenExpenses.has(expense.id) ? "is-on" : ""}" type="button" data-act="expense" data-id="${expense.id}">${expense.note ?? "Expense"} · ${money(expense.amount, currency)}</button>`)}
+            </fieldset>` : ""}
+            <label class="field"><span class="field__label">Time zone</span><input name="timeZone" list="time-zones" maxlength="64" autocomplete="off" spellcheck="false" value="${zone}"></label>
+            <p class="muted small">The day and time above are read in this zone, so a flight can keep the clock of where it lands.</p>
+            <datalist id="time-zones">${zoneOptions().map((name) => html`<option value="${name}"></option>`)}</datalist>
+        </details>
+        <p class="form__error" role="alert">${message}</p>
+        <div class="sheet__actions">
+            <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+            <button class="btn btn--primary" type="submit">Save</button>
+        </div>
+    </form>`;
+    openSheet({
+      title: "Plan",
+      body: body(),
+      async onSubmit(form, sheet) {
+        try {
+          const newNames = formValue(form, "newPeople").split(/\s*(?:,|&|\band\b)\s*/i).map((name) => name.trim()).filter(Boolean);
+          for (const personId of newNames.length ? await context.deps.people.idsFor(newNames) : []) chosenPeople.add(personId);
+          await context.deps.itinerary.update(id, {
+            title: formValue(form, "title"),
+            // No time given, or "All day": the plan belongs to the whole day.
+            allDay: formChecked(form, "allDay") || !formValue(form, "time"),
+            startsAtLocal: `${formValue(form, "date")}T${formValue(form, "time") || "00:00"}`,
+            endDate: formValue(form, "until"),
+            timeZone: formValue(form, "timeZone").trim() || trip.timeZone,
+            location: formValue(form, "location"),
+            notes: formValue(form, "notes"),
+            reminderMinutesBefore: reminder === "" ? null : reminder,
+            personIds: [...chosenPeople],
+            documents: formValue(form, "documents"),
+            expenseIds: [...chosenExpenses]
+          });
+          context.changed();
+          await done();
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      },
+      onAction(action, sheet) {
+        const toggle = (set, value) => {
+          if (set.has(value)) set.delete(value);
+          else set.add(value);
+        };
+        switch (action.dataset.act) {
+          case "reminder":
+            reminder = action.dataset.value === "" ? "" : Number(action.dataset.value);
+            break;
+          case "person":
+            toggle(chosenPeople, action.dataset.id);
+            break;
+          case "expense":
+            toggle(chosenExpenses, action.dataset.id);
+            break;
+          case "delete":
+            return removeWithUndo("this plan", () => context.deps.itinerary.delete(id), context, done);
+          default:
+            return false;
+        }
+        haptic(4);
+        const form = sheet.element.querySelector("form");
+        const values = form ? Object.fromEntries(["title", "date", "time", "location", "notes", "documents", "timeZone"].map((name) => [name, formValue(form, name)])) : {};
+        sheet.update(body());
+        const next = sheet.element.querySelector("form");
+        if (next) for (const [name, value] of Object.entries(values)) {
+          const field = next.elements.namedItem(name);
+          if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.value = value;
+        }
+        return false;
+      }
+    });
+  }
+  async function openPayableSheet(context, trip, id, done) {
+    const catalog = await context.deps.money.catalog(trip.id);
+    const entry = catalog.payables.find((candidate) => candidate.payable.id === id);
+    if (!entry) return;
+    const { payable, category } = entry;
+    const currency = catalog.settings.currency;
+    const body = (message = "") => html`<form class="form">
+        <div class="pay-now">
+            ${payable.paid ? html`<p class="pay-now__done">${icon("check", "icon icon--sm")} Paid</p><button class="btn btn--quiet btn--small" type="button" data-act="unpaid">Mark unpaid</button>` : html`<button class="btn btn--primary btn--small" type="button" data-act="paid">Paid</button>
+                    ${payable.amount !== void 0 ? html`<button class="btn btn--soft btn--small" type="button" data-act="paid-log">${icon("wallet", "icon icon--sm")} Paid, log ${money(payable.amount, currency)}</button>` : ""}`}
+        </div>
+        <label class="field field--hero"><span class="field__label">To pay</span><input name="title" maxlength="180" required value="${payable.title}"></label>
+        <div class="field-row">
+            <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" value="${payable.amount ?? ""}" placeholder="${currency}"></label>
+            <label class="field"><span class="field__label">Due</span><input type="date" name="due" value="${payable.dueDate ?? ""}"></label>
+        </div>
+        <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="pay-categories" value="${category?.name ?? ""}" placeholder="Stay, Transport…"></label>
+        <datalist id="pay-categories">${catalog.categories.map((option) => html`<option value="${option.name}"></option>`)}</datalist>
+        <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="2" maxlength="1200" placeholder="Account, reference…">${payable.notes ?? ""}</textarea></label>
+        <p class="form__error" role="alert">${message}</p>
+        <div class="sheet__actions">
+            <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+            <button class="btn btn--quiet" type="submit">Save</button>
+        </div>
+    </form>`;
+    openSheet({
+      title: "Payment",
+      body: body(),
+      async onSubmit(form, sheet) {
+        const raw = formValue(form, "amount").replace(/[^\d.]/g, "");
+        try {
+          await context.deps.money.updatePayable(id, {
+            title: formValue(form, "title"),
+            ...raw ? { amount: Number(raw) } : {},
+            dueDate: formValue(form, "due"),
+            categoryName: formValue(form, "category"),
+            notes: formValue(form, "notes")
+          });
+          context.changed();
+          await done();
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      },
+      async onAction(action) {
+        try {
+          switch (action.dataset.act) {
+            case "paid":
+              await context.deps.money.setPayablePaid(id, true);
+              break;
+            case "paid-log":
+              await context.deps.money.setPayablePaid(id, true, true);
+              break;
+            case "unpaid":
+              await context.deps.money.setPayablePaid(id, false);
+              break;
+            case "delete":
+              return removeWithUndo("this payment", () => context.deps.money.deletePayable(id), context, done);
+            default:
+              return false;
+          }
+          haptic();
+          context.changed();
+          await done();
+          return true;
+        } catch (error) {
+          toast(errorMessage(error), void 0, "bad");
+          return false;
+        }
+      }
+    });
+  }
+
+  // src/presentation/screens/people.ts
+  var plainMeeting = (person) => person.plan.toLocaleLowerCase() === `meet ${person.name.toLocaleLowerCase()}`;
+  var PeopleScreen = class {
+    constructor(context, tripId) {
+      this.context = context;
+      this.tripId = tripId;
+      this.root = null;
+      this.expected = [];
+      this.phase = "before";
+    }
+    async mount(root) {
+      this.root = root;
+      root.addEventListener("click", (event) => {
+        void this.onClick(event);
+      });
+      root.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (event.target instanceof HTMLFormElement) void this.onSubmit(event.target);
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.trip = await this.context.deps.trips.get(this.tripId);
+      if (!this.trip) {
+        this.context.setCaptureTarget(void 0);
+        if (this.root) morph(this.root, html`<div class="page">${emptyNote("This journey isn't here", "It may have been deleted.")}</div>`);
+        return;
+      }
+      this.context.setCaptureTarget(this.trip);
+      const [catalog, journey] = await Promise.all([
+        this.context.deps.remember.catalog(this.tripId),
+        this.context.deps.journeys.journey(this.tripId)
+      ]);
+      this.catalog = catalog;
+      this.expected = journey?.glance.company.expected ?? [];
+      this.phase = journey?.phase ?? "before";
+      if (journey) this.context.setCaptureTarget(this.trip, marksFor(journey));
+      this.paint();
+    }
+    paint() {
+      if (!this.root || !this.trip || !this.catalog) return;
+      const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), this.trip.timeZone);
+      const when = (instant) => instant ? dayName(Temporal.instantToTripLocal(instant, this.trip?.timeZone).slice(0, 10), today) : "";
+      const head = (glyph, title, sub) => html`<header class="chapter__head">
+            <span class="chapter__medal" aria-hidden="true">${icon(glyph, "icon icon--sm")}</span>
+            <div class="chapter__titles"><h2 class="card__title">${title}</h2><p class="card__sub">${sub}</p></div>
+        </header>`;
+      const people = this.catalog.encounters;
+      const places = this.catalog.places;
+      const leadWithExpected = this.phase === "before" || this.expected.some((person) => person.isToday);
+      const expectedCard = this.expected.length ? html`<section class="card chapter" id="expected" aria-labelledby="expected-title">
+                <header class="chapter__head">
+                    <span class="chapter__medal" aria-hidden="true">${icon("calendar", "icon icon--sm")}</span>
+                    <div class="chapter__titles"><h2 class="card__title" id="expected-title">Expecting to meet</h2><p class="card__sub">From your plans. Each fills in once you've met.</p></div>
+                </header>
+                <div class="face-grid">${this.expected.map((person) => this.expectedCard(person, today))}</div>
+            </section>` : "";
+      morph(this.root, sectionFrame(this.trip, "People & places", html`Who you'll meet, who you met and where you went. <a class="btn btn--soft btn--small people-everyone" href="${Routes.people}">${icon("pin", "icon icon--sm")} Everyone you've met</a>`, html`
+            ${leadWithExpected ? expectedCard : ""}
+            <section class="card chapter">
+                ${head("pin", "People", people.length ? `${people.length === 1 ? "1 person" : `${people.length} people`} met on this journey` : "A name and a detail is enough")}
+                ${people.length ? html`<div class="face-grid">${people.map(({ encounter, person }) => html`<button class="face-card" type="button" data-act="encounter" data-id="${encounter.id}" data-key="${encounter.id}">
+                    <span class="face__avatar face__avatar--large" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
+                    <strong>${person.name}</strong>
+                    <small>${[encounter.context, encounter.place, when(encounter.occurredAt)].filter(Boolean).join(" · ")}</small>
+                    ${encounter.followUpNote ? html`<em>${icon("arrow", "icon icon--xs")} ${encounter.followUpNote}</em>` : ""}
+                </button>`)}</div>` : html`<p class="muted">For example <em>Ana - guide at the fort</em>. Meeting someone again finds the same person.</p>`}
+                ${adder("person", "Name - how you met", "Add someone you met")}
+            </section>
+            <section class="card chapter">
+                ${head("home", "Places", places.length ? `${places.length === 1 ? "1 place" : `${places.length} places`} that mattered` : "Cafés, viewpoints, the guesthouse you'd go back to")}
+                ${places.length ? html`<ul class="place-list" role="list">${places.map(({ visit, place }) => html`<li data-key="${visit.id}">
+                    <button class="place-row" type="button" data-act="visit" data-id="${visit.id}">
+                        <span class="place-row__pin" aria-hidden="true">${icon("pin", "icon icon--sm")}</span>
+                        <span class="place-row__text"><strong>${place.name}</strong><small>${[visit.context, when(visit.occurredAt)].filter(Boolean).join(" · ")}</small></span>
+                    </button>
+                </li>`)}</ul>` : ""}
+                ${adder("place", "Place - why it mattered", "Add a place")}
+            </section>
+            ${leadWithExpected ? "" : expectedCard}
+        `));
+    }
+    /** Someone from your plans, not met yet: the plan's when and where, and one tap to say you've met. */
+    expectedCard(person, today) {
+      const date = Temporal.instantToTripLocal(person.at, person.timeZone).slice(0, 10);
+      const when = `${dayName(date, today)}${person.until ? ` – ${dayName(person.until, today)}` : ""}${person.allDay ? "" : ` · ${clock(person.at, person.timeZone)}`}`;
+      return html`<div class="face-card face-card--expected" data-key="expected-${person.id}">
+            <button class="face-card__open" type="button" data-act="plan" data-id="${person.planId}">
+                <span class="face__avatar face__avatar--large is-expected" style="--face:${hueOf(person.name)}" aria-hidden="true">${person.name.charAt(0).toLocaleUpperCase()}</span>
+                <strong>${person.name}</strong>
+                <small>${[plainMeeting(person) ? "" : person.plan, when, person.location ? `at ${person.location}` : ""].filter(Boolean).join(" · ")}</small>
+            </button>
+            <button class="chip chip--met" type="button" data-act="met" data-id="${person.id}" aria-label="Met ${person.name}">${icon("check", "icon icon--xs")} Met</button>
+        </div>`;
+    }
+    async onSubmit(form) {
+      const text = formValue(form, "line").trim();
+      if (!text) return;
+      const { name, detail } = splitDetail(text);
+      try {
+        const existingPerson = this.catalog?.peopleOptions.find((person) => person.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+        const existingPlace = this.catalog?.placeOptions.find((place) => place.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+        if (form.dataset.form === "person") {
+          await this.context.deps.remember.createEncounter(this.tripId, { ...existingPerson ? { personId: existingPerson.id } : { name }, ...detail ? { context: detail } : {} });
+        } else {
+          await this.context.deps.remember.createPlaceVisit(this.tripId, { ...existingPlace ? { placeId: existingPlace.id } : { name }, ...detail ? { context: detail } : {} });
+        }
+        haptic(6);
+        this.context.changed();
+        await this.refresh();
+        this.root?.querySelector(`[data-form="${form.dataset.form}"] input`)?.focus();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    openEncounter(encounter, person) {
+      const zone = this.trip?.timeZone;
+      const body = (message = "") => html`<form class="form">
+            <p class="sheet__lead">${person.phone || person.email ? [person.phone, person.email].filter(Boolean).join(" · ") : "Contact details live in People."}</p>
+            <div class="field-row">
+                <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(encounter.occurredAt, zone)}"></label>
+                <label class="field"><span class="field__label">Where</span><input name="place" maxlength="180" value="${encounter.place ?? ""}"></label>
+            </div>
+            <label class="field"><span class="field__label">How you met</span><input name="context" maxlength="500" value="${encounter.context ?? ""}"></label>
+            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${encounter.notes ?? ""}</textarea></label>
+            <label class="field"><span class="field__label">Follow up</span><input name="followUp" maxlength="500" placeholder="Send the photos" value="${encounter.followUpNote ?? ""}"></label>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Remove</button>
+                <a class="btn btn--quiet" href="#/people">Contact details</a>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: person.name,
+        body: body(),
+        onSubmit: async (form, sheet) => {
+          try {
+            await this.context.deps.remember.updateEncounter(encounter.id, {
+              personId: person.id,
+              occurredAtLocal: formValue(form, "when"),
+              place: formValue(form, "place"),
+              context: formValue(form, "context"),
+              notes: formValue(form, "notes"),
+              followUpNote: formValue(form, "followUp")
+            });
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        },
+        onAction: async (action) => {
+          if (action.dataset.act !== "delete" || !await confirmSheet(`Remove ${person.name} from this journey?`, "They stay in your People.", "Remove", true)) return false;
+          await this.context.deps.remember.deleteEncounter(encounter.id);
+          this.context.changed();
+          await this.refresh();
+          return true;
+        }
+      });
+    }
+    /** Met someone you were expecting: they join the people met here, with the plan's place. */
+    async meet(personId) {
+      const person = this.expected.find((candidate) => candidate.id === personId);
+      if (!person) return;
+      try {
+        haptic([6, 30, 10]);
+        await this.context.deps.remember.createEncounter(this.tripId, {
+          personId,
+          context: person.plan,
+          ...person.location ? { place: person.location } : {}
+        });
+        this.context.changed();
+        await this.refresh();
+        toast(`Met ${person.name}`, void 0, "good");
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    openVisit(visit, place) {
+      const zone = this.trip?.timeZone;
+      const body = (message = "") => html`<form class="form">
+            <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(visit.occurredAt, zone)}"></label>
+            <label class="field"><span class="field__label">Why it mattered</span><input name="context" maxlength="500" value="${visit.context ?? ""}"></label>
+            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${visit.notes ?? ""}</textarea></label>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Remove</button>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: place.name,
+        body: body(),
+        onSubmit: async (form, sheet) => {
+          try {
+            await this.context.deps.remember.updatePlaceVisit(visit.id, {
+              placeId: place.id,
+              occurredAtLocal: formValue(form, "when"),
+              context: formValue(form, "context"),
+              notes: formValue(form, "notes")
+            });
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        },
+        onAction: async (action) => {
+          if (action.dataset.act !== "delete" || !await confirmSheet(`Remove ${place.name}?`, "It will be removed from this journey.", "Remove", true)) return false;
+          await this.context.deps.remember.deletePlaceVisit(visit.id);
+          this.context.changed();
+          await this.refresh();
+          return true;
+        }
+      });
+    }
+    onClick(event) {
+      const action = closestAction(event);
+      if (!action || action.closest("dialog") || !this.catalog) return;
+      if (action.dataset.act === "plan" && this.trip) {
+        void openEventSheet(this.context, this.trip, action.dataset.id, () => this.refresh());
+        return;
+      }
+      if (action.dataset.act === "met") {
+        void this.meet(action.dataset.id);
+        return;
+      }
+      if (action.dataset.act === "encounter") {
+        const entry = this.catalog.encounters.find((candidate) => candidate.encounter.id === action.dataset.id);
+        if (entry) this.openEncounter(entry.encounter, entry.person);
+      }
+      if (action.dataset.act === "visit") {
+        const entry = this.catalog.places.find((candidate) => candidate.visit.id === action.dataset.id);
+        if (entry) this.openVisit(entry.visit, entry.place);
+      }
+    }
+  };
+
+  // src/presentation/screens/rhythm.ts
+  var RhythmScreen = class {
+    constructor(context, tripId) {
+      this.context = context;
+      this.tripId = tripId;
+      this.root = null;
+      this.statuses = [];
+      this.today = "";
+      /** Quick taps are saved one after another, each as it looked when tapped. */
+      this.saveInTurn = inTurn();
+    }
+    async mount(root) {
+      this.root = root;
+      root.addEventListener("click", (event) => {
+        void this.onClick(event);
+      });
+      root.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (event.target instanceof HTMLFormElement) void this.onSubmit(event.target);
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.trip = await this.context.deps.trips.get(this.tripId);
+      if (!this.trip) {
+        this.context.setCaptureTarget(void 0);
+        if (this.root) morph(this.root, html`<div class="page">${emptyNote("This journey isn't here", "It may have been deleted.")}</div>`);
+        return;
+      }
+      this.context.setCaptureTarget(this.trip);
+      const [catalog, travel, journey] = await Promise.all([
+        this.context.deps.goalsHabits.catalog(this.tripId),
+        this.context.deps.travel.catalog(this.trip),
+        this.context.deps.journeys.journey(this.tripId)
+      ]);
+      this.catalog = catalog;
+      this.glance = journey?.glance;
+      this.statuses = travel.habits;
+      this.today = travel.context.today;
+      if (journey) this.context.setCaptureTarget(this.trip, marksFor(journey));
+      this.paint();
+    }
+    paint() {
+      if (!this.root || !this.trip || !this.catalog) return;
+      const trip = this.trip;
+      const active = Temporal.classifyTrip(trip, this.today) === "active";
+      const days = this.glance?.days ?? [];
+      const head = (glyph, title, sub) => html`<header class="chapter__head">
+            <span class="chapter__medal" aria-hidden="true">${icon(glyph, "icon icon--sm")}</span>
+            <div class="chapter__titles"><h2 class="card__title">${title}</h2><p class="card__sub">${sub}</p></div>
+        </header>`;
+      const kept = this.statuses.filter((status) => status.satisfied).length;
+      morph(this.root, sectionFrame(trip, "Rhythm", "A few habits to keep and goals to reach while you're away.", html`
+            <section class="card chapter">
+                ${head("sparkle", "Habits", this.statuses.length ? `${kept} of ${this.statuses.length} kept ${active ? "today" : ""}`.trim() : "End a line with daily or weekly")}
+                ${this.statuses.length ? html`<ul class="habit-rows" role="list">${this.statuses.map((status) => habitRow(status, this.glance?.rhythm.habits.find((habit) => habit.status.habit.id === status.habit.id)?.days ?? [], days, active))}</ul>
+                    ${active ? "" : html`<p class="muted small">Check-ins open once the journey starts.</p>`}` : html`<p class="muted">For example <em>meditate daily</em>, <em>call home weekly</em>.</p>`}
+                ${adder("habit", "Walk 5 km daily", "Add a habit")}
+            </section>
+            <section class="card chapter">
+                ${head("check", "Goals", this.catalog.goals.length ? `${this.catalog.goals.filter((goal) => goal.completed).length} of ${this.catalog.goals.length} reached` : "Something to do or see before you're back")}
+                ${this.catalog.goals.length ? html`<ul class="loose__list" role="list">${this.catalog.goals.map((goal) => html`<li class="moment ${goal.completed ? "is-done" : ""}" data-key="${goal.id}">
+                    <button class="moment__tick" type="button" data-act="goal-done" data-id="${goal.id}" data-done="${goal.completed ? "1" : "0"}" aria-pressed="${goal.completed ? "true" : "false"}" aria-label="${goal.completed ? "Reopen" : "Done"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+                    <button class="moment__body" type="button" data-act="goal" data-id="${goal.id}"><span class="moment__title">${goal.title}</span></button>
+                </li>`)}</ul>` : ""}
+                ${adder("goal", "See the sunrise at the ghat", "Add a goal")}
+            </section>
+        `));
+    }
+    async onSubmit(form) {
+      const text = formValue(form, "line").trim();
+      if (!text) return;
+      try {
+        if (form.dataset.form === "goal") await this.context.deps.goalsHabits.createGoal(this.tripId, { title: text });
+        else await this.context.deps.goalsHabits.createHabit(this.tripId, parseHabit(text));
+        haptic(6);
+        this.context.changed();
+        await this.refresh();
+        this.root?.querySelector(`[data-form="${form.dataset.form}"] input`)?.focus();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    openGoal(id) {
+      const goal = this.catalog?.goals.find((candidate) => candidate.id === id);
+      if (!goal) return;
+      openSheet({
+        title: "Goal",
+        className: "sheet--compact",
+        body: html`<form class="form"><label class="field field--hero"><span class="field__label">Goal</span><input name="title" maxlength="180" required value="${goal.title}"></label>
+                <div class="sheet__actions"><button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button><button class="btn btn--primary" type="submit">Save</button></div></form>`,
+        onSubmit: async (form) => {
+          await this.context.deps.goalsHabits.updateGoal(id, { title: formValue(form, "title") });
+          this.context.changed();
+          await this.refresh();
+          return true;
+        },
+        onAction: async (action) => {
+          if (action.dataset.act !== "delete" || !await confirmSheet("Delete this goal?", goal.title, "Delete", true)) return false;
+          await this.context.deps.goalsHabits.deleteGoal(id);
+          this.context.changed();
+          await this.refresh();
+          return true;
+        }
+      });
+    }
+    openHabit(habit) {
+      let cadence = habit.cadence;
+      const body = () => html`<form class="form"><label class="field field--hero"><span class="field__label">Habit</span><input name="title" maxlength="180" required value="${habit.title}"></label>
+            <fieldset class="choices"><legend class="field__label">How often</legend>
+                ${CADENCES.map((option) => html`<button class="chip ${cadence === option.cadence ? "is-on" : ""}" type="button" data-act="cadence" data-cadence="${option.cadence}">${option.label}</button>`)}
+            </fieldset>
+            <div class="sheet__actions"><button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button><button class="btn btn--primary" type="submit">Save</button></div></form>`;
+      openSheet({
+        title: "Habit",
+        body: body(),
+        onSubmit: async (form) => {
+          await this.context.deps.goalsHabits.updateHabit(habit.id, { title: formValue(form, "title"), cadence });
+          this.context.changed();
+          await this.refresh();
+          return true;
+        },
+        onAction: async (action, sheet) => {
+          if (action.dataset.act === "cadence") {
+            const title = sheet.element.querySelector("input")?.value;
+            cadence = action.dataset.cadence;
+            sheet.update(body());
+            const input = sheet.element.querySelector("input");
+            if (input && title !== void 0) input.value = title;
+            return false;
+          }
+          if (action.dataset.act !== "delete" || !await confirmSheet("Delete this habit?", "Its check-ins go with it.", "Delete", true)) return false;
+          await this.context.deps.goalsHabits.deleteHabit(habit.id);
+          this.context.changed();
+          await this.refresh();
+          return true;
+        }
+      });
+    }
+    async onClick(event) {
+      const action = closestAction(event);
+      if (!action || action.closest("dialog") || !this.trip) return;
+      const id = action.dataset.id ?? "";
+      try {
+        switch (action.dataset.act) {
+          case "goal-done": {
+            haptic();
+            const done = action.dataset.done !== "1";
+            anticipate(action);
+            await this.saveInTurn(() => this.context.deps.goalsHabits.setGoalCompleted(id, done));
+            break;
+          }
+          case "check": {
+            haptic();
+            const done = action.dataset.done !== "1";
+            anticipate(action);
+            await this.saveInTurn(() => this.context.deps.travel.setHabitSatisfied(id, this.tripId, this.today, done));
+            break;
+          }
+          case "goal":
+            this.openGoal(id);
+            return;
+          case "habit": {
+            const habit = this.catalog?.habits.find((candidate) => candidate.id === id);
+            if (habit) this.openHabit(habit);
+            return;
+          }
+          default:
+            return;
+        }
+        this.context.changed();
+        await this.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+        await this.refresh().catch(() => void 0);
+      }
+    }
+  };
+
+  // src/presentation/screens/inbox.ts
+  var DESTINATIONS = [
+    { value: "packing", label: "Pack" },
+    { value: "task", label: "To do" },
+    { value: "preparation", label: "Before you go" },
+    { value: "itinerary", label: "Plan" },
+    { value: "expense", label: "Spend" },
+    { value: "note", label: "Note" },
+    { value: "goal", label: "Goal" },
+    { value: "habit", label: "Habit" },
+    { value: "person", label: "Person" },
+    { value: "place", label: "Place" },
+    { value: "document", label: "Document" }
+  ];
+  var InboxScreen = class {
+    constructor(context) {
+      this.context = context;
+      this.root = null;
+    }
+    async mount(root) {
+      this.root = root;
+      this.context.setCaptureTarget(void 0);
+      root.addEventListener("click", (event) => {
+        void this.onClick(event);
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.catalog = await this.context.deps.inbox.catalog();
+      this.paint();
+    }
+    paint() {
+      if (!this.root || !this.catalog) return;
+      const items = this.catalog.items;
+      morph(this.root, html`<div class="page">
+            <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
+            <header class="page-head">
+                <h1 class="page-head__title" tabindex="-1" data-focus-target>Inbox</h1>
+                <p class="page-head__lead">Things you noted with no journey to put them in. Move each one where it belongs.</p>
+            </header>
+            ${items.length === 0 ? emptyNote("Inbox clear", "Nothing waiting.") : html`<ul class="inbox" role="list">${items.map((item) => html`
+                <li class="inbox__row" data-key="${item.id}">
+                    <p>${item.content}</p>
+                    <small>${ago(item.createdAt)}</small>
+                    <div class="inbox__actions">
+                        <button class="btn btn--soft btn--small" type="button" data-act="sort" data-id="${item.id}">Move to…</button>
+                        <button class="icon-btn icon-btn--sm" type="button" data-act="delete" data-id="${item.id}" aria-label="Delete">${icon("trash")}</button>
+                    </div>
+                </li>`)}</ul>`}
+        </div>`);
+    }
+    /** Send an inbox note where it belongs, with a sensible first guess. The text can be tidied on the way. */
+    organize(id, content) {
+      const trips = this.catalog?.trips ?? [];
+      let tripId = trips[0]?.id;
+      const guess = parseCapture(content, { now: /* @__PURE__ */ new Date(), timeZone: trips[0]?.timeZone ?? Temporal.systemTimeZone() });
+      const fromKind = { thing: "packing", task: "task", event: "itinerary", expense: "expense", note: "note" };
+      let destination = guess?.beforeTrip ? "preparation" : fromKind[guess?.kind ?? "note"] ?? "note";
+      let cadence = "flexible";
+      let documentTrip;
+      const body = (message = "") => html`<form class="form">
+            <label class="field"><span class="field__label">Note</span><textarea name="content" rows="2" maxlength="2000" required>${content}</textarea></label>
+            <fieldset class="choices"><legend class="field__label">What is it</legend>
+                ${DESTINATIONS.map((option) => html`<button class="chip ${destination === option.value ? "is-on" : ""}" type="button" data-act="dest" data-value="${option.value}">${option.label}</button>`)}
+            </fieldset>
+            ${destination === "document" ? html`<fieldset class="choices choices--scroll"><legend class="field__label">Keep it for</legend>
+                <button class="chip ${documentTrip ? "" : "is-on"}" type="button" data-act="doc-trip" data-value="">Every journey</button>
+                ${trips.map((trip) => html`<button class="chip ${documentTrip === trip.id ? "is-on" : ""}" type="button" data-act="doc-trip" data-value="${trip.id}">${trip.name}</button>`)}
+            </fieldset>
+            <div class="field-row">
+                <label class="field"><span class="field__label">Number</span><input name="reference" maxlength="180" autocomplete="off"></label>
+                <label class="field"><span class="field__label">Link</span><input name="url" type="url" maxlength="1000" placeholder="https://"></label>
+            </div>` : html`<fieldset class="choices choices--scroll"><legend class="field__label">Journey</legend>
+                ${trips.map((trip) => html`<button class="chip ${tripId === trip.id ? "is-on" : ""}" type="button" data-act="trip" data-value="${trip.id}">${trip.name}</button>`)}
+            </fieldset>`}
+            ${destination === "itinerary" ? html`<label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" required value="${guess?.when ?? ""}"></label>` : ""}
+            ${destination === "expense" ? html`<div class="field-row"><label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" required value="${guess?.amount ?? ""}"></label>
+                <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" value="${guess?.category ?? ""}"></label></div>` : ""}
+            ${destination === "habit" ? html`<fieldset class="choices"><legend class="field__label">How often</legend>${["daily", "weekly", "flexible"].map((value) => html`<button class="chip ${cadence === value ? "is-on" : ""}" type="button" data-act="cadence" data-value="${value}">${value === "flexible" ? "When it fits" : value === "daily" ? "Daily" : "Weekly"}</button>`)}</fieldset>` : ""}
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions"><button class="btn btn--primary" type="submit">Move it</button></div>
+        </form>`;
+      const repaint = (sheet, message = "") => {
+        const typed = [...sheet.element.querySelectorAll("input[name], textarea[name]")].map((field) => [field.name, field.value]);
+        sheet.update(body(message));
+        for (const [name, value] of typed) {
+          const field = sheet.element.querySelector(`[name="${name}"]`);
+          if (field) field.value = value;
+        }
+      };
+      openSheet({
+        title: "Move to…",
+        body: body(),
+        onAction: (action, sheet) => {
+          const value = action.dataset.value ?? "";
+          if (action.dataset.act === "dest") destination = value;
+          else if (action.dataset.act === "trip") tripId = value;
+          else if (action.dataset.act === "doc-trip") documentTrip = value ? value : void 0;
+          else if (action.dataset.act === "cadence") cadence = value;
+          else return false;
+          haptic(4);
+          repaint(sheet);
+          return false;
+        },
+        onSubmit: async (form, sheet) => {
+          const amount = Number(formValue(form, "amount").replace(/[^\d.]/g, ""));
+          const text = formValue(form, "content").trim();
+          try {
+            if (text && text !== content) await this.context.deps.inbox.update(id, text);
+            await this.context.deps.inbox.organize(id, {
+              destination,
+              ...destination === "document" ? {
+                documentKind: guessDocumentKind(text),
+                documentScope: documentTrip ? "trip" : "global",
+                ...documentTrip ? { tripId: documentTrip } : {},
+                documentReference: formValue(form, "reference"),
+                documentUrl: formValue(form, "url")
+              } : tripId ? { tripId } : {},
+              ...destination === "itinerary" ? { startsAtLocal: formValue(form, "when") } : {},
+              ...destination === "expense" && amount ? { amount, categoryName: formValue(form, "category") } : {},
+              ...destination === "habit" ? { cadence } : {}
+            });
+            this.context.changed();
+            await this.refresh();
+            toast(`Moved to ${this.context.deps.inbox.destinationLabel(destination)}`, void 0, "good");
+            return true;
+          } catch (error) {
+            repaint(sheet, errorMessage(error));
+            return false;
+          }
+        }
+      });
+    }
+    async onClick(event) {
+      const action = closestAction(event);
+      const item = this.catalog?.items.find((candidate) => candidate.id === action?.dataset.id);
+      if (!action || !item) return;
+      try {
+        if (action.dataset.act === "delete") {
+          await this.context.deps.inbox.delete(item.id);
+          toast("Deleted", { label: "Undo", run: async () => {
+            await this.context.deps.inbox.capture(item.content);
+            await this.refresh();
+          } });
+          await this.refresh();
+        }
+        if (action.dataset.act === "sort") this.organize(item.id, item.content);
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+  };
+
+  // src/presentation/screens/journeys.ts
+  var JourneysScreen = class {
+    constructor(context) {
+      this.context = context;
+      this.root = null;
+    }
+    async mount(root) {
+      this.root = root;
+      this.context.setCaptureTarget(void 0);
+      root.addEventListener("click", (event) => {
+        if (closestAction(event)?.dataset.act === "new-trip") openTripEditor(this.context);
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.model = await this.context.deps.journeys.home();
+      this.paint();
+    }
+    paint() {
+      if (!this.root || !this.model) return;
+      const all = [...this.model.focus ? [{ trip: this.model.focus.trip, status: this.model.focus.temporal, itemCount: this.model.focus.packing.entries.length }] : [], ...this.model.shelf];
+      const groups = [
+        { label: "Now", entries: all.filter((entry) => entry.status === "active") },
+        { label: "Coming up", entries: all.filter((entry) => entry.status === "upcoming").sort((a, b) => a.trip.startDate.localeCompare(b.trip.startDate)) },
+        { label: "Remembered", entries: all.filter((entry) => entry.status === "past").sort((a, b) => b.trip.endDate.localeCompare(a.trip.endDate)) }
+      ].filter((group) => group.entries.length);
+      morph(this.root, html`<div class="page">
+            <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
+            <header class="page-head">
+                <h1 class="page-head__title" tabindex="-1" data-focus-target>Journeys</h1>
+            </header>
+            ${groups.map((group) => html`<section class="journey-group">
+                <h2 class="section-label">${group.label}</h2>
+                <div class="journey-grid">${group.entries.map((entry) => html`<a class="postcard postcard--wide" data-key="${entry.trip.id}" href="${Routes.trip(entry.trip.id)}" style="--hue:${tripHue(entry.trip.id)}">
+                    <strong class="postcard__name">${entry.trip.name}</strong>
+                    <span class="postcard__dates">${dateRange(entry.trip.startDate, entry.trip.endDate)}</span>
+                    <span class="postcard__status">${entry.itemCount ? plural2(entry.itemCount, "thing") : "No things yet"}</span>
+                </a>`)}</div>
+            </section>`)}
+            <button class="btn btn--soft btn--wide" type="button" data-act="new-trip">${icon("plus")} New journey</button>
+        </div>`);
     }
   };
 
   // src/presentation/kernel.ts
   var DEFAULT_THEME_PREFERENCE = "system";
-  var THEME_STORAGE_KEY = "travelCompanion.themePreference.v1";
+  var THEME_STORAGE_KEY = "ayana.theme";
   var PresentationKernel = class {
     constructor() {
       this.mediaQuery = null;
@@ -4400,20 +8672,20 @@
       return this.preference;
     }
     activeThemeId() {
-      return document.documentElement.dataset.theme === "travel-dark" ? "travel-dark" : "travel-light";
+      return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
     }
     themePreference() {
       return this.preference;
     }
     applyThemePreference(preference) {
       const dark = preference === "dark" || preference === "system" && this.systemPrefersDark();
-      const theme = dark ? "travel-dark" : "travel-light";
+      const theme = dark ? "dark" : "light";
       document.documentElement.dataset.theme = theme;
       document.documentElement.style.colorScheme = dark ? "dark" : "light";
       this.synchronizeMetadata();
     }
     synchronizeMetadata() {
-      const color = getComputedStyle(document.documentElement).getPropertyValue("--tc-meta-theme-color").trim();
+      const color = getComputedStyle(document.documentElement).getPropertyValue("--meta-theme").trim();
       const themeColor = document.querySelector('meta[name="theme-color"]');
       if (themeColor && color)
         themeColor.content = color;
@@ -4442,5457 +8714,2566 @@
     }
     dispatchChange(type, detail) {
       try {
-        window.dispatchEvent(new CustomEvent(`travelcompanion:${type}`, { detail }));
+        window.dispatchEvent(new CustomEvent(`ayana:${type}`, { detail }));
       } catch {
       }
     }
   };
   var kernel = new PresentationKernel();
 
-  // src/presentation/navigation.ts
-  var PATHS = {
-    trips: '<path d="M4 7.5h16v11H4z"/><path d="M8 7.5V5.75A1.75 1.75 0 0 1 9.75 4h4.5A1.75 1.75 0 0 1 16 5.75V7.5"/><path d="M4 12h16"/>',
-    today: '<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 9.5h16"/><path d="M8 13h3v3H8z"/>',
-    inbox: '<path d="M4 5h16v14H4z"/><path d="m4 13 4-4h8l4 4"/><path d="M8 13h8"/>',
-    more: '<circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>'
-  };
-  function icon(name) {
-    return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
-  }
-  var RoutePresentation = Object.freeze({
-    topLevel: Object.freeze({
-      trips: Object.freeze({ label: "Trips", icon: "trips" }),
-      today: Object.freeze({ label: "Today", icon: "today" }),
-      inbox: Object.freeze({ label: "Inbox", icon: "inbox" }),
-      more: Object.freeze({ label: "More", icon: "more" })
-    }),
-    trip: Object.freeze({
-      plan: Object.freeze({ label: "Plan", eyebrow: "Before the trip", title: "Prepare the journey", description: "Preparation, operational tasks, packing, itinerary, goals and habits form one coherent planning workspace without changing navigation or trip context.", modules: Object.freeze(["Preparation", "Tasks", "Packing", "Itinerary", "Goals & habits"]) }),
-      travel: Object.freeze({ label: "Travel", eyebrow: "During the trip", title: "Operate from what matters now", description: "The active-trip workspace derives Today, upcoming plans, current tasks, habit check-ins and item state directly from their source records.", modules: Object.freeze(["Today", "Upcoming", "Current tasks", "Habits & items"]) }),
-      return: Object.freeze({ label: "Return", eyebrow: "Before coming home", title: "Close the journey deliberately", description: "Return packing, item reconciliation, unfinished obligations and departure-day events converge here without duplicating their underlying records.", modules: Object.freeze(["Return packing", "Outstanding items", "Departure", "Close-out"]) }),
-      remember: Object.freeze({ label: "Remember", eyebrow: "After and throughout", title: "Preserve what mattered", description: "Journal entries, notes, people, places and final reflection form the durable memory layer of this trip while remaining optional and lightweight.", modules: Object.freeze(["Journal", "Notes", "People & places", "Reflection"]) }),
-      money: Object.freeze({ label: "Money" })
-    }),
-    more: Object.freeze({
-      items: Object.freeze({ label: "Item Library", description: "Reusable belongings across trips" }),
-      people: Object.freeze({ label: "People", description: "Permanent contacts and trip relationships" }),
-      documents: Object.freeze({ label: "Documents", description: "Travel references and external links" }),
-      export: Object.freeze({ label: "Export", description: "Portable structured backup" }),
-      settings: Object.freeze({ label: "Settings", description: "Small global preferences" })
-    })
-  });
-
-  // src/presentation/primitives.ts
-  function escapeHtml(value) {
-    return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&#039;");
-  }
-  var Feedback = {
-    reveal(root, feedback) {
-      if (!root || !feedback?.selector)
-        return;
-      const element = root.matches?.(feedback.selector) ? root : root.querySelector?.(feedback.selector);
-      if (!element)
-        return;
-      const className = feedback.kind === "state" ? "is-state-changing" : "is-entering";
-      element.classList.remove("is-entering", "is-state-changing");
-      void element.getBoundingClientRect?.();
-      element.classList.add(className);
-      window.setTimeout(() => element.classList.remove(className), feedback.kind === "state" ? 220 : 260);
-    },
-    async leave(element) {
-      if (!element || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
-        return;
-      element.classList.add("is-leaving");
-      await new Promise((resolve) => window.setTimeout(resolve, 150));
+  // src/presentation/screens/settings.ts
+  var SettingsScreen = class {
+    constructor(context) {
+      this.context = context;
+      this.root = null;
+      this.snapshots = [];
+      this.currency = "INR";
     }
-  };
-  var dialogTriggers = /* @__PURE__ */ new WeakMap();
-  var Accessibility = {
-    announce(message, mode = "polite") {
-      if (!message)
-        return;
-      const region = document.querySelector(mode === "assertive" ? "[data-app-alert]" : "[data-app-announcer]");
-      if (!(region instanceof HTMLElement))
-        return;
-      region.textContent = "";
-      window.setTimeout(() => {
-        if (region.isConnected)
-          region.textContent = message;
-      }, 20);
-    },
-    openDialog(dialog, initialSelector) {
-      if (!(dialog instanceof HTMLDialogElement) || dialog.open)
-        return;
-      const active = document.activeElement;
-      const main = document.querySelector("#main-content");
-      dialogTriggers.set(dialog, active instanceof HTMLElement ? active : null);
-      const focusFallback = () => {
-        if (main instanceof HTMLElement && main.isConnected)
-          main.focus({ preventScroll: true });
-      };
-      const restore = () => {
-        const trigger = dialogTriggers.get(dialog);
-        dialogTriggers.delete(dialog);
-        window.setTimeout(() => {
-          if (trigger?.isConnected) {
-            trigger.focus({ preventScroll: true });
-            window.setTimeout(() => {
-              const activeElement = document.activeElement;
-              if (!trigger.isConnected && (!activeElement || activeElement === document.body || !activeElement.isConnected))
-                focusFallback();
-            }, 240);
-          } else {
-            focusFallback();
-          }
-        }, 0);
-      };
-      dialog.addEventListener("close", restore, { once: true });
-      dialog.showModal();
-      window.requestAnimationFrame(() => {
-        const selectors = initialSelector ? [initialSelector] : ["[autofocus]", "[data-dialog-initial-focus]", 'input:not([type="hidden"]):not([disabled])', "select:not([disabled])", "textarea:not([disabled])", "button:not([disabled])"];
-        const target = selectors.map((selector) => dialog.querySelector(selector)).find((candidate) => candidate instanceof HTMLElement);
-        if (target instanceof HTMLElement) {
-          target.focus({ preventScroll: true });
-        } else {
-          if (!dialog.hasAttribute("tabindex"))
-            dialog.setAttribute("tabindex", "-1");
-          dialog.focus({ preventScroll: true });
-        }
+    async mount(root) {
+      this.root = root;
+      this.context.setCaptureTarget(void 0);
+      root.addEventListener("click", (event) => {
+        void this.onClick(event);
       });
-    },
-    focusMain(main) {
-      if (!(main instanceof HTMLElement))
-        return;
-      main.focus({ preventScroll: true });
-    },
-    setBusy(element, busy) {
-      if (!(element instanceof HTMLElement))
-        return;
-      if (busy)
-        element.setAttribute("aria-busy", "true");
-      else
-        element.removeAttribute("aria-busy");
-    }
-  };
-
-  // src/presentation/format.ts
-  var Format = {};
-  {
-    let isoDate2 = function(iso) {
-      return Temporal.isoDateAtNoon(iso);
-    }, time2 = function(iso, twoDigitHour = false, timeZone) {
-      return Temporal.formatTripDateTime(iso, timeZone ?? Temporal.systemTimeZone(), { hour: twoDigitHour ? "2-digit" : "numeric", minute: "2-digit" });
-    }, compactDateTime2 = function(iso, twoDigitHour = false, timeZone) {
-      return Temporal.formatTripDateTime(iso, timeZone ?? Temporal.systemTimeZone(), {
-        day: "numeric",
-        month: "short",
-        hour: twoDigitHour ? "2-digit" : "numeric",
-        minute: "2-digit"
+      root.addEventListener("change", (event) => {
+        void this.onChange(event);
       });
-    }, date2 = function(iso, includeYear = true) {
-      return new Intl.DateTimeFormat(void 0, {
-        day: "numeric",
-        month: "short",
-        ...includeYear ? { year: "numeric" } : {}
-      }).format(isoDate2(iso));
-    }, weekdayDate2 = function(iso, includeYear = false) {
-      return new Intl.DateTimeFormat(void 0, {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        ...includeYear ? { year: "numeric" } : {}
-      }).format(isoDate2(iso));
-    }, timelineDate2 = function(iso) {
-      return new Intl.DateTimeFormat(void 0, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(isoDate2(iso));
-    }, dateTime2 = function(iso, timeZone) {
-      if (!iso) return "";
-      return Temporal.formatTripDateTime(iso, timeZone ?? Temporal.systemTimeZone(), {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        hour: "numeric",
-        minute: "2-digit"
-      });
-    }, currency2 = function(amount, currencyCode) {
-      try {
-        return new Intl.NumberFormat(void 0, { style: "currency", currency: currencyCode, maximumFractionDigits: 2 }).format(amount);
-      } catch {
-        return `${currencyCode} ${amount.toFixed(2)}`;
-      }
-    }, dateRange2 = function(startIso, endIso) {
-      const start = isoDate2(startIso);
-      const end = isoDate2(endIso);
-      const formatter = new Intl.DateTimeFormat(void 0, { day: "numeric", month: "short", year: "numeric" });
-      if (startIso === endIso)
-        return formatter.format(start);
-      const rangeFormatter = formatter;
-      return typeof rangeFormatter.formatRange === "function" ? rangeFormatter.formatRange(start, end) : `${formatter.format(start)} – ${formatter.format(end)}`;
-    }, localDateTimeInput2 = function(iso, timeZone) {
-      if (!iso) return "";
-      return Temporal.instantToTripLocal(iso, timeZone ?? Temporal.systemTimeZone());
-    }, personLabel2 = function(person) {
-      const detail = person.email || person.phone || person.otherContact || person.socialLink || `ID ${String(person.id).slice(-6)}`;
-      return `${person.name} · ${detail}`;
-    }, timeZoneOptions2 = function() {
-      const current = Temporal.systemTimeZone();
-      let zones = [current, "UTC"];
-      try {
-        if (typeof Intl.supportedValuesOf === "function") zones = [current, ...Intl.supportedValuesOf("timeZone"), "UTC"];
-      } catch {
-      }
-      return [...new Set(zones)].map((zone) => `<option value="${escapeHtml(zone)}"></option>`).join("");
-    }, tripStatus2 = function(status) {
-      return status === "active" ? "Active" : status === "upcoming" ? "Upcoming" : "Past";
-    }, derivedTripStatus2 = function(status) {
-      return status === "not-started" ? "Not started" : status === "needs-attention" ? "Needs attention" : status === "ready" ? "Ready" : status === "complete" ? "Complete" : "In progress";
-    }, tripStatusPhase2 = function(phase) {
-      return phase === "departure" ? "Departure readiness" : phase === "return" ? "Return readiness" : phase === "closure" ? "Closure status" : "Trip attention";
-    }, tripKind2 = function(kind) {
-      return kind === "extended" ? "Extended stay" : "Short trip";
-    }, habitCadence2 = function(cadence) {
-      return cadence === "daily" ? "Daily" : cadence === "weekly" ? "Weekly" : "Flexible";
-    };
-    isoDate = isoDate2, time = time2, compactDateTime = compactDateTime2, date = date2, weekdayDate = weekdayDate2, timelineDate = timelineDate2, dateTime = dateTime2, currency = currency2, dateRange = dateRange2, localDateTimeInput = localDateTimeInput2, personLabel = personLabel2, timeZoneOptions = timeZoneOptions2, tripStatus = tripStatus2, derivedTripStatus = derivedTripStatus2, tripStatusPhase = tripStatusPhase2, tripKind = tripKind2, habitCadence = habitCadence2;
-    Format.time = time2;
-    Format.compactDateTime = compactDateTime2;
-    Format.date = date2;
-    Format.weekdayDate = weekdayDate2;
-    Format.timelineDate = timelineDate2;
-    Format.dateTime = dateTime2;
-    Format.currency = currency2;
-    Format.dateRange = dateRange2;
-    Format.localDateTimeInput = localDateTimeInput2;
-    Format.personLabel = personLabel2;
-    Format.timeZoneOptions = timeZoneOptions2;
-    Format.tripStatus = tripStatus2;
-    Format.derivedTripStatus = derivedTripStatus2;
-    Format.tripStatusPhase = tripStatusPhase2;
-    Format.tripKind = tripKind2;
-    Format.habitCadence = habitCadence2;
-  }
-  var isoDate;
-  var time;
-  var compactDateTime;
-  var date;
-  var weekdayDate;
-  var timelineDate;
-  var dateTime;
-  var currency;
-  var dateRange;
-  var localDateTimeInput;
-  var personLabel;
-  var timeZoneOptions;
-  var tripStatus;
-  var derivedTripStatus;
-  var tripStatusPhase;
-  var tripKind;
-  var habitCadence;
-
-  // src/presentation/emphasis.ts
-  var SHORT_TRIP_EMPHASIS = {
-    kind: "short",
-    plan: {
-      eyebrow: "Before the trip",
-      title: "Prepare the trip",
-      description: "For a shorter journey, timing, packing and unresolved preparation stay close to the top. Goals and habits remain available without dominating the plan.",
-      moduleOrder: ["itinerary", "packing", "preparation", "tasks", "goals-habits"]
-    },
-    travel: {
-      eyebrow: "Trip-level Today",
-      title: "What matters now",
-      description: "Today’s schedule and the belongings actually moving with you come first, followed by unresolved tasks and routines.",
-      metricOrder: ["next", "items", "tasks", "habits"],
-      panelOrder: ["events", "items", "tasks", "habits"]
-    }
-  };
-  var EXTENDED_STAY_EMPHASIS = {
-    kind: "extended",
-    plan: {
-      eyebrow: "Set up the stay",
-      title: "Establish the rhythm",
-      description: "For a longer stay, goals and routines lead, followed by appointments and practical setup. Packing stays available without making the whole stay feel like one long departure checklist.",
-      moduleOrder: ["tasks", "goals-habits", "itinerary", "preparation", "packing"]
-    },
-    travel: {
-      eyebrow: "Ongoing stay",
-      title: "What matters now",
-      description: "Ongoing obligations and routines lead. Appointments and current belongings remain visible without forcing every day into a rigid itinerary.",
-      metricOrder: ["tasks", "habits", "next", "items"],
-      panelOrder: ["tasks", "habits", "events", "items"]
-    }
-  };
-  function tripPresentationEmphasis(kind) {
-    return kind === "extended" ? EXTENDED_STAY_EMPHASIS : SHORT_TRIP_EMPHASIS;
-  }
-
-  // src/presentation/today.ts
-  var GlobalTodayScreen = class {
-    constructor(service, router) {
-      this.service = service;
-      this.router = router;
-      this.today = Temporal.localIsoDate();
-    }
-    async mount(container) {
-      const expectedHash = this.router.routeFor("today").hash;
-      container.innerHTML = `<div class="screen" data-screen="today-loading"><div class="loading-state" role="status" aria-live="polite">Reading what matters today…</div></div>`;
-      try {
-        const catalog = await this.service.catalog();
-        if (window.location.hash !== expectedHash)
-          return;
-        this.today = catalog.today;
-        container.innerHTML = this.render(catalog);
-        this.bind(container);
-      } catch (error) {
-        console.error("Global Today failed to load.", error);
-        if (window.location.hash === expectedHash) {
-          container.innerHTML = `<div class="screen" data-screen="today-error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Today is unavailable</p><p>Ayana could not derive the current operational view from local data.</p></section></div>`;
-        }
-      }
-    }
-    bind(container) {
-      container.onchange = (event) => {
-        const input = event.target;
-        if (!(input instanceof HTMLInputElement))
-          return;
-        if (input.matches("[data-today-prep-toggle]")) {
-          const id = input.dataset.prepId;
-          if (id)
-            void this.setPreparation(container, id, input.checked, input);
-          return;
-        }
-        if (input.matches("[data-today-task-toggle]")) {
-          const id = input.dataset.taskId;
-          if (id) void this.setTask(container, id, input.checked, input);
-          return;
-        }
-        if (input.matches("[data-today-goal-toggle]")) {
-          const id = input.dataset.goalId;
-          if (id)
-            void this.setGoal(container, id, input.checked, input);
-          return;
-        }
-        if (input.matches("[data-today-habit-toggle]")) {
-          const id = input.dataset.habitId;
-          const tripId = input.dataset.tripId;
-          const date2 = input.dataset.habitDate;
-          if (id && tripId && date2)
-            void this.setHabit(container, id, tripId, date2, input.checked, input);
-        }
-      };
-      container.onclick = (event) => {
-        const target = event.target;
-        if (!(target instanceof Element))
-          return;
-        const button = target.closest("[data-today-item-action]");
-        const id = button?.dataset.tripItemId;
-        if (button && id)
-          void this.advanceItem(container, id, button);
-      };
-    }
-    render(catalog) {
-      if (catalog.focusTrips.length === 0)
-        return this.renderEmpty(catalog.today);
-      const activeCount = catalog.activeTrips.length;
-      const focusLine = activeCount > 0 ? `${activeCount} active ${activeCount === 1 ? "trip" : "trips"}${catalog.nextTrip ? " · next trip in view" : ""}` : "No active trip · looking ahead to your next trip";
-      const next = catalog.summary.nextEvent;
-      const habitsValue = catalog.summary.habitsDue > 0 ? `${catalog.summary.habitsSatisfied}/${catalog.summary.habitsDue}` : "—";
-      const habitsLabel = catalog.summary.habitsDue > 0 ? "due habits complete" : "no habits due";
-      return `
-<div class="screen today-screen" data-screen="today" data-today-region>
-  <header class="screen-header today-header">
-    <div><p class="eyebrow">Cross-trip operational view</p><h1>Today</h1><p>What matters across active and upcoming travel.</p></div>
-    <div class="today-header__meta"><strong>${escapeHtml(Format.weekdayDate(catalog.today))}</strong><span>${escapeHtml(focusLine)}</span></div>
-  </header>
-
-  <section class="travel-pulse tc-card today-pulse" aria-label="Cross-trip operational summary">
-    <div class="travel-metric tc-metric travel-metric--next"><span>Next</span><strong>${escapeHtml(next ? Format.time(next.entry.event.startsAt, false, next.entry.timeZone) : "—")}</strong><small>${escapeHtml(next ? `${next.entry.event.title} · ${next.trip.name}` : "No upcoming event")}</small></div>
-    <div class="travel-metric tc-metric"><span>Tasks</span><strong>${catalog.summary.taskCount}</strong><small>outstanding across focus trips</small></div>
-    <div class="travel-metric tc-metric"><span>Habits</span><strong>${escapeHtml(habitsValue)}</strong><small>${escapeHtml(habitsLabel)}</small></div>
-    <div class="travel-metric tc-metric"><span>Items</span><strong>${catalog.summary.itemAttentionCount}</strong><small>${catalog.summary.withMeCount} currently with you</small></div>
-  </section>
-
-  ${this.renderAttention(catalog)}
-  ${this.renderFocusTrips(catalog)}
-
-  <div class="today-grid">
-    ${this.renderSchedule(catalog)}
-    ${this.renderHabits(catalog)}
-    ${this.renderTasks(catalog)}
-    ${this.renderMoney(catalog)}
-    ${this.renderItems(catalog)}
-  </div>
-</div>`;
-    }
-    renderEmpty(today) {
-      return `
-<div class="screen today-screen" data-screen="today" data-today-region>
-  <header class="screen-header today-header"><div><p class="eyebrow">Cross-trip operational view</p><h1>Today</h1><p>What matters now will be derived from your active and upcoming travel.</p></div><div class="today-header__meta"><strong>${escapeHtml(Format.weekdayDate(today))}</strong><span>No current travel context</span></div></header>
-  <section class="today-empty tc-card tc-empty-state"><p class="empty-state__label">Nothing needs your attention here yet</p><p>Create a trip and Today will automatically synthesize its itinerary, preparation, tasks, goals, habits, packing and relevant money signals.</p><a class="tc-button tc-button--primary" href="${this.router.routeFor("trips").hash}">Open Trips</a></section>
-</div>`;
-    }
-    renderAttention(catalog) {
-      if (catalog.preparationAttention.length === 0 && catalog.reminders.length === 0 && catalog.importantNotes.length === 0) return "";
-      const counts = [];
-      if (catalog.preparationAttention.length) counts.push(`${catalog.preparationAttention.length} preparation`);
-      if (catalog.reminders.length) counts.push(`${catalog.reminders.length} ${catalog.reminders.length === 1 ? "reminder" : "reminders"}`);
-      if (catalog.importantNotes.length) counts.push(`${catalog.importantNotes.length} important ${catalog.importantNotes.length === 1 ? "note" : "notes"}`);
-      return `<section class="travel-panel today-attention tc-card" aria-labelledby="today-attention-title"><header class="travel-panel__header"><div><p class="kicker">Attention</p><h3 id="today-attention-title">What needs noticing now</h3><p>${escapeHtml(counts.join(" · "))}</p></div></header>${catalog.preparationAttention.length ? `<div class="travel-item-group"><p class="travel-subhead">Preparation still unresolved</p><div class="travel-check-list">${catalog.preparationAttention.map((item) => `<label class="travel-check-row"><input type="checkbox" data-today-prep-toggle data-prep-id="${escapeHtml(item.task.id)}" aria-label="Complete preparation ${escapeHtml(item.task.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(item.task.title)}</strong><small>Preparation · ${escapeHtml(item.trip.name)}</small></span></label>`).join("")}</div></div>` : ""}${catalog.reminders.length ? `<div class="travel-item-group"><p class="travel-subhead">Reminders</p>${catalog.reminders.map((item) => {
-        const reminder = item.reminder;
-        const meta = [item.trip.name, reminder.entry.event.location].filter(Boolean).join(" · ");
-        return `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(reminder.entry.event.title)}</strong><small>${escapeHtml(meta)}</small></div><span class="tc-chip tc-chip--accent">${reminder.minutesUntilStart <= 0 ? "Now" : `In ${reminder.minutesUntilStart} min`}</span></div>`;
-      }).join("")}</div>` : ""}${catalog.importantNotes.length ? `<div class="travel-item-group"><p class="travel-subhead">Important notes</p>${catalog.importantNotes.map((item) => `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(item.entry.content)}</strong><small>${escapeHtml(item.trip.name)} · ${item.entry.importantUntil ? `Until ${escapeHtml(Format.date(item.entry.importantUntil, false))}` : "Until cleared"}</small></div><a class="tc-button tc-button--quiet" href="${this.router.tripWorkspaceHash(item.trip.id, "remember")}">Open</a></div>`).join("")}</div>` : ""}</section>`;
-    }
-    renderFocusTrips(catalog) {
-      return `
-<section class="today-focus" aria-labelledby="today-focus-title">
-  <header class="today-section-heading"><div><p class="kicker">Travel context</p><h2 id="today-focus-title">Trips in focus</h2></div><span>${catalog.activeTrips.length ? "Active travel first; nearest upcoming trip also stays visible." : "Your nearest upcoming trip is the current planning horizon."}</span></header>
-  <div class="today-focus__grid">${catalog.focusTrips.map((focus) => this.renderFocusTrip(focus)).join("")}</div>
-</section>`;
-    }
-    renderFocusTrip(focus) {
-      const { trip, catalog } = focus;
-      const active = focus.scope === "active";
-      const context = active && catalog.context.dayNumber ? `Day ${catalog.context.dayNumber} of ${catalog.context.dayCount}` : `Starts ${Format.date(trip.startDate)}`;
-      return `
-<article class="today-trip tc-card${active ? " is-active" : ""}">
-  <div class="today-trip__top"><span class="tc-chip${active ? " tc-chip--accent" : ""}">${active ? "Active" : "Next trip"}</span><span>${trip.kind === "extended" ? "Extended stay" : "Short trip"}</span></div>
-  <h3>${escapeHtml(trip.name)}</h3>
-  <p>${escapeHtml(context)}</p>
-  <div class="today-trip__signals"><span><strong>${catalog.summary.taskCount}</strong> tasks</span><span><strong>${catalog.summary.itemAttentionCount}</strong> items</span>${active ? `<span><strong>${catalog.summary.habitsSatisfied}/${catalog.summary.habitsDue}</strong> habits</span>` : ""}</div>
-  <a class="today-trip__link" href="${this.router.tripWorkspaceHash(trip.id, "travel")}">Open Travel</a>
-</article>`;
-    }
-    renderSchedule(catalog) {
-      return `
-<section class="travel-panel today-schedule tc-card" aria-labelledby="today-schedule-title">
-  <header class="travel-panel__header"><div><p class="kicker">Current events</p><h3 id="today-schedule-title">Schedule</h3><p>${catalog.todayEvents.length ? `${catalog.todayEvents.length} ${catalog.todayEvents.length === 1 ? "event" : "events"} today` : "No active-trip events today"}</p></div></header>
-  ${catalog.todayEvents.length ? `<div class="today-event-list">${catalog.todayEvents.map((item) => this.renderEvent(item, true)).join("")}</div>` : `<div class="travel-empty"><p>No events on today's active-trip timelines.</p><span>Future itinerary entries remain visible below.</span></div>`}
-  ${catalog.upcomingEvents.length ? `<div class="travel-upcoming"><p class="travel-subhead">Coming up</p>${catalog.upcomingEvents.map((item) => this.renderUpcomingEvent(item)).join("")}</div>` : ""}
-</section>`;
-    }
-    renderEvent(item, showState) {
-      const past = new Date(item.entry.event.startsAt).getTime() < Date.now();
-      const meta = [item.trip.name, item.entry.event.location].filter(Boolean);
-      return `<article class="travel-event${item.entry.event.completed ? " is-complete" : ""}${past ? " is-past" : ""}"><time datetime="${escapeHtml(item.entry.event.startsAt)}">${escapeHtml(Format.time(item.entry.event.startsAt, false, item.entry.timeZone))}</time><div><strong>${escapeHtml(item.entry.event.title)}</strong><small>${meta.map(escapeHtml).join(" · ")}</small></div>${showState ? `<a class="tc-chip" href="${this.router.tripWorkspaceHash(item.trip.id, "travel")}">${item.entry.event.completed ? "Complete" : past ? "Past" : "Open"}</a>` : ""}</article>`;
-    }
-    renderUpcomingEvent(item) {
-      return `<div class="travel-upcoming__row"><time datetime="${escapeHtml(item.entry.event.startsAt)}">${escapeHtml(Format.compactDateTime(item.entry.event.startsAt, false, item.entry.timeZone))}</time><span><strong>${escapeHtml(item.entry.event.title)}</strong> · ${escapeHtml(item.trip.name)}${item.entry.event.location ? ` · ${escapeHtml(item.entry.event.location)}` : ""}</span></div>`;
-    }
-    renderTasks(catalog) {
-      const outstanding = catalog.tasks.length + catalog.goals.length;
-      const completed = catalog.completedTasks.length + catalog.completedGoals.length;
-      const summary = outstanding ? `${catalog.tasks.length} ${catalog.tasks.length === 1 ? "task" : "tasks"} · ${catalog.goals.length} ${catalog.goals.length === 1 ? "goal" : "goals"}` : "Nothing outstanding";
-      return `<section class="travel-panel today-tasks tc-card" aria-labelledby="today-tasks-title"><header class="travel-panel__header"><div><p class="kicker">Current work</p><h3 id="today-tasks-title">Tasks &amp; goals</h3><p>${escapeHtml(summary)}</p></div></header>${outstanding ? `<div class="travel-check-list">${catalog.tasks.map((item) => this.renderTask(item)).join("")}${catalog.goals.map((item) => this.renderGoal(item)).join("")}</div>` : `<div class="travel-empty"><p>Nothing needs action here.</p></div>`}${completed ? `<details class="completed-records"><summary>Completed · ${completed}</summary><div class="travel-check-list completed-records__list">${catalog.completedTasks.map((item) => this.renderTask(item)).join("")}${catalog.completedGoals.map((item) => this.renderGoal(item)).join("")}</div></details>` : ""}</section>`;
-    }
-    renderTask(item) {
-      const task = item.task;
-      const meta = ["Task", item.trip.name, task.priority === "important" ? "Important" : "", task.dueAt ? `Due ${Format.compactDateTime(task.dueAt, false, item.trip.timeZone)}` : "", item.completed ? "Completed" : ""].filter(Boolean).join(" · ");
-      return `<label class="travel-check-row${item.completed ? " is-complete" : ""}"><input type="checkbox" data-today-task-toggle data-task-id="${escapeHtml(task.id)}"${item.completed ? " checked" : ""} aria-label="${item.completed ? "Undo" : "Complete"} ${escapeHtml(task.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(meta)}</small></span></label>`;
-    }
-    renderGoal(item) {
-      return `<label class="travel-check-row${item.completed ? " is-complete" : ""}"><input type="checkbox" data-today-goal-toggle data-goal-id="${escapeHtml(item.goal.id)}"${item.completed ? " checked" : ""} aria-label="${item.completed ? "Undo" : "Complete"} ${escapeHtml(item.goal.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(item.goal.title)}</strong><small>Goal · ${escapeHtml(item.trip.name)}${item.completed ? " · Completed" : ""}</small></span></label>`;
-    }
-    renderMoney(catalog) {
-      if (!catalog.moneySignals.length) return `<section class="travel-panel today-money tc-card" aria-labelledby="today-money-title"><header class="travel-panel__header"><div><p class="kicker">Money</p><h3 id="today-money-title">Current spending</h3><p>No spending or payment signal in the current travel context.</p></div></header></section>`;
-      return `<section class="travel-panel today-money tc-card" aria-labelledby="today-money-title"><header class="travel-panel__header"><div><p class="kicker">Money</p><h3 id="today-money-title">Current spending</h3><p>Amounts remain per trip and currency rather than being combined incorrectly.</p></div></header><div class="travel-item-group">${catalog.moneySignals.map((signal) => {
-        const summary = signal.money.summary, currency2 = signal.money.settings.currency;
-        const meta = [`${Format.currency(summary.spentToday, currency2)} today`];
-        if (summary.remaining !== void 0) meta.push(`${Format.currency(summary.remaining, currency2)} remaining`);
-        if (signal.duePayables.length) meta.push(`${signal.duePayables.length} due ${signal.duePayables.length === 1 ? "payment" : "payments"}`);
-        else if (summary.payableCount) meta.push(`${summary.payableCount} outstanding ${summary.payableCount === 1 ? "payment" : "payments"}`);
-        return `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(signal.trip.name)}</strong><small>${escapeHtml(meta.join(" · "))}</small></div><a class="tc-button tc-button--quiet" href="${this.router.tripMoneyHash(signal.trip.id)}">Money</a></div>`;
-      }).join("")}</div></section>`;
-    }
-    renderHabits(catalog) {
-      return `
-<section class="travel-panel today-habits tc-card" aria-labelledby="today-habits-title">
-  <header class="travel-panel__header"><div><p class="kicker">Habits</p><h3 id="today-habits-title">Across active trips</h3><p>${catalog.activeTrips.length ? "Only active-trip habits are executable here." : "No active trip, so no habits are due."}</p></div></header>
-  ${catalog.habits.length ? `<div class="travel-habit-list">${catalog.habits.map((habit) => this.renderHabit(habit)).join("")}</div>` : `<div class="travel-empty"><p>No active-trip habits.</p><span>Habits become operational when their trip is active.</span></div>`}
-</section>`;
-    }
-    renderHabit(item) {
-      const { habit } = item.status;
-      const cadence = habit.cadence === "daily" ? "Daily" : habit.cadence === "weekly" ? "Weekly" : "Flexible";
-      const state = item.status.satisfied ? "Complete" : item.status.due ? "Due" : "Optional";
-      return `<label class="travel-habit-row${item.status.satisfied ? " is-complete" : ""}"><input type="checkbox" data-today-habit-toggle data-habit-id="${escapeHtml(habit.id)}" data-trip-id="${escapeHtml(item.trip.id)}" data-habit-date="${escapeHtml(item.date)}"${item.status.satisfied ? " checked" : ""} aria-label="${item.status.satisfied ? "Undo" : "Complete"} ${escapeHtml(habit.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-habit-row__body"><strong>${escapeHtml(habit.title)}</strong><small>${escapeHtml(cadence)} · ${escapeHtml(item.trip.name)}</small></span><span class="tc-chip${item.status.due && !item.status.satisfied ? " tc-chip--accent" : ""}">${state}</span></label>`;
-    }
-    renderItems(catalog) {
-      return `
-<section class="travel-panel today-items tc-card" aria-labelledby="today-items-title">
-  <header class="travel-panel__header"><div><p class="kicker">Items</p><h3 id="today-items-title">Belongings needing context</h3><p>${catalog.packingAttention.length} need attention · ${catalog.withMe.length} with you</p></div></header>
-  ${catalog.packingAttention.length ? `<div class="travel-item-group"><p class="travel-subhead">Needs attention</p>${catalog.packingAttention.map((item) => this.renderAttentionItem(item)).join("")}</div>` : ""}
-  ${catalog.withMe.length ? `<div class="travel-item-group"><p class="travel-subhead">With you</p>${catalog.withMe.map((item) => this.renderWithMeItem(item)).join("")}</div>` : ""}
-  ${catalog.packingAttention.length === 0 && catalog.withMe.length === 0 ? `<div class="travel-empty"><p>No current items to show.</p><span>Packing remains the source of truth.</span></div>` : ""}
-</section>`;
-    }
-    renderAttentionItem(item) {
-      const { tripItem } = item.entry;
-      const action = tripItem.state === "need" ? "Mark ready" : tripItem.state === "ready" ? "Pack" : "With me";
-      const state = tripItem.state === "need" ? "Need" : tripItem.state === "ready" ? "Ready" : "Packed";
-      return `<div class="travel-item-row"><div><strong>${escapeHtml(item.entry.item.name)}</strong><small>${escapeHtml(state)} · ${escapeHtml(item.trip.name)}</small></div><button class="tc-button tc-button--quiet" type="button" data-today-item-action="advance" data-trip-item-id="${escapeHtml(tripItem.id)}">${action}</button></div>`;
-    }
-    renderWithMeItem(item) {
-      return `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(item.entry.item.name)}</strong><small>With me · ${escapeHtml(item.trip.name)}</small></div><span class="tc-chip">With me</span></div>`;
-    }
-    async setPreparation(container, id, completed, input) {
-      input.disabled = true;
-      try {
-        await this.service.setPreparationCompleted(id, completed);
-        await this.refresh(container);
-      } catch (error) {
-        console.error("Today preparation update failed.", error);
-        input.checked = !completed;
-        input.disabled = false;
-      }
-    }
-    async setTask(container, id, completed, input) {
-      input.disabled = true;
-      try {
-        await this.service.setTaskCompleted(id, completed);
-        await this.refresh(container);
-      } catch (error) {
-        console.error("Today task update failed.", error);
-        input.checked = !completed;
-        input.disabled = false;
-      }
-    }
-    async setGoal(container, id, completed, input) {
-      input.disabled = true;
-      try {
-        await this.service.setGoalCompleted(id, completed);
-        await this.refresh(container);
-      } catch (error) {
-        console.error("Today goal update failed.", error);
-        input.checked = !completed;
-        input.disabled = false;
-      }
-    }
-    async setHabit(container, id, tripId, date2, completed, input) {
-      input.disabled = true;
-      try {
-        await this.service.setHabitSatisfied(id, tripId, date2, completed);
-        await this.refresh(container);
-        Accessibility.announce(completed ? "Habit completed." : "Habit reopened.");
-      } catch (error) {
-        console.error("Today habit check-in failed.", error);
-        input.checked = !completed;
-        input.disabled = false;
-      }
-    }
-    async advanceItem(container, id, button) {
-      if (button.disabled)
-        return;
-      button.disabled = true;
-      try {
-        await this.service.advanceItem(id);
-        await this.refresh(container);
-      } catch (error) {
-        console.error("Today item update failed.", error);
-        button.disabled = false;
-      }
-    }
-    async refresh(container) {
-      const catalog = await this.service.catalog();
-      this.today = catalog.today;
-      const region = container.querySelector("[data-today-region]");
-      if (region)
-        region.outerHTML = this.render(catalog);
-    }
-  };
-
-  // src/presentation/inbox.ts
-  var InboxScreen = class {
-    constructor(service, router) {
-      this.service = service;
-      this.router = router;
-      this.container = null;
-      this.catalog = null;
-    }
-    async mount(container) {
-      const expectedHash = this.router.routeFor("inbox").hash;
-      this.container = container;
-      container.innerHTML = `<div class="screen" data-screen="inbox-loading"><div class="loading-state" role="status" aria-live="polite">Opening Inbox…</div></div>`;
-      try {
-        const catalog = await this.service.catalog();
-        if (window.location.hash !== expectedHash)
-          return;
-        this.catalog = catalog;
-        container.innerHTML = this.render(catalog);
-        this.bind(container);
-      } catch (error) {
-        console.error("Inbox failed to load.", error);
-        if (window.location.hash === expectedHash) {
-          container.innerHTML = `<div class="screen" data-screen="inbox-error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Inbox is unavailable</p><p>Ayana could not read your captured information from local storage.</p></section></div>`;
-        }
-      }
-    }
-    bind(container) {
-      const captureForm = container.querySelector("[data-inbox-capture-form]");
-      captureForm?.addEventListener("submit", (event) => {
+      root.addEventListener("submit", (event) => {
         event.preventDefault();
-        void this.capture(captureForm);
+        if (event.target instanceof HTMLFormElement) void this.saveCurrency(event.target);
       });
-      container.onclick = (event) => {
-        const target = event.target;
-        if (!(target instanceof Element))
-          return;
-        const organize = target.closest("[data-inbox-organize]");
-        if (organize?.dataset.inboxOrganize) {
-          this.openOrganizeDialog(organize.dataset.inboxOrganize);
-          return;
-        }
-        const remove = target.closest("[data-inbox-delete]");
-        if (remove?.dataset.inboxDelete)
-          void this.remove(remove.dataset.inboxDelete);
-      };
-      const dialog = container.querySelector("[data-inbox-dialog]");
-      const organizeForm = dialog?.querySelector("[data-inbox-organize-form]");
-      organizeForm?.addEventListener("submit", (event) => {
-        event.preventDefault();
-        void this.organize(organizeForm);
-      });
-      organizeForm?.querySelector("[name='destination']")?.addEventListener("change", () => {
-        this.syncOrganizeFields(organizeForm);
-      });
-      organizeForm?.querySelector("[name='documentScope']")?.addEventListener("change", () => {
-        this.syncOrganizeFields(organizeForm);
-      });
-      dialog?.querySelector("[data-inbox-dialog-close]")?.addEventListener("click", () => dialog.close());
-    }
-    render(catalog) {
-      const count = catalog.items.length;
-      return `
-<div class="screen inbox-screen" data-screen="inbox" data-inbox-region>
-  <header class="screen-header inbox-header">
-    <p class="eyebrow">Capture first · organise later</p>
-    <h1>Inbox</h1>
-    <p>Put travel information here without deciding what it is yet. Move it into its natural home when convenient.</p>
-  </header>
-
-  <section class="inbox-capture tc-card" aria-labelledby="inbox-capture-title">
-    <div class="inbox-capture__heading"><div><p class="kicker">Quick capture</p><h2 id="inbox-capture-title">Add anything</h2></div><span class="tc-chip">${count} unresolved</span></div>
-    <form class="inbox-capture__form" data-inbox-capture-form>
-      <label class="form-field inbox-capture__field"><span class="sr-only">Inbox item</span><textarea class="tc-field" name="content" rows="2" maxlength="1200" placeholder="Restaurant recommendation, booking reference, address, buy umbrella…" required></textarea></label>
-      <button class="tc-button tc-button--primary" type="submit">Capture</button>
-    </form>
-    <p class="form-message" data-inbox-message role="status" aria-live="polite"></p>
-  </section>
-
-  <section class="inbox-list-section" aria-labelledby="inbox-list-title">
-    <header class="today-section-heading"><div><p class="kicker">Unresolved</p><h2 id="inbox-list-title">Captured information</h2></div><span>${count ? "Newest first · organise only when useful." : "Nothing waiting to be organised."}</span></header>
-    ${count ? `<div class="inbox-list tc-card">${catalog.items.map((item) => this.renderItem(item)).join("")}</div>` : this.renderEmpty()}
-  </section>
-
-  ${this.renderOrganizeDialog(catalog)}
-</div>`;
-    }
-    renderItem(item) {
-      return `<article class="inbox-row" data-inbox-item-id="${escapeHtml(item.id)}">
-<div class="inbox-row__content"><p>${escapeHtml(item.content)}</p><small>Captured ${escapeHtml(this.formatCapturedAt(item.createdAt))}</small></div>
-<div class="inbox-row__actions"><button class="tc-button tc-button--quiet" type="button" data-inbox-organize="${escapeHtml(item.id)}">Organise</button><button class="tc-button tc-button--quiet" type="button" data-inbox-delete="${escapeHtml(item.id)}">Delete</button></div>
-      </article>`;
-    }
-    renderEmpty() {
-      return `<div class="inbox-empty tc-card tc-empty-state"><p class="empty-state__label">Inbox clear</p><p>Capture something whenever organising it immediately would slow you down.</p></div>`;
-    }
-    renderOrganizeDialog(catalog) {
-      const tripOptions = catalog.trips.map((trip) => `<option value="${escapeHtml(trip.id)}">${escapeHtml(trip.name)}</option>`).join("");
-      const noTrips = catalog.trips.length === 0;
-      const destinationOptions = noTrips ? `<optgroup label="Global"><option value="document">Document record</option></optgroup>` : `<optgroup label="Plan"><option value="preparation">Preparation</option><option value="task">Task</option><option value="itinerary">Itinerary event</option><option value="goal">Goal</option><option value="habit">Habit</option></optgroup><optgroup label="Packing"><option value="packing">Packing item</option></optgroup><optgroup label="Money"><option value="expense">Expense</option></optgroup><optgroup label="Remember"><option value="note">Note</option><option value="person">Person encountered</option><option value="place">Place visited</option></optgroup><optgroup label="Global"><option value="document">Document record</option></optgroup>`;
-      return `<dialog class="inbox-dialog tc-dialog" data-inbox-dialog aria-labelledby="inbox-organize-title">
-<form class="inbox-dialog__body" data-inbox-organize-form>
-  <input type="hidden" name="itemId" />
-  <header class="trip-dialog__header inbox-dialog__header"><div><p class="kicker">Organise later</p><h2 id="inbox-organize-title">Move to its natural home</h2></div><button class="dialog-close" type="button" data-inbox-dialog-close aria-label="Close">×</button></header>
-  <div class="inbox-dialog__fields">
-    <label class="form-field"><span>Captured information</span><textarea class="tc-field" name="content" rows="3" maxlength="1200" required></textarea></label>
-    <div class="inbox-dialog__grid">
-      ${noTrips ? "" : `<label class="form-field" data-inbox-trip-field><span>Trip</span><select class="tc-field" name="tripId" required>${tripOptions}</select></label>`}
-      <label class="form-field"><span>Move to</span><select class="tc-field" name="destination" required>${destinationOptions}</select></label>
-    </div>
-    ${noTrips ? `<div class="inbox-dialog__no-trips" data-inbox-trip-guidance><strong>No trip available for trip documents</strong><p>You can still save this capture as a reusable Document. Create a trip first for trip-specific tickets, bookings and references.</p></div>` : ""}
-    <label class="form-field inbox-organize-extra" data-inbox-itinerary-field hidden><span>When?</span><input class="tc-field" type="datetime-local" name="startsAtLocal" /></label>
-    <label class="form-field inbox-organize-extra" data-inbox-habit-field hidden><span>Cadence</span><select class="tc-field" name="cadence"><option value="flexible">Flexible</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>
-    <div class="inbox-organize-extra inbox-money-fields" data-inbox-money-field hidden><label class="form-field"><span>Amount</span><input class="tc-field" type="number" name="amount" min="0.01" step="0.01" inputmode="decimal" /></label><label class="form-field"><span>Category</span><input class="tc-field" type="text" name="categoryName" maxlength="80" placeholder="Optional" /></label></div>
-    <div class="inbox-organize-extra inbox-document-fields" data-inbox-document-field hidden><label class="form-field"><span>Document scope</span><select class="tc-field" name="documentScope">${noTrips ? `<option value="reusable">Reusable document</option>` : `<option value="trip">This trip</option><option value="reusable">Reusable across trips</option>`}</select></label><label class="form-field"><span>Document type</span><select class="tc-field" name="documentKind"><option value="other">Other</option><option value="passport">Passport</option><option value="ticket">Ticket</option><option value="booking">Booking</option><option value="insurance">Insurance</option><option value="permit">Permit</option></select></label><label class="form-field"><span>Reference</span><input class="tc-field" type="text" name="documentReference" maxlength="180" /></label><label class="form-field"><span>External link</span><input class="tc-field" type="url" name="documentUrl" maxlength="1000" placeholder="https://…" /></label><label class="form-field"><span>Notes</span><textarea class="tc-field" name="documentNotes" rows="2" maxlength="1500"></textarea></label></div>
-    <p class="form-message" data-inbox-dialog-message role="status" aria-live="polite"></p>
-  </div>
-  <footer class="inbox-dialog__footer"><span class="inbox-dialog__hint">The Inbox copy is removed only after the destination record is saved.</span><button class="tc-button tc-button--primary" type="submit">Move item</button></footer>
-</form>
-      </dialog>`;
-    }
-    async capture(form) {
-      const field = form.elements.namedItem("content");
-      const button = form.querySelector("button[type='submit']");
-      if (!(field instanceof HTMLTextAreaElement) || !button)
-        return;
-      button.disabled = true;
-      this.setMessage("", false);
-      try {
-        await this.service.capture(field.value);
-        field.value = "";
-        await this.refresh();
-        this.setMessage("Captured.", false);
-        this.container?.querySelector("[data-inbox-capture-form] textarea")?.focus();
-      } catch (error) {
-        this.setMessage(this.errorMessage(error), true);
-        button.disabled = false;
-      }
-    }
-    openOrganizeDialog(id) {
-      if (!this.container || !this.catalog)
-        return;
-      const item = this.catalog.items.find((candidate) => candidate.id === id);
-      const dialog = this.container.querySelector("[data-inbox-dialog]");
-      const form = dialog?.querySelector("[data-inbox-organize-form]");
-      if (!item || !dialog || !form)
-        return;
-      const idField = form.elements.namedItem("itemId");
-      const content = form.elements.namedItem("content");
-      if (idField instanceof HTMLInputElement)
-        idField.value = item.id;
-      if (content instanceof HTMLTextAreaElement)
-        content.value = item.content;
-      const message = form.querySelector("[data-inbox-dialog-message]");
-      if (message) {
-        message.textContent = "";
-        message.classList.remove("is-error");
-      }
-      this.syncOrganizeFields(form);
-      Accessibility.openDialog(dialog);
-      window.setTimeout(() => content instanceof HTMLTextAreaElement && content.focus(), 0);
-    }
-    syncOrganizeFields(form) {
-      const destination = form.elements.namedItem("destination");
-      const value = destination instanceof HTMLSelectElement ? destination.value : "";
-      const itinerary = form.querySelector("[data-inbox-itinerary-field]");
-      const habit = form.querySelector("[data-inbox-habit-field]");
-      const money = form.querySelector("[data-inbox-money-field]");
-      const documentFields = form.querySelector("[data-inbox-document-field]");
-      const tripField = form.querySelector("[data-inbox-trip-field]");
-      const trip = form.elements.namedItem("tripId");
-      const documentScope = form.elements.namedItem("documentScope");
-      const isDocument = value === "document";
-      const isTripDocument = isDocument && documentScope instanceof HTMLSelectElement && documentScope.value === "trip";
-      if (itinerary)
-        itinerary.hidden = value !== "itinerary";
-      if (habit)
-        habit.hidden = value !== "habit";
-      if (money)
-        money.hidden = value !== "expense";
-      if (documentFields)
-        documentFields.hidden = !isDocument;
-      if (tripField)
-        tripField.hidden = isDocument && !isTripDocument;
-      if (trip instanceof HTMLSelectElement)
-        trip.required = !isDocument || isTripDocument;
-      const when = form.elements.namedItem("startsAtLocal");
-      if (when instanceof HTMLInputElement)
-        when.required = value === "itinerary";
-      const amount = form.elements.namedItem("amount");
-      if (amount instanceof HTMLInputElement)
-        amount.required = value === "expense";
-    }
-    async organize(form) {
-      const itemId = form.elements.namedItem("itemId");
-      const content = form.elements.namedItem("content");
-      const tripId = form.elements.namedItem("tripId");
-      const destination = form.elements.namedItem("destination");
-      const when = form.elements.namedItem("startsAtLocal");
-      const cadence = form.elements.namedItem("cadence");
-      const amount = form.elements.namedItem("amount");
-      const categoryName = form.elements.namedItem("categoryName");
-      const documentScope = form.elements.namedItem("documentScope");
-      const documentKind = form.elements.namedItem("documentKind");
-      const documentReference = form.elements.namedItem("documentReference");
-      const documentUrl = form.elements.namedItem("documentUrl");
-      const documentNotes = form.elements.namedItem("documentNotes");
-      const submit = form.querySelector("button[type='submit']");
-      const message = form.querySelector("[data-inbox-dialog-message]");
-      if (!(itemId instanceof HTMLInputElement) || !(content instanceof HTMLTextAreaElement) || !(destination instanceof HTMLSelectElement) || !submit)
-        return;
-      submit.disabled = true;
-      if (message) {
-        message.textContent = "";
-        message.classList.remove("is-error");
-      }
-      try {
-        const current = await this.service.get(itemId.value);
-        if (!current)
-          throw new Error("Inbox item not found.");
-        if (content.value !== current.content)
-          await this.service.update(current.id, content.value);
-        const input = {
-          destination: destination.value,
-          ...tripId instanceof HTMLSelectElement && tripId.value ? { tripId: tripId.value } : {},
-          ...when instanceof HTMLInputElement && when.value ? { startsAtLocal: when.value } : {},
-          ...cadence instanceof HTMLSelectElement ? { cadence: cadence.value } : {},
-          ...amount instanceof HTMLInputElement && amount.value ? { amount: Number(amount.value) } : {},
-          ...categoryName instanceof HTMLInputElement && categoryName.value.trim() ? { categoryName: categoryName.value } : {},
-          ...documentScope instanceof HTMLSelectElement ? { documentScope: documentScope.value } : {},
-          ...documentKind instanceof HTMLSelectElement ? { documentKind: documentKind.value } : {},
-          ...documentReference instanceof HTMLInputElement && documentReference.value.trim() ? { documentReference: documentReference.value } : {},
-          ...documentUrl instanceof HTMLInputElement && documentUrl.value.trim() ? { documentUrl: documentUrl.value } : {},
-          ...documentNotes instanceof HTMLTextAreaElement && documentNotes.value.trim() ? { documentNotes: documentNotes.value } : {}
-        };
-        await this.service.organize(itemId.value, input);
-        form.closest("dialog")?.close();
-        await this.refresh();
-        this.setMessage(`Moved to ${this.service.destinationLabel(input.destination)}.`, false);
-      } catch (error) {
-        if (message) {
-          message.textContent = this.errorMessage(error);
-          message.classList.add("is-error");
-        }
-        submit.disabled = false;
-      }
-    }
-    async remove(id) {
-      if (!window.confirm("Delete this Inbox item?"))
-        return;
-      try {
-        await this.service.delete(id);
-        await this.refresh();
-        Accessibility.announce("Inbox item deleted.");
-      } catch (error) {
-        this.setMessage(this.errorMessage(error), true);
-      }
+      await this.refresh();
     }
     async refresh() {
-      if (!this.container)
-        return;
-      this.catalog = await this.service.catalog();
-      this.container.innerHTML = this.render(this.catalog);
-      this.bind(this.container);
+      const [status, snapshots, currency, storage] = await Promise.all([
+        this.context.deps.safety.status(),
+        this.context.deps.safety.list(),
+        this.context.deps.settings.getDefaultCurrency(),
+        this.context.deps.storage.check().catch(() => ({ databaseOk: false, persistenceStatus: "unsupported" }))
+      ]);
+      this.storage = storage;
+      this.status = status;
+      this.snapshots = snapshots;
+      this.currency = currency;
+      this.paint();
     }
-    setMessage(text, error) {
-      const message = this.container?.querySelector("[data-inbox-message]");
-      if (!message)
-        return;
-      message.textContent = text;
-      message.classList.toggle("is-error", error);
-    }
-    errorMessage(error) {
-      return error instanceof Error ? error.message : "That Inbox action could not be completed.";
-    }
-    formatCapturedAt(iso) {
-      const date2 = new Date(iso);
-      const now = /* @__PURE__ */ new Date();
-      const sameDay = date2.getFullYear() === now.getFullYear() && date2.getMonth() === now.getMonth() && date2.getDate() === now.getDate();
-      return sameDay ? Format.time(iso) : Format.compactDateTime(iso);
-    }
-  };
+    paint() {
+      if (!this.root || !this.status) return;
+      const theme = kernel.themePreference();
+      const chosen = shortcut();
+      const status = this.status;
+      morph(this.root, html`<div class="page settings">
+            <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
+            <header class="page-head"><h1 class="page-head__title" tabindex="-1" data-focus-target>Settings</h1></header>
 
-  // src/presentation/money.ts
-  var TripScopedController = class {
-    constructor() {
-      this.tripId = null;
-      this.tripDataChanged = null;
-    }
-    useTrip(tripId) {
-      this.tripId = tripId;
-    }
-    setTripDataChangedHandler(handler) {
-      this.tripDataChanged = handler;
-    }
-    async notifyTripDataChanged(container, tripId = this.tripId) {
-      if (!tripId || !this.tripDataChanged)
-        return;
-      try {
-        await this.tripDataChanged(container, tripId);
-      } catch (error) {
-        console.error("Trip derived summary refresh failed.", error);
-      }
-    }
-  };
-  var MoneyController = class extends TripScopedController {
-    constructor(money) {
-      super();
-      this.money = money;
-      this.tripTimeZone = null;
-    }
-    useTrip(tripId, tripTimeZone = null) {
-      super.useTrip(tripId);
-      this.tripTimeZone = tripId ? tripTimeZone : null;
-    }
-    render(catalog, tripTimeZone = Temporal.systemTimeZone()) {
-      const currency2 = catalog.settings.currency;
-      const budget = catalog.summary.planned;
-      const remaining = catalog.summary.remaining;
-      const actual = catalog.summary.actual;
-      const categoryOptions = catalog.categories.map((category) => `<option value="${escapeHtml(category.name)}"></option>`).join("");
-      const pendingLabel = catalog.summary.payableCount ? `${catalog.summary.payableCount} pending${catalog.summary.payableAmount ? ` · ${Format.currency(catalog.summary.payableAmount, currency2)}` : ""}` : "No pending payments";
-      const anchorValue = remaining === void 0 ? Format.currency(actual, currency2) : this.formatSignedMoney(remaining, currency2);
-      const anchorLabel = remaining === void 0 ? "spent so far" : remaining < 0 ? "over budget" : "remaining";
-      const budgetProgress = budget && budget > 0 ? Math.min(100, Math.max(0, actual / budget * 100)) : 0;
-      return `<div class="money-workspace money-workspace--instrument" data-money-workspace>
-<section class="money-position" aria-labelledby="money-position-title">
-  <div class="money-position__main">
-    <p class="kicker">Financial position · ${escapeHtml(currency2)}</p>
-    <h2 id="money-position-title">${escapeHtml(anchorValue)}</h2>
-    <p class="money-position__label">${escapeHtml(anchorLabel)}</p>
-    ${budget !== void 0 ? `<div class="money-position__track" aria-label="${Math.round(budgetProgress)}% of budget spent"><i style="width:${budgetProgress}%"></i></div>` : `<p class="money-position__hint">Set a trip budget when you want remaining money to become the primary signal.</p>`}
-  </div>
-  <div class="money-position__facts">
-    <div><span>Spent</span><strong>${escapeHtml(Format.currency(actual, currency2))}</strong><small>${catalog.expenses.length} ${catalog.expenses.length === 1 ? "expense" : "expenses"}</small></div>
-    <div><span>Budget</span><strong>${budget === void 0 ? "—" : escapeHtml(Format.currency(budget, currency2))}</strong><small>${budget === void 0 ? "Not set" : "Planned for trip"}</small></div>
-    <div><span>Today</span><strong>${escapeHtml(Format.currency(catalog.summary.spentToday, currency2))}</strong><small>${escapeHtml(pendingLabel)}</small></div>
-  </div>
-</section>
+            <a class="card card--link guide-link" href="#/guide">
+                <span class="chapter__medal" aria-hidden="true">${icon("help", "icon icon--sm")}</span>
+                <span><strong>How Ayana works</strong><small>Every part, every gesture, with examples to try</small></span>
+                ${icon("arrow", "icon icon--sm")}
+            </a>
 
-<section class="money-ledger" aria-labelledby="money-ledger-title">
-  <div class="money-ledger__head">
-    <div><p class="kicker">Ledger</p><h3 id="money-ledger-title">Spending</h3></div>
-    <span>${catalog.expenses.length ? "Newest first" : "No entries yet"}</span>
-  </div>
-  <div class="money-ledger__body">
-    <aside class="money-capture" aria-label="Record an expense">
-      <p class="money-capture__number">01</p>
-      <div><span class="money-capture__eyebrow">Quick entry</span><h4>Record spend</h4><p>Amount first. Everything else can wait.</p></div>
-      <form class="money-expense-capture" data-money-expense-form novalidate>
-        <label class="form-field money-expense-amount"><span>Amount</span><input class="tc-field" type="number" name="amount" min="0.01" step="0.01" inputmode="decimal" required placeholder="0.00" /></label>
-        <label class="form-field"><span>Category</span><input class="tc-field" type="text" name="categoryName" maxlength="80" list="money-category-list" placeholder="Optional" /></label>
-        <button class="tc-button tc-button--primary" type="submit">Add expense</button>
-        <details class="money-expense-more"><summary>More details</summary><div class="money-expense-more__grid">
-          <label class="form-field"><span>Date</span><input class="tc-field" type="date" name="occurredOn" value="${escapeHtml(Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), tripTimeZone))}" /></label>
-          <label class="form-field"><span>Place</span><input class="tc-field" type="text" name="place" maxlength="180" /></label>
-          <label class="form-field"><span>Payment method</span><input class="tc-field" type="text" name="paymentMethod" maxlength="100" placeholder="Optional" /></label>
-          <label class="form-field money-expense-note"><span>Note</span><textarea class="tc-field" name="note" rows="2" maxlength="1200"></textarea></label>
-        </div></details>
-        <p class="form-message money-form-message" data-money-expense-message role="status" aria-live="polite"></p>
-      </form>
-      <datalist id="money-category-list">${categoryOptions}</datalist>
-    </aside>
-    <div class="money-ledger__entries">
-      ${catalog.expenses.length ? `<div class="money-expense-list">${catalog.expenses.map((entry) => this.renderExpense(entry, currency2)).join("")}</div>` : `<div class="money-empty tc-empty-state"><p class="empty-state__label">The ledger is clear</p><p>Add an expense when you spend.</p></div>`}
-    </div>
-  </div>
-</section>
+            <section class="card">
+                <h2 class="card__title">Look</h2>
+                <div class="segmented segmented--full" role="radiogroup" aria-label="Theme">
+                    ${["system", "light", "dark"].map((value) => html`<button class="segmented__item ${theme === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${theme === value ? "true" : "false"}" data-act="theme" data-theme="${value}">${value === "system" ? "Automatic" : value === "light" ? "Light" : "Dark"}</button>`)}
+                </div>
+            </section>
 
-<section class="money-controls" aria-label="Financial planning and controls">
-  <div class="money-controls__heading"><p class="kicker">Planning layer</p><h3>Budget, obligations & allocation</h3><p>Budget and obligations stay here, away from everyday expense capture.</p></div>
+            <section class="card" aria-labelledby="shortcut-title">
+                <h2 class="card__title" id="shortcut-title">Shortcut in the bar</h2>
+                <p class="card__sub">The part you tend most, one tap away. It opens the journey in focus at the moment that fits.</p>
+                <div class="shortcut-options" role="radiogroup" aria-labelledby="shortcut-title">
+                    ${SHORTCUTS.map((option) => html`<button class="option ${chosen === option.choice ? "is-on" : ""}" type="button" role="radio" aria-checked="${chosen === option.choice ? "true" : "false"}" data-act="shortcut" data-choice="${option.choice}">
+                        ${icon(option.icon)}<span><strong>${option.label}</strong><small>${option.hint}</small></span>
+                    </button>`)}
+                </div>
+            </section>
 
-  <details class="money-drawer" ${budget === void 0 ? "open" : ""}>
-    <summary><span><b>Budget</b><small>${budget === void 0 ? "Not set" : escapeHtml(Format.currency(budget, currency2))}</small></span><span>Trip ceiling</span></summary>
-    <div class="money-drawer__content">
-      <form class="money-budget-form" data-money-settings-form novalidate>
-        <label class="form-field"><span>Budget</span><input class="tc-field" type="number" name="budgetAmount" min="0" step="0.01" inputmode="decimal" value="${budget === void 0 ? "" : escapeHtml(String(budget))}" placeholder="Optional" /></label>
-        <label class="form-field money-currency-field"><span>Currency</span><input class="tc-field" type="text" name="currency" minlength="3" maxlength="3" value="${escapeHtml(currency2)}" autocomplete="off" required ${catalog.currencyLocked ? 'readonly aria-readonly="true"' : ""} /><small>${catalog.currencyLocked ? "Locked while this trip has budget, expenses, category budgets or planned payments. Clear those Money records first to change currency." : "Three-letter currency using two decimal places, such as INR, USD or EUR."}</small></label>
-        <button class="tc-button" type="submit">Save budget</button>
-        <p class="form-message" data-money-settings-message role="status" aria-live="polite"></p>
-      </form>
-    </div>
-  </details>
+            <section class="card">
+                <h2 class="card__title">Money</h2>
+                <form class="form form--inline" data-currency-form>
+                    <label class="field"><span class="field__label">Currency for new journeys</span><input name="currency" maxlength="3" value="${this.currency}" autocapitalize="characters"></label>
+                    <button class="btn btn--quiet" type="submit">Save</button>
+                </form>
+            </section>
 
-  <details class="money-drawer">
-    <summary><span><b>Planned payments</b><small>${escapeHtml(pendingLabel)}</small></span><span>Future obligations</span></summary>
-    <div class="money-drawer__content money-payables">
-      <form class="money-payable-form" data-money-payable-form novalidate>
-        <label class="form-field"><span>What?</span><input class="tc-field" type="text" name="title" maxlength="180" required placeholder="e.g. Hotel balance" /></label>
-        <label class="form-field"><span>Amount</span><input class="tc-field" type="number" name="amount" min="0.01" step="0.01" inputmode="decimal" placeholder="Optional" /></label>
-        <label class="form-field"><span>Category</span><input class="tc-field" type="text" name="categoryName" maxlength="80" list="money-category-list" placeholder="Optional" /></label>
-        <button class="tc-button" type="submit">Add</button>
-        <details class="money-expense-more"><summary>More details</summary><div class="money-expense-more__grid"><label class="form-field"><span>Due date</span><input class="tc-field" type="date" name="dueDate" /></label><label class="form-field money-expense-note"><span>Notes</span><textarea class="tc-field" name="notes" rows="2" maxlength="1200"></textarea></label></div></details>
-        <p class="form-message" data-money-payable-message role="status" aria-live="polite"></p>
-      </form>
-      ${catalog.payables.length ? `<div class="money-expense-list">${catalog.payables.map((entry) => this.renderPayable(entry, currency2)).join("")}</div>` : `<div class="money-empty tc-empty-state"><p class="empty-state__label">No pending payments</p><p>Add only obligations that still need to be settled.</p></div>`}
-    </div>
-  </details>
+            <section class="card safety ${status.suggestExport ? "is-attention" : ""}">
+                <h2 class="card__title">${icon("shield")} Keeping your data safe</h2>
+                <p class="card__sub">Everything lives only in this browser. Ayana quietly keeps ${plural2(this.snapshots.length, "snapshot")} here${status.lastCheckpointAt ? `, the latest ${ago(status.lastCheckpointAt)}` : ""}.
+                ${status.lastExportedAt ? ` Last file backup ${ago(status.lastExportedAt)}.` : " You haven't saved a backup file yet."}</p>
+                ${this.storage ? html`<p class="storage-line ${this.storage.databaseOk ? "" : "is-bad"}">${this.storage.databaseOk ? this.storage.persistenceStatus === "granted" ? "This browser has promised to keep it, even when space runs low." : "This browser may clear it if space runs low, so a backup file matters." : "This browser couldn't read or write its storage just now. Save a backup file if you can."}</p>` : ""}
+                ${status.suggestExport ? html`<p class="notice">Save a backup file somewhere safe (a cloud drive or email to yourself), so clearing this browser can't erase your journeys.</p>` : ""}
+                <div class="card__actions">
+                    <button class="btn btn--primary" type="button" data-act="export">${icon("download")} Save backup file</button>
+                    <label class="btn btn--quiet">${icon("upload")} Restore from file<input class="visually-hidden" type="file" accept="application/json,.json" data-restore-file></label>
+                </div>
+                <p class="muted small">A backup file also moves Ayana to another browser or device: save it here, restore it there.</p>
+                ${this.snapshots.length ? html`<details class="fold">
+                    <summary>Snapshots <span class="fold__count">${this.snapshots.length}</span></summary>
+                    <ul class="snapshots" role="list">${this.snapshots.map((snapshot) => html`<li data-key="${snapshot.id}">
+                        <span><strong>${ago(snapshot.createdAt)}</strong><small>${plural2(snapshot.tripCount, "journey")} · ${plural2(snapshot.recordCount, "record")}</small></span>
+                        <button class="btn btn--quiet btn--small" type="button" data-act="restore-snapshot" data-id="${snapshot.id}">Restore</button>
+                    </li>`)}</ul>
+                </details>` : ""}
+            </section>
 
-  <details class="money-drawer">
-    <summary><span><b>Category budgets</b><small>${catalog.categorySummaries.length ? `${catalog.categorySummaries.length} active` : "No allocations"}</small></span><span>Allocation</span></summary>
-    <div class="money-drawer__content money-categories">
-      <form class="money-category-form" data-money-category-form novalidate>
-        <label class="form-field"><span>Category</span><input class="tc-field" type="text" name="categoryName" maxlength="80" list="money-category-list" required placeholder="e.g. Food" /></label>
-        <label class="form-field"><span>Planned</span><input class="tc-field" type="number" name="amount" min="0.01" step="0.01" inputmode="decimal" required placeholder="0.00" /></label>
-        <button class="tc-button" type="submit">Set</button>
-        <p class="form-message" data-money-category-message role="status" aria-live="polite"></p>
-      </form>
-      ${this.renderCategoryComparison(catalog, currency2)}
-    </div>
-  </details>
+            <nav class="card card--list" aria-label="Libraries">
+                <a class="list-link" href="#/things">${icon("bag")}<span>Your things</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/people">${icon("pin")}<span>People</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/documents">${icon("passport")}<span>Documents</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/inbox">${icon("inbox")}<span>Inbox</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/journeys">${icon("route")}<span>All journeys</span>${icon("arrow", "icon icon--sm")}</a>
+            </nav>
 
-  <details class="money-drawer">
-    <summary><span><b>Categories</b><small>${catalog.categoryManagement.length ? `${catalog.categoryManagement.length} saved` : "None yet"}</small></span><span>Names & lifecycle</span></summary>
-    <div class="money-drawer__content money-categories">
-      <p class="itinerary-more__hint">Categories are shared across trips. Renaming changes the label everywhere; deletion is available only when nothing references the category.</p>
-      ${catalog.categoryManagement.length ? `<div class="more-entity-list">${catalog.categoryManagement.map((entry) => this.renderCategoryManager(entry)).join("")}</div>` : `<div class="money-empty tc-empty-state"><p class="empty-state__label">No categories yet</p><p>Categories are created when first used and removed automatically when their final reference disappears.</p></div>`}
-      <p class="form-message" data-money-category-manager-message role="status" aria-live="polite"></p>
-    </div>
-  </details>
-</section>
-${this.renderExpenseDialog(catalog)}
-      </div>`;
+            <p class="colophon">Ayana · local-first, on this device</p>
+        </div>`);
     }
-    handleClick(container, target) {
-      const edit = target.closest("[data-money-expense-edit]");
-      if (edit?.dataset.moneyExpenseEdit) {
-        void this.openExpenseEditor(container, edit.dataset.moneyExpenseEdit);
-        return true;
-      }
-      const remove = target.closest("[data-money-expense-delete]");
-      if (remove?.dataset.moneyExpenseDelete) {
-        void this.deleteExpense(container, remove.dataset.moneyExpenseDelete);
-        return true;
-      }
-      const deleteBudget = target.closest("[data-money-category-budget-delete]");
-      if (deleteBudget?.dataset.moneyCategoryBudgetDelete) {
-        void this.deleteCategoryBudget(container, deleteBudget.dataset.moneyCategoryBudgetDelete);
-        return true;
-      }
-      const payablePaid = target.closest("[data-money-payable-paid]");
-      if (payablePaid?.dataset.moneyPayablePaid) {
-        void this.markPayablePaid(container, payablePaid.dataset.moneyPayablePaid, false, payablePaid);
-        return true;
-      }
-      const payablePaidExpense = target.closest("[data-money-payable-paid-expense]");
-      if (payablePaidExpense?.dataset.moneyPayablePaidExpense) {
-        void this.markPayablePaid(container, payablePaidExpense.dataset.moneyPayablePaidExpense, true, payablePaidExpense);
-        return true;
-      }
-      const payableDelete = target.closest("[data-money-payable-delete]");
-      if (payableDelete?.dataset.moneyPayableDelete) {
-        void this.deletePayable(container, payableDelete.dataset.moneyPayableDelete);
-        return true;
-      }
-      const categoryDelete = target.closest("[data-money-category-delete]");
-      if (categoryDelete?.dataset.moneyCategoryDelete) {
-        void this.deleteCategory(container, categoryDelete.dataset.moneyCategoryDelete);
-        return true;
-      }
-      const close = target.closest("[data-money-expense-dialog-close]");
-      if (close) {
-        container.querySelector("[data-money-expense-dialog]")?.close();
-        return true;
-      }
-      return false;
-    }
-    handleSubmit(container, form) {
-      if (form.matches("[data-money-expense-form]")) {
-        void this.createExpense(container, form);
-        return true;
-      }
-      if (form.matches("[data-money-settings-form]")) {
-        void this.saveSettings(container, form);
-        return true;
-      }
-      if (form.matches("[data-money-category-form]")) {
-        void this.saveCategoryBudget(container, form);
-        return true;
-      }
-      if (form.matches("[data-money-category-rename-form]")) {
-        void this.renameCategory(container, form);
-        return true;
-      }
-      if (form.matches("[data-money-payable-form]")) {
-        void this.createPayable(container, form);
-        return true;
-      }
-      if (form.matches("[data-money-expense-edit-form]")) {
-        void this.updateExpense(container, form);
-        return true;
-      }
-      return false;
-    }
-    renderCategoryManager(entry) {
-      const usage = [entry.expenseCount ? `${entry.expenseCount} expense${entry.expenseCount === 1 ? "" : "s"}` : "", entry.budgetCount ? `${entry.budgetCount} budget${entry.budgetCount === 1 ? "" : "s"}` : "", entry.payableCount ? `${entry.payableCount} payment${entry.payableCount === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") || "Unused";
-      return `<form class="more-entity-row" data-money-category-rename-form novalidate><input type="hidden" name="categoryId" value="${escapeHtml(entry.category.id)}" /><label class="form-field"><span>Category name</span><input class="tc-field" name="categoryName" maxlength="80" value="${escapeHtml(entry.category.name)}" required /></label><span>${escapeHtml(usage)}</span><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="submit">Rename</button><button class="tc-button tc-button--quiet" type="button" data-money-category-delete="${escapeHtml(entry.category.id)}" ${entry.referenceCount ? `disabled aria-disabled="true" title="Remove or reassign ${entry.referenceCount} reference${entry.referenceCount === 1 ? "" : "s"} first"` : ""}>Delete</button></div></form>`;
-    }
-    async renameCategory(container, form) {
-      const id = form.elements.namedItem("categoryId");
-      const name = form.elements.namedItem("categoryName");
-      if (!(id instanceof HTMLInputElement) || !(name instanceof HTMLInputElement)) return;
+    async saveCurrency(form) {
       try {
-        await this.money.renameCategory(id.value, name.value);
-        await this.refresh(container);
-        Accessibility.announce("Expense category renamed.");
+        this.currency = await this.context.deps.settings.setDefaultCurrency(formValue(form, "currency"));
+        toast(`New journeys will use ${this.currency}`, void 0, "good");
+        this.paint();
       } catch (error) {
-        const message = container.querySelector("[data-money-category-manager-message]");
-        if (message) {
-          message.textContent = this.errorMessage(error);
-          message.classList.add("is-error");
-        }
+        toast(errorMessage(error), void 0, "bad");
       }
     }
-    async deleteCategory(container, id) {
-      try {
-        await this.money.deleteCategory(id);
-        await this.refresh(container);
-        Accessibility.announce("Expense category deleted.");
-      } catch (error) {
-        const message = container.querySelector("[data-money-category-manager-message]");
-        if (message) {
-          message.textContent = this.errorMessage(error);
-          message.classList.add("is-error");
-        }
-      }
-    }
-    renderExpense(entry, currency2) {
-      const expense = entry.expense;
-      const meta = [entry.category?.name ?? "Uncategorised", Format.date(expense.occurredOn, false), expense.place, expense.paymentMethod].filter(Boolean).join(" · ");
-      return `<article class="money-expense-row tc-list-row" data-object-kind="expense" data-expense-id="${escapeHtml(expense.id)}"><div class="money-expense-row__main"><strong>${escapeHtml(Format.currency(expense.amount, currency2))}</strong><span>${escapeHtml(meta)}</span>${expense.note ? `<p>${escapeHtml(expense.note)}</p>` : ""}</div><div class="money-expense-row__actions"><button class="tc-button tc-button--quiet" type="button" data-money-expense-edit="${escapeHtml(expense.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-money-expense-delete="${escapeHtml(expense.id)}">Delete</button></div></article>`;
-    }
-    renderPayable(entry, currency2) {
-      const payable = entry.payable;
-      const meta = [entry.category?.name, payable.amount !== void 0 ? Format.currency(payable.amount, currency2) : void 0, payable.dueDate ? `Due ${Format.date(payable.dueDate, false)}` : void 0, payable.expenseId ? "Expense linked" : void 0].filter(Boolean).join(" · ");
-      return `<article class="money-expense-row${payable.paid ? " is-paid" : ""}" data-object-kind="payable" data-payable-state="${payable.paid ? "paid" : "pending"}" data-payable-id="${escapeHtml(payable.id)}"><div class="money-expense-row__main"><strong>${escapeHtml(payable.title)}</strong>${meta ? `<span>${escapeHtml(meta)}</span>` : ""}${payable.notes ? `<p>${escapeHtml(payable.notes)}</p>` : ""}</div><div class="money-expense-row__actions">${payable.paid ? `<span class="tc-chip tc-chip--accent">Paid</span>` : `<button class="tc-button tc-button--quiet" type="button" data-money-payable-paid="${escapeHtml(payable.id)}">Mark paid</button>${payable.amount !== void 0 ? `<button class="tc-button tc-button--quiet" type="button" data-money-payable-paid-expense="${escapeHtml(payable.id)}">Paid + expense</button>` : ""}`}<button class="tc-button tc-button--quiet" type="button" data-money-payable-delete="${escapeHtml(payable.id)}">Delete</button></div></article>`;
-    }
-    renderCategoryComparison(catalog, currency2) {
-      if (!catalog.categorySummaries.length && catalog.uncategorizedActual === 0)
-        return `<div class="money-category-empty"><p>No category activity yet.</p></div>`;
-      const rows = catalog.categorySummaries.map((entry) => `<div class="money-category-row"><div><strong>${escapeHtml(entry.category.name)}</strong><small>${entry.budget ? "Category budget" : "Actual only"}</small></div><span>${entry.budget ? escapeHtml(Format.currency(entry.budget.amount, currency2)) : "—"}</span><span>${escapeHtml(Format.currency(entry.actual, currency2))}</span><span class="${entry.remaining !== void 0 && entry.remaining < 0 ? "is-negative" : ""}">${entry.remaining === void 0 ? "—" : escapeHtml(this.formatSignedMoney(entry.remaining, currency2))}</span>${entry.budget ? `<button class="money-category-remove" type="button" data-money-category-budget-delete="${escapeHtml(entry.budget.id)}" aria-label="Remove ${escapeHtml(entry.category.name)} budget">×</button>` : `<span></span>`}</div>`).join("");
-      const uncategorized = catalog.uncategorizedActual > 0 ? `<div class="money-category-row"><div><strong>Uncategorised</strong><small>Actual only</small></div><span>—</span><span>${escapeHtml(Format.currency(catalog.uncategorizedActual, currency2))}</span><span>—</span><span></span></div>` : "";
-      return `<div class="money-category-table"><div class="money-category-head"><span>Category</span><span>Planned</span><span>Actual</span><span>Remaining</span><span></span></div>${rows}${uncategorized}</div>`;
-    }
-    renderExpenseDialog(catalog) {
-      const categoryOptions = catalog.categories.map((category) => `<option value="${escapeHtml(category.name)}"></option>`).join("");
-      return `<dialog class="money-dialog tc-dialog" data-money-expense-dialog aria-labelledby="money-expense-edit-title"><form class="money-dialog__body" data-money-expense-edit-form novalidate><input type="hidden" name="expenseId" /><header class="trip-dialog__header"><div><p class="kicker">Expense</p><h2 id="money-expense-edit-title">Edit expense</h2></div><button class="dialog-close" type="button" data-money-expense-dialog-close aria-label="Close">×</button></header><div class="money-dialog__fields"><div class="money-dialog__grid"><label class="form-field"><span>Amount</span><input class="tc-field" type="number" name="amount" min="0.01" step="0.01" required /></label><label class="form-field"><span>Category</span><input class="tc-field" type="text" name="categoryName" maxlength="80" list="money-edit-category-list" /></label><label class="form-field"><span>Date</span><input class="tc-field" type="date" name="occurredOn" required /></label><label class="form-field"><span>Place</span><input class="tc-field" type="text" name="place" maxlength="180" /></label><label class="form-field"><span>Payment method</span><input class="tc-field" type="text" name="paymentMethod" maxlength="100" /></label></div><label class="form-field"><span>Note</span><textarea class="tc-field" name="note" rows="3" maxlength="1200"></textarea></label><p class="form-message" data-money-edit-message role="status" aria-live="polite"></p></div><datalist id="money-edit-category-list">${categoryOptions}</datalist><footer class="trip-dialog__footer"><button class="tc-button" type="button" data-money-expense-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save changes</button></footer></form></dialog>`;
-    }
-    async createExpense(container, form) {
-      if (!this.tripId)
-        return;
-      const button = form.querySelector("button[type='submit']");
-      if (button)
-        button.disabled = true;
-      this.setFormMessage(form, "", false);
-      try {
-        const created = await this.money.createExpense(this.tripId, this.expenseInput(form));
-        await this.refresh(container, { selector: `[data-expense-id="${created.id}"]`, kind: "enter" });
-        Accessibility.announce("Expense added.");
-        const next = container.querySelector("[data-money-expense-form]");
-        if (next)
-          this.setFormMessage(next, "Expense added.", false);
-        next?.querySelector("input[name='amount']")?.focus();
-      } catch (error) {
-        this.setFormMessage(form, this.errorMessage(error), true);
-        if (button)
-          button.disabled = false;
-      }
-    }
-    async createPayable(container, form) {
-      if (!this.tripId)
-        return;
-      const title = form.elements.namedItem("title");
-      const amount = form.elements.namedItem("amount");
-      const category = form.elements.namedItem("categoryName");
-      const due = form.elements.namedItem("dueDate");
-      const notes = form.elements.namedItem("notes");
-      if (!(title instanceof HTMLInputElement))
-        return;
-      try {
-        await this.money.createPayable(this.tripId, {
-          title: title.value,
-          ...amount instanceof HTMLInputElement && amount.value ? { amount: Number(amount.value) } : {},
-          ...category instanceof HTMLInputElement && category.value.trim() ? { categoryName: category.value } : {},
-          ...due instanceof HTMLInputElement && due.value ? { dueDate: due.value } : {},
-          ...notes instanceof HTMLTextAreaElement && notes.value.trim() ? { notes: notes.value } : {}
-        });
-        await this.refresh(container);
-      } catch (error) {
-        this.setFormMessage(form, this.errorMessage(error), true);
-      }
-    }
-    async markPayablePaid(container, id, createExpense, button) {
-      if (button.disabled)
-        return;
-      button.disabled = true;
-      try {
-        await this.money.setPayablePaid(id, true, createExpense);
-        await this.refresh(container, { selector: `[data-payable-id="${id}"]`, kind: "state" });
-        Accessibility.announce(createExpense ? "Payment marked paid and expense recorded." : "Payment marked paid.");
-      } catch (error) {
-        console.error("Payment update failed.", error);
-        button.disabled = false;
-      }
-    }
-    async deletePayable(container, id) {
-      if (!window.confirm("Delete this planned payment? Any linked expense will remain."))
-        return;
-      try {
-        await this.money.deletePayable(id);
-        await this.refresh(container);
-        Accessibility.announce("Planned payment deleted.");
-      } catch (error) {
-        console.error("Payment deletion failed.", error);
-      }
-    }
-    async saveSettings(container, form) {
-      if (!this.tripId)
-        return;
-      const budget = form.elements.namedItem("budgetAmount");
-      const currency2 = form.elements.namedItem("currency");
-      if (!(budget instanceof HTMLInputElement) || !(currency2 instanceof HTMLInputElement))
-        return;
-      try {
-        await this.money.saveSettings(this.tripId, { ...budget.value.trim() ? { budgetAmount: Number(budget.value) } : {}, currency: currency2.value });
-        await this.refresh(container);
-        const next = container.querySelector("[data-money-settings-form]");
-        if (next)
-          this.setFormMessage(next, "Budget saved.", false);
-      } catch (error) {
-        this.setFormMessage(form, this.errorMessage(error), true);
-      }
-    }
-    async saveCategoryBudget(container, form) {
-      if (!this.tripId)
-        return;
-      const category = form.elements.namedItem("categoryName");
-      const amount = form.elements.namedItem("amount");
-      if (!(category instanceof HTMLInputElement) || !(amount instanceof HTMLInputElement))
-        return;
-      try {
-        await this.money.saveCategoryBudget(this.tripId, { categoryName: category.value, amount: Number(amount.value) });
-        await this.refresh(container);
-        const next = container.querySelector("[data-money-category-form]");
-        if (next)
-          this.setFormMessage(next, "Category budget saved.", false);
-      } catch (error) {
-        this.setFormMessage(form, this.errorMessage(error), true);
-      }
-    }
-    async openExpenseEditor(container, id) {
-      const [expense, category] = await Promise.all([this.money.expense(id), this.money.categoryForExpense(id)]);
-      const dialog = container.querySelector("[data-money-expense-dialog]");
-      const form = dialog?.querySelector("[data-money-expense-edit-form]");
-      if (!expense || !dialog || !form)
-        return;
-      this.setInput(form, "expenseId", expense.id);
-      this.setInput(form, "amount", String(expense.amount));
-      this.setInput(form, "categoryName", category?.name ?? "");
-      this.setInput(form, "occurredOn", expense.occurredOn);
-      this.setInput(form, "place", expense.place ?? "");
-      this.setInput(form, "paymentMethod", expense.paymentMethod ?? "");
-      const note = form.elements.namedItem("note");
-      if (note instanceof HTMLTextAreaElement)
-        note.value = expense.note ?? "";
-      this.setFormMessage(form, "", false);
-      Accessibility.openDialog(dialog);
-    }
-    async updateExpense(container, form) {
-      const id = form.elements.namedItem("expenseId");
-      if (!(id instanceof HTMLInputElement))
-        return;
-      try {
-        await this.money.updateExpense(id.value, this.expenseInput(form));
-        form.closest("dialog")?.close();
-        await this.refresh(container, { selector: `[data-expense-id="${id.value}"]`, kind: "state" });
-        Accessibility.announce("Expense updated.");
-      } catch (error) {
-        this.setFormMessage(form, this.errorMessage(error), true);
-      }
-    }
-    async deleteExpense(container, id) {
-      if (!window.confirm("Delete this expense?"))
-        return;
-      const row = container.querySelector(`[data-expense-id="${id}"]`);
-      await Feedback.leave(row);
-      try {
-        await this.money.deleteExpense(id);
-        await this.refresh(container);
-        Accessibility.announce("Expense deleted.");
-      } catch (error) {
-        row?.classList.remove("is-leaving");
-        throw error;
-      }
-    }
-    async deleteCategoryBudget(container, id) {
-      if (!window.confirm("Remove this category budget? Expenses in the category will remain."))
-        return;
-      await this.money.deleteCategoryBudget(id);
-      await this.refresh(container);
-      Accessibility.announce("Category budget removed.");
-    }
-    expenseInput(form) {
-      const amount = form.elements.namedItem("amount");
-      const category = form.elements.namedItem("categoryName");
-      const date2 = form.elements.namedItem("occurredOn");
-      const place = form.elements.namedItem("place");
-      const note = form.elements.namedItem("note");
-      const payment = form.elements.namedItem("paymentMethod");
-      return {
-        amount: amount instanceof HTMLInputElement ? Number(amount.value) : Number.NaN,
-        ...category instanceof HTMLInputElement && category.value.trim() ? { categoryName: category.value } : {},
-        ...date2 instanceof HTMLInputElement && date2.value ? { occurredOn: date2.value } : {},
-        ...place instanceof HTMLInputElement && place.value.trim() ? { place: place.value } : {},
-        ...note instanceof HTMLTextAreaElement && note.value.trim() ? { note: note.value } : {},
-        ...payment instanceof HTMLInputElement && payment.value.trim() ? { paymentMethod: payment.value } : {}
-      };
-    }
-    async refresh(container, feedback = void 0) {
-      if (!this.tripId)
-        return;
-      const host = container.querySelector("[data-money-workspace]");
-      if (!host)
-        return;
-      const catalog = await this.money.catalog(this.tripId);
-      const wrapper = document.createElement("div");
-      wrapper.innerHTML = this.render(catalog, this.tripTimeZone ?? Temporal.systemTimeZone());
-      const next = wrapper.firstElementChild;
-      if (next) {
-        host.replaceWith(next);
-        Feedback.reveal(next, feedback);
-      }
-      await this.notifyTripDataChanged(container);
-    }
-    setInput(form, name, value) {
-      const input = form.elements.namedItem(name);
-      if (input instanceof HTMLInputElement)
-        input.value = value;
-    }
-    setFormMessage(form, text, error = false) {
-      const message = form.querySelector(".form-message");
-      if (!message)
-        return;
-      message.textContent = text;
-      message.classList.toggle("is-error", error);
-    }
-    errorMessage(error) {
-      return error instanceof Error ? error.message : "That money action could not be completed.";
-    }
-    formatSignedMoney(amount, currency2) {
-      return amount < 0 ? `−${Format.currency(Math.abs(amount), currency2)}` : Format.currency(amount, currency2);
-    }
-  };
-
-  // src/presentation/more.ts
-  var MoreSectionController = class {
-    constructor(refresh) {
-      this.refreshSection = refresh;
-      this.container = null;
-    }
-    useContainer(container) {
-      this.container = container;
-    }
-    async refresh() {
-      await this.refreshSection();
-    }
-    setInput(form, name, value) {
-      const input = form.elements.namedItem(name);
-      if (input instanceof HTMLInputElement)
-        input.value = value;
-    }
-    setTextarea(form, name, value) {
-      const input = form.elements.namedItem(name);
-      if (input instanceof HTMLTextAreaElement)
-        input.value = value;
-    }
-    setMessage(form, text, error) {
-      const message = form.querySelector("[data-more-message]");
-      if (message) {
-        message.textContent = text;
-        message.classList.toggle("is-error", error);
-      }
-    }
-    setDialogMessage(form, text) {
-      const message = form.querySelector("[data-more-dialog-message]");
-      if (message) {
-        message.textContent = text;
-        message.classList.toggle("is-error", Boolean(text));
-      }
-    }
-    usageLabel(count, singular) {
-      return count ? `Used on ${count} ${count === 1 ? singular : `${singular}s`}` : `Not used on a ${singular}`;
-    }
-    empty(title, description) {
-      return `<div class="more-empty tc-empty-state"><p class="empty-state__label">${escapeHtml(title)}</p><p>${escapeHtml(description)}</p></div>`;
-    }
-    errorMessage(error) {
-      return error instanceof Error ? error.message : "Something went wrong.";
-    }
-    async deletePermanentRecord(kind, id, service) {
-      if (!window.confirm(`Delete this permanent ${kind} record?`)) return;
-      try {
-        await service.delete(id);
-        await this.refresh();
-        Accessibility.announce(`${kind.charAt(0).toUpperCase() + kind.slice(1)} deleted.`);
-      } catch (error) {
-        window.alert(this.errorMessage(error));
-      }
-    }
-  };
-  var MoreItemsController = class extends MoreSectionController {
-    constructor(items, refresh) {
-      super(refresh);
-      this.items = items;
-      this.itemEntries = [];
-    }
-    async render() {
-      return this.renderItems(await this.items.catalog());
-    }
-    renderItems(entries) {
-      this.itemEntries = entries;
-      const categories = ItemCategories.list(entries.map((entry) => entry.item));
-      const groups = this.groupItemsByCategory(entries);
-      return `<section class="more-section tc-card" aria-labelledby="more-items-title">
-<header class="more-section__header"><div><p class="kicker">Permanent belongings</p><h2 id="more-items-title">Item Library</h2><p>Save an item once, categorise it, and reuse it across trips.</p></div><span class="tc-chip">${entries.length} ${entries.length === 1 ? "item" : "items"}</span></header>
-<form class="more-inline-form more-item-create" data-more-item-create novalidate>
-  <label class="form-field"><span>Item</span><input class="tc-field" name="name" maxlength="140" required placeholder="e.g. Sunscreen" /></label>
-  <label class="form-field"><span>Category</span><input class="tc-field" name="category" maxlength="80" list="more-item-categories" value="Miscellaneous" required /></label>
-  <button class="tc-button tc-button--primary" type="submit">Add item</button>
-  <datalist id="more-item-categories">${categories.map((category) => `<option value="${escapeHtml(category)}"></option>`).join("")}</datalist>
-  <p class="form-message" data-more-message role="status" aria-live="polite"></p>
-</form>
-${entries.length ? `<div class="more-item-groups">${groups.map(({ category, items }) => `<section class="more-item-group"><header><strong>${escapeHtml(category)}</strong><span>${items.length}</span></header><div class="more-entity-list">${items.map((entry) => `<article class="more-entity-row" data-more-item-id="${escapeHtml(entry.item.id)}"><div><strong>${escapeHtml(entry.item.name)}</strong><span>${escapeHtml(this.usageLabel(entry.tripCount, "trip"))}${entry.referenceCount > entry.tripCount ? ` · ${entry.referenceCount} trip records` : ""}</span></div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-item-edit="${escapeHtml(entry.item.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-item-delete="${escapeHtml(entry.item.id)}">Delete</button></div></article>`).join("")}</div></section>`).join("")}</div>` : this.empty("No permanent items yet", "Add something you commonly travel with. Categories can be standard or your own.")}
-      </section>${this.renderItemDialog(categories)}`;
-    }
-    groupItemsByCategory(entries) {
-      const groups = /* @__PURE__ */ new Map();
-      entries.forEach((entry) => {
-        const category = ItemCategories.value(entry.item);
-        const group = groups.get(category) ?? [];
-        group.push(entry);
-        groups.set(category, group);
-      });
-      const preferred = ItemCategories.defaults;
-      return Array.from(groups, ([category, items]) => ({ category, items })).sort((a, b) => {
-        const ai = preferred.indexOf(a.category), bi = preferred.indexOf(b.category);
-        if (ai >= 0 || bi >= 0)
-          return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi);
-        return a.category.localeCompare(b.category, void 0, { sensitivity: "base" });
-      });
-    }
-    renderItemDialog(categories = ItemCategories.defaults) {
-      return `<dialog class="tc-dialog more-dialog" data-more-item-dialog aria-labelledby="more-item-edit-title"><form method="dialog"><button class="dialog-close" aria-label="Close" value="cancel">×</button></form><form data-more-item-edit-form novalidate><input type="hidden" name="id" /><div class="dialog-header"><p class="kicker">Item Library</p><h2 id="more-item-edit-title">Edit item</h2></div><div class="dialog-body more-dialog-grid"><label class="form-field more-span-all"><span>Item</span><input class="tc-field" name="name" maxlength="140" required /></label><label class="form-field more-span-all"><span>Category</span><input class="tc-field" name="category" maxlength="80" list="more-item-edit-categories" required /></label><datalist id="more-item-edit-categories">${categories.map((category) => `<option value="${escapeHtml(category)}"></option>`).join("")}</datalist><p class="form-message more-span-all" data-more-dialog-message role="status" aria-live="polite"></p></div><div class="dialog-footer"><button class="tc-button" type="button" data-more-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></div></form></dialog>`;
-    }
-    async createItem(form) {
-      const name = form.elements.namedItem("name"), category = form.elements.namedItem("category");
-      if (!(name instanceof HTMLInputElement) || !(category instanceof HTMLInputElement))
-        return;
-      try {
-        await this.items.create(name.value, category.value);
-        await this.refresh();
-      } catch (error) {
-        this.setMessage(form, this.errorMessage(error), true);
-      }
-    }
-    async updateItem(form) {
-      const id = form.elements.namedItem("id"), name = form.elements.namedItem("name"), category = form.elements.namedItem("category");
-      if (!(id instanceof HTMLInputElement) || !(name instanceof HTMLInputElement) || !(category instanceof HTMLInputElement))
-        return;
-      try {
-        await this.items.update(id.value, name.value, category.value);
-        form.closest("dialog")?.close();
-        await this.refresh();
-      } catch (error) {
-        this.setDialogMessage(form, this.errorMessage(error));
-      }
-    }
-    openItemDialog(id) {
-      if (!this.container)
-        return;
-      const entry = this.itemEntries.find((candidate) => candidate.item.id === id);
-      const dialog = this.container.querySelector("[data-more-item-dialog]");
-      const form = dialog?.querySelector("[data-more-item-edit-form]");
-      if (!entry || !dialog || !form)
-        return;
-      this.setInput(form, "id", entry.item.id);
-      this.setInput(form, "name", entry.item.name);
-      this.setInput(form, "category", ItemCategories.value(entry.item));
-      this.setDialogMessage(form, "");
-      Accessibility.openDialog(dialog);
-    }
-    handleClick(event) {
-      const target = event.target;
-      if (!(target instanceof Element) || !this.container) return;
-      const edit = target.closest("[data-more-item-edit]");
-      if (edit?.dataset.moreItemEdit) {
-        this.openItemDialog(edit.dataset.moreItemEdit);
-        return;
-      }
-      const remove = target.closest("[data-more-item-delete]");
-      if (remove?.dataset.moreItemDelete) {
-        void this.deleteItem(remove.dataset.moreItemDelete);
-        return;
-      }
-      if (target.closest("[data-more-dialog-close]")) target.closest("dialog")?.close();
-    }
-    handleSubmit(event) {
-      const form = event.target;
-      if (!(form instanceof HTMLFormElement)) return;
-      if (form.matches("[data-more-item-create]")) {
-        event.preventDefault();
-        void this.createItem(form);
-      } else if (form.matches("[data-more-item-edit-form]")) {
-        event.preventDefault();
-        void this.updateItem(form);
-      }
-    }
-    async deleteItem(id) {
-      await this.deletePermanentRecord("item", id, this.items);
-    }
-  };
-  var MorePeopleController = class extends MoreSectionController {
-    constructor(people, refresh) {
-      super(refresh);
-      this.people = people;
-      this.personEntries = [];
-    }
-    async render() {
-      return this.renderPeople(await this.people.catalog());
-    }
-    renderPeople(entries) {
-      this.personEntries = entries;
-      return `<section class="more-section tc-card" aria-labelledby="more-people-title">
-<header class="more-section__header"><div><p class="kicker">Permanent contacts</p><h2 id="more-people-title">People</h2><p>A person remains reusable; encounters and itinerary relationships continue to belong to individual trips.</p></div><span class="tc-chip">${entries.length} ${entries.length === 1 ? "person" : "people"}</span></header>
-<form class="more-create-grid" data-more-person-create novalidate>
-  <label class="form-field"><span>Name</span><input class="tc-field" name="name" maxlength="120" required placeholder="e.g. Amit Sharma" /></label>
-  <label class="form-field"><span>Phone</span><input class="tc-field" name="phone" maxlength="80" inputmode="tel" placeholder="Optional" /></label>
-  <label class="form-field"><span>Email</span><input class="tc-field" type="email" name="email" maxlength="180" placeholder="Optional" /></label>
-  <details class="more-details more-span-all"><summary>+ More</summary><div class="more-document-more"><label class="form-field"><span>Other contact</span><input class="tc-field" name="otherContact" maxlength="240" /></label><label class="form-field"><span>Social link</span><input class="tc-field" type="url" name="socialLink" maxlength="500" placeholder="https://…" /></label><label class="form-field more-span-all"><span>Notes</span><textarea class="tc-field" name="notes" maxlength="1500" rows="3"></textarea></label></div></details>
-  <button class="tc-button tc-button--primary" type="submit">Add person</button>
-  <p class="form-message more-span-all" data-more-message role="status" aria-live="polite"></p>
-</form>
-${entries.length ? `<div class="more-entity-list">${entries.map((entry) => this.renderPersonRow(entry)).join("")}</div>` : this.empty("No people saved yet", "Add permanent contacts here or create them explicitly from Remember; itinerary links reuse saved people.")}
-      </section>${this.renderPersonDialog()}`;
-    }
-    renderPersonRow(entry) {
-      const contact = [entry.person.phone, entry.person.email, entry.person.otherContact].filter(Boolean).join(" · ");
-      const identityHint = contact || `ID ${String(entry.person.id).slice(-6)}`;
-      const relationship = `${this.usageLabel(entry.tripCount, "trip")} · ${entry.encounterCount} ${entry.encounterCount === 1 ? "encounter" : "encounters"} · ${entry.itineraryCount} itinerary`;
-      return `<article class="more-entity-row tc-list-row more-entity-row--rich" data-more-person-id="${escapeHtml(entry.person.id)}"><div><strong>${escapeHtml(entry.person.name)}</strong><small>${escapeHtml(identityHint)}</small>${entry.person.socialLink ? `<a class="more-external-link" href="${escapeHtml(entry.person.socialLink)}" target="_blank" rel="noopener noreferrer">Open social/contact link</a>` : ""}${entry.person.notes ? `<p>${escapeHtml(entry.person.notes)}</p>` : ""}<span>${escapeHtml(relationship)}</span></div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-person-edit="${escapeHtml(entry.person.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-person-delete="${escapeHtml(entry.person.id)}">Delete</button></div></article>`;
-    }
-    renderPersonDialog() {
-      return `<dialog class="tc-dialog more-dialog" data-more-person-dialog aria-labelledby="more-person-edit-title"><form method="dialog"><button class="dialog-close" aria-label="Close" value="cancel">×</button></form><form data-more-person-edit-form novalidate><input type="hidden" name="id" /><div class="dialog-header"><p class="kicker">People</p><h2 id="more-person-edit-title">Edit person</h2></div><div class="dialog-body more-dialog-grid"><label class="form-field more-span-all"><span>Name</span><input class="tc-field" name="name" maxlength="120" required /></label><label class="form-field"><span>Phone</span><input class="tc-field" name="phone" maxlength="80" inputmode="tel" /></label><label class="form-field"><span>Email</span><input class="tc-field" type="email" name="email" maxlength="180" /></label><label class="form-field"><span>Other contact</span><input class="tc-field" name="otherContact" maxlength="240" /></label><label class="form-field"><span>Social link</span><input class="tc-field" type="url" name="socialLink" maxlength="500" /></label><label class="form-field more-span-all"><span>Notes</span><textarea class="tc-field" name="notes" maxlength="1500" rows="4"></textarea></label><p class="form-message more-span-all" data-more-dialog-message role="status" aria-live="polite"></p></div><div class="dialog-footer"><button class="tc-button" type="button" data-more-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></div></form></dialog>`;
-    }
-    async createPerson(form) {
-      const name = form.elements.namedItem("name"), phone = form.elements.namedItem("phone"), email = form.elements.namedItem("email"), otherContact = form.elements.namedItem("otherContact"), socialLink = form.elements.namedItem("socialLink"), notes = form.elements.namedItem("notes");
-      if (!(name instanceof HTMLInputElement) || !(phone instanceof HTMLInputElement) || !(email instanceof HTMLInputElement))
-        return;
-      try {
-        await this.people.create({ name: name.value, phone: phone.value, email: email.value, ...otherContact instanceof HTMLInputElement ? { otherContact: otherContact.value } : {}, ...socialLink instanceof HTMLInputElement ? { socialLink: socialLink.value } : {}, ...notes instanceof HTMLTextAreaElement ? { notes: notes.value } : {} });
-        await this.refresh();
-      } catch (error) {
-        this.setMessage(form, this.errorMessage(error), true);
-      }
-    }
-    async updatePerson(form) {
-      const id = form.elements.namedItem("id"), name = form.elements.namedItem("name"), phone = form.elements.namedItem("phone"), email = form.elements.namedItem("email"), otherContact = form.elements.namedItem("otherContact"), socialLink = form.elements.namedItem("socialLink"), notes = form.elements.namedItem("notes");
-      if (!(id instanceof HTMLInputElement) || !(name instanceof HTMLInputElement) || !(phone instanceof HTMLInputElement) || !(email instanceof HTMLInputElement))
-        return;
-      try {
-        await this.people.update(id.value, { name: name.value, phone: phone.value, email: email.value, ...otherContact instanceof HTMLInputElement ? { otherContact: otherContact.value } : {}, ...socialLink instanceof HTMLInputElement ? { socialLink: socialLink.value } : {}, ...notes instanceof HTMLTextAreaElement ? { notes: notes.value } : {} });
-        form.closest("dialog")?.close();
-        await this.refresh();
-      } catch (error) {
-        this.setDialogMessage(form, this.errorMessage(error));
-      }
-    }
-    openPersonDialog(id) {
-      if (!this.container)
-        return;
-      const entry = this.personEntries.find((candidate) => candidate.person.id === id);
-      const dialog = this.container.querySelector("[data-more-person-dialog]");
-      const form = dialog?.querySelector("[data-more-person-edit-form]");
-      if (!entry || !dialog || !form)
-        return;
-      this.setInput(form, "id", entry.person.id);
-      this.setInput(form, "name", entry.person.name);
-      this.setInput(form, "phone", entry.person.phone ?? "");
-      this.setInput(form, "email", entry.person.email ?? "");
-      this.setInput(form, "otherContact", entry.person.otherContact ?? "");
-      this.setInput(form, "socialLink", entry.person.socialLink ?? "");
-      this.setTextarea(form, "notes", entry.person.notes ?? "");
-      this.setDialogMessage(form, "");
-      Accessibility.openDialog(dialog);
-    }
-    handleClick(event) {
-      const target = event.target;
-      if (!(target instanceof Element) || !this.container) return;
-      const edit = target.closest("[data-more-person-edit]");
-      if (edit?.dataset.morePersonEdit) {
-        this.openPersonDialog(edit.dataset.morePersonEdit);
-        return;
-      }
-      const remove = target.closest("[data-more-person-delete]");
-      if (remove?.dataset.morePersonDelete) {
-        void this.deletePerson(remove.dataset.morePersonDelete);
-        return;
-      }
-      if (target.closest("[data-more-dialog-close]")) target.closest("dialog")?.close();
-    }
-    handleSubmit(event) {
-      const form = event.target;
-      if (!(form instanceof HTMLFormElement)) return;
-      if (form.matches("[data-more-person-create]")) {
-        event.preventDefault();
-        void this.createPerson(form);
-      } else if (form.matches("[data-more-person-edit-form]")) {
-        event.preventDefault();
-        void this.updatePerson(form);
-      }
-    }
-    async deletePerson(id) {
-      await this.deletePermanentRecord("person", id, this.people);
-    }
-  };
-  var MoreDocumentsController = class extends MoreSectionController {
-    constructor(documents, refresh) {
-      super(refresh);
-      this.documents = documents;
-      this.documentEntries = [];
-    }
-    async render() {
-      return this.renderDocuments(await this.documents.catalog());
-    }
-    renderDocuments(entries) {
-      this.documentEntries = entries;
-      return `<section class="more-section tc-card" aria-labelledby="more-documents-title">
-<header class="more-section__header"><div><p class="kicker">References, not file storage</p><h2 id="more-documents-title">Documents</h2><p>Reusable records such as passports live across trips; tickets and bookings created from a trip remain owned by that trip. PDFs, scans and large files stay outside the app.</p></div><span class="tc-chip">${entries.length} ${entries.length === 1 ? "document" : "documents"}</span></header>
-<form class="more-document-create" data-more-document-create novalidate>
-  <div class="more-document-create__primary">
-    <label class="form-field"><span>Reusable document</span><input class="tc-field" name="title" maxlength="180" required placeholder="e.g. Passport" /></label>
-    <label class="form-field"><span>Type</span><select class="tc-field" name="kind">${this.documentKindOptions("other")}</select></label>
-    <button class="tc-button tc-button--primary" type="submit">Add document</button>
-  </div>
-  <details class="more-details"><summary>+ More</summary><div class="more-document-more">
-    <label class="form-field"><span>Reference number</span><input class="tc-field" name="referenceNumber" maxlength="180" /></label>
-    <label class="form-field"><span>External file/link</span><input class="tc-field" type="url" name="externalUrl" maxlength="1000" placeholder="https://…" /></label>
-    <label class="form-field more-span-all"><span>Notes</span><textarea class="tc-field" name="notes" maxlength="1500" rows="3"></textarea></label>
-  </div></details>
-  <p class="form-message" data-more-message role="status" aria-live="polite"></p>
-</form>
-${entries.length ? `<div class="more-entity-list">${entries.map((entry) => this.renderDocumentRow(entry)).join("")}</div>` : this.empty("No document records yet", "Add reusable records here. Documents created from Itinerary or Inbox can remain owned by their trip.")}
-      </section>${this.renderDocumentDialog()}`;
-    }
-    renderDocumentRow(entry) {
-      const document2 = entry.document;
-      const scope = document2.reusable === false ? `Trip · ${entry.ownerTrip?.name ?? "Trip-owned"}` : "Reusable across trips";
-      const details = [this.documents.kindLabel(document2.kind), scope, document2.referenceNumber].filter(Boolean).join(" · ");
-      const usage = document2.reusable === false ? `${entry.itineraryCount} itinerary ${entry.itineraryCount === 1 ? "link" : "links"}` : `${this.usageLabel(entry.tripCount, "trip")} · ${entry.itineraryCount} itinerary ${entry.itineraryCount === 1 ? "link" : "links"}`;
-      return `<article class="more-entity-row tc-list-row more-entity-row--rich" data-more-document-id="${escapeHtml(document2.id)}"><div><strong>${escapeHtml(document2.title)}</strong><small>${escapeHtml(details)}</small><span>${escapeHtml(usage)}</span>${document2.externalUrl ? `<a class="more-external-link" href="${escapeHtml(document2.externalUrl)}" target="_blank" rel="noopener noreferrer">Open external link</a>` : ""}</div><div class="more-entity-actions"><button class="tc-button tc-button--quiet" type="button" data-more-document-edit="${escapeHtml(document2.id)}">Edit</button><button class="tc-button tc-button--quiet" type="button" data-more-document-delete="${escapeHtml(document2.id)}">Delete</button></div></article>`;
-    }
-    renderDocumentDialog() {
-      return `<dialog class="tc-dialog more-dialog" data-more-document-dialog aria-labelledby="more-document-edit-title"><form method="dialog"><button class="dialog-close" aria-label="Close" value="cancel">×</button></form><form data-more-document-edit-form novalidate><input type="hidden" name="id" /><div class="dialog-header"><p class="kicker">Documents</p><h2 id="more-document-edit-title">Edit document</h2></div><div class="dialog-body more-dialog-grid"><label class="form-field"><span>Title</span><input class="tc-field" name="title" maxlength="180" required /></label><label class="form-field"><span>Type</span><select class="tc-field" name="kind">${this.documentKindOptions("other")}</select></label><label class="form-field"><span>Reference number</span><input class="tc-field" name="referenceNumber" maxlength="180" /></label><label class="form-field"><span>External file/link</span><input class="tc-field" type="url" name="externalUrl" maxlength="1000" /></label><label class="form-field more-span-all"><span>Notes</span><textarea class="tc-field" name="notes" maxlength="1500" rows="4"></textarea></label><p class="form-message more-span-all" data-more-dialog-message role="status" aria-live="polite"></p></div><div class="dialog-footer"><button class="tc-button" type="button" data-more-dialog-close>Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></div></form></dialog>`;
-    }
-    documentKindOptions(selected) {
-      const options = [["other", "Reference"], ["passport", "Passport"], ["ticket", "Ticket"], ["booking", "Booking"], ["insurance", "Insurance"], ["permit", "Permit"]];
-      return options.map(([value, label]) => `<option value="${value}" ${value === selected ? "selected" : ""}>${label}</option>`).join("");
-    }
-    async createDocument(form) {
-      try {
-        await this.documents.create(this.documentInput(form));
-        await this.refresh();
-      } catch (error) {
-        this.setMessage(form, this.errorMessage(error), true);
-      }
-    }
-    async updateDocument(form) {
-      const id = form.elements.namedItem("id");
-      if (!(id instanceof HTMLInputElement))
-        return;
-      try {
-        await this.documents.update(id.value, this.documentInput(form));
-        form.closest("dialog")?.close();
-        await this.refresh();
-      } catch (error) {
-        this.setDialogMessage(form, this.errorMessage(error));
-      }
-    }
-    openDocumentDialog(id) {
-      if (!this.container)
-        return;
-      const entry = this.documentEntries.find((candidate) => candidate.document.id === id);
-      const dialog = this.container.querySelector("[data-more-document-dialog]");
-      const form = dialog?.querySelector("[data-more-document-edit-form]");
-      if (!entry || !dialog || !form)
-        return;
-      const document2 = entry.document;
-      this.setInput(form, "id", document2.id);
-      this.setInput(form, "title", document2.title);
-      this.setInput(form, "referenceNumber", document2.referenceNumber ?? "");
-      this.setInput(form, "externalUrl", document2.externalUrl ?? "");
-      this.setTextarea(form, "notes", document2.notes ?? "");
-      const kind = form.elements.namedItem("kind");
-      if (kind instanceof HTMLSelectElement)
-        kind.value = document2.kind ?? "other";
-      this.setDialogMessage(form, "");
-      Accessibility.openDialog(dialog);
-    }
-    documentInput(form) {
-      const title = form.elements.namedItem("title"), kind = form.elements.namedItem("kind"), reference = form.elements.namedItem("referenceNumber"), external = form.elements.namedItem("externalUrl"), notes = form.elements.namedItem("notes");
-      if (!(title instanceof HTMLInputElement) || !(kind instanceof HTMLSelectElement) || !(reference instanceof HTMLInputElement) || !(external instanceof HTMLInputElement) || !(notes instanceof HTMLTextAreaElement))
-        throw new Error("Document form is incomplete.");
-      return { title: title.value, kind: kind.value, referenceNumber: reference.value, externalUrl: external.value, notes: notes.value };
-    }
-    handleClick(event) {
-      const target = event.target;
-      if (!(target instanceof Element) || !this.container) return;
-      const edit = target.closest("[data-more-document-edit]");
-      if (edit?.dataset.moreDocumentEdit) {
-        this.openDocumentDialog(edit.dataset.moreDocumentEdit);
-        return;
-      }
-      const remove = target.closest("[data-more-document-delete]");
-      if (remove?.dataset.moreDocumentDelete) {
-        void this.deleteDocument(remove.dataset.moreDocumentDelete);
-        return;
-      }
-      if (target.closest("[data-more-dialog-close]")) target.closest("dialog")?.close();
-    }
-    handleSubmit(event) {
-      const form = event.target;
-      if (!(form instanceof HTMLFormElement)) return;
-      if (form.matches("[data-more-document-create]")) {
-        event.preventDefault();
-        void this.createDocument(form);
-      } else if (form.matches("[data-more-document-edit-form]")) {
-        event.preventDefault();
-        void this.updateDocument(form);
-      }
-    }
-    async deleteDocument(id) {
-      await this.deletePermanentRecord("document", id, this.documents);
-    }
-  };
-  var MoreExportController = class extends MoreSectionController {
-    constructor(backup, destination, refresh) {
-      super(refresh);
-      this.backup = backup;
-      this.destination = destination;
-    }
-    async render() {
-      return this.renderExport(await this.backup.summary());
-    }
-    renderExport(summary) {
-      const { recordCount, tripCount, databaseVersion } = summary;
-      return `<section class="more-export tc-card" aria-labelledby="more-export-title">
-<div class="more-export__copy"><p class="kicker">Data portability</p><h2 id="more-export-title">Backup & restore</h2><p>Create a complete structured JSON backup, or restore one by replacing the current Ayana dataset after validation.</p></div>
-<div class="more-export__stats"><div><strong>${tripCount}</strong><span>${tripCount === 1 ? "trip" : "trips"}</span></div><div><strong>${recordCount}</strong><span>user records</span></div><div><strong>v${databaseVersion}</strong><span>schema</span></div></div>
-<div class="more-export__action"><button class="tc-button tc-button--primary" type="button" data-more-export-json>Export JSON</button><button class="tc-button" type="button" data-more-restore-json>Restore JSON</button><input type="file" accept="application/json,.json" data-more-restore-file hidden/><p class="form-message" data-more-export-message role="status" aria-live="polite"></p></div>
-<div class="more-export__note tc-panel"><strong>Restore is replace-all and transactional.</strong><p>Ayana validates the backup identity, schema, record shapes, unique keys and references before writing. Restore then replaces all current user-data stores in one transaction, so a failed restore leaves the existing database intact.</p></div>
-<div class="more-export__note tc-panel"><strong>Plaintext privacy boundary.</strong><p>Manual JSON backups are plaintext and may contain journals, contacts, financial history and document references. Ayana does not upload them. Any future automatic cloud backup must either encrypt backup contents or require an explicit plaintext opt-in; silent raw-data upload is not permitted.</p></div>
-      </section>`;
-    }
-    messageElement() {
-      return this.container?.querySelector("[data-more-export-message]") ?? null;
-    }
-    setStatus(text, error = false) {
-      const message = this.messageElement();
-      if (!message) return;
-      message.textContent = text;
-      message.classList.toggle("is-error", error);
-    }
-    async downloadBackup() {
-      if (!this.container) return;
-      try {
-        const backup = await this.backup.exportBackup(kernel.themePreference());
-        const content = this.backup.encodeBackup(backup);
-        const receipt = await this.destination.write({
-          filename: `ayana-backup-${Temporal.localIsoDate()}.json`,
-          mediaType: "application/json",
-          content
-        });
-        this.setStatus(`${backup.data.trips?.length ?? 0} trips exported · ${this.formatBytes(receipt.bytes)}`);
-      } catch (error) {
-        this.setStatus(this.errorMessage(error), true);
-      }
-    }
-    async restoreFile(file) {
+    async onChange(event) {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement) || !input.hasAttribute("data-restore-file") || !input.files?.[0]) return;
+      const file = input.files[0];
+      input.value = "";
       try {
         const text = await file.text();
-        const inspected = this.backup.inspectBackup(text);
-        const current = await this.backup.summary();
-        const exported = Format.dateTime(inspected.exportedAt);
-        const confirmed = window.confirm(`Restore backup from ${exported}?
-
-This will replace ${current.recordCount} current user records with ${inspected.recordCount} backup records (${inspected.tripCount} trips). This cannot be merged or partially applied.`);
-        if (!confirmed) {
-          this.setStatus("Restore cancelled.");
-          return;
-        }
-        this.setStatus("Validating and restoring…");
-        const restored = await this.backup.restoreBackup(text);
-        kernel.setThemePreference(restored.themePreference);
-        this.setStatus(`${restored.tripCount} trips restored · ${restored.recordCount} records. Reloading…`);
-        setTimeout(() => window.location.reload(), 50);
+        const inspected = this.context.deps.backup.inspectBackup(text);
+        const sure = await confirmSheet(
+          "Replace everything here?",
+          `This backup holds ${plural2(inspected.tripCount, "journey")} and ${plural2(inspected.recordCount, "record")}. It will replace what's in this browser. A snapshot of the current data is kept first, so you can go back.`,
+          "Restore",
+          true
+        );
+        if (!sure) return;
+        await this.context.deps.safety.capture();
+        await this.context.deps.backup.restoreBackup(text);
+        kernel.setThemePreference(inspected.themePreference);
+        toast("Restored", void 0, "good");
+        await this.refresh();
       } catch (error) {
-        this.setStatus(this.errorMessage(error), true);
+        toast(errorMessage(error), void 0, "bad");
       }
     }
-    formatBytes(value) {
-      return value < 1024 ? `${value} B` : `${Math.max(1, Math.round(value / 1024))} KB`;
-    }
-    handleClick(event) {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest("[data-more-export-json]")) {
-        void this.downloadBackup();
-        return;
-      }
-      if (target.closest("[data-more-restore-json]")) this.container?.querySelector("[data-more-restore-file]")?.click();
-    }
-    handleChange(event) {
-      const target = event.target;
-      if (!(target instanceof HTMLInputElement) || !target.matches("[data-more-restore-file]")) return;
-      const file = target.files?.[0];
-      target.value = "";
-      if (file) void this.restoreFile(file);
-    }
-  };
-  var MoreSettingsController = class extends MoreSectionController {
-    constructor(settings, refresh) {
-      super(refresh);
-      this.settings = settings;
-    }
-    async render() {
-      return this.renderSettings(await this.settings.getDefaultCurrency());
-    }
-    renderSettings(defaultCurrency) {
-      const themePreference = kernel.themePreference();
-      const active = kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light";
-      return `<section class="more-settings tc-card" aria-labelledby="more-settings-title">
-<header class="more-section__header"><div><p class="kicker">Global preferences</p><h2 id="more-settings-title">Settings</h2></div><span class="tc-chip" data-more-active-theme>${escapeHtml(active)} now</span></header>
-<form class="more-settings-form" data-more-settings-form novalidate>
-  <label class="form-field"><span>Theme</span><select class="tc-field" name="themePreference"><option value="system" ${themePreference === "system" ? "selected" : ""}>System</option><option value="light" ${themePreference === "light" ? "selected" : ""}>Light</option><option value="dark" ${themePreference === "dark" ? "selected" : ""}>Dark</option></select><small>Colour mode. Applies immediately.</small></label>
-  <label class="form-field"><span>Default currency</span><input class="tc-field" name="defaultCurrency" minlength="3" maxlength="3" value="${escapeHtml(defaultCurrency)}" autocomplete="off" required /><small>Used only when a trip creates its first Money record. Supports three-letter currencies with two decimal places.</small></label>
-  <p class="form-message" data-more-settings-message role="status" aria-live="polite"></p>
-</form>
-      </section>`;
-    }
-    async saveSetting(form, name) {
-      const theme = form.elements.namedItem("themePreference"), currency2 = form.elements.namedItem("defaultCurrency");
-      if (!(theme instanceof HTMLSelectElement) || !(currency2 instanceof HTMLInputElement))
-        return;
-      const message = form.querySelector("[data-more-settings-message]");
+    async onClick(event) {
+      const action = closestAction(event);
+      if (!action) return;
+      const deps = this.context.deps;
       try {
-        if (name === "themePreference") {
-          if (theme.value !== "system" && theme.value !== "light" && theme.value !== "dark")
-            throw new Error("Choose a valid theme.");
-          kernel.setThemePreference(theme.value);
-          const chip = this.container?.querySelector("[data-more-active-theme]");
-          if (chip)
-            chip.textContent = `${kernel.activeThemeId() === "travel-dark" ? "Dark" : "Light"} now`;
-        }
-        if (name === "defaultCurrency") {
-          const savedCurrency = await this.settings.setDefaultCurrency(currency2.value);
-          currency2.value = savedCurrency;
-        }
-        if (message) {
-          message.textContent = "Saved";
-          message.classList.remove("is-error");
+        switch (action.dataset.act) {
+          case "shortcut":
+            haptic(4);
+            writeShortcut(action.dataset.choice);
+            this.paint();
+            return;
+          case "theme":
+            kernel.setThemePreference(action.dataset.theme);
+            this.paint();
+            return;
+          case "export": {
+            const backup = await deps.backup.exportBackup(kernel.themePreference());
+            await deps.backupDestination.write({
+              filename: `ayana-backup-${backup.exportedAt.slice(0, 10)}.json`,
+              mediaType: "application/json",
+              content: deps.backup.encodeBackup(backup)
+            });
+            await deps.safety.markExported();
+            toast("Backup saved to your downloads", void 0, "good");
+            await this.refresh();
+            return;
+          }
+          case "restore-snapshot": {
+            const snapshot = this.snapshots.find((candidate) => candidate.id === action.dataset.id);
+            if (!snapshot) return;
+            const sure = await confirmSheet("Go back to this snapshot?", `Your data will return to how it was ${ago(snapshot.createdAt)}. Today's state is kept as a snapshot too.`, "Go back", true);
+            if (!sure) return;
+            await deps.safety.restore(snapshot.id);
+            toast("Restored", void 0, "good");
+            await this.refresh();
+            return;
+          }
         }
       } catch (error) {
-        if (message) {
-          message.textContent = this.errorMessage(error);
-          message.classList.add("is-error");
-        }
-      }
-    }
-    async saveSettings(form) {
-      await this.saveSetting(form, "themePreference");
-      await this.saveSetting(form, "defaultCurrency");
-    }
-    handleChange(event) {
-      const target = event.target;
-      if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
-      const form = target.closest("[data-more-settings-form]");
-      if (!(form instanceof HTMLFormElement)) return;
-      if (target.name === "themePreference" || target.name === "defaultCurrency") void this.saveSetting(form, target.name);
-    }
-    handleSubmit(event) {
-      const form = event.target;
-      if (form instanceof HTMLFormElement && form.matches("[data-more-settings-form]")) {
-        event.preventDefault();
-        void this.saveSettings(form);
+        toast(errorMessage(error), void 0, "bad");
       }
     }
   };
-  var moreSections = () => ROUTE_VOCABULARY.more.map((id) => ({ id, ...RoutePresentation.more[id] }));
-  var MoreScreen = class {
-    constructor(services, router) {
-      this.router = router;
-      this.section = ROUTE_VOCABULARY.more[0];
-      this.container = null;
-      const refresh = () => this.refresh();
-      this.controllers = Object.freeze({
-        items: new MoreItemsController(services.items, refresh),
-        people: new MorePeopleController(services.people, refresh),
-        documents: new MoreDocumentsController(services.documents, refresh),
-        export: new MoreExportController(services.backup, services.backupDestination, refresh),
-        settings: new MoreSettingsController(services.settings, refresh)
+
+  // src/presentation/screens/guide.ts
+  var FOCUS_GUIDE_KEY = "ayana.focus-guide";
+  var PARTS = [
+    {
+      id: "home",
+      icon: "home",
+      title: "Home & journeys",
+      lead: "Home shows the journey that matters now, under a sky that follows its clock.",
+      points: [
+        html`Each tile is one part of the journey; tap it to open the journey right there.`,
+        html`On a journey, the row under the sky jumps to any part. The parts always keep the same order (days, people and places, money, things, rhythm, journal), and one card leads when it matters most: things before you go and on the last day, the journal once home.`,
+        html`Other journeys wait on the shelf. Ones happening at the same time come first, with their day and what's next.`,
+        html`The button at the right of the bar is your <strong>shortcut</strong>: Things, People & places, or Journal & rhythm. <strong>Hold it</strong> and the three rise above it: slide onto one and let go to switch, or let go and tap one. Settings has the same choice. It opens the journey in focus at the moment that fits; its thin ring shows how far things or today's habits have come, and a dot means someone is expected today.`
+      ]
+    },
+    {
+      id: "capture",
+      icon: "plus",
+      title: "The + bar",
+      lead: "Type a few words, the way you'd say them. Ayana shows what it understood before saving.",
+      points: [
+        html`Tap the guess to call it something else (a to-do instead of a plan), or the journey's name to send it to another journey.`,
+        html`The <strong>+</strong> opens the bar; while it's open it turns into <strong>×</strong>, which clears what you wrote and closes it.`,
+        html`It knows people too: <em>met Ana at the café</em> is someone met; <em>meet Ravi friday 5pm</em> is someone to meet, a plan with them in it. <em>hope to…</em> is an intention for the journey; <em>… daily</em> is a habit.`,
+        html`A whole line becomes a group: a heading, a colon or dash, then things with commas.`,
+        html`With no journey open, things go to <strong>Your things</strong> and anything else waits in the <strong>Inbox</strong>, to be moved later.`
+      ],
+      tries: ["charger", "3 t-shirts", "Toiletries: toothbrush, paste, razor?", "buy sunscreen", "dinner 8pm tomorrow", "call the bank friday", "before I go: water the plants", "₹450 taxi", "pay homestay 3200 by friday", "bought a scarf", "meet Ravi at the station friday 5pm", "met Ana at the café", "hope to see the sunrise from the hill", "stretch daily", "note: the sunset from the fort is worth the climb"]
+    },
+    {
+      id: "days",
+      icon: "calendar",
+      title: "Days",
+      lead: "Plans, to-dos and payments, laid on the days they fall.",
+      points: [
+        html`The ribbon shows the days ahead, a dot for each thing on them. Tap a day to see it as a line in time; today marks <em>now</em>.`,
+        html`Tick on the line to mark something done. Tap its name to add a reminder, where, who's with you, documents, what it cost, or its own time zone.`,
+        html`A plan written without a time belongs to the whole day. One that lasts longer, <em>staying with Meera sat to mon</em>, <em>hostel friday for 3 nights</em>, sits on each of its days (<em>2 of 3</em>).`,
+        html`<em>Overdue</em>, <em>Before you go</em> and <em>Anytime</em> gather what has no set time.`,
+        html`On the last day, <em>Before you leave</em> lists what's still open: things to pack for home, money to pay, to-dos.`
+      ],
+      tries: ["coracle ride tomorrow 9am", "picnic by the river saturday", "hostel in Porto friday for 3 nights", "remember to book the ferry friday", "before we leave: lock the cycle"]
+    },
+    {
+      id: "company",
+      icon: "pin",
+      title: "People & places",
+      lead: "Who you'll meet, who you met and where you went, so they're easy to find again.",
+      points: [
+        html`Write a name and how you met: <em>Ana - guide at the fort</em>. Meeting someone again finds the same person.`,
+        html`Someone you're going to meet belongs in a plan: <em>meet Ravi friday 5pm</em>, or add them in a plan's <em>With</em>. They show as a dashed face until you meet them, then fill in: tap <em>Met</em>, or tick the plan and everyone in it is met, at its place. Untick the plan and they're expected again, unless you've written about meeting them.`,
+        html`<em>Everyone you've met</em>, across journeys, is one tap away on the People page.`,
+        html`Contact details live in <strong>People</strong> (Settings), across journeys. <strong>Documents</strong> keeps passport and booking numbers, and plans can link to them.`
+      ]
+    },
+    {
+      id: "money",
+      icon: "wallet",
+      title: "Money",
+      lead: "What's spent, where it went, and what's still to pay.",
+      points: [
+        html`The card shows the total, a bar by category, and a column for each day.`,
+        html`Its arrow opens everything: a budget, the currency, a budget for a category (<em>Food 3000</em>), a line to add spending, and payments still to make.`,
+        html`Tap any entry to change it. <em>Paid, log ₹…</em> marks a payment paid and records it as spending too.`
+      ],
+      tries: ["₹120 chai and pakoras", "dinner €32.50", "pay the guide 800"]
+    },
+    {
+      id: "things",
+      icon: "bag",
+      title: "Things",
+      lead: "Everything you carry, from packing to unpacking. One list follows the whole round trip.",
+      points: [
+        html`<strong>Four moments.</strong> Pack (is it in the bag?), Away (did it leave with me?), Return (is it packed for home?), Home (did it make it back?). The journey's dates choose the moment that fits today; the small dot marks it, and you can look at any other.`,
+        html`<strong>The one-by-one check</strong> goes through every thing, yes or no, with undo. It changes with the moment: <em>Pack one by one</em>, <em>Leaving? Check all</em> (use it whenever you leave a place), <em>Pack for home</em>, <em>Unpack</em>.`,
+        html`<strong>Set off</strong> moves everything packed to “with you” in one tap.`,
+        html`<strong>Write</strong> shows the whole list as text, a line per group, like a note. Edit freely; before saving it tells you what will be added, changed or taken off.`,
+        html`On the journey, the card shows each group as a compartment filling as you pack. Tap one to open that group.`,
+        html`With Things as your shortcut, the <strong>bag</strong> at the bottom opens this journey's things at the moment that fits now; its thin ring shows how far along you are. <strong>Your things</strong> (in Settings, or “Pick from your things” while packing) is the list you keep across journeys. Star what always comes and every new journey starts with it; or start a journey as a copy of an earlier one.`
+      ],
+      gestures: [
+        ["Tap a thing", "Tick it for this moment. Tap again to undo."],
+        ["Tap a group's ring", "Tick the whole group."],
+        ["Hold a thing", "Its details: how many, still to get, not sure yet, bought here, bag, where it is now, its status."],
+        ["Hold, then drag", "Carry it into another group."],
+        ["Hold a group's name", "Rename it (use another group's name to merge them)."]
+      ],
+      mouseGestures: [
+        ["Click a thing", "Tick it for this moment. Click again to undo."],
+        ["Click a group's ring", "Tick the whole group."],
+        ["Right-click a thing", "Its details: how many, still to get, not sure yet, bought here, bag, where it is now, its status."],
+        ["Drag a thing", "Carry it into another group."],
+        ["Right-click or double-click a group's name", "Rename it (use another group's name to merge them)."]
+      ],
+      tries: ["Snacks: 4 granola bars, dates?", "adapter (to buy)", "trimmer charger?"]
+    },
+    {
+      id: "rhythm",
+      icon: "sparkle",
+      title: "Rhythm",
+      lead: "Intentions to reach and habits to keep while you're away.",
+      points: [
+        html`End a line with <em>daily</em> or <em>weekly</em> and it's a habit; anything else is an intention. An intention remembers the day you reached it.`,
+        html`Tick today's habits; the dots show every day so far. Tick an intention when you reach it.`
+      ]
+    },
+    {
+      id: "journal",
+      icon: "note",
+      title: "Journal",
+      lead: "What happened, what you decided, what stayed with you, with the rhythm you keep woven in.",
+      points: [
+        html`Write a line right on the journey's card. The full journal (its arrow) keeps entries by day.`,
+        html`It follows the journey: before you leave it asks what you hope for; while away, today's habits come first, one tap each, with today's words; once home, your reflection and the journey in rhythm, each intention with the day you reached it.`,
+        html`<em>Keep in view</em> pins an entry to the top of the journey and home, until a date you choose.`,
+        html`Once the journey is over, a closing reflection asks what it was, in a few lines.`
+      ]
+    },
+    {
+      id: "keys",
+      icon: "edit",
+      title: "Mouse & keyboard",
+      desktopOnly: true,
+      lead: "On a computer, everything a finger does has a click, a right-click or a key.",
+      points: [
+        html`<kbd>/</kbd> jumps to the <strong>+</strong> bar from anywhere; <kbd>Esc</kbd> clears it, or closes a sheet.`,
+        html`Right-click a thing for its details, or focus it and press <kbd>Shift</kbd> + <kbd>Enter</kbd>. Right-click a plan to open it.`,
+        html`<kbd>←</kbd> <kbd>→</kbd> walk the days, the parts under the sky and Home's tiles. In the one-by-one check, <kbd>→</kbd> is yes and <kbd>←</kbd> is not yet.`,
+        html`Right-click the shortcut at the right of the bar to switch it, or focus it and press <kbd>↑</kbd>.`,
+        html`A mouse wheel scrolls the rows that scroll sideways.`
+      ]
+    },
+    {
+      id: "safety",
+      icon: "shield",
+      title: "Keeping it safe",
+      lead: "Everything stays in this browser, on this device. Nothing is uploaded.",
+      points: [
+        html`Ayana keeps quiet snapshots as you go; you can go back to one in Settings.`,
+        html`Save a backup file now and then (to a cloud drive, or email it to yourself). Settings reminds you when it's been a while.`,
+        html`A backup file also moves Ayana to another browser or device: save it here, restore it there.`
+      ]
+    }
+  ];
+  var GuideScreen = class {
+    constructor(context) {
+      this.context = context;
+      this.root = null;
+    }
+    async mount(root) {
+      this.root = root;
+      root.addEventListener("click", (event) => {
+        const action = closestAction(event);
+        if (!action) return;
+        if (action.dataset.act === "try" && action.dataset.text) {
+          haptic(4);
+          this.context.prefillCapture(action.dataset.text);
+        }
+        if (action.dataset.act === "guide-part") {
+          this.root?.querySelector(`#guide-${action.dataset.part ?? ""}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       });
-      this.activeController = null;
+      try {
+        this.openAt = sessionStorage.getItem(FOCUS_GUIDE_KEY) ?? void 0;
+        sessionStorage.removeItem(FOCUS_GUIDE_KEY);
+      } catch {
+        this.openAt = void 0;
+      }
+      await this.refresh();
     }
-    async mount(container, route) {
-      const expectedHash = route.hash;
-      this.container = container;
-      this.section = route.section;
-      const controller = this.controllers[route.section];
-      if (!controller) throw new Error(`Unknown More section: ${route.section}`);
-      this.activeController = controller;
-      controller.useContainer(container);
-      const body = await controller.render();
-      if (window.location.hash !== expectedHash) return;
-      container.innerHTML = `<div class="screen more-screen" data-screen="more" data-more-section="${escapeHtml(route.section)}">
-<header class="screen-header more-header">
-  <p class="eyebrow">Cross-trip resources</p>
-  <h1>More</h1>
-  <p>Manage permanent travel knowledge, keep a portable backup, and adjust the few preferences that apply across trips.</p>
-</header>
-${this.renderSectionNavigation(route.section)}
-<div class="more-body" data-more-body>${body}</div>
-      </div>`;
-      container.onclick = (event) => this.activeController?.handleClick?.(event);
-      container.onchange = (event) => this.activeController?.handleChange?.(event);
-      container.onsubmit = (event) => this.activeController?.handleSubmit?.(event);
-    }
-    renderSectionNavigation(active) {
-      return `<nav class="more-nav tc-card tc-tabs" aria-label="More sections">${moreSections().map((section) => `<a class="more-nav__item tc-tab ${section.id === active ? "is-active" : ""}" href="${this.router.moreHash(section.id)}" ${section.id === active ? 'aria-current="page"' : ""}><strong>${escapeHtml(section.label)}</strong><small>${escapeHtml(section.description)}</small></a>`).join("")}</nav>`;
+    settled() {
+      if (this.openAt) this.root?.querySelector(`#guide-${this.openAt}`)?.scrollIntoView({ block: "start" });
+      this.openAt = void 0;
     }
     async refresh() {
-      if (!this.container) return;
-      const hash = this.router.moreHash(this.section);
-      await this.mount(this.container, { kind: "more", name: "more", section: this.section, hash });
-    }
-  };
-
-  // src/presentation/preparation.ts
-  var PreparationController = class extends TripScopedController {
-    constructor(preparation) {
-      super();
-      this.preparation = preparation;
-    }
-    render(catalog) {
-      return `${this.renderPanel(catalog)}${this.renderEditorDialog()}`;
-    }
-    handleClick(container, target) {
-      const button = target.closest("[data-preparation-action]");
-      if (!button)
-        return false;
-      const action = button.dataset.preparationAction;
-      const taskId = button.dataset.preparationId;
-      if (action === "edit" && taskId)
-        void this.openEditor(container, taskId);
-      if (action === "cancel-edit")
-        this.editorDialog(container)?.close();
-      if (action === "delete" && taskId)
-        void this.deleteTask(container, taskId, button);
-      return true;
-    }
-    handleChange(container, target) {
-      if (!target.matches("[data-preparation-toggle]"))
-        return false;
-      const taskId = target.dataset.preparationId;
-      if (taskId)
-        void this.toggleTask(container, taskId, target.checked, target);
-      return true;
-    }
-    handleSubmit(container, form) {
-      if (form.matches("[data-preparation-add-form]")) {
-        void this.addTask(container, form);
-        return true;
-      }
-      if (form.matches("[data-preparation-edit-form]")) {
-        void this.saveEdit(container, form);
-        return true;
-      }
-      return false;
-    }
-    renderPanel(catalog) {
-      const { items, summary } = catalog;
-      const statusLabel = summary.total === 0 ? "No tasks yet" : summary.complete ? "Preparation complete" : `${summary.outstanding} ${summary.outstanding === 1 ? "task" : "tasks"} outstanding`;
-      return `
-<section class="preparation tc-card" aria-labelledby="preparation-title" data-preparation-panel>
-  <header class="preparation__header">
-    <div>
-      <p class="kicker">Preparation</p>
-      <h3 id="preparation-title">Before you go</h3>
-      <p>Keep concrete pre-departure obligations here. Complete them once; other surfaces can derive their status later.</p>
-    </div>
-    <div class="preparation__summary" aria-live="polite">
-      <strong>${escapeHtml(statusLabel)}</strong>
-      <span>${summary.completed} of ${summary.total} complete</span>
-    </div>
-  </header>
-
-  <div class="preparation-progress tc-progress" role="progressbar" aria-label="Preparation completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${summary.completionPercent}">
-    <span style="width:${summary.completionPercent}%"></span>
-  </div>
-
-  <form class="preparation-add" data-preparation-add-form novalidate>
-    <label class="visually-hidden" for="preparation-new-task">Add preparation task</label>
-    <input id="preparation-new-task" class="tc-field" type="text" name="title" maxlength="180" autocomplete="off" placeholder="Add a preparation task…" />
-    <button class="tc-button tc-button--primary" type="submit" data-preparation-add-save>Add</button>
-    <p class="form-error preparation-add__error" data-preparation-add-error role="alert" aria-live="assertive"></p>
-  </form>
-
-  ${items.length > 0 ? `
-    <div class="preparation-list" role="list" aria-label="Preparation tasks">
-      ${items.map((task) => this.renderTask(task)).join("")}
-    </div>` : `
-    <div class="preparation-empty">
-      <p>No preparation tasks yet.</p>
-      <span>Examples: confirm accommodation, download a ticket, arrange medicines.</span>
-    </div>`}
-</section>`;
-    }
-    renderTask(task) {
-      const id = escapeHtml(task.id);
-      const title = escapeHtml(task.title);
-      return `
-<div class="preparation-task${task.completed ? " is-complete" : ""}" role="listitem" data-preparation-task="${id}">
-  <label class="preparation-task__check">
-    <input type="checkbox" data-preparation-toggle data-preparation-id="${id}"${task.completed ? " checked" : ""} aria-label="Mark ${title} ${task.completed ? "not complete" : "complete"}" />
-    <span aria-hidden="true"></span>
-  </label>
-  <div class="preparation-task__body">
-    <span class="preparation-task__title">${title}</span>
-    ${task.completed ? "<small>Completed</small>" : "<small>Needs attention</small>"}
-  </div>
-  <button class="preparation-task__edit" type="button" data-preparation-action="edit" data-preparation-id="${id}" aria-label="Edit ${title}">Edit</button>
-</div>`;
-    }
-    renderEditorDialog() {
-      return `
-<dialog class="preparation-dialog tc-dialog" data-preparation-editor aria-labelledby="preparation-editor-title">
-  <form data-preparation-edit-form novalidate>
-    <header class="trip-dialog__header">
-      <div>
-        <p class="kicker">Preparation</p>
-        <h2 id="preparation-editor-title">Edit task</h2>
-      </div>
-      <button class="dialog-close" type="button" data-preparation-action="cancel-edit" aria-label="Close">×</button>
-    </header>
-    <div class="preparation-dialog__body">
-      <label class="form-field">
-        <span>Task</span>
-        <input class="tc-field" type="text" name="title" maxlength="180" autocomplete="off" required />
-      </label>
-      <p class="form-error" data-preparation-edit-error role="alert" aria-live="assertive"></p>
-    </div>
-    <footer class="preparation-dialog__footer">
-      <button class="tc-button tc-button--danger-quiet preparation-dialog__delete" type="button" data-preparation-action="delete">Delete task</button>
-      <span class="preparation-dialog__spacer"></span>
-      <button class="tc-button" type="button" data-preparation-action="cancel-edit">Cancel</button>
-      <button class="tc-button tc-button--primary" type="submit" data-preparation-edit-save>Save</button>
-    </footer>
-  </form>
-</dialog>`;
-    }
-    async addTask(container, form) {
-      const tripId = this.tripId;
-      const save = form.querySelector("[data-preparation-add-save]");
-      if (!tripId || save?.disabled)
-        return;
-      if (save)
-        save.disabled = true;
-      this.setAddError(form, "");
-      try {
-        const data = new FormData(form);
-        await this.preparation.create(tripId, { title: String(data.get("title") ?? "") });
-        await this.refresh(container, tripId);
-        container.querySelector('[data-preparation-add-form] input[name="title"]')?.focus();
-      } catch (error) {
-        const message = error instanceof PreparationValidationError ? error.message : "The preparation task could not be added. Please try again.";
-        if (!(error instanceof PreparationValidationError)) {
-          console.error("Preparation task creation failed.", error);
-        }
-        this.setAddError(form, message);
-      } finally {
-        if (save)
-          save.disabled = false;
-      }
-    }
-    async toggleTask(container, taskId, completed, checkbox) {
-      const tripId = this.tripId;
-      if (!tripId || checkbox.disabled)
-        return;
-      checkbox.disabled = true;
-      try {
-        const task = await this.preparation.get(taskId);
-        if (!task || task.tripId !== tripId)
-          return;
-        await this.preparation.setCompleted(taskId, completed);
-        await this.refresh(container, tripId);
-        Accessibility.announce(completed ? "Preparation task completed." : "Preparation task reopened.");
-      } catch (error) {
-        console.error("Preparation task update failed.", error);
-        checkbox.checked = !completed;
-        checkbox.disabled = false;
-      }
-    }
-    async openEditor(container, taskId) {
-      const tripId = this.tripId;
-      try {
-        const task = await this.preparation.get(taskId);
-        const dialog = this.editorDialog(container);
-        const form = dialog?.querySelector("[data-preparation-edit-form]");
-        if (!tripId || !task || task.tripId !== tripId || !dialog || !form)
-          return;
-        form.dataset.preparationId = task.id;
-        this.setEditError(form, "");
-        const title = form.elements.namedItem("title");
-        const remove = form.querySelector('[data-preparation-action="delete"]');
-        if (title)
-          title.value = task.title;
-        if (remove)
-          remove.dataset.preparationId = task.id;
-        Accessibility.openDialog(dialog);
-        window.setTimeout(() => title?.focus(), 0);
-      } catch (error) {
-        console.error("Preparation task could not be opened.", error);
-      }
-    }
-    async saveEdit(container, form) {
-      const tripId = this.tripId;
-      const taskId = form.dataset.preparationId;
-      const save = form.querySelector("[data-preparation-edit-save]");
-      if (!tripId || !taskId || save?.disabled)
-        return;
-      if (save)
-        save.disabled = true;
-      this.setEditError(form, "");
-      try {
-        const task = await this.preparation.get(taskId);
-        if (!task || task.tripId !== tripId)
-          throw new Error("Preparation task not found.");
-        const data = new FormData(form);
-        await this.preparation.update(taskId, { title: String(data.get("title") ?? "") });
-        this.editorDialog(container)?.close();
-        await this.refresh(container, tripId);
-      } catch (error) {
-        const message = error instanceof PreparationValidationError ? error.message : "The preparation task could not be saved. Please try again.";
-        if (!(error instanceof PreparationValidationError)) {
-          console.error("Preparation task edit failed.", error);
-        }
-        this.setEditError(form, message);
-      } finally {
-        if (save)
-          save.disabled = false;
-      }
-    }
-    async deleteTask(container, taskId, button) {
-      const tripId = this.tripId;
-      if (!tripId || button.disabled)
-        return;
-      button.disabled = true;
-      try {
-        const task = await this.preparation.get(taskId);
-        if (!task || task.tripId !== tripId)
-          return;
-        await this.preparation.delete(taskId);
-        this.editorDialog(container)?.close();
-        await this.refresh(container, tripId);
-        Accessibility.announce("Preparation task deleted.");
-      } catch (error) {
-        console.error("Preparation task deletion failed.", error);
-        button.disabled = false;
-      }
-    }
-    async refresh(container, tripId) {
-      if (this.tripId !== tripId)
-        return;
-      const region = container.querySelector("[data-preparation-region]");
-      if (!region)
-        return;
-      const catalog = await this.preparation.catalog(tripId);
-      if (this.tripId !== tripId)
-        return;
-      region.innerHTML = this.render(catalog);
-      await this.notifyTripDataChanged(container, tripId);
-    }
-    setAddError(form, message) {
-      const error = form.querySelector("[data-preparation-add-error]");
-      if (error)
-        error.textContent = message;
-    }
-    setEditError(form, message) {
-      const error = form.querySelector("[data-preparation-edit-error]");
-      if (error)
-        error.textContent = message;
-    }
-    editorDialog(container) {
-      return container.querySelector("[data-preparation-editor]");
-    }
-  };
-
-  // src/presentation/tasks.ts
-  var TaskController = class extends TripScopedController {
-    constructor(tasks) {
-      super();
-      this.tasks = tasks;
-    }
-    render(catalog) {
-      this.timeZone = catalog.timeZone ?? Temporal.systemTimeZone();
-      return `${this.renderPanel(catalog)}${this.renderEditorDialog()}`;
-    }
-    handleClick(container, target) {
-      const button = target.closest("[data-task-action]");
-      if (!button) return false;
-      const action = button.dataset.taskAction;
-      const id = button.dataset.taskId;
-      if (action === "edit" && id) void this.openEditor(container, id);
-      if (action === "cancel-edit") this.editorDialog(container)?.close();
-      if (action === "delete" && id) void this.deleteTask(container, id, button);
-      return true;
-    }
-    handleChange(container, target) {
-      if (!target.matches("[data-task-toggle]")) return false;
-      const id = target.dataset.taskId;
-      if (id) void this.toggleTask(container, id, target.checked, target);
-      return true;
-    }
-    handleSubmit(container, form) {
-      if (form.matches("[data-task-add-form]")) {
-        void this.addTask(container, form);
-        return true;
-      }
-      if (form.matches("[data-task-edit-form]")) {
-        void this.saveEdit(container, form);
-        return true;
-      }
-      return false;
-    }
-    renderPanel(catalog) {
-      const { items, summary } = catalog;
-      const statusLabel = summary.total === 0 ? "No tasks yet" : summary.complete ? "Tasks complete" : `${summary.outstanding} ${summary.outstanding === 1 ? "task" : "tasks"} outstanding`;
-      return `
-<section class="preparation tc-card tasks-panel" aria-labelledby="tasks-title" data-task-panel>
-  <header class="preparation__header">
-    <div><p class="kicker">Tasks</p><h3 id="tasks-title">Operational actions</h3><p>Use Tasks for things to do during the trip or stay. Preparation remains only for getting ready; Goals remain outcomes to achieve.</p></div>
-    <div class="preparation__summary" aria-live="polite"><strong>${escapeHtml(statusLabel)}</strong><span>${summary.importantOutstanding ? `${summary.importantOutstanding} important · ` : ""}${summary.completed} of ${summary.total} complete</span></div>
-  </header>
-  <div class="preparation-progress tc-progress" role="progressbar" aria-label="Task completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${summary.completionPercent}"><span style="width:${summary.completionPercent}%"></span></div>
-  <form class="preparation-add" data-task-add-form novalidate>
-    <label class="visually-hidden" for="task-new-title">Add task</label>
-    <input id="task-new-title" class="tc-field" type="text" name="title" maxlength="180" autocomplete="off" placeholder="Add a task…" />
-    <button class="tc-button tc-button--primary" type="submit" data-task-add-save>Add</button>
-    <p class="form-error preparation-add__error" data-task-add-error role="alert" aria-live="assertive"></p>
-  </form>
-  ${items.length ? `<div class="preparation-list" role="list" aria-label="Trip tasks">${items.map((task) => this.renderTask(task)).join("")}</div>` : `<div class="preparation-empty"><p>No operational tasks yet.</p><span>Examples: call the landlord, submit a document, buy groceries, follow up with someone.</span></div>`}
-</section>`;
-    }
-    renderTask(task) {
-      const id = escapeHtml(task.id);
-      const title = escapeHtml(task.title);
-      const meta = [task.priority === "important" ? "Important" : "", task.dueAt ? `Due ${Format.compactDateTime(task.dueAt, false, this.timeZone)}` : "", task.completed ? "Completed" : ""].filter(Boolean).join(" · ") || "Open task";
-      return `<div class="preparation-task${task.completed ? " is-complete" : ""}" role="listitem" data-task-row="${id}"><label class="preparation-task__check"><input type="checkbox" data-task-toggle data-task-id="${id}"${task.completed ? " checked" : ""} aria-label="Mark ${title} ${task.completed ? "not complete" : "complete"}"/><span aria-hidden="true"></span></label><div class="preparation-task__body"><span class="preparation-task__title">${title}</span><small>${escapeHtml(meta)}</small></div><button class="preparation-task__edit" type="button" data-task-action="edit" data-task-id="${id}" aria-label="Edit ${title}">Edit</button></div>`;
-    }
-    renderEditorDialog() {
-      return `<dialog class="preparation-dialog tc-dialog" data-task-editor aria-labelledby="task-editor-title"><form data-task-edit-form novalidate><header class="trip-dialog__header"><div><p class="kicker">Task</p><h2 id="task-editor-title">Edit task</h2></div><button class="dialog-close" type="button" data-task-action="cancel-edit" aria-label="Close">×</button></header><div class="preparation-dialog__body"><label class="form-field"><span>Task</span><input class="tc-field" type="text" name="title" maxlength="180" autocomplete="off" required/></label><label class="form-field"><span>Due</span><input class="tc-field" type="datetime-local" name="dueAtLocal"/></label><label class="form-field"><span>Priority</span><select class="tc-field" name="priority"><option value="normal">Normal</option><option value="important">Important</option></select></label><label class="form-field"><span>Note</span><textarea class="tc-field" name="note" rows="3" maxlength="1200"></textarea></label><p class="form-error" data-task-edit-error role="alert" aria-live="assertive"></p></div><footer class="preparation-dialog__footer"><button class="tc-button tc-button--danger-quiet preparation-dialog__delete" type="button" data-task-action="delete">Delete task</button><span class="preparation-dialog__spacer"></span><button class="tc-button" type="button" data-task-action="cancel-edit">Cancel</button><button class="tc-button tc-button--primary" type="submit" data-task-edit-save>Save</button></footer></form></dialog>`;
-    }
-    async addTask(container, form) {
-      const tripId = this.tripId;
-      const save = form.querySelector("[data-task-add-save]");
-      if (!tripId || save?.disabled) return;
-      if (save) save.disabled = true;
-      this.setError(form, "[data-task-add-error]", "");
-      try {
-        const data = new FormData(form);
-        await this.tasks.create(tripId, { title: String(data.get("title") ?? "") });
-        await this.refresh(container, tripId);
-        container.querySelector('[data-task-add-form] input[name="title"]')?.focus();
-        Accessibility.announce("Task added.");
-      } catch (error) {
-        this.setError(form, "[data-task-add-error]", error instanceof TaskValidationError ? error.message : "The task could not be added. Please try again.");
-        if (!(error instanceof TaskValidationError)) console.error("Task creation failed.", error);
-      } finally {
-        if (save) save.disabled = false;
-      }
-    }
-    async toggleTask(container, id, completed, checkbox) {
-      const tripId = this.tripId;
-      if (!tripId || checkbox.disabled) return;
-      checkbox.disabled = true;
-      try {
-        const task = await this.tasks.get(id);
-        if (!task || task.tripId !== tripId) return;
-        await this.tasks.setCompleted(id, completed);
-        await this.refresh(container, tripId);
-        Accessibility.announce(completed ? "Task completed." : "Task reopened.");
-      } catch (error) {
-        console.error("Task update failed.", error);
-        checkbox.checked = !completed;
-        checkbox.disabled = false;
-      }
-    }
-    async openEditor(container, id) {
-      const tripId = this.tripId;
-      const task = await this.tasks.get(id);
-      const dialog = this.editorDialog(container);
-      const form = dialog?.querySelector("[data-task-edit-form]");
-      if (!tripId || !task || task.tripId !== tripId || !dialog || !form) return;
-      form.dataset.taskId = task.id;
-      const title = form.elements.namedItem("title"), due = form.elements.namedItem("dueAtLocal"), priority = form.elements.namedItem("priority"), note = form.elements.namedItem("note");
-      if (title instanceof HTMLInputElement) title.value = task.title;
-      if (due instanceof HTMLInputElement) due.value = Format.localDateTimeInput(task.dueAt, this.timeZone);
-      if (priority instanceof HTMLSelectElement) priority.value = task.priority ?? "normal";
-      if (note instanceof HTMLTextAreaElement) note.value = task.note ?? "";
-      const remove = form.querySelector('[data-task-action="delete"]');
-      if (remove) remove.dataset.taskId = task.id;
-      this.setError(form, "[data-task-edit-error]", "");
-      Accessibility.openDialog(dialog);
-      window.setTimeout(() => title?.focus(), 0);
-    }
-    async saveEdit(container, form) {
-      const tripId = this.tripId, id = form.dataset.taskId, save = form.querySelector("[data-task-edit-save]");
-      if (!tripId || !id || save?.disabled) return;
-      if (save) save.disabled = true;
-      this.setError(form, "[data-task-edit-error]", "");
-      try {
-        const task = await this.tasks.get(id);
-        if (!task || task.tripId !== tripId) throw new Error("Task not found.");
-        const data = new FormData(form);
-        await this.tasks.update(id, { title: String(data.get("title") ?? ""), dueAtLocal: String(data.get("dueAtLocal") ?? ""), priority: String(data.get("priority") ?? "normal"), note: String(data.get("note") ?? "") });
-        this.editorDialog(container)?.close();
-        await this.refresh(container, tripId);
-      } catch (error) {
-        this.setError(form, "[data-task-edit-error]", error instanceof TaskValidationError ? error.message : "The task could not be saved. Please try again.");
-        if (!(error instanceof TaskValidationError)) console.error("Task edit failed.", error);
-      } finally {
-        if (save) save.disabled = false;
-      }
-    }
-    async deleteTask(container, id, button) {
-      const tripId = this.tripId;
-      if (!tripId || button.disabled) return;
-      button.disabled = true;
-      try {
-        const task = await this.tasks.get(id);
-        if (!task || task.tripId !== tripId) return;
-        await this.tasks.delete(id);
-        this.editorDialog(container)?.close();
-        await this.refresh(container, tripId);
-        Accessibility.announce("Task deleted.");
-      } catch (error) {
-        console.error("Task deletion failed.", error);
-        button.disabled = false;
-      }
-    }
-    async refresh(container, tripId) {
-      if (this.tripId !== tripId) return;
-      const region = container.querySelector("[data-task-region]");
-      if (!region) return;
-      const catalog = await this.tasks.catalog(tripId);
-      if (this.tripId !== tripId) return;
-      region.innerHTML = this.render(catalog);
-      await this.notifyTripDataChanged(container, tripId);
-    }
-    setError(form, selector, message) {
-      const error = form.querySelector(selector);
-      if (error) error.textContent = message;
-    }
-    editorDialog(container) {
-      return container.querySelector("[data-task-editor]");
-    }
-  };
-
-  // src/presentation/packing.ts
-  var PACKING_STATE_UI = {
-    need: { label: "Need", shortLabel: "Need", advanceLabel: "Mark ready" },
-    ready: { label: "Ready", shortLabel: "Ready", advanceLabel: "Pack" },
-    packed: { label: "Packed", shortLabel: "Packed", advanceLabel: "With me" },
-    "with-me": { label: "With me", shortLabel: "With me", advanceLabel: "Return pack" },
-    "return-packed": { label: "Return packed", shortLabel: "Return", advanceLabel: "Home" },
-    home: { label: "Home", shortLabel: "Home", advanceLabel: null }
-  };
-  var PACKING_STATE_ORDER = [
-    "need",
-    "ready",
-    "packed",
-    "with-me",
-    "return-packed",
-    "home"
-  ];
-  var PackingController = class extends TripScopedController {
-    constructor(packing) {
-      super();
-      this.packing = packing;
-    }
-    render(catalog) {
-      return `${this.renderPanel(catalog)}${this.renderEditorDialog()}${this.renderLibraryDialog(catalog)}`;
-    }
-    handleClick(container, target) {
-      const button = target.closest("[data-packing-action]");
-      if (!button)
-        return false;
-      const action = button.dataset.packingAction;
-      const tripItemId = button.dataset.packingId;
-      const itemId = button.dataset.itemId;
-      if (action === "library")
-        (() => {
-          const dialog = this.libraryDialog(container);
-          if (dialog) Accessibility.openDialog(dialog);
-        })();
-      if (action === "close-library")
-        this.libraryDialog(container)?.close();
-      if (action === "add-library" && itemId)
-        void this.addLibraryItem(container, itemId, button);
-      if (action === "advance" && tripItemId)
-        void this.advance(container, tripItemId, button);
-      if (action === "edit" && tripItemId)
-        void this.openEditor(container, tripItemId);
-      if (action === "cancel-edit")
-        this.editorDialog(container)?.close();
-      if (action === "remove" && tripItemId)
-        void this.removeFromTrip(container, tripItemId, button);
-      return true;
-    }
-    handleChange(_container, _target) {
-      return false;
-    }
-    handleSubmit(container, form) {
-      if (form.matches("[data-packing-add-form]")) {
-        void this.addItem(container, form);
-        return true;
-      }
-      if (form.matches("[data-packing-edit-form]")) {
-        void this.saveEdit(container, form);
-        return true;
-      }
-      return false;
-    }
-    renderPanel(catalog) {
-      const { entries, library, summary } = catalog;
-      const status = summary.total === 0 ? "No items yet" : summary.notPacked === 0 ? "Packing ready" : `${summary.notPacked} ${summary.notPacked === 1 ? "item" : "items"} not packed`;
-      const availableLibraryCount = library.filter((entry) => !entry.onTrip).length;
-      return `
-<section class="packing tc-card" aria-labelledby="packing-title" data-packing-panel>
-  <header class="packing__header">
-    <div>
-      <p class="kicker">Packing</p>
-      <h3 id="packing-title">What travels with you</h3>
-      <p>Reuse permanent items across trips while this journey keeps its own quantity, lifecycle and optional location details.</p>
-    </div>
-    <div class="packing__summary" aria-live="polite">
-      <strong>${escapeHtml(status)}</strong>
-      <span>${summary.departureReady} of ${summary.total} packed or beyond</span>
-    </div>
-  </header>
-
-  <div class="packing-progress" role="progressbar" aria-label="Packing completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${summary.completionPercent}">
-    <span style="width:${summary.completionPercent}%"></span>
-  </div>
-
-  <div class="packing-states" aria-label="Item lifecycle summary">
-    ${PACKING_STATE_ORDER.map((state) => `
-      <div class="packing-state-summary" data-packing-state-summary="${state}" data-count="${summary.counts[state]}">
-        <strong>${summary.counts[state]}</strong>
-        <span>${PACKING_STATE_UI[state].shortLabel}</span>
-      </div>`).join("")}
-  </div>
-
-  <form class="packing-add" data-packing-add-form novalidate>
-    <div class="packing-add__primary">
-      <label class="form-field packing-add__name"><span>Item</span><input id="packing-new-item" class="tc-field" type="text" name="name" maxlength="120" autocomplete="off" list="packing-library-suggestions" placeholder="e.g. Sunscreen" /></label>
-      <label class="form-field packing-add__category"><span>Category</span><input class="tc-field" type="text" name="category" maxlength="80" list="packing-category-suggestions" value="Miscellaneous" /></label>
-      <label class="form-field packing-add__quantity"><span>Qty</span><input class="tc-field" type="number" name="quantity" min="1" max="9999" step="1" inputmode="numeric" value="1" aria-label="Quantity" /></label>
-      <button class="tc-button tc-button--primary" type="submit" data-packing-add-save>Add</button>
-    </div>
-    <datalist id="packing-library-suggestions">${library.filter((entry) => !entry.onTrip).map((entry) => `<option value="${escapeHtml(entry.item.name)}"></option>`).join("")}</datalist>
-    <datalist id="packing-category-suggestions">${catalog.categories.map((category) => `<option value="${escapeHtml(category)}"></option>`).join("")}</datalist>
-    <div class="packing-add__secondary">
-      <details class="packing-add__more">
-        <summary>More</summary>
-        <label><input type="checkbox" name="acquiredDuringTrip" /> Acquired during this trip</label>
-      </details>
-      <button class="packing-library-link" type="button" data-packing-action="library">Item library · ${library.length}${availableLibraryCount !== library.length ? ` · ${availableLibraryCount} available` : ""}</button>
-    </div>
-    <p class="form-error packing-add__error" data-packing-add-error role="alert" aria-live="assertive"></p>
-  </form>
-
-  ${entries.length > 0 ? `
-    <div class="packing-category-list" aria-label="Packing items by category">
-      ${this.groupEntriesByCategory(entries).map(({ category, entries: entries2 }) => `<section class="packing-category"><header class="packing-category__header"><strong>${escapeHtml(category)}</strong><span>${entries2.length}</span></header><div class="packing-list" role="list">${entries2.map((entry) => this.renderEntry(entry)).join("")}</div></section>`).join("")}
-    </div>` : `
-    <div class="packing-empty">
-      <p>No trip items yet.</p>
-      <span>Add something new or reuse an item from your permanent library.</span>
-    </div>`}
-</section>`;
-    }
-    renderEntry(entry) {
-      const { item, tripItem } = entry;
-      const id = escapeHtml(tripItem.id);
-      const name = escapeHtml(item.name);
-      const state = PACKING_STATE_UI[tripItem.state];
-      const meta = [
-        tripItem.quantity > 1 ? `Qty ${tripItem.quantity}` : null,
-        tripItem.acquiredDuringTrip ? "Acquired here" : null,
-        tripItem.bag ? `Bag · ${tripItem.bag}` : null,
-        tripItem.location ? `At · ${tripItem.location}` : null
-      ].filter((value) => Boolean(value));
-      return `
-<article class="packing-item" role="listitem" data-packing-item="${id}" data-packing-state="${tripItem.state}">
-  <div class="packing-item__body">
-    <span class="packing-item__name">${name}</span>
-    <small>${meta.length > 0 ? meta.map(escapeHtml).join(" · ") : "Quantity 1"}</small>
-  </div>
-  <div class="packing-item__controls">
-    <span class="packing-item__state tc-chip" data-packing-state-label>${escapeHtml(state.label)}</span>
-    ${state.advanceLabel ? `<button class="packing-item__advance" type="button" data-packing-action="advance" data-packing-id="${id}">${escapeHtml(state.advanceLabel)}</button>` : ""}
-    <button class="packing-item__edit" type="button" data-packing-action="edit" data-packing-id="${id}" aria-label="Edit ${name}">Edit</button>
-  </div>
-</article>`;
-    }
-    renderEditorDialog() {
-      return `
-<dialog class="packing-dialog tc-dialog" data-packing-editor aria-labelledby="packing-editor-title">
-  <form data-packing-edit-form novalidate>
-    <header class="trip-dialog__header">
-      <div>
-        <p class="kicker">Trip item</p>
-        <h2 id="packing-editor-title" data-packing-editor-name>Edit item</h2>
-      </div>
-      <button class="dialog-close" type="button" data-packing-action="cancel-edit" aria-label="Close">×</button>
-    </header>
-    <div class="packing-dialog__body">
-      <div class="packing-editor__primary">
-        <label class="form-field">
-          <span>Quantity</span>
-          <input class="tc-field" type="number" name="quantity" min="1" max="9999" step="1" inputmode="numeric" required />
-        </label>
-        <label class="form-field">
-          <span>State</span>
-          <select class="tc-field" name="state" required>
-            ${PACKING_STATE_ORDER.map((state) => `<option value="${state}">${escapeHtml(PACKING_STATE_UI[state].label)}</option>`).join("")}
-          </select>
-        </label>
-      </div>
-
-      <label class="packing-editor__acquired">
-        <input type="checkbox" name="acquiredDuringTrip" />
-        <span><strong>Acquired during this trip</strong><small>The permanent item remains reusable after this journey.</small></span>
-      </label>
-
-      <details class="packing-editor__more">
-        <summary>Bag, location &amp; notes</summary>
-        <div class="packing-editor__optional">
-          <label class="form-field">
-            <span>Bag</span>
-            <input class="tc-field" type="text" name="bag" maxlength="100" autocomplete="off" placeholder="e.g. Cabin backpack" />
-          </label>
-          <label class="form-field">
-            <span>Temporary location</span>
-            <input class="tc-field" type="text" name="location" maxlength="120" autocomplete="off" placeholder="e.g. Hotel desk" />
-          </label>
-          <label class="form-field">
-            <span>Notes</span>
-            <textarea class="tc-field packing-editor__notes" name="notes" maxlength="600" rows="3" placeholder="Optional"></textarea>
-          </label>
-        </div>
-      </details>
-      <p class="form-error" data-packing-edit-error role="alert" aria-live="assertive"></p>
-    </div>
-    <footer class="packing-dialog__footer">
-      <button class="tc-button tc-button--danger-quiet packing-dialog__remove" type="button" data-packing-action="remove">Remove from trip</button>
-      <span class="packing-dialog__spacer"></span>
-      <button class="tc-button" type="button" data-packing-action="cancel-edit">Cancel</button>
-      <button class="tc-button tc-button--primary" type="submit" data-packing-edit-save>Save</button>
-    </footer>
-  </form>
-</dialog>`;
-    }
-    renderLibraryDialog(catalog) {
-      return `
-<dialog class="packing-library-dialog tc-dialog" data-packing-library-dialog aria-labelledby="packing-library-title">
-  <header class="trip-dialog__header">
-    <div>
-      <p class="kicker">Permanent items</p>
-      <h2 id="packing-library-title">Item library</h2>
-    </div>
-    <button class="dialog-close" type="button" data-packing-action="close-library" aria-label="Close">×</button>
-  </header>
-  <div class="packing-library-dialog__body">
-    <p class="packing-library-dialog__intro">Items are stored once and can be reused across trips. Removing an item from this trip does not remove it from the library.</p>
-    ${catalog.library.length > 0 ? `
-      <div class="packing-library-list" role="list">
-        ${catalog.library.map(({ item, onTrip }) => `
-          <div class="packing-library-row" role="listitem" data-library-item="${escapeHtml(item.id)}">
-            <span><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(ItemCategories.value(item))}</small></span>
-            <button class="tc-button" type="button" data-packing-action="add-library" data-item-id="${escapeHtml(item.id)}"${onTrip ? " disabled" : ""}>${onTrip ? "Added" : "Add"}</button>
-          </div>`).join("")}
-      </div>` : `
-      <div class="packing-library-empty">
-        <p>Your library is empty.</p>
-        <span>It grows automatically as you add items to trips.</span>
-      </div>`}
-  </div>
-</dialog>`;
-    }
-    async addItem(container, form) {
-      const tripId = this.tripId;
-      const save = form.querySelector("[data-packing-add-save]");
-      if (!tripId || save?.disabled)
-        return;
-      if (save)
-        save.disabled = true;
-      this.setAddError(form, "");
-      try {
-        const data = new FormData(form);
-        const created = await this.packing.add(tripId, {
-          name: String(data.get("name") ?? ""),
-          category: String(data.get("category") ?? ""),
-          quantity: Number(data.get("quantity") ?? 1),
-          acquiredDuringTrip: data.get("acquiredDuringTrip") === "on"
-        });
-        await this.refresh(container, tripId, { selector: `[data-packing-item="${created.tripItem.id}"]`, kind: "enter" });
-        container.querySelector('[data-packing-add-form] input[name="name"]')?.focus();
-      } catch (error) {
-        const message = error instanceof PackingValidationError ? error.message : "The item could not be added. Please try again.";
-        if (!(error instanceof PackingValidationError))
-          console.error("Packing item creation failed.", error);
-        this.setAddError(form, message);
-      } finally {
-        if (save)
-          save.disabled = false;
-      }
-    }
-    async addLibraryItem(container, itemId, button) {
-      const tripId = this.tripId;
-      if (!tripId || button.disabled)
-        return;
-      button.disabled = true;
-      try {
-        const created = await this.packing.addLibraryItem(tripId, itemId);
-        this.libraryDialog(container)?.close();
-        await this.refresh(container, tripId, { selector: `[data-packing-item="${created.tripItem.id}"]`, kind: "enter" });
-      } catch (error) {
-        if (error instanceof PackingValidationError) {
-          console.warn(error.message);
-        } else {
-          console.error("Library item could not be added to trip.", error);
-        }
-        button.disabled = false;
-      }
-    }
-    async advance(container, tripItemId, button) {
-      const tripId = this.tripId;
-      if (!tripId || button.disabled)
-        return;
-      button.disabled = true;
-      try {
-        const tripItem = await this.packing.getTripItem(tripItemId);
-        if (!tripItem || tripItem.tripId !== tripId)
-          return;
-        await this.packing.advance(tripItemId);
-        await this.refresh(container, tripId, { selector: `[data-packing-item="${tripItemId}"]`, kind: "state" });
-        Accessibility.announce("Packing item updated.");
-      } catch (error) {
-        console.error("Packing lifecycle update failed.", error);
-        button.disabled = false;
-      }
-    }
-    async openEditor(container, tripItemId) {
-      const tripId = this.tripId;
-      try {
-        const tripItem = await this.packing.getTripItem(tripItemId);
-        if (!tripId || !tripItem || tripItem.tripId !== tripId)
-          return;
-        const item = await this.packing.getItem(tripItem.itemId);
-        const dialog = this.editorDialog(container);
-        const form = dialog?.querySelector("[data-packing-edit-form]");
-        if (!item || !dialog || !form)
-          return;
-        form.dataset.packingId = tripItem.id;
-        const heading = dialog.querySelector("[data-packing-editor-name]");
-        if (heading)
-          heading.textContent = item.name;
-        form.elements.namedItem("quantity")?.setAttribute("value", String(tripItem.quantity));
-        const quantity = form.elements.namedItem("quantity");
-        const state = form.elements.namedItem("state");
-        const acquired = form.elements.namedItem("acquiredDuringTrip");
-        const bag = form.elements.namedItem("bag");
-        const location = form.elements.namedItem("location");
-        const notes = form.elements.namedItem("notes");
-        const remove = form.querySelector('[data-packing-action="remove"]');
-        if (quantity)
-          quantity.value = String(tripItem.quantity);
-        if (state)
-          state.value = tripItem.state;
-        if (acquired)
-          acquired.checked = tripItem.acquiredDuringTrip;
-        if (bag)
-          bag.value = tripItem.bag ?? "";
-        if (location)
-          location.value = tripItem.location ?? "";
-        if (notes)
-          notes.value = tripItem.notes ?? "";
-        if (remove)
-          remove.dataset.packingId = tripItem.id;
-        this.setEditError(form, "");
-        Accessibility.openDialog(dialog);
-        window.setTimeout(() => quantity?.focus(), 0);
-      } catch (error) {
-        console.error("Packing item could not be opened.", error);
-      }
-    }
-    async saveEdit(container, form) {
-      const tripId = this.tripId;
-      const tripItemId = form.dataset.packingId;
-      const save = form.querySelector("[data-packing-edit-save]");
-      if (!tripId || !tripItemId || save?.disabled)
-        return;
-      if (save)
-        save.disabled = true;
-      this.setEditError(form, "");
-      try {
-        const existing = await this.packing.getTripItem(tripItemId);
-        if (!existing || existing.tripId !== tripId)
-          throw new Error("Trip item not found.");
-        const data = new FormData(form);
-        await this.packing.updateTripItem(tripItemId, {
-          quantity: Number(data.get("quantity") ?? 1),
-          state: String(data.get("state") ?? "need"),
-          acquiredDuringTrip: data.get("acquiredDuringTrip") === "on",
-          bag: String(data.get("bag") ?? ""),
-          location: String(data.get("location") ?? ""),
-          notes: String(data.get("notes") ?? "")
-        });
-        this.editorDialog(container)?.close();
-        await this.refresh(container, tripId, { selector: `[data-packing-item="${tripItemId}"]`, kind: "state" });
-      } catch (error) {
-        const message = error instanceof PackingValidationError ? error.message : "The item could not be saved. Please try again.";
-        if (!(error instanceof PackingValidationError))
-          console.error("Packing item edit failed.", error);
-        this.setEditError(form, message);
-      } finally {
-        if (save)
-          save.disabled = false;
-      }
-    }
-    async removeFromTrip(container, tripItemId, button) {
-      const tripId = this.tripId;
-      if (!tripId || button.disabled)
-        return;
-      button.disabled = true;
-      const row = container.querySelector(`[data-packing-item="${tripItemId}"]`);
-      try {
-        const existing = await this.packing.getTripItem(tripItemId);
-        if (!existing || existing.tripId !== tripId) {
-          button.disabled = false;
-          return;
-        }
-        this.editorDialog(container)?.close();
-        await Feedback.leave(row);
-        await this.packing.removeFromTrip(tripItemId);
-        await this.refresh(container, tripId);
-        Accessibility.announce("Packing item removed from trip.");
-      } catch (error) {
-        row?.classList.remove("is-leaving");
-        console.error("Packing item could not be removed from trip.", error);
-        button.disabled = false;
-      }
-    }
-    groupEntriesByCategory(entries) {
-      const groups = /* @__PURE__ */ new Map();
-      entries.forEach((entry) => {
-        const category = ItemCategories.value(entry.item);
-        const group = groups.get(category) ?? [];
-        group.push(entry);
-        groups.set(category, group);
-      });
-      const preferred = ItemCategories.defaults;
-      return Array.from(groups, ([category, groupEntries]) => ({ category, entries: groupEntries })).sort((a, b) => {
-        const ai = preferred.indexOf(a.category), bi = preferred.indexOf(b.category);
-        if (ai >= 0 || bi >= 0)
-          return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi);
-        return a.category.localeCompare(b.category, void 0, { sensitivity: "base" });
-      });
-    }
-    async refresh(container, tripId, feedback = void 0) {
-      if (this.tripId !== tripId)
-        return;
-      const region = container.querySelector("[data-packing-region]");
-      if (!region)
-        return;
-      const catalog = await this.packing.catalog(tripId);
-      if (this.tripId !== tripId)
-        return;
-      region.innerHTML = this.render(catalog);
-      Feedback.reveal(region, feedback);
-      await this.notifyTripDataChanged(container, tripId);
-    }
-    setAddError(form, message) {
-      const error = form.querySelector("[data-packing-add-error]");
-      if (error)
-        error.textContent = message;
-    }
-    setEditError(form, message) {
-      const error = form.querySelector("[data-packing-edit-error]");
-      if (error)
-        error.textContent = message;
-    }
-    editorDialog(container) {
-      return container.querySelector("[data-packing-editor]");
-    }
-    libraryDialog(container) {
-      return container.querySelector("[data-packing-library-dialog]");
-    }
-  };
-
-  // src/presentation/itinerary.ts
-  var REMINDER_OPTIONS = [
-    { value: "", label: "No reminder" },
-    { value: "0", label: "At event time" },
-    { value: "15", label: "15 minutes before" },
-    { value: "30", label: "30 minutes before" },
-    { value: "60", label: "1 hour before" },
-    { value: "120", label: "2 hours before" },
-    { value: "1440", label: "1 day before" }
-  ];
-  var ItineraryController = class extends TripScopedController {
-    constructor(itinerary) {
-      super();
-      this.itinerary = itinerary;
-      this.currentCatalog = null;
-    }
-    render(catalog) {
-      this.currentCatalog = catalog;
-      return `${this.renderPanel(catalog)}${this.renderEditorDialog()}`;
-    }
-    handleClick(container, target) {
-      const button = target.closest("[data-itinerary-action]");
-      if (!button)
-        return false;
-      const action = button.dataset.itineraryAction;
-      const eventId = button.dataset.itineraryId;
-      if (action === "edit" && eventId)
-        void this.openEditor(container, eventId);
-      if (action === "cancel-edit")
-        this.editorDialog(container)?.close();
-      if (action === "delete" && eventId)
-        void this.deleteEvent(container, eventId, button);
-      return true;
-    }
-    handleChange(container, target) {
-      if (!(target instanceof HTMLInputElement) || !target.matches("[data-itinerary-toggle]"))
-        return false;
-      const eventId = target.dataset.itineraryId;
-      if (eventId)
-        void this.toggleCompleted(container, eventId, target.checked, target);
-      return true;
-    }
-    handleSubmit(container, form) {
-      if (form.matches("[data-itinerary-add-form]")) {
-        void this.addEvent(container, form);
-        return true;
-      }
-      if (form.matches("[data-itinerary-edit-form]")) {
-        void this.saveEdit(container, form);
-        return true;
-      }
-      return false;
-    }
-    renderPanel(catalog) {
-      const { entries, summary } = catalog;
-      const status = summary.total === 0 ? "No events yet" : summary.nextStartsAt ? `Next · ${Format.compactDateTime(summary.nextStartsAt, true, summary.nextTimeZone ?? catalog.timeZone)}` : `${summary.total} ${summary.total === 1 ? "event" : "events"} recorded`;
-      const groups = this.groupEntries(entries);
-      return `
-<section class="itinerary tc-card" aria-labelledby="itinerary-title" data-itinerary-panel>
-  <header class="itinerary__header">
-    <div>
-      <p class="kicker">Itinerary</p>
-      <h3 id="itinerary-title">Timeline</h3>
-      <p>Anchor the journey with what happens and when. Add context only when it is useful.</p>
-    </div>
-    <div class="itinerary__summary" aria-live="polite">
-      <strong>${escapeHtml(status)}</strong>
-      <span>${summary.upcoming} upcoming · ${summary.completed} completed · ${summary.past} past</span>
-    </div>
-  </header>
-
-  <form class="itinerary-add" data-itinerary-add-form novalidate>
-    <div class="itinerary-add__primary">
-      <label class="form-field">
-        <span>What?</span>
-        <input class="tc-field" type="text" name="title" maxlength="180" autocomplete="off" placeholder="e.g. Train to Jaipur" required />
-      </label>
-      <label class="form-field">
-        <span>When?</span>
-        <input class="tc-field" type="datetime-local" name="startsAtLocal" required />
-      </label>
-      <button class="tc-button tc-button--primary itinerary-add__button" type="submit" data-itinerary-add-save>Add</button>
-    </div>
-    <details class="itinerary-more">
-      <summary>Location, reminder, people, documents &amp; notes</summary>
-      ${this.renderOptionalFields(void 0, catalog.expenseOptions)}
-    </details>
-    <p class="form-error itinerary-add__error" data-itinerary-add-error role="alert" aria-live="assertive"></p>
-  </form>
-
-  ${entries.length > 0 ? `
-    <div class="itinerary-timeline" aria-label="Trip itinerary">
-      ${groups.map((group) => this.renderDay(group.dateKey, group.entries)).join("")}
-    </div>` : `
-    <div class="itinerary-empty">
-      <p>No itinerary events yet.</p>
-      <span>Add the first fixed point in the journey. A transport booking, check-in, meeting or activity is enough.</span>
-    </div>`}
-</section>`;
-    }
-    renderOptionalFields(entry, expenseOptions = []) {
-      const event = entry?.event;
-      const documents = entry?.documents.map((document2) => document2.title).join(", ") ?? "";
-      const selectedPersonIds = new Set(entry?.event.personIds ?? []);
-      const selectedExpenseIds = new Set(entry?.event.expenseIds ?? []);
-      const peopleOptions = this.currentCatalog?.peopleOptions ?? [];
-      return `
-<div class="itinerary-more__fields">
-  <label class="form-field itinerary-field--wide">
-    <span>Where?</span>
-    <input class="tc-field" type="text" name="location" maxlength="180" autocomplete="off" placeholder="Optional location" value="${escapeHtml(event?.location ?? "")}" />
-  </label>
-  <label class="form-field">
-    <span>Reminder</span>
-    <select class="tc-field" name="reminderMinutesBefore">
-      ${REMINDER_OPTIONS.map((option) => `<option value="${option.value}"${String(event?.reminderMinutesBefore ?? "") === option.value ? " selected" : ""}>${option.label}</option>`).join("")}
-    </select>
-  </label>
-  <label class="form-field">
-    <span>Time zone override</span>
-    <input class="tc-field" type="text" name="timeZone" maxlength="64" autocomplete="off" placeholder="Trip default · ${escapeHtml(this.currentCatalog?.timeZone ?? Temporal.systemTimeZone())}" value="${escapeHtml(event?.timeZone ?? "")}" />
-  </label>
-  ${peopleOptions.length ? `<fieldset class="form-field form-field--fieldset itinerary-field--wide"><legend>People</legend><div class="itinerary-expense-options">${peopleOptions.map((person) => `<label><input type="checkbox" name="personIds" value="${escapeHtml(person.id)}"${selectedPersonIds.has(person.id) ? " checked" : ""} /><span>${escapeHtml(Format.personLabel(person))}</span></label>`).join("")}</div><small>People are linked by saved identity. Add a new permanent contact in Remember or More first.</small></fieldset>` : `<p class="itinerary-more__hint itinerary-field--wide">No saved people yet. Add a permanent contact in Remember or More before linking someone to the itinerary.</p>`}
-  <label class="form-field itinerary-field--wide">
-    <span>Related documents</span>
-    <input class="tc-field" type="text" name="documents" maxlength="700" autocomplete="off" placeholder="e.g. Train ticket, hotel booking" value="${escapeHtml(documents)}" />
-  </label>
-  ${expenseOptions.length ? `<fieldset class="form-field form-field--fieldset itinerary-field--wide"><legend>Related expenses</legend><div class="itinerary-expense-options">${expenseOptions.map(({ expense, category }) => `<label><input type="checkbox" name="expenseIds" value="${escapeHtml(expense.id)}"${selectedExpenseIds.has(expense.id) ? " checked" : ""} /><span>${escapeHtml(category?.name ?? "Expense")} · ${escapeHtml(String(expense.amount))}${expense.note ? ` · ${escapeHtml(this.preview(expense.note, 60))}` : ""}</span></label>`).join("")}</div></fieldset>` : ""}
-  <label class="form-field itinerary-field--wide">
-    <span>Notes</span>
-    <textarea class="tc-field itinerary-notes" name="notes" maxlength="1200" rows="3" placeholder="Optional">${escapeHtml(event?.notes ?? "")}</textarea>
-  </label>
-  <p class="itinerary-more__hint itinerary-field--wide">People are reusable records. Related documents reuse a saved global or same-trip record when possible; a new name creates a trip-owned document. Linked expenses remain canonical in Money.</p>
-</div>`;
-    }
-    renderDay(dateKey, entries) {
-      return `
-<section class="itinerary-day" data-itinerary-day="${escapeHtml(dateKey)}">
-  <header class="itinerary-day__header">
-    <span>${escapeHtml(Format.timelineDate(dateKey))}</span>
-    <small>${entries.length} ${entries.length === 1 ? "event" : "events"}</small>
-  </header>
-  <div class="itinerary-day__events" role="list">
-    ${entries.map((entry) => this.renderEvent(entry)).join("")}
-  </div>
-</section>`;
-    }
-    renderEvent(entry) {
-      const { event, people, documents, expenses } = entry;
-      const id = escapeHtml(event.id);
-      const metadata = [];
-      if (event.location)
-        metadata.push(event.location);
-      if (event.reminderMinutesBefore !== void 0)
-        metadata.push(this.reminderLabel(event.reminderMinutesBefore));
-      if (event.timeZone) metadata.push(event.timeZone);
-      if (people.length > 0)
-        metadata.push(people.map((person) => person.name).join(", "));
-      if (documents.length > 0)
-        metadata.push(documents.map((document2) => document2.title).join(", "));
-      if (expenses.length > 0)
-        metadata.push(`${expenses.length} linked ${expenses.length === 1 ? "expense" : "expenses"}`);
-      if (event.notes)
-        metadata.push(this.preview(event.notes, 140));
-      return `
-<article class="itinerary-event${event.completed ? " is-complete" : ""}" role="listitem" data-object-kind="itinerary" data-event-state="${event.completed ? "complete" : "open"}" data-itinerary-event="${id}">
-  <label class="itinerary-event__check"><input type="checkbox" data-itinerary-toggle data-itinerary-id="${id}"${event.completed ? " checked" : ""} aria-label="${event.completed ? "Undo" : "Complete"} ${escapeHtml(event.title)}"/><span aria-hidden="true"></span></label>
-  <time class="itinerary-event__time" datetime="${escapeHtml(event.startsAt)}">${escapeHtml(Format.time(event.startsAt, true, entry.timeZone))}</time>
-  <div class="itinerary-event__body">
-    <strong class="itinerary-event__title">${escapeHtml(event.title)}</strong>
-    ${metadata.length > 0 ? `<div class="itinerary-event__meta">${metadata.map((value) => `<span>${escapeHtml(value)}</span>`).join("")}</div>` : ""}
-  </div>
-  <button class="itinerary-event__edit" type="button" data-itinerary-action="edit" data-itinerary-id="${id}" aria-label="Edit ${escapeHtml(event.title)}">Edit</button>
-</article>`;
-    }
-    renderEditorDialog() {
-      return `
-<dialog class="itinerary-dialog tc-dialog" data-itinerary-editor aria-labelledby="itinerary-editor-title">
-  <form data-itinerary-edit-form novalidate>
-    <header class="trip-dialog__header">
-      <div>
-        <p class="kicker">Itinerary</p>
-        <h2 id="itinerary-editor-title">Edit event</h2>
-      </div>
-      <button class="dialog-close" type="button" data-itinerary-action="cancel-edit" aria-label="Close">×</button>
-    </header>
-    <div class="itinerary-dialog__body">
-      <div class="itinerary-editor__primary">
-        <label class="form-field itinerary-field--wide">
-          <span>What?</span>
-          <input class="tc-field" type="text" name="title" maxlength="180" autocomplete="off" required />
-        </label>
-        <label class="form-field itinerary-field--wide">
-          <span>When?</span>
-          <input class="tc-field" type="datetime-local" name="startsAtLocal" required />
-        </label>
-      </div>
-      <details class="itinerary-more" open>
-        <summary>Additional details</summary>
-        <div data-itinerary-edit-optional></div>
-      </details>
-      <p class="form-error" data-itinerary-edit-error role="alert" aria-live="assertive"></p>
-    </div>
-    <footer class="itinerary-dialog__footer">
-      <button class="tc-button tc-button--danger-quiet" type="button" data-itinerary-action="delete">Delete event</button>
-      <span class="itinerary-dialog__spacer"></span>
-      <button class="tc-button" type="button" data-itinerary-action="cancel-edit">Cancel</button>
-      <button class="tc-button tc-button--primary" type="submit" data-itinerary-edit-save>Save</button>
-    </footer>
-  </form>
-</dialog>`;
-    }
-    async addEvent(container, form) {
-      const tripId = this.tripId;
-      const save = form.querySelector("[data-itinerary-add-save]");
-      if (!tripId || save?.disabled)
-        return;
-      if (save)
-        save.disabled = true;
-      this.setError(form, "[data-itinerary-add-error]", "");
-      try {
-        const created = await this.itinerary.create(tripId, this.formInput(form));
-        await this.refresh(container, tripId, { selector: `[data-itinerary-event="${created.id}"]`, kind: "enter" });
-        container.querySelector('[data-itinerary-add-form] input[name="title"]')?.focus();
-      } catch (error) {
-        const message = error instanceof ItineraryValidationError ? error.message : "The itinerary event could not be added. Please try again.";
-        if (!(error instanceof ItineraryValidationError))
-          console.error("Itinerary event creation failed.", error);
-        this.setError(form, "[data-itinerary-add-error]", message);
-      } finally {
-        if (save)
-          save.disabled = false;
-      }
-    }
-    async toggleCompleted(container, eventId, completed, checkbox) {
-      const tripId = this.tripId;
-      if (!tripId || checkbox.disabled)
-        return;
-      checkbox.disabled = true;
-      try {
-        const event = await this.itinerary.get(eventId);
-        if (!event || event.tripId !== tripId)
-          return;
-        await this.itinerary.setCompleted(eventId, completed);
-        await this.refresh(container, tripId, { selector: `[data-itinerary-event="${eventId}"]`, kind: "state" });
-        Accessibility.announce(completed ? "Itinerary item completed." : "Itinerary item reopened.");
-      } catch (error) {
-        console.error("Itinerary completion update failed.", error);
-        checkbox.checked = !completed;
-        checkbox.disabled = false;
-      }
-    }
-    async openEditor(container, eventId) {
-      const tripId = this.tripId;
-      try {
-        const entry = await this.itinerary.entry(eventId);
-        const dialog = this.editorDialog(container);
-        const form = dialog?.querySelector("[data-itinerary-edit-form]");
-        if (!tripId || !entry || entry.event.tripId !== tripId || !dialog || !form)
-          return;
-        form.dataset.itineraryId = eventId;
-        const title = form.elements.namedItem("title");
-        const startsAt = form.elements.namedItem("startsAtLocal");
-        if (title)
-          title.value = entry.event.title;
-        if (startsAt)
-          startsAt.value = Format.localDateTimeInput(entry.event.startsAt, entry.timeZone);
-        const optional2 = form.querySelector("[data-itinerary-edit-optional]");
-        if (optional2)
-          optional2.innerHTML = this.renderOptionalFields(entry, this.currentCatalog?.expenseOptions ?? []);
-        const remove = form.querySelector('[data-itinerary-action="delete"]');
-        if (remove)
-          remove.dataset.itineraryId = eventId;
-        this.setError(form, "[data-itinerary-edit-error]", "");
-        Accessibility.openDialog(dialog);
-        window.setTimeout(() => title?.focus(), 0);
-      } catch (error) {
-        console.error("Itinerary event could not be opened.", error);
-      }
-    }
-    async saveEdit(container, form) {
-      const tripId = this.tripId;
-      const eventId = form.dataset.itineraryId;
-      const save = form.querySelector("[data-itinerary-edit-save]");
-      if (!tripId || !eventId || save?.disabled)
-        return;
-      if (save)
-        save.disabled = true;
-      this.setError(form, "[data-itinerary-edit-error]", "");
-      try {
-        const existing = await this.itinerary.get(eventId);
-        if (!existing || existing.tripId !== tripId)
-          throw new Error("Itinerary event not found.");
-        await this.itinerary.update(eventId, this.formInput(form));
-        this.editorDialog(container)?.close();
-        await this.refresh(container, tripId, { selector: `[data-itinerary-event="${eventId}"]`, kind: "state" });
-      } catch (error) {
-        const message = error instanceof ItineraryValidationError ? error.message : "The itinerary event could not be saved. Please try again.";
-        if (!(error instanceof ItineraryValidationError))
-          console.error("Itinerary event update failed.", error);
-        this.setError(form, "[data-itinerary-edit-error]", message);
-      } finally {
-        if (save)
-          save.disabled = false;
-      }
-    }
-    async deleteEvent(container, eventId, button) {
-      const tripId = this.tripId;
-      if (!tripId || button.disabled)
-        return;
-      button.disabled = true;
-      const row = container.querySelector(`[data-itinerary-event="${eventId}"]`);
-      try {
-        const existing = await this.itinerary.get(eventId);
-        if (!existing || existing.tripId !== tripId) {
-          button.disabled = false;
-          return;
-        }
-        this.editorDialog(container)?.close();
-        await Feedback.leave(row);
-        await this.itinerary.delete(eventId);
-        await this.refresh(container, tripId);
-        Accessibility.announce("Itinerary event deleted.");
-      } catch (error) {
-        row?.classList.remove("is-leaving");
-        console.error("Itinerary event deletion failed.", error);
-        button.disabled = false;
-      }
-    }
-    formInput(form) {
-      const data = new FormData(form);
-      const reminderRaw = String(data.get("reminderMinutesBefore") ?? "");
-      return {
-        title: String(data.get("title") ?? ""),
-        startsAtLocal: String(data.get("startsAtLocal") ?? ""),
-        timeZone: String(data.get("timeZone") ?? ""),
-        location: String(data.get("location") ?? ""),
-        reminderMinutesBefore: reminderRaw === "" ? null : Number(reminderRaw),
-        personIds: data.getAll("personIds").map(String),
-        documents: String(data.get("documents") ?? ""),
-        expenseIds: data.getAll("expenseIds").map(String),
-        notes: String(data.get("notes") ?? "")
-      };
-    }
-    async refresh(container, tripId, feedback = void 0) {
-      if (this.tripId !== tripId)
-        return;
-      const region = container.querySelector("[data-itinerary-region]");
-      if (!region)
-        return;
-      const catalog = await this.itinerary.catalog(tripId);
-      if (this.tripId !== tripId || !region.isConnected)
-        return;
-      region.innerHTML = this.render(catalog);
-      Feedback.reveal(region, feedback);
-      await this.notifyTripDataChanged(container, tripId);
-    }
-    groupEntries(entries) {
-      const groups = /* @__PURE__ */ new Map();
-      entries.forEach((entry) => {
-        const key2 = Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
-        const group = groups.get(key2) ?? [];
-        group.push(entry);
-        groups.set(key2, group);
-      });
-      return Array.from(groups, ([dateKey, groupEntries]) => ({ dateKey, entries: groupEntries }));
-    }
-    preview(value, maxLength) {
-      return value.length <= maxLength ? value : `${value.slice(0, maxLength - 1).trimEnd()}…`;
-    }
-    reminderLabel(minutes) {
-      if (minutes === 0)
-        return "Reminder at event time";
-      if (minutes === 60)
-        return "Reminder 1 hour before";
-      if (minutes === 120)
-        return "Reminder 2 hours before";
-      if (minutes === 1440)
-        return "Reminder 1 day before";
-      return `Reminder ${minutes} minutes before`;
-    }
-    editorDialog(container) {
-      return container.querySelector("[data-itinerary-editor]");
-    }
-    setError(form, selector, message) {
-      const error = form.querySelector(selector);
-      if (error)
-        error.textContent = message;
-    }
-  };
-
-  // src/presentation/goals-habits.ts
-  var GoalsHabitsController = class extends TripScopedController {
-    constructor(service) {
-      super();
-      this.service = service;
-    }
-    render(catalog) {
-      return `${this.renderPanel(catalog)}${this.renderGoalDialog()}${this.renderHabitDialog()}`;
-    }
-    handleClick(container, target) {
-      const goalButton = target.closest("[data-goal-action]");
-      if (goalButton) {
-        const action2 = goalButton.dataset.goalAction;
-        const id2 = goalButton.dataset.goalId;
-        if (action2 === "edit" && id2)
-          void this.openGoalEditor(container, id2);
-        if (action2 === "cancel-edit")
-          this.goalDialog(container)?.close();
-        if (action2 === "delete" && id2)
-          void this.deleteGoal(container, id2, goalButton);
-        return true;
-      }
-      const habitButton = target.closest("[data-habit-action]");
-      if (!habitButton)
-        return false;
-      const action = habitButton.dataset.habitAction;
-      const id = habitButton.dataset.habitId;
-      if (action === "edit" && id)
-        void this.openHabitEditor(container, id);
-      if (action === "cancel-edit")
-        this.habitDialog(container)?.close();
-      if (action === "delete" && id)
-        void this.deleteHabit(container, id, habitButton);
-      return true;
-    }
-    handleChange(container, target) {
-      if (!(target instanceof HTMLInputElement) || !target.matches("[data-goal-toggle]"))
-        return false;
-      const id = target.dataset.goalId;
-      if (id)
-        void this.toggleGoal(container, id, target.checked, target);
-      return true;
-    }
-    handleSubmit(container, form) {
-      if (form.matches("[data-goal-add-form]")) {
-        void this.addGoal(container, form);
-        return true;
-      }
-      if (form.matches("[data-goal-edit-form]")) {
-        void this.saveGoal(container, form);
-        return true;
-      }
-      if (form.matches("[data-habit-add-form]")) {
-        void this.addHabit(container, form);
-        return true;
-      }
-      if (form.matches("[data-habit-edit-form]")) {
-        void this.saveHabit(container, form);
-        return true;
-      }
-      return false;
-    }
-    renderPanel(catalog) {
-      const { goals, habits, summary } = catalog;
-      const habitMarkers = habits.slice(0, 12).map((habit) => `<span data-cadence="${escapeHtml(habit.cadence)}"></span>`).join("");
-      const goalStatus = summary.goalsTotal === 0 ? "No goals yet" : summary.goalsOutstanding === 0 ? "Goals complete" : `${summary.goalsOutstanding} ${summary.goalsOutstanding === 1 ? "goal" : "goals"} outstanding`;
-      const habitStatus = summary.habitsTotal === 0 ? "No habits yet" : `${summary.habitsTotal} ${summary.habitsTotal === 1 ? "habit" : "habits"} to maintain`;
-      return `
-<section class="goals-habits tc-card" aria-labelledby="goals-habits-title" data-goals-habits-panel>
-  <header class="goals-habits__header">
-    <div>
-      <p class="kicker">Goals &amp; habits</p>
-      <h3 id="goals-habits-title">Purpose and continuity</h3>
-      <p>Goals are finite outcomes. Habits are recurring routines. Keep both light enough that the trip remains a trip, not another bureaucracy.</p>
-    </div>
-    <div class="goals-habits__summary" aria-live="polite">
-      <strong>${escapeHtml(goalStatus)}</strong>
-      <span>${escapeHtml(habitStatus)}</span>
-    </div>
-  </header>
-
-  <div class="goals-habits__grid">
-    <section class="goals-pane" aria-labelledby="goals-title">
-      <header class="goals-pane__header">
-        <div><h4 id="goals-title">Goals</h4><p>Finite things to accomplish on this trip.</p></div>
-        <span class="tc-chip">${summary.goalsCompleted}/${summary.goalsTotal} complete</span>
-      </header>
-      <div class="goals-progress pane-state-line" role="progressbar" aria-label="Goal completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${summary.goalCompletionPercent}"><span style="width:${summary.goalCompletionPercent}%"></span></div>
-      <form class="goal-add" data-goal-add-form novalidate>
-        <label class="visually-hidden" for="goal-new-title">Add goal</label>
-        <input id="goal-new-title" class="tc-field" type="text" name="title" maxlength="180" autocomplete="off" placeholder="Add a goal…" />
-        <button class="tc-button tc-button--primary" type="submit" data-goal-add-save>Add</button>
-        <p class="form-error goals-habits__form-error" data-goal-add-error role="alert" aria-live="assertive"></p>
-      </form>
-      ${goals.length ? `<div class="goal-list" role="list" aria-label="Trip goals">${goals.map((goal) => this.renderGoal(goal)).join("")}</div>` : `<div class="goals-habits__empty"><p>No goals yet.</p><span>Examples: attend the conference, finish an administrative task, visit family.</span></div>`}
-    </section>
-
-    <section class="habits-pane" aria-labelledby="habits-title">
-      <header class="habits-pane__header">
-        <div><h4 id="habits-title">Habits</h4><p>Recurring routines worth maintaining while away. Check-ins happen in Travel.</p></div>
-        <span class="tc-chip">${summary.habitsTotal} total</span>
-      </header>
-      <div class="habits-rhythm pane-state-line" aria-label="${summary.habitsTotal} routines defined">${habitMarkers}</div>
-      <form class="habit-add" data-habit-add-form novalidate>
-        <label class="visually-hidden" for="habit-new-title">Add habit</label>
-        <input id="habit-new-title" class="tc-field" type="text" name="title" maxlength="180" autocomplete="off" placeholder="Add a habit…" />
-        <label class="visually-hidden" for="habit-new-cadence">Habit cadence</label>
-        <select id="habit-new-cadence" class="tc-field" name="cadence" aria-label="Habit cadence">
-          <option value="daily">Daily</option>
-          <option value="weekly">Weekly</option>
-          <option value="flexible">Flexible</option>
-        </select>
-        <button class="tc-button tc-button--primary" type="submit" data-habit-add-save>Add</button>
-        <p class="form-error goals-habits__form-error" data-habit-add-error role="alert" aria-live="assertive"></p>
-      </form>
-      ${habits.length ? `<div class="habit-list" role="list" aria-label="Trip habits">${habits.map((habit) => this.renderHabit(habit)).join("")}</div>` : `<div class="goals-habits__empty"><p>No habits yet.</p><span>Examples: meditation, exercise, study, medication, journaling, reading.</span></div>`}
-    </section>
-  </div>
-</section>`;
-    }
-    renderGoal(goal) {
-      const id = escapeHtml(goal.id);
-      const title = escapeHtml(goal.title);
-      return `
-<div class="goal-row${goal.completed ? " is-complete" : ""}" role="listitem" data-object-kind="goal" data-goal-state="${goal.completed ? "complete" : "open"}" data-goal-row="${id}">
-  <label class="goal-row__check">
-    <input type="checkbox" data-goal-toggle data-goal-id="${id}"${goal.completed ? " checked" : ""} aria-label="Mark ${title} ${goal.completed ? "not complete" : "complete"}" />
-    <span aria-hidden="true"></span>
-  </label>
-  <div class="goal-row__body"><span class="goal-row__title">${title}</span><small>${goal.completed ? "Completed" : "To accomplish"}</small></div>
-  <button class="goal-row__edit" type="button" data-goal-action="edit" data-goal-id="${id}" aria-label="Edit ${title}">Edit</button>
-</div>`;
-    }
-    renderHabit(habit) {
-      const id = escapeHtml(habit.id);
-      const title = escapeHtml(habit.title);
-      return `
-<div class="habit-row" role="listitem" data-object-kind="habit" data-habit-row="${id}" data-habit-cadence="${habit.cadence}">
-  <div class="habit-row__body"><span class="habit-row__title">${title}</span><small>Recurring routine</small></div>
-  <span class="tc-chip habit-row__cadence">${escapeHtml(Format.habitCadence(habit.cadence))}</span>
-  <button class="habit-row__edit" type="button" data-habit-action="edit" data-habit-id="${id}" aria-label="Edit ${title}">Edit</button>
-</div>`;
-    }
-    renderGoalDialog() {
-      return `
-<dialog class="goal-dialog tc-dialog" data-goal-editor aria-labelledby="goal-editor-title">
-  <form data-goal-edit-form novalidate>
-    <header class="trip-dialog__header"><div><p class="kicker">Goal</p><h2 id="goal-editor-title">Edit goal</h2></div><button class="dialog-close" type="button" data-goal-action="cancel-edit" aria-label="Close">×</button></header>
-    <div class="goals-habits-dialog__body"><label class="form-field"><span>Goal</span><input class="tc-field" type="text" name="title" maxlength="180" autocomplete="off" required /></label><p class="form-error" data-goal-edit-error role="alert" aria-live="assertive"></p></div>
-    <footer class="goals-habits-dialog__footer"><button class="tc-button tc-button--danger-quiet goals-habits-dialog__delete" type="button" data-goal-action="delete">Delete goal</button><span class="goals-habits-dialog__spacer"></span><button class="tc-button" type="button" data-goal-action="cancel-edit">Cancel</button><button class="tc-button tc-button--primary" type="submit" data-goal-edit-save>Save</button></footer>
-  </form>
-</dialog>`;
-    }
-    renderHabitDialog() {
-      return `
-<dialog class="habit-dialog tc-dialog" data-habit-editor aria-labelledby="habit-editor-title">
-  <form data-habit-edit-form novalidate>
-    <header class="trip-dialog__header"><div><p class="kicker">Habit</p><h2 id="habit-editor-title">Edit habit</h2></div><button class="dialog-close" type="button" data-habit-action="cancel-edit" aria-label="Close">×</button></header>
-    <div class="goals-habits-dialog__body">
-      <label class="form-field"><span>Habit</span><input class="tc-field" type="text" name="title" maxlength="180" autocomplete="off" required /></label>
-      <label class="form-field"><span>Cadence</span><select class="tc-field" name="cadence"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="flexible">Flexible</option></select></label>
-      <p class="form-error" data-habit-edit-error role="alert" aria-live="assertive"></p>
-    </div>
-    <footer class="goals-habits-dialog__footer"><button class="tc-button tc-button--danger-quiet goals-habits-dialog__delete" type="button" data-habit-action="delete">Delete habit</button><span class="goals-habits-dialog__spacer"></span><button class="tc-button" type="button" data-habit-action="cancel-edit">Cancel</button><button class="tc-button tc-button--primary" type="submit" data-habit-edit-save>Save</button></footer>
-  </form>
-</dialog>`;
-    }
-    async addGoal(container, form) {
-      const tripId = this.tripId;
-      const save = form.querySelector("[data-goal-add-save]");
-      if (!tripId || save?.disabled)
-        return;
-      if (save)
-        save.disabled = true;
-      this.setError(form, "[data-goal-add-error]", "");
-      try {
-        const data = new FormData(form);
-        const created = await this.service.createGoal(tripId, { title: String(data.get("title") ?? "") });
-        await this.refresh(container, tripId, { selector: `[data-goal-row="${created.id}"]`, kind: "enter" }, false);
-        container.querySelector('[data-goal-add-form] input[name="title"]')?.focus();
-      } catch (error) {
-        const message = error instanceof GoalsHabitsValidationError ? error.message : "The goal could not be added. Please try again.";
-        if (!(error instanceof GoalsHabitsValidationError))
-          console.error("Goal creation failed.", error);
-        this.setError(form, "[data-goal-add-error]", message);
-      } finally {
-        if (save)
-          save.disabled = false;
-      }
-    }
-    async addHabit(container, form) {
-      const tripId = this.tripId;
-      const save = form.querySelector("[data-habit-add-save]");
-      if (!tripId || save?.disabled)
-        return;
-      if (save)
-        save.disabled = true;
-      this.setError(form, "[data-habit-add-error]", "");
-      try {
-        const created = await this.service.createHabit(tripId, this.habitInput(form));
-        await this.refresh(container, tripId, { selector: `[data-habit-row="${created.id}"]`, kind: "enter" });
-        container.querySelector('[data-habit-add-form] input[name="title"]')?.focus();
-      } catch (error) {
-        const message = error instanceof GoalsHabitsValidationError ? error.message : "The habit could not be added. Please try again.";
-        if (!(error instanceof GoalsHabitsValidationError))
-          console.error("Habit creation failed.", error);
-        this.setError(form, "[data-habit-add-error]", message);
-      } finally {
-        if (save)
-          save.disabled = false;
-      }
-    }
-    async toggleGoal(container, id, completed, checkbox) {
-      const tripId = this.tripId;
-      if (!tripId || checkbox.disabled)
-        return;
-      checkbox.disabled = true;
-      try {
-        const goal = await this.service.goal(id);
-        if (!goal || goal.tripId !== tripId)
-          return;
-        await this.service.setGoalCompleted(id, completed);
-        await this.refresh(container, tripId, { selector: `[data-goal-row="${id}"]`, kind: "state" }, false);
-        Accessibility.announce(completed ? "Goal completed." : "Goal reopened.");
-      } catch (error) {
-        console.error("Goal update failed.", error);
-        checkbox.checked = !completed;
-        checkbox.disabled = false;
-      }
-    }
-    async openGoalEditor(container, id) {
-      const tripId = this.tripId;
-      try {
-        const goal = await this.service.goal(id);
-        const dialog = this.goalDialog(container);
-        const form = dialog?.querySelector("[data-goal-edit-form]");
-        if (!tripId || !goal || goal.tripId !== tripId || !dialog || !form)
-          return;
-        form.dataset.goalId = id;
-        const title = form.elements.namedItem("title");
-        const remove = form.querySelector('[data-goal-action="delete"]');
-        if (title)
-          title.value = goal.title;
-        if (remove)
-          remove.dataset.goalId = id;
-        this.setError(form, "[data-goal-edit-error]", "");
-        Accessibility.openDialog(dialog);
-        window.setTimeout(() => title?.focus(), 0);
-      } catch (error) {
-        console.error("Goal could not be opened.", error);
-      }
-    }
-    async openHabitEditor(container, id) {
-      const tripId = this.tripId;
-      try {
-        const habit = await this.service.habit(id);
-        const dialog = this.habitDialog(container);
-        const form = dialog?.querySelector("[data-habit-edit-form]");
-        if (!tripId || !habit || habit.tripId !== tripId || !dialog || !form)
-          return;
-        form.dataset.habitId = id;
-        const title = form.elements.namedItem("title");
-        const cadence = form.elements.namedItem("cadence");
-        const remove = form.querySelector('[data-habit-action="delete"]');
-        if (title)
-          title.value = habit.title;
-        if (cadence)
-          cadence.value = habit.cadence;
-        if (remove)
-          remove.dataset.habitId = id;
-        this.setError(form, "[data-habit-edit-error]", "");
-        Accessibility.openDialog(dialog);
-        window.setTimeout(() => title?.focus(), 0);
-      } catch (error) {
-        console.error("Habit could not be opened.", error);
-      }
-    }
-    async saveGoal(container, form) {
-      const tripId = this.tripId;
-      const id = form.dataset.goalId;
-      const save = form.querySelector("[data-goal-edit-save]");
-      if (!tripId || !id || save?.disabled)
-        return;
-      if (save)
-        save.disabled = true;
-      this.setError(form, "[data-goal-edit-error]", "");
-      try {
-        const goal = await this.service.goal(id);
-        if (!goal || goal.tripId !== tripId)
-          throw new Error("Goal not found.");
-        const data = new FormData(form);
-        await this.service.updateGoal(id, { title: String(data.get("title") ?? "") });
-        this.goalDialog(container)?.close();
-        await this.refresh(container, tripId, { selector: `[data-goal-row="${id}"]`, kind: "state" }, false);
-        Accessibility.announce("Goal updated.");
-      } catch (error) {
-        const message = error instanceof GoalsHabitsValidationError ? error.message : "The goal could not be saved. Please try again.";
-        if (!(error instanceof GoalsHabitsValidationError))
-          console.error("Goal update failed.", error);
-        this.setError(form, "[data-goal-edit-error]", message);
-      } finally {
-        if (save)
-          save.disabled = false;
-      }
-    }
-    async saveHabit(container, form) {
-      const tripId = this.tripId;
-      const id = form.dataset.habitId;
-      const save = form.querySelector("[data-habit-edit-save]");
-      if (!tripId || !id || save?.disabled)
-        return;
-      if (save)
-        save.disabled = true;
-      this.setError(form, "[data-habit-edit-error]", "");
-      try {
-        const habit = await this.service.habit(id);
-        if (!habit || habit.tripId !== tripId)
-          throw new Error("Habit not found.");
-        await this.service.updateHabit(id, this.habitInput(form));
-        this.habitDialog(container)?.close();
-        await this.refresh(container, tripId, { selector: `[data-habit-row="${id}"]`, kind: "state" });
-        Accessibility.announce("Habit updated.");
-      } catch (error) {
-        const message = error instanceof GoalsHabitsValidationError ? error.message : "The habit could not be saved. Please try again.";
-        if (!(error instanceof GoalsHabitsValidationError))
-          console.error("Habit update failed.", error);
-        this.setError(form, "[data-habit-edit-error]", message);
-      } finally {
-        if (save)
-          save.disabled = false;
-      }
-    }
-    async deleteGoal(container, id, button) {
-      const tripId = this.tripId;
-      if (!tripId || button.disabled)
-        return;
-      button.disabled = true;
-      const row = container.querySelector(`[data-goal-row="${id}"]`);
-      try {
-        const goal = await this.service.goal(id);
-        if (!goal || goal.tripId !== tripId) {
-          button.disabled = false;
-          return;
-        }
-        this.goalDialog(container)?.close();
-        await Feedback.leave(row);
-        await this.service.deleteGoal(id);
-        await this.refresh(container, tripId, void 0, false);
-        Accessibility.announce("Goal deleted.");
-      } catch (error) {
-        row?.classList.remove("is-leaving");
-        console.error("Goal deletion failed.", error);
-        button.disabled = false;
-      }
-    }
-    async deleteHabit(container, id, button) {
-      const tripId = this.tripId;
-      if (!tripId || button.disabled)
-        return;
-      button.disabled = true;
-      const row = container.querySelector(`[data-habit-row="${id}"]`);
-      try {
-        const habit = await this.service.habit(id);
-        if (!habit || habit.tripId !== tripId) {
-          button.disabled = false;
-          return;
-        }
-        this.habitDialog(container)?.close();
-        await Feedback.leave(row);
-        await this.service.deleteHabit(id);
-        await this.refresh(container, tripId);
-        Accessibility.announce("Habit deleted.");
-      } catch (error) {
-        row?.classList.remove("is-leaving");
-        console.error("Habit deletion failed.", error);
-        button.disabled = false;
-      }
-    }
-    habitInput(form) {
-      const data = new FormData(form);
-      return {
-        title: String(data.get("title") ?? ""),
-        cadence: String(data.get("cadence") ?? "daily")
-      };
-    }
-    async refresh(container, tripId, feedback = void 0, invalidateDerived = true) {
-      if (this.tripId !== tripId)
-        return;
-      const region = container.querySelector("[data-goals-habits-region]");
-      if (!region)
-        return;
-      const catalog = await this.service.catalog(tripId);
-      if (this.tripId !== tripId || !region.isConnected)
-        return;
-      region.innerHTML = this.render(catalog);
-      Feedback.reveal(region, feedback);
-      if (invalidateDerived)
-        await this.notifyTripDataChanged(container, tripId);
-    }
-    goalDialog(container) {
-      return container.querySelector("[data-goal-editor]");
-    }
-    habitDialog(container) {
-      return container.querySelector("[data-habit-editor]");
-    }
-    setError(form, selector, message) {
-      const element = form.querySelector(selector);
-      if (element)
-        element.textContent = message;
-    }
-  };
-
-  // src/presentation/plan.ts
-  var PlanController = class {
-    constructor(preparation, tasks, packing, itinerary, goalsHabits) {
-      this.preparationUI = new PreparationController(preparation);
-      this.tasksUI = new TaskController(tasks);
-      this.packingUI = new PackingController(packing);
-      this.itineraryUI = new ItineraryController(itinerary);
-      this.goalsHabitsUI = new GoalsHabitsController(goalsHabits);
-    }
-    useTrip(tripId) {
-      this.preparationUI.useTrip(tripId);
-      this.tasksUI.useTrip(tripId);
-      this.packingUI.useTrip(tripId);
-      this.itineraryUI.useTrip(tripId);
-      this.goalsHabitsUI.useTrip(tripId);
-    }
-    setTripDataChangedHandler(handler) {
-      this.preparationUI.setTripDataChangedHandler(handler);
-      this.tasksUI.setTripDataChangedHandler(handler);
-      this.packingUI.setTripDataChangedHandler(handler);
-      this.itineraryUI.setTripDataChangedHandler(handler);
-      this.goalsHabitsUI.setTripDataChangedHandler(handler);
-    }
-    render(catalog, kind) {
-      const emphasis = tripPresentationEmphasis(kind);
-      const modules = {
-        preparation: `<div data-plan-module="preparation" data-preparation-region>${this.preparationUI.render(catalog.preparation)}</div>`,
-        tasks: `<div data-plan-module="tasks" data-task-region>${this.tasksUI.render(catalog.tasks)}</div>`,
-        packing: `<div data-plan-module="packing" data-packing-region>${this.packingUI.render(catalog.packing)}</div>`,
-        itinerary: `<div data-plan-module="itinerary" data-itinerary-region>${this.itineraryUI.render(catalog.itinerary)}</div>`,
-        "goals-habits": `<div data-plan-module="goals-habits" data-goals-habits-region>${this.goalsHabitsUI.render(catalog.goalsHabits)}</div>`
-      };
-      return `
-<div class="plan-workspace plan-workspace--${kind}" data-workspace-stage="plan" data-trip-emphasis="${kind}">
-  <section class="plan-intro" aria-labelledby="workspace-stage-title">
-    <p class="kicker">${escapeHtml(emphasis.plan.eyebrow)}</p>
-    <h2 id="workspace-stage-title">${escapeHtml(emphasis.plan.title)}</h2>
-    <p>${escapeHtml(emphasis.plan.description)}</p>
-  </section>
-
-  ${emphasis.plan.moduleOrder.map((module) => modules[module]).join("")}
-</div>`;
-    }
-    handleClick(container, target) {
-      return this.preparationUI.handleClick(container, target) || this.tasksUI.handleClick(container, target) || this.packingUI.handleClick(container, target) || this.itineraryUI.handleClick(container, target) || this.goalsHabitsUI.handleClick(container, target);
-    }
-    handleChange(container, target) {
-      if (target instanceof HTMLInputElement && this.preparationUI.handleChange(container, target)) return true;
-      if (target instanceof HTMLInputElement && this.tasksUI.handleChange(container, target)) return true;
-      if (this.packingUI.handleChange(container, target))
-        return true;
-      if (target instanceof HTMLInputElement && this.itineraryUI.handleChange(container, target))
-        return true;
-      return this.goalsHabitsUI.handleChange(container, target);
-    }
-    handleSubmit(container, form) {
-      return this.preparationUI.handleSubmit(container, form) || this.tasksUI.handleSubmit(container, form) || this.packingUI.handleSubmit(container, form) || this.itineraryUI.handleSubmit(container, form) || this.goalsHabitsUI.handleSubmit(container, form);
-    }
-  };
-
-  // src/presentation/travel.ts
-  var TravelController = class {
-    constructor(service, router) {
-      this.service = service;
-      this.router = router;
-      this.trip = null;
-      this.today = null;
-      this.tripDataChanged = null;
-    }
-    useTrip(trip) {
-      this.trip = trip;
-      if (!trip) this.today = null;
-    }
-    setTripDataChangedHandler(handler) {
-      this.tripDataChanged = handler;
-    }
-    async notifyTripDataChanged(container, tripId) {
-      if (!tripId || !this.tripDataChanged)
-        return;
-      try {
-        await this.tripDataChanged(container, tripId);
-      } catch (error) {
-        console.error("Trip derived summary refresh failed.", error);
-      }
-    }
-    render(catalog) {
-      const { context, summary } = catalog;
-      this.today = context.today;
-      const emphasis = tripPresentationEmphasis(catalog.trip.kind);
-      const active = context.status === "active";
-      const contextLine = context.status === "active" && context.dayNumber ? `Day ${context.dayNumber} of ${context.dayCount}` : context.status === "upcoming" ? `Starts ${Format.date(catalog.trip.startDate)}` : `Ended ${Format.date(catalog.trip.endDate)}`;
-      const next = summary.nextEvent;
-      const nextValue = next ? Format.time(next.event.startsAt, false, next.timeZone) : "—";
-      const nextLabel = next ? next.event.title : "No upcoming event";
-      const habitsValue = active ? `${summary.habitsSatisfied}/${summary.habitsDue}` : "—";
-      const habitsLabel = active ? "due habits complete" : "habit check-ins paused";
-      const metrics = {
-        next: `<div class="travel-metric tc-metric travel-metric--next" data-travel-metric="next"><span>Next</span><strong>${escapeHtml(nextValue)}</strong><small>${escapeHtml(nextLabel)}</small></div>`,
-        tasks: `<div class="travel-metric tc-metric" data-travel-metric="tasks"><span>Tasks</span><strong>${summary.taskCount}</strong><small>still outstanding</small></div>`,
-        habits: `<div class="travel-metric tc-metric" data-travel-metric="habits"><span>Habits</span><strong>${escapeHtml(habitsValue)}</strong><small>${escapeHtml(habitsLabel)}</small></div>`,
-        items: `<div class="travel-metric tc-metric" data-travel-metric="items"><span>Items</span><strong>${summary.itemAttentionCount}</strong><small>${summary.withMeCount} currently with you</small></div>`
-      };
-      const panels = {
-        events: this.renderEvents(catalog),
-        tasks: this.renderTasks(catalog),
-        habits: this.renderHabits(catalog),
-        items: this.renderItems(catalog)
-      };
-      return `
-<div class="travel-workspace travel-workspace--${catalog.trip.kind}" data-workspace-stage="travel" data-trip-emphasis="${catalog.trip.kind}" data-travel-region>
-  <section class="travel-intro" aria-labelledby="workspace-stage-title">
-    <div>
-      <p class="kicker">${escapeHtml(emphasis.travel.eyebrow)}</p>
-      <h2 id="workspace-stage-title">${escapeHtml(emphasis.travel.title)}</h2>
-      <p>${escapeHtml(emphasis.travel.description)}</p>
-    </div>
-    <span class="tc-chip${active ? " tc-chip--accent" : ""}">${escapeHtml(contextLine)}</span>
-  </section>
-
-  ${context.status === "active" ? "" : this.renderTemporalNotice(catalog)}
-
-  <section class="travel-pulse tc-card" aria-label="Today's operational summary">
-    ${emphasis.travel.metricOrder.map((metric) => metrics[metric]).join("")}
-  </section>
-
-  ${this.renderTripStatus(catalog)}
-  ${this.renderMoneySignal(catalog)}
-  ${this.renderAttention(catalog)}
-
-  <div class="travel-grid travel-grid--${catalog.trip.kind}">
-    ${emphasis.travel.panelOrder.map((panel) => panels[panel]).join("")}
-  </div>
-</div>`;
-    }
-    handleClick(container, target) {
-      const button = target.closest("[data-travel-item-action]");
-      if (!button)
-        return false;
-      const id = button.dataset.tripItemId;
-      if (button.dataset.travelItemAction === "advance" && id)
-        void this.advanceItem(container, id, button);
-      return true;
-    }
-    handleChange(container, target) {
-      if (target.matches("[data-travel-prep-toggle]")) {
-        const id = target.dataset.prepId;
-        if (id)
-          void this.setPreparation(container, id, target.checked, target);
-        return true;
-      }
-      if (target.matches("[data-travel-task-toggle]")) {
-        const id = target.dataset.taskId;
-        if (id) void this.setTask(container, id, target.checked, target);
-        return true;
-      }
-      if (target.matches("[data-travel-goal-toggle]")) {
-        const id = target.dataset.goalId;
-        if (id)
-          void this.setGoal(container, id, target.checked, target);
-        return true;
-      }
-      if (target.matches("[data-travel-habit-toggle]")) {
-        const id = target.dataset.habitId;
-        if (id)
-          void this.setHabit(container, id, target.checked, target);
-        return true;
-      }
-      return false;
-    }
-    renderTripStatus(catalog) {
-      const tripStatus2 = catalog.tripStatus;
-      const detail = tripStatus2.issues.length ? tripStatus2.issues.join(" · ") : this.phaseClearMessage(tripStatus2.phase);
-      return `<section class="travel-status-signal tc-card" aria-label="Trip status"><div><p class="kicker">${escapeHtml(Format.tripStatusPhase(tripStatus2.phase))}</p><h3>${escapeHtml(Format.derivedTripStatus(tripStatus2.status))}</h3><p>${escapeHtml(detail)}</p></div><a class="tc-button" href="${this.router.tripWorkspaceHash(catalog.trip.id, tripStatus2.phase === "return" || tripStatus2.phase === "closure" ? "return" : "plan")}">Open ${tripStatus2.phase === "return" || tripStatus2.phase === "closure" ? "Return" : "Plan"}</a></section>`;
-    }
-    renderMoneySignal(catalog) {
-      const { money, duePayables } = catalog;
-      const summary = money.summary;
-      if (summary.actual === 0 && summary.planned === void 0 && summary.payableCount === 0) return "";
-      const currency2 = money.settings.currency;
-      const details = [`${Format.currency(summary.spentToday, currency2)} today`];
-      if (summary.remaining !== void 0) details.push(`${Format.currency(summary.remaining, currency2)} remaining`);
-      if (duePayables.length) details.push(`${duePayables.length} ${duePayables.length === 1 ? "payment" : "payments"} due`);
-      else if (summary.payableCount) details.push(`${summary.payableCount} outstanding ${summary.payableCount === 1 ? "payment" : "payments"}`);
-      return `<section class="travel-status-signal tc-card" aria-label="Trip money snapshot"><div><p class="kicker">Money</p><h3>${escapeHtml(Format.currency(summary.actual, currency2))} spent</h3><p>${escapeHtml(details.join(" · "))}</p></div><a class="tc-button" href="${this.router.tripMoneyHash(catalog.trip.id)}">Open Money</a></section>`;
-    }
-    renderAttention(catalog) {
-      if (!catalog.preparationOutstanding.length && !catalog.activeReminders.length && !catalog.importantNotes.length) return "";
-      const counts = [];
-      if (catalog.preparationOutstanding.length) counts.push(`${catalog.preparationOutstanding.length} preparation`);
-      if (catalog.activeReminders.length) counts.push(`${catalog.activeReminders.length} ${catalog.activeReminders.length === 1 ? "reminder" : "reminders"}`);
-      if (catalog.importantNotes.length) counts.push(`${catalog.importantNotes.length} important ${catalog.importantNotes.length === 1 ? "note" : "notes"}`);
-      return `<section class="travel-panel tc-card" aria-labelledby="travel-attention-title"><header class="travel-panel__header"><div><p class="kicker">Attention</p><h3 id="travel-attention-title">What matters right now</h3><p>${escapeHtml(counts.join(" · "))}</p></div></header>${catalog.preparationOutstanding.length ? `<div class="travel-item-group"><p class="travel-subhead">Preparation still unresolved</p><div class="travel-check-list">${catalog.preparationOutstanding.map((task) => this.renderPreparationCheck(task)).join("")}</div></div>` : ""}${catalog.activeReminders.length ? `<div class="travel-upcoming"><p class="travel-subhead">Reminders</p>${catalog.activeReminders.map((item) => `<div class="travel-upcoming__row"><time datetime="${escapeHtml(item.entry.event.startsAt)}">${item.minutesUntilStart === 0 ? "Now" : `In ${item.minutesUntilStart} min`}</time><span><strong>${escapeHtml(item.entry.event.title)}</strong>${item.entry.event.location ? ` · ${escapeHtml(item.entry.event.location)}` : ""}</span></div>`).join("")}</div>` : ""}${catalog.importantNotes.length ? `<div class="travel-upcoming"><p class="travel-subhead">Important notes</p>${catalog.importantNotes.map((entry) => `<div class="travel-upcoming__row"><span>${entry.importantUntil ? `Until ${escapeHtml(Format.date(entry.importantUntil, false))}` : "Until cleared"}</span><span>${escapeHtml(entry.content)}</span></div>`).join("")}</div>` : ""}</section>`;
-    }
-    renderPreparationCheck(task) {
-      return `<label class="travel-check-row"><input type="checkbox" data-travel-prep-toggle data-prep-id="${escapeHtml(task.id)}" aria-label="Complete preparation ${escapeHtml(task.title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(task.title)}</strong><small>Preparation</small></span></label>`;
-    }
-    phaseClearMessage(phase) {
-      return phase === "departure" ? "No departure blocker is currently unresolved." : phase === "return" ? "No return blocker is currently unresolved." : phase === "closure" ? "Trip records are reconciled." : "Nothing currently requires special attention.";
-    }
-    renderTemporalNotice(catalog) {
-      const upcoming = catalog.context.status === "upcoming";
-      return `
-<aside class="travel-notice" role="note">
-  <strong>${upcoming ? "This trip has not started yet." : "This trip is in the past."}</strong>
-  <span>${upcoming ? "The operational view is previewing your source data. Habit check-ins begin once the trip is active." : "The operational snapshot remains readable, but habit check-ins are no longer due."}</span>
-</aside>`;
-    }
-    renderEvents(catalog) {
-      const extended = catalog.trip.kind === "extended";
-      const nextTodayId = catalog.todayEvents.find((entry) => new Date(entry.event.startsAt).getTime() >= Date.now())?.event.id;
-      return `
-<section class="travel-panel travel-events tc-card" aria-labelledby="travel-events-title" data-travel-panel="events">
-  <header class="travel-panel__header">
-    <div><p class="kicker">${extended ? "Appointments" : "Current events"}</p><h3 id="travel-events-title">${extended ? "Today & coming up" : "Today"}</h3><p>${escapeHtml(Format.weekdayDate(catalog.context.today))}</p></div>
-    <a class="travel-panel__link" href="${this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">Edit itinerary</a>
-  </header>
-  ${catalog.todayEvents.length ? `
-    <div class="travel-event-list" role="list">
-      ${catalog.todayEvents.map((entry) => this.renderTodayEvent(entry, entry.event.id === nextTodayId)).join("")}
-    </div>` : `<div class="travel-empty"><p>No events today.</p><span>${extended ? "A quiet day does not make an extended stay incomplete; upcoming appointments remain below." : "Your day is open unless another source record needs attention."}</span></div>`}
-  ${catalog.upcomingEvents.length ? `
-    <div class="travel-upcoming">
-      <p class="travel-subhead">Coming up</p>
-      ${catalog.upcomingEvents.map((entry) => this.renderUpcomingEvent(entry)).join("")}
-    </div>` : ""}
-</section>`;
-    }
-    renderTodayEvent(entry, next) {
-      const past = new Date(entry.event.startsAt).getTime() < Date.now();
-      const state = entry.event.completed ? "Complete" : next ? "Next" : past ? "Past" : "Later";
-      const meta = [entry.event.location, entry.people.map((person) => person.name).join(", ")].filter(Boolean);
-      return `
-<article class="travel-event${entry.event.completed ? " is-complete" : ""}${past ? " is-past" : ""}${next ? " is-next" : ""}" role="listitem">
-  <time datetime="${escapeHtml(entry.event.startsAt)}">${escapeHtml(Format.time(entry.event.startsAt, false, entry.timeZone))}</time>
-  <div><strong>${escapeHtml(entry.event.title)}</strong>${meta.length ? `<small>${meta.map(escapeHtml).join(" · ")}</small>` : ""}</div>
-  <span class="tc-chip${next ? " tc-chip--accent" : ""}">${state}</span>
-</article>`;
-    }
-    renderUpcomingEvent(entry) {
-      const meta = entry.event.location ? ` · ${entry.event.location}` : "";
-      return `<div class="travel-upcoming__row"><time datetime="${escapeHtml(entry.event.startsAt)}">${escapeHtml(Format.compactDateTime(entry.event.startsAt, false, entry.timeZone))}</time><span>${escapeHtml(entry.event.title)}${escapeHtml(meta)}</span></div>`;
-    }
-    renderTasks(catalog) {
-      const extended = catalog.trip.kind === "extended";
-      const total = catalog.tasksOutstanding.length + catalog.goalsOutstanding.length;
-      const completedTotal = catalog.tasksCompleted.length + catalog.goalsCompleted.length;
-      const summary = total ? `${catalog.tasksOutstanding.length} ${catalog.tasksOutstanding.length === 1 ? "task" : "tasks"} · ${catalog.goalsOutstanding.length} ${catalog.goalsOutstanding.length === 1 ? "goal" : "goals"}` : "Nothing outstanding";
-      return `<section class="travel-panel travel-tasks tc-card" aria-labelledby="travel-tasks-title" data-travel-panel="tasks"><header class="travel-panel__header"><div><p class="kicker">${extended ? "Ongoing obligations" : "Current work"}</p><h3 id="travel-tasks-title">Tasks &amp; goals</h3><p>${escapeHtml(summary)}</p></div><a class="travel-panel__link" href="${this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">Open Plan</a></header>${total ? `<div class="travel-check-list">${catalog.tasksOutstanding.map((task) => this.renderTaskCheck(task.id, task.title, "Task", "task", false)).join("")}${catalog.goalsOutstanding.map((goal) => this.renderTaskCheck(goal.id, goal.title, "Goal", "goal", false)).join("")}</div>` : `<div class="travel-empty"><p>Nothing needs action here.</p></div>`}${completedTotal ? `<details class="completed-records"><summary>Completed · ${completedTotal}</summary><div class="travel-check-list completed-records__list">${catalog.tasksCompleted.map((task) => this.renderTaskCheck(task.id, task.title, "Task", "task", true)).join("")}${catalog.goalsCompleted.map((goal) => this.renderTaskCheck(goal.id, goal.title, "Goal", "goal", true)).join("")}</div></details>` : ""}</section>`;
-    }
-    renderTaskCheck(id, title, label, kind, completed = false) {
-      const attribute = kind === "task" ? `data-travel-task-toggle data-task-id="${escapeHtml(id)}"` : `data-travel-goal-toggle data-goal-id="${escapeHtml(id)}"`;
-      return `<label class="travel-check-row${completed ? " is-complete" : ""}"><input type="checkbox" ${attribute}${completed ? " checked" : ""} aria-label="${completed ? "Undo" : "Complete"} ${escapeHtml(title)}"/><span class="travel-check-row__box" aria-hidden="true"></span><span class="travel-check-row__body"><strong>${escapeHtml(title)}</strong><small>${label}${completed ? " · Completed" : ""}</small></span></label>`;
-    }
-    renderHabits(catalog) {
-      const active = catalog.context.status === "active";
-      const extended = catalog.trip.kind === "extended";
-      return `
-<section class="travel-panel travel-habits tc-card" aria-labelledby="travel-habits-title" data-travel-panel="habits">
-  <header class="travel-panel__header">
-    <div><p class="kicker">${extended ? "Routines" : "Habits"}</p><h3 id="travel-habits-title">${extended ? "Maintain the rhythm" : "Maintain gently"}</h3><p>${active ? "Check in from here; the habit definition stays in Plan." : "Check-ins are active only during the trip."}</p></div>
-    <a class="travel-panel__link" href="${this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">Edit habits</a>
-  </header>
-  ${catalog.habits.length ? `<div class="travel-habit-list">${catalog.habits.map((item) => this.renderHabit(item, active)).join("")}</div>` : `<div class="travel-empty"><p>No habits configured.</p><span>Add only routines that are genuinely useful while away.</span></div>`}
-</section>`;
-    }
-    renderHabit(item, active) {
-      const { habit } = item;
-      const label = habit.cadence === "daily" ? "Daily" : habit.cadence === "weekly" ? "Weekly" : "Flexible";
-      const state = item.satisfied ? "Complete" : item.due ? "Due" : habit.cadence === "flexible" ? "Optional" : "Paused";
-      return `
-<label class="travel-habit-row${item.satisfied ? " is-complete" : ""}">
-  <input type="checkbox" data-travel-habit-toggle data-habit-id="${escapeHtml(habit.id)}"${item.satisfied ? " checked" : ""}${active ? "" : " disabled"} aria-label="${item.satisfied ? "Undo" : "Complete"} ${escapeHtml(habit.title)} ${escapeHtml(item.periodLabel.toLowerCase())}" />
-  <span class="travel-check-row__box" aria-hidden="true"></span>
-  <span class="travel-habit-row__body"><strong>${escapeHtml(habit.title)}</strong><small>${escapeHtml(label)} · ${escapeHtml(item.periodLabel)}</small></span>
-  <span class="tc-chip${item.due && !item.satisfied ? " tc-chip--accent" : ""}">${state}</span>
-</label>`;
-    }
-    renderItems(catalog) {
-      const extended = catalog.trip.kind === "extended";
-      return `
-<section class="travel-panel travel-items tc-card" aria-labelledby="travel-items-title" data-travel-panel="items">
-  <header class="travel-panel__header">
-    <div><p class="kicker">Items</p><h3 id="travel-items-title">${extended ? "Current belongings" : "What is with you"}</h3><p>${catalog.withMe.length} with you · ${catalog.packingAttention.length} need attention</p></div>
-    <a class="travel-panel__link" href="${this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">Open Packing</a>
-  </header>
-  ${catalog.packingAttention.length ? `<div class="travel-item-group"><p class="travel-subhead">Needs attention</p>${catalog.packingAttention.map((entry) => this.renderAttentionItem(entry)).join("")}</div>` : ""}
-  ${catalog.withMe.length ? `<div class="travel-item-group"><p class="travel-subhead">With you</p>${catalog.withMe.map((entry) => this.renderWithMeItem(entry)).join("")}</div>` : ""}
-  ${catalog.packingAttention.length === 0 && catalog.withMe.length === 0 ? `<div class="travel-empty"><p>No current items to show.</p><span>Packing remains the source of truth for item state.</span></div>` : ""}
-</section>`;
-    }
-    renderAttentionItem(entry) {
-      const { item, tripItem } = entry;
-      const action = tripItem.state === "need" ? "Mark ready" : tripItem.state === "ready" ? "Pack" : "With me";
-      const state = tripItem.state === "need" ? "Need" : tripItem.state === "ready" ? "Ready" : "Packed";
-      return `
-<div class="travel-item-row">
-  <div><strong>${escapeHtml(item.name)}</strong><small>${tripItem.quantity > 1 ? `Qty ${tripItem.quantity} · ` : ""}${state}</small></div>
-  <button class="tc-button tc-button--quiet" type="button" data-travel-item-action="advance" data-trip-item-id="${escapeHtml(tripItem.id)}">${action}</button>
-</div>`;
-    }
-    renderWithMeItem(entry) {
-      const details = [entry.tripItem.quantity > 1 ? `Qty ${entry.tripItem.quantity}` : "", entry.tripItem.bag ?? "", entry.tripItem.location ?? "", entry.tripItem.acquiredDuringTrip ? "Acquired here" : ""].filter(Boolean);
-      return `<div class="travel-item-row travel-item-row--static"><div><strong>${escapeHtml(entry.item.name)}</strong><small>${details.length ? details.map(escapeHtml).join(" · ") : "With me"}</small></div><span class="tc-chip">With me</span></div>`;
-    }
-    async setPreparation(container, id, completed, input) {
-      input.disabled = true;
-      try {
-        await this.service.setPreparationCompleted(id, completed);
-        await this.refresh(container);
-      } catch (error) {
-        console.error("Travel preparation update failed.", error);
-        input.checked = !completed;
-        input.disabled = false;
-      }
-    }
-    async setTask(container, id, completed, input) {
-      input.disabled = true;
-      try {
-        await this.service.setTaskCompleted(id, completed);
-        await this.refresh(container);
-      } catch (error) {
-        console.error("Travel task update failed.", error);
-        input.checked = !completed;
-        input.disabled = false;
-      }
-    }
-    async setGoal(container, id, completed, input) {
-      input.disabled = true;
-      try {
-        await this.service.setGoalCompleted(id, completed);
-        await this.refresh(container, false);
-      } catch (error) {
-        console.error("Travel goal update failed.", error);
-        input.checked = !completed;
-        input.disabled = false;
-      }
-    }
-    async setHabit(container, id, completed, input) {
+      this.trip = (await this.context.deps.journeys.home()).focus?.trip;
+      this.context.setCaptureTarget(this.trip);
+      this.paint();
+    }
+    paint() {
+      if (!this.root) return;
       const trip = this.trip;
-      if (!trip)
-        return;
-      input.disabled = true;
-      try {
-        const tripDate = this.today ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? Temporal.systemTimeZone());
-        await this.service.setHabitSatisfied(id, trip.id, tripDate, completed);
-        await this.refresh(container);
-        Accessibility.announce(completed ? "Habit completed." : "Habit reopened.");
-      } catch (error) {
-        console.error("Habit check-in failed.", error);
-        input.checked = !completed;
-        input.disabled = false;
-      }
+      const parts = PARTS.filter((part) => !part.desktopOnly || mouseFirst());
+      morph(this.root, html`<div class="page guide" ${trip ? html`style="--hue:${tripHue(trip.id)}"` : ""}>
+            <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
+            <header class="page-head">
+                <p class="page-head__eyebrow">Guide</p>
+                <h1 class="page-head__title" tabindex="-1" data-focus-target>How Ayana works</h1>
+                <p class="page-head__lead">Everything a journey needs, in one calm place. ${trip ? html`Tap any example to put it in the <strong>+</strong> bar for <strong>${trip.name}</strong>, then press enter.` : "Plan a journey, then come back and tap any example to try it."}</p>
+            </header>
+            <section class="card guide__habits" aria-label="Three habits">
+                <ol role="list">
+                    <li><span>1</span><p><strong>Type into +.</strong> A few words are enough; it works out what you mean.</p></li>
+                    <li><span>2</span><p>${mouseFirst() ? html`<strong>Click to tick. Right-click for more.</strong> Right-clicking a thing opens it; drag it to move it.` : html`<strong>Tap to tick. Hold for more.</strong> Holding a thing opens it; hold and drag to move it.`}</p></li>
+                    <li><span>3</span><p><strong>Every part opens with its arrow.</strong> The card is the glance; the arrow is everything.</p></li>
+                </ol>
+            </section>
+            <nav class="chapters" aria-label="Parts of the guide">
+                ${parts.map((part) => html`<button class="chapters__item" type="button" data-act="guide-part" data-part="${part.id}">${icon(part.icon, "icon icon--sm")}<span>${part.title}</span></button>`)}
+            </nav>
+            ${parts.map((part) => this.part(part))}
+        </div>`);
     }
-    async advanceItem(container, id, button) {
-      if (button.disabled)
-        return;
-      button.disabled = true;
-      try {
-        await this.service.advanceItem(id);
-        await this.refresh(container);
-      } catch (error) {
-        console.error("Travel item update failed.", error);
-        button.disabled = false;
-      }
-    }
-    async refresh(container, invalidateDerived = true) {
-      const trip = this.trip;
-      const region = container.querySelector("[data-travel-region]");
-      if (!trip || !region)
-        return;
-      const catalog = await this.service.catalog(trip);
-      region.outerHTML = this.render(catalog);
-      if (invalidateDerived)
-        await this.notifyTripDataChanged(container, trip.id);
-    }
-  };
-
-  // src/presentation/return.ts
-  var ReturnController = class {
-    constructor(service, router) {
-      this.service = service;
-      this.router = router;
-      this.trip = null;
-      this.tripDataChanged = null;
-    }
-    useTrip(trip) {
-      this.trip = trip;
-    }
-    setTripDataChangedHandler(handler) {
-      this.tripDataChanged = handler;
-    }
-    async notifyTripDataChanged(container, tripId) {
-      if (!tripId || !this.tripDataChanged)
-        return;
-      try {
-        await this.tripDataChanged(container, tripId);
-      } catch (error) {
-        console.error("Trip derived summary refresh failed.", error);
-      }
-    }
-    render(catalog) {
-      const { summary } = catalog;
-      const contextLabel = this.contextLabel(catalog);
-      const homeValue = summary.trackedItems ? `${summary.home}/${summary.trackedItems}` : "—";
-      const homeLabel = summary.trackedItems ? `${summary.reconciliationPercent}% reconciled` : "nothing carried yet";
-      return `
-<div class="return-workspace" data-workspace-stage="return" data-return-region>
-  <section class="return-intro" aria-labelledby="workspace-stage-title">
-    <div>
-      <p class="kicker">Before coming home</p>
-      <h2 id="workspace-stage-title">Close the journey deliberately</h2>
-      <p>Re-pack what came with you, finish unresolved obligations, follow the departure-day plan, and confirm belongings home. Everything here operates on the original Plan records.</p>
-    </div>
-    <span class="tc-chip${summary.clear ? " tc-chip--accent" : ""}">${escapeHtml(contextLabel)}</span>
-  </section>
-
-  ${this.renderNotice(catalog)}
-
-  <section class="return-pulse tc-card" aria-label="Return summary">
-    <div class="return-metric tc-metric return-metric--attention"><span>To pack</span><strong>${summary.toPack}</strong><small>currently with you</small></div>
-    <div class="return-metric tc-metric"><span>Return packed</span><strong>${summary.returnPacked}</strong><small>ready for the journey home</small></div>
-    <div class="return-metric tc-metric"><span>Home</span><strong>${escapeHtml(homeValue)}</strong><small>${escapeHtml(homeLabel)}</small></div>
-    <div class="return-metric tc-metric"><span>Obligations</span><strong>${summary.obligations}</strong><small>${summary.needsStatus ? `${summary.needsStatus} item ${summary.needsStatus === 1 ? "state" : "states"} also need attention` : "tasks & payments"}</small></div>
-  </section>
-
-  <div class="return-grid">
-    ${this.renderReturnPacking(catalog)}
-    ${this.renderDeparture(catalog)}
-    ${this.renderObligations(catalog)}
-    ${this.renderReconciliation(catalog)}
-  </div>
-</div>`;
-    }
-    handleClick(container, target) {
-      const itemButton = target.closest("[data-return-item-action]");
-      if (itemButton) {
-        const id = itemButton.dataset.tripItemId;
-        if (itemButton.dataset.returnItemAction === "advance" && id)
-          void this.advanceItem(container, id, itemButton);
-        return true;
-      }
-      return false;
-    }
-    handleChange(container, target) {
-      if (target.matches("[data-return-task-toggle]")) {
-        const id = target.dataset.taskId;
-        if (id) void this.setTask(container, id, target.checked, target);
-        return true;
-      }
-      return false;
-    }
-    renderNotice(catalog) {
-      const { context, summary } = catalog;
-      if (summary.clear) {
-        return `<aside class="return-notice return-notice--clear" role="status"><strong>Return is clear.</strong><span>No carried item or unfinished obligation currently needs action.</span></aside>`;
-      }
-      if (context.status === "upcoming") {
-        return `<aside class="return-notice" role="note"><strong>This trip has not started yet.</strong><span>Return is previewing the eventual close-out state from the records already in Plan.</span></aside>`;
-      }
-      if (context.dayOffset > 0) {
-        return `<aside class="return-notice" role="note"><strong>${context.dayOffset} ${context.dayOffset === 1 ? "day" : "days"} until planned return.</strong><span>You can reconcile items gradually; nothing here is stored twice.</span></aside>`;
-      }
-      if (context.dayOffset === 0) {
-        return `<aside class="return-notice" role="note"><strong>Planned return day.</strong><span>Prioritise return packing, departure events and anything still unresolved.</span></aside>`;
-      }
-      const elapsed = Math.abs(context.dayOffset);
-      return `<aside class="return-notice" role="note"><strong>Trip ended ${elapsed} ${elapsed === 1 ? "day" : "days"} ago.</strong><span>The workspace remains available until your belongings and obligations are reconciled.</span></aside>`;
-    }
-    renderReturnPacking(catalog) {
-      const total = catalog.needsReturnPacking.length + catalog.returnPacked.length;
-      return `
-<section class="return-panel return-packing tc-card" aria-labelledby="return-packing-title">
-  <header class="return-panel__header">
-    <div><p class="kicker">Return packing</p><h3 id="return-packing-title">Bring it home</h3><p>${total ? `${total} ${total === 1 ? "item" : "items"} in the return flow` : "Nothing waiting for return packing"}</p></div>
-    <a class="return-panel__link" href="${this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">Open Packing</a>
-  </header>
-  ${catalog.needsReturnPacking.length ? this.renderItemGroup("Needs return packing", catalog.needsReturnPacking, "Return pack") : ""}
-  ${catalog.returnPacked.length ? this.renderItemGroup("Packed for return", catalog.returnPacked, "Mark home") : ""}
-  ${total === 0 ? `<div class="return-empty"><p>Return packing is clear.</p><span>Items move here automatically when Packing says they are With me or Return packed.</span></div>` : ""}
-</section>`;
-    }
-    renderItemGroup(label, entries, action) {
-      return `
-<div class="return-item-group">
-  <p class="return-subhead">${escapeHtml(label)}</p>
-  ${entries.map((entry) => this.renderItemAction(entry, action)).join("")}
-</div>`;
-    }
-    renderItemAction(entry, action) {
-      const meta = [entry.tripItem.quantity > 1 ? `Qty ${entry.tripItem.quantity}` : "", entry.tripItem.bag ?? "", entry.tripItem.location ?? ""].filter(Boolean).join(" · ");
-      return `
-<div class="return-item-row">
-  <div><strong>${escapeHtml(entry.item.name)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ""}</div>
-  <button class="tc-button" type="button" data-return-item-action="advance" data-trip-item-id="${escapeHtml(entry.tripItem.id)}">${escapeHtml(action)}</button>
-</div>`;
-    }
-    renderDeparture(catalog) {
-      return `
-<section class="return-panel return-departure tc-card" aria-labelledby="return-departure-title">
-  <header class="return-panel__header">
-    <div><p class="kicker">Departure workflow</p><h3 id="return-departure-title">Departure day</h3><p>${escapeHtml(Format.weekdayDate(catalog.trip.endDate))}</p></div>
-    <a class="return-panel__link" href="${this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">Edit itinerary</a>
-  </header>
-  ${catalog.departureEvents.length ? `
-    <div class="return-event-list" role="list">
-      ${catalog.departureEvents.map((entry) => this.renderDepartureEvent(entry)).join("")}
-    </div>` : `<div class="return-empty"><p>No departure-day events.</p><span>Add transport, checkout or another timed event in Itinerary if it matters to the return.</span></div>`}
-</section>`;
-    }
-    renderDepartureEvent(entry) {
-      const meta = [entry.event.location, entry.people.map((person) => person.name).join(", ")].filter(Boolean);
-      return `
-<article class="return-event${entry.event.completed ? " is-complete" : ""}" role="listitem">
-  <time datetime="${escapeHtml(entry.event.startsAt)}">${escapeHtml(Format.time(entry.event.startsAt, false, entry.timeZone))}</time>
-  <div><strong>${escapeHtml(entry.event.title)}</strong>${meta.length ? `<small>${meta.map(escapeHtml).join(" · ")}</small>` : ""}</div>
-</article>`;
-    }
-    renderObligations(catalog) {
-      const total = catalog.tasksOutstanding.length + catalog.outstandingPayables.length;
-      const completedTotal = catalog.tasksCompleted.length;
-      const currency2 = catalog.money.settings.currency;
-      return `<section class="return-panel return-obligations tc-card" aria-labelledby="return-obligations-title"><header class="return-panel__header"><div><p class="kicker">Unfinished obligations</p><h3 id="return-obligations-title">Finish what remains</h3><p>${total ? `${catalog.tasksOutstanding.length} ${catalog.tasksOutstanding.length === 1 ? "task" : "tasks"} · ${catalog.outstandingPayables.length} ${catalog.outstandingPayables.length === 1 ? "payment" : "payments"}` : "Nothing outstanding"}</p></div><a class="return-panel__link" href="${catalog.outstandingPayables.length ? this.router.tripMoneyHash(catalog.trip.id) : this.router.tripWorkspaceHash(catalog.trip.id, "plan")}">${catalog.outstandingPayables.length ? "Open Money" : "Open Plan"}</a></header>${total ? `<div class="return-check-list">${catalog.tasksOutstanding.map((task) => this.renderTaskCheck(task.id, task.title, false)).join("")}${catalog.outstandingPayables.map((entry) => this.renderPayable(entry, currency2)).join("")}</div>` : `<div class="return-empty"><p>Nothing unfinished.</p></div>`}${completedTotal ? `<details class="completed-records"><summary>Completed tasks · ${completedTotal}</summary><div class="return-check-list completed-records__list">${catalog.tasksCompleted.map((task) => this.renderTaskCheck(task.id, task.title, true)).join("")}</div></details>` : ""}</section>`;
-    }
-    renderTaskCheck(id, title, completed = false) {
-      return `<label class="return-check-row${completed ? " is-complete" : ""}"><input type="checkbox" data-return-task-toggle data-task-id="${escapeHtml(id)}"${completed ? " checked" : ""} aria-label="${completed ? "Undo" : "Complete"} ${escapeHtml(title)}"/><span class="return-check-row__box" aria-hidden="true"></span><span class="return-check-row__body"><strong>${escapeHtml(title)}</strong><small>Task${completed ? " · Completed" : ""}</small></span></label>`;
-    }
-    renderPayable(entry, currency2) {
-      const payable = entry.payable;
-      const meta = [payable.amount !== void 0 ? Format.currency(payable.amount, currency2) : "", payable.dueDate ? `Due ${Format.date(payable.dueDate, false)}` : "No due date"].filter(Boolean).join(" · ");
-      return `<div class="return-check-row"><span class="return-check-row__box" aria-hidden="true"></span><span class="return-check-row__body"><strong>${escapeHtml(payable.title)}</strong><small>Payment · ${escapeHtml(meta)}</small></span></div>`;
-    }
-    renderReconciliation(catalog) {
-      const tracked = catalog.summary.trackedItems;
-      return `
-<section class="return-panel return-reconciliation tc-card" aria-labelledby="return-reconciliation-title">
-  <header class="return-panel__header">
-    <div><p class="kicker">Item reconciliation</p><h3 id="return-reconciliation-title">Account for belongings</h3><p>${tracked ? `${catalog.summary.home} of ${tracked} tracked items home` : "No carried items to reconcile yet"}</p></div>
-    <span class="tc-chip${tracked > 0 && catalog.summary.reconciliationPercent === 100 ? " tc-chip--accent" : ""}">${tracked ? `${catalog.summary.reconciliationPercent}%` : "Clear"}</span>
-  </header>
-  ${catalog.needsStatus.length ? this.renderItemGroup("Needs status update", catalog.needsStatus, "Confirm with me") : ""}
-  ${catalog.home.length ? `
-    <div class="return-item-group">
-      <p class="return-subhead">Home</p>
-      ${catalog.home.map((entry) => `<div class="return-item-row return-item-row--static"><div><strong>${escapeHtml(entry.item.name)}</strong><small>${entry.tripItem.acquiredDuringTrip ? "Acquired on trip · home" : "Reconciled home"}</small></div><span class="tc-chip tc-chip--accent">Home</span></div>`).join("")}
-    </div>` : ""}
-  ${catalog.notCarried.length ? `
-    <div class="return-item-group return-item-group--muted">
-      <p class="return-subhead">Not currently carried</p>
-      ${catalog.notCarried.map((entry) => `<div class="return-item-row return-item-row--static"><div><strong>${escapeHtml(entry.item.name)}</strong><small>${entry.tripItem.state === "need" ? "Not packed" : "Ready, but not recorded as packed"}</small></div><span class="tc-chip">${entry.tripItem.state === "need" ? "Need" : "Ready"}</span></div>`).join("")}
-    </div>` : ""}
-  ${tracked === 0 && catalog.notCarried.length === 0 ? `<div class="return-empty"><p>No packing records yet.</p><span>Add items in Plan → Packing; Return will reconcile the same TripItem records.</span></div>` : ""}
-</section>`;
-    }
-    async setTask(container, id, completed, input) {
-      input.disabled = true;
-      try {
-        await this.service.setTaskCompleted(id, completed);
-        await this.refresh(container);
-      } catch (error) {
-        console.error("Return task update failed.", error);
-        input.checked = !completed;
-        input.disabled = false;
-      }
-    }
-    async advanceItem(container, id, button) {
-      if (button.disabled)
-        return;
-      button.disabled = true;
-      try {
-        await this.service.advanceItem(id);
-        await this.refresh(container);
-      } catch (error) {
-        console.error("Return item update failed.", error);
-        button.disabled = false;
-      }
-    }
-    async refresh(container) {
-      const trip = this.trip;
-      const region = container.querySelector("[data-return-region]");
-      if (!trip || !region)
-        return;
-      const catalog = await this.service.catalog(trip);
-      region.outerHTML = this.render(catalog);
-      await this.notifyTripDataChanged(container, trip.id);
-    }
-    contextLabel(catalog) {
-      if (catalog.summary.clear)
-        return "Return clear";
-      if (catalog.context.status === "upcoming")
-        return `Ends ${Format.date(catalog.trip.endDate, false)}`;
-      if (catalog.context.dayOffset > 0)
-        return `${catalog.context.dayOffset}d to return`;
-      if (catalog.context.dayOffset === 0)
-        return "Return day";
-      return `Ended ${Format.date(catalog.trip.endDate, false)}`;
+    part(part) {
+      const gestures = mouseFirst() ? part.mouseGestures ?? part.gestures : part.gestures;
+      return html`<section class="card chapter guide__part" id="guide-${part.id}" aria-labelledby="guide-${part.id}-title">
+            <header class="chapter__head">
+                <span class="chapter__medal" aria-hidden="true">${icon(part.icon, "icon icon--sm")}</span>
+                <div class="chapter__titles">
+                    <h2 class="card__title" id="guide-${part.id}-title">${part.title}</h2>
+                    <p class="card__sub">${part.lead}</p>
+                </div>
+            </header>
+            <ul class="guide__points" role="list">${part.points.map((point) => html`<li>${point}</li>`)}</ul>
+            ${gestures ? html`<dl class="guide__gestures">${gestures.map(([gesture, meaning]) => html`<div><dt>${gesture}</dt><dd>${meaning}</dd></div>`)}</dl>` : ""}
+            ${part.tries?.length ? html`<div class="guide__tries"><p class="guide__try-label">Try</p>
+                ${part.tries.map((text) => html`<button class="chip chip--try" type="button" data-act="try" data-text="${text}">${text}</button>`)}
+            </div>` : ""}
+        </section>`;
     }
   };
 
-  // src/presentation/remember.ts
-  var RememberController = class extends TripScopedController {
-    constructor(service) {
-      super();
-      this.service = service;
+  // src/presentation/screens/things.ts
+  var ThingsScreen = class {
+    constructor(context) {
+      this.context = context;
+      this.root = null;
+      this.entries = [];
+      this.filter = "";
     }
-    render(catalog) {
-      this.timeZone = catalog.timeZone ?? Temporal.systemTimeZone();
-      this.peopleOptions = catalog.peopleOptions ?? [];
-      this.placeOptions = catalog.placeOptions ?? [];
-      return `
-<div class="remember-workspace" data-workspace-stage="remember" data-remember-region>
-  <section class="remember-intro" aria-labelledby="workspace-stage-title">
-    <div>
-      <p class="kicker">Record · Memory</p>
-      <h2 id="workspace-stage-title">Preserve what mattered</h2>
-      <p>Keep only what is worth remembering: experiences, decisions, people and places.</p>
-    </div>
-    <span class="tc-chip${catalog.summary.hasFinalReflection ? " tc-chip--accent" : ""}">${catalog.summary.hasFinalReflection ? "Reflected" : "Open record"}</span>
-  </section>
-
-  <section class="remember-pulse tc-card" aria-label="Memory summary">
-    ${this.metric("Entries", String(catalog.summary.journalEntries), "journal, notes & decisions")}
-    ${this.metric("People", String(catalog.summary.peopleMet), "encounters on this trip")}
-    ${this.metric("Places", String(catalog.summary.placesVisited), "places remembered")}
-    ${this.metric("Reflection", catalog.summary.hasFinalReflection ? "Saved" : "Open", catalog.summary.hasFinalReflection ? "final trip reflection" : "finish when ready")}
-  </section>
-
-  <section class="remember-journal tc-card" aria-labelledby="remember-journal-title">
-    <header class="remember-panel__header">
-      <div><p class="kicker">Journal & notes</p><h3 id="remember-journal-title">Record the journey</h3><p>Notes, decisions and reflections share one chronological record.</p></div>
-      <span class="tc-chip">${catalog.summary.journalEntries}</span>
-    </header>
-    ${this.renderJournalCapture()}
-    ${catalog.journalEntries.length ? `<div class="remember-journal-list" role="list">${catalog.journalEntries.map((entry) => this.renderJournalEntry(entry)).join("")}</div>` : this.empty("Nothing recorded yet.", "There is no missing-day penalty. Write only when something matters.")}
-  </section>
-
-  <div class="remember-grid">
-    <section class="remember-panel tc-card" aria-labelledby="remember-people-title">
-      <header class="remember-panel__header"><div><p class="kicker">People</p><h3 id="remember-people-title">People met</h3><p>Permanent contact · trip encounter.</p></div><span class="tc-chip">${catalog.summary.peopleMet}</span></header>
-      ${this.renderPersonCapture()}
-      ${catalog.encounters.length ? `<div class="remember-compact-list">${catalog.encounters.map((entry) => this.renderEncounter(entry)).join("")}</div>` : this.empty("No encounters yet.", "Add someone when the meeting is worth preserving.")}
-    </section>
-
-    <section class="remember-panel tc-card" aria-labelledby="remember-places-title">
-      <header class="remember-panel__header"><div><p class="kicker">Places</p><h3 id="remember-places-title">Places remembered</h3><p>Permanent place · trip visit.</p></div><span class="tc-chip">${catalog.summary.placesVisited}</span></header>
-      ${this.renderPlaceCapture()}
-      ${catalog.places.length ? `<div class="remember-compact-list">${catalog.places.map((entry) => this.renderPlace(entry)).join("")}</div>` : this.empty("No places recorded yet.", "Keep only the places you want in the long-term story of this trip.")}
-    </section>
-  </div>
-
-  <section class="remember-reflection tc-card" aria-labelledby="remember-reflection-title">
-    <header class="remember-panel__header"><div><p class="kicker">Final reflection</p><h3 id="remember-reflection-title">Close the story</h3><p>An optional closing reflection for the trip.</p></div>${catalog.finalReflection ? `<span class="tc-chip tc-chip--accent">Saved</span>` : `<span class="tc-chip">Optional</span>`}</header>
-    <form class="remember-reflection-form" data-remember-final-form novalidate>
-      <textarea class="tc-field remember-textarea remember-textarea--reflection" name="content" maxlength="6000" placeholder="What do you want to carry forward from this trip?">${escapeHtml(catalog.finalReflection?.content ?? "")}</textarea>
-      <div class="remember-form-footer"><p class="form-error" data-remember-error role="alert" aria-live="assertive"></p><button class="tc-button tc-button--primary" type="submit">${catalog.finalReflection ? "Save reflection" : "Add final reflection"}</button></div>
-    </form>
-  </section>
-  ${this.renderJournalDialog()}
-  ${this.renderEncounterDialog()}
-  ${this.renderPlaceDialog()}
-</div>`;
-    }
-    handleClick(container, target) {
-      const button = target.closest("[data-remember-action]");
-      if (!button)
-        return false;
-      const action = button.dataset.rememberAction;
-      const id = button.dataset.id;
-      if (action === "edit-journal" && id)
-        void this.openJournalEditor(container, id);
-      if (action === "close-journal")
-        this.dialog(container, "journal")?.close();
-      if (action === "delete-journal" && id)
-        void this.deleteJournal(container, id, button);
-      if (action === "edit-encounter" && id)
-        void this.openEncounterEditor(container, id);
-      if (action === "close-encounter")
-        this.dialog(container, "encounter")?.close();
-      if (action === "delete-encounter" && id)
-        void this.deleteEncounter(container, id, button);
-      if (action === "edit-place" && id)
-        void this.openPlaceEditor(container, id);
-      if (action === "close-place")
-        this.dialog(container, "place")?.close();
-      if (action === "delete-place" && id)
-        void this.deletePlace(container, id, button);
-      return true;
-    }
-    handleInput(_container, target) {
-      if (!(target instanceof HTMLInputElement)) return false;
-      const selector = target.matches("[data-remember-person-search]") ? "[data-remember-person-select]" : target.matches("[data-remember-place-search]") ? "[data-remember-place-select]" : null;
-      if (!selector) return false;
-      const select = target.closest("form")?.querySelector(selector);
-      if (!(select instanceof HTMLSelectElement)) return false;
-      const query = target.value.trim().toLocaleLowerCase();
-      [...select.options].forEach((option, index) => {
-        if (index > 0) option.hidden = Boolean(query) && !option.textContent.toLocaleLowerCase().includes(query);
+    async mount(root) {
+      this.root = root;
+      this.context.setCaptureTarget(void 0);
+      root.addEventListener("click", (event) => {
+        void this.onClick(event);
       });
-      return true;
-    }
-    handleSubmit(container, form) {
-      if (form.matches("[data-remember-journal-add]")) {
-        void this.saveJournalAdd(container, form);
-        return true;
-      }
-      if (form.matches("[data-remember-journal-edit]")) {
-        void this.saveJournalEdit(container, form);
-        return true;
-      }
-      if (form.matches("[data-remember-final-form]")) {
-        void this.saveFinalReflection(container, form);
-        return true;
-      }
-      if (form.matches("[data-remember-person-add]")) {
-        void this.saveEncounterAdd(container, form);
-        return true;
-      }
-      if (form.matches("[data-remember-encounter-edit]")) {
-        void this.saveEncounterEdit(container, form);
-        return true;
-      }
-      if (form.matches("[data-remember-place-add]")) {
-        void this.savePlaceAdd(container, form);
-        return true;
-      }
-      if (form.matches("[data-remember-place-edit]")) {
-        void this.savePlaceEdit(container, form);
-        return true;
-      }
-      return false;
-    }
-    metric(label, value, detail) {
-      return `<div class="remember-metric tc-metric"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(detail)}</small></div>`;
-    }
-    renderJournalCapture() {
-      return `
-<form class="remember-capture remember-capture--journal" data-remember-journal-add novalidate>
-  <div class="remember-capture__main">
-    <select class="tc-field" name="type" aria-label="Entry type">
-      <option value="journal">Journal</option><option value="note">Note</option><option value="decision">Decision</option><option value="reflection">Reflection</option>
-    </select>
-    <textarea class="tc-field remember-textarea" name="content" maxlength="6000" required placeholder="Write something worth keeping…"></textarea>
-    <button class="tc-button tc-button--primary" type="submit">Add</button>
-  </div>
-  <details class="remember-more"><summary>More</summary><div class="remember-more-grid"><label class="form-field"><span>When</span><input class="tc-field" type="datetime-local" name="occurredAtLocal" /></label><label class="form-field"><span>Important until</span><input class="tc-field" type="date" name="importantUntil" /></label><label class="form-field remember-span-2"><span><input type="checkbox" name="pinnedToToday" /> Show in Today</span><small>Leave the date blank to keep it visible until you clear this.</small></label></div></details>
-  <p class="form-error" data-remember-error role="alert" aria-live="assertive"></p>
-</form>`;
-    }
-    renderJournalEntry(entry) {
-      return `
-<article class="remember-journal-entry" role="listitem" data-object-kind="journal" data-remember-kind="journal" data-journal-type="${escapeHtml(entry.type)}" data-remember-id="${escapeHtml(entry.id)}">
-  <div class="remember-journal-entry__meta"><span class="tc-chip">${escapeHtml(this.service.journalTypeLabel(entry.type))}</span>${entry.pinnedToToday ? `<span class="tc-chip tc-chip--accent">Today${entry.importantUntil ? ` · until ${escapeHtml(Format.date(entry.importantUntil, false))}` : ""}</span>` : ""}<time datetime="${escapeHtml(entry.occurredAt)}">${escapeHtml(Format.dateTime(entry.occurredAt, this.timeZone))}</time></div>
-  <p>${escapeHtml(entry.content).replace(/\n/g, "<br>")}</p>
-  <button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-journal" data-id="${escapeHtml(entry.id)}">Edit</button>
-</article>`;
-    }
-    renderPersonCapture() {
-      return `
-<form class="remember-capture" data-remember-person-add novalidate>
-  <div class="remember-inline-add"><input class="tc-field" name="name" maxlength="120" placeholder="New person's name" /><button class="tc-button" type="submit">Add</button></div>
-  <details class="remember-more"><summary>More</summary><div class="remember-more-grid">
-    ${this.renderPersonPicker()}
-    <p class="itinerary-more__hint remember-span-2">Choose a saved person to reuse that identity, or leave it on “Create new person”. Name and contact fields below are used only for a new person.</p>
-    <label class="form-field"><span>Phone</span><input class="tc-field" name="phone" maxlength="80" /></label>
-    <label class="form-field"><span>Email</span><input class="tc-field" type="email" name="email" maxlength="180" /></label>
-    <label class="form-field"><span>Other contact</span><input class="tc-field" name="otherContact" maxlength="240" placeholder="Signal, WhatsApp, address…" /></label>
-    <label class="form-field"><span>Social link</span><input class="tc-field" type="url" name="socialLink" maxlength="500" placeholder="https://…" /></label>
-    <label class="form-field remember-span-2"><span>Person notes</span><textarea class="tc-field remember-textarea" name="personNotes" maxlength="1500"></textarea></label>
-    <label class="form-field"><span>When met</span><input class="tc-field" type="datetime-local" name="occurredAtLocal" /></label>
-    <label class="form-field"><span>Where met</span><input class="tc-field" name="place" maxlength="180" /></label>
-    <label class="form-field remember-span-2"><span>Context</span><input class="tc-field" name="context" maxlength="500" placeholder="How you met / what you discussed" /></label>
-    <label class="form-field remember-span-2"><span>Encounter notes</span><textarea class="tc-field remember-textarea" name="notes" maxlength="1500"></textarea></label>
-    <label class="form-field remember-span-2"><span>Follow-up note</span><input class="tc-field" name="followUpNote" maxlength="500" placeholder="Context only; create a Task for an action" /><small>Keep actionable follow-ups in Tasks so there is one source of truth.</small></label>
-  </div></details>
-  <p class="form-error" data-remember-error role="alert" aria-live="assertive"></p>
-</form>`;
-    }
-    renderPersonPicker(selectedId = "") {
-      const options = this.peopleOptions ?? [];
-      return `<label class="form-field remember-span-2"><span>Saved person</span><input class="tc-field" type="search" data-remember-person-search autocomplete="off" placeholder="Search saved people" /><select class="tc-field" name="personId" data-remember-person-select><option value="">Create new person</option>${options.map((person) => `<option value="${escapeHtml(person.id)}"${person.id === selectedId ? " selected" : ""}>${escapeHtml(Format.personLabel(person))}</option>`).join("")}</select></label>`;
-    }
-    renderEncounter(entry) {
-      const meta = [entry.encounter.occurredAt ? Format.dateTime(entry.encounter.occurredAt, this.timeZone) : "", entry.encounter.place, entry.encounter.context].filter(Boolean);
-      const contact = [entry.person.phone, entry.person.email, entry.person.otherContact].filter(Boolean).join(" · ");
-      return `<article class="remember-compact-row" data-object-kind="person" data-remember-kind="person" data-remember-id="${escapeHtml(entry.encounter.id)}"><div><strong>${escapeHtml(entry.person.name)}</strong>${contact ? `<small>${escapeHtml(contact)}</small>` : ""}${meta.length ? `<span>${meta.map((item) => escapeHtml(String(item))).join(" · ")}</span>` : ""}${entry.encounter.notes ? `<p>${escapeHtml(entry.encounter.notes)}</p>` : ""}${entry.encounter.followUpNote ? `<p><strong>Follow-up note:</strong> ${escapeHtml(entry.encounter.followUpNote)}</p>` : ""}</div><button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-encounter" data-id="${escapeHtml(entry.encounter.id)}">Edit</button></article>`;
-    }
-    renderPlaceCapture() {
-      return `
-<form class="remember-capture" data-remember-place-add novalidate>
-  <div class="remember-inline-add"><input class="tc-field" name="name" maxlength="180" placeholder="New place name" /><button class="tc-button" type="submit">Add</button></div>
-  <details class="remember-more"><summary>More</summary><div class="remember-more-grid">
-    ${this.renderPlacePicker()}
-    <p class="itinerary-more__hint remember-span-2">Choose a saved place to reuse that identity, or leave it on “Create new place”. Duplicate place names are allowed.</p>
-    <label class="form-field"><span>When</span><input class="tc-field" type="datetime-local" name="occurredAtLocal" /></label>
-    <label class="form-field"><span>Context</span><input class="tc-field" name="context" maxlength="500" placeholder="Visit, meal, meeting…" /></label>
-    <label class="form-field remember-span-2"><span>Notes</span><textarea class="tc-field remember-textarea" name="notes" maxlength="1500"></textarea></label>
-  </div></details>
-  <p class="form-error" data-remember-error role="alert" aria-live="assertive"></p>
-</form>`;
-    }
-    renderPlacePicker(selectedId = "") {
-      const options = this.placeOptions ?? [];
-      return `<label class="form-field remember-span-2"><span>Saved place</span><input class="tc-field" type="search" data-remember-place-search autocomplete="off" placeholder="Search saved places" /><select class="tc-field" name="placeId" data-remember-place-select><option value="">Create new place</option>${options.map((place) => `<option value="${escapeHtml(place.id)}"${place.id === selectedId ? " selected" : ""}>${escapeHtml(`${place.name} · ID ${String(place.id).slice(-6)}`)}</option>`).join("")}</select></label>`;
-    }
-    renderPlace(entry) {
-      const meta = [entry.visit.occurredAt ? Format.dateTime(entry.visit.occurredAt, this.timeZone) : "", entry.visit.context].filter(Boolean);
-      return `<article class="remember-compact-row" data-object-kind="place" data-remember-kind="place" data-remember-id="${escapeHtml(entry.visit.id)}"><div><strong>${escapeHtml(entry.place.name)}</strong>${meta.length ? `<span>${meta.map((item) => escapeHtml(String(item))).join(" · ")}</span>` : ""}${entry.visit.notes ? `<p>${escapeHtml(entry.visit.notes)}</p>` : ""}</div><button class="tc-button tc-button--quiet" type="button" data-remember-action="edit-place" data-id="${escapeHtml(entry.visit.id)}">Edit</button></article>`;
-    }
-    empty(title, detail) {
-      return `<div class="remember-empty"><p>${escapeHtml(title)}</p><span>${escapeHtml(detail)}</span></div>`;
-    }
-    renderJournalDialog() {
-      return `<dialog class="remember-dialog tc-dialog" data-remember-dialog="journal" aria-labelledby="remember-journal-edit-title"><form data-remember-journal-edit novalidate><header class="remember-dialog__header"><div><p class="kicker">Journal</p><h3 id="remember-journal-edit-title">Edit entry</h3></div><button class="dialog-close" type="button" data-remember-action="close-journal" aria-label="Close">×</button></header><div class="remember-dialog__body"><label class="form-field"><span>Type</span><select class="tc-field" name="type"><option value="journal">Journal</option><option value="note">Note</option><option value="decision">Decision</option><option value="reflection">Reflection</option></select></label><label class="form-field"><span>When</span><input class="tc-field" type="datetime-local" name="occurredAtLocal" /></label><label class="form-field"><span>Important until</span><input class="tc-field" type="date" name="importantUntil" /></label><label class="form-field"><span><input type="checkbox" name="pinnedToToday" /> Show in Today</span></label><label class="form-field"><span>Entry</span><textarea class="tc-field remember-textarea remember-textarea--dialog" name="content" maxlength="6000"></textarea></label><p class="form-error" data-remember-error role="alert"></p></div><footer class="remember-dialog__footer"><button class="tc-button tc-button--danger-quiet" type="button" data-remember-action="delete-journal">Delete</button><span></span><button class="tc-button" type="button" data-remember-action="close-journal">Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></footer></form></dialog>`;
-    }
-    renderEncounterDialog() {
-      return `<dialog class="remember-dialog tc-dialog" data-remember-dialog="encounter" aria-labelledby="remember-encounter-edit-title"><form data-remember-encounter-edit novalidate><header class="remember-dialog__header"><div><p class="kicker">Person + encounter</p><h3 id="remember-encounter-edit-title">Edit person met</h3></div><button class="dialog-close" type="button" data-remember-action="close-encounter" aria-label="Close">×</button></header><div class="remember-dialog__body remember-more-grid">${this.renderPersonPicker()}<p class="itinerary-more__hint remember-span-2">Use the saved identity, or choose “Create new person” to make a separate person even with the same name.</p><label class="form-field"><span>Name for new person</span><input class="tc-field" name="name" maxlength="120" /></label><label class="form-field"><span>Phone</span><input class="tc-field" name="phone" maxlength="80" /></label><label class="form-field"><span>Email</span><input class="tc-field" type="email" name="email" maxlength="180" /></label><label class="form-field"><span>Other contact</span><input class="tc-field" name="otherContact" maxlength="240" /></label><label class="form-field"><span>Social link</span><input class="tc-field" type="url" name="socialLink" maxlength="500" /></label><label class="form-field remember-span-2"><span>Person notes</span><textarea class="tc-field remember-textarea" name="personNotes" maxlength="1500"></textarea></label><label class="form-field"><span>When met</span><input class="tc-field" type="datetime-local" name="occurredAtLocal" /></label><label class="form-field remember-span-2"><span>Where met</span><input class="tc-field" name="place" maxlength="180" /></label><label class="form-field remember-span-2"><span>Context</span><input class="tc-field" name="context" maxlength="500" /></label><label class="form-field remember-span-2"><span>Encounter notes</span><textarea class="tc-field remember-textarea" name="notes" maxlength="1500"></textarea></label><label class="form-field remember-span-2"><span>Follow-up note</span><input class="tc-field" name="followUpNote" maxlength="500" /><small>Context only. Create a Task for an action that must be completed.</small></label><p class="form-error remember-span-2" data-remember-error role="alert"></p></div><footer class="remember-dialog__footer"><button class="tc-button tc-button--danger-quiet" type="button" data-remember-action="delete-encounter">Delete encounter</button><span></span><button class="tc-button" type="button" data-remember-action="close-encounter">Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></footer></form></dialog>`;
-    }
-    renderPlaceDialog() {
-      return `<dialog class="remember-dialog tc-dialog" data-remember-dialog="place" aria-labelledby="remember-place-edit-title"><form data-remember-place-edit novalidate><header class="remember-dialog__header"><div><p class="kicker">Place + visit</p><h3 id="remember-place-edit-title">Edit place remembered</h3></div><button class="dialog-close" type="button" data-remember-action="close-place" aria-label="Close">×</button></header><div class="remember-dialog__body remember-more-grid">${this.renderPlacePicker()}<p class="itinerary-more__hint remember-span-2">Use the saved identity, or choose “Create new place” to make a separate place even with the same name.</p><label class="form-field remember-span-2"><span>Name for new place</span><input class="tc-field" name="name" maxlength="180" /></label><label class="form-field"><span>When</span><input class="tc-field" type="datetime-local" name="occurredAtLocal" /></label><label class="form-field"><span>Context</span><input class="tc-field" name="context" maxlength="500" /></label><label class="form-field remember-span-2"><span>Notes</span><textarea class="tc-field remember-textarea" name="notes" maxlength="1500"></textarea></label><p class="form-error remember-span-2" data-remember-error role="alert"></p></div><footer class="remember-dialog__footer"><button class="tc-button tc-button--danger-quiet" type="button" data-remember-action="delete-place">Delete visit</button><span></span><button class="tc-button" type="button" data-remember-action="close-place">Cancel</button><button class="tc-button tc-button--primary" type="submit">Save</button></footer></form></dialog>`;
-    }
-    async saveJournalAdd(container, form) {
-      const tripId = this.tripId;
-      if (!tripId)
-        return;
-      await this.runForm(container, form, async (data) => this.service.createJournalEntry(tripId, this.journalInput(data)), (entry) => ({ selector: `[data-remember-id="${entry.id}"]`, kind: "enter" }));
-    }
-    async saveJournalEdit(container, form) {
-      const id = form.dataset.id;
-      if (!id)
-        return;
-      await this.runForm(container, form, async (data) => {
-        await this.service.updateJournalEntry(id, this.journalInput(data));
-        this.dialog(container, "journal")?.close();
-      }, () => ({ selector: `[data-remember-id="${id}"]`, kind: "state" }));
-    }
-    async saveFinalReflection(container, form) {
-      const tripId = this.tripId;
-      if (!tripId)
-        return;
-      await this.runForm(container, form, async (data) => {
-        await this.service.saveFinalReflection(tripId, String(data.get("content") ?? ""));
+      root.addEventListener("input", (event) => {
+        if (event.target instanceof HTMLInputElement && event.target.name === "filter") {
+          this.filter = event.target.value;
+          this.paint();
+        }
       });
+      root.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (event.target instanceof HTMLFormElement) void this.add(event.target);
+      });
+      await this.refresh();
     }
-    async saveEncounterAdd(container, form) {
-      const tripId = this.tripId;
-      if (!tripId)
-        return;
-      await this.runForm(container, form, async (data) => this.service.createEncounter(tripId, this.encounterInput(data)), (entry) => ({ selector: `[data-remember-id="${entry.id}"]`, kind: "enter" }));
+    async refresh() {
+      this.entries = await this.context.deps.library.catalog();
+      this.paint();
     }
-    async saveEncounterEdit(container, form) {
-      const id = form.dataset.id;
-      if (!id)
-        return;
-      await this.runForm(container, form, async (data) => {
-        await this.service.updateEncounter(id, this.encounterInput(data));
-        this.dialog(container, "encounter")?.close();
-      }, () => ({ selector: `[data-remember-id="${id}"]`, kind: "state" }));
+    paint() {
+      if (!this.root) return;
+      const essentials = this.entries.filter((entry) => entry.item.essential).length;
+      const key2 = this.filter.trim().toLocaleLowerCase();
+      const visible = key2 ? this.entries.filter((entry) => entry.item.name.toLocaleLowerCase().includes(key2)) : this.entries;
+      const categories = ItemCategories.list(visible.map((entry) => entry.item)).map((category) => ({ category, entries: visible.filter((entry) => ItemCategories.value(entry.item) === category) })).filter((group) => group.entries.length);
+      morph(this.root, html`
+            <div class="page things-page">
+                <header class="page-head">
+                    <p class="page-head__eyebrow">${this.entries.length ? `${plural2(this.entries.length, "thing")} · ${essentials} always come along` : "Your things"}</p>
+                    <h1 class="page-head__title" tabindex="-1" data-focus-target>Your things</h1>
+                    <p class="page-head__lead">Everything you own that travels. Star what should join every journey automatically.</p>
+                </header>
+                <form class="add-line" data-add-form autocomplete="off">
+                    <input name="name" maxlength="140" placeholder="Add something you carry…" aria-label="Add something you carry" enterkeyhint="done">
+                    <button class="icon-btn icon-btn--filled" type="submit" aria-label="Add">${icon("plus")}</button>
+                </form>
+                ${this.entries.length > 12 ? html`<input class="filter" name="filter" type="search" placeholder="Find…" aria-label="Find a thing" value="${this.filter}">` : ""}
+                ${this.entries.length === 0 ? this.empty() : categories.map((group) => this.group(group.category, group.entries))}
+            </div>`);
     }
-    async savePlaceAdd(container, form) {
-      const tripId = this.tripId;
-      if (!tripId)
-        return;
-      await this.runForm(container, form, async (data) => this.service.createPlaceVisit(tripId, this.placeInput(data)), (entry) => ({ selector: `[data-remember-id="${entry.id}"]`, kind: "enter" }));
+    empty() {
+      return html`<section class="card invite">
+            <h2 class="card__title">Start with the usual</h2>
+            <p class="card__sub">24 things most people carry: passport, charger, toothbrush, medicines… Remove what isn't yours.</p>
+            <div class="card__actions"><button class="btn btn--primary" type="button" data-act="starter">${icon("sparkle")} Add common things</button></div>
+        </section>`;
     }
-    async savePlaceEdit(container, form) {
-      const id = form.dataset.id;
-      if (!id)
-        return;
-      await this.runForm(container, form, async (data) => {
-        await this.service.updatePlaceVisit(id, this.placeInput(data));
-        this.dialog(container, "place")?.close();
-      }, () => ({ selector: `[data-remember-id="${id}"]`, kind: "state" }));
+    group(category, entries) {
+      return html`<section class="shelf-group" data-key="cat-${category}">
+            <h2 class="section-label"><button class="section-label__btn" type="button" data-act="rename-group" data-group="${category}" aria-label="Rename group ${category}">${category}${icon("edit", "icon icon--xs")}</button></h2>
+            <ul class="library" role="list">${entries.map((entry) => html`
+                <li class="library__row" data-key="${entry.item.id}">
+                    <button class="star ${entry.item.essential ? "is-on" : ""}" type="button" data-act="star" data-id="${entry.item.id}" aria-pressed="${entry.item.essential ? "true" : "false"}" aria-label="Always bring ${entry.item.name}">
+                        ${icon(entry.item.essential ? "starFilled" : "star")}
+                    </button>
+                    <button class="library__main" type="button" data-act="edit" data-id="${entry.item.id}">
+                        <span class="library__name">${entry.item.name}${entry.item.defaultQuantity ? html` <small>× ${entry.item.defaultQuantity}</small>` : ""}</span>
+                        <span class="library__meta">${entry.tripCount ? `on ${plural2(entry.tripCount, "journey")}` : "not packed yet"}</span>
+                    </button>
+                </li>`)}
+            </ul>
+        </section>`;
     }
-    async runForm(container, form, operation, feedbackFactory = void 0) {
-      const button = form.querySelector('button[type="submit"]');
-      if (button?.disabled)
-        return;
-      if (button)
-        button.disabled = true;
-      this.setError(form, "");
+    async add(form) {
+      const name = formValue(form, "name").trim();
+      if (!name) return;
       try {
-        const result = await operation(new FormData(form));
-        await this.refresh(container, feedbackFactory?.(result));
-      } catch (error) {
-        const message = error instanceof RememberValidationError ? error.message : "This memory could not be saved.";
-        if (!(error instanceof RememberValidationError))
-          console.error("Remember save failed.", error);
-        this.setError(form, message);
-      } finally {
-        if (button)
-          button.disabled = false;
-      }
-    }
-    journalInput(data) {
-      return { type: String(data.get("type") ?? "journal"), content: String(data.get("content") ?? ""), occurredAtLocal: String(data.get("occurredAtLocal") ?? ""), pinnedToToday: data.has("pinnedToToday"), importantUntil: String(data.get("importantUntil") ?? "") };
-    }
-    encounterInput(data) {
-      return { personId: String(data.get("personId") ?? ""), name: String(data.get("name") ?? ""), phone: String(data.get("phone") ?? ""), email: String(data.get("email") ?? ""), otherContact: String(data.get("otherContact") ?? ""), socialLink: String(data.get("socialLink") ?? ""), personNotes: String(data.get("personNotes") ?? ""), occurredAtLocal: String(data.get("occurredAtLocal") ?? ""), place: String(data.get("place") ?? ""), context: String(data.get("context") ?? ""), notes: String(data.get("notes") ?? ""), followUpNote: String(data.get("followUpNote") ?? "") };
-    }
-    placeInput(data) {
-      return { placeId: String(data.get("placeId") ?? ""), name: String(data.get("name") ?? ""), occurredAtLocal: String(data.get("occurredAtLocal") ?? ""), context: String(data.get("context") ?? ""), notes: String(data.get("notes") ?? "") };
-    }
-    async openJournalEditor(container, id) {
-      const entry = await this.service.journalEntry(id);
-      const dialog = this.dialog(container, "journal");
-      const form = dialog?.querySelector("[data-remember-journal-edit]");
-      if (!entry || !dialog || !form)
-        return;
-      form.dataset.id = id;
-      this.value(form, "type", entry.type);
-      this.value(form, "content", entry.content);
-      this.value(form, "occurredAtLocal", Format.localDateTimeInput(entry.occurredAt, this.timeZone));
-      this.value(form, "importantUntil", entry.importantUntil ?? "");
-      const pinned = form.elements.namedItem("pinnedToToday");
-      if (pinned instanceof HTMLInputElement)
-        pinned.checked = Boolean(entry.pinnedToToday);
-      const del = form.querySelector('[data-remember-action="delete-journal"]');
-      if (del)
-        del.dataset.id = id;
-      this.setError(form, "");
-      Accessibility.openDialog(dialog);
-    }
-    async openEncounterEditor(container, id) {
-      const [encounter, person] = await Promise.all([this.service.encounterEntry(id), this.service.personForEncounter(id)]);
-      const dialog = this.dialog(container, "encounter");
-      const form = dialog?.querySelector("[data-remember-encounter-edit]");
-      if (!encounter || !person || !dialog || !form)
-        return;
-      form.dataset.id = id;
-      this.value(form, "personId", person.id);
-      this.value(form, "name", person.name);
-      this.value(form, "phone", person.phone ?? "");
-      this.value(form, "email", person.email ?? "");
-      this.value(form, "otherContact", person.otherContact ?? "");
-      this.value(form, "socialLink", person.socialLink ?? "");
-      this.value(form, "personNotes", person.notes ?? "");
-      this.value(form, "occurredAtLocal", Format.localDateTimeInput(encounter.occurredAt, this.timeZone));
-      this.value(form, "place", encounter.place ?? "");
-      this.value(form, "context", encounter.context ?? "");
-      this.value(form, "notes", encounter.notes ?? "");
-      this.value(form, "followUpNote", encounter.followUpNote ?? "");
-      const del = form.querySelector('[data-remember-action="delete-encounter"]');
-      if (del)
-        del.dataset.id = id;
-      this.setError(form, "");
-      Accessibility.openDialog(dialog);
-    }
-    async openPlaceEditor(container, id) {
-      const [visit, place] = await Promise.all([this.service.placeVisit(id), this.service.placeForVisit(id)]);
-      const dialog = this.dialog(container, "place");
-      const form = dialog?.querySelector("[data-remember-place-edit]");
-      if (!visit || !place || !dialog || !form)
-        return;
-      form.dataset.id = id;
-      this.value(form, "placeId", place.id);
-      this.value(form, "name", place.name);
-      this.value(form, "occurredAtLocal", Format.localDateTimeInput(visit.occurredAt, this.timeZone));
-      this.value(form, "context", visit.context ?? "");
-      this.value(form, "notes", visit.notes ?? "");
-      const del = form.querySelector('[data-remember-action="delete-place"]');
-      if (del)
-        del.dataset.id = id;
-      this.setError(form, "");
-      Accessibility.openDialog(dialog);
-    }
-    async deleteJournal(container, id, button) {
-      await this.runDelete(container, button, () => this.service.deleteJournalEntry(id), "Journal deletion failed.", `[data-remember-id="${id}"]`, "Journal entry deleted.");
-    }
-    async deleteEncounter(container, id, button) {
-      await this.runDelete(container, button, () => this.service.deleteEncounter(id), "Encounter deletion failed.", `[data-remember-id="${id}"]`, "Encounter deleted.");
-    }
-    async deletePlace(container, id, button) {
-      await this.runDelete(container, button, () => this.service.deletePlaceVisit(id), "Place visit deletion failed.", `[data-remember-id="${id}"]`, "Place visit deleted.");
-    }
-    async runDelete(container, button, operation, label, selector, announcement = "Record deleted.") {
-      if (button.disabled)
-        return;
-      button.disabled = true;
-      const row = selector ? container.querySelector(selector) : null;
-      try {
-        await Feedback.leave(row);
-        await operation();
-        await this.refresh(container);
-        Accessibility.announce(announcement);
-      } catch (error) {
-        row?.classList.remove("is-leaving");
-        console.error(label, error);
-        button.disabled = false;
-      }
-    }
-    async refresh(container, feedback = void 0) {
-      const tripId = this.tripId;
-      const region = container.querySelector("[data-remember-region]");
-      if (!tripId || !region)
-        return;
-      region.outerHTML = this.render(await this.service.catalog(tripId));
-      Feedback.reveal(container.querySelector("[data-remember-region]"), feedback);
-    }
-    dialog(container, kind) {
-      return container.querySelector(`[data-remember-dialog="${kind}"]`);
-    }
-    setError(form, message) {
-      const el = form.querySelector("[data-remember-error]");
-      if (el)
-        el.textContent = message;
-    }
-    value(form, name, value) {
-      const field = form.elements.namedItem(name);
-      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)
-        field.value = value;
-    }
-  };
-
-  // src/presentation/trips.ts
-  var FILTERS = [
-    { id: "all", label: "All" },
-    { id: "active", label: "Active" },
-    { id: "upcoming", label: "Upcoming" },
-    { id: "extended", label: "Extended stays" },
-    { id: "past", label: "Past" }
-  ];
-  var TripManagementController = class {
-    constructor(trips) {
-      this.trips = trips;
-    }
-    renderDialogs() {
-      return `${this.renderEditorDialog()}${this.renderDeleteDialog()}`;
-    }
-    handleClick(container, target, callbacks = {}) {
-      const actionButton = target.closest("[data-trip-action]");
-      if (!actionButton) return false;
-      const action = actionButton.dataset.tripAction;
-      const tripId = actionButton.dataset.tripId;
-      if (action === "new") this.openEditor(container);
-      else if (action === "edit" && tripId) void this.openEditorForId(container, tripId);
-      else if (action === "delete" && tripId) void this.openDeleteForId(container, tripId);
-      else if (action === "delete-from-editor" && tripId) {
-        this.editorDialog(container)?.close();
-        void this.openDeleteForId(container, tripId);
-      } else if (action === "cancel-editor") this.editorDialog(container)?.close();
-      else if (action === "cancel-delete") this.deleteDialog(container)?.close();
-      else if (action === "confirm-delete" && tripId) void this.confirmDelete(container, tripId, actionButton, callbacks.onDeleted);
-      else return false;
-      return true;
-    }
-    handleChange(container, target) {
-      if (!(target instanceof HTMLInputElement) || target.name !== "startDate") return false;
-      const end = container.querySelector('input[name="endDate"]');
-      if (end) end.min = target.value;
-      return true;
-    }
-    handleSubmit(container, form, onSaved) {
-      if (!form.matches("[data-trip-form]")) return false;
-      void this.saveTrip(container, form, onSaved);
-      return true;
-    }
-    renderEditorDialog() {
-      return `
-<dialog class="trip-dialog tc-dialog" data-trip-editor aria-labelledby="trip-editor-title">
-  <form class="trip-form" data-trip-form novalidate>
-    <header class="trip-dialog__header">
-      <div>
-        <p class="kicker" data-trip-editor-kicker>New trip</p>
-        <h2 id="trip-editor-title" data-trip-editor-title>Create a trip</h2>
-      </div>
-      <button class="dialog-close" type="button" data-trip-action="cancel-editor" aria-label="Close">×</button>
-    </header>
-
-    <div class="trip-form__body">
-      <label class="form-field">
-        <span>Trip name</span>
-        <input class="tc-field" type="text" name="name" maxlength="120" autocomplete="off" required placeholder="e.g. Jaipur" />
-      </label>
-
-      <fieldset class="form-field form-field--fieldset">
-        <legend>Trip type</legend>
-        <div class="kind-segment" role="radiogroup" aria-label="Trip type">
-          <label><input type="radio" name="kind" value="short" checked /><span>Short trip<small>Days to a few weeks</small></span></label>
-          <label><input type="radio" name="kind" value="extended" /><span>Extended stay<small>Weeks to months</small></span></label>
-        </div>
-      </fieldset>
-
-      <div class="date-fields">
-        <label class="form-field">
-          <span>Start</span>
-          <input class="tc-field" type="date" name="startDate" required />
-        </label>
-        <label class="form-field">
-          <span>End</span>
-          <input class="tc-field" type="date" name="endDate" required />
-        </label>
-      </div>
-      <label class="form-field">
-        <span>Time zone</span>
-        <input class="tc-field" type="text" name="timeZone" maxlength="64" autocomplete="off" list="trip-time-zone-options" required />
-        <small>Used for itinerary times, task deadlines and trip memories.</small>
-      </label>
-      <datalist id="trip-time-zone-options">${Format.timeZoneOptions()}</datalist>
-
-      <p class="form-error" data-trip-form-error role="alert" aria-live="assertive"></p>
-    </div>
-
-    <footer class="trip-dialog__footer">
-      <button class="tc-button tc-button--danger-quiet trip-form__delete" type="button" data-trip-action="delete-from-editor" data-trip-delete-from-editor hidden>Delete trip</button>
-      <span class="trip-dialog__footer-spacer" aria-hidden="true"></span>
-      <button class="tc-button" type="button" data-trip-action="cancel-editor">Cancel</button>
-      <button class="tc-button tc-button--primary" type="submit" data-trip-save>Save trip</button>
-    </footer>
-  </form>
-</dialog>`;
-    }
-    renderDeleteDialog() {
-      return `
-<dialog class="delete-dialog tc-dialog" data-trip-delete-dialog aria-labelledby="delete-trip-title">
-  <div class="delete-dialog__body">
-    <p class="kicker">Delete trip</p>
-    <h2 id="delete-trip-title">Remove this trip?</h2>
-    <p><strong data-delete-trip-name></strong> will be permanently removed from this browser. Past trips normally remain in the Past view as your archive, so deletion is only for records you no longer want.</p>
-  </div>
-  <div class="delete-dialog__footer">
-    <button class="tc-button" type="button" data-trip-action="cancel-delete">Cancel</button>
-    <button class="tc-button tc-button--danger" type="button" data-trip-action="confirm-delete">Delete trip</button>
-  </div>
-</dialog>`;
-    }
-    async openEditorForId(container, tripId) {
-      const trip = await this.trips.get(tripId);
-      if (trip)
-        this.openEditor(container, trip);
-    }
-    openEditor(container, trip = void 0) {
-      const dialog = this.editorDialog(container);
-      const form = dialog?.querySelector("[data-trip-form]");
-      if (!dialog || !form)
-        return;
-      form.reset();
-      form.dataset.tripId = trip?.id ?? "";
-      this.setFormError(form, "");
-      const title = form.querySelector("[data-trip-editor-title]");
-      const kicker = form.querySelector("[data-trip-editor-kicker]");
-      const save = form.querySelector("[data-trip-save]");
-      const deleteAction = form.querySelector("[data-trip-delete-from-editor]");
-      if (title)
-        title.textContent = trip ? "Edit trip" : "Create a trip";
-      if (kicker)
-        kicker.textContent = trip ? "Trip details" : "New trip";
-      if (save)
-        save.textContent = trip ? "Save changes" : "Save trip";
-      if (deleteAction) {
-        deleteAction.hidden = !trip;
-        deleteAction.dataset.tripId = trip?.id ?? "";
-      }
-      const name = form.elements.namedItem("name");
-      const start = form.elements.namedItem("startDate");
-      const end = form.elements.namedItem("endDate");
-      const kind = form.elements.namedItem("kind");
-      const timeZone = form.elements.namedItem("timeZone");
-      const defaultTimeZone = Temporal.systemTimeZone();
-      const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip?.timeZone ?? defaultTimeZone);
-      if (name)
-        name.value = trip?.name ?? "";
-      if (start)
-        start.value = trip?.startDate ?? today;
-      if (end) {
-        end.value = trip?.endDate ?? today;
-        end.min = start?.value ?? today;
-      }
-      if (kind)
-        kind.value = trip?.kind ?? "short";
-      if (timeZone)
-        timeZone.value = trip?.timeZone ?? defaultTimeZone;
-      Accessibility.openDialog(dialog);
-      window.setTimeout(() => name?.focus(), 0);
-    }
-    async saveTrip(container, form, onSaved) {
-      const save = form.querySelector("[data-trip-save]");
-      if (save?.disabled) return;
-      if (save) save.disabled = true;
-      this.setFormError(form, "");
-      try {
-        const data = new FormData(form);
-        const input = {
-          name: String(data.get("name") ?? ""),
-          kind: String(data.get("kind") ?? "short"),
-          startDate: String(data.get("startDate") ?? ""),
-          endDate: String(data.get("endDate") ?? ""),
-          timeZone: String(data.get("timeZone") ?? "")
-        };
-        const tripId = form.dataset.tripId;
-        const saved = tripId ? await this.trips.update(tripId, input) : await this.trips.create(input);
-        this.editorDialog(container)?.close();
-        await onSaved?.(saved);
-      } catch (error) {
-        const message = error instanceof TripValidationError ? error.message : "The trip could not be saved. Please try again.";
-        if (!(error instanceof TripValidationError)) console.error("Trip save failed.", error);
-        this.setFormError(form, message);
-      } finally {
-        if (save) save.disabled = false;
-      }
-    }
-    async openDeleteForId(container, tripId) {
-      const trip = await this.trips.get(tripId);
-      const dialog = this.deleteDialog(container);
-      if (!trip || !dialog)
-        return;
-      const name = dialog.querySelector("[data-delete-trip-name]");
-      const confirm = dialog.querySelector('[data-trip-action="confirm-delete"]');
-      if (name)
-        name.textContent = trip.name;
-      if (confirm)
-        confirm.dataset.tripId = trip.id;
-      Accessibility.openDialog(dialog);
-    }
-    async confirmDelete(container, tripId, button, onDeleted) {
-      if (button.disabled) return;
-      button.disabled = true;
-      try {
-        await this.trips.delete(tripId);
-        this.deleteDialog(container)?.close();
-        await onDeleted?.(tripId);
-        Accessibility.announce("Trip deleted.");
-      } catch (error) {
-        console.error("Trip deletion failed.", error);
-        button.disabled = false;
-      }
-    }
-    setFormError(form, message) {
-      const error = form.querySelector("[data-trip-form-error]");
-      if (error)
-        error.textContent = message;
-    }
-    editorDialog(container) {
-      return container.querySelector("[data-trip-editor]");
-    }
-    deleteDialog(container) {
-      return container.querySelector("[data-trip-delete-dialog]");
-    }
-  };
-  var TripsListScreen = class {
-    constructor(trips, router, management) {
-      this.trips = trips;
-      this.router = router;
-      this.management = management;
-      this.activeFilter = "all";
-    }
-    async mount(container) {
-      const expectedHash = this.router.routeFor("trips").hash;
-      container.innerHTML = this.renderLoading("Trips");
-      try {
-        const { items, counts } = await this.trips.catalog(this.activeFilter);
-        if (window.location.hash !== expectedHash) return;
-        container.innerHTML = this.renderTripLibrary(items, counts);
-        this.bind(container);
-      } catch (error) {
-        console.error("Trips could not be loaded.", error);
-        if (window.location.hash === expectedHash) container.innerHTML = this.renderLoadError();
-      }
-    }
-    bind(container) {
-      container.onclick = (event) => {
-        const target = event.target;
-        if (!(target instanceof Element)) return;
-        const filterButton = target.closest("[data-trip-filter]");
-        if (filterButton) {
-          const filter = filterButton.dataset.tripFilter;
-          if (filter && FILTERS.some((item) => item.id === filter)) {
-            this.activeFilter = filter;
-            void this.mount(container);
-          }
-          return;
-        }
-        const actionButton = target.closest("[data-trip-action]");
-        if (actionButton?.dataset.tripAction === "clear-filter") {
-          this.activeFilter = "all";
-          void this.mount(container);
-          return;
-        }
-        this.management.handleClick(container, target, { onSaved: async () => this.mount(container), onDeleted: async () => this.mount(container) });
-      };
-      container.onchange = (event) => {
-        this.management.handleChange(container, event.target);
-      };
-      container.onsubmit = (event) => {
-        const form = event.target;
-        if (!(form instanceof HTMLFormElement)) return;
-        if (this.management.handleSubmit(container, form, async () => this.mount(container))) event.preventDefault();
-      };
-    }
-    renderTripLibrary(items, counts) {
-      const filter = FILTERS.find((item) => item.id === this.activeFilter) ?? FILTERS[0];
-      const count = counts[this.activeFilter];
-      const countLabel = `${count} ${count === 1 ? "trip" : "trips"}`;
-      return `
-<div class="screen trips-screen" data-screen="trips">
-  <header class="screen-header screen-header--action">
-    <div class="screen-header__copy">
-      <p class="eyebrow">Travel library</p>
-      <h1>Trips</h1>
-      <p>Current, upcoming, extended and past travel.</p>
-    </div>
-    <button class="tc-button tc-button--primary screen-header__action" type="button" data-trip-action="new">+ New trip</button>
-  </header>
-
-  <section class="trip-library" aria-labelledby="trip-library-title">
-    <div class="trip-library__topline">
-      <div>
-        <h2 id="trip-library-title" class="visually-hidden">Trip library</h2>
-        <p class="trip-library__count" aria-live="polite">${escapeHtml(filter?.label ?? "All")} · ${countLabel}</p>
-      </div>
-      <span class="status-chip tc-chip" data-db-status="ready" role="status" aria-live="polite">Local data</span>
-    </div>
-    <div class="trip-filters" role="group" aria-label="Filter trips">
-      ${FILTERS.map((item) => this.renderFilter(item.id, item.label, counts[item.id])).join("")}
-    </div>
-    ${items.length > 0 ? this.renderTripList(items) : this.renderEmptyFilter(this.activeFilter)}
-  </section>
-  ${this.management.renderDialogs()}
-</div>`;
-    }
-    renderFilter(id, label, count) {
-      const selected = id === this.activeFilter;
-      return `<button class="trip-filter${selected ? " is-active" : ""}" type="button" data-trip-filter="${id}" aria-pressed="${selected}"><span>${label}</span><span class="trip-filter__count">${count}</span></button>`;
-    }
-    renderTripList(items) {
-      return `<div class="trip-list trip-gallery" role="list">${items.map((trip) => this.renderTripRow(trip)).join("")}</div>`;
-    }
-    renderTripRow(trip) {
-      const status = this.trips.classify(trip);
-      const name = escapeHtml(trip.name);
-      const statusLabel = Format.tripStatus(status);
-      const kindLabel = Format.tripKind(trip.kind);
-      return `
-<article class="trip-row" role="listitem" data-trip-id="${escapeHtml(trip.id)}">
-  <a class="trip-row__link" href="${this.router.tripWorkspaceHash(trip.id, "plan")}" aria-label="Open ${name}">
-    <div class="trip-row__content">
-      <div class="trip-row__meta">
-        <span class="trip-status trip-status--${status}">${statusLabel}</span>
-        <span aria-hidden="true">·</span>
-        <span>${kindLabel}</span>
-      </div>
-      <h3>${name}</h3>
-      <p>${Format.dateRange(trip.startDate, trip.endDate)}</p>
-    </div>
-    <span class="trip-row__arrow" aria-hidden="true">→</span>
-  </a>
-  <button class="trip-row__edit" type="button" data-trip-action="edit" data-trip-id="${escapeHtml(trip.id)}" aria-label="Edit ${name}">Edit</button>
-</article>`;
-    }
-    renderEmptyFilter(filter) {
-      if (filter === "all") {
-        return `
-  <section class="trip-empty tc-card tc-empty-state">
-    <p class="empty-state__label">No trips yet</p>
-    <p>Create your first trip or extended stay. Dates will automatically place it in Active, Upcoming or Past.</p>
-    <button class="tc-button tc-button--primary" type="button" data-trip-action="new">+ New trip</button>
-  </section>`;
-      }
-      const copy = {
-        active: "No active trips right now.",
-        upcoming: "No upcoming trips yet.",
-        extended: "No extended stays yet.",
-        past: "No past trips yet. Completed trips will remain here as your travel archive."
-      };
-      return `
-<section class="trip-empty tc-card tc-empty-state">
-  <p class="empty-state__label">Nothing here</p>
-  <p>${copy[filter]}</p>
-  <button class="tc-button" type="button" data-trip-action="clear-filter">Show all trips</button>
-</section>`;
-    }
-    renderLoading(label) {
-      return `<div class="screen" data-screen="loading"><div class="loading-state" role="status" aria-live="polite">Loading ${escapeHtml(label.toLowerCase())}…</div></div>`;
-    }
-    renderLoadError() {
-      return `<div class="screen" data-screen="error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Local data is unavailable</p><p>Ayana could not read its trip records in this browser.</p></section></div>`;
-    }
-  };
-  var lifecycleSections = () => ROUTE_VOCABULARY.lifecycle.map((id) => ({ id, ...RoutePresentation.trip[id] }));
-  var TripWorkspaceScreen = class {
-    constructor(trips, preparation, tasks, packing, itinerary, goalsHabits, travel, returns, remember, money, readModels, router, management) {
-      this.trips = trips;
-      this.readModels = readModels;
-      this.router = router;
-      this.management = management;
-      this.currentTripId = null;
-      this.currentWorkspaceRoute = null;
-      this.currentMoneyRoute = null;
-      this.workspaceTransitionSequence = 0;
-      this.derivedRefreshSequence = 0;
-      this.planUI = new PlanController(preparation, tasks, packing, itinerary, goalsHabits);
-      this.travelUI = new TravelController(travel, router);
-      this.returnUI = new ReturnController(returns, router);
-      this.rememberUI = new RememberController(remember);
-      this.moneyUI = new MoneyController(money);
-      const refreshDerived = async (container, tripId) => this.refreshDerivedWorkspace(container, tripId);
-      this.planUI.setTripDataChangedHandler(refreshDerived);
-      this.travelUI.setTripDataChangedHandler(refreshDerived);
-      this.returnUI.setTripDataChangedHandler(refreshDerived);
-      this.rememberUI.setTripDataChangedHandler(refreshDerived);
-      this.moneyUI.setTripDataChangedHandler(refreshDerived);
-    }
-    async mountWorkspace(container, route) {
-      const existing = container.querySelector('[data-screen="trip"][data-trip-detail]');
-      const existingTripId = existing instanceof HTMLElement ? existing.dataset.tripDetail : null;
-      if (existingTripId === route.tripId && this.currentWorkspaceRoute?.tripId === route.tripId && this.currentWorkspaceRoute?.lifecycle !== route.lifecycle) {
-        await this.transitionWorkspaceLifecycle(container, route);
-        return;
-      }
-      this.currentTripId = route.tripId;
-      this.currentWorkspaceRoute = route;
-      this.currentMoneyRoute = null;
-      this.moneyUI.useTrip(null);
-      this.planUI.useTrip(route.lifecycle === "plan" ? route.tripId : null);
-      const expectedHash = route.hash;
-      container.innerHTML = this.renderLoading("Trip workspace");
-      try {
-        const trip = await this.trips.get(route.tripId);
-        if (window.location.hash !== expectedHash)
-          return;
-        if (!trip) {
-          container.innerHTML = this.renderMissingTrip();
-          return;
-        }
-        this.travelUI.useTrip(route.lifecycle === "travel" ? trip : null);
-        this.returnUI.useTrip(route.lifecycle === "return" ? trip : null);
-        this.rememberUI.useTrip(route.lifecycle === "remember" ? trip.id : null);
-        const { plan, travel, returns, remember, tripStatus: tripStatus2, money } = await this.readModels.workspace(trip, route.lifecycle);
-        if (window.location.hash !== expectedHash)
-          return;
-        container.innerHTML = this.renderTripWorkspace(trip, route.lifecycle, plan, travel, returns, remember, tripStatus2, money);
-        this.bind(container);
-        document.title = `${trip.name} · ${this.lifecycleLabel(route.lifecycle)} · Ayana`;
-      } catch (error) {
-        console.error("Trip workspace could not be loaded.", error);
-        if (window.location.hash === expectedHash)
-          container.innerHTML = this.renderLoadError();
-      }
-    }
-    async transitionWorkspaceLifecycle(container, route) {
-      const transition = ++this.workspaceTransitionSequence;
-      const expectedHash = route.hash;
-      const screen = container.querySelector('[data-screen="trip"][data-trip-detail]');
-      const stage = screen?.querySelector("[data-trip-stage]");
-      if (!(screen instanceof HTMLElement) || !(stage instanceof HTMLElement) || screen.dataset.tripDetail !== route.tripId) {
-        this.currentWorkspaceRoute = null;
-        await this.mountWorkspace(container, route);
-        return;
-      }
-      this.currentWorkspaceRoute = route;
-      const scrollX = window.scrollX;
-      const scrollY = window.scrollY;
-      Accessibility.setBusy(stage, true);
-      try {
-        const trip = await this.trips.get(route.tripId);
-        if (!trip || window.location.hash !== expectedHash || transition !== this.workspaceTransitionSequence)
-          return;
-        this.currentTripId = route.tripId;
-        this.currentMoneyRoute = null;
-        this.moneyUI.useTrip(null);
-        this.planUI.useTrip(route.lifecycle === "plan" ? route.tripId : null);
-        this.travelUI.useTrip(route.lifecycle === "travel" ? trip : null);
-        this.returnUI.useTrip(route.lifecycle === "return" ? trip : null);
-        this.rememberUI.useTrip(route.lifecycle === "remember" ? trip.id : null);
-        const workspace = await this.readModels.workspace(trip, route.lifecycle);
-        const content = route.lifecycle === "plan" && workspace.plan ? this.planUI.render(workspace.plan, trip.kind) : route.lifecycle === "travel" && workspace.travel ? this.travelUI.render(workspace.travel) : route.lifecycle === "return" && workspace.returns ? this.returnUI.render(workspace.returns) : route.lifecycle === "remember" && workspace.remember ? this.rememberUI.render(workspace.remember) : this.renderLifecycleSection(lifecycleSections().find((item) => item.id === route.lifecycle) ?? lifecycleSections()[0]);
-        if (window.location.hash !== expectedHash || transition !== this.workspaceTransitionSequence)
-          return;
-        const section = lifecycleSections().find((item) => item.id === route.lifecycle) ?? lifecycleSections()[0];
-        screen.dataset.tripLifecycle = route.lifecycle;
-        const journeyContext = screen.querySelector(".journey-frame__label small");
-        if (journeyContext)
-          journeyContext.textContent = section.eyebrow;
-        screen.querySelectorAll("[data-lifecycle-link]").forEach((link) => {
-          const active = link.dataset.lifecycleLink === route.lifecycle;
-          link.classList.toggle("is-active", active);
-          if (active)
-            link.setAttribute("aria-current", "page");
-          else
-            link.removeAttribute("aria-current");
-        });
-        stage.innerHTML = content;
-        this.replaceDerivedWorkspace(screen, trip, workspace.tripStatus, workspace.money);
-        Accessibility.setBusy(stage, false);
-        stage.classList.remove("is-journey-entering");
-        this.currentWorkspaceRoute = route;
-        document.title = `${trip.name} · ${this.lifecycleLabel(route.lifecycle)} · Ayana`;
-        requestAnimationFrame(() => {
-          if (window.location.hash !== expectedHash || transition !== this.workspaceTransitionSequence)
-            return;
-          stage.classList.add("is-journey-entering");
-          window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
-          window.setTimeout(() => stage.classList.remove("is-journey-entering"), 220);
-        });
-      } catch (error) {
-        Accessibility.setBusy(stage, false);
-        console.error("Trip lifecycle transition failed.", error);
-        if (window.location.hash === expectedHash && transition === this.workspaceTransitionSequence) {
-          this.currentWorkspaceRoute = null;
-          await this.mountWorkspace(container, route);
-          requestAnimationFrame(() => window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" }));
-        }
-      }
-    }
-    async refreshDerivedWorkspace(container, tripId) {
-      if (this.currentTripId !== tripId)
-        return;
-      const screen = container.querySelector("[data-trip-detail]");
-      if (!(screen instanceof HTMLElement) || screen.dataset.tripDetail !== tripId)
-        return;
-      const sequence = ++this.derivedRefreshSequence;
-      const trip = await this.trips.get(tripId);
-      if (!trip || sequence !== this.derivedRefreshSequence || this.currentTripId !== tripId || !screen.isConnected)
-        return;
-      const { tripStatus: tripStatus2, money } = await this.readModels.moneyWorkspace(trip);
-      if (sequence !== this.derivedRefreshSequence || this.currentTripId !== tripId || !screen.isConnected)
-        return;
-      this.replaceDerivedWorkspace(screen, trip, tripStatus2, money);
-    }
-    replaceDerivedWorkspace(screen, trip, tripStatus2, money) {
-      const currentHeader = screen.querySelector("[data-trip-summary-header]");
-      const currentInstruments = screen.querySelector("[data-trip-instruments]");
-      if (currentHeader) {
-        const wrapper = document.createElement("div");
-        wrapper.innerHTML = this.renderTripHeader(trip, tripStatus2);
-        const next = wrapper.firstElementChild;
-        if (next) currentHeader.replaceWith(next);
-      }
-      if (currentInstruments) {
-        const wrapper = document.createElement("div");
-        wrapper.innerHTML = this.renderTripInstruments(trip, tripStatus2, money, Boolean(this.currentMoneyRoute));
-        const next = wrapper.firstElementChild;
-        if (next) currentInstruments.replaceWith(next);
-      }
-    }
-    async mountMoney(container, route) {
-      this.currentTripId = route.tripId;
-      this.currentWorkspaceRoute = null;
-      this.currentMoneyRoute = route;
-      this.planUI.useTrip(null);
-      this.travelUI.useTrip(null);
-      this.returnUI.useTrip(null);
-      this.rememberUI.useTrip(null);
-      this.moneyUI.useTrip(route.tripId);
-      const expectedHash = route.hash;
-      container.innerHTML = this.renderLoading("Money");
-      try {
-        const trip = await this.trips.get(route.tripId);
-        if (!trip) {
-          if (window.location.hash === expectedHash)
-            container.innerHTML = this.renderMissingTrip();
-          return;
-        }
-        this.moneyUI.useTrip(trip.id, trip.timeZone ?? Temporal.systemTimeZone());
-        const { money, tripStatus: tripStatus2 } = await this.readModels.moneyWorkspace(trip);
-        if (window.location.hash !== expectedHash)
-          return;
-        container.innerHTML = this.renderMoneyWorkspace(trip, money, tripStatus2);
-        this.bind(container);
-        document.title = `${trip.name} · ${RoutePresentation.trip.money.label} · Ayana`;
-      } catch (error) {
-        console.error("Money workspace could not be loaded.", error);
-        if (window.location.hash === expectedHash)
-          container.innerHTML = this.renderLoadError();
-      }
-    }
-    bind(container) {
-      container.onclick = (event) => {
-        const target = event.target;
-        if (!(target instanceof Element)) return;
-        if (this.planUI.handleClick(container, target)) return;
-        if (this.travelUI.handleClick(container, target)) return;
-        if (this.returnUI.handleClick(container, target)) return;
-        if (this.rememberUI.handleClick(container, target)) return;
-        if (this.moneyUI.handleClick(container, target)) return;
-        this.management.handleClick(container, target, { onSaved: async (saved) => this.remountAfterSave(container, saved), onDeleted: async () => {
-          window.location.hash = this.router.routeFor("trips").hash;
+        const item = await this.context.deps.library.create({ name });
+        form.reset();
+        this.context.changed();
+        await this.refresh();
+        toast(`${item.name} · ${item.category}`, { label: "Always bring", run: async () => {
+          await this.context.deps.library.setEssential(item.id, true);
+          await this.refresh();
         } });
-      };
-      container.oninput = (event) => {
-        const target = event.target;
-        if (!(target instanceof Element)) return;
-        this.rememberUI.handleInput?.(container, target);
-      };
-      container.onchange = (event) => {
-        const target = event.target;
-        if (!(target instanceof HTMLInputElement)) return;
-        if (this.planUI.handleChange(container, target)) return;
-        if (this.travelUI.handleChange(container, target)) return;
-        if (this.returnUI.handleChange(container, target)) return;
-        this.management.handleChange(container, target);
-      };
-      container.onsubmit = (event) => {
-        const form = event.target;
-        if (!(form instanceof HTMLFormElement)) return;
-        if (this.planUI.handleSubmit(container, form)) {
-          event.preventDefault();
-          return;
-        }
-        if (this.rememberUI.handleSubmit(container, form)) {
-          event.preventDefault();
-          return;
-        }
-        if (this.moneyUI.handleSubmit(container, form)) {
-          event.preventDefault();
-          return;
-        }
-        if (this.management.handleSubmit(container, form, async (saved) => this.remountAfterSave(container, saved))) event.preventDefault();
-      };
-    }
-    async remountAfterSave(container, saved) {
-      if (this.currentWorkspaceRoute) {
-        const route = { ...this.currentWorkspaceRoute, tripId: saved.id, hash: window.location.hash };
-        await this.mountWorkspace(container, route);
-      } else if (this.currentMoneyRoute) {
-        const route = { ...this.currentMoneyRoute, tripId: saved.id, hash: this.router.tripMoneyHash(saved.id) };
-        await this.mountMoney(container, route);
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
       }
     }
-    renderTripWorkspace(trip, lifecycle, plan, travel, returns, remember, tripStatus2, money) {
-      const id = escapeHtml(trip.id);
-      const section = lifecycleSections().find((item) => item.id === lifecycle) ?? lifecycleSections()[0];
-      return `
-<div class="screen trip-detail trip-workspace" data-screen="trip" data-trip-detail="${id}" data-trip-lifecycle="${lifecycle}" data-trip-kind="${trip.kind}">
-  <a class="back-link" href="${this.router.routeFor("trips").hash}">← Trips</a>
-${this.renderTripHeader(trip, tripStatus2)}
-${this.renderTripInstruments(trip, tripStatus2, money, false)}
+    openEditor(entry) {
+      let quantity = entry.item.defaultQuantity ?? 1;
+      const categories = ItemCategories.list(this.entries.map((candidate) => candidate.item));
+      const body = (message = "") => html`
+            <form class="form" data-edit-form>
+                <label class="field"><span class="field__label">Name</span><input name="name" maxlength="140" required value="${entry.item.name}"></label>
+                <fieldset class="choices">
+                    <legend class="field__label">Category</legend>
+                    ${categories.map((category) => html`<label class="chip chip--radio"><input type="radio" name="category" value="${category}" ${ItemCategories.value(entry.item) === category ? "checked" : ""}><span>${category}</span></label>`)}
+                </fieldset>
+                <div class="field">
+                    <span class="field__label">Usually bring</span>
+                    <div class="stepper" role="group" aria-label="Usual quantity">
+                        <button class="icon-btn" type="button" data-act="less" aria-label="One less" ${quantity <= 1 ? "disabled" : ""}>${icon("minus")}</button>
+                        <output class="stepper__value">${quantity}</output>
+                        <button class="icon-btn" type="button" data-act="more" aria-label="One more">${icon("plus")}</button>
+                    </div>
+                </div>
+                <p class="form__error" role="alert">${message}</p>
+                <div class="sheet__actions">
+                    <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+                    <button class="btn btn--primary" type="submit">Save</button>
+                </div>
+            </form>`;
+      openSheet({
+        title: entry.item.name,
+        body: body(),
+        onAction: async (action, sheet) => {
+          if (action.dataset.act === "less" || action.dataset.act === "more") {
+            quantity = Math.max(1, quantity + (action.dataset.act === "more" ? 1 : -1));
+            sheet.update(body());
+            return false;
+          }
+          if (action.dataset.act !== "delete") return false;
+          const sure = await confirmSheet(`Delete ${entry.item.name}?`, "It will be removed from your things. Journeys it was on keep their records.", "Delete", true);
+          if (!sure) return false;
+          try {
+            await this.context.deps.library.delete(entry.item.id);
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        },
+        onSubmit: async (form, sheet) => {
+          try {
+            await this.context.deps.library.update(entry.item.id, {
+              name: formValue(form, "name"),
+              category: formValue(form, "category") || (guessItemCategory(formValue(form, "name")) ?? ""),
+              defaultQuantity: quantity
+            });
+            this.context.changed();
+            await this.refresh();
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        }
+      });
+    }
+    async onClick(event) {
+      const action = closestAction(event);
+      if (!action) return;
+      const entry = this.entries.find((candidate) => candidate.item.id === action.dataset.id);
+      try {
+        switch (action.dataset.act) {
+          case "star":
+            if (!entry) return;
+            haptic();
+            await this.context.deps.library.setEssential(entry.item.id, !entry.item.essential);
+            break;
+          case "edit":
+            if (entry) this.openEditor(entry);
+            return;
+          case "rename-group": {
+            const from = action.dataset.group ?? "";
+            openSheet({
+              title: `Rename ${from}`,
+              className: "sheet--compact",
+              body: html`<form class="form"><label class="field"><span class="field__label">Group name</span><input name="name" maxlength="80" value="${from}" autofocus></label>
+                            <p class="muted small">Use another group's name to merge them.</p>
+                            <div class="sheet__actions"><button class="btn btn--primary" type="submit">Rename</button></div></form>`,
+              onSubmit: async (form) => {
+                const to = formValue(form, "name").trim();
+                if (!to || to === from) return true;
+                const result = await this.context.deps.library.renameGroup(from, to);
+                this.context.changed();
+                await this.refresh();
+                toast(`Now called ${result.group}`, void 0, "good");
+                return true;
+              }
+            });
+            return;
+          }
+          case "starter": {
+            const added = await this.context.deps.library.addStarterItems();
+            toast(`${plural2(added, "thing")} added. Star or remove to make it yours.`, void 0, "good");
+            break;
+          }
+          default:
+            return;
+        }
+        this.context.changed();
+        await this.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+  };
 
-  <div class="journey-frame">
-    <div class="journey-frame__label"><span>Journey</span><small>${escapeHtml(section.eyebrow)}</small></div>
-    <nav class="workspace-nav tc-tabs" aria-label="Trip lifecycle navigation">
-      ${lifecycleSections().map((item) => this.renderLifecycleLink(trip.id, item.id, item.label, lifecycle)).join("")}
-    </nav>
-  </div>
+  // src/presentation/views/item-sheet.ts
+  var STATE_WORDS = {
+    need: "To pack",
+    ready: "To pack",
+    packed: "Packed",
+    "with-me": "With me",
+    "return-packed": "Packed for home",
+    home: "Home"
+  };
+  var STATE_CHOICES = ["need", "packed", "with-me", "return-packed", "home"];
+  function openItemSheet(context, entry, groups, onChange) {
+    let current = entry;
+    const atHome = () => current.tripItem.state === "need" || current.tripItem.state === "ready";
+    const body = (message = "") => html`
+        <form class="form" data-item-form>
+            <div class="item-sheet__top">
+                <div class="stepper" role="group" aria-label="Quantity">
+                    <button class="icon-btn" type="button" data-act="less" aria-label="One less" ${current.tripItem.quantity <= 1 ? "disabled" : ""}>${icon("minus")}</button>
+                    <output class="stepper__value" aria-live="polite">${current.tripItem.quantity}</output>
+                    <button class="icon-btn" type="button" data-act="more" aria-label="One more">${icon("plus")}</button>
+                </div>
+                <div class="item-sheet__flags">
+                    <button class="chip ${current.item.essential ? "is-on" : ""}" type="button" data-act="essential" aria-pressed="${current.item.essential ? "true" : "false"}">${icon(current.item.essential ? "starFilled" : "star", "icon icon--xs")} Always</button>
+                    <button class="chip ${current.tripItem.maybe ? "is-on" : ""}" type="button" data-act="maybe" aria-pressed="${current.tripItem.maybe ? "true" : "false"}">Not sure yet</button>
+                    ${atHome() ? html`<button class="chip ${current.tripItem.toGet ? "is-on" : ""}" type="button" data-act="to-get" aria-pressed="${current.tripItem.toGet ? "true" : "false"}">To get</button>` : ""}
+                    ${!atHome() || current.tripItem.acquiredDuringTrip ? html`<button class="chip ${current.tripItem.acquiredDuringTrip ? "is-on" : ""}" type="button" data-act="bought" aria-pressed="${current.tripItem.acquiredDuringTrip ? "true" : "false"}">Bought here</button>` : ""}
+                </div>
+            </div>
+            <fieldset class="choices choices--scroll">
+                <legend class="field__label">Group</legend>
+                ${[.../* @__PURE__ */ new Set([current.item.category, ...groups])].map((group) => html`
+                    <button class="chip ${group === current.item.category ? "is-on" : ""}" type="button" data-act="group" data-group="${group}">${group}</button>`)}
+            </fieldset>
+            <fieldset class="choices">
+                <legend class="field__label">Status</legend>
+                ${STATE_CHOICES.map((state) => html`
+                    <button class="chip ${STATE_WORDS[current.tripItem.state] === STATE_WORDS[state] ? "is-on" : ""}" type="button" data-act="state" data-state="${state}">${STATE_WORDS[state]}</button>`)}
+            </fieldset>
+            <div class="field-row">
+                <label class="field"><span class="field__label">Bag or pocket</span><input name="bag" maxlength="100" autocomplete="off" placeholder="Cabin bag…" value="${current.tripItem.bag ?? ""}"></label>
+                <label class="field"><span class="field__label">Where it is now</span><input name="location" maxlength="120" autocomplete="off" placeholder="Hotel desk…" value="${current.tripItem.location ?? ""}"></label>
+            </div>
+            <label class="field"><span class="field__label">Note</span><input name="notes" maxlength="600" autocomplete="off" placeholder="Anything to remember" value="${current.tripItem.notes ?? ""}"></label>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="remove">Remove from trip</button>
+                <button class="btn btn--primary" type="submit">Done</button>
+            </div>
+        </form>`;
+    const save = async (patch2) => {
+      current = {
+        item: current.item,
+        tripItem: await context.deps.packing.updateTripItem(current.tripItem.id, {
+          quantity: patch2.quantity ?? current.tripItem.quantity,
+          state: patch2.state ?? current.tripItem.state,
+          acquiredDuringTrip: patch2.acquiredDuringTrip ?? current.tripItem.acquiredDuringTrip,
+          bag: patch2.bag ?? current.tripItem.bag ?? "",
+          location: patch2.location ?? current.tripItem.location ?? "",
+          notes: patch2.notes ?? current.tripItem.notes ?? ""
+        })
+      };
+      context.changed();
+      await onChange();
+    };
+    openSheet({
+      title: entry.item.name,
+      body: body(),
+      async onAction(action, sheet) {
+        const typed = [...sheet.element.querySelectorAll("input[name]")].map((input) => [input.name, input.value]);
+        const repaint = (message = "") => {
+          sheet.update(body(message));
+          for (const [name, value] of typed) {
+            const input = sheet.element.querySelector(`input[name="${name}"]`);
+            if (input) input.value = value;
+          }
+        };
+        try {
+          switch (action.dataset.act) {
+            case "less":
+              await save({ quantity: Math.max(1, current.tripItem.quantity - 1) });
+              break;
+            case "more":
+              await save({ quantity: current.tripItem.quantity + 1 });
+              break;
+            case "state":
+              haptic();
+              await save({ state: action.dataset.state });
+              break;
+            case "maybe":
+              current = { ...current, tripItem: await context.deps.packing.setMaybe(current.tripItem.id, !current.tripItem.maybe) };
+              context.changed();
+              await onChange();
+              break;
+            case "bought":
+              await save({ acquiredDuringTrip: !current.tripItem.acquiredDuringTrip });
+              break;
+            case "to-get":
+              current = { ...current, tripItem: await context.deps.packing.setToGet(current.tripItem.id, !current.tripItem.toGet) };
+              context.changed();
+              await onChange();
+              break;
+            case "group": {
+              const group = action.dataset.group ?? current.item.category;
+              if (group === current.item.category) break;
+              const item = await context.deps.library.update(current.item.id, { name: current.item.name, category: group });
+              current = { ...current, item };
+              haptic(4);
+              context.changed();
+              await onChange();
+              break;
+            }
+            case "essential": {
+              const item = await context.deps.library.setEssential(current.item.id, !current.item.essential);
+              current = { ...current, item };
+              context.changed();
+              toast(item.essential ? `${item.name} will join every new journey` : `${item.name} is no longer automatic`);
+              break;
+            }
+            case "remove":
+              await context.deps.packing.removeFromTrip(current.tripItem.id);
+              context.changed();
+              await onChange();
+              toast(`${current.item.name} removed`, {
+                label: "Undo",
+                run: async () => {
+                  await context.deps.packing.addItems(current.tripItem.tripId, [current.item.id]);
+                  await onChange();
+                }
+              });
+              return true;
+          }
+          repaint();
+        } catch (error) {
+          repaint(errorMessage(error));
+        }
+        return false;
+      },
+      async onSubmit(form, sheet) {
+        try {
+          await save({ bag: formValue(form, "bag"), location: formValue(form, "location"), notes: formValue(form, "notes") });
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      }
+    });
+  }
 
-  <main class="trip-stage" data-trip-stage>
-  ${section.id === "plan" && plan ? this.planUI.render(plan, trip.kind) : section.id === "travel" && travel ? this.travelUI.render(travel) : section.id === "return" && returns ? this.returnUI.render(returns) : section.id === "remember" && remember ? this.rememberUI.render(remember) : this.renderLifecycleSection(section)}
-  </main>
-  ${this.management.renderDialogs()}
-</div>`;
+  // src/presentation/views/library-sheet.ts
+  async function openLibrarySheet(context, tripId, onTrip, onChange) {
+    const entries = await context.deps.library.catalog();
+    const added = new Set(onTrip);
+    let filter = "";
+    const body = () => {
+      const key2 = filter.trim().toLocaleLowerCase();
+      const visible = key2 ? entries.filter((entry) => entry.item.name.toLocaleLowerCase().includes(key2)) : entries;
+      const groups = ItemCategories.list(visible.map((entry) => entry.item)).map((name) => ({ name, entries: visible.filter((entry) => ItemCategories.value(entry.item) === name) })).filter((group) => group.entries.length);
+      const chip = (entry) => {
+        const on = added.has(entry.item.id);
+        return html`<button class="chip ${on ? "is-on" : ""}" type="button" data-act="add" data-id="${entry.item.id}" ${on ? "disabled" : ""} data-key="lib-${entry.item.id}">
+                ${icon(on ? "check" : "plus", "icon icon--xs")}${entry.item.name}</button>`;
+      };
+      return html`<div class="library-sheet">
+            ${entries.length > 12 ? html`<input class="filter" type="search" name="filter" placeholder="Find…" aria-label="Find a thing" value="${filter}">` : ""}
+            ${entries.length === 0 ? html`<p class="muted">Your things are empty. Add some from the Your things page, or type into the + bar.</p>` : ""}
+            ${groups.map((group) => html`<section class="library-sheet__group" data-key="libgroup-${group.name}">
+                <h3 class="section-label">${group.name}</h3>
+                <div class="suggest__chips">${group.entries.map(chip)}</div>
+            </section>`)}
+            <button class="link link--quiet library-sheet__all" type="button" data-act="all">Edit your things</button>
+        </div>`;
+    };
+    const sheet = openSheet({
+      title: "Your things",
+      body: body(),
+      async onAction(action) {
+        if (action.dataset.act === "all") {
+          context.deps.router.go(Routes.things);
+          return true;
+        }
+        if (action.dataset.act !== "add" || !action.dataset.id) return false;
+        const id = action.dataset.id;
+        haptic(4);
+        added.add(id);
+        sheet.update(body());
+        await context.deps.packing.addItems(tripId, [id]);
+        context.changed();
+        await onChange();
+        return false;
+      }
+    });
+    sheet.element.addEventListener("input", (event) => {
+      if (event.target instanceof HTMLInputElement && event.target.name === "filter") {
+        filter = event.target.value;
+        sheet.update(body());
+      }
+    });
+  }
+
+  // src/presentation/views/money-sheet.ts
+  var amountOf = (raw) => {
+    const cleaned = raw.replace(/[^\d.]/g, "");
+    return cleaned ? Number(cleaned) : void 0;
+  };
+  function openMoneySheet(context, trip, today, onChange) {
+    const load = () => context.deps.money.catalog(trip.id);
+    let latest;
+    let sheet;
+    const refresh = async (message = "") => {
+      latest = await load();
+      sheet?.update(body(latest, message));
+      context.changed();
+      await onChange();
+    };
+    const body = (catalog, message = "") => {
+      const currency = catalog.settings.currency;
+      const summary = catalog.summary;
+      const byDay = /* @__PURE__ */ new Map();
+      for (const entry of catalog.expenses) byDay.set(entry.expense.occurredOn, [...byDay.get(entry.expense.occurredOn) ?? [], entry]);
+      const spentPercent = summary.planned ? Math.min(100, Math.round(summary.actual / summary.planned * 100)) : 0;
+      const unpaid = catalog.payables.filter((entry) => !entry.payable.paid);
+      const paid = catalog.payables.filter((entry) => entry.payable.paid);
+      return html`
+            <div class="money-sheet">
+                <div class="money-sheet__figure">
+                    <p class="figure">${money(Math.abs(summary.remaining ?? summary.actual), currency)}</p>
+                    <p class="figure__label">${summary.remaining !== void 0 ? summary.remaining < 0 ? "over budget" : "left to spend" : "spent so far"}${summary.payableAmount ? ` · ${money(summary.payableAmount, currency)} still to pay` : ""}</p>
+                </div>
+                ${summary.planned !== void 0 ? html`<div class="meter ${summary.remaining !== void 0 && summary.remaining < 0 ? "is-over" : ""}"><span style="width:${spentPercent}%"></span></div>
+                    <p class="muted">${money(summary.actual, currency)} of ${money(summary.planned, currency)} · ${money(summary.spentToday, currency)} today</p>` : ""}
+                <form class="form form--inline" data-form="budget">
+                    <label class="field"><span class="field__label">Budget</span><input name="budget" inputmode="decimal" placeholder="No budget" value="${summary.planned ?? ""}"></label>
+                    <label class="field field--narrow"><span class="field__label">Currency</span><input name="currency" maxlength="3" value="${currency}" ${catalog.currencyLocked ? "readonly" : ""}></label>
+                    <button class="btn btn--quiet" type="submit">Save</button>
+                </form>
+                ${catalog.currencyLocked ? html`<p class="muted small">Currency is fixed once money is recorded.</p>` : ""}
+                <p class="form__error" role="alert">${message}</p>
+
+                <section class="money-block">
+                    <h3 class="section-label">To pay</h3>
+                    ${unpaid.length ? html`<ul class="ledger">${unpaid.map(({ payable, category }) => html`<li class="ledger__row" data-key="${payable.id}">
+                        <button class="moment__tick" type="button" data-act="pay" data-id="${payable.id}" aria-label="Mark ${payable.title} paid"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+                        <button class="ledger__what" type="button" data-act="payable" data-id="${payable.id}">${payable.title}<small>${[payable.dueDate ? `due ${dayName(payable.dueDate, today)}` : "", category?.name ?? ""].filter(Boolean).join(" · ")}</small></button>
+                        <span class="ledger__amount">${payable.amount !== void 0 ? money(payable.amount, currency) : ""}</span>
+                    </li>`)}</ul>` : ""}
+                    <form class="add-thing add-thing--flush" data-form="payable" autocomplete="off">
+                        <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
+                        <input name="line" maxlength="200" placeholder="Hotel balance 5000 by friday" aria-label="Add something to pay">
+                    </form>
+                    ${paid.length ? html`<p class="muted small">${paid.length} paid</p>` : ""}
+                </section>
+
+                <section class="money-block">
+                    <h3 class="section-label">Spending</h3>
+                    <form class="add-thing add-thing--flush" data-form="expense" autocomplete="off">
+                        <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
+                        <input name="line" maxlength="200" inputmode="text" placeholder="450 taxi" aria-label="Add spending">
+                    </form>
+                    ${catalog.expenses.length === 0 ? "" : [...byDay.entries()].map(([day, entries]) => html`
+                            <div class="ledger-day" data-key="day-${day}">
+                                <p class="ledger-day__label">${dayName(day, today)}<span>${money(entries.reduce((sum2, entry) => sum2 + entry.expense.amount, 0), currency)}</span></p>
+                                <ul class="ledger">${entries.map((entry) => html`<li class="ledger__row" data-key="${entry.expense.id}">
+                                    <button class="ledger__what" type="button" data-act="expense" data-id="${entry.expense.id}">${entry.expense.note ?? entry.category?.name ?? "Expense"}<small>${[entry.category?.name, entry.expense.place, entry.expense.paymentMethod].filter(Boolean).join(" · ")}</small></button>
+                                    <span class="ledger__amount">${money(entry.expense.amount, currency)}</span>
+                                </li>`)}</ul>
+                            </div>`)}
+                </section>
+
+                <details class="fold" data-keep-open>
+                    <summary>Categories & budgets <span class="fold__count">${catalog.categoryManagement.length}</span></summary>
+                    <ul class="ledger">${catalog.categoryManagement.map(({ category, referenceCount }) => {
+        const summaryRow = catalog.categorySummaries.find((row) => row.category.id === category.id);
+        return html`<li class="ledger__row" data-key="cat-${category.id}">
+                            <button class="ledger__what" type="button" data-act="category" data-id="${category.id}">${category.name}<small>${summaryRow ? `${money(summaryRow.actual, currency)} spent${summaryRow.budget ? ` of ${money(summaryRow.budget.amount, currency)}` : ""}` : referenceCount ? "" : "unused"}</small></button>
+                            ${summaryRow?.remaining !== void 0 ? html`<span class="ledger__amount ${summaryRow.remaining < 0 ? "is-over" : ""}">${money(summaryRow.remaining, currency)} left</span>` : ""}
+                        </li>`;
+      })}</ul>
+                    <form class="add-thing add-thing--flush" data-form="category" autocomplete="off">
+                        <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
+                        <input name="line" maxlength="120" placeholder="Budget a category: Food 3000" aria-label="Budget a category">
+                    </form>
+                </details>
+            </div>`;
+    };
+    const openExpense = (id) => {
+      const entry = latest?.expenses.find((candidate) => candidate.expense.id === id);
+      if (!entry || !latest) return;
+      const { expense } = entry;
+      const categories = latest.categories.map((category) => category.name);
+      const form = (message = "") => html`<form class="form">
+            <div class="field-row">
+                <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" required value="${expense.amount}"></label>
+                <label class="field"><span class="field__label">Day</span><input type="date" name="date" required value="${expense.occurredOn}"></label>
+            </div>
+            <label class="field"><span class="field__label">What for</span><input name="note" maxlength="1200" value="${expense.note ?? ""}"></label>
+            <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="money-categories" value="${entry.category?.name ?? ""}" placeholder="Food, Transport…"></label>
+            <datalist id="money-categories">${categories.map((name) => html`<option value="${name}"></option>`)}</datalist>
+            <div class="field-row">
+                <label class="field"><span class="field__label">Where</span><input name="place" maxlength="180" value="${expense.place ?? ""}"></label>
+                <label class="field"><span class="field__label">Paid with</span><input name="method" maxlength="100" value="${expense.paymentMethod ?? ""}" placeholder="Card, cash…"></label>
+            </div>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: "Spending",
+        body: form(),
+        async onSubmit(element, inner) {
+          try {
+            const amount = amountOf(formValue(element, "amount"));
+            await context.deps.money.updateExpense(id, {
+              ...amount !== void 0 ? { amount } : {},
+              occurredOn: formValue(element, "date"),
+              note: formValue(element, "note"),
+              categoryName: formValue(element, "category"),
+              place: formValue(element, "place"),
+              paymentMethod: formValue(element, "method")
+            });
+            await refresh();
+            return true;
+          } catch (error) {
+            inner.update(form(errorMessage(error)));
+            return false;
+          }
+        },
+        async onAction(action) {
+          if (action.dataset.act !== "delete") return false;
+          if (!await confirmSheet("Delete this expense?", "It will be removed from the trip's spending.", "Delete", true)) return false;
+          await context.deps.money.deleteExpense(id);
+          await refresh();
+          toast("Expense deleted");
+          return true;
+        }
+      });
+    };
+    const openCategory = (id) => {
+      const row = latest?.categoryManagement.find((candidate) => candidate.category.id === id);
+      if (!row || !latest) return;
+      const budget = latest.categorySummaries.find((candidate) => candidate.category.id === id)?.budget;
+      const form = (message = "") => html`<form class="form">
+            <label class="field"><span class="field__label">Name</span><input name="name" maxlength="80" required value="${row.category.name}"></label>
+            <label class="field"><span class="field__label">Budget on this trip</span><input name="budget" inputmode="decimal" placeholder="None" value="${budget?.amount ?? ""}"></label>
+            <p class="form__error" role="alert">${message}</p>
+            <div class="sheet__actions">
+                ${row.referenceCount === 0 ? html`<button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>` : ""}
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`;
+      openSheet({
+        title: row.category.name,
+        className: "sheet--compact",
+        body: form(),
+        async onSubmit(element, inner) {
+          try {
+            const name = formValue(element, "name").trim();
+            if (name && name !== row.category.name) await context.deps.money.renameCategory(id, name);
+            const amount = amountOf(formValue(element, "budget"));
+            if (amount) await context.deps.money.saveCategoryBudget(trip.id, { categoryName: name || row.category.name, amount });
+            else if (budget) await context.deps.money.deleteCategoryBudget(budget.id);
+            await refresh();
+            return true;
+          } catch (error) {
+            inner.update(form(errorMessage(error)));
+            return false;
+          }
+        },
+        async onAction(action) {
+          if (action.dataset.act !== "delete") return false;
+          await context.deps.money.deleteCategory(id);
+          await refresh();
+          return true;
+        }
+      });
+    };
+    void load().then((catalog) => {
+      latest = catalog;
+      sheet = openSheet({
+        title: `Money · ${trip.name}`,
+        body: body(catalog),
+        async onSubmit(form) {
+          try {
+            if (form.dataset.form === "category") {
+              const text = formValue(form, "line").trim();
+              const match = /^(.*?)[\s:–-]*([\d][\d,]*(?:\.\d{1,2})?)\s*$/.exec(text.replace(/[₹$€£¥]/g, ""));
+              const name = match?.[1]?.trim();
+              if (!name || !match?.[2]) throw new Error("A category and an amount, like “Food 3000”.");
+              await context.deps.money.saveCategoryBudget(trip.id, { categoryName: name, amount: Number(match[2].replace(/,/g, "")) });
+              haptic(6);
+              await refresh();
+              sheet?.element.querySelector('[data-form="category"] input')?.focus();
+              return false;
+            }
+            if (form.dataset.form === "expense") {
+              const text = formValue(form, "line").trim();
+              if (!text) return false;
+              const intent = await context.deps.capture.understand(text, trip.id, "expense");
+              if (intent?.kind === "expense" && intent.amount) await context.deps.capture.save(intent, trip.id, text);
+              else throw new Error("Add an amount, like “450 taxi”.");
+              haptic(6);
+              await refresh();
+              sheet?.element.querySelector('[data-form="expense"] input')?.focus();
+              return false;
+            }
+            if (form.dataset.form === "payable") {
+              const input = form.querySelector("input");
+              const text = input?.value.trim() ?? "";
+              if (!text) return false;
+              const intent = await context.deps.capture.understand(`pay ${text}`, trip.id);
+              if (intent?.kind === "expense") {
+                await context.deps.money.createPayable(trip.id, {
+                  title: intent.text,
+                  ...intent.amount ? { amount: intent.amount } : {},
+                  ...intent.when ? { dueDate: intent.when.slice(0, 10) } : {}
+                });
+              }
+              haptic(6);
+              await refresh();
+              sheet?.element.querySelector('[data-form="payable"] input')?.focus();
+              return false;
+            }
+            const raw = amountOf(formValue(form, "budget"));
+            await context.deps.money.saveSettings(trip.id, {
+              currency: formValue(form, "currency").toUpperCase(),
+              ...raw !== void 0 ? { budgetAmount: raw } : {}
+            });
+            await refresh();
+            toast("Budget saved", void 0, "good");
+          } catch (error) {
+            if (latest) sheet?.update(body(latest, errorMessage(error)));
+          }
+          return false;
+        },
+        async onAction(action) {
+          const id = action.dataset.id ?? "";
+          switch (action.dataset.act) {
+            case "expense":
+              openExpense(id);
+              break;
+            case "category":
+              openCategory(id);
+              break;
+            case "payable":
+              await openPayableSheet(context, trip, id, () => refresh());
+              break;
+            case "pay":
+              haptic();
+              await context.deps.money.setPayablePaid(id, true);
+              await refresh();
+              toast("Marked paid", {
+                label: "Undo",
+                run: async () => {
+                  await context.deps.money.setPayablePaid(id, false);
+                  await refresh();
+                }
+              });
+              break;
+          }
+          return false;
+        }
+      });
+    });
+  }
+
+  // src/presentation/views/spread.ts
+  var slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  function spread(things, state) {
+    const groups = [...things.groups];
+    if (state.draftGroup && !groups.some((group) => group.name.toLowerCase() === state.draftGroup?.toLowerCase())) {
+      groups.push({ name: state.draftGroup, entries: [], done: 0, total: 0, complete: false });
     }
-    renderMoneyWorkspace(trip, money, tripStatus2) {
-      const id = escapeHtml(trip.id);
-      return `<div class="screen trip-detail trip-workspace trip-money-screen" data-screen="trip-money" data-trip-detail="${id}" data-trip-kind="${trip.kind}">
-<a class="back-link" href="${this.router.tripWorkspaceHash(trip.id, "travel")}">← Trip</a>
-${this.renderTripHeader(trip, tripStatus2)}
-${this.renderTripInstruments(trip, tripStatus2, money, true)}
-<div class="journey-frame journey-frame--quiet">
-  <div class="journey-frame__label"><span>Journey</span><small>Move through the trip</small></div>
-  <nav class="workspace-nav tc-tabs" aria-label="Trip lifecycle navigation">${lifecycleSections().map((item) => this.renderLifecycleLink(trip.id, item.id, item.label, null)).join("")}</nav>
-</div>
-<main class="trip-stage trip-stage--money">${this.moneyUI.render(money, trip.timeZone)}</main>
-${this.management.renderDialogs()}
-      </div>`;
+    const count = Math.max(1, state.columns ?? 2);
+    const columns = Array.from({ length: count }, () => []);
+    const heights = Array.from({ length: count }, () => 0);
+    for (const group of groups) {
+      const target = heights.indexOf(Math.min(...heights));
+      columns[target]?.push(group);
+      heights[target] = (heights[target] ?? 0) + group.entries.length + 2.5;
     }
-    renderTripHeader(trip, tripStatus2) {
-      const id = escapeHtml(trip.id);
-      return `
-<header class="trip-detail__header trip-workspace__header" data-trip-summary-header>
-  <div class="trip-detail__title-group">
-    <div class="trip-detail__meta">
-      <span>${Format.tripStatus(this.trips.classify(trip))}</span>
-      <span>${Format.tripKind(trip.kind)}</span>
-      ${tripStatus2 ? `<span>${escapeHtml(Format.derivedTripStatus(tripStatus2.status))} · ${escapeHtml(Format.tripStatusPhase(tripStatus2.phase))}</span>` : ""}
-    </div>
-    <h1 data-trip-title>${escapeHtml(trip.name)}</h1>
-    <p>${Format.dateRange(trip.startDate, trip.endDate)}</p>
-  </div>
-  <details class="trip-manage">
-    <summary class="trip-manage__trigger" aria-label="Trip options">•••</summary>
-    <div class="trip-manage__menu tc-panel">
-      <p>Trip settings</p>
-      <button class="trip-manage__action" type="button" data-trip-action="edit" data-trip-id="${id}">Edit trip</button>
-      <button class="trip-manage__action trip-manage__action--danger" type="button" data-trip-action="delete" data-trip-id="${id}">Delete trip</button>
-    </div>
-  </details>
-</header>`;
+    const done = THINGS_MODES[things.mode].done;
+    return html`${state.showHint && groups.length ? html`<p class="spread__hint" id="hold-hint">${mouseFirst() ? "Click to tick · right-click for details · drag to another group" : "Tap to tick · hold for details, or hold and drag"}</p>` : ""}
+    <div class="spread" style="--columns:${count}">
+        ${columns.map((column, index) => html`<div class="spread__col" data-key="col-${index}">${column.map((group) => pouch(group, things.mode, done, state))}</div>`)}
+    </div>`;
+  }
+  function pouch(group, mode, done, state) {
+    const adding = state.adding === group.name;
+    const percent = group.total ? group.done / group.total : 0;
+    const circumference = 2 * Math.PI * 9;
+    const long = group.name.length > 13 || group.name.split(/\s+/).some((word) => word.length > 11);
+    return html`<section class="pouch ${group.complete ? "is-complete" : ""} ${long ? "pouch--long" : ""}" data-key="pouch-${slug(group.name)}" id="pouch-${slug(group.name)}" data-drop-group="${group.name}" aria-labelledby="pouch-name-${slug(group.name)}">
+        <header class="pouch__head">
+            <button class="pouch__tick" type="button" data-act="group-toggle" data-group="${group.name}" aria-pressed="${group.complete ? "true" : "false"}" aria-label="${group.complete ? `Untick all of ${group.name}` : `Tick all of ${group.name}, ${group.done} of ${group.total} done`}" ${group.total ? "" : "disabled"}>
+                <svg class="pouch__ring" viewBox="0 0 22 22" aria-hidden="true">
+                    <circle class="pouch__track" cx="11" cy="11" r="9"/>
+                    <circle class="pouch__arc" cx="11" cy="11" r="9" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${(circumference * (1 - percent)).toFixed(2)}"/>
+                </svg>
+                ${icon("check", "icon icon--tick")}
+            </button>
+            <h3 class="pouch__name" id="pouch-name-${slug(group.name)}" data-group-name="${group.name}">${group.name}</h3>
+        </header>
+        <div class="pouch__things">
+            ${group.entries.map((entry) => token(entry, done.includes(entry.tripItem.state)))}
+            ${adding ? html`<form class="pouch__add" data-add-line data-group="${group.name}" autocomplete="off">
+                    <input name="line" maxlength="600" placeholder="${group.entries.length ? "walnut, 2 gingers…" : "3 blankets, towel…"}" aria-label="Add to ${group.name}" enterkeyhint="done" autofocus>
+                </form>` : mode === "pack" ? html`<button class="token token--add" type="button" data-act="group-add" data-group="${group.name}" aria-label="Add to ${group.name}">${icon("plus", "icon icon--xs")}</button>` : ""}
+        </div>
+    </section>`;
+  }
+  function token(entry, done, inert = false) {
+    const { item, tripItem } = entry;
+    const maybe = Boolean(tripItem.maybe);
+    const toGet = Boolean(tripItem.toGet) && !done;
+    const label = [
+      item.name,
+      tripItem.quantity > 1 ? `${tripItem.quantity}` : "",
+      maybe ? "not decided yet" : "",
+      toGet ? "still to get" : "",
+      tripItem.location ? `at ${tripItem.location}` : ""
+    ].filter(Boolean).join(", ");
+    return html`<button class="token ${done ? "is-done" : ""} ${maybe ? "is-maybe" : ""} ${toGet ? "is-get" : ""}" type="button"
+        data-key="${tripItem.id}" data-thing="${tripItem.id}" data-act="toggle" data-id="${tripItem.id}"
+        aria-pressed="${done ? "true" : "false"}" aria-label="${label}" aria-describedby="hold-hint" ${inert ? "disabled" : ""}>
+        <span class="token__mark" aria-hidden="true">${icon("check", "icon icon--token")}</span>
+        <span class="token__name">${item.name}</span>
+        ${tripItem.quantity > 1 ? html`<span class="token__qty" aria-hidden="true">×${tripItem.quantity}</span>` : ""}
+        ${tripItem.location ? html`<span class="token__at" aria-hidden="true">${icon("pin", "icon icon--token")}</span>` : ""}
+    </button>`;
+  }
+  function suitcase(things) {
+    const parts = things.groups.filter((group) => group.total > 0);
+    if (parts.length === 0) return html``;
+    return html`<div class="suitcase" role="group" aria-label="Groups at a glance">
+        ${parts.map((group) => html`<button class="suitcase__part ${group.complete ? "is-complete" : ""}" type="button" data-act="to-group" data-group="${group.name}"
+            style="flex-grow:${group.total}" aria-label="${group.name}: ${group.done} of ${group.total}" data-key="part-${slug(group.name)}">
+            <i style="--fill:${(group.done / group.total).toFixed(3)}"></i>
+        </button>`)}
+    </div>`;
+  }
+  function compartments(things, tripId) {
+    const parts = things.groups.filter((group) => group.total > 0);
+    return html`<div class="compartments" role="list" aria-label="Groups">
+        ${parts.map((group) => html`<a class="compartment ${group.complete ? "is-complete" : ""}" role="listitem" href="${Routes.tripSection(tripId, "things")}"
+            data-act="to-things" data-focus-group="${group.name}" data-key="compartment-${slug(group.name)}" style="--fill:${(group.done / group.total).toFixed(3)}"
+            aria-label="${group.name}: ${group.done} of ${group.total}">
+            <span class="compartment__name">${group.name}</span><small>${group.done}/${group.total}</small>
+        </a>`)}
+    </div>`;
+  }
+  function scrollToGroup(root, name, smooth) {
+    const target = root.querySelector(`#pouch-${slug(name)}`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
+    target.classList.remove("is-found");
+    void target.offsetWidth;
+    target.classList.add("is-found");
+  }
+  function openPage(context, journey, onDone) {
+    const tripId = journey.trip.id;
+    const original = listText(journey.packing);
+    let latest = { added: [], updated: [], removed: [] };
+    let timer;
+    const summary = (result) => {
+      const parts = [
+        result.added.length ? `${result.added.length} new` : "",
+        result.updated.length ? `${result.updated.length} changed` : ""
+      ].filter(Boolean);
+      const removed = result.removed.length ? `Takes off ${result.removed.length > 4 ? `${result.removed.slice(0, 3).join(", ")} and ${result.removed.length - 3} more` : result.removed.join(", ")}` : "";
+      return [parts.join(" · "), removed].filter(Boolean).join(". ") || "Nothing changed yet";
+    };
+    const saveLabel = (result) => result.removed.length ? `Save · take off ${result.removed.length}` : "Save";
+    const sheet = openSheet({
+      title: journey.trip.name,
+      className: "sheet--page",
+      body: html`<form class="form page-form">
+            <textarea class="page-form__text" name="list" rows="8" maxlength="20000" spellcheck="false" autocapitalize="sentences"
+                aria-label="Your list, one group per line" placeholder="${"Clothing: 3 t-shirts, socks, jacket?\nToiletries: toothbrush, buy sunscreen\nDocuments: passport, tickets (printed)"}">${original}</textarea>
+            <p class="page-form__legend">One group per line, then its things. <span>3 socks</span> <span>jacket?</span> maybe <span>(a note)</span> <span>buy …</span> to get</p>
+            <div class="sheet__actions">
+                <p class="page-form__changes" aria-live="polite">Nothing changed yet</p>
+                <button class="btn btn--primary" type="submit">Save</button>
+            </div>
+        </form>`,
+      async onSubmit(form) {
+        const lines = parseList(formValue(form, "list"));
+        try {
+          const result = await context.deps.packing.writeList(tripId, lines);
+          context.changed();
+          await onDone();
+          haptic([6, 30, 10]);
+          const changed = result.added.length + result.updated.length + result.removed.length;
+          toast(changed ? summary(result) : "List kept as it was", void 0, "good");
+          return true;
+        } catch (error) {
+          const note2 = sheet.element.querySelector(".page-form__changes");
+          if (note2) note2.textContent = errorMessage(error);
+          return false;
+        }
+      }
+    });
+    const area = sheet.element.querySelector("textarea");
+    const note = sheet.element.querySelector(".page-form__changes");
+    const button = sheet.element.querySelector('button[type="submit"]');
+    area?.addEventListener("input", () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(async () => {
+        try {
+          latest = await context.deps.packing.writeList(tripId, parseList(area.value), true);
+          if (note) note.textContent = summary(latest);
+          if (button) button.textContent = saveLabel(latest);
+          sheet.element.classList.toggle("is-removing", latest.removed.length > 0);
+        } catch (error) {
+          if (note) note.textContent = errorMessage(error);
+        }
+      }, 260);
+    });
+    if (area) {
+      area.focus({ preventScroll: true });
+      area.setSelectionRange(area.value.length, area.value.length);
     }
-    renderTripInstruments(trip, tripStatus2, money, moneySelected = false) {
-      const currency2 = money.settings.currency;
-      const remaining = money.summary.remaining;
-      const moneyValue = remaining === void 0 ? Format.currency(money.summary.actual, currency2) : this.formatSignedTripMoney(remaining, currency2);
-      const moneyCaption = remaining === void 0 ? `${money.expenses.length} ${money.expenses.length === 1 ? "expense" : "expenses"} recorded` : remaining < 0 ? "over budget" : "remaining";
-      return `<section class="trip-instruments" aria-label="Trip instruments" data-trip-instruments>
-  ${this.renderStatusInstrument(tripStatus2)}
-  <a class="trip-instrument trip-instrument--money${moneySelected ? " is-active" : ""}" href="${this.router.tripMoneyHash(trip.id)}"${moneySelected ? ' aria-current="page"' : ""}>
-    <span class="trip-instrument__eyebrow">Money</span>
-    <strong>${escapeHtml(moneyValue)}</strong>
-    <small>${escapeHtml(moneyCaption)} · ${escapeHtml(Format.currency(money.summary.spentToday, currency2))} today</small>
-    <span class="trip-instrument__open">${moneySelected ? "Financial workspace" : "Open financial workspace"} →</span>
-  </a>
-</section>`;
+  }
+
+  // src/presentation/screens/trip.ts
+  var MODES = [
+    { mode: "pack", label: "Pack" },
+    { mode: "away", label: "Away" },
+    { mode: "return", label: "Return" },
+    { mode: "home", label: "Home" }
+  ];
+  var MODE_COPY = {
+    pack: { title: "To pack", doneLabel: "Packed", progress: (done, total) => `${done} of ${total} packed`, empty: "Everything is packed." },
+    away: { title: "With you", doneLabel: "With you", progress: (done, total) => `${done} of ${total} with you`, empty: "Everything you packed is with you." },
+    return: { title: "Pack for home", doneLabel: "Packed for home", progress: (done, total) => `${done} of ${total} packed for home`, empty: "Everything is packed for home." },
+    home: { title: "Unpack", doneLabel: "Home", progress: (done, total) => `${done} of ${total} home`, empty: "Everything made it home." }
+  };
+  var TICKS = ["toggle", "group-toggle", "complete", "habit"];
+  var HINT_KEY = "ayana.hint.hold";
+  function readHint() {
+    try {
+      return localStorage.getItem(HINT_KEY) !== "seen";
+    } catch {
+      return true;
     }
-    renderStatusInstrument(tripStatus2) {
-      const statusLabel = tripStatus2 ? Format.derivedTripStatus(tripStatus2.status) : "—";
-      const phaseLabel = tripStatus2 ? Format.tripStatusPhase(tripStatus2.phase) : "Trip status";
-      const detail = tripStatus2 ? tripStatus2.issues.length ? `${tripStatus2.issues.length} ${tripStatus2.issues.length === 1 ? "signal" : "signals"}` : "No current blockers" : "Derived from trip records";
-      return `<div class="trip-instrument trip-instrument--status"><span class="trip-instrument__eyebrow">Trip status</span><strong>${escapeHtml(statusLabel)}</strong><small>${escapeHtml(phaseLabel)} · ${escapeHtml(detail)}</small></div>`;
+  }
+  function rememberHint() {
+    try {
+      localStorage.setItem(HINT_KEY, "seen");
+    } catch {
     }
-    formatSignedTripMoney(amount, currency2) {
-      const value = Format.currency(Math.abs(amount), currency2);
-      return amount < 0 ? `−${value}` : value;
+  }
+  var TripScreen = class {
+    /**
+     * "journey" is the whole journey with Things as one compact card among equals;
+     * "things" is the full spread, with its moments, the page and suggestions.
+     */
+    constructor(context, tripId, view = "journey") {
+      this.context = context;
+      this.tripId = tripId;
+      this.view = view;
+      this.root = null;
+      this.sources = [];
+      this.missing = false;
+      this.dayChosen = false;
+      /** The quiet "hold for details" hint shows until a thing has been held once. */
+      this.showHoldHint = readHint();
+      this.saveInTurn = inTurn();
+      /** Ticks tapped and not yet saved, including the one being saved. */
+      this.ticksWaiting = 0;
+      /** A save landed without reading the journey back, because another tap was waiting. */
+      this.unread = false;
     }
-    renderLifecycleLink(tripId, target, label, active) {
-      const selected = target === active;
-      return `<a class="workspace-nav__item tc-tab${selected ? " is-active" : ""}" href="${this.router.tripWorkspaceHash(tripId, target)}" data-lifecycle-link="${target}"${selected ? ' aria-current="page"' : ""}>${label}</a>`;
+    async mount(root) {
+      this.root = root;
+      root.addEventListener("click", (event) => {
+        void this.onClick(event);
+      });
+      root.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!(event.target instanceof HTMLFormElement)) return;
+        if (event.target.hasAttribute("data-add-line")) void this.onAddLine(event.target);
+        else void this.onQuickLine(event.target);
+      });
+      root.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && event.target instanceof HTMLInputElement && event.target.closest("[data-add-line]")) {
+          this.adding = void 0;
+          this.draftGroup = void 0;
+          this.paint();
+        }
+      });
+      this.listenForHolds(root);
+      whenLayoutChanges(root, () => this.paint());
+      const key2 = this.view === "things" ? FOCUS_GROUP_KEY : FOCUS_CHAPTER_KEY;
+      try {
+        this.openAt = sessionStorage.getItem(key2) ?? void 0;
+        sessionStorage.removeItem(key2);
+      } catch {
+        this.openAt = void 0;
+      }
+      root.addEventListener("contextmenu", (event) => {
+        if (this.held && Date.now() - this.held.at < 1200) {
+          event.preventDefault();
+          return;
+        }
+        const target = event.target instanceof Element ? event.target : null;
+        const row = target?.closest("[data-thing]");
+        const group = target?.closest("[data-group-name]");
+        const moment = target?.closest(".moment")?.querySelector('[data-act="open-moment"]');
+        if (row) {
+          event.preventDefault();
+          if (this.showHoldHint) {
+            this.showHoldHint = false;
+            rememberHint();
+          }
+          this.openThing(row.dataset.thing);
+        } else if (group?.dataset.groupName) {
+          event.preventDefault();
+          this.renameGroup(group.dataset.groupName);
+        } else if (moment) {
+          event.preventDefault();
+          moment.click();
+        }
+      });
+      root.addEventListener("dblclick", (event) => {
+        const group = event.target instanceof Element ? event.target.closest("[data-group-name]") : null;
+        if (group?.dataset.groupName) {
+          event.preventDefault();
+          this.renameGroup(group.dataset.groupName);
+        }
+      });
+      root.addEventListener("keydown", (event) => {
+        const row = event.target instanceof Element ? event.target.closest("[data-thing]") : null;
+        if (event.key === "Enter" && event.shiftKey && row?.dataset.thing) {
+          event.preventDefault();
+          this.openThing(row.dataset.thing);
+        }
+      });
+      await this.refresh();
     }
-    renderLifecycleSection(section) {
-      return `
-<section class="workspace-stage tc-card" aria-labelledby="workspace-stage-title" data-workspace-stage="${section.id}">
-  <div class="workspace-stage__copy">
-    <p class="kicker">${escapeHtml(section.eyebrow)}</p>
-    <h2 id="workspace-stage-title">${escapeHtml(section.title)}</h2>
-    <p>${escapeHtml(section.description)}</p>
-  </div>
-  <div class="workspace-stage__modules" aria-label="Planned ${escapeHtml(section.label)} areas">
-    ${section.modules.map((module) => `<span class="workspace-module">${escapeHtml(module)}</span>`).join("")}
-  </div>
-</section>`;
+    /**
+     * Holding a thing lifts it: let go and its details open; move and it can be carried
+     * into another group. Holding a group's name renames it.
+     */
+    listenForHolds(root) {
+      let timer;
+      let pressed;
+      let lifted;
+      let ghost;
+      let target;
+      let origin = { x: 0, y: 0 };
+      let offset = { x: 0, y: 0 };
+      let byMouse = false;
+      let renamedByHold = false;
+      const place = (x, y) => {
+        ghost?.style.setProperty("--x", `${x - offset.x}px`);
+        ghost?.style.setProperty("--y", `${y - offset.y}px`);
+      };
+      const reset = () => {
+        window.clearTimeout(timer);
+        pressed?.classList.remove("is-holding");
+        lifted?.classList.remove("is-lifted");
+        target?.classList.remove("is-target");
+        ghost?.remove();
+        document.body.classList.remove("is-dragging");
+        pressed = lifted = ghost = target = void 0;
+      };
+      root.addEventListener("pointerdown", (event) => {
+        const element = event.target instanceof Element ? event.target.closest("[data-thing]:not([disabled]), [data-group-name]") : null;
+        if (!element || event.button !== 0) return;
+        reset();
+        pressed = element;
+        origin = { x: event.clientX, y: event.clientY };
+        byMouse = event.pointerType === "mouse";
+        if (byMouse) {
+          if (element.dataset.thing) lifted = element;
+          else pressed = void 0;
+          return;
+        }
+        element.classList.add("is-holding");
+        timer = window.setTimeout(() => {
+          element.classList.remove("is-holding");
+          haptic(12);
+          if (this.showHoldHint) {
+            this.showHoldHint = false;
+            rememberHint();
+          }
+          this.held = { key: element.dataset.thing ?? element.dataset.groupName ?? "", at: Date.now() };
+          if (element.dataset.groupName) {
+            reset();
+            renamedByHold = true;
+            this.renameGroup(element.dataset.groupName);
+            return;
+          }
+          lifted = element;
+        }, 460);
+      });
+      root.addEventListener("pointermove", (event) => {
+        if (!pressed) return;
+        const distance = Math.hypot(event.clientX - origin.x, event.clientY - origin.y);
+        if (!lifted) {
+          if (distance > 8) reset();
+          return;
+        }
+        if (!ghost && distance > 6) {
+          const box = lifted.getBoundingClientRect();
+          offset = { x: origin.x - box.left, y: origin.y - box.top };
+          ghost = lifted.cloneNode(true);
+          ghost.classList.add("token-ghost");
+          ghost.removeAttribute("id");
+          ghost.setAttribute("aria-hidden", "true");
+          document.body.append(ghost);
+          lifted.classList.add("is-lifted");
+          document.body.classList.add("is-dragging");
+        }
+        if (!ghost) return;
+        place(event.clientX, event.clientY);
+        const over = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-drop-group]") ?? void 0;
+        if (over !== target) {
+          target?.classList.remove("is-target");
+          target = over;
+          target?.classList.add("is-target");
+          if (target) haptic(4);
+        }
+      });
+      root.addEventListener("touchmove", (event) => {
+        if (lifted) event.preventDefault();
+      }, { passive: false });
+      root.addEventListener("pointerup", () => {
+        if (renamedByHold) {
+          renamedByHold = false;
+          swallowNextClick();
+        }
+        const thing = lifted?.dataset.thing;
+        const group = target?.dataset.dropGroup;
+        const carried = Boolean(ghost);
+        reset();
+        if (!thing) return;
+        if (carried) this.held = { key: thing, at: Date.now() };
+        if (carried || !byMouse) swallowNextClick();
+        if (carried && group) void this.moveToGroup(thing, group);
+        else if (!carried && !byMouse) this.openThing(thing);
+      });
+      root.addEventListener("pointercancel", reset);
     }
-    renderLoading(label) {
-      return `<div class="screen" data-screen="loading"><div class="loading-state" role="status" aria-live="polite">Loading ${escapeHtml(label.toLowerCase())}…</div></div>`;
+    /** Carries a thing into another group (its group everywhere, like renaming a heading). */
+    async moveToGroup(id, group) {
+      const entry = this.journey?.packing.entries.find((candidate) => candidate.tripItem.id === id);
+      if (!entry || entry.item.category === group) return;
+      try {
+        await this.context.deps.library.update(entry.item.id, { name: entry.item.name, category: group });
+        haptic([6, 30, 10]);
+        this.context.changed();
+        await this.refresh();
+        toast(`${entry.item.name} → ${group}`, {
+          label: "Undo",
+          run: async () => {
+            await this.context.deps.library.update(entry.item.id, { name: entry.item.name, category: entry.item.category });
+            await this.refresh();
+          }
+        });
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
     }
-    renderLoadError() {
-      return `<div class="screen" data-screen="error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Local data is unavailable</p><p>Ayana could not read its trip records in this browser.</p></section></div>`;
+    settled() {
+      if (!this.openAt || !this.root) return;
+      if (this.view === "things") scrollToGroup(this.root, this.openAt, false);
+      else this.root.querySelector(`#chapter-${this.openAt}`)?.scrollIntoView({ block: "start" });
+      this.openAt = void 0;
     }
-    renderMissingTrip() {
-      return `<div class="screen" data-screen="trip-missing"><a class="back-link" href="${this.router.routeFor("trips").hash}">← Trips</a><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">Trip not found</p><p>This trip may have been removed from local storage.</p></section></div>`;
+    async refresh() {
+      await this.load();
+      this.paint();
     }
-    lifecycleLabel(lifecycle) {
-      return lifecycleSections().find((item) => item.id === lifecycle)?.label ?? "Trip";
+    /** Reads the journey as it is stored now, without painting it. */
+    async load() {
+      const journey = await this.context.deps.journeys.journey(this.tripId, /* @__PURE__ */ new Date(), this.view === "things" ? this.mode : void 0);
+      this.journey = journey;
+      if (!journey) {
+        this.missing = true;
+        this.context.setCaptureTarget(void 0);
+      } else {
+        this.mode = journey.things.mode;
+        this.context.setCaptureTarget(journey.trip, marksFor(journey));
+        this.sources = journey.packing.entries.length === 0 ? await this.context.deps.journeys.copySources(journey.trip.id) : [];
+      }
+    }
+    paint() {
+      if (!this.root) return;
+      if (this.missing || !this.journey) {
+        morph(this.root, html`<div class="page">${this.topBar()}${emptyNote("This journey isn't here", "It may have been deleted, or this link came from another browser.")}</div>`);
+        return;
+      }
+      const journey = this.journey;
+      if (this.view === "things") {
+        morph(this.root, sectionFrame(journey.trip, "Things", html`Everything for this journey, laid out by group. <a class="link" href="#/guide" data-guide="things">How it works</a>`, this.thingsCard(journey)));
+        this.focusAddLine();
+        return;
+      }
+      const order = chapterOrder(journey);
+      if (!this.dayChosen || !ribbonDays(journey).some((day) => day.date === this.day)) {
+        this.day = defaultDay(journey);
+        this.dayChosen = false;
+      }
+      morph(this.root, html`
+            <div class="page trip" style="--hue:${tripHue(journey.trip.id)}">
+                ${this.topBar()}
+                ${hero(journey, { size: "full" })}
+                ${chapterIndex(journey, CHAPTERS)}
+                ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
+                ${this.attention(journey)}
+                ${this.leaving(journey)}
+                <div class="chapter-flow">${order.map((chapter) => this.chapter(chapter, journey))}</div>
+            </div>`);
+      this.focusAddLine();
+    }
+    focusAddLine() {
+      if (this.adding !== void 0 && this.root) {
+        const input = this.root.querySelector("[data-add-line] input");
+        if (input && document.activeElement !== input) {
+          input.focus({ preventScroll: true });
+          input.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      }
+    }
+    /** One line typed straight into a part of the journey: the journal, rhythm, or someone met. */
+    async onQuickLine(form) {
+      const journey = this.journey;
+      const text = formValue(form, "line").trim();
+      if (!journey || !text) return;
+      const deps = this.context.deps;
+      const tripId = journey.trip.id;
+      try {
+        switch (form.dataset.form) {
+          case "journal":
+            await deps.remember.createJournalEntry(tripId, { type: "journal", content: text });
+            toast("Kept in the journal", void 0, "good");
+            break;
+          case "rhythm": {
+            const habit = parseHabit(text);
+            if (habit.cadence === "flexible") await deps.goalsHabits.createGoal(tripId, { title: text });
+            else await deps.goalsHabits.createHabit(tripId, habit);
+            toast(habit.cadence === "flexible" ? "A goal for this journey" : `A ${habit.cadence} habit`, void 0, "good");
+            break;
+          }
+          case "things": {
+            const line = parseThingsLine(text);
+            const result = await deps.packing.addDrafts(tripId, this.draftsFrom(text, journey), line?.group);
+            toast(result.added + result.updated === 1 && !line ? `${text} · ${result.updated ? "updated" : "to pack"}` : [result.added ? `${result.added} added` : "", result.updated ? `${result.updated} updated` : ""].filter(Boolean).join(", ") + (result.group ? ` · ${result.group}` : ""), void 0, "good");
+            break;
+          }
+          case "company": {
+            const intent = parseCapture(text, { now: /* @__PURE__ */ new Date(), timeZone: journey.trip.timeZone });
+            if (intent?.kind === "person") {
+              const outcome = await deps.capture.save(intent, tripId, text);
+              toast(outcome.label, void 0, "good");
+              break;
+            }
+            const { name, detail } = splitDetail(text);
+            await deps.remember.createEncounter(tripId, { name, ...detail ? { context: detail } : {} });
+            break;
+          }
+          default:
+            return;
+        }
+        haptic(6);
+        form.reset();
+        this.context.changed();
+        await this.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    /** A typed line as things: a written list ("Toiletries: paste, razor?") or one thing ("3 towels"). */
+    draftsFrom(text, journey) {
+      const line = parseThingsLine(text);
+      return line?.items ?? [captureAs(text, "thing", { now: /* @__PURE__ */ new Date(), timeZone: journey.trip.timeZone })].map((intent) => ({
+        name: intent.text,
+        ...intent.quantity ? { quantity: intent.quantity } : {},
+        ...intent.maybe ? { maybe: true } : {},
+        ...intent.toGet ? { toGet: true } : {},
+        ...intent.note ? { note: intent.note } : {},
+        ...intent.category ? { category: intent.category } : {}
+      }));
+    }
+    /** A line typed into a group (or a new group): "3 blankets, 2 towels", "trimmer charger?". */
+    async onAddLine(form) {
+      const journey = this.journey;
+      const input = form.querySelector("input");
+      const text = input?.value.trim() ?? "";
+      if (!journey || !input || !text) return;
+      const group = form.dataset.group ?? "";
+      const line = parseThingsLine(text);
+      try {
+        if (group === "" && !line) {
+          const name = text.charAt(0).toLocaleUpperCase() + text.slice(1);
+          this.draftGroup = name;
+          this.adding = name;
+          input.value = "";
+          this.paint();
+          return;
+        }
+        const drafts = this.draftsFrom(text, journey);
+        const target = group || line?.group || this.draftGroup;
+        const result = await this.context.deps.packing.addDrafts(journey.trip.id, drafts, target);
+        input.value = "";
+        haptic(6);
+        if (group === "") {
+          this.adding = result.group;
+          this.draftGroup = void 0;
+        } else if (this.draftGroup && group === this.draftGroup) {
+          this.draftGroup = void 0;
+        }
+        if (result.group && this.adding !== void 0 && this.adding !== result.group) this.adding = result.group;
+        this.context.changed();
+        await this.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    renameGroup(name) {
+      openSheet({
+        title: `Rename ${name}`,
+        className: "sheet--compact",
+        body: html`<form class="form"><label class="field"><span class="field__label">Group name</span><input name="name" maxlength="80" value="${name}" autofocus></label>
+                <p class="muted small">Renaming changes it on every journey. Use another group's name to merge them.</p>
+                <div class="sheet__actions"><button class="btn btn--primary" type="submit">Rename</button></div></form>`,
+        onSubmit: async (form) => {
+          const next = formValue(form, "name").trim();
+          if (!next || next === name) return true;
+          try {
+            const result = await this.context.deps.library.renameGroup(name, next);
+            this.context.changed();
+            await this.refresh();
+            toast(`Now called ${result.group}`, void 0, "good");
+            return true;
+          } catch (error) {
+            toast(errorMessage(error), void 0, "bad");
+            return false;
+          }
+        }
+      });
+    }
+    topBar() {
+      return html`<nav class="topbar">
+            <a class="topbar__back" href="#/">${icon("back")}<span>Journeys</span></a>
+            ${this.journey ? html`<button class="icon-btn" type="button" data-act="edit-trip" aria-label="Edit journey">${icon("more")}</button>` : ""}
+        </nav>`;
+    }
+    // ------------------------------------------------------------ belongings
+    thingsCard(journey) {
+      const things = journey.things;
+      const copy = MODE_COPY[things.mode];
+      const recommended = journey.suggestedMode;
+      const essentials = journey.suggestions.filter((suggestion) => suggestion.reason === "essential").length;
+      const hasAny = journey.packing.entries.length > 0;
+      return html`
+            <section class="card things chapter" id="chapter-things" aria-labelledby="things-title">
+                <div class="segmented" role="tablist" aria-label="Moment">
+                    ${MODES.map(({ mode, label }) => html`<button class="segmented__item ${mode === things.mode ? "is-on" : ""}" type="button" role="tab" aria-selected="${mode === things.mode ? "true" : "false"}" data-act="mode" data-mode="${mode}">${label}${mode === recommended ? html`<i class="segmented__now" aria-label="now"></i>` : ""}</button>`)}
+                </div>
+                <header class="card__head">
+                    <div>
+                        <h2 class="card__title" id="things-title">${copy.title}</h2>
+                        <p class="card__sub">${hasAny ? copy.progress(things.done.length, things.total) : "Nothing on the list yet"}${things.toGet.length ? html` · <span class="card__sub-get">${things.toGet.length} to get</span>` : ""}</p>
+                    </div>
+                    ${hasAny ? html`<button class="btn btn--soft btn--small things__write" type="button" data-act="page">${icon("edit", "icon icon--sm")} Write</button>` : ""}
+                </header>
+                ${suitcase(things)}
+                ${hasAny ? "" : this.quickStart(essentials, journey.suggestions.length > 0)}
+                ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
+                ${spread(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint, columns: spreadColumns() })}
+                ${things.mode === "pack" ? this.newGroupLine() : ""}
+                ${things.mode === "pack" && hasAny ? this.suggestions(journey) : ""}
+                ${things.aside.length ? html`
+                    <details class="fold fold--quiet" data-keep-open>
+                        <summary>${things.mode === "pack" ? "Already on the way" : "Stayed at home"} <span class="fold__count">${things.aside.length}</span></summary>
+                        <div class="pouch__things pouch__things--aside">${things.aside.map((entry) => token(entry, true, true))}</div>
+                    </details>` : ""}
+                ${hasAny ? this.thingsActions(journey) : ""}
+            </section>`;
+    }
+    addLine(group, placeholder) {
+      return html`<form class="add-thing" data-add-line data-group="${group}" autocomplete="off">
+            <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
+            <input name="line" maxlength="600" placeholder="${placeholder}" aria-label="${group ? `Add to ${group}` : "New group"}" enterkeyhint="done" autofocus>
+        </form>`;
+    }
+    newGroupLine() {
+      return this.adding === "" ? html`<div class="group group--new">${this.addLine("", "Group, then things: Bedding - 3 blankets, 2 towels")}</div>` : html`<button class="group-new" type="button" data-act="group-new">${icon("plus", "icon icon--sm")} New group</button>`;
+    }
+    quickStart(essentials, known) {
+      return html`<div class="quickstart">
+            <p class="quickstart__lead">Start from what you already know.</p>
+            <div class="quickstart__options">
+                <button class="option" type="button" data-act="page">${icon("edit")}<span><strong>Write your list</strong><small>A line per group, the way you'd jot it in notes</small></span></button>
+                ${essentials ? html`<button class="option" type="button" data-act="essentials">${icon("starFilled")}<span><strong>Your essentials</strong><small>${plural2(essentials, "thing")} you always bring</small></span></button>` : ""}
+                ${this.sources.map((source) => html`<button class="option" type="button" data-act="copy" data-id="${source.trip.id}" style="--hue:${tripHue(source.trip.id)}">${icon("route")}<span><strong>Same as ${source.trip.name}</strong><small>${plural2(source.itemCount, "thing")}</small></span></button>`)}
+                ${!essentials && this.sources.length === 0 ? html`<button class="option" type="button" data-act="starter">${icon("sparkle")}<span><strong>Common travel things</strong><small>Passport, charger, toothbrush… edit freely</small></span></button>` : ""}
+            </div>
+            <p class="quickstart__hint">Or type anything into the <strong>+</strong> bar below: <em>charger</em>, <em>3 t-shirts</em>…</p>
+            ${known ? html`<button class="link link--quiet" type="button" data-act="library">Pick from your things</button>` : ""}
+        </div>`;
+    }
+    suggestions(journey) {
+      return html`<div class="suggest">
+            ${journey.suggestions.length ? html`<p class="suggest__label">Usually with you</p>
+            <div class="suggest__chips">${journey.suggestions.slice(0, 8).map((suggestion) => html`
+                <button class="chip chip--add" type="button" data-act="suggest" data-id="${suggestion.item.id}" data-key="suggest-${suggestion.item.id}">${icon("plus", "icon icon--xs")}${suggestion.item.name}</button>`)}</div>` : ""}
+            <button class="link link--quiet" type="button" data-act="library">Browse all your things</button>
+        </div>`;
+    }
+    /** The one check that fits the moment: pack, leave a place, pack for home, unpack. */
+    checkPill(journey) {
+      const things = journey.things;
+      const label = { pack: "Pack one by one", away: "Leaving? Check all", return: "Pack for home", home: "Unpack one by one" };
+      const glyph = { pack: "suitcase", away: "leave", return: "suitcase", home: "home" };
+      const show = journey.packing.entries.length > 0 && (things.mode === "away" ? things.done.length + things.pending.length > 0 : things.pending.length > 0);
+      return show ? html`<button class="btn btn--soft btn--small" type="button" data-act="sweep" data-mode="${things.mode}">${icon(glyph[things.mode], "icon icon--sm")} ${label[things.mode]}</button>` : html``;
+    }
+    thingsActions(journey) {
+      const packedCount = journey.packing.summary.counts.packed;
+      const setOff = journey.things.mode === "pack" && packedCount > 0 && (journey.phase === "before" || journey.phase === "away");
+      return html`<div class="things__actions">
+            ${this.checkPill(journey)}
+            ${setOff ? html`<button class="btn btn--primary btn--small" type="button" data-act="set-off">${icon("leave", "icon icon--sm")} Set off with ${plural2(packedCount, "thing")}</button>` : ""}
+        </div>`;
+    }
+    /** Things as one card among equals: where it stands, its groups, a line to add, the check that fits now. */
+    thingsCompact(journey) {
+      const things = journey.things;
+      const copy = MODE_COPY[things.mode];
+      const hasAny = journey.packing.entries.length > 0;
+      const essentials = journey.suggestions.filter((suggestion) => suggestion.reason === "essential").length;
+      const allDone = hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0;
+      const sub = hasAny ? html`${allDone ? copy.empty : copy.progress(things.done.length, things.total)}${things.toGet.length ? html` · <span class="card__sub-get">${things.toGet.length} to get</span>` : ""}` : "Nothing on the list yet";
+      return html`<section class="card chapter chapter--things" id="chapter-things" aria-labelledby="chapter-things-title">
+            ${chapterHead("things", copy.title, sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "things")}" aria-label="Open all things">${icon("arrow", "icon icon--sm")}</a>`)}
+            ${hasAny ? compartments(things, journey.trip.id) : this.quickStart(essentials, journey.suggestions.length > 0)}
+            ${hasAny ? html`<form class="quick-line" data-form="things" autocomplete="off">
+                <input name="line" maxlength="600" placeholder="3 towels, charger… or Snacks: dates, nuts" aria-label="Add things" enterkeyhint="done">
+                <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
+            </form>
+            <div class="things__actions">
+                ${this.checkPill(journey)}
+                <button class="btn btn--quiet btn--small" type="button" data-act="page">${icon("edit", "icon icon--sm")} Write</button>
+            </div>` : ""}
+        </section>`;
+    }
+    // ------------------------------------------------------------ plan
+    chapter(chapter, journey) {
+      switch (chapter) {
+        case "things":
+          return this.thingsCompact(journey);
+        case "days":
+          return daysCard(journey, this.day ?? journey.today);
+        case "money":
+          return moneyCard(journey);
+        case "journal":
+          return journalCard(journey);
+        case "rhythm":
+          return rhythmCard(journey);
+        case "company":
+          return companyCard(journey);
+      }
+    }
+    /** What needs noticing right now: reminders that are due, pinned notes, anything else the trip flags. */
+    attention(journey) {
+      const otherIssues = journey.status.issues.filter((issue) => !/item|habit|reminder/.test(issue) && !(journey.leaving && /payment|task|to-do|paid/i.test(issue)));
+      if (!journey.reminders.length && !journey.pinned.length && !otherIssues.length) return html``;
+      return html`<div class="attention">
+            ${journey.reminders.map((entry) => html`<button class="reminder" type="button" data-act="open-moment" data-kind="event" data-id="${entry.id}" data-key="reminder-${entry.id}">
+                <span class="reminder__pulse" aria-hidden="true"></span>
+                <span class="reminder__text"><small>${entry.at ? until(entry.at) || "now" : ""}${entry.location ? ` · ${entry.location}` : ""}</small><strong>${entry.title}</strong></span>
+                <span class="reminder__time">${entry.at && entry.timeZone ? clock(entry.at, entry.timeZone) : ""}</span>
+            </button>`)}
+            ${journey.pinned.map((note) => html`<blockquote class="pinned" data-key="pinned-${note.id}">${icon("sparkle", "icon icon--xs")}<p>${note.content}</p></blockquote>`)}
+            ${otherIssues.length ? html`<p class="notice notice--quiet">${otherIssues.join(" · ")}</p>` : ""}
+        </div>`;
+    }
+    /** The last day: one quiet list of what's still open, or a calm all-clear. */
+    leaving(journey) {
+      const check = journey.leaving;
+      if (!check) return html``;
+      if (check.clear) return html`<p class="leaving leaving--clear">${icon("check", "icon icon--sm")} All clear to leave. Safe travels home.</p>`;
+      const currency = journey.money.settings.currency;
+      const line = (act, text, mode) => html`<li><button class="leaving__line" type="button" data-act="${act}" ${mode ? html`data-mode="${mode}"` : ""}>${text}${icon("arrow", "icon icon--xs")}</button></li>`;
+      return html`<section class="card leaving" aria-labelledby="leaving-title">
+            <h2 class="leaving__title" id="leaving-title">Before you leave</h2>
+            <ul role="list">
+                ${check.toPack ? line("sweep", `${plural2(check.toPack, "thing")} to pack for home`, "return") : ""}
+                ${check.unpaid ? line("money", check.unpaidAmount ? `${money(check.unpaidAmount, currency)} still to pay` : `${plural2(check.unpaid, "payment")} to make`) : ""}
+                ${check.openTasks ? line("to-plan", `${plural2(check.openTasks, "to-do")} still open`) : ""}
+            </ul>
+        </section>`;
+    }
+    // ------------------------------------------------------------ actions
+    openThing(id) {
+      const entry = this.journey?.packing.entries.find((candidate) => candidate.tripItem.id === id);
+      if (!entry || !this.journey) return;
+      const groups = [.../* @__PURE__ */ new Set([...this.journey.things.groups.map((group) => group.name), ...this.journey.packing.categories])];
+      openItemSheet(this.context, entry, groups, () => this.refresh());
+    }
+    /**
+     * Saves a tick as it looked when tapped (`wasOn`), against what is stored by now: a thing,
+     * a group's ring, a plan or a habit. Nothing changes if it already is what you asked for.
+     */
+    async saveTick(action, wasOn) {
+      if (this.unread) {
+        await this.load();
+        this.unread = false;
+      }
+      const journey = this.journey;
+      if (!journey) return;
+      const deps = this.context.deps;
+      const rule = THINGS_MODES[journey.things.mode];
+      const id = action.dataset.id ?? "";
+      try {
+        switch (action.dataset.act) {
+          case "toggle": {
+            const entry = journey.packing.entries.find((candidate) => candidate.tripItem.id === id);
+            if (!entry) return;
+            if (entry.tripItem.maybe) {
+              if (!wasOn) await deps.packing.settle(id, rule.target);
+              break;
+            }
+            const state = entry.tripItem.state;
+            if (wasOn ? state === rule.target : rule.pending.includes(state)) await toggleThing(deps.packing, id, journey.things.mode);
+            break;
+          }
+          case "group-toggle": {
+            const group = journey.things.groups.find((candidate) => candidate.name === action.dataset.group);
+            if (!group) return;
+            const decided = group.entries.filter((entry) => !entry.tripItem.maybe);
+            if (wasOn) await deps.packing.setStates(journey.trip.id, decided.filter((entry) => entry.tripItem.state === rule.target).map((entry) => entry.tripItem.id), rule.undo);
+            else await deps.packing.setStates(journey.trip.id, decided.filter((entry) => rule.pending.includes(entry.tripItem.state)).map((entry) => entry.tripItem.id), rule.target);
+            break;
+          }
+          case "complete": {
+            const done = !wasOn;
+            if (action.dataset.kind === "event") await deps.itinerary.setCompleted(id, done);
+            else if (action.dataset.kind === "payment") await deps.money.setPayablePaid(id, done);
+            else if (action.dataset.kind === "prep") await deps.preparation.setCompleted(id, done);
+            else if (action.dataset.kind === "goal") await deps.goalsHabits.setGoalCompleted(id, done);
+            else await deps.tasks.setCompleted(id, done);
+            break;
+          }
+          case "habit":
+            await deps.travel.setHabitSatisfied(id, journey.trip.id, journey.today, !wasOn);
+            break;
+        }
+        this.context.changed();
+        if (this.ticksWaiting <= 1) await this.refresh();
+        else this.unread = true;
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+        await this.refresh().catch(() => void 0);
+      }
+    }
+    async onClick(event) {
+      const action = closestAction(event);
+      const journey = this.journey;
+      if (!action || !journey) return;
+      if (action.dataset.focusGroup) {
+        try {
+          sessionStorage.setItem(FOCUS_GROUP_KEY, action.dataset.focusGroup);
+        } catch {
+        }
+        return;
+      }
+      const heldKey = action.dataset.id ?? action.dataset.groupName;
+      if (this.held && heldKey === this.held.key && Date.now() - this.held.at < 1e3) {
+        this.held = void 0;
+        return;
+      }
+      if (TICKS.includes(action.dataset.act ?? "")) {
+        const wasOn = action.getAttribute("aria-pressed") === "true";
+        if (action.dataset.act === "group-toggle") haptic(wasOn ? 6 : [8, 40, 14]);
+        else haptic();
+        anticipate(action);
+        this.ticksWaiting += 1;
+        try {
+          await this.saveInTurn(() => this.saveTick(action, wasOn));
+        } finally {
+          this.ticksWaiting -= 1;
+        }
+        return;
+      }
+      const deps = this.context.deps;
+      const tripId = journey.trip.id;
+      try {
+        switch (action.dataset.act) {
+          case "mode":
+            this.mode = action.dataset.mode;
+            haptic(4);
+            await this.refresh();
+            return;
+          case "group-add":
+            this.adding = action.dataset.group ?? "";
+            this.paint();
+            return;
+          case "day":
+            this.day = action.dataset.date;
+            this.dayChosen = true;
+            haptic(4);
+            this.paint();
+            return;
+          case "chapter":
+            haptic(4);
+            this.root?.querySelector(`#chapter-${action.dataset.chapter ?? ""}`)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+            return;
+          case "page":
+            openPage(this.context, journey, () => this.refresh());
+            return;
+          case "to-group":
+            haptic(4);
+            scrollToGroup(this.root ?? document, action.dataset.group ?? "", !reducedMotion());
+            return;
+          case "group-new":
+            this.adding = "";
+            this.paint();
+            return;
+          case "thing":
+            this.openThing(action.dataset.id);
+            return;
+          case "essentials": {
+            const added = await deps.packing.addEssentials(tripId);
+            toast(`${plural2(added, "essential")} added`, void 0, "good");
+            break;
+          }
+          case "copy": {
+            const added = await deps.packing.copyFromTrip(tripId, action.dataset.id);
+            toast(`${plural2(added, "thing")} added`, void 0, "good");
+            break;
+          }
+          case "starter": {
+            await deps.library.addStarterItems();
+            const added = await deps.packing.addEssentials(tripId);
+            toast(`${plural2(added, "thing")} added. Tap ••• on anything to adjust.`, void 0, "good");
+            break;
+          }
+          case "suggest":
+            haptic(4);
+            await deps.packing.addItems(tripId, [action.dataset.id]);
+            break;
+          case "set-off": {
+            const packed = journey.packing.entries.filter((entry) => entry.tripItem.state === "packed").map((entry) => entry.tripItem.id);
+            const moved = await deps.packing.setStates(tripId, packed, "with-me");
+            this.mode = "away";
+            haptic([8, 60, 12]);
+            toast(`Bon voyage. ${plural2(moved, "thing")} with you.`, {
+              label: "Undo",
+              run: async () => {
+                await deps.packing.setStates(tripId, packed, "packed");
+                this.mode = "pack";
+                await this.refresh();
+              }
+            }, "good");
+            break;
+          }
+          case "sweep":
+            openSweep(this.context, journey, action.dataset.mode, () => {
+              void this.refresh();
+            });
+            return;
+          case "open-moment": {
+            const id = action.dataset.id ?? "";
+            const refresh = () => this.refresh();
+            if (action.dataset.kind === "event") await openEventSheet(this.context, journey.trip, id, refresh);
+            else if (action.dataset.kind === "task") await openTaskSheet(this.context, journey.trip, id, refresh);
+            else if (action.dataset.kind === "prep") await openPrepSheet(this.context, id, refresh);
+            else if (action.dataset.kind === "payment") await openPayableSheet(this.context, journey.trip, id, refresh);
+            return;
+          }
+          case "library":
+            await openLibrarySheet(this.context, journey.trip.id, new Set(journey.packing.entries.map((entry) => entry.item.id)), () => this.refresh());
+            return;
+          case "to-plan":
+            this.root?.querySelector("#chapter-days")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+            return;
+          case "money":
+            openMoneySheet(this.context, journey.trip, journey.today, () => this.refresh());
+            return;
+          case "edit-trip":
+            openTripEditor(this.context, journey.trip, () => {
+              void this.refresh();
+            });
+            return;
+          default:
+            return;
+        }
+        this.context.changed();
+        await this.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+        await this.refresh().catch(() => void 0);
+      }
     }
   };
 
   // src/presentation/shell.ts
-  var topLevelNavigation = () => ROUTE_VOCABULARY.topLevel.map((route) => ({ route, ...RoutePresentation.topLevel[route] }));
+  var KIND_WORDS = {
+    thing: { label: "Pack", icon: "bag" },
+    task: { label: "To do", icon: "task" },
+    event: { label: "Plan", icon: "calendar" },
+    expense: { label: "Spend", icon: "wallet" },
+    note: { label: "Note", icon: "note" },
+    person: { label: "Person", icon: "pin" },
+    rhythm: { label: "Rhythm", icon: "sparkle" }
+  };
+  var EXAMPLES = ["charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "meet Ravi friday 5pm", "stretch daily"];
+  var SNAPSHOT_DELAY_MS = 4e3;
   var AppShell = class {
-    constructor(dependencies) {
-      this.dependencies = dependencies;
-      this.renderSequence = 0;
-      this.currentRoute = null;
-      const root = document.querySelector("#app");
-      if (!root)
-        throw new Error("App root element was not found.");
-      this.root = root;
-      const tripManagement = new TripManagementController(dependencies.trips);
-      this.tripsListScreen = new TripsListScreen(dependencies.trips, dependencies.router, tripManagement);
-      this.tripWorkspaceScreen = new TripWorkspaceScreen(dependencies.trips, dependencies.preparation, dependencies.tasks, dependencies.packing, dependencies.itinerary, dependencies.goalsHabits, dependencies.travel, dependencies.returns, dependencies.remember, dependencies.money, dependencies.readModels, dependencies.router, tripManagement);
-      this.todayScreen = new GlobalTodayScreen(dependencies.today, dependencies.router);
-      this.inboxScreen = new InboxScreen(dependencies.inbox, dependencies.router);
-      this.moreScreen = new MoreScreen(dependencies.more, dependencies.router);
+    constructor(deps) {
+      this.deps = deps;
+      this.screen = null;
+      this.route = null;
+      this.snapshotTimer = 0;
+      this.mounting = false;
+      /** What each journey showed on the shortcut when last seen: its ring or its dot. */
+      this.marks = /* @__PURE__ */ new Map();
+      this.trips = [];
+      this.context = {
+        deps: this.deps,
+        setCaptureTarget: (target, marks) => {
+          this.target = target;
+          if (target && marks) this.marks.set(target.id, marks);
+          this.paintShortcut();
+          if (!this.mounting) this.applyHue();
+          this.chosenTarget = void 0;
+          this.paintHint();
+        },
+        changed: () => this.scheduleSnapshot(),
+        prefillCapture: (text, onSaved) => {
+          this.afterCapture = onSaved;
+          this.input.value = text;
+          this.input.focus();
+          this.paintHint();
+        }
+      };
     }
     mount() {
-      this.root.innerHTML = `
-<a class="skip-link" href="#main-content" data-skip-link>Skip to content</a>
-<div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-app-announcer></div>
-<div class="visually-hidden" role="alert" aria-live="assertive" aria-atomic="true" data-app-alert></div>
-<div class="app-layout">
-  <aside class="sidebar" aria-label="Primary navigation">
-    <a class="brand" href="${this.dependencies.router.routeFor("trips").hash}" aria-label="Ayana home">
-      <span class="brand__mark">A</span>
-      <span class="brand__text"><strong>Ayana</strong><small>Personal travel folio</small></span>
-    </a>
-    <nav class="nav-list">${this.renderNavigation()}</nav>
-    <div class="sidebar__footer"><span>Local-first</span><span aria-hidden="true">·</span><span>On-device</span></div>
-  </aside>
-  <main class="main" id="main-content" tabindex="-1" aria-label="Main content"></main>
-  <nav class="bottom-nav" aria-label="Primary navigation">${this.renderNavigation()}</nav>
-</div>`;
-      const skip = this.root.querySelector("[data-skip-link]");
-      const main = this.root.querySelector("#main-content");
-      skip?.addEventListener("click", (event) => {
-        event.preventDefault();
-        if (main instanceof HTMLElement) {
-          main.focus({ preventScroll: true });
-          main.scrollIntoView({ block: "start" });
+      const root = document.querySelector("#app");
+      if (!root) throw new Error("Missing #app root.");
+      morph(root, html`
+            <a class="skip" href="#main">Skip to content</a>
+            <main id="main" class="stage" data-stage tabindex="-1"></main>
+            <div class="dock-wrap">
+                <div class="capture-hint" data-capture-hint hidden></div>
+                <nav class="dock" aria-label="Main">
+                    <a class="dock__btn" href="#/" data-nav="home" aria-label="Home">${icon("home")}</a>
+                    <form class="capture" data-capture autocomplete="off">
+                        <button class="capture__plus" type="button" data-act="plus" aria-label="Add something">${icon("plus")}</button>
+                        <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note" enterkeyhint="done" data-capture-input>
+                        <button class="capture__go" type="submit" aria-label="Add">${icon("arrow")}</button>
+                    </form>
+                    <a class="dock__btn dock__bag" href="#/things" data-nav="shortcut" data-bag aria-label="Your things">
+                        <svg class="dock__ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22.5" pathLength="100"/></svg>
+                        <span class="dock__glyph" data-shortcut-glyph>${icon("bag")}</span>
+                        <i class="dock__dot" aria-hidden="true"></i>
+                    </a>
+                </nav>
+            </div>
+            <div class="toasts" data-toasts aria-live="polite"></div>
+            <div class="visually-hidden" aria-live="polite" data-announcer></div>`);
+      this.stage = root.querySelector("[data-stage]");
+      this.dock = root.querySelector(".dock-wrap");
+      this.hint = root.querySelector("[data-capture-hint]");
+      this.input = root.querySelector("[data-capture-input]");
+      this.bag = root.querySelector("[data-bag]");
+      window.addEventListener(SHORTCUT_EVENT, () => this.paintShortcut());
+      const dock = root.querySelector(".dock");
+      attachSwitcher(this.bag, dock);
+      offerSwitcherTip(dock, this.bag);
+      setToastHost(root.querySelector("[data-toasts]"));
+      this.bindCapture(root);
+      document.addEventListener("click", (event) => {
+        const button = event.target instanceof Element ? event.target.closest('[data-act="tip-close"]') : null;
+        if (!button?.dataset.tip) return;
+        event.stopPropagation();
+        dismissTip(button.dataset.tip);
+        const card = button.closest(".tip");
+        if (!card) return;
+        card.animate?.([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-4px)" }], { duration: reducedMotion() ? 0 : 180, easing: "ease-in" }).finished.then(() => card.remove(), () => card.remove());
+        if (!card.animate) card.remove();
+      }, true);
+      document.addEventListener("click", (event) => {
+        const link = event.target instanceof Element ? event.target.closest("[data-guide]") : null;
+        if (!link?.dataset.guide) return;
+        try {
+          sessionStorage.setItem(FOCUS_GUIDE_KEY, link.dataset.guide);
+        } catch {
         }
+      }, true);
+      document.addEventListener("touchstart", () => void 0, { passive: true });
+      this.forKeyboardAndMouse();
+      this.stillWhenHidden();
+      this.deps.router.start((route) => {
+        void this.show(route);
       });
-      this.dependencies.router.start((route) => {
-        void this.renderRoute(route).catch((error) => this.renderRouteError(route, error));
+      void this.deps.storage.check();
+      window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), 1500);
+      window.addEventListener("pagehide", () => {
+        void this.deps.safety.capture().catch(() => void 0);
       });
     }
-    renderNavigation() {
-      return topLevelNavigation().map(({ route, label, icon: iconName }) => {
-        const href = this.dependencies.router.routeFor(route).hash;
-        return `<a class="nav-item" href="${href}" data-nav="${route}">${icon(iconName)}<span>${label}</span></a>`;
-      }).join("");
-    }
-    async renderRoute(route) {
-      const sequence = ++this.renderSequence;
-      const previousRoute = this.currentRoute;
-      const main = this.root.querySelector("#main-content");
-      if (!main)
-        throw new Error("Main content container was not found.");
-      Accessibility.setBusy(main, true);
-      this.setActiveNavigation(route.kind === "trip" || route.kind === "trip-money" ? "trips" : route.name);
+    async show(route) {
+      const previous = this.route;
+      this.route = route;
+      this.recent = void 0;
+      const screen = this.screenFor(route);
+      const next = document.createElement("div");
+      next.className = "screen";
+      next.dataset.screen = route.name;
+      const depth = (name) => name === "home" ? 0 : name === "trip" ? 1 : name === "trip-section" ? 2 : 1;
+      const forward = depth(route.name) >= depth(previous?.name);
+      document.documentElement.dataset.nav = forward ? "forward" : "back";
+      this.mounting = true;
+      let failure;
       try {
-        if (route.kind === "trip") {
-          document.title = "Trip · Ayana";
-          await this.tripWorkspaceScreen.mountWorkspace(main, route);
-        } else if (route.kind === "trip-money") {
-          document.title = `${RoutePresentation.trip.money.label} · Ayana`;
-          await this.tripWorkspaceScreen.mountMoney(main, route);
-        } else if (route.name === "trips") {
-          document.title = "Trips · Ayana";
-          await this.tripsListScreen.mount(main);
-          if (sequence === this.renderSequence)
-            void this.refreshStorageStatus();
-        } else if (route.name === "today") {
-          document.title = "Today · Ayana";
-          await this.todayScreen.mount(main);
-        } else if (route.name === "inbox") {
-          document.title = "Inbox · Ayana";
-          await this.inboxScreen.mount(main);
-        } else if (route.kind === "more") {
-          const label = RoutePresentation.more[route.section]?.label ?? "More";
-          document.title = `${label} · Ayana`;
-          await this.moreScreen.mount(main, route);
-        }
-      } finally {
-        if (sequence === this.renderSequence) {
-          Accessibility.setBusy(main, false);
-          const sameTripLifecycle = previousRoute?.kind === "trip" && route.kind === "trip" && previousRoute.tripId === route.tripId;
-          if (previousRoute && !sameTripLifecycle)
-            Accessibility.focusMain(main);
-          Accessibility.announce(document.title.replace(/ · Ayana$/, ""));
-          this.currentRoute = route;
-        }
-      }
-    }
-    renderRouteError(route, error) {
-      console.error("Route could not be rendered.", error);
-      if (window.location.hash !== route.hash)
-        return;
-      const main = this.root.querySelector("#main-content");
-      if (!main)
-        return;
-      main.innerHTML = `<div class="screen" data-screen="route-error"><section class="empty-state tc-card tc-empty-state"><p class="empty-state__label">This view is unavailable</p><p>Ayana could not read the local data needed for this view.</p></section></div>`;
-    }
-    setActiveNavigation(route) {
-      this.root.querySelectorAll("[data-nav]").forEach((element) => {
-        const active = element.dataset.nav === route;
-        element.classList.toggle("is-active", active);
-        if (active)
-          element.setAttribute("aria-current", "page");
-        else
-          element.removeAttribute("aria-current");
-      });
-    }
-    async refreshStorageStatus() {
-      const chips = this.root.querySelectorAll("[data-db-status]");
-      if (chips.length === 0)
-        return;
-      try {
-        const { databaseOk, persistenceStatus } = await this.dependencies.storageStatus.check();
-        const label = databaseOk ? persistenceStatus === "granted" ? "Local data · persistent" : "Local data ready" : "Storage check failed";
-        chips.forEach((chip) => {
-          chip.textContent = label;
-          chip.dataset.dbStatus = databaseOk ? "ready" : "error";
-        });
+        await screen.mount(next);
       } catch (error) {
-        console.error("Local storage check failed.", error);
-        chips.forEach((chip) => {
-          chip.textContent = "Storage unavailable";
-          chip.dataset.dbStatus = "error";
-        });
+        failure = error;
+      } finally {
+        this.mounting = false;
       }
+      if (this.route !== route) return;
+      const arrive = () => {
+        this.applyHue();
+        this.stage.replaceChildren(next);
+        this.screen = screen;
+        if (failure) morph(next, html`<div class="page"><div class="empty"><p class="empty__title">Something went wrong</p><p class="empty__body">${errorMessage(failure)}</p><a class="btn btn--soft" href="#/">Go home</a></div></div>`);
+        window.scrollTo({ top: 0 });
+        screen.settled?.();
+      };
+      if (previous) await transition(arrive);
+      else {
+        arrive();
+        performance.mark?.("ayana:first-screen");
+        if (!reducedMotion()) {
+          next.classList.add("is-arriving");
+          const done = (event) => {
+            if (event.target !== next) return;
+            next.classList.remove("is-arriving");
+            next.removeEventListener("animationend", done);
+          };
+          next.addEventListener("animationend", done);
+        }
+      }
+      this.markCurrent();
+      if (previous) next.querySelector("[data-focus-target]")?.focus({ preventScroll: true });
+      document.title = this.titleFor(route, next);
+    }
+    /**
+     * Desktop and tablet manners: "/" jumps to the + bar; arrow keys walk a row of days or
+     * parts; a mouse wheel scrolls the rows that scroll sideways; icon-only buttons name
+     * themselves when hovered.
+     */
+    forKeyboardAndMouse() {
+      const typing = (target) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+      document.addEventListener("keydown", (event) => {
+        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.key === "/" && !typing(event.target) && !document.querySelector("dialog[open]:not(.is-closing)")) {
+          event.preventDefault();
+          if (document.querySelector("dialog.is-closing")) window.setTimeout(() => this.input.focus(), 240);
+          else this.input.focus();
+          return;
+        }
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        const current = event.target instanceof HTMLElement ? event.target.closest(".ribbon__day, .chapters__item, .segmented__item, .tile__link") : null;
+        if (!current?.parentElement) return;
+        const kind = [...current.classList].find((name) => /^(ribbon__day|chapters__item|segmented__item|tile__link)$/.test(name)) ?? "";
+        const scope = kind === "tile__link" ? current.closest(".tiles") : current.parentElement;
+        const row = [...scope?.querySelectorAll(`.${kind}`) ?? []];
+        const next = row[row.indexOf(current) + (event.key === "ArrowRight" ? 1 : -1)];
+        if (next) {
+          event.preventDefault();
+          next.focus();
+          next.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      });
+      document.addEventListener("wheel", (event) => {
+        if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+        const wheel = event.deltaMode !== 0 || Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 40;
+        if (!wheel) return;
+        let element = event.target instanceof Element ? event.target : null;
+        while (element && element !== document.body) {
+          if (element instanceof HTMLElement && element.scrollWidth > element.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(element).overflowX)) {
+            const room = event.deltaY > 0 ? element.scrollWidth - element.clientWidth - element.scrollLeft : element.scrollLeft;
+            if (room <= 0) return;
+            event.preventDefault();
+            element.scrollLeft += event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+            return;
+          }
+          element = element.parentElement;
+        }
+      }, { passive: false });
+      document.addEventListener("mouseover", (event) => {
+        const button = event.target instanceof Element ? event.target.closest(".icon-btn, .dock__btn, .capture__plus, .capture__go, .topbar__back") : null;
+        const label = button?.getAttribute("aria-label");
+        if (button && label && !button.hasAttribute("title")) button.title = label;
+      });
+    }
+    /** A sky out of view stops moving; nothing is drawn for it until it scrolls back. */
+    stillWhenHidden() {
+      if (typeof IntersectionObserver !== "function") return;
+      const watcher = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => entry.target.classList.toggle("is-still", !entry.isIntersecting));
+      });
+      let queued = false;
+      const scan = () => {
+        queued = false;
+        this.stage.querySelectorAll(".hero").forEach((hero2) => watcher.observe(hero2));
+      };
+      new MutationObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(scan);
+      }).observe(this.stage, { childList: true, subtree: true });
+    }
+    /**
+     * The shortcut follows what you're doing: with a journey in focus it opens that journey's
+     * chosen part (things at the moment that fits, its people, or its journal and rhythm);
+     * otherwise that part's view across journeys. A thin ring shows how far things or today's
+     * habits have come; a dot, that someone is expected today.
+     */
+    paintShortcut() {
+      if (!this.bag) return;
+      const choice = shortcut();
+      const meta = SHORTCUTS.find((option) => option.choice === choice) ?? SHORTCUTS[0];
+      const target = this.target;
+      if (this.bag.dataset.choice !== choice) {
+        const first = this.bag.dataset.choice === void 0;
+        this.bag.dataset.choice = choice;
+        const glyph = this.bag.querySelector("[data-shortcut-glyph]");
+        if (glyph) {
+          glyph.innerHTML = icon(meta.icon).value;
+          if (!first && !reducedMotion()) glyph.animate([{ transform: "rotate(-120deg) scale(.5)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 380, easing: MOTION.spring });
+        }
+      }
+      const href = this.shortcutHref(choice, target);
+      if (this.bag.getAttribute("href") !== href) this.bag.setAttribute("href", href);
+      const across = { things: "Your things", people: "Everyone you've met", journal: "Journeys" };
+      const opens = target ?? (choice === "journal" ? this.recent ?? void 0 : void 0);
+      this.bag.setAttribute("aria-label", opens ? `${meta.label} for ${opens.name}` : across[choice]);
+      const marks = target ? this.marks.get(target.id) : void 0;
+      const progress = choice === "things" ? marks?.things : choice === "journal" ? marks?.habits : void 0;
+      const share = progress && progress.total > 0 && progress.done > 0 ? progress.done / progress.total : void 0;
+      this.bag.classList.toggle("has-ring", share !== void 0);
+      if (share !== void 0) this.bag.style.setProperty("--done", String(Math.round(share * 100)));
+      this.bag.classList.toggle("has-dot", choice === "people" && Boolean(marks?.expectedToday));
+      if (choice === "journal" && !target && this.recent === void 0) void this.findRecent();
+      this.markCurrent();
+    }
+    shortcutHref(choice, target) {
+      if (choice === "things") return target ? Routes.tripSection(target.id, "things") : Routes.things;
+      if (choice === "people") return target ? Routes.tripSection(target.id, "people") : Routes.people;
+      const trip = target ?? this.recent ?? void 0;
+      return trip ? Routes.tripSection(trip.id, "journal") : Routes.journeys;
+    }
+    /** The journey most recently begun, for the journal shortcut when nothing is in focus. */
+    async findRecent() {
+      this.recent = null;
+      try {
+        const { items } = await this.deps.trips.catalog("all");
+        const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+        const begun = items.filter((trip) => trip.startDate <= today);
+        const pick = (begun.length ? begun : items).sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+        this.recent = pick ? { id: pick.id, name: pick.name, timeZone: pick.timeZone } : null;
+      } catch {
+        this.recent = null;
+      }
+      this.paintShortcut();
+    }
+    markCurrent() {
+      const route = this.route;
+      const href = this.bag?.getAttribute("href") ?? "";
+      this.dock?.querySelectorAll("[data-nav]").forEach((link) => {
+        const current = link.dataset.nav === "shortcut" ? location.hash === href : link.dataset.nav === route?.name;
+        if (current) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+      });
+    }
+    applyHue() {
+      const root = document.documentElement;
+      if (this.target) root.style.setProperty("--hue", String(tripHue(this.target.id)));
+      else root.style.removeProperty("--hue");
+    }
+    screenFor(route) {
+      switch (route.name) {
+        case "home":
+          return new HomeScreen(this.context);
+        case "journeys":
+          return new JourneysScreen(this.context);
+        case "things":
+          return new ThingsScreen(this.context);
+        case "settings":
+          return new SettingsScreen(this.context);
+        case "inbox":
+          return new InboxScreen(this.context);
+        case "trip":
+          return new TripScreen(this.context, route.tripId);
+        case "trip-section":
+          return route.section === "things" ? new TripScreen(this.context, route.tripId, "things") : route.section === "journal" ? new JournalScreen(this.context, route.tripId) : route.section === "rhythm" ? new RhythmScreen(this.context, route.tripId) : new PeopleScreen(this.context, route.tripId);
+        case "people":
+          return new PeopleDirectoryScreen(this.context);
+        case "documents":
+          return new DocumentsScreen(this.context);
+        case "guide":
+          return new GuideScreen(this.context);
+      }
+    }
+    titleFor(route, root) {
+      const heading = root.querySelector("[data-focus-target]")?.textContent?.trim();
+      return route.name === "home" || !heading ? "Ayana" : `${heading} · Ayana`;
+    }
+    // ------------------------------------------------------------ the "+" bar
+    activeTarget() {
+      return this.chosenTarget === null ? void 0 : this.chosenTarget ?? this.target;
+    }
+    intent() {
+      const text = this.input.value;
+      const target = this.activeTarget();
+      const context = { now: /* @__PURE__ */ new Date(), timeZone: target?.timeZone ?? Temporal.systemTimeZone() };
+      if (!text.trim()) return void 0;
+      return this.forcedKind ? captureAs(text, this.forcedKind, context) : parseCapture(text, context);
+    }
+    describe(intent) {
+      const target = this.activeTarget();
+      const zone = target?.timeZone ?? Temporal.systemTimeZone();
+      switch (intent.kind) {
+        case "thing":
+          if (intent.items && intent.items.length > 1 || intent.group) {
+            const names = (intent.items ?? []).map((item) => `${item.quantity ? `${item.quantity} ` : ""}${item.name.toLocaleLowerCase()}${item.maybe ? "?" : ""}`);
+            return html`<strong>${intent.group ?? `${names.length} things`}</strong><small>${names.join(", ")}</small>`;
+          }
+          return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
+        case "expense":
+          if (intent.planned) {
+            const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
+            return html`<strong>${intent.text}</strong>${intent.amount !== void 0 ? html`<small>${new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount)}</small>` : ""}${intent.when ? html`<small>by ${dayName(intent.when.slice(0, 10), today)}</small>` : ""}`;
+          }
+          return html`<strong>${intent.amount !== void 0 ? new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount) : "?"}</strong> ${intent.text}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
+        case "event":
+        case "task": {
+          if (!intent.when) return html`<strong>${intent.text}</strong>${intent.kind === "event" ? html`<small>add a time, e.g. “8pm”</small>` : ""}`;
+          const [date = "", time = "12:00"] = intent.when.split("T");
+          const [hour = 12, minute = 0] = time.split(":").map(Number);
+          const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
+          return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : intent.kind === "event" && !intent.until ? " · all day" : ""}</small>`;
+        }
+        case "note":
+          return html`<strong>${intent.text.length > 48 ? `${intent.text.slice(0, 48)}…` : intent.text}</strong>`;
+        case "rhythm":
+          return html`<strong>${intent.text}</strong>${intent.cadence && intent.cadence !== "flexible" ? html`<small>${intent.cadence}</small>` : html`<small>for this journey</small>`}`;
+        case "person": {
+          const names = (intent.names ?? [intent.text]).join(" and ");
+          if (!intent.expected) return html`<strong>${names}</strong>${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
+          const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
+          const [date = "", time = "00:00"] = (intent.when ?? "").split("T");
+          const [hour = 0, minute = 0] = time.split(":").map(Number);
+          return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}`;
+        }
+      }
+    }
+    destination(intent) {
+      const target = this.activeTarget();
+      if (target) return target.name;
+      return intent?.kind === "thing" ? "Your things" : "Inbox";
+    }
+    paintHint() {
+      if (!this.hint) return;
+      const focused = document.activeElement === this.input;
+      this.paintPlus(focused || Boolean(this.input.value));
+      const intent = this.intent();
+      if (!focused && !intent) {
+        this.hint.hidden = true;
+        return;
+      }
+      this.hint.hidden = false;
+      if (!intent) {
+        morph(this.hint, html`<p class="capture-hint__examples">Try ${EXAMPLES.map((example, index) => html`${index ? " · " : ""}<button type="button" class="link" data-act="example" data-text="${example}">${example}</button>`)} · <a class="link" href="#/guide" data-guide="capture">more</a></p>
+                ${this.target || this.trips.length ? html`<button class="capture-hint__to" type="button" data-act="target">${icon("route", "icon icon--xs")} ${this.destination(void 0)}</button>` : ""}`);
+        return;
+      }
+      const base = KIND_WORDS[intent.kind];
+      const kind = intent.planned ? { ...base, label: "To pay" } : intent.beforeTrip ? { ...base, label: "Before you go" } : intent.acquired ? { ...base, label: "Bought here" } : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" } : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" } : intent.kind === "person" ? { ...base, label: intent.expected ? "To meet" : "Met" } : base;
+      morph(this.hint, html`
+            <div class="capture-hint__guess" data-kind="${intent.kind}">
+                <span class="capture-hint__icon">${icon(kind.icon)}</span>
+                <span class="capture-hint__what"><span class="capture-hint__kind">${kind.label}</span>${this.describe(intent)}</span>
+                <button class="capture-hint__to" type="button" data-act="target" aria-label="Change where this goes">${icon("route", "icon icon--xs")} ${this.destination(intent)}</button>
+            </div>
+            <div class="capture-hint__kinds" role="radiogroup" aria-label="Save as">
+                ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind ${option === intent.kind ? "is-on" : ""}" type="button" role="radio" aria-checked="${option === intent.kind ? "true" : "false"}" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
+            </div>`);
+      const chosen = this.hint.querySelector(".chip--kind.is-on");
+      const row = chosen?.parentElement;
+      if (chosen && row && (chosen.offsetLeft < row.scrollLeft || chosen.offsetLeft + chosen.offsetWidth > row.scrollLeft + row.clientWidth)) {
+        row.scrollTo({ left: chosen.offsetLeft - 12, behavior: reducedMotion() ? "auto" : "smooth" });
+      }
+    }
+    /** The + opens the bar; while it's open the + turns into ×, to clear and close. */
+    paintPlus(open) {
+      const plus = this.dock?.querySelector('[data-act="plus"]');
+      const form = plus?.closest(".capture");
+      if (!plus || !form) return;
+      form.classList.toggle("is-open", open);
+      plus.setAttribute("aria-label", open ? "Clear and close" : "Add something");
+    }
+    closeCapture() {
+      this.input.value = "";
+      this.forcedKind = void 0;
+      this.afterCapture = void 0;
+      this.chosenTarget = void 0;
+      this.input.blur();
+      delete document.documentElement.dataset.capturing;
+      this.paintHint();
+    }
+    async cycleTarget() {
+      const catalog = await this.deps.trips.catalog("all");
+      this.trips = catalog.items;
+      const options = [...this.trips, null];
+      const current = this.activeTarget();
+      const index = options.findIndex((option) => (option?.id ?? null) === (current?.id ?? null));
+      this.chosenTarget = options[(index + 1) % options.length] ?? null;
+      haptic(4);
+      this.paintHint();
+    }
+    bindCapture(root) {
+      const form = root.querySelector("[data-capture]");
+      this.input.addEventListener("input", () => {
+        if (!this.input.value.trim()) this.forcedKind = void 0;
+        this.paintHint();
+      });
+      this.input.addEventListener("focus", () => {
+        document.documentElement.dataset.capturing = "";
+        this.paintHint();
+      });
+      this.input.addEventListener("blur", () => {
+        window.setTimeout(() => {
+          if (this.hint.contains(document.activeElement) || document.activeElement === this.input) return;
+          delete document.documentElement.dataset.capturing;
+          this.paintHint();
+        }, 120);
+      });
+      this.input.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") this.closeCapture();
+      });
+      this.hint.addEventListener("pointerdown", (event) => {
+        if (closestAction(event)) event.preventDefault();
+      });
+      this.hint.addEventListener("click", (event) => {
+        const action = closestAction(event);
+        if (!action) return;
+        if (action.dataset.act === "kind") {
+          this.forcedKind = action.dataset.kind;
+          haptic(4);
+          this.paintHint();
+        }
+        if (action.dataset.act === "example") {
+          this.input.value = action.dataset.text ?? "";
+          this.paintHint();
+        }
+        if (action.dataset.act === "target") void this.cycleTarget();
+        this.input.focus();
+      });
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void this.save();
+      });
+      const plus = form.querySelector('[data-act="plus"]');
+      plus.addEventListener("pointerdown", (event) => {
+        if (form.classList.contains("is-open")) event.preventDefault();
+      });
+      plus.addEventListener("click", () => {
+        haptic(4);
+        if (form.classList.contains("is-open")) this.closeCapture();
+        else this.input.focus();
+      });
+      form.addEventListener("click", (event) => {
+        if (event.target === form) this.input.focus();
+      });
+    }
+    async save() {
+      const intent = this.intent();
+      if (!intent) {
+        this.input.focus();
+        return;
+      }
+      const original = this.input.value;
+      const target = this.activeTarget();
+      try {
+        const outcome = await this.deps.capture.save(intent, target?.id, original);
+        haptic([6, 30, 10]);
+        if (this.input.value === original) {
+          this.input.value = "";
+          this.forcedKind = void 0;
+        }
+        this.paintHint();
+        const after = this.afterCapture;
+        this.afterCapture = void 0;
+        await after?.();
+        toast(outcome.label, outcome.tripId && this.route?.name !== "trip" ? { label: "Open", run: () => this.deps.router.go(Routes.trip(outcome.tripId ?? "")) } : void 0, "good");
+        this.scheduleSnapshot();
+        await this.screen?.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    scheduleSnapshot() {
+      window.clearTimeout(this.snapshotTimer);
+      this.snapshotTimer = window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), SNAPSHOT_DELAY_MS);
+    }
+    /** Background work waits for a quiet moment, so it never lands in the middle of a gesture or an animation. */
+    whenIdle(work) {
+      const run = () => {
+        void work().catch(() => void 0);
+      };
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 3e3 });
+      else window.setTimeout(run, 0);
+    }
+  };
+
+  // src/presentation/backup-destination.ts
+  var BrowserDownloadBackupDestination = class {
+    async write(artifact) {
+      const blob = new Blob([artifact.content], { type: artifact.mediaType });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = artifact.filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      return { bytes: blob.size };
     }
   };
 
   // src/bootstrap.ts
-  function composeAyana() {
+  function composeServices(themePreference = () => kernel.themePreference()) {
     const database = new AppDatabase();
     const tripRepository = new TripRepository(database);
     const tripAggregateRepository = new TripAggregateRepository(database);
@@ -9938,7 +11319,6 @@ ${this.management.renderDialogs()}
       payables: payableRepository,
       appSettings: appSettingsRepository
     });
-    const readModels = new TripReadModelService(snapshotLoader);
     const preparationService = new PreparationService(preparationRepository);
     const taskService = new TaskService(taskRepository, tripRepository);
     const packingService = new PackingService(itemRepository, tripItemRepository);
@@ -9962,12 +11342,6 @@ ${this.management.renderDialogs()}
       itineraryRepository,
       tripRepository
     );
-    const itineraryService = new ItineraryService(
-      itineraryRepository,
-      documentService,
-      snapshotLoader,
-      tripRepository
-    );
     const rememberService = new RememberService(
       journalRepository,
       personRepository,
@@ -9976,23 +11350,21 @@ ${this.management.renderDialogs()}
       placeVisitRepository,
       tripRepository
     );
+    const itineraryService = new ItineraryService(
+      itineraryRepository,
+      documentService,
+      snapshotLoader,
+      tripRepository,
+      rememberService
+    );
+    const tripService = new TripService(tripRepository, tripAggregateRepository);
+    const peopleService = new PeopleService(personRepository, encounterRepository, itineraryRepository);
     const travelService = new TravelService(
-      preparationService,
-      taskService,
-      packingService,
       goalsHabitsService,
       habitCheckInRepository,
       snapshotLoader
     );
-    const returnService = new ReturnService(taskService, packingService, snapshotLoader);
-    const tripService = new TripService(tripRepository, tripAggregateRepository);
-    const globalTodayService = new GlobalTodayService(tripService, readModels, travelService);
     const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository);
-    const peopleService = new PeopleService(
-      personRepository,
-      encounterRepository,
-      itineraryRepository
-    );
     const settingsService = new SettingsService(appSettingsRepository);
     const backupService = new BackupService(
       new BackupRepository(database),
@@ -10018,30 +11390,62 @@ ${this.management.renderDialogs()}
       tripService,
       inboxDestinations
     );
-    return new AppShell({
-      router: new HashRouter(),
-      storageStatus: storageStatusService,
+    const backupSafety = new SafetyNetService(
+      backupService,
+      new IndexedDbCheckpointRepository(),
+      appSettingsRepository,
+      themePreference,
+      () => database.generation
+    );
+    const journeyService = new JourneyService(
+      tripService,
+      snapshotLoader,
+      itemRepository,
+      tripItemRepository,
+      inboxRepository
+    );
+    const captureService = new CaptureService(
+      tripService,
+      packingService,
+      itemLibraryService,
+      moneyService,
+      itineraryService,
+      taskService,
+      preparationService,
+      rememberService,
+      inboxService,
+      goalsHabitsService,
+      peopleService
+    );
+    return {
+      database,
+      journeys: journeyService,
+      capture: captureService,
       trips: tripService,
-      preparation: preparationService,
-      tasks: taskService,
       packing: packingService,
-      itinerary: itineraryService,
-      goalsHabits: goalsHabitsService,
-      travel: travelService,
-      today: globalTodayService,
-      returns: returnService,
-      remember: rememberService,
+      library: itemLibraryService,
       money: moneyService,
-      readModels,
+      itinerary: itineraryService,
+      tasks: taskService,
+      preparation: preparationService,
+      remember: rememberService,
       inbox: inboxService,
-      more: {
-        items: itemLibraryService,
-        people: peopleService,
-        documents: documentService,
-        backup: backupService,
-        backupDestination: new BrowserDownloadBackupDestination(),
-        settings: settingsService
-      }
+      backup: backupService,
+      safety: backupSafety,
+      settings: settingsService,
+      storage: storageStatusService,
+      people: peopleService,
+      documents: documentService,
+      goalsHabits: goalsHabitsService,
+      travel: travelService
+    };
+  }
+  function composeAyana() {
+    const { database: _database, ...services } = composeServices();
+    return new AppShell({
+      ...services,
+      router: new HashRouter(),
+      backupDestination: new BrowserDownloadBackupDestination()
     });
   }
   function renderFatalStartupError(error) {

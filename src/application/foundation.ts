@@ -11,9 +11,14 @@ import type { StorageStatus } from "./contracts";
 
 type ErrorFactory = (message: string) => Error;
 
+/** Field changes for a record: a value sets the field, `undefined` removes it. */
+export type RecordPatch<T> = { readonly [K in keyof T]?: T[K] | undefined };
+
 export interface RecordsApi {
     createId<T extends string = string>(prefix: string): T;
     require<T>(value: T | null | undefined | Promise<T | null | undefined>, message: string): Promise<T>;
+    patch<T extends object>(base: T, changes: RecordPatch<T>): T;
+    now(): ISOInstant;
 }
 
 export interface TextApi {
@@ -68,6 +73,7 @@ export interface TemporalApi {
     isoDateAtNoon(value: string): Date;
     addDays(value: string, days: number): ISODate;
     startOfIsoWeek(value: string): ISODate;
+    formatter(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat;
     systemTimeZone(): IanaTimeZone;
     isValidTimeZone(value: unknown): value is IanaTimeZone;
     normalizeTimeZone(value?: string | null, fallback?: string): IanaTimeZone;
@@ -135,6 +141,18 @@ export const Records = {} as RecordsApi;
         return record;
     }
     Records.require = require;
+    function patch<T extends object>(base: T, changes: RecordPatch<T>): T {
+        const next: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+        for (const [key, value] of Object.entries(changes)) {
+            if (value === undefined)
+                delete next[key];
+            else
+                next[key] = value;
+        }
+        return next as T;
+    }
+    Records.patch = patch;
+    Records.now = () => new Date().toISOString() as ISOInstant;
 }
 export const Text = {} as TextApi;
 {
@@ -305,14 +323,36 @@ export const Temporal = {} as TemporalApi;
         return localIsoDate(date);
     }
     Temporal.startOfIsoWeek = startOfIsoWeek;
+    // Building an Intl formatter is costly; the same few are reused many times per screen.
+    const formatters = new Map<string, Intl.DateTimeFormat>();
+    function formatter(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+        const key = `${locale ?? ""}|${JSON.stringify(options)}`;
+        let cached = formatters.get(key);
+        if (!cached) {
+            cached = new Intl.DateTimeFormat(locale, options);
+            if (formatters.size > 200) formatters.clear();
+            formatters.set(key, cached);
+        }
+        return cached;
+    }
+    Temporal.formatter = formatter;
+    let systemZone: { readonly zone: IanaTimeZone; readonly at: number } | undefined;
     function systemTimeZone(): IanaTimeZone {
-        try { return (Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC") as IanaTimeZone; }
-        catch { return "UTC" as IanaTimeZone; }
+        // Asked for often; the device's zone rarely changes, so it is read at most once a minute.
+        const now = Date.now();
+        if (systemZone && now - systemZone.at < 60000) return systemZone.zone;
+        let zone: IanaTimeZone;
+        try { zone = (Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC") as IanaTimeZone; }
+        catch { zone = "UTC" as IanaTimeZone; }
+        systemZone = { zone, at: now };
+        return zone;
     }
     Temporal.systemTimeZone = systemTimeZone;
+    const validZones = new Set<string>();
     function isValidTimeZone(value: unknown): value is IanaTimeZone {
         if (!value || typeof value !== "string") return false;
-        try { new Intl.DateTimeFormat("en-US", { timeZone: value }).format(0); return true; }
+        if (validZones.has(value)) return true;
+        try { formatter("en-US", { timeZone: value }).format(0); validZones.add(value); return true; }
         catch { return false; }
     }
     Temporal.isValidTimeZone = isValidTimeZone;
@@ -324,17 +364,16 @@ export const Temporal = {} as TemporalApi;
     }
     Temporal.normalizeTimeZone = normalizeTimeZone;
     function zonedParts(date: Date, timeZone: string): ZonedDateParts {
-        const formatter = new Intl.DateTimeFormat("en-CA", {
+        const parts = Object.fromEntries(formatter("en-CA", {
             timeZone: normalizeTimeZone(timeZone), year: "numeric", month: "2-digit", day: "2-digit",
             hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
-        });
-        const parts = Object.fromEntries(formatter.formatToParts(date).filter((part: any) => part.type !== "literal").map((part: any) => [part.type, part.value]));
+        }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
         return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
     }
     Temporal.zonedParts = zonedParts;
     function dateInTimeZone(date: Date = new Date(), timeZone: string = systemTimeZone()): ISODate {
         const parts = zonedParts(date, timeZone);
-        const pad = (value: any) => String(value).padStart(2, "0");
+        const pad = (value: number) => String(value).padStart(2, "0");
         return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}` as ISODate;
     }
     Temporal.dateInTimeZone = dateInTimeZone;
@@ -343,18 +382,18 @@ export const Temporal = {} as TemporalApi;
         const date = instant instanceof Date ? instant : new Date(instant);
         if (Number.isNaN(date.getTime())) return "";
         const parts = zonedParts(date, timeZone);
-        const pad = (value: any) => String(value).padStart(2, "0");
+        const pad = (value: number) => String(value).padStart(2, "0");
         return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`;
     }
     Temporal.instantToTripLocal = instantToTripLocal;
-    function offsetMilliseconds(date: any, timeZone: any) {
+    function offsetMilliseconds(date: Date, timeZone: string): number {
         const parts = zonedParts(date, timeZone);
         return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(date.getTime() / 1000) * 1000;
     }
-    function parseLocalDateTime(value: any) {
+    function parseLocalDateTime(value: string): ZonedDateParts {
         const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
         if (!match) throw new RangeError("Invalid local date-time.");
-        const [year, month, day, hour, minute]: any[] = match.slice(1, 6).map(Number);
+        const [year = 0, month = 1, day = 1, hour = 0, minute = 0] = match.slice(1, 6).map(Number);
         const second = Number(match[6] ?? "0");
         const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
         if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second)
@@ -365,12 +404,12 @@ export const Temporal = {} as TemporalApi;
         const zone = normalizeTimeZone(timeZone);
         const target = parseLocalDateTime(value);
         const localUtc = Date.UTC(target.year, target.month - 1, target.day, target.hour, target.minute, target.second);
-        const probes = [-86400000, -43200000, 0, 43200000, 86400000].map((delta: any) => new Date(localUtc + delta));
-        const offsets = [...new Set(probes.map((probe: any) => offsetMilliseconds(probe, zone)))];
-        const matches = offsets.map((offset: any) => new Date(localUtc - offset)).filter((candidate: any) => {
+        const probes = [-86400000, -43200000, 0, 43200000, 86400000].map((delta) => new Date(localUtc + delta));
+        const offsets = [...new Set(probes.map((probe) => offsetMilliseconds(probe, zone)))];
+        const matches = offsets.map((offset) => new Date(localUtc - offset)).filter((candidate) => {
             const parts = zonedParts(candidate, zone);
             return parts.year === target.year && parts.month === target.month && parts.day === target.day && parts.hour === target.hour && parts.minute === target.minute && parts.second === target.second;
-        }).sort((a: any, b: any) => a.getTime() - b.getTime());
+        }).sort((a, b) => a.getTime() - b.getTime());
         if (!matches.length) throw new RangeError("This local time does not exist in the selected time zone.");
         return matches[0]!.toISOString() as ISOInstant;
     }
@@ -380,7 +419,7 @@ export const Temporal = {} as TemporalApi;
     }
     Temporal.resolveEventTimeZone = resolveEventTimeZone;
     function formatTripDateTime(instant: string | Date, timeZone: string, options: Intl.DateTimeFormatOptions): string {
-        return new Intl.DateTimeFormat(undefined, { ...options, timeZone: normalizeTimeZone(timeZone) }).format(new Date(instant));
+        return formatter(undefined, { ...options, timeZone: normalizeTimeZone(timeZone) }).format(new Date(instant));
     }
     Temporal.formatTripDateTime = formatTripDateTime;
 }
@@ -395,20 +434,20 @@ const DEFAULT_ITEM_CATEGORIES = Object.freeze([
 ]);
 export const ItemCategories: ItemCategoriesApi = Object.freeze({
     defaults: DEFAULT_ITEM_CATEGORIES,
-    value(item: any) {
+    value(item: Pick<Item, "category"> | null | undefined): string {
         const value = typeof item?.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
         return value || "Miscellaneous";
     },
-    normalize(value: any, errorFactory: any) {
+    normalize(value: unknown, errorFactory: ErrorFactory): string {
         const normalized = String(value ?? "").trim().replace(/\s+/g, " ") || "Miscellaneous";
         if (normalized.length > 80)
             throw errorFactory("Keep the item category under 80 characters.");
         return normalized;
     },
-    list(items: any) {
-        const seen = new Set();
-        const result: any[] = [];
-        for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item: any) => ItemCategories.value(item))]) {
+    list(items: readonly Pick<Item, "category">[]): string[] {
+        const seen = new Set<string>();
+        const result: string[] = [];
+        for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item: Pick<Item, "category">) => ItemCategories.value(item))]) {
             const key = value.toLocaleLowerCase();
             if (seen.has(key))
                 continue;

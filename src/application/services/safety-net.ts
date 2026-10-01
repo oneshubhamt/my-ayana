@@ -1,0 +1,145 @@
+import type { AppSettingsRepository, BackupEnvelope } from "../../data";
+import type { Checkpoint, CheckpointRepository, ISOInstant, ThemePreference } from "../../domain";
+import { Records } from "../foundation";
+import type { BackupService } from "./backup";
+import type { BackupRestoreResult } from "./models";
+
+export interface CheckpointPayload {
+    readonly fingerprint: string;
+    readonly recordCount: number;
+    readonly tripCount: number;
+    readonly envelope: BackupEnvelope;
+}
+
+export interface CheckpointSummary {
+    readonly id: string;
+    readonly createdAt: string;
+    readonly recordCount: number;
+    readonly tripCount: number;
+}
+
+export interface SafetyStatus {
+    readonly recordCount: number;
+    readonly lastCheckpointAt?: string;
+    readonly lastExportedAt?: string;
+    readonly daysSinceExport?: number;
+    /** True when there is data worth keeping that has never left this browser, or not for a while. */
+    readonly suggestExport: boolean;
+}
+
+export type CaptureResult = "saved" | "unchanged" | "empty";
+
+/** Keep this many automatic snapshots. */
+export const CHECKPOINT_LIMIT = 12;
+/** Changes within this window refresh the newest snapshot instead of adding another. */
+const CHECKPOINT_MERGE_MS = 60 * 60 * 1000;
+/** Nudge towards a file backup after this many days. */
+const EXPORT_NUDGE_DAYS = 14;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** FNV-1a: a fast, stable fingerprint for "has anything changed". Not for security. */
+function fingerprint(text: string): string {
+    let hash = 0x811c9dc5;
+    for (let index = 0; index < text.length; index += 1) {
+        hash ^= text.charCodeAt(index);
+        hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * Quiet protection for data that only lives in this browser: automatic local
+ * snapshots, one-tap restore, and a gentle nudge to save a file copy.
+ */
+export class SafetyNetService {
+    constructor(
+        private readonly backups: BackupService,
+        private readonly checkpoints: CheckpointRepository<CheckpointPayload>,
+        private readonly settings: AppSettingsRepository,
+        private readonly themePreference: () => ThemePreference,
+        /** A number that changes whenever stored data does; lets an unchanged capture skip all work. */
+        private readonly changes?: () => number,
+    ) {}
+
+    private capturedAt: number | undefined;
+
+    async capture(now: Date = new Date()): Promise<CaptureResult> {
+        const mark = this.changes?.();
+        if (mark !== undefined && mark === this.capturedAt)
+            return "unchanged";
+        const result = await this.captureNow(now);
+        this.capturedAt = mark;
+        return result;
+    }
+
+    private async captureNow(now: Date): Promise<CaptureResult> {
+        const envelope = await this.backups.exportBackup(this.themePreference());
+        const recordCount = countRecords(envelope);
+        if (recordCount === 0)
+            return "empty";
+        const print = fingerprint(JSON.stringify(envelope.data));
+        const latest = await this.checkpoints.latest();
+        if (latest?.payload.fingerprint === print)
+            return "unchanged";
+        if (latest && now.getTime() - Date.parse(latest.createdAt) < CHECKPOINT_MERGE_MS)
+            await this.checkpoints.delete(latest.id);
+        await this.checkpoints.save({
+            id: Records.createId("checkpoint"),
+            createdAt: now.toISOString(),
+            payload: { fingerprint: print, recordCount, tripCount: envelope.data.trips.length, envelope },
+        });
+        await this.prune();
+        return "saved";
+    }
+
+    async list(): Promise<CheckpointSummary[]> {
+        return (await this.checkpoints.list()).map(summarize);
+    }
+
+    /** Restores a snapshot. The current state is captured first, so a restore can itself be undone. */
+    async restore(id: string, now: Date = new Date()): Promise<BackupRestoreResult> {
+        const checkpoint = await Records.require(this.checkpoints.get(id), "That snapshot is no longer available.");
+        await this.capture(now);
+        return this.backups.restoreBackup(this.backups.encodeBackup(checkpoint.payload.envelope));
+    }
+
+    async markExported(now: Date = new Date()): Promise<void> {
+        await this.settings.setLastExportedAt(now.toISOString() as ISOInstant);
+    }
+
+    async status(now: Date = new Date()): Promise<SafetyStatus> {
+        const [latest, lastExportedAt, summary] = await Promise.all([
+            this.checkpoints.latest(),
+            this.settings.getLastExportedAt(),
+            this.backups.summary(),
+        ]);
+        const recordCount = summary.recordCount;
+        const daysSinceExport = lastExportedAt === undefined ? undefined : Math.floor((now.getTime() - Date.parse(lastExportedAt)) / DAY_MS);
+        const changedSinceExport = lastExportedAt === undefined || (latest !== undefined && latest.createdAt > lastExportedAt);
+        return {
+            recordCount,
+            ...(latest ? { lastCheckpointAt: latest.createdAt } : {}),
+            ...(lastExportedAt !== undefined ? { lastExportedAt } : {}),
+            ...(daysSinceExport !== undefined ? { daysSinceExport } : {}),
+            suggestExport: recordCount > 0 && changedSinceExport && (daysSinceExport === undefined || daysSinceExport >= EXPORT_NUDGE_DAYS),
+        };
+    }
+
+    private async prune(): Promise<void> {
+        const all = await this.checkpoints.list();
+        await Promise.all(all.slice(CHECKPOINT_LIMIT).map((checkpoint) => this.checkpoints.delete(checkpoint.id)));
+    }
+}
+
+function countRecords(envelope: BackupEnvelope): number {
+    return Object.values(envelope.data).reduce((total, records) => total + records.length, 0);
+}
+
+function summarize(checkpoint: Checkpoint<CheckpointPayload>): CheckpointSummary {
+    return {
+        id: checkpoint.id,
+        createdAt: checkpoint.createdAt,
+        recordCount: checkpoint.payload.recordCount,
+        tripCount: checkpoint.payload.tripCount,
+    };
+}

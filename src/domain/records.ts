@@ -71,6 +71,8 @@ export interface Task extends WorkItemBase {
 
 export interface Goal extends WorkItemBase {
   readonly kind: "goal";
+  /** When it was achieved; cleared if it's opened again. */
+  readonly completedAt?: ISOInstant;
 }
 
 export type WorkItem = Preparation | Task | Goal;
@@ -94,6 +96,10 @@ export interface Item extends TimestampedRecord {
   readonly id: ItemId;
   readonly name: string;
   readonly category: string;
+  /** Always brought: new trips start with these items. */
+  readonly essential?: boolean;
+  /** Quantity used when the item is added to a trip. */
+  readonly defaultQuantity?: number;
 }
 
 export interface TripItem extends TimestampedRecord {
@@ -106,6 +112,12 @@ export interface TripItem extends TimestampedRecord {
   readonly bag?: string;
   readonly location?: string;
   readonly notes?: string;
+  /** Not decided yet ("trimmer charger?"): shown softly and left out of progress. */
+  readonly maybe?: boolean;
+  /** Still to buy, borrow or find before it can be packed. */
+  readonly toGet?: boolean;
+  /** Place in the written list, once the whole list has been written out; otherwise the order added. */
+  readonly position?: number;
 }
 
 export interface Person extends TimestampedRecord {
@@ -127,6 +139,8 @@ export interface Encounter extends TimestampedRecord {
   readonly context?: string;
   readonly notes?: string;
   readonly followUpNote?: string;
+  /** The plan whose tick recorded this meeting; unticking it takes the meeting back if it's untouched. */
+  readonly fromPlanId?: ItineraryEventId;
 }
 
 export interface ItineraryEvent extends TimestampedRecord {
@@ -142,6 +156,10 @@ export interface ItineraryEvent extends TimestampedRecord {
   readonly reminderMinutesBefore?: ReminderMinutesBefore;
   readonly notes?: string;
   readonly timeZone?: IanaTimeZone;
+  /** Belongs to the whole day rather than a time (stored at local midnight). */
+  readonly allDay?: boolean;
+  /** The last day of a plan that spans several days ("staying with Meera sat to mon"), inclusive. */
+  readonly endDate?: ISODate;
 }
 
 interface DocumentBase extends TimestampedRecord {

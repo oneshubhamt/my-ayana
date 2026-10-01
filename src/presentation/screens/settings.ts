@@ -1,0 +1,200 @@
+import { SHORTCUTS, shortcut, writeShortcut, type ShortcutChoice } from "../shortcut";
+import type { CheckpointSummary, SafetyStatus, StorageStatus } from "../../application";
+import type { ThemePreference } from "../../domain";
+import type { Screen, ScreenContext } from "../contracts";
+import { closestAction, haptic, errorMessage, formValue, html, morph } from "../dom";
+import { ago, plural } from "../format";
+import { icon } from "../icons";
+import { kernel } from "../kernel";
+import { confirmSheet, toast } from "../ui";
+
+export class SettingsScreen implements Screen {
+    private root: HTMLElement | null = null;
+    private status: SafetyStatus | undefined;
+    private snapshots: CheckpointSummary[] = [];
+    private currency = "INR";
+    private storage: StorageStatus | undefined;
+
+    constructor(private readonly context: ScreenContext) {}
+
+    async mount(root: HTMLElement): Promise<void> {
+        this.root = root;
+        this.context.setCaptureTarget(undefined);
+        root.addEventListener("click", (event) => { void this.onClick(event); });
+        root.addEventListener("change", (event) => { void this.onChange(event); });
+        root.addEventListener("submit", (event) => {
+            event.preventDefault();
+            if (event.target instanceof HTMLFormElement) void this.saveCurrency(event.target);
+        });
+        await this.refresh();
+    }
+
+    async refresh(): Promise<void> {
+        const [status, snapshots, currency, storage] = await Promise.all([
+            this.context.deps.safety.status(),
+            this.context.deps.safety.list(),
+            this.context.deps.settings.getDefaultCurrency(),
+            this.context.deps.storage.check().catch((): StorageStatus => ({ databaseOk: false, persistenceStatus: "unsupported" })),
+        ]);
+        this.storage = storage;
+        this.status = status;
+        this.snapshots = snapshots;
+        this.currency = currency;
+        this.paint();
+    }
+
+    private paint(): void {
+        if (!this.root || !this.status) return;
+        const theme = kernel.themePreference();
+        const chosen = shortcut();
+        const status = this.status;
+        morph(this.root, html`<div class="page settings">
+            <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
+            <header class="page-head"><h1 class="page-head__title" tabindex="-1" data-focus-target>Settings</h1></header>
+
+            <a class="card card--link guide-link" href="#/guide">
+                <span class="chapter__medal" aria-hidden="true">${icon("help", "icon icon--sm")}</span>
+                <span><strong>How Ayana works</strong><small>Every part, every gesture, with examples to try</small></span>
+                ${icon("arrow", "icon icon--sm")}
+            </a>
+
+            <section class="card">
+                <h2 class="card__title">Look</h2>
+                <div class="segmented segmented--full" role="radiogroup" aria-label="Theme">
+                    ${(["system", "light", "dark"] as const).map((value) => html`<button class="segmented__item ${theme === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${theme === value ? "true" : "false"}" data-act="theme" data-theme="${value}">${value === "system" ? "Automatic" : value === "light" ? "Light" : "Dark"}</button>`)}
+                </div>
+            </section>
+
+            <section class="card" aria-labelledby="shortcut-title">
+                <h2 class="card__title" id="shortcut-title">Shortcut in the bar</h2>
+                <p class="card__sub">The part you tend most, one tap away. It opens the journey in focus at the moment that fits.</p>
+                <div class="shortcut-options" role="radiogroup" aria-labelledby="shortcut-title">
+                    ${SHORTCUTS.map((option) => html`<button class="option ${chosen === option.choice ? "is-on" : ""}" type="button" role="radio" aria-checked="${chosen === option.choice ? "true" : "false"}" data-act="shortcut" data-choice="${option.choice}">
+                        ${icon(option.icon)}<span><strong>${option.label}</strong><small>${option.hint}</small></span>
+                    </button>`)}
+                </div>
+            </section>
+
+            <section class="card">
+                <h2 class="card__title">Money</h2>
+                <form class="form form--inline" data-currency-form>
+                    <label class="field"><span class="field__label">Currency for new journeys</span><input name="currency" maxlength="3" value="${this.currency}" autocapitalize="characters"></label>
+                    <button class="btn btn--quiet" type="submit">Save</button>
+                </form>
+            </section>
+
+            <section class="card safety ${status.suggestExport ? "is-attention" : ""}">
+                <h2 class="card__title">${icon("shield")} Keeping your data safe</h2>
+                <p class="card__sub">Everything lives only in this browser. Ayana quietly keeps ${plural(this.snapshots.length, "snapshot")} here${status.lastCheckpointAt ? `, the latest ${ago(status.lastCheckpointAt)}` : ""}.
+                ${status.lastExportedAt ? ` Last file backup ${ago(status.lastExportedAt)}.` : " You haven't saved a backup file yet."}</p>
+                ${this.storage ? html`<p class="storage-line ${this.storage.databaseOk ? "" : "is-bad"}">${this.storage.databaseOk
+                    ? this.storage.persistenceStatus === "granted" ? "This browser has promised to keep it, even when space runs low." : "This browser may clear it if space runs low, so a backup file matters."
+                    : "This browser couldn't read or write its storage just now. Save a backup file if you can."}</p>` : ""}
+                ${status.suggestExport ? html`<p class="notice">Save a backup file somewhere safe (a cloud drive or email to yourself), so clearing this browser can't erase your journeys.</p>` : ""}
+                <div class="card__actions">
+                    <button class="btn btn--primary" type="button" data-act="export">${icon("download")} Save backup file</button>
+                    <label class="btn btn--quiet">${icon("upload")} Restore from file<input class="visually-hidden" type="file" accept="application/json,.json" data-restore-file></label>
+                </div>
+                <p class="muted small">A backup file also moves Ayana to another browser or device: save it here, restore it there.</p>
+                ${this.snapshots.length ? html`<details class="fold">
+                    <summary>Snapshots <span class="fold__count">${this.snapshots.length}</span></summary>
+                    <ul class="snapshots" role="list">${this.snapshots.map((snapshot) => html`<li data-key="${snapshot.id}">
+                        <span><strong>${ago(snapshot.createdAt)}</strong><small>${plural(snapshot.tripCount, "journey")} · ${plural(snapshot.recordCount, "record")}</small></span>
+                        <button class="btn btn--quiet btn--small" type="button" data-act="restore-snapshot" data-id="${snapshot.id}">Restore</button>
+                    </li>`)}</ul>
+                </details>` : ""}
+            </section>
+
+            <nav class="card card--list" aria-label="Libraries">
+                <a class="list-link" href="#/things">${icon("bag")}<span>Your things</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/people">${icon("pin")}<span>People</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/documents">${icon("passport")}<span>Documents</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/inbox">${icon("inbox")}<span>Inbox</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/journeys">${icon("route")}<span>All journeys</span>${icon("arrow", "icon icon--sm")}</a>
+            </nav>
+
+            <p class="colophon">Ayana · local-first, on this device</p>
+        </div>`);
+    }
+
+    private async saveCurrency(form: HTMLFormElement): Promise<void> {
+        try {
+            this.currency = await this.context.deps.settings.setDefaultCurrency(formValue(form, "currency"));
+            toast(`New journeys will use ${this.currency}`, undefined, "good");
+            this.paint();
+        }
+        catch (error) {
+            toast(errorMessage(error), undefined, "bad");
+        }
+    }
+
+    private async onChange(event: Event): Promise<void> {
+        const input = event.target;
+        if (!(input instanceof HTMLInputElement) || !input.hasAttribute("data-restore-file") || !input.files?.[0]) return;
+        const file = input.files[0];
+        input.value = "";
+        try {
+            const text = await file.text();
+            const inspected = this.context.deps.backup.inspectBackup(text);
+            const sure = await confirmSheet(
+                "Replace everything here?",
+                `This backup holds ${plural(inspected.tripCount, "journey")} and ${plural(inspected.recordCount, "record")}. It will replace what's in this browser. A snapshot of the current data is kept first, so you can go back.`,
+                "Restore",
+                true,
+            );
+            if (!sure) return;
+            await this.context.deps.safety.capture();
+            await this.context.deps.backup.restoreBackup(text);
+            kernel.setThemePreference(inspected.themePreference);
+            toast("Restored", undefined, "good");
+            await this.refresh();
+        }
+        catch (error) {
+            toast(errorMessage(error), undefined, "bad");
+        }
+    }
+
+    private async onClick(event: Event): Promise<void> {
+        const action = closestAction(event);
+        if (!action) return;
+        const deps = this.context.deps;
+        try {
+            switch (action.dataset.act) {
+                case "shortcut":
+                    haptic(4);
+                    writeShortcut(action.dataset.choice as ShortcutChoice);
+                    this.paint();
+                    return;
+                case "theme":
+                    kernel.setThemePreference(action.dataset.theme as ThemePreference);
+                    this.paint();
+                    return;
+                case "export": {
+                    const backup = await deps.backup.exportBackup(kernel.themePreference());
+                    await deps.backupDestination.write({
+                        filename: `ayana-backup-${backup.exportedAt.slice(0, 10)}.json`,
+                        mediaType: "application/json",
+                        content: deps.backup.encodeBackup(backup),
+                    });
+                    await deps.safety.markExported();
+                    toast("Backup saved to your downloads", undefined, "good");
+                    await this.refresh();
+                    return;
+                }
+                case "restore-snapshot": {
+                    const snapshot = this.snapshots.find((candidate) => candidate.id === action.dataset.id);
+                    if (!snapshot) return;
+                    const sure = await confirmSheet("Go back to this snapshot?", `Your data will return to how it was ${ago(snapshot.createdAt)}. Today's state is kept as a snapshot too.`, "Go back", true);
+                    if (!sure) return;
+                    await deps.safety.restore(snapshot.id);
+                    toast("Restored", undefined, "good");
+                    await this.refresh();
+                    return;
+                }
+            }
+        }
+        catch (error) {
+            toast(errorMessage(error), undefined, "bad");
+        }
+    }
+}

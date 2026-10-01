@@ -1,0 +1,286 @@
+// The "+" bar's understanding of short phrases, and the journey read model.
+import assert from "node:assert/strict";
+import test, { describe } from "node:test";
+
+import { Application } from "./support/app.mjs";
+import { forAll } from "./support/property.mjs";
+const { parseCapture, captureAs, splitDetail, parseHabit } = Application;
+
+// Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC).
+const context = { now: new Date("2026-09-30T09:00:00Z"), timeZone: "Europe/Lisbon" };
+const parse = (text) => parseCapture(text, context);
+
+describe("capture: things", () => {
+  test("a bare noun is something to pack, filed by category", () => {
+    assert.deepEqual(parse("charger"), { kind: "thing", text: "Charger", category: "Electronics" });
+  });
+  test("quantities are understood", () => {
+    const intent = parse("3 t-shirts");
+    assert.equal(intent.kind, "thing");
+    assert.equal(intent.text, "T-shirts");
+    assert.equal(intent.quantity, 3);
+    assert.equal(parse("socks x4").quantity, 4);
+  });
+  test("'pack my' and 'bring' are dropped", () => {
+    assert.equal(parse("pack my toothbrush").text, "Toothbrush");
+    assert.equal(parse("bring sunscreen").text, "Sunscreen");
+  });
+  test("small numbers with belongings stay things, not money", () => {
+    assert.equal(parse("2 chargers").kind, "thing");
+  });
+});
+
+describe("capture: money", () => {
+  test("currency first or last", () => {
+    assert.deepEqual(parse("₹450 taxi"), { kind: "expense", text: "Taxi", amount: 450, category: "Transport" });
+    assert.equal(parse("dinner €32.50").amount, 32.5);
+    assert.equal(parse("dinner €32.50").category, "Food");
+    assert.equal(parse("1,200 rs hotel").amount, 1200);
+  });
+  test("a bare number counts as money only when it is about spending", () => {
+    assert.equal(parse("taxi 450").kind, "expense");
+    assert.equal(parse("coffee 4").amount, 4);
+  });
+});
+
+describe("capture: plans and tasks", () => {
+  test("a time makes it a plan, in the trip's time zone", () => {
+    const intent = parse("dinner 8pm tomorrow");
+    assert.equal(intent.kind, "event");
+    assert.equal(intent.text, "Dinner");
+    assert.equal(intent.when, "2026-10-01T20:00");
+    assert.equal(intent.hasTime, true);
+  });
+  test("a clock time already past today means tomorrow", () => {
+    assert.equal(parse("train 7:15").when, "2026-10-01T07:15");
+    assert.equal(parse("museum 15:30").when, "2026-09-30T15:30");
+  });
+  test("weekdays and dates", () => {
+    assert.equal(parse("flight friday 6am").when, "2026-10-02T06:00");
+    assert.equal(parse("concert 12 oct 9pm").when, "2026-10-12T21:00");
+    assert.equal(parse("tonight fado show").when, "2026-09-30T20:00");
+  });
+  test("action words make a task, with a due time when given", () => {
+    assert.deepEqual(parse("call the bank"), { kind: "task", text: "Call the bank" });
+    const due = parse("remember to book the ferry friday");
+    assert.equal(due.kind, "task");
+    assert.equal(due.text, "Book the ferry");
+    assert.equal(due.when, "2026-10-02T00:00", "a day without a time is due that day");
+    assert.equal(due.hasTime, false);
+  });
+});
+
+describe("capture: before, paying, bought", () => {
+  test("'before we leave' makes preparation, not a group heading", () => {
+    assert.deepEqual(parse("before we leave: lock the cycle"), { kind: "task", text: "Lock the cycle", beforeTrip: true });
+    assert.equal(parse("before I go - renew insurance").beforeTrip, true);
+  });
+  test("'pay' and 'owe' are money still to pay, with a due day", () => {
+    assert.deepEqual(parse("pay homestay ₹3200 by friday"), { kind: "expense", planned: true, text: "Homestay", amount: 3200, when: "2026-10-02" });
+    assert.equal(parse("owe Ana €20").planned, true);
+  });
+  test("bought or picked up means it came from the trip", () => {
+    assert.deepEqual(parse("bought a scarf"), { kind: "thing", text: "Scarf", category: "Clothing", acquired: true });
+    assert.equal(parse("got 2 postcards").quantity, 2);
+    assert.equal(parse("picked up a sim card").acquired, true);
+  });
+  test("'buy' a belonging means it is still to get; bookings stay to-dos", () => {
+    assert.deepEqual(parse("buy sunscreen"), { kind: "thing", text: "Sunscreen", category: "Personal care", toGet: true });
+    assert.equal(parse("borrow a raincoat").toGet, true);
+    assert.equal(parse("buy tickets").kind, "task");
+    assert.equal(parse("buy travel insurance").kind, "task");
+    assert.equal(parse("get the car washed").kind, "task");
+    assert.equal(parse("buy sunscreen tomorrow").kind, "task", "a day makes it an errand");
+  });
+  test("'rs' inside a word is not rupees", () => {
+    assert.equal(parse("covers").kind, "thing");
+    assert.equal(parse("gingers").kind, "thing");
+  });
+});
+
+describe("small lines on the quieter pages", () => {
+  test("a name and a detail", () => {
+    assert.deepEqual(splitDetail("Ana - guide at the fort"), { name: "Ana", detail: "guide at the fort" });
+    assert.deepEqual(splitDetail("Passport: Z123"), { name: "Passport", detail: "Z123" });
+    assert.deepEqual(splitDetail("  Ravi "), { name: "Ravi" });
+    assert.deepEqual(splitDetail("Well-known"), { name: "Well-known" }, "a hyphen inside a word is not a separator");
+  });
+  test("a habit's cadence is read from its end", () => {
+    assert.deepEqual(parseHabit("Meditate daily"), { title: "Meditate", cadence: "daily" });
+    assert.deepEqual(parseHabit("call home, every week"), { title: "call home", cadence: "weekly" });
+    assert.deepEqual(parseHabit("sketch"), { title: "sketch", cadence: "flexible" });
+  });
+});
+
+describe("capture: notes and corrections", () => {
+  test("a longer sentence is a note", () => {
+    assert.equal(parse("The tram up to the castle was the best part of the whole day").kind, "note");
+  });
+  test("a sentence with a comma is still a note, not a list", () => {
+    assert.equal(parse("The old tram line closes early on Sundays, worth knowing next time").kind, "note");
+    assert.equal(parse("Electronics - laptop + charger, phone charger (the long braided one), power bank").items.length, 3);
+  });
+  test("explicit prefixes win", () => {
+    assert.equal(parse("note: charger").kind, "note");
+    assert.equal(parse("todo: passport photos").kind, "task");
+  });
+  test("any phrase can be re-read as another kind", () => {
+    assert.equal(captureAs("charger", "task", context).kind, "task");
+    const money = captureAs("coffee with Ana 3.5", "expense", context);
+    assert.equal(money.amount, 3.5);
+    assert.equal(captureAs("dinner 8pm", "thing", context).kind, "thing");
+  });
+  test("blank input is nothing", () => {
+    assert.equal(parse("   "), undefined);
+  });
+});
+
+describe("capture: rhythm", () => {
+  test("hoping for something is an intention for the journey", () => {
+    assert.deepEqual([parse("hoping to see the sunrise").kind, parse("I'm hoping to see the sunrise").text], ["rhythm", "See the sunrise"]);
+    assert.deepEqual(parse("hope to see Vittala at sunset"), { kind: "rhythm", text: "See Vittala at sunset" });
+    assert.deepEqual(parse("I'd love to learn a dosa recipe"), { kind: "rhythm", text: "Learn a dosa recipe" });
+    assert.deepEqual(parse("goal: swim in the river"), { kind: "rhythm", text: "Swim in the river" });
+  });
+  test("something kept every day or week is a habit", () => {
+    assert.deepEqual(parse("stretch daily"), { kind: "rhythm", text: "Stretch", cadence: "daily" });
+    assert.deepEqual(parse("every morning: meditate"), { kind: "rhythm", text: "Meditate", cadence: "daily" });
+    assert.deepEqual(parse("call home weekly"), { kind: "rhythm", text: "Call home", cadence: "weekly" });
+    assert.deepEqual(parseHabit("every evening walk by the river"), { title: "walk by the river", cadence: "daily" });
+  });
+  test("chosen as rhythm by hand, plain words become an intention", () => {
+    assert.deepEqual(captureAs("see the ghats", "rhythm", context), { kind: "rhythm", text: "See the ghats" });
+  });
+});
+
+describe("capture: people", () => {
+  test("someone met, with where", () => {
+    assert.deepEqual(parse("met Ana at the café"), { kind: "person", text: "Ana", names: ["Ana"], place: "the café" });
+    assert.deepEqual(parse("met ana and luis - surfers from Porto"), { kind: "person", text: "Ana, Luis", names: ["Ana", "Luis"], detail: "surfers from Porto" });
+  });
+  test("someone to meet becomes a plan with them in it", () => {
+    const intent = parse("meet Ravi at the station friday 5pm");
+    assert.equal(intent.kind, "person");
+    assert.equal(intent.expected, true);
+    assert.deepEqual(intent.names, ["Ravi"]);
+    assert.equal(intent.planTitle, "Meet Ravi");
+    assert.equal(intent.place, "the station");
+    assert.equal(intent.when, "2026-10-02T17:00");
+    assert.equal(intent.hasTime, true);
+  });
+  test("staying with someone, with no time, belongs to the whole day", () => {
+    const intent = parse("staying with Meera saturday");
+    assert.equal(intent.expected, true);
+    assert.equal(intent.planTitle, "Staying with Meera");
+    assert.equal(intent.when, "2026-10-03T00:00");
+    assert.equal(intent.hasTime, false);
+    assert.equal(parse("dinner with Ravi and Meera tomorrow 8pm").planTitle, "Dinner with Ravi and Meera");
+  });
+  test("descriptions are not names: those stay plain plans", () => {
+    assert.equal(parse("meet the guide at 9am tomorrow").kind, "event");
+    assert.equal(parse("dinner with my sister 8pm").kind, "event");
+    assert.equal(parse("meeting at 5pm").kind, "event");
+    assert.notEqual(parse("met the owner").kind, "person");
+  });
+  test("chosen as a person by hand", () => {
+    assert.deepEqual(captureAs("Ana - guide at the fort", "person", context), { kind: "person", text: "Ana", names: ["Ana"], detail: "guide at the fort" });
+    const later = captureAs("Ravi friday", "person", context);
+    assert.equal(later.expected, true);
+    assert.equal(later.planTitle, "Meet Ravi");
+  });
+  test("existing phrases keep their meaning", () => {
+    assert.equal(parse("call the bank friday").kind, "task");
+    assert.equal(parse("dinner 8pm tomorrow").kind, "event");
+    assert.equal(parse("₹450 taxi").kind, "expense");
+    assert.equal(parse("charger").kind, "thing");
+  });
+});
+
+describe("capture: plans over days, and plans without a time", () => {
+  test("a plan without a time says so", () => {
+    const intent = parse("dinner at the river friday");
+    assert.equal(intent.kind, "event");
+    assert.equal(intent.hasTime, false);
+    assert.equal(intent.until, undefined);
+  });
+  test("a stay from one day to another has a last day", () => {
+    const stay = parse("staying with Meera sat to mon");
+    assert.equal(stay.kind, "person");
+    assert.equal(stay.when, "2026-10-03T00:00");
+    assert.equal(stay.until, "2026-10-05");
+    const fair = parse("book fair from friday till sunday");
+    assert.equal(fair.kind, "event");
+    assert.equal(fair.text, "Book fair");
+    assert.equal(fair.when.slice(0, 10), "2026-10-02");
+    assert.equal(fair.until, "2026-10-04");
+  });
+  test("a dash between days is a span, not a list", () => {
+    const festival = parse("jazz festival fri - sun");
+    assert.equal(festival.kind, "event");
+    assert.equal(festival.until, "2026-10-04");
+  });
+  test("so many nights from a day", () => {
+    const hostel = parse("hostel in Porto friday for 3 nights");
+    assert.equal(hostel.kind, "event");
+    assert.equal(hostel.when.slice(0, 10), "2026-10-02");
+    assert.equal(hostel.until, "2026-10-05");
+    assert.equal(parse("retreat saturday for 2 days").until, "2026-10-04");
+  });
+  test("travelling to a place is not mistaken for a span", () => {
+    const drive = parse("drive to Sintra friday 9am");
+    assert.equal(drive.kind, "event");
+    assert.equal(drive.until, undefined);
+    assert.equal(drive.hasTime, true);
+  });
+});
+
+describe("written lists", () => {
+  const line = (text) => Application.parseThingsLine(text);
+
+  test("a heading, then things, with quantities, maybes and notes", () => {
+    const parsed = line("Clothes - 3 pajamas, socks x5, belt, sunscreen (spf 50), trimmer charger?");
+    assert.equal(parsed.group, "Clothes");
+    assert.deepEqual(parsed.items.map(({ name, quantity, maybe, note }) => [name, quantity ?? 1, Boolean(maybe), note ?? ""]), [
+      ["Pajamas", 3, false, ""], ["Socks", 5, false, ""], ["Belt", 1, false, ""], ["Sunscreen", 1, false, "spf 50"], ["Trimmer charger", 1, true, ""],
+    ]);
+  });
+
+  test("dashes inside words stay words; spaced dashes separate; one word is not a list", () => {
+    const parsed = line("Mobile-charger, earphone - laptop-charger");
+    assert.equal(parsed.group, undefined);
+    assert.deepEqual(parsed.items.map((item) => item.name), ["Mobile-charger", "Earphone", "Laptop-charger"]);
+    assert.equal(line("Books"), undefined);
+  });
+
+  test("the + bar reads a whole line, and words like 'covers' are not rupees", () => {
+    const intent = parse("3 blankets, 3 towels, 1 bedsheet, 2 pillow covers");
+    assert.deepEqual([intent.kind, intent.items.length], ["thing", 4]);
+    assert.equal(parse("Foodstuff - walnut, almond, 2 gingers, fruits").group, "Foodstuff");
+  });
+});
+
+describe("odd input", () => {
+  // Totality: whatever is typed, the + bar reads it as one of its kinds, or as nothing when
+  // it holds no letter or digit, and it never throws.
+  const alphabet = [..."abcdefghijklmnopqrstuvwxyz ABCDEFGHIJ 0123456789 ,.:;-–?!()₹$€£×x@#/\\'\"\n\t🙂é"];
+  const words = ["pay", "buy", "met", "meet", "with", "hope to", "every", "daily", "at", "from", "to", "tomorrow", "mon", "8pm", "25:99", "₹", "rs", "x5", "3", "Clothes:", "-", ",", "?", "(note)", "before we leave", "for 3 nights", "sat to mon"];
+  const check = (text) => {
+    const read = parse(text);
+    if (!/[\p{L}\p{N}]/u.test(text)) assert.equal(read, undefined, "without a letter or a digit, a line means nothing");
+    else assert.ok(read && Application.CAPTURE_KINDS.includes(read.kind), `${JSON.stringify(text)} is read as one of the kinds`);
+    for (const kind of Application.CAPTURE_KINDS) assert.doesNotThrow(() => captureAs(text, kind, context));
+  };
+
+  test("random characters", async () => {
+    await forAll((gen) => gen.string(alphabet, 0, 60), check, { runs: 600 });
+  });
+
+  test("random phrases made of the words the + bar looks for", async () => {
+    await forAll((gen) => gen.list((g) => g.pick(words), 0, 10).join(" "), check, { runs: 600 });
+  });
+
+  test("very long lines", () => {
+    check("a".repeat(5000));
+    check("socks, ".repeat(400));
+  });
+});

@@ -1,106 +1,96 @@
 # Ayana
 
-Ayana is a local-first personal travel operating system for planning, travelling, returning, and preserving the useful record of a trip or extended stay.
+Ayana is a calm, local-first travel companion. It began as a way never to forget what you carry, and that is still its heart: your belongings, each journey's list, and bringing everything home. Plans, people, money, habits and a journal live alongside, and none of it asks you to fill in forms: you write a line, and Ayana works out what you meant.
 
-## Use the app
+## Use it
 
-Normal use requires no server, account, package install, or build step:
+1. Download or clone this repository.
+2. Open `index.html` in a modern browser.
 
-1. Download or clone the repository.
-2. Open index.html in a modern browser.
-3. Ayana stores structured data locally in IndexedDB.
+There is no server, account, install or build step, and it works offline. Everything stays in this browser on this device (IndexedDB); nothing is uploaded. Ayana keeps quiet snapshots as you go, and a backup file (Settings) keeps your data safe and moves it to another browser or device.
 
-Hash-based navigation and the checked-in browser bundle keep direct-file use working.
+## How it works
 
-## Product structure
+### Home
 
-Application level:
+The journey that matters now (the one you're on, else one still coming home, else the next), under a sky that follows the destination's clock, then each part of it as a tile that opens the journey at that part. Other journeys wait on a shelf; one under way at the same time comes first, with its day.
 
-- Trips
-- Today
-- Inbox
-- More
+### A journey
 
-Inside a trip:
+One page of six parts, always in the same order, the order of a day away: **days, people & places, money, things, rhythm, journal**. An index under the sky reaches any of them in one tap. At most one card leads because it matters now: things before you leave and on the last day, the journal once you're home.
 
-- Plan
-- Travel
-- Return
-- Remember
+- **Days** — a ribbon of the journey's days with a dot for each thing planned, and the chosen day as a line in time with now marked on it. Loose ends (overdue, before you go, anytime) sit alongside.
+- **People & places** — who you'll meet (dashed faces) and who you met, the places that mattered, and a line to add someone.
+- **Money** — what's spent as one figure, where it went by category, a column for each day, and what's still to pay.
+- **Things** — where packing stands, a compartment per group, a line to add things, and the one-by-one check that fits the moment.
+- **Rhythm** — habits with a dot for each day so far, intentions to tick, and one line to add either.
+- **Journal** — the latest words, and a line to write one more.
 
-Money is a cross-cutting trip workspace. Short trips and extended stays use the same schema and capabilities; trip kind changes emphasis rather than creating a second application.
+Each part's arrow opens its fuller page. People and documents across all journeys have their own pages, from Settings.
 
-Core data principles:
+### Things
 
-- permanent entities and trip-specific records are separate where useful;
-- Today, Trip Status, warnings, readiness and summaries are derived rather than persisted as duplicate state;
-- structured data is local-first in IndexedDB;
-- capture should be fast and optional complexity should stay secondary;
-- user data must remain exportable.
+- **Moments.** Belongings follow the journey: *Pack*, *Away*, *Return*, *Home*. In each, one tap does the right thing (packs it, confirms it's with you, packs it for home, unpacks it), and tapping again undoes it.
+- **The spread.** Everything laid out at once, like things on a bed before they go in the bag: each group a pouch, each thing a word in it. Tap a word to tick it, tap a pouch's ring to tick the group, hold a word for its details, hold a group's name to rename it, hold and drag a thing into another group.
+- **The page.** *Write* shows the whole list as text, one group per line, as you'd keep it in a notes app: `Toiletries: toothbrush, buy sunscreen, cream (for the eyes), trimmer?`. A `?` is a maybe (shown, not counted), `3 towels` a quantity, `(…)` a note, `buy …` still to get. Edit freely; before saving, it says what will be added, changed or taken off, and saving keeps where each thing is.
+- **Still to get, and where it is.** "buy sunscreen" marks a thing still to get; packing it clears the mark. A thing can remember where it is right now ("hotel desk"), so leaving a place doesn't mean leaving it behind.
+- **The sweep** goes through belongings one at a time: packing, leaving a place, packing for home, unpacking.
+- **The last day** shows one quiet list of what's still open (things to pack for home, money to pay, open to-dos) and says so when nothing is left.
+- **Your things** is the permanent list of what you own. Starred things join every new journey; a journey can also start as a copy of an earlier one.
 
-## Source and build
+### Plans and people
 
-The canonical application source is TypeScript under src/.
+Plans, to-dos and money to pay share one timeline. A plan written without a time belongs to the whole day; "staying with Meera sat to mon" or "hostel friday for 3 nights" sits on each of its days. A plan can hold a reminder, the people in it, documents and what it cost. "meet Ravi friday 5pm" makes Ravi someone you're expecting; tap *Met*, or tick the plan, and they are met there (unticking takes it back).
 
-- src/main.ts is the browser entry.
-- src/bootstrap.ts is the composition root.
-- src/domain/ contains shared domain contracts and records.
-- src/data/ owns IndexedDB, repositories, integrity and backup persistence.
-- src/application/ owns use cases, routing, snapshots, selectors and read models.
-- src/presentation/ owns screens, controllers, forms, formatting and the application shell.
+### Journal and rhythm
 
-app.js is a generated browser artifact produced from src/main.ts by esbuild. Do not edit it by hand. It remains checked in so index.html can be opened directly without a local build toolchain.
+The journal follows the journey. Before you leave it asks what you hope for (intentions) and the habits you'll keep; while away, today's habits come first with today's words; once home, your reflection, then each habit across the journey and every intention with the day you reached it.
 
-The Node-based build and QA harness uses .mjs files. Those files are development tooling, not canonical application source. The generated app.js is marked as generated for GitHub Linguist so repository language statistics better represent the source code.
+### The + bar
+
+One line for everything, understood on the device: "charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "call the bank friday", "before I go: renew insurance", "pay the guide ₹800", "bought a scarf", "met Ana at the café", "meet Ravi friday 5pm", "hope to see the sunrise", "stretch daily". It shows what it understood before saving, and one tap changes it. With no journey in view, a line waits in the inbox until you move it. The **+** opens the bar; while open it is an **×** that clears and closes it.
+
+### The shortcut
+
+The button at the right of the bar is the part you tend most: *Things* (the default), *People & places*, or *Journal & rhythm*. Hold it and the three rise above it; slide onto one and let go to switch. Settings has the same choice. With a journey in view it opens that part; a thin ring shows how far things or today's habits have come, and a dot that someone is expected today.
+
+### Phone, tablet and desktop
+
+Phone first, at home everywhere. On wider screens the journey's parts flow in two columns, Home's tiles in three, the spread in three or four. With a mouse, a click ticks, a right-click opens details (or renames a group, or switches the shortcut), dragging moves a thing and the wheel scrolls sideways rows. On a keyboard, `/` jumps to the + bar, Shift+Enter opens a thing, and the arrows walk days and parts.
+
+### Help
+
+*How Ayana works* (the ? on Home, or Settings) explains every part and gesture in plain words, with phrases to try that go straight into the + bar. A few one-time tips appear where a hidden gesture lives, then step aside.
 
 ## Development
 
-Requires Node.js 20+.
+Requires Node.js 22+.
 
 ~~~bash
 npm ci
-npm run build
-npm test
-npm run test:full
+npm run build   # strict TypeScript check, then app.js
+npm test        # unit and integration tests, in seconds
+npm run qa      # all of it, as CI runs it: coverage, the app in Chromium, performance
 ~~~
 
-- npm run build performs strict TypeScript checking and regenerates app.js.
-- npm test runs the build plus the non-browser regression suite.
-- npm run test:full adds direct-file Chromium/IndexedDB browser regression.
-- CI runs npm run test:full and verifies that rebuilding produces no app.js diff.
+The source is TypeScript under `src/`; `app.js` is generated from it and checked in so `index.html` opens without a build. Never edit `app.js` by hand; CI checks it matches the source.
 
-The TypeScript configuration is intentionally strict, including unchecked-index, exact-optional-property, unused-symbol and control-flow checks. Canonical source contains no ts-nocheck compatibility boundary.
-
-## Repository layout
+- [ARCHITECTURE.md](ARCHITECTURE.md) — how Ayana is built: the model, its rules, the layers, persistence, and the engineering contract.
+- [qa/README.md](qa/README.md) — how it is tested: principles, layout, and where a new test goes.
+- [STYLE.md](STYLE.md) — what makes Ayana feel like Ayana: voice, design and code, in principles.
 
 ~~~text
-my-ayana/
-├── src/
-│   ├── domain/
-│   ├── data/
-│   ├── application/
-│   ├── presentation/
-│   ├── bootstrap.ts
-│   ├── main.ts
-│   └── qa-exports.ts
-├── qa/                  # regression and browser QA harness
-├── scripts/             # build tooling
-├── index.html
-├── app.js               # generated browser bundle
-├── styles.css
-├── ARCHITECTURE.md      # current engineering contract
-├── package.json
-├── package-lock.json
-├── tsconfig.json
-└── .github/workflows/qa.yml
+src/
+  domain/         records, ids and ports shared by every layer
+  data/           IndexedDB, repositories, backups and snapshots
+  application/    rules, read models, the + bar's reading, services
+  presentation/   the shell, screens and views
+  bootstrap.ts    wires it all together
+  main.ts         the browser entry
+qa/               tests (see qa/README.md)
+scripts/          the build
+fonts/            Fraunces and Instrument Sans (SIL OFL), bundled for offline use
+index.html, styles.css, app.js (generated)
 ~~~
 
-Historical migration notes and phase certificates are intentionally not kept in the working tree. Git history and merged pull requests preserve that record without making current documentation harder to navigate.
-
-## Development discipline
-
-For substantial work:
-
-audit → objectives → implementation → verify objectives → targeted QA
-
-When changes become substantial relative to the baseline, run the complete regression suite before merging.
+For substantial work: audit → objectives → implementation → verify the objectives → QA.
