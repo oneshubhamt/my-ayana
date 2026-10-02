@@ -533,9 +533,17 @@ The conversation, round by round, so nothing is lost.
 - **Regions, not one big file:** the world is cut into regions and the names into shards, fetched from Ayana's own host when first needed and kept offline, so a detailed map and a small app go together (§15).
 - **No PWA work now.** A manifest and service worker are a separate piece, much later (§15).
 
+**Round 6: the prototype** ([`prototypes/hero.html`](prototypes/hero.html), a single page that runs in any browser). It confirmed the astronomy (sunrise and sunset within a minute of published tables for London and New York; new and full moons within a minute; Tromsø's midnight sun) and proposed these, for review:
+- **Below the equator the sky runs right to left.** Facing north, as the picture must there, east is on the right. Truth wins over the arc's direction; the arc still runs left to right as a journey.
+- **The dates sit at the arc's feet,** so the words on the land are the eyebrow and the title; a dates line would say the same thing twice.
+- **The drawn disc rests on the horizon.** A drawn sun or moon is far larger than the real one, so a strict "top edge at the true upper limb" made a moon 7° up look half set. Instead: its top edge meets the horizon at the published minute, it clears the horizon over the real two or three minutes, then rests on the horizon until its true centre climbs above it.
+- **The moon's dark side shows only in a dark sky.** In daylight and twilight only the lit part is drawn, as the eye sees it.
+- **The traveller marks today;** the arc has no separate tick for today beside it.
+- **The memory moon is taken at its highest on the last night,** between sunset and sunrise; if it was not up, there is none.
+
 ## 18. Order of work, and later
 
-1. **Prototype page**, outside the app, to settle the look before touching the app:
+1. **Prototype page** (done: [`prototypes/hero.html`](prototypes/hero.html)), outside the app, to settle the look before touching the app:
    - A month of moons.
    - The sky projection through a day and through a year.
    - The words on the land.
