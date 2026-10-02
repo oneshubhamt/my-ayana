@@ -34,14 +34,16 @@ export function movesOf(lattice: Lattice, frame: Frame): Moves {
     const moves: Step[][] = Array.from({ length: (n + 1) * STATES }, () => []);
     for (let point = 0; point < n; point += 1) {
         for (const piece of lattice.from[point] ?? []) {
-            if (!frame.use(piece)) continue;
+            const used = frame.use(piece);
+            if (!used) continue;
             const met = (frame.needs ?? []).reduce((bits, need, index) => (need(piece) ? bits | (1 << index) : bits), 0);
-            // What the piece says before the lead and after it (see stepFeatures).
-            const before = stepFeatures(frame, piece, false) ?? [];
-            const after = stepFeatures(frame, piece, true) ?? [];
+            // What the piece says before the lead and after it (see stepFeatures), and whether it is the lead: asked once, not per state.
+            const before = stepFeatures(frame, piece, false, used) ?? [];
+            const after = stepFeatures(frame, piece, true, used) ?? [];
+            const leads = Boolean(frame.lead?.(piece));
             for (let state = 0; state < STATES; state += 1) {
                 const led = Boolean(state & LEAD);
-                const next = state | met | (!led && frame.lead?.(piece) ? LEAD : 0);
+                const next = state | met | (!led && leads ? LEAD : 0);
                 moves[point * STATES + state]?.push({ next: piece.to * STATES + next, piece, features: led ? after : before });
             }
         }

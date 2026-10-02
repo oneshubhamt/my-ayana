@@ -363,12 +363,21 @@ export const Temporal = {} as TemporalApi;
         return normalized;
     }
     Temporal.normalizeTimeZone = normalizeTimeZone;
+    // The same moment is read many times over (each keystroke reads "now" several times), and the
+    // answer depends on nothing else, so recent answers are remembered.
+    const recentParts = new Map<string, ZonedDateParts>();
     function zonedParts(date: Date, timeZone: string): ZonedDateParts {
+        const key = `${date.getTime()}|${timeZone}`;
+        const known = recentParts.get(key);
+        if (known) return known;
         const parts = Object.fromEntries(formatter("en-CA", {
             timeZone: normalizeTimeZone(timeZone), year: "numeric", month: "2-digit", day: "2-digit",
             hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
         }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-        return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
+        const found = { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
+        if (recentParts.size > 256) recentParts.clear();
+        recentParts.set(key, found);
+        return found;
     }
     Temporal.zonedParts = zonedParts;
     function dateInTimeZone(date: Date = new Date(), timeZone: string = systemTimeZone()): ISODate {

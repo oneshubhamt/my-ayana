@@ -1844,6 +1844,9 @@
       if (!isValidTimeZone2(normalized)) throw new RangeError("Invalid IANA time zone.");
       return normalized;
     }, zonedParts2 = function(date, timeZone) {
+      const key2 = `${date.getTime()}|${timeZone}`;
+      const known = recentParts.get(key2);
+      if (known) return known;
       const parts2 = Object.fromEntries(formatter2("en-CA", {
         timeZone: normalizeTimeZone2(timeZone),
         year: "numeric",
@@ -1854,7 +1857,10 @@
         second: "2-digit",
         hourCycle: "h23"
       }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-      return { year: Number(parts2.year), month: Number(parts2.month), day: Number(parts2.day), hour: Number(parts2.hour), minute: Number(parts2.minute), second: Number(parts2.second) };
+      const found = { year: Number(parts2.year), month: Number(parts2.month), day: Number(parts2.day), hour: Number(parts2.hour), minute: Number(parts2.minute), second: Number(parts2.second) };
+      if (recentParts.size > 256) recentParts.clear();
+      recentParts.set(key2, found);
+      return found;
     }, dateInTimeZone2 = function(date = /* @__PURE__ */ new Date(), timeZone = systemTimeZone2()) {
       const parts2 = zonedParts2(date, timeZone);
       const pad3 = (value) => String(value).padStart(2, "0");
@@ -1909,6 +1915,7 @@
     const validZones = /* @__PURE__ */ new Set();
     Temporal.isValidTimeZone = isValidTimeZone2;
     Temporal.normalizeTimeZone = normalizeTimeZone2;
+    const recentParts = /* @__PURE__ */ new Map();
     Temporal.zonedParts = zonedParts2;
     Temporal.dateInTimeZone = dateInTimeZone2;
     Temporal.instantToTripLocal = instantToTripLocal2;
@@ -3234,15 +3241,17 @@
     return { ...group ? { group } : {}, items };
   }
   function listBlock(input, context) {
+    if (!/[;\r\n]|\.\s+\p{Lu}/u.test(input)) return void 0;
     const parts2 = input.split(/\s*[;\r\n]+\s*|(?<=[\p{L}\d)?])\.\s+(?=\p{Lu})/u).map((part) => tidy(part.replace(/^\s*[-*•]\s+/, ""))).filter((part) => MEANINGFUL.test(part));
     if (parts2.length < 2) return void 0;
     const lines = [];
     for (const part of parts2) {
-      if (CURRENCY_WORD.test(part) || spansDays(part) || findWhen(part, context)) return void 0;
+      if (CURRENCY_WORD.test(part)) return void 0;
       const heading = GROUP_HEADING.exec(part);
       const named = heading?.[1] && heading[2] && !EXPLICIT_PREFIX.test(part) ? heading[1] : void 0;
       const body = named && heading?.[2] ? heading[2] : part;
       if (!body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS).every((name) => name.trim().split(/\s+/).length <= 5)) return void 0;
+      if (spansDays(part) || findWhen(part, context)) return void 0;
       const items2 = splitThings(body).map(thingFrom).filter((item) => item !== void 0);
       if (!items2.length) return void 0;
       lines.push({ ...named ? { group: sentence(named) } : {}, items: items2 });
@@ -5104,8 +5113,8 @@
   var told = (piece2) => form(piece2, "past") && piece2.value.kind === "word" && !piece2.value.cue;
   var judged = (piece2) => piece2.value.kind === "word" && piece2.value.judges === true;
   var copula = (piece2) => piece2.value.kind === "word" && /^(?:is|are|was|were)$/.test(piece2.value.word);
-  function stepFeatures(frame2, piece2, led) {
-    const features = frame2.use(piece2);
+  function stepFeatures(frame2, piece2, led, used = frame2.use(piece2)) {
+    const features = used;
     if (!features) return void 0;
     if (!led && frame2.lead && !frame2.lead(piece2) && !beforeLead(piece2)) return [...features, "lead.late"];
     if (led && frame2.lead && frame2.object && !frame2.lead(piece2) && features[0] === "word") return [frame2.object, ...features.slice(1)];
@@ -5207,13 +5216,15 @@
     const moves = Array.from({ length: (n + 1) * STATES }, () => []);
     for (let point = 0; point < n; point += 1) {
       for (const piece2 of lattice.from[point] ?? []) {
-        if (!frame2.use(piece2)) continue;
+        const used = frame2.use(piece2);
+        if (!used) continue;
         const met = (frame2.needs ?? []).reduce((bits, need, index) => need(piece2) ? bits | 1 << index : bits, 0);
-        const before = stepFeatures(frame2, piece2, false) ?? [];
-        const after = stepFeatures(frame2, piece2, true) ?? [];
+        const before = stepFeatures(frame2, piece2, false, used) ?? [];
+        const after = stepFeatures(frame2, piece2, true, used) ?? [];
+        const leads = Boolean(frame2.lead?.(piece2));
         for (let state = 0; state < STATES; state += 1) {
           const led = Boolean(state & LEAD);
-          const next = state | met | (!led && frame2.lead?.(piece2) ? LEAD : 0);
+          const next = state | met | (!led && leads ? LEAD : 0);
           moves[point * STATES + state]?.push({ next: piece2.to * STATES + next, piece: piece2, features: led ? after : before });
         }
       }

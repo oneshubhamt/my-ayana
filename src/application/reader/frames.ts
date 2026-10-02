@@ -63,8 +63,8 @@ const copula = (piece: Piece) => piece.value.kind === "word" && /^(?:is|are|was|
  * costs `lead.late`), after it (a plain word costs the frame's `object`). Undefined if the frame
  * can't read the piece. The ranking and its brute-force test both use this.
  */
-export function stepFeatures(frame: Frame, piece: Piece, led: boolean): readonly Feature[] | undefined {
-    const features = frame.use(piece);
+export function stepFeatures(frame: Frame, piece: Piece, led: boolean, used: readonly Feature[] | undefined = frame.use(piece)): readonly Feature[] | undefined {
+    const features = used;
     if (!features) return undefined;
     if (!led && frame.lead && !frame.lead(piece) && !beforeLead(piece)) return [...features, "lead.late"];
     if (led && frame.lead && frame.object && !frame.lead(piece) && features[0] === "word") return [frame.object, ...features.slice(1)];

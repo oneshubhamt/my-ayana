@@ -288,13 +288,13 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 
 | Measure | 1,000 records: budget | measured | 10,000 records: budget | measured | About, on a phone |
 | --- | --- | --- | --- | --- | --- |
-| A keystroke, median | ≤ 1 ms | 0.5 ms | ≤ 1.5 ms | 0.6 ms | 2–3 ms |
-| A keystroke, 95th percentile | ≤ 2 ms | 1.8 ms | ≤ 5 ms | 3.7 ms | 7–22 ms |
-| A keystroke, 99th percentile | ≤ 3 ms | 2.6 ms | ≤ 10 ms | 6.4 ms | 10–38 ms |
-| Indexing the journey's records | ≤ 50 ms | 16 ms | ≤ 120 ms | 75 ms | when the records arrive, never on a keystroke |
+| A keystroke, median | ≤ 1 ms | 0.4 ms | ≤ 1.5 ms | 0.5 ms | 2–3 ms |
+| A keystroke, 95th percentile | ≤ 2 ms | 1.5 ms | ≤ 5 ms | 3.8–4.1 ms | 6–25 ms |
+| A keystroke, 99th percentile | ≤ 3 ms | 2.4–2.6 ms | ≤ 10 ms | 6.8–7.2 ms | 10–43 ms |
+| Indexing the journey's records | ≤ 50 ms | 14 ms | ≤ 120 ms | 75–85 ms | when the records arrive, never on a keystroke |
 | Loading the word meanings | | | | 35 ms | once, in the background, after the app has drawn |
 
-Measured over 11,499 keystrokes (a third of the labelled lines, the same every run), on a shared runner with slack (×3 when `CI` is set). The worst single keystroke is about 14 ms at either size, a rare collection of garbage. At 10,000 records a phone's 95th percentile is about one frame: acceptable, as decided, and watched by the test. If it ever grows past its budget, the options are noted in [LATER.md](LATER.md) (indexing in idle time, a web worker, and much later WebAssembly); none is wanted now.
+Measured over 11,499 keystrokes (a third of the labelled lines, the same every run), typed three times over, each percentile the median of the three passes: on a shared machine one busy pass would otherwise decide it (single passes swung the 99th percentile between 2.7 and 3.4 ms). Slack ×3 when `CI` is set. The worst single keystroke is about 8 ms at 1,000 records and 17–22 ms at 10,000, rare. Since phase 6: the calendar's reading of a moment is remembered (each keystroke reads "now" several times), and each frame asks a piece what it is once, not once per state, about a quarter off the median. Reading a pasted block of lists costs nothing measurable (built with and without it, the same within noise). At 10,000 records a phone's 95th percentile is about one frame: acceptable, as decided, and watched by the test. If it ever grows past its budget, the options are noted in [LATER.md](LATER.md) (indexing in idle time, a web worker, and much later WebAssembly); none is wanted now.
 
 **How it got there.** The edit distance behind spelling matches was rewritten to reuse three rows of numbers instead of building a table for every comparison (twice as fast overall); days and times are remembered by their words and the minute, since typing reads the same words again at every keystroke; the records index is built when the records arrive, not on the next keystroke. The rest is the index itself: only the names that share a word with the line are looked at, and meaning only when letters and sound find nothing.
 

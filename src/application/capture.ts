@@ -604,16 +604,19 @@ export function parseThingsLine(input: string): { readonly group?: string; reado
  * days, and no part may read as a sentence: then it is no list of things at all.
  */
 function listBlock(input: string, context: CaptureContext): CaptureIntent | undefined {
+    // Read at every keystroke: a line with no break in it is no block, and costs nothing more.
+    if (!/[;\r\n]|\.\s+\p{Lu}/u.test(input)) return undefined;
     const parts = input.split(/\s*[;\r\n]+\s*|(?<=[\p{L}\d)?])\.\s+(?=\p{Lu})/u).map((part) => tidy(part.replace(/^\s*[-*•]\s+/, ""))).filter((part) => MEANINGFUL.test(part));
     if (parts.length < 2) return undefined;
     const lines: ListLine[] = [];
     for (const part of parts) {
-        if (CURRENCY_WORD.test(part) || spansDays(part) || findWhen(part, context)) return undefined;
+        if (CURRENCY_WORD.test(part)) return undefined;
         const heading = GROUP_HEADING.exec(part);
         const named = heading?.[1] && heading[2] && !EXPLICIT_PREFIX.test(part) ? heading[1] : undefined;
         const body = named && heading?.[2] ? heading[2] : part;
         // A list is short names; a part with a long run of words is a sentence.
         if (!body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS).every((name) => name.trim().split(/\s+/).length <= 5)) return undefined;
+        if (spansDays(part) || findWhen(part, context)) return undefined;
         const items = splitThings(body).map(thingFrom).filter((item): item is ThingLine => item !== undefined);
         if (!items.length) return undefined;
         lines.push({ ...(named ? { group: sentence(named) } : {}), items });

@@ -1,6 +1,7 @@
 /**
  * The + bar's reader, timed as it is used: every labelled line (a third of them, the same every
- * run) typed letter by letter, read again at each keystroke, against a journey of 1,000 records
+ * run) typed letter by letter, read again at each keystroke, three passes, the median pass's
+ * percentiles, against a journey of 1,000 records
  * (a heavy journey) and of 10,000 (about 30 months of heavy use), with the word meanings loaded.
  * See PARSER.md, "Performance: what it must be".
  *
@@ -49,20 +50,28 @@ for (const [size, budget] of Object.entries(BUDGETS)) {
     const index = builds.sort((a, b) => a - b)[2];
     const context = { ...LABELLED_CONTEXT, records, meaning };
     for (const line of lines.slice(0, 50)) Application.latticeEngine.read(line, context);
-    const times = [];
-    for (const line of lines) for (let end = 1; end <= line.length; end += 1) {
-      const start = performance.now();
-      Application.latticeEngine.read(line.slice(0, end), context);
-      times.push(performance.now() - start);
+    // Three passes of typing every line, each percentile the median of the three: a machine busy with
+    // something else in one pass doesn't decide the measure, and every keystroke is still a new text,
+    // as it is when typing (a repeated read would find its words remembered).
+    const passes = [];
+    for (let pass = 0; pass < 3; pass += 1) {
+      const times = [];
+      for (const line of lines) for (let end = 1; end <= line.length; end += 1) {
+        const start = performance.now();
+        Application.latticeEngine.read(line.slice(0, end), context);
+        times.push(performance.now() - start);
+      }
+      times.sort((a, b) => a - b);
+      const at = (share) => times[Math.floor(share * (times.length - 1))];
+      passes.push({ median: at(0.5), p95: at(0.95), p99: at(0.99), worst: times[times.length - 1], count: times.length });
     }
-    times.sort((a, b) => a - b);
-    const at = (share) => times[Math.floor(share * (times.length - 1))];
-    const measured = { index, median: at(0.5), p95: at(0.95), p99: at(0.99) };
+    const middle = (name) => passes.map((each) => each[name]).sort((a, b) => a - b)[1];
+    const measured = { index, median: middle("median"), p95: middle("p95"), p99: middle("p99") };
     for (const [name, value] of Object.entries(measured)) {
       const allowed = budget[name] * SLACK;
       report.push(`${`${size} records, ${name === "index" ? "indexing them" : `${name} keystroke`}`.padEnd(36)} ${value.toFixed(2).padStart(7)} ms (budget ${allowed})`);
       assert.ok(value <= allowed, `${size} records, ${name}: ${value.toFixed(2)} ms, over the budget of ${allowed} ms`);
     }
-    report.push(`${`${size} records, worst keystroke`.padEnd(36)} ${times[times.length - 1].toFixed(2).padStart(7)} ms (of ${times.length})`);
+    report.push(`${`${size} records, worst keystroke`.padEnd(36)} ${middle("worst").toFixed(2).padStart(7)} ms (of ${passes[0].count}, the median pass)`);
   });
 }
