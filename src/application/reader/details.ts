@@ -5,6 +5,8 @@ import { Temporal } from "../foundation";
 import type { FramePath } from "./rank";
 import type { Lattice, Piece } from "./scan";
 import { rolesOf, type CueRole } from "./vocabulary";
+import { itemKnowledge, splitThings, type ItemKnowledge } from "./items";
+import type { RecordsIndex } from "./records";
 
 /**
  * Once the model has chosen a kind, its details come from the pieces of that kind's best reading:
@@ -213,7 +215,51 @@ function thing(text: string, path: FramePath, lattice: Lattice, context: Capture
         const read = captureAs(rest || text, "thing", context);
         return cueRole(cue) === "bought" ? { ...read, acquired: true } : { ...read, toGet: true };
     }
-    return captureAs(titled(wordsOf(lattice, path.pieces.filter((piece) => !empty(piece)))) || text, "thing", context);
+    const read = captureAs(titled(wordsOf(lattice, path.pieces.filter((piece) => !empty(piece)))) || text, "thing", context);
+    return runOfThings(read, path, lattice, context) ?? read;
+}
+
+/** The things known by name, made once for each set of your things and journey's records: a line is read at every keystroke. */
+const knowledgeMade = new WeakMap<object, WeakMap<object, ItemKnowledge>>();
+const NONE = {};
+function knowledgeFor(things: readonly string[] | undefined, records: RecordsIndex | undefined): ItemKnowledge {
+    const outer = things ?? NONE;
+    const inner = records ?? NONE;
+    let byRecords = knowledgeMade.get(outer);
+    if (!byRecords) knowledgeMade.set(outer, (byRecords = new WeakMap()));
+    let made = byRecords.get(inner);
+    if (!made) byRecords.set(inner, (made = itemKnowledge([...(things ?? []), ...(records?.kept.filter((record) => record.kind === "thing").map((record) => record.name) ?? [])])));
+    return made;
+}
+
+/**
+ * A run of things written without commas ("toothbrush toothpaste phone charger 3 shirts"), or a part
+ * of a list that is one ("laptop mouse, notebook pen visiting cards"): cut into its things where one
+ * ends and the next begins (items.ts), each with its count. Your things, and the journey's, are known
+ * by name beside the starter groups'. Undefined when nothing needs cutting.
+ */
+function runOfThings(read: CaptureIntent, path: FramePath, lattice: Lattice, context: CaptureContext & { readonly things?: readonly string[]; readonly records?: RecordsIndex }): CaptureIntent | undefined {
+    const knowledge = knowledgeFor(context.things, context.records);
+    const cut = (words: readonly string[]) => (words.length >= 3 ? splitThings(words, knowledge) : undefined);
+    if (read.items?.length) {
+        // A list with commas: each part as written, unless a part is itself a run.
+        let changed = false;
+        const items = read.items.flatMap((item) => {
+            const parts = cut(item.name.split(/\s+/));
+            if (!parts) return [item];
+            changed = true;
+            return parts.map((part) => ({ name: sentence(part.name), ...(part.quantity ? { quantity: part.quantity } : {}) }));
+        });
+        return changed ? { ...read, text: items.map((item) => item.name).join(", "), items } : undefined;
+    }
+    // No commas: the words of the reading, past the clause that introduces them ("I need to pack …").
+    const pieces = path.pieces.filter((piece) => !empty(piece) && !(piece.value.kind === "word" && piece.value.opens) && !["pack", "buy", "bought"].includes(cueRole(piece) ?? ""));
+    const words = wordsOf(lattice, pieces).split(/\s+/).filter((word) => /[\p{L}\d]/u.test(word));
+    const parts = cut(words);
+    if (!parts) return undefined;
+    const items = parts.map((part) => ({ name: sentence(part.name), ...(part.quantity ? { quantity: part.quantity } : {}) }));
+    const { quantity: _quantity, category: _category, ...rest } = read;
+    return { ...rest, text: items.map((item) => item.name).join(", "), items };
 }
 
 /** The reading of a line as a kind, from that kind's best path. */

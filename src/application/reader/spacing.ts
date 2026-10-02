@@ -62,6 +62,13 @@ const structural = (part: string) => TIME.test(part) || rolesOf(part).length > 0
  * ("to", "at", "my"). Never a lone letter or a filler: "adapter" is not "adapt" and "er".
  */
 const partable = (part: string) => part.length >= 3 ? true : part.length === 2 && grammarOf(part).length > 0 && !grammarOf(part).includes("filler");
+/**
+ * Whether letters can begin an English word: a vowel, one consonant, or a consonant pair words begin
+ * with ("pl", "str" …), as Indian words written in Latin letters do too ("kh", "bh"). "thermals" is
+ * no "the rmals": no word begins "rm".
+ */
+const ONSETS = /^(?:[aeiouy]|[bcdfghjklmnpqrstvwxz][aeiouy]|bh|bl|br|ch|cl|cr|dh|dr|dw|fl|fr|gh|gl|gr|gw|jh|kh|kl|kn|kr|ph|pl|pr|ps|qu|sc|sh|sk|sl|sm|sn|sp|sq|st|sv|sw|th|tr|ts|tw|vr|wh|wr)/;
+const beginsAsWord = (letters: string) => ONSETS.test(letters);
 /** "an" stands only before a vowel: "anjeer" is no "an jeer". */
 const agrees = (parts: readonly string[]) => parts.every((part, index) => part !== "an" || /^[aeiouh]/.test(parts[index + 1] ?? "a"));
 
@@ -103,7 +110,7 @@ export function segment(word: string, lexicon: Lexicon): string[] | undefined {
     for (let cut = word.length - 4; cut >= 2; cut -= 1) {
         const head = word.slice(0, cut);
         const tail = word.slice(cut);
-        if (partable(head) && (rolesOf(head).length || TIME.test(head) || (grammarOf(head).includes("determiner") && agrees([head, tail])) || (grammarOf(head).includes("preposition") && TIME.test(tail)))) return [head, tail];
+        if (partable(head) && (rolesOf(head).length || TIME.test(head) || (grammarOf(head).includes("determiner") && agrees([head, tail]) && tail.length >= 5 && beginsAsWord(tail)) || (grammarOf(head).includes("preposition") && TIME.test(tail)))) return [head, tail];
     }
     for (let cut = 4; cut <= word.length - 3; cut += 1) {
         const head = word.slice(0, cut);

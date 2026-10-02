@@ -28,6 +28,8 @@ export interface ReaderContext extends AskContext {
     readonly records?: RecordsIndex;
     /** Word meanings, once loaded. */
     readonly meaning?: Meaning;
+    /** The names of your things, so a run of things written without commas can be cut where yours end. */
+    readonly things?: readonly string[];
     /** A cost table in place of the shipped one: while learning, and with *Learn from my corrections*. */
     readonly weights?: Weights;
     /** A temperature in place of the shipped one, while calibrating. */

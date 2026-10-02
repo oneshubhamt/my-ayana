@@ -1,14 +1,18 @@
 /**
  * Measuring automatic grouping on labelled things (qa/reference/groups.json): each thing with
  * the groups it may rightly be in, best first; things written together as lines; and someone's own
- * groups, which new things should follow. Half the single things (odd places) are held out.
+ * groups, which new things should follow (all written here: the development set); and the held-out
+ * things and dumps of groups-heldout.json, written blind.
  */
 import { readFileSync } from "node:fs";
 import { Application } from "./app.mjs";
 
 export function groupSets() {
-  const { items, lines, yours } = JSON.parse(readFileSync(new URL("../reference/groups.json", import.meta.url), "utf8"));
-  return { dev: items.filter((_, index) => index % 2 === 0), heldOut: items.filter((_, index) => index % 2 === 1), lines, yours };
+  const load = (name) => { try { return JSON.parse(readFileSync(new URL(`../reference/${name}`, import.meta.url), "utf8")); } catch { return undefined; } };
+  const { items, lines, dumps, yours } = load("groups.json");
+  // The held-out things were written blind by someone who saw neither the examples nor these labels.
+  const blind = load("groups-heldout.json") ?? { items: [], dumps: [] };
+  return { dev: items, lines, dumps, yours, heldOut: blind.items, heldOutDumps: blind.dumps };
 }
 
 /** The keyword table the app filed things by before: a group if a keyword matches, else Miscellaneous. */

@@ -433,14 +433,27 @@ export const Temporal = {} as TemporalApi;
     Temporal.formatTripDateTime = formatTripDateTime;
 }
 
+/**
+ * The groups a list starts with: what people carry on a trip of a few days and on a stay of
+ * months, for a family, a trek, work or a pilgrimage. Only groups with things in them are shown.
+ */
 const DEFAULT_ITEM_CATEGORIES = Object.freeze([
-    "Personal care",
     "Clothing",
-    "Electronics",
+    "Footwear",
+    "Toiletries",
     "Medicines",
-    "Books & documents",
-    "Food",
-    "Bedding",
+    "Electronics",
+    "Documents & money",
+    "Books & stationery",
+    "Food & snacks",
+    "Bedding & linen",
+    "Kitchen",
+    "Accessories",
+    "Bags & organisers",
+    "Outdoors & sport",
+    "Laundry & cleaning",
+    "Baby & kids",
+    "Gifts",
     "Miscellaneous"
 ]);
 export const ItemCategories: ItemCategoriesApi = Object.freeze({

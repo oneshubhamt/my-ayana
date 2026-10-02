@@ -241,14 +241,6 @@ export class CaptureService {
         }
         switch (intent.kind) {
             case "thing": {
-                if (intent.lists?.length) {
-                    // A block of several lists: all of it in one step, each part in its own group.
-                    const results = await this.packing.addLines(trip.id, intent.lists);
-                    const added = results.reduce((sum, result) => sum + result.added, 0);
-                    const updated = results.reduce((sum, result) => sum + result.updated, 0);
-                    const parts = [added ? `${added} added` : "", updated ? `${updated} updated` : ""].filter(Boolean).join(", ");
-                    return { kind: "thing", label: `${parts || "Nothing new"} · ${intent.lists.length} lists`, tripId: trip.id };
-                }
                 const drafts = intent.items ?? [{
                     name: intent.text,
                     ...(intent.acquired ? { acquired: true } : {}),

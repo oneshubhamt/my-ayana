@@ -52,8 +52,6 @@ export interface CaptureIntent {
     /** A whole written line: several things, optionally under a group heading. */
     readonly items?: readonly ThingLine[];
     readonly group?: string;
-    /** A block of several lists, each its own group or none ("Clothes - …; Toiletries: …"): every thing is in `items` too. */
-    readonly lists?: readonly ListLine[];
     /** A thing bought or picked up during the trip. */
     readonly acquired?: boolean;
     /** A thing still to buy, borrow or find before packing. */
@@ -596,36 +594,6 @@ export function parseThingsLine(input: string): { readonly group?: string; reado
     return { ...(group ? { group } : {}), items };
 }
 
-/**
- * A block of several lists, written or pasted as one: lines broken by new lines, semicolons, or a
- * full stop before a capital ("Medicines - crocin, dolo; Clothes - 3 shirts. Books"). It is a block
- * only if it says so: some part has a heading of its own, or every part is a list of two or more
- * things ("brush; soap; paste" stays one list). Nothing in it may be money, a time or a stretch of
- * days, and no part may read as a sentence: then it is no list of things at all.
- */
-function listBlock(input: string, context: CaptureContext): CaptureIntent | undefined {
-    // Read at every keystroke: a line with no break in it is no block, and costs nothing more.
-    if (!/[;\r\n]|\.\s+\p{Lu}/u.test(input)) return undefined;
-    const parts = input.split(/\s*[;\r\n]+\s*|(?<=[\p{L}\d)?])\.\s+(?=\p{Lu})/u).map((part) => tidy(part.replace(/^\s*[-*•]\s+/, ""))).filter((part) => MEANINGFUL.test(part));
-    if (parts.length < 2) return undefined;
-    const lines: ListLine[] = [];
-    for (const part of parts) {
-        if (CURRENCY_WORD.test(part)) return undefined;
-        const heading = GROUP_HEADING.exec(part);
-        const named = heading?.[1] && heading[2] && !EXPLICIT_PREFIX.test(part) ? heading[1] : undefined;
-        const body = named && heading?.[2] ? heading[2] : part;
-        // A list is short names; a part with a long run of words is a sentence.
-        if (!body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS).every((name) => name.trim().split(/\s+/).length <= 5)) return undefined;
-        if (spansDays(part) || findWhen(part, context)) return undefined;
-        const items = splitThings(body).map(thingFrom).filter((item): item is ThingLine => item !== undefined);
-        if (!items.length) return undefined;
-        lines.push({ ...(named ? { group: sentence(named) } : {}), items });
-    }
-    if (!lines.some((line) => line.group) && !lines.every((line) => line.items.length >= 2)) return undefined;
-    const items = lines.flatMap((line) => line.items);
-    return { kind: "thing", text: items.map((item) => item.name).join(", "), items, lists: lines };
-}
-
 /** One line of a written-out list: an optional group heading, then its things. */
 export interface ListLine {
     readonly group?: string;
@@ -783,8 +751,6 @@ function moneyIn(text: string, spent: boolean): FoundMoney | undefined {
 }
 
 export function parseCapture(input: string, context: CaptureContext): CaptureIntent | undefined {
-    const block = listBlock(input, context);
-    if (block) return block;
     const text = tidy(input);
     // "dinner 8pm, remind me 30 min before": the reminder is read off a plan with a time.
     const remind = REMIND.exec(text);

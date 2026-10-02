@@ -164,7 +164,7 @@
    "kind": "thing",
    "text": "Decks of cards",
    "quantity": 2,
-   "category": "Books & documents"
+   "category": "Documents & money"
   }
  },
  {
@@ -182,7 +182,7 @@
     {
      "name": "Towels",
      "quantity": 3,
-     "category": "Personal care"
+     "category": "Toiletries"
     },
     {
      "name": "Bedsheet"
@@ -426,7 +426,7 @@
   "keep": {
    "kind": "thing",
    "text": "Books",
-   "category": "Books & documents"
+   "category": "Books & stationery"
   }
  },
  {
@@ -469,7 +469,7 @@
   "keep": {
    "kind": "thing",
    "text": "Sunscreen",
-   "category": "Personal care"
+   "category": "Toiletries"
   }
  },
  {
@@ -512,7 +512,7 @@
   "keep": {
    "kind": "thing",
    "text": "Sunscreen",
-   "category": "Personal care",
+   "category": "Toiletries",
    "toGet": true
   }
  },
@@ -760,7 +760,7 @@
     {
      "name": "Sunscreen",
      "note": "spf 50",
-     "category": "Personal care"
+     "category": "Toiletries"
     },
     {
      "name": "Trimmer charger",
@@ -1772,7 +1772,7 @@
   "keep": {
    "kind": "thing",
    "text": "Journal",
-   "category": "Books & documents"
+   "category": "Books & stationery"
   }
  },
  {
@@ -1783,7 +1783,7 @@
    "kind": "thing",
    "text": "Journal",
    "maybe": true,
-   "category": "Books & documents"
+   "category": "Books & stationery"
   }
  },
  {
@@ -2427,7 +2427,7 @@
   "keep": {
    "kind": "thing",
    "text": "Open the journal",
-   "category": "Books & documents"
+   "category": "Books & stationery"
   }
  },
  {
@@ -2448,7 +2448,7 @@
   "keep": {
    "kind": "thing",
    "text": "Toothbrush",
-   "category": "Personal care"
+   "category": "Toiletries"
   }
  },
  {
@@ -2474,7 +2474,7 @@
   "keep": {
    "kind": "thing",
    "text": "Packed toothbrush",
-   "category": "Personal care"
+   "category": "Toiletries"
   }
  },
  {
@@ -2525,7 +2525,7 @@
   "keep": {
    "kind": "thing",
    "text": "Passport Z1234567",
-   "category": "Books & documents",
+   "category": "Documents & money",
    "alternative": {
     "kind": "document",
     "text": "Passport",
@@ -2730,7 +2730,7 @@
   "keep": {
    "kind": "thing",
    "text": "Remove sunscreen",
-   "category": "Personal care"
+   "category": "Toiletries"
   }
  },
  {
@@ -3036,7 +3036,7 @@
   "keep": {
    "kind": "thing",
    "text": "Sun cream",
-   "category": "Personal care"
+   "category": "Toiletries"
   }
  },
  {
@@ -3194,7 +3194,7 @@
    "items": [
     {
      "name": "Razor",
-     "category": "Personal care",
+     "category": "Toiletries",
      "toGet": true
     },
     {
@@ -3204,7 +3204,7 @@
     {
      "name": "Soap",
      "note": "the lavender one",
-     "category": "Personal care"
+     "category": "Toiletries"
     }
    ],
    "group": "Toiletries"
@@ -3220,7 +3220,7 @@
    "items": [
     {
      "name": "Toothbrush",
-     "category": "Personal care"
+     "category": "Toiletries"
     },
     {
      "name": "Paste"
@@ -3239,7 +3239,7 @@
    "items": [
     {
      "name": "Toothbrush",
-     "category": "Personal care"
+     "category": "Toiletries"
     },
     {
      "name": "Paste"
@@ -3247,7 +3247,7 @@
     {
      "name": "Razor",
      "maybe": true,
-     "category": "Personal care"
+     "category": "Toiletries"
     }
    ],
    "group": "Toiletries"
@@ -3360,7 +3360,7 @@
   "keep": {
    "kind": "thing",
    "text": "Unpacked my towel",
-   "category": "Personal care"
+   "category": "Toiletries"
   }
  },
  {

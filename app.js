@@ -215,9 +215,9 @@
       this.listenForOtherTabs();
       return this.changes;
     }
-    remembered(store, key2, read) {
+    remembered(store, key3, read) {
       this.listenForOtherTabs();
-      const id = `${store}\0${key2}`;
+      const id = `${store}\0${key3}`;
       let pending = this.reads.get(id);
       if (!pending) {
         pending = read().then(deepFreeze);
@@ -305,13 +305,13 @@
       });
       return records2.slice();
     }
-    async getRecord(storeName, key2) {
+    async getRecord(storeName, key3) {
       const read = async () => {
         const database = await this.open();
-        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).get(key2);
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).get(key3);
         return await this.requestToPromise(request2);
       };
-      return typeof key2 === "string" || typeof key2 === "number" ? this.remembered(storeName, `=${typeof key2}:${key2}`, read) : read();
+      return typeof key3 === "string" || typeof key3 === "number" ? this.remembered(storeName, `=${typeof key3}:${key3}`, read) : read();
     }
     async getAllFromIndex(storeName, indexName, query2) {
       const read = async () => {
@@ -330,11 +330,11 @@
         );
       });
     }
-    async deleteRecord(storeName, key2) {
+    async deleteRecord(storeName, key3) {
       await this.writing([storeName], async () => {
         const database = await this.open();
         await this.requestToPromise(
-          database.transaction(storeName, "readwrite").objectStore(storeName).delete(key2)
+          database.transaction(storeName, "readwrite").objectStore(storeName).delete(key3)
         );
       });
     }
@@ -526,15 +526,15 @@
         throw error;
       }
     }
-    async setMeta(key2, value) {
+    async setMeta(key3, value) {
       await this.putRecord(STORES.appMeta, {
-        key: key2,
+        key: key3,
         value,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       });
     }
-    async getMeta(key2) {
-      const record = await this.getRecord(STORES.appMeta, key2);
+    async getMeta(key3) {
+      const record = await this.getRecord(STORES.appMeta, key3);
       return record?.value;
     }
     async healthCheck() {
@@ -543,7 +543,7 @@
     async healthCheckNow() {
       const database = await this.open();
       const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const key2 = `foundation-health:${marker}`;
+      const key3 = `foundation-health:${marker}`;
       const transaction = database.transaction(STORES.appMeta, "readwrite");
       const store = transaction.objectStore(STORES.appMeta);
       return new Promise((resolve, reject) => {
@@ -553,12 +553,12 @@
         transaction.onabort = () => reject(
           transaction.error ?? new Error("IndexedDB health check was aborted.")
         );
-        store.put({ key: key2, value: marker, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-        const read = store.get(key2);
+        store.put({ key: key3, value: marker, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+        const read = store.get(key3);
         read.onsuccess = () => {
           const result = read.result;
           matched = result?.value === marker;
-          store.delete(key2);
+          store.delete(key3);
         };
         read.onerror = () => {
           try {
@@ -578,7 +578,7 @@
 
   // src/data/integrity.ts
   var asRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
-  var hasOwn = (value, key2) => Object.prototype.hasOwnProperty.call(value, key2);
+  var hasOwn = (value, key3) => Object.prototype.hasOwnProperty.call(value, key3);
   var records = (data, store) => (data[store] ?? []).map(asRecord);
   var REFERENCE_RELATIONSHIPS = Object.freeze([
     { name: "habits.tripId→trips.id", fromStore: STORES.habits, fromField: "tripId", toStore: STORES.trips, toField: "id" },
@@ -668,25 +668,25 @@
       const seen = /* @__PURE__ */ new Set();
       counts[constraint.name] = 0;
       for (const record of records(data, constraint.store)) {
-        const key2 = constraint.fields.map((field) => String(record[field] ?? "")).join("\0");
-        if (seen.has(key2)) {
-          add(constraint.name, record.id, key2, "duplicate-unique-key");
+        const key3 = constraint.fields.map((field) => String(record[field] ?? "")).join("\0");
+        if (seen.has(key3)) {
+          add(constraint.name, record.id, key3, "duplicate-unique-key");
         }
-        seen.add(key2);
+        seen.add(key3);
       }
     }
     const checkCanonicalLabels = (name, source, keyFor) => {
       const seen = /* @__PURE__ */ new Set();
       counts[name] = 0;
       for (const record of source) {
-        const key2 = keyFor(record);
-        if (!key2) {
+        const key3 = keyFor(record);
+        if (!key3) {
           continue;
         }
-        if (seen.has(key2)) {
-          add(name, record.id, key2, "duplicate-canonical-label");
+        if (seen.has(key3)) {
+          add(name, record.id, key3, "duplicate-canonical-label");
         }
-        seen.add(key2);
+        seen.add(key3);
       }
     };
     checkCanonicalLabels(
@@ -1008,7 +1008,7 @@
       return this.database.writeAtomically([
         ...items.map((item) => persistedPut(STORES.items, item)),
         ...tripItems.map((tripItem) => persistedPut(STORES.tripItems, tripItem)),
-        ...removedTripItemIds.map((key2) => ({ kind: "delete", storeName: STORES.tripItems, key: key2 }))
+        ...removedTripItemIds.map((key3) => ({ kind: "delete", storeName: STORES.tripItems, key: key3 }))
       ]);
     }
   };
@@ -1290,7 +1290,7 @@
     }
   };
   var isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-  var hasOwn2 = (value, key2) => Object.prototype.hasOwnProperty.call(value, key2);
+  var hasOwn2 = (value, key3) => Object.prototype.hasOwnProperty.call(value, key3);
   var isText = (value) => typeof value === "string";
   var isNonEmptyText = (value) => isText(value) && value.trim().length > 0;
   var isInstant = (value) => isText(value) && Number.isFinite(Date.parse(value));
@@ -1467,14 +1467,14 @@
           if (!isObject(record)) {
             continue;
           }
-          const key2 = record[schema.key];
-          if (key2 === void 0 || key2 === null) {
+          const key3 = record[schema.key];
+          if (key3 === void 0 || key3 === null) {
             continue;
           }
-          if (seen.has(key2)) {
-            errors.push(`${store} contains duplicate primary key ${String(key2)}.`);
+          if (seen.has(key3)) {
+            errors.push(`${store} contains duplicate primary key ${String(key3)}.`);
           }
-          seen.add(key2);
+          seen.add(key3);
         }
       }
       for (const store of Object.keys(value.data)) {
@@ -1627,11 +1627,11 @@
       return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     }, patch2 = function(base, changes) {
       const next = { ...base };
-      for (const [key2, value] of Object.entries(changes)) {
+      for (const [key3, value] of Object.entries(changes)) {
         if (value === void 0)
-          delete next[key2];
+          delete next[key3];
         else
-          next[key2] = value;
+          next[key3] = value;
       }
       return next;
     };
@@ -1665,21 +1665,21 @@
       if (normalized.length > maxLength)
         throw makeError(longMessage);
       return normalized || void 0;
-    }, key2 = function(value) {
+    }, key3 = function(value) {
       return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
-    }, assignOptional2 = function(target, key3, value) {
+    }, assignOptional2 = function(target, key4, value) {
       if (value !== void 0)
-        target[key3] = value;
-    }, setOptional2 = function(target, key3, value) {
+        target[key4] = value;
+    }, setOptional2 = function(target, key4, value) {
       if (value === void 0)
-        delete target[key3];
+        delete target[key4];
       else
-        target[key3] = value;
+        target[key4] = value;
     };
-    required = required2, optional = optional2, key = key2, assignOptional = assignOptional2, setOptional = setOptional2;
+    required = required2, optional = optional2, key = key3, assignOptional = assignOptional2, setOptional = setOptional2;
     Text.required = required2;
     Text.optional = optional2;
-    Text.key = key2;
+    Text.key = key3;
     Text.assignOptional = assignOptional2;
     Text.setOptional = setOptional2;
   }
@@ -1696,13 +1696,13 @@
     indexByName = indexByName2;
     Reusable.indexByName = indexByName2;
     async function resolveByName(name, index, create, save) {
-      const key2 = Text.key(name);
-      const existing = index.get(key2);
+      const key3 = Text.key(name);
+      const existing = index.get(key3);
       if (existing)
         return { record: existing, created: false };
       const record = create();
       await save(record);
-      index.set(key2, record);
+      index.set(key3, record);
       return { record, created: true };
     }
     Reusable.resolveByName = resolveByName;
@@ -1809,12 +1809,12 @@
       date.setDate(date.getDate() - day + 1);
       return localIsoDate2(date);
     }, formatter2 = function(locale, options) {
-      const key2 = `${locale ?? ""}|${JSON.stringify(options)}`;
-      let cached = formatters.get(key2);
+      const key3 = `${locale ?? ""}|${JSON.stringify(options)}`;
+      let cached = formatters.get(key3);
       if (!cached) {
         cached = new Intl.DateTimeFormat(locale, options);
         if (formatters.size > 200) formatters.clear();
-        formatters.set(key2, cached);
+        formatters.set(key3, cached);
       }
       return cached;
     }, systemTimeZone2 = function() {
@@ -1844,8 +1844,8 @@
       if (!isValidTimeZone2(normalized)) throw new RangeError("Invalid IANA time zone.");
       return normalized;
     }, zonedParts2 = function(date, timeZone) {
-      const key2 = `${date.getTime()}|${timeZone}`;
-      const known = recentParts.get(key2);
+      const key3 = `${date.getTime()}|${timeZone}`;
+      const known = recentParts.get(key3);
       if (known) return known;
       const parts2 = Object.fromEntries(formatter2("en-CA", {
         timeZone: normalizeTimeZone2(timeZone),
@@ -1859,7 +1859,7 @@
       }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
       const found = { year: Number(parts2.year), month: Number(parts2.month), day: Number(parts2.day), hour: Number(parts2.hour), minute: Number(parts2.minute), second: Number(parts2.second) };
       if (recentParts.size > 256) recentParts.clear();
-      recentParts.set(key2, found);
+      recentParts.set(key3, found);
       return found;
     }, dateInTimeZone2 = function(date = /* @__PURE__ */ new Date(), timeZone = systemTimeZone2()) {
       const parts2 = zonedParts2(date, timeZone);
@@ -1942,13 +1942,22 @@
   var resolveEventTimeZone;
   var formatTripDateTime;
   var DEFAULT_ITEM_CATEGORIES = Object.freeze([
-    "Personal care",
     "Clothing",
-    "Electronics",
+    "Footwear",
+    "Toiletries",
     "Medicines",
-    "Books & documents",
-    "Food",
-    "Bedding",
+    "Electronics",
+    "Documents & money",
+    "Books & stationery",
+    "Food & snacks",
+    "Bedding & linen",
+    "Kitchen",
+    "Accessories",
+    "Bags & organisers",
+    "Outdoors & sport",
+    "Laundry & cleaning",
+    "Baby & kids",
+    "Gifts",
     "Miscellaneous"
   ]);
   var ItemCategories = Object.freeze({
@@ -1967,10 +1976,10 @@
       const seen = /* @__PURE__ */ new Set();
       const result = [];
       for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item) => ItemCategories.value(item))]) {
-        const key2 = value.toLocaleLowerCase();
-        if (seen.has(key2))
+        const key3 = value.toLocaleLowerCase();
+        if (seen.has(key3))
           continue;
-        seen.add(key2);
+        seen.add(key3);
         result.push(value);
       }
       return result;
@@ -2407,10 +2416,12 @@
   // src/application/item-knowledge.ts
   var CATEGORY_KEYWORDS = [
     ["Electronics", ["charger", "cable", "adapter", "adaptor", "phone", "laptop", "tablet", "ipad", "kindle", "headphone", "earphone", "earbuds", "airpods", "power bank", "powerbank", "camera", "battery", "batteries", "usb", "plug", "watch", "speaker", "hard drive", "sd card", "tripod", "mouse", "keyboard"]],
-    ["Clothing", ["shirt", "t-shirt", "tee", "trouser", "pants", "jeans", "shorts", "dress", "skirt", "sock", "underwear", "jacket", "coat", "sweater", "hoodie", "scarf", "hat", "cap", "shoe", "sandal", "slipper", "boots", "swimsuit", "swimwear", "belt", "gloves", "kurta", "saree", "pyjama", "pajama", "raincoat", "sneakers"]],
-    ["Personal care", ["toothbrush", "toothpaste", "floss", "shampoo", "conditioner", "soap", "body wash", "deodorant", "razor", "shaver", "comb", "brush", "moisturiser", "moisturizer", "lotion", "sunscreen", "sunblock", "sun cream", "lip balm", "perfume", "cologne", "towel", "makeup", "cleanser", "hair tie", "nail clipper", "tissues", "wipes", "sanitizer", "sanitiser"]],
+    ["Clothing", ["shirt", "t-shirt", "tee", "trouser", "pants", "jeans", "shorts", "dress", "skirt", "sock", "underwear", "jacket", "coat", "sweater", "hoodie", "scarf", "hat", "cap", "swimsuit", "swimwear", "belt", "gloves", "kurta", "saree", "pyjama", "pajama", "raincoat"]],
+    ["Footwear", ["shoe", "sandal", "slipper", "boots", "sneakers"]],
+    ["Toiletries", ["toothbrush", "toothpaste", "floss", "shampoo", "conditioner", "soap", "body wash", "deodorant", "razor", "shaver", "comb", "brush", "moisturiser", "moisturizer", "lotion", "sunscreen", "sunblock", "sun cream", "lip balm", "perfume", "cologne", "towel", "makeup", "cleanser", "hair tie", "nail clipper", "tissues", "wipes", "sanitizer", "sanitiser"]],
     ["Medicines", ["medicine", "tablet", "pills", "paracetamol", "ibuprofen", "aspirin", "antacid", "antihistamine", "inhaler", "insulin", "vitamins", "bandage", "band-aid", "plaster", "first aid", "ors", "prescription", "eye drops", "mosquito", "repellent"]],
-    ["Books & documents", ["passport", "visa", "ticket", "boarding pass", "id card", "licence", "license", "insurance", "book", "notebook", "journal", "pen", "wallet", "cards", "cash", "itinerary", "aadhaar", "pan card", "forex"]]
+    ["Documents & money", ["passport", "visa", "ticket", "boarding pass", "id card", "licence", "license", "insurance", "wallet", "cards", "cash", "itinerary", "aadhaar", "pan card", "forex"]],
+    ["Books & stationery", ["book", "notebook", "journal", "pen"]]
   ];
   var ESCAPE = /[.*+?^${}()|[\]\\]/g;
   var MATCHERS = CATEGORY_KEYWORDS.map(([category, keywords]) => ({
@@ -2424,8 +2435,8 @@
     return MATCHERS.find(({ pattern }) => pattern.test(normalized))?.category;
   }
   var STARTER_ITEMS = [
-    { name: "Passport", category: "Books & documents", essential: true },
-    { name: "Wallet", category: "Books & documents", essential: true },
+    { name: "Passport", category: "Documents & money", essential: true },
+    { name: "Wallet", category: "Documents & money", essential: true },
     { name: "Phone", category: "Electronics", essential: true },
     { name: "Phone charger", category: "Electronics", essential: true },
     { name: "Power bank", category: "Electronics", essential: false },
@@ -2433,21 +2444,934 @@
     { name: "Earphones", category: "Electronics", essential: true },
     { name: "Laptop", category: "Electronics", essential: false },
     { name: "Laptop charger", category: "Electronics", essential: false },
-    { name: "Toothbrush", category: "Personal care", essential: true },
-    { name: "Toothpaste", category: "Personal care", essential: true },
-    { name: "Deodorant", category: "Personal care", essential: true },
-    { name: "Sunscreen", category: "Personal care", essential: false },
-    { name: "Razor", category: "Personal care", essential: false },
-    { name: "Glasses", category: "Personal care", essential: false },
+    { name: "Toothbrush", category: "Toiletries", essential: true },
+    { name: "Toothpaste", category: "Toiletries", essential: true },
+    { name: "Deodorant", category: "Toiletries", essential: true },
+    { name: "Sunscreen", category: "Toiletries", essential: false },
+    { name: "Razor", category: "Toiletries", essential: false },
+    { name: "Glasses", category: "Accessories", essential: false },
     { name: "Medicines", category: "Medicines", essential: true },
     { name: "T-shirts", category: "Clothing", essential: true },
     { name: "Underwear", category: "Clothing", essential: true },
     { name: "Socks", category: "Clothing", essential: true },
     { name: "Sleepwear", category: "Clothing", essential: false },
     { name: "Jacket", category: "Clothing", essential: false },
-    { name: "Comfortable shoes", category: "Clothing", essential: false },
-    { name: "Water bottle", category: "Miscellaneous", essential: false },
-    { name: "House keys", category: "Miscellaneous", essential: true }
+    { name: "Comfortable shoes", category: "Footwear", essential: false },
+    { name: "Water bottle", category: "Kitchen", essential: false },
+    { name: "House keys", category: "Documents & money", essential: true }
+  ];
+
+  // src/application/starter-groups.ts
+  var STARTER_GROUPS = [
+    ["Clothing", [
+      "clothes",
+      "shirt",
+      "t-shirt",
+      "tee",
+      "top",
+      "blouse",
+      "kurta",
+      "kurti",
+      "saree",
+      "lehenga",
+      "dupatta",
+      "salwar",
+      "churidar",
+      "leggings",
+      "jeans",
+      "trousers",
+      "pants",
+      "shorts",
+      "skirt",
+      "dress",
+      "nightwear",
+      "pyjamas",
+      "nightsuit",
+      "nighty",
+      "lungi",
+      "dhoti",
+      "underwear",
+      "innerwear",
+      "bra",
+      "boxers",
+      "vest",
+      "socks",
+      "stockings",
+      "sweater",
+      "cardigan",
+      "hoodie",
+      "jacket",
+      "fleece",
+      "down jacket",
+      "thermals",
+      "shawl",
+      "stole",
+      "muffler",
+      "scarf",
+      "gloves",
+      "woollen cap",
+      "beanie",
+      "raincoat",
+      "poncho",
+      "blazer",
+      "suit",
+      "tie",
+      "formal shirt",
+      "sherwani",
+      "swimsuit",
+      "swimwear",
+      "trunks",
+      "track pants",
+      "tracksuit",
+      "gym clothes",
+      "sports bra",
+      "petticoat",
+      "camisole",
+      "jumper",
+      "coat",
+      "windcheater"
+    ]],
+    ["Footwear", [
+      "walking shoes",
+      "sports shoes",
+      "school shoes",
+      "ballet flats",
+      "wedges",
+      "stilettos",
+      "kitten heels",
+      "brogues",
+      "oxfords",
+      "derby shoes",
+      "canvas shoes",
+      "espadrilles",
+      "ankle boots",
+      "rain boots",
+      "clogs",
+      "mules",
+      "paduka",
+      "slides",
+      "trekking sandals",
+      "spare laces",
+      "shoe horn",
+      "shoe deodoriser",
+      "shoe brush",
+      "shoes",
+      "sandals",
+      "slippers",
+      "chappals",
+      "flip flops",
+      "floaters",
+      "sneakers",
+      "running shoes",
+      "hiking boots",
+      "trekking shoes",
+      "boots",
+      "snow boots",
+      "heels",
+      "formal shoes",
+      "loafers",
+      "crocs",
+      "kolhapuri",
+      "juttis",
+      "mojaris",
+      "bathroom slippers",
+      "gumboots",
+      "water shoes",
+      "shoe bag",
+      "shoe polish",
+      "insoles",
+      "socks for shoes"
+    ]],
+    ["Toiletries", [
+      "toiletries",
+      "toothbrush",
+      "brush",
+      "toothpaste",
+      "tongue cleaner",
+      "floss",
+      "mouthwash",
+      "soap",
+      "body wash",
+      "shower gel",
+      "shampoo",
+      "conditioner",
+      "hair oil",
+      "comb",
+      "hairbrush",
+      "hair ties",
+      "hair clips",
+      "face wash",
+      "cleanser",
+      "moisturiser",
+      "cold cream",
+      "sunscreen",
+      "lip balm",
+      "deodorant",
+      "perfume",
+      "attar",
+      "talcum powder",
+      "razor",
+      "shaving cream",
+      "aftershave",
+      "trimmer",
+      "nail cutter",
+      "tweezers",
+      "cotton buds",
+      "cotton pads",
+      "makeup",
+      "kajal",
+      "lipstick",
+      "foundation",
+      "makeup remover",
+      "sanitary pads",
+      "tampons",
+      "menstrual cup",
+      "wet wipes",
+      "tissues",
+      "hand sanitiser",
+      "towel",
+      "face towel",
+      "loofah",
+      "mirror",
+      "contact lens solution",
+      "hair dryer",
+      "body lotion",
+      "vaseline",
+      "bindi",
+      "sindoor",
+      "mehndi",
+      "toiletry bag"
+    ]],
+    ["Medicines", [
+      "medicines",
+      "first aid kit",
+      "paracetamol",
+      "crocin",
+      "dolo",
+      "ibuprofen",
+      "painkiller",
+      "antacid",
+      "digene",
+      "eno",
+      "ors",
+      "electral",
+      "antibiotics",
+      "antiseptic cream",
+      "dettol",
+      "betadine",
+      "savlon",
+      "band aid",
+      "bandage",
+      "crepe bandage",
+      "cotton roll",
+      "thermometer",
+      "cough syrup",
+      "lozenges",
+      "vicks",
+      "balm",
+      "moov",
+      "volini",
+      "eye drops",
+      "ear drops",
+      "nasal spray",
+      "inhaler",
+      "insulin",
+      "glucometer",
+      "bp machine",
+      "vitamins",
+      "multivitamin",
+      "allergy tablets",
+      "cetirizine",
+      "motion sickness tablets",
+      "avomine",
+      "diamox",
+      "loperamide",
+      "mosquito repellent",
+      "odomos",
+      "prescription",
+      "pill box",
+      "hot water bag",
+      "knee cap",
+      "ointment",
+      "gel",
+      "cream for rash",
+      "homeopathy",
+      "ayurvedic medicine"
+    ]],
+    ["Electronics", [
+      "electronics",
+      "phone",
+      "mobile",
+      "phone charger",
+      "charger",
+      "charging cable",
+      "usb cable",
+      "type c cable",
+      "lightning cable",
+      "power bank",
+      "travel adapter",
+      "universal adapter",
+      "extension board",
+      "laptop",
+      "laptop charger",
+      "tablet",
+      "ipad",
+      "kindle",
+      "earphones",
+      "headphones",
+      "earbuds",
+      "airpods",
+      "smartwatch",
+      "fitness band",
+      "camera",
+      "camera battery",
+      "lens",
+      "memory card",
+      "sd card",
+      "hard disk",
+      "pen drive",
+      "card reader",
+      "tripod",
+      "selfie stick",
+      "gopro",
+      "drone",
+      "bluetooth speaker",
+      "mouse",
+      "keyboard",
+      "hotspot",
+      "wifi dongle",
+      "trimmer charger",
+      "batteries",
+      "torch",
+      "headlamp",
+      "hair straightener",
+      "electric kettle",
+      "router",
+      "sim card"
+    ]],
+    ["Documents & money", [
+      "documents",
+      "passport",
+      "visa",
+      "tickets",
+      "boarding pass",
+      "itinerary",
+      "hotel booking",
+      "id card",
+      "aadhaar",
+      "pan card",
+      "voter id",
+      "driving licence",
+      "rc book",
+      "insurance",
+      "travel insurance",
+      "vaccination certificate",
+      "permit",
+      "photocopies",
+      "passport photos",
+      "wallet",
+      "purse",
+      "cash",
+      "money",
+      "coins",
+      "atm card",
+      "debit card",
+      "credit card",
+      "forex card",
+      "currency",
+      "cheque book",
+      "keys",
+      "house keys",
+      "car keys",
+      "office id",
+      "student id",
+      "visiting cards",
+      "document pouch",
+      "address list"
+    ]],
+    ["Books & stationery", [
+      "textbook",
+      "comics",
+      "audiobook",
+      "travel journal",
+      "planner",
+      "calendar",
+      "pens",
+      "gel pen",
+      "fountain pen",
+      "ink",
+      "refill",
+      "ruler",
+      "geometry box",
+      "calculator",
+      "paper",
+      "a4 sheets",
+      "clipboard",
+      "post-its",
+      "tape for paper",
+      "paper clips",
+      "binder clips",
+      "drawing book",
+      "watercolours",
+      "brushes for painting",
+      "bookmark",
+      "reading light",
+      "dictionary",
+      "map",
+      "books",
+      "book",
+      "novel",
+      "guidebook",
+      "magazine",
+      "kindle",
+      "e-reader",
+      "notebook",
+      "diary",
+      "journal",
+      "pen",
+      "pencil",
+      "eraser",
+      "sharpener",
+      "highlighter",
+      "markers",
+      "sticky notes",
+      "files",
+      "folder",
+      "notepad",
+      "colours",
+      "sketchbook",
+      "crayons",
+      "stapler",
+      "scissors for paper",
+      "glue stick",
+      "envelopes",
+      "religious book",
+      "gita",
+      "prayer book"
+    ]],
+    ["Food & snacks", [
+      "food",
+      "snacks",
+      "dry fruits",
+      "almonds",
+      "cashews",
+      "walnuts",
+      "raisins",
+      "dates",
+      "anjeer",
+      "figs",
+      "pistachios",
+      "makhana",
+      "chikki",
+      "biscuits",
+      "cookies",
+      "rusk",
+      "namkeen",
+      "chips",
+      "bhujia",
+      "mathri",
+      "khakhra",
+      "thepla",
+      "theplas",
+      "laddoo",
+      "sweets",
+      "chocolate",
+      "energy bars",
+      "protein bars",
+      "instant noodles",
+      "maggi",
+      "poha",
+      "upma mix",
+      "oats",
+      "muesli",
+      "cereal",
+      "bread",
+      "peanut butter",
+      "jam",
+      "honey",
+      "jaggery",
+      "sugar",
+      "salt",
+      "pickle",
+      "chutney",
+      "masala",
+      "spices",
+      "tea",
+      "tea bags",
+      "coffee",
+      "milk powder",
+      "fruits",
+      "apples",
+      "bananas",
+      "lemons",
+      "ginger",
+      "garlic",
+      "rice",
+      "dal",
+      "atta",
+      "ghee",
+      "oil",
+      "cheese",
+      "juice",
+      "tetra pack",
+      "glucose biscuits",
+      "electrolyte powder"
+    ]],
+    ["Bedding & linen", [
+      "sheets",
+      "fitted sheet",
+      "flat sheet",
+      "bedspread",
+      "bolster",
+      "bolster cover",
+      "cushion",
+      "cushion cover",
+      "quilt cover",
+      "blanket cover",
+      "sleeping mat",
+      "inflatable pillow",
+      "camping pillow",
+      "floor mattress",
+      "air mattress",
+      "chatai",
+      "durrie",
+      "table cloth",
+      "napkins",
+      "kitchen towel",
+      "beach towel",
+      "bathrobe",
+      "bedding",
+      "blanket",
+      "quilt",
+      "razai",
+      "dohar",
+      "comforter",
+      "duvet",
+      "bedsheet",
+      "bed cover",
+      "pillow",
+      "pillow cover",
+      "pillowcase",
+      "mattress",
+      "mattress topper",
+      "sleeping bag",
+      "sleeping bag liner",
+      "travel pillow",
+      "neck pillow",
+      "bath towel",
+      "hand towel",
+      "towels",
+      "mosquito net",
+      "curtains",
+      "eye mask",
+      "ear plugs",
+      "shawl for sleeping"
+    ]],
+    ["Kitchen", [
+      "kitchen",
+      "water bottle",
+      "bottle",
+      "copper bottle",
+      "steel bottle",
+      "flask",
+      "thermos",
+      "tumbler",
+      "glass",
+      "mug",
+      "cup",
+      "plate",
+      "bowl",
+      "spoon",
+      "fork",
+      "knife",
+      "cutlery",
+      "spork",
+      "lunch box",
+      "tiffin",
+      "dabba",
+      "containers",
+      "pressure cooker",
+      "pan",
+      "kadai",
+      "pot",
+      "induction",
+      "electric cooker",
+      "spatula",
+      "ladle",
+      "chopping board",
+      "peeler",
+      "can opener",
+      "kettle",
+      "tea strainer",
+      "dish soap",
+      "scrubber",
+      "matchbox",
+      "lighter",
+      "foil",
+      "cling wrap",
+      "zip lock containers",
+      "water purifier",
+      "filter bottle"
+    ]],
+    ["Accessories", [
+      "reading glasses",
+      "sunglasses case",
+      "spectacle case",
+      "contact lenses",
+      "wristwatch",
+      "smart ring",
+      "pendant",
+      "nose pin",
+      "toe rings",
+      "payal",
+      "hair clip",
+      "scrunchie",
+      "headband",
+      "dupatta pin",
+      "safety pin for saree",
+      "beret",
+      "fedora",
+      "baseball cap",
+      "gloves for driving",
+      "pocket square",
+      "wallet chain",
+      "sling purse",
+      "fanny pack",
+      "lanyard",
+      "neck warmer",
+      "ear muffs",
+      "rain hat",
+      "fan",
+      "hand fan",
+      "accessories",
+      "sunglasses",
+      "glasses",
+      "spectacles",
+      "watch",
+      "jewellery",
+      "earrings",
+      "necklace",
+      "bangles",
+      "bracelet",
+      "ring",
+      "chain",
+      "mangalsutra",
+      "anklet",
+      "hair band",
+      "cap",
+      "hat",
+      "sun hat",
+      "belt",
+      "tie pin",
+      "cufflinks",
+      "umbrella",
+      "handkerchief",
+      "bandana",
+      "buff",
+      "mask",
+      "face mask",
+      "keychain",
+      "brooch",
+      "clutch"
+    ]],
+    ["Bags & organisers", [
+      "cabin bag",
+      "check-in bag",
+      "travel bag",
+      "hiking backpack",
+      "school bag",
+      "messenger bag",
+      "camera bag",
+      "toiletry pouch",
+      "cosmetic pouch",
+      "jewellery pouch",
+      "cable organiser",
+      "shoe pouch",
+      "travel organiser",
+      "compression bags",
+      "vacuum bags",
+      "zip pouches",
+      "mesh bags",
+      "drawstring bag",
+      "foldable bag",
+      "jhola",
+      "potli",
+      "travel wallet",
+      "passport holder",
+      "neck pouch",
+      "bag tags",
+      "tsa lock",
+      "combination lock",
+      "luggage strap",
+      "luggage scale",
+      "trolley bag",
+      "bags",
+      "backpack",
+      "daypack",
+      "rucksack",
+      "suitcase",
+      "trolley",
+      "duffel bag",
+      "sling bag",
+      "handbag",
+      "tote bag",
+      "laptop bag",
+      "packing cubes",
+      "pouch",
+      "ziplock bags",
+      "plastic bags",
+      "shopping bag",
+      "laundry bag",
+      "dry bag",
+      "rain cover",
+      "luggage lock",
+      "padlock",
+      "cable lock",
+      "luggage tag",
+      "money belt",
+      "waist pouch",
+      "garment bag",
+      "carry bag"
+    ]],
+    ["Outdoors & sport", [
+      "trekking stick",
+      "sleeping bag for camping",
+      "camping chair",
+      "camping table",
+      "hammock",
+      "lantern",
+      "camp light",
+      "bear spray",
+      "water filter",
+      "purification tablets",
+      "first aid for trek",
+      "gaiter",
+      "rain poncho for trek",
+      "trekking gloves",
+      "balaclava",
+      "snow goggles",
+      "skis",
+      "snowboard",
+      "ski gloves",
+      "wetsuit",
+      "surfboard",
+      "kayak paddle",
+      "dumbbells",
+      "jump rope",
+      "gym bag",
+      "sports shoes for gym",
+      "shin guards",
+      "tennis racket",
+      "shuttlecocks",
+      "cricket ball",
+      "cards for games",
+      "board game",
+      "kite",
+      "sports bottle",
+      "cooler box",
+      "ice box",
+      "picnic mat",
+      "picnic basket",
+      "bike lock",
+      "bicycle pump",
+      "trekking poles",
+      "walking stick",
+      "tent",
+      "camping mat",
+      "yoga mat",
+      "headlamp",
+      "compass",
+      "whistle",
+      "carabiner",
+      "rope",
+      "gaiters",
+      "crampons",
+      "ice axe",
+      "microspikes",
+      "binoculars",
+      "swimming goggles",
+      "swim cap",
+      "life jacket",
+      "snorkel",
+      "fins",
+      "cycling helmet",
+      "helmet",
+      "gym gloves",
+      "skipping rope",
+      "resistance band",
+      "football",
+      "badminton racket",
+      "cricket bat",
+      "frisbee",
+      "hydration pack",
+      "trekking bag",
+      "camp stove",
+      "fishing rod",
+      "multi tool",
+      "pocket knife"
+    ]],
+    ["Laundry & cleaning", [
+      "liquid detergent",
+      "detergent pods",
+      "bar soap for clothes",
+      "bleach",
+      "starch",
+      "drying rack",
+      "laundry basket",
+      "bucket",
+      "mug for bathing",
+      "scrub brush",
+      "dishcloth",
+      "sponge",
+      "wipes for surfaces",
+      "dustpan",
+      "vacuum",
+      "air freshener",
+      "naphthalene balls",
+      "insect spray",
+      "hit spray",
+      "cockroach gel",
+      "rat trap",
+      "shoe cleaner",
+      "fabric spray",
+      "steam iron",
+      "ironing board",
+      "detergent",
+      "washing powder",
+      "laundry soap",
+      "fabric softener",
+      "hangers",
+      "clothes pegs",
+      "clothesline",
+      "laundry net",
+      "stain remover",
+      "lint roller",
+      "iron",
+      "travel iron",
+      "sewing kit",
+      "safety pins",
+      "needle and thread",
+      "cleaning cloth",
+      "duster",
+      "broom",
+      "mop",
+      "disinfectant",
+      "toilet cleaner",
+      "room freshener",
+      "garbage bags",
+      "phenyl"
+    ]],
+    ["Baby & kids", [
+      "baby bath",
+      "baby shampoo",
+      "baby soap",
+      "baby towel",
+      "swaddle",
+      "muslin cloth",
+      "nappy cream",
+      "diaper bag",
+      "bottle sterilizer",
+      "breast pump",
+      "nursing cover",
+      "baby monitor",
+      "baby food maker",
+      "sippy cup",
+      "kids tablet",
+      "kids headphones",
+      "story books",
+      "crayons for kids",
+      "puzzle",
+      "lego",
+      "building blocks",
+      "doll",
+      "toy car",
+      "rattle",
+      "car seat",
+      "high chair",
+      "baby sling",
+      "night light",
+      "kids medicine",
+      "gripe water",
+      "diapers",
+      "nappies",
+      "baby wipes",
+      "baby food",
+      "formula",
+      "feeding bottle",
+      "sipper",
+      "bib",
+      "baby clothes",
+      "baby blanket",
+      "pacifier",
+      "teether",
+      "baby lotion",
+      "baby powder",
+      "rash cream",
+      "stroller",
+      "pram",
+      "baby carrier",
+      "toys",
+      "soft toy",
+      "colouring book",
+      "kids snacks",
+      "school books",
+      "baby oil",
+      "changing mat",
+      "potty seat"
+    ]],
+    ["Gifts", [
+      "gift box",
+      "gift hamper",
+      "gift wrap",
+      "greeting card",
+      "shagun",
+      "cash envelope",
+      "chocolate hamper",
+      "perfume gift",
+      "sweets for relatives",
+      "local specialities",
+      "pickle jars for family",
+      "silk saree gift",
+      "shawl gift",
+      "photo frame",
+      "showpiece",
+      "idol",
+      "rakhi",
+      "holi colours",
+      "diwali gifts",
+      "eid gifts",
+      "christmas presents",
+      "birthday gift",
+      "tirth prasad",
+      "temple offerings",
+      "flowers for puja",
+      "rudraksha",
+      "rosary",
+      "mala",
+      "kumkum",
+      "haldi",
+      "camphor",
+      "kalash",
+      "gifts",
+      "presents",
+      "sweets box",
+      "mithai",
+      "dry fruit box",
+      "souvenirs",
+      "shagun envelope",
+      "gift for host",
+      "chocolates box",
+      "flowers",
+      "return gifts",
+      "wedding gift",
+      "prasad",
+      "puja items",
+      "agarbatti",
+      "diya",
+      "coconut",
+      "chunri",
+      "offerings"
+    ]]
   ];
 
   // src/application/reader/vocabulary.ts
@@ -2480,7 +3404,7 @@
     ["noting", ["note", "make a note", "make note", "note that", "note down", "quick note", "noted", "journal"]],
     ["planning", ["plan", "plans to", "plan to", "planning to", "plan is to", "the plan is"]],
     ["before", ["before i go", "before we go", "before i leave", "before we leave", "before leaving", "before the trip", "before the journey", "before we start", "before go", "before leave", "before trip"]],
-    ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my", "carry", "bring my", "take my", "need to carry", "need to pack"]],
+    ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my", "carry", "bring my", "take my", "need to carry", "need to pack", "packing list", "pack list", "things to pack", "stuff to pack", "to pack", "to carry", "carrying", "bringing", "taking my"]],
     // The kinds of document the app keeps, by name: they make a document only with a reference ("passport Z1234567").
     ["document", ["passport", "visa", "ticket", "boarding pass", "pnr", "booking", "reservation", "voucher", "insurance", "permit", "licence", "license", "policy", "aadhaar", "pan card", "id card"]],
     ["buy", ["buy", "get", "borrow"]],
@@ -2517,10 +3441,10 @@
     return text.split(/[^\p{L}\p{N}'’-]+/u).filter((word) => word && !grammarOf(word.toLowerCase().replace(/[’]/g, "'")).length).map(stem).filter(Boolean);
   }
   function soundKey(word) {
-    const key2 = stem(word).replace(/ksh|x/g, "ks").replace(/ph/g, "f").replace(/ck|q/g, "k").replace(/c(?=[eiy])/g, "s").replace(/c/g, "k").replace(/sh/g, "s").replace(/([bdgjkpt])h/g, "$1").replace(/w/g, "v").replace(/z/g, "j").replace(/ee|ie|ea|ii/g, "i").replace(/oo|ou|uu/g, "u").replace(/aa/g, "a").replace(/y(?=[^aeiou]|$)/g, "i").replace(/(.)\1+/g, "$1");
-    return key2.length > 2 && key2.endsWith("h") ? key2.slice(0, -1) : key2;
+    const key3 = stem(word).replace(/ksh|x/g, "ks").replace(/ph/g, "f").replace(/ck|q/g, "k").replace(/c(?=[eiy])/g, "s").replace(/c/g, "k").replace(/sh/g, "s").replace(/([bdgjkpt])h/g, "$1").replace(/w/g, "v").replace(/z/g, "j").replace(/ee|ie|ea|ii/g, "i").replace(/oo|ou|uu/g, "u").replace(/aa/g, "a").replace(/y(?=[^aeiou]|$)/g, "i").replace(/(.)\1+/g, "$1");
+    return key3.length > 2 && key3.endsWith("h") ? key3.slice(0, -1) : key3;
   }
-  var skeleton = (key2) => key2.charAt(0) + key2.slice(1).replace(/[aeiou]/g, "");
+  var skeleton = (key3) => key3.charAt(0) + key3.slice(1).replace(/[aeiou]/g, "");
   var rows = [new Int32Array(32), new Int32Array(32), new Int32Array(32)];
   function slipDistance(a, b, most = 2) {
     if (Math.abs(a.length - b.length) > most) return most + 1;
@@ -2595,9 +3519,9 @@
     const bySound = /* @__PURE__ */ new Map();
     const bySkeleton = /* @__PURE__ */ new Map();
     for (const word of vocabulary) {
-      const key2 = soundKey(word);
-      bySound.set(key2, [...bySound.get(key2) ?? [], word]);
-      const bones = skeleton(key2);
+      const key3 = soundKey(word);
+      bySound.set(key3, [...bySound.get(key3) ?? [], word]);
+      const bones = skeleton(key3);
       if (bones.replace(/[aeiou]/g, "").length >= 3) bySkeleton.set(bones, [...bySkeleton.get(bones) ?? [], word]);
     }
     const remembered3 = /* @__PURE__ */ new Map();
@@ -2612,9 +3536,9 @@
       if (documents.has(word)) offer(word, "exact", MATCH_COSTS.exact);
       for (const { word: other, distance } of tree.within(word, slipsAllowed(word))) if (distance > 0) offer(other, "spelling", MATCH_COSTS.spelling * distance);
       if (word.length >= 3) {
-        const key2 = soundKey(word);
-        for (const other of bySound.get(key2) ?? []) offer(other, "sound", MATCH_COSTS.sound);
-        for (const other of bySkeleton.get(skeleton(key2)) ?? []) offer(other, "sound", MATCH_COSTS.sound);
+        const key3 = soundKey(word);
+        for (const other of bySound.get(key3) ?? []) offer(other, "sound", MATCH_COSTS.sound);
+        for (const other of bySkeleton.get(skeleton(key3)) ?? []) offer(other, "sound", MATCH_COSTS.sound);
       }
       const asked = found.size ? [] : meant(word);
       if (meaning && asked.length) {
@@ -2682,16 +3606,13 @@
   }
 
   // src/application/grouping.ts
-  var STARTER = [
-    ...CATEGORY_KEYWORDS,
-    ["Food", ["food", "snacks", "almonds", "nuts", "biscuits", "chocolate", "fruit", "bread", "tea", "coffee", "noodles", "chips", "cheese", "honey", "sugar", "dates", "oats", "cereal", "juice", "rice", "dal", "pickle", "spices", "seeds"]],
-    ["Bedding", ["bedding", "blanket", "bedsheet", "sheet", "pillow", "pillowcase", "quilt", "mattress", "sleeping bag", "duvet", "linen", "comforter", "bedspread"]]
-  ];
+  var STARTER = STARTER_GROUPS;
   var GROUP_NEAR = 0.65;
   var GROUP_SURE = 0.85;
-  var GROUP_NEAR_IN_MEANING = 0.85;
+  var GROUP_NEAR_IN_MEANING = 0.8;
   var GROUP_MARGIN = 0.1;
   var LINE_SHARE = 2 / 3;
+  var NEIGHBOURS = 2;
   function wordsOf(name) {
     return name.toLowerCase().split(/[^\p{L}]+/u).filter((word) => word.length > 1 && !grammarOf(word).length);
   }
@@ -2699,13 +3620,19 @@
   function grouper({ library = [], meaning }, limits = {}) {
     const { near: NEAR = GROUP_NEAR, nearInMeaning: NEAR_IN_MEANING = GROUP_NEAR_IN_MEANING, sure: SURE = GROUP_SURE, margin: MARGIN = GROUP_MARGIN } = limits;
     const nearWords = (a, b, byMeaning) => {
-      if (a === b || stem(a) === stem(b)) return 1;
-      const most = Math.min(slipsAllowed2(a), slipsAllowed2(b));
-      if (most && slipDistance(a, b, most) <= most) return 0.95;
-      return meaning && byMeaning ? Math.max(0, meaning.similarity(a, b), meaning.similarity(stem(a), stem(b))) : 0;
+      const [x, y] = [stem(a), stem(b)];
+      if (a === b) return 1;
+      if (x === y) return 0.98;
+      const most = Math.min(slipsAllowed2(x), slipsAllowed2(y));
+      if (most && slipDistance(x, y, most) <= most) return 0.95;
+      if (x.length >= 4 && y.length >= 4 && soundKey(x) === soundKey(y)) return 0.95;
+      if (Math.min(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x))) return 0.9;
+      return meaning && byMeaning ? Math.max(0, meaning.similarity(a, b), meaning.similarity(x, y)) : 0;
     };
     const near = (a, b, byMeaning = false) => {
       if (!a.length || !b.length) return 0;
+      if (a.length > 1 && b.length === 1 && a.join("") === b[0]) return 1;
+      if (b.length > 1 && a.length === 1 && b.join("") === a[0]) return 1;
       const across = (x, y) => x.reduce((sum2, word) => sum2 + Math.max(...y.map((other2) => nearWords(word, other2, byMeaning))), 0) / x.length;
       const one = across(a, b);
       const other = across(b, a);
@@ -2744,8 +3671,8 @@
     }
     const remembered3 = /* @__PURE__ */ new Map();
     const groupFor = (name) => {
-      const key2 = name.toLowerCase();
-      if (remembered3.has(key2)) return remembered3.get(key2);
+      const key3 = name.toLowerCase();
+      if (remembered3.has(key3)) return remembered3.get(key3);
       const words2 = wordsOf(name);
       let guess;
       const score = (byMeaning) => [...groups.entries()].map(([group, { examples, yours: own }]) => {
@@ -2764,22 +3691,33 @@
         if (first && first.mine >= 0.95) guess = { group: first.group, sure: true, by: "yours" };
         else if (first && first.top >= floor) {
           const margin = first.top - (second?.top ?? 0);
-          guess = { group: first.group, sure: first.top >= SURE && margin >= MARGIN, by: "near" };
+          guess = { group: first.group, sure: floor === NEAR && first.top >= SURE && margin >= MARGIN, by: "near" };
         }
       }
       if (remembered3.size > 2e3) remembered3.clear();
-      remembered3.set(key2, guess);
+      remembered3.set(key3, guess);
       return guess;
     };
     const groupLine = (names) => {
       const guesses = names.map(groupFor);
       return guesses.map((guess, index) => {
         if (guess) return guess;
-        const others = guesses.filter((other, at) => at !== index && other);
         const votes = /* @__PURE__ */ new Map();
-        for (const other of others) if (other) votes.set(other.group, (votes.get(other.group) ?? 0) + 1);
+        let weight = 0;
+        for (let offset = -NEIGHBOURS; offset <= NEIGHBOURS; offset += 1) {
+          const other = offset ? guesses[index + offset] : void 0;
+          if (!other) continue;
+          const each = 1 / Math.abs(offset);
+          weight += each;
+          votes.set(other.group, (votes.get(other.group) ?? 0) + each);
+        }
         const [top] = [...votes.entries()].sort((x, y) => y[1] - x[1]);
-        return top && others.length >= 2 && top[1] >= LINE_SHARE * others.length ? { group: top[0], sure: false, by: "line" } : void 0;
+        if (top && weight >= 1.5 && top[1] >= LINE_SHARE * weight) return { group: top[0], sure: false, by: "line" };
+        const others = guesses.filter((other, at) => at !== index && other);
+        const count = /* @__PURE__ */ new Map();
+        for (const other of others) if (other) count.set(other.group, (count.get(other.group) ?? 0) + 1);
+        const [most] = [...count.entries()].sort((x, y) => y[1] - x[1]);
+        return most && others.length >= 2 && most[1] >= LINE_SHARE * others.length ? { group: most[0], sure: false, by: "line" } : void 0;
       });
     };
     return { groupFor, groupLine };
@@ -2798,9 +3736,9 @@
       const group = item.category?.trim() ?? "";
       return group && group.toLowerCase() !== "miscellaneous" ? [{ name: item.name, group }] : [];
     });
-    const key2 = library.map((example) => `${example.name}\0${example.group}`).join("");
-    const made = last && last.key === key2 && last.meaning === settings.meaning ? last.made : grouper({ library, ...settings.meaning ? { meaning: settings.meaning } : {} });
-    last = { key: key2, meaning: settings.meaning, made };
+    const key3 = library.map((example) => `${example.name}\0${example.group}`).join("");
+    const made = last && last.key === key3 && last.meaning === settings.meaning ? last.made : grouper({ library, ...settings.meaning ? { meaning: settings.meaning } : {} });
+    last = { key: key3, meaning: settings.meaning, made };
     return made.groupLine(names);
   }
 
@@ -3240,26 +4178,6 @@
     if (!items.length || !group && items.length < 2) return void 0;
     return { ...group ? { group } : {}, items };
   }
-  function listBlock(input, context) {
-    if (!/[;\r\n]|\.\s+\p{Lu}/u.test(input)) return void 0;
-    const parts2 = input.split(/\s*[;\r\n]+\s*|(?<=[\p{L}\d)?])\.\s+(?=\p{Lu})/u).map((part) => tidy(part.replace(/^\s*[-*•]\s+/, ""))).filter((part) => MEANINGFUL.test(part));
-    if (parts2.length < 2) return void 0;
-    const lines = [];
-    for (const part of parts2) {
-      if (CURRENCY_WORD.test(part)) return void 0;
-      const heading = GROUP_HEADING.exec(part);
-      const named = heading?.[1] && heading[2] && !EXPLICIT_PREFIX.test(part) ? heading[1] : void 0;
-      const body = named && heading?.[2] ? heading[2] : part;
-      if (!body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS).every((name) => name.trim().split(/\s+/).length <= 5)) return void 0;
-      if (spansDays(part) || findWhen(part, context)) return void 0;
-      const items2 = splitThings(body).map(thingFrom).filter((item) => item !== void 0);
-      if (!items2.length) return void 0;
-      lines.push({ ...named ? { group: sentence(named) } : {}, items: items2 });
-    }
-    if (!lines.some((line) => line.group) && !lines.every((line) => line.items.length >= 2)) return void 0;
-    const items = lines.flatMap((line) => line.items);
-    return { kind: "thing", text: items.map((item) => item.name).join(", "), items, lists: lines };
-  }
   function parseList(text) {
     return text.split(/\r?\n/).flatMap((raw) => {
       const line = tidy(raw.replace(/^\s*[-*•]\s+/, ""));
@@ -3372,8 +4290,6 @@
     return void 0;
   }
   function parseCapture(input, context) {
-    const block = listBlock(input, context);
-    if (block) return block;
     const text = tidy(input);
     const remind = REMIND.exec(text);
     const reminded = remind && remind.index > 0 ? readCapture(text.slice(0, remind.index), context) : void 0;
@@ -5130,7 +6046,7 @@
       name: "thing",
       kind: "thing",
       base: "frame.thing",
-      use: (piece2) => is(piece2, "quantity") ? piece2.features : piece2.value.kind === "record" ? piece2.value.hits.some((hit) => hit.record.kind === "thing") ? ["thing.known", ...piece2.features.slice(1)] : void 0 : judged(piece2) ? [...plain(piece2) ?? [], "thing.judged"] : cue(piece2, "pack") ? ["thing.pack"] : cue(piece2, "buy") ? ["thing.buy"] : cue(piece2, "bought") ? ["thing.bought"] : is(piece2, "mark") ? ["mark"] : grammar(piece2, "subject", "helper", "question", "negation") ? [...plain(piece2) ?? [], "thing.clause"] : grammar(piece2, "determiner", "preposition", "conjunction") && !(piece2.value.kind === "word" && (piece2.value.word === "of" || piece2.value.listed)) ? [...plain(piece2) ?? [], "thing.function"] : form(piece2, "past") ? [...plain(piece2) ?? [], "thing.verb"] : piece2.value.kind === "word" && piece2.value.listed ? ["thing.listed"] : plain(piece2)
+      use: (piece2) => is(piece2, "quantity") ? piece2.features : piece2.value.kind === "record" ? piece2.value.hits.some((hit) => hit.record.kind === "thing") ? ["thing.known", ...piece2.features.slice(1)] : void 0 : judged(piece2) ? [...plain(piece2) ?? [], "thing.judged"] : cue(piece2, "pack") ? ["thing.pack"] : cue(piece2, "buy") ? ["thing.buy"] : cue(piece2, "bought") ? ["thing.bought"] : is(piece2, "mark") ? ["mark"] : piece2.value.kind === "word" && piece2.value.opens ? ["thing.listed"] : grammar(piece2, "subject", "helper", "question", "negation") ? [...plain(piece2) ?? [], "thing.clause"] : grammar(piece2, "determiner", "preposition", "conjunction") && !(piece2.value.kind === "word" && (piece2.value.word === "of" || piece2.value.listed)) ? [...plain(piece2) ?? [], "thing.function"] : form(piece2, "past") ? [...plain(piece2) ?? [], "thing.verb"] : grammar(piece2, "filler") ? plain(piece2) : piece2.value.kind === "word" && piece2.value.listed ? ["thing.listed"] : plain(piece2)
     },
     {
       name: "note",
@@ -5343,6 +6259,78 @@
     return void 0;
   }
 
+  // src/application/reader/items.ts
+  var key2 = (words2) => words2.map(stem).join(" ");
+  var STARTER_NAMES = new Set(STARTER_GROUPS.flatMap(([, examples]) => examples.map((example) => key2(example.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean)))));
+  function itemKnowledge(yours = []) {
+    const names = new Set(yours.map((name) => key2(name.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean))));
+    return { knows: (words2) => {
+      const k = key2(words2);
+      return STARTER_NAMES.has(k) || names.has(k);
+    } };
+  }
+  var NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, a: 1, an: 1 };
+  var MEASURES = /^(?:pairs?|sets?|packets?|pieces?|pcs)$/;
+  var SPLIT_COSTS = { known: 0.5, describing: 0.5, describingThing: 0.6, unknown: 1, unknownMore: 0.5 };
+  function splitThings2(words2, knowledge, COST = SPLIT_COSTS) {
+    const stretches = [];
+    let current = { words: [] };
+    const close = () => {
+      if (current.words.length) stretches.push(current);
+      current = { words: [] };
+    };
+    for (let at = 0; at < words2.length; at += 1) {
+      const written = words2[at] ?? "";
+      const lower = written.toLowerCase();
+      const count = /^\d{1,3}$/.test(lower) ? Number(lower) : /^x\d{1,3}$/.test(lower) ? void 0 : NUMBER_WORDS[lower];
+      const roles2 = grammarOf(lower);
+      if (count !== void 0 && words2[at + 1] && !grammarOf((words2[at + 1] ?? "").toLowerCase()).length) {
+        close();
+        if (lower !== "a" && lower !== "an") current.quantity = count;
+        continue;
+      }
+      const after = /^x(\d{1,3})$/.exec(lower);
+      if (after?.[1]) {
+        current.quantity = Number(after[1]);
+        close();
+        continue;
+      }
+      if (MEASURES.test(lower) && words2[at + 1]?.toLowerCase() === "of") {
+        at += 1;
+        continue;
+      }
+      if (roles2.length && lower !== "of" && !roles2.every((role) => role === "general")) {
+        close();
+        continue;
+      }
+      current.words.push(written);
+    }
+    close();
+    const things = [];
+    for (const stretch of stretches) {
+      const lower = stretch.words.map((word) => word.toLowerCase());
+      const n = lower.length;
+      const best = [{ cost: 0, from: -1 }];
+      for (let end = 1; end <= n; end += 1) {
+        best[end] = { cost: Infinity, from: -1 };
+        for (let start = Math.max(0, end - 3); start < end; start += 1) {
+          const phrase = lower.slice(start, end);
+          const head = phrase.slice(-1);
+          const cost = knowledge.knows(phrase) ? COST.known : phrase.length === 1 ? COST.unknown : knowledge.knows(head) ? COST.known + phrase.slice(0, -1).reduce((sum2, word) => sum2 + (knowledge.knows([word]) ? COST.describingThing : COST.describing), 0) : COST.unknown + COST.unknownMore * (phrase.length - 1);
+          const total = (best[start]?.cost ?? Infinity) + cost;
+          if (total < (best[end]?.cost ?? Infinity)) best[end] = { cost: total, from: start };
+        }
+      }
+      const cuts = [];
+      for (let end = n; end > 0; end = best[end]?.from ?? 0) cuts.unshift([best[end]?.from ?? 0, end]);
+      cuts.forEach(([start, end], index) => {
+        const name = stretch.words.slice(start, end).join(" ");
+        things.push({ name, ...index === 0 && stretch.quantity !== void 0 && stretch.quantity > 1 ? { quantity: stretch.quantity } : {} });
+      });
+    }
+    return things.length >= 2 ? things : void 0;
+  }
+
   // src/application/reader/details.ts
   var pad2 = (value) => String(value).padStart(2, "0");
   var isWord = (piece2) => piece2.value.kind === "word";
@@ -5492,10 +6480,43 @@
     const leading = cueAt >= 0 && path.pieces.slice(0, cueAt).every((piece2) => empty(piece2) || roles(piece2).length > 0);
     if (cue2 && leading) {
       const rest = wordsOf2(lattice, path.pieces.slice(cueAt + 1)).replace(/^(?:a|an|some|the|new)\s+/i, "");
-      const read = captureAs(rest || text, "thing", context);
-      return cueRole(cue2) === "bought" ? { ...read, acquired: true } : { ...read, toGet: true };
+      const read2 = captureAs(rest || text, "thing", context);
+      return cueRole(cue2) === "bought" ? { ...read2, acquired: true } : { ...read2, toGet: true };
     }
-    return captureAs(titled(wordsOf2(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
+    const read = captureAs(titled(wordsOf2(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
+    return runOfThings(read, path, lattice, context) ?? read;
+  }
+  var knowledgeMade = /* @__PURE__ */ new WeakMap();
+  var NONE = {};
+  function knowledgeFor(things, records2) {
+    const outer = things ?? NONE;
+    const inner = records2 ?? NONE;
+    let byRecords = knowledgeMade.get(outer);
+    if (!byRecords) knowledgeMade.set(outer, byRecords = /* @__PURE__ */ new WeakMap());
+    let made = byRecords.get(inner);
+    if (!made) byRecords.set(inner, made = itemKnowledge([...things ?? [], ...records2?.kept.filter((record) => record.kind === "thing").map((record) => record.name) ?? []]));
+    return made;
+  }
+  function runOfThings(read, path, lattice, context) {
+    const knowledge = knowledgeFor(context.things, context.records);
+    const cut = (words3) => words3.length >= 3 ? splitThings2(words3, knowledge) : void 0;
+    if (read.items?.length) {
+      let changed = false;
+      const items2 = read.items.flatMap((item) => {
+        const parts3 = cut(item.name.split(/\s+/));
+        if (!parts3) return [item];
+        changed = true;
+        return parts3.map((part) => ({ name: sentence(part.name), ...part.quantity ? { quantity: part.quantity } : {} }));
+      });
+      return changed ? { ...read, text: items2.map((item) => item.name).join(", "), items: items2 } : void 0;
+    }
+    const pieces = path.pieces.filter((piece2) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !["pack", "buy", "bought"].includes(cueRole(piece2) ?? ""));
+    const words2 = wordsOf2(lattice, pieces).split(/\s+/).filter((word) => /[\p{L}\d]/u.test(word));
+    const parts2 = cut(words2);
+    if (!parts2) return void 0;
+    const items = parts2.map((part) => ({ name: sentence(part.name), ...part.quantity ? { quantity: part.quantity } : {} }));
+    const { quantity: _quantity, category: _category, ...rest } = read;
+    return { ...rest, text: items.map((item) => item.name).join(", "), items };
   }
   function detailsOf(text, kind, path, lattice, context) {
     if (!path) return captureAs(text, kind, context);
@@ -5538,6 +6559,8 @@
   }
   var structural = (part) => TIME.test(part) || rolesOf(part).length > 0 || grammarOf(part).some((role) => role !== "preposition" && role !== "filler" && role !== "general");
   var partable = (part) => part.length >= 3 ? true : part.length === 2 && grammarOf(part).length > 0 && !grammarOf(part).includes("filler");
+  var ONSETS = /^(?:[aeiouy]|[bcdfghjklmnpqrstvwxz][aeiouy]|bh|bl|br|ch|cl|cr|dh|dr|dw|fl|fr|gh|gl|gr|gw|jh|kh|kl|kn|kr|ph|pl|pr|ps|qu|sc|sh|sk|sl|sm|sn|sp|sq|st|sv|sw|th|tr|ts|tw|vr|wh|wr)/;
+  var beginsAsWord = (letters) => ONSETS.test(letters);
   var agrees = (parts2) => parts2.every((part, index) => part !== "an" || /^[aeiouh]/.test(parts2[index + 1] ?? "a"));
   function segment(word, lexicon) {
     if (word.length < 5 || !/^[a-z]+$/.test(word) || lexicon.cost(word) !== void 0 || lexicon.resembles(word)) return void 0;
@@ -5560,7 +6583,7 @@
     for (let cut = word.length - 4; cut >= 2; cut -= 1) {
       const head = word.slice(0, cut);
       const tail = word.slice(cut);
-      if (partable(head) && (rolesOf(head).length || TIME.test(head) || grammarOf(head).includes("determiner") && agrees([head, tail]) || grammarOf(head).includes("preposition") && TIME.test(tail))) return [head, tail];
+      if (partable(head) && (rolesOf(head).length || TIME.test(head) || grammarOf(head).includes("determiner") && agrees([head, tail]) && tail.length >= 5 && beginsAsWord(tail) || grammarOf(head).includes("preposition") && TIME.test(tail))) return [head, tail];
     }
     for (let cut = 4; cut <= word.length - 3; cut += 1) {
       const head = word.slice(0, cut);
@@ -5598,11 +6621,11 @@
   var LONGEST_WHEN = 5;
   var remembered = /* @__PURE__ */ new Map();
   function rememberedIn(kind, said, context, read) {
-    const key2 = `${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`;
-    if (remembered.has(key2)) return remembered.get(key2);
+    const key3 = `${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`;
+    if (remembered.has(key3)) return remembered.get(key3);
     const value = read();
     if (remembered.size > 1e3) remembered.clear();
-    remembered.set(key2, value);
+    remembered.set(key3, value);
     return value;
   }
   var TIME_UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)$/;
@@ -5683,7 +6706,7 @@
   var LONGEST_SPAN = 6;
   var LEVEL_FEATURE = { exact: [], spelling: ["slip"], sound: ["name.sound"], meaning: ["record.meaning"] };
   var DAY_WORD = /^(?:today|tonight|tomorrow|tmrw|tmr|yesterday|sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/;
-  var NUMBER_WORDS = {
+  var NUMBER_WORDS2 = {
     one: 1,
     two: 2,
     three: 3,
@@ -5751,7 +6774,7 @@
     let to = from;
     while (to < tokens.length) {
       const word = tokens[to]?.lower ?? "";
-      const unit = NUMBER_WORDS[word];
+      const unit = NUMBER_WORDS2[word];
       const scale = SCALES[word];
       if (unit !== void 0) current += unit;
       else if (scale !== void 0 && (current || total)) {
@@ -5804,12 +6827,20 @@
   }
   function onlyNames(tokens) {
     const content2 = tokens.filter((token2) => !token2.mark);
-    if (content2.length < 2 || content2.length > 12) return false;
-    return content2.every((token2) => {
+    if (content2.length < 2) return false;
+    return content2.every((token2, at) => {
       const roles2 = grammarOf(token2.lower);
+      const next = content2[at + 1];
+      const named = next && !grammarOf(next.lower).length && !/^\d/.test(next.text);
       if (roles2.some((role) => role === "subject" || role === "helper" || role === "question" || role === "negation")) return false;
-      if (formsOf(token2.lower).some((form2) => form2 !== "gerund") || rolesOf(token2.lower).length || /\d/.test(token2.text) || verbSlipOf(token2.lower)) return false;
-      if (WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower || NUMBER_WORDS[token2.lower] !== void 0 || AM_PM.test(token2.lower)) return false;
+      if ((/^\d{1,2}$/.test(token2.text) || NUMBER_WORDS2[token2.lower] !== void 0) && named) return true;
+      if (rolesOf(token2.lower).some((role) => role !== "document" && role !== "meal")) return false;
+      const forms = formsOf(token2.lower).filter((form2) => form2 !== "gerund");
+      if (forms.length && !(at > 0 && forms.every((form2) => form2 === "base")) && !(named && forms.every((form2) => form2 === "past"))) return false;
+      if (/^x\d{1,3}$/i.test(token2.text) && at > 0) return true;
+      if (/\d/.test(token2.text) || at === 0 && verbSlipOf(token2.lower)) return false;
+      if (roles2.length) return true;
+      if (WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower || NUMBER_WORDS2[token2.lower] !== void 0 || AM_PM.test(token2.lower)) return false;
       return !/^(?:sunrise|sunset|dawn|dusk|tmrw|tomorow|tommorow)$/.test(token2.lower);
     }) && !/^(?:the|my|our|your|his|her|their)$/.test(content2[1]?.lower ?? "");
   }
@@ -5829,7 +6860,7 @@
       const token2 = tokens[at];
       return token2 && !token2.mark ? token2.lower : "";
     };
-    const isNumber = (at) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS[word(at)] !== void 0;
+    const isNumber = (at) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS2[word(at)] !== void 0;
     const isDayWord = (at) => DAY_WORD.test(word(at));
     const countAfter = (at, end) => {
       if (at === 0 || tokens[at - 1]?.mark || grammarOf(word(at - 1)).length > 0) return false;
@@ -5845,8 +6876,15 @@
       return false;
     });
     const firstWord = tokens.findIndex((token2) => !token2.mark && !grammarOf(token2.lower).every((role) => role === "filler") || !token2.mark && !grammarOf(token2.lower).length);
-    const packing = firstWord >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(firstWord, firstWord + length).map((token2) => token2.lower).join(" ")).includes("pack"));
-    const listed = writtenAsList(tokens) || packing || onlyNames(tokens);
+    const packsAt = (from2) => from2 >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(from2, from2 + length).map((token2) => token2.lower).join(" ")).includes("pack"));
+    let opening = Math.max(firstWord, 0);
+    const opens = (token2) => Boolean(token2 && (token2.mark || grammarOf(token2.lower).some((role) => role === "subject" || role === "helper" || role === "filler" || role === "preposition" || role === "determiner") || /^(?:trip|journey|holiday|vacation|stay|travel)$/.test(token2.lower)));
+    while (opening < n && opening - firstWord < 6 && opens(tokens[opening])) opening += 1;
+    if (opening < n && !packsAt(opening) && !/^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "")) opening = Math.max(firstWord, 0);
+    const introduced = opening > firstWord && firstWord >= 0;
+    const packing = packsAt(firstWord) || introduced && (packsAt(opening) || (tokens[opening - 1]?.lower === "to" ? false : packsAt(opening - 1)));
+    const needing = introduced && /^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "") && opening < n && onlyNames(tokens.slice(opening));
+    const listed = writtenAsList(tokens) || packing || needing || onlyNames(tokens);
     const caselessLine = /\p{Lu}/u.test(text) && text === text.toUpperCase();
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     const judgesHere = (at) => {
@@ -5884,6 +6922,8 @@
         ...form2.includes("base") && goes(slipOf ?? token2.lower) ? { goes: true } : {},
         ...asks2 ? { asks: true } : {},
         ...listed ? { listed: true } : {},
+        // The clause that introduces a list ("I need to …", "we need …") belongs to the list.
+        ...(packing || needing) && introduced && from2 >= firstWord && from2 < opening ? { opens: true } : {},
         ...judgesHere(from2) ? { judges: true } : {}
       }, filler ? ["filler"] : [
         "word",
@@ -6083,7 +7123,7 @@
     return alternative && alternative.kind === chance.kind ? built : intent;
   }
   function ownWords(intent) {
-    return Boolean(intent && (intent.kind === "journey" || intent.kind === "document" || intent.checkIn || intent.visited || intent.budget || intent.remind || intent.lists));
+    return Boolean(intent && (intent.kind === "journey" || intent.kind === "document" || intent.checkIn || intent.visited || intent.budget || intent.remind));
   }
   function precedence(text, context) {
     const said = withoutFillers(text);
@@ -6261,9 +7301,9 @@
         const v = vector(word);
         if (!v) return void 0;
         const scored = groups.map(([group, examples]) => {
-          const key2 = `${group}|${examples.join(" ")}`;
-          if (!centres.has(key2)) centres.set(key2, centre(examples));
-          const c = centres.get(key2);
+          const key3 = `${group}|${examples.join(" ")}`;
+          if (!centres.has(key3)) centres.set(key3, centre(examples));
+          const c = centres.get(key3);
           return { group, score: c ? dot(v, c) : -1 };
         }).sort((a, b) => b.score - a.score);
         const [first, second] = scored;
@@ -6388,8 +7428,8 @@
   };
   var ResourceValidation = Object.freeze({
     unique(entries, name, exceptId) {
-      const key2 = Text.key(name);
-      if (entries.some((entry) => entry.id !== exceptId && Text.key(entry.name) === key2))
+      const key3 = Text.key(name);
+      if (entries.some((entry) => entry.id !== exceptId && Text.key(entry.name) === key3))
         throw new ResourceValidationError("A permanent record with this name already exists.");
     },
     requiredName(value, max, emptyMessage) {
@@ -6761,9 +7801,9 @@
         const groupName = line.group?.trim() ? matchCategory(capitalize(ItemCategories.normalize(line.group, fail)), items) : void 0;
         const merged = /* @__PURE__ */ new Map();
         for (const draft of line.items.filter((candidate) => candidate.name.trim())) {
-          const key2 = Text.key(draft.name);
-          const previous = merged.get(key2);
-          merged.set(key2, previous ? { ...previous, ...draft, name: previous.name, quantity: (previous.quantity ?? 1) + (draft.quantity ?? 1) } : draft);
+          const key3 = Text.key(draft.name);
+          const previous = merged.get(key3);
+          merged.set(key3, previous ? { ...previous, ...draft, name: previous.name, quantity: (previous.quantity ?? 1) + (draft.quantity ?? 1) } : draft);
         }
         const unique = [...merged.values()];
         const guessed = groupName ? [] : groupsFor(unique.map((draft) => draft.name), items);
@@ -6879,10 +7919,10 @@
       for (const line of lines) {
         const group = line.group?.trim() ? matchCategory(capitalize(ItemCategories.normalize(line.group, fail)), items) : void 0;
         for (const draft of line.items) {
-          const key2 = Text.key(draft.name);
-          if (!key2) continue;
-          const previous = wanted.get(key2);
-          wanted.set(key2, previous ? { ...previous, draft: { ...previous.draft, quantity: (previous.draft.quantity ?? 1) + (draft.quantity ?? 1) } } : { draft, ...group ? { group } : {} });
+          const key3 = Text.key(draft.name);
+          if (!key3) continue;
+          const previous = wanted.get(key3);
+          wanted.set(key3, previous ? { ...previous, draft: { ...previous.draft, quantity: (previous.draft.quantity ?? 1) + (draft.quantity ?? 1) } } : { draft, ...group ? { group } : {} });
         }
       }
       const times = stamps(wanted.size);
@@ -7058,8 +8098,8 @@
     }
   };
   function matchCategory(name, items) {
-    const key2 = Text.key(name);
-    return ItemCategories.list(items).find((category) => Text.key(category) === key2) ?? name;
+    const key3 = Text.key(name);
+    return ItemCategories.list(items).find((category) => Text.key(category) === key3) ?? name;
   }
   function capitalize(name) {
     return name.charAt(0).toLocaleUpperCase() + name.slice(1);
@@ -7210,9 +8250,9 @@
           continue;
         if (value.length > maxLength)
           throw new ItineraryValidationError(`Keep each ${label2} name under ${maxLength} characters.`);
-        const key2 = Text.key(value);
-        if (!seen.has(key2)) {
-          seen.add(key2);
+        const key3 = Text.key(value);
+        if (!seen.has(key3)) {
+          seen.add(key3);
           values.push(value);
         }
       }
@@ -8188,14 +9228,14 @@
       const reusableDocuments = index(documents.filter((document2) => document2.reusable !== false));
       const ids = [];
       for (const title of titles) {
-        const key2 = Text.key(title);
-        const existing = tripDocuments.get(key2) ?? reusableDocuments.get(key2);
+        const key3 = Text.key(title);
+        const existing = tripDocuments.get(key3) ?? reusableDocuments.get(key3);
         if (existing) {
           ids.push(existing.id);
           continue;
         }
         const created = await this.createTripDocument(tripId, { title, kind: "other" });
-        tripDocuments.set(key2, created);
+        tripDocuments.set(key3, created);
         ids.push(created.id);
       }
       return ids;
@@ -8524,9 +9564,9 @@
         return { kind: "meeting", people: journey.glance.company.expected };
     }
   }
-  function countBy(values, key2) {
+  function countBy(values, key3) {
     const counts = /* @__PURE__ */ new Map();
-    for (const value of values) counts.set(key2(value), (counts.get(key2(value)) ?? 0) + 1);
+    for (const value of values) counts.set(key3(value), (counts.get(key3(value)) ?? 0) + 1);
     return counts;
   }
   var CaptureService = class {
@@ -8597,13 +9637,6 @@
       }
       switch (intent.kind) {
         case "thing": {
-          if (intent.lists?.length) {
-            const results = await this.packing.addLines(trip.id, intent.lists);
-            const added = results.reduce((sum2, result2) => sum2 + result2.added, 0);
-            const updated = results.reduce((sum2, result2) => sum2 + result2.updated, 0);
-            const parts3 = [added ? `${added} added` : "", updated ? `${updated} updated` : ""].filter(Boolean).join(", ");
-            return { kind: "thing", label: `${parts3 || "Nothing new"} · ${intent.lists.length} lists`, tripId: trip.id };
-          }
           const drafts = intent.items ?? [{
             name: intent.text,
             ...intent.acquired ? { acquired: true } : {},
@@ -8925,18 +9958,18 @@
   function patchChildren(parent, next) {
     const keyed = /* @__PURE__ */ new Map();
     parent.childNodes.forEach((child) => {
-      const key2 = keyOf(child);
-      if (key2 && child instanceof Element) keyed.set(key2, child);
+      const key3 = keyOf(child);
+      if (key3 && child instanceof Element) keyed.set(key3, child);
     });
     let cursor = parent.firstChild;
     for (const incoming of [...next.childNodes]) {
-      const key2 = keyOf(incoming);
+      const key3 = keyOf(incoming);
       let match = null;
-      if (key2) {
-        const candidate = keyed.get(key2);
+      if (key3) {
+        const candidate = keyed.get(key3);
         if (candidate && sameKind(candidate, incoming)) {
           match = candidate;
-          keyed.delete(key2);
+          keyed.delete(key3);
         }
       } else if (cursor && !keyOf(cursor) && sameKind(cursor, incoming)) {
         match = cursor;
@@ -8947,7 +9980,7 @@
         patchNode(match, incoming);
       } else {
         parent.insertBefore(incoming, cursor);
-        if (incoming instanceof HTMLElement && key2) incoming.dataset.entering = "";
+        if (incoming instanceof HTMLElement && key3) incoming.dataset.entering = "";
       }
     }
     while (cursor) {
@@ -8959,8 +9992,8 @@
   function measure(root) {
     const rects = /* @__PURE__ */ new Map();
     root.querySelectorAll("[data-key]").forEach((element) => {
-      const key2 = element.dataset.key;
-      if (key2) rects.set(key2, element.getBoundingClientRect());
+      const key3 = element.dataset.key;
+      if (key3) rects.set(key3, element.getBoundingClientRect());
     });
     return rects;
   }
@@ -8993,12 +10026,12 @@
     const after = elements.map((element) => element.getBoundingClientRect());
     const start = /* @__PURE__ */ new Map();
     elements.forEach((element, index) => {
-      const key2 = element.dataset.key;
+      const key3 = element.dataset.key;
       const now = after[index];
-      if (!key2 || !now) return;
+      if (!key3 || !now) return;
       const parent = element.parentElement?.closest("[data-key]");
       const carried = (parent && root.contains(parent) ? start.get(parent) : void 0) ?? STILL;
-      const previous = before.get(key2);
+      const previous = before.get(key3);
       const entering = element.dataset.entering !== void 0;
       if (entering) delete element.dataset.entering;
       if (!previous) {
@@ -9444,11 +10477,11 @@
   var noon = (date) => Temporal.isoDateAtNoon(date);
   var numberFormats = /* @__PURE__ */ new Map();
   function numberFormat(options) {
-    const key2 = JSON.stringify(options);
-    let cached = numberFormats.get(key2);
+    const key3 = JSON.stringify(options);
+    let cached = numberFormats.get(key3);
     if (!cached) {
       cached = new Intl.NumberFormat(void 0, options);
-      numberFormats.set(key2, cached);
+      numberFormats.set(key3, cached);
     }
     return cached;
   }
@@ -9858,7 +10891,7 @@
     const days = ribbonDays(journey);
     const currency = journey.money.settings.currency;
     const dayGroup = journey.timeline.find((group) => group.key === "day" && group.date === selected);
-    const loose = (key2) => journey.timeline.find((group) => group.key === key2);
+    const loose = (key3) => journey.timeline.find((group) => group.key === key3);
     const next = journey.next;
     const left = days.filter((day) => !day.isToday).length;
     const sub = next ? html`Next · ${next.title}${next.at && !next.allDay ? html` <span class="card__sub-soft">${until(next.at) || ""}</span>` : ""}` : journey.phase === "after" ? "The journey is done" : journey.timeline.length ? "All caught up" : "Nothing planned yet";
@@ -11977,16 +13010,16 @@
     readThemePreference() {
       return this.normalizeThemePreference(this.read(THEME_STORAGE_KEY, DEFAULT_THEME_PREFERENCE));
     }
-    read(key2, fallback) {
+    read(key3, fallback) {
       try {
-        return localStorage.getItem(key2) ?? fallback;
+        return localStorage.getItem(key3) ?? fallback;
       } catch {
         return fallback;
       }
     }
-    write(key2, value) {
+    write(key3, value) {
       try {
-        localStorage.setItem(key2, value);
+        localStorage.setItem(key3, value);
       } catch {
       }
     }
@@ -12479,8 +13512,8 @@
     paint() {
       if (!this.root) return;
       const essentials = this.entries.filter((entry) => entry.item.essential).length;
-      const key2 = this.filter.trim().toLocaleLowerCase();
-      const visible = key2 ? this.entries.filter((entry) => entry.item.name.toLocaleLowerCase().includes(key2)) : this.entries;
+      const key3 = this.filter.trim().toLocaleLowerCase();
+      const visible = key3 ? this.entries.filter((entry) => entry.item.name.toLocaleLowerCase().includes(key3)) : this.entries;
       const categories = ItemCategories.list(visible.map((entry) => entry.item)).map((category) => ({ category, entries: visible.filter((entry) => ItemCategories.value(entry.item) === category) })).filter((group) => group.entries.length);
       morph(this.root, html`
             <div class="page things-page">
@@ -12804,8 +13837,8 @@
     const added = new Set(onTrip);
     let filter = "";
     const body = () => {
-      const key2 = filter.trim().toLocaleLowerCase();
-      const visible = key2 ? entries.filter((entry) => entry.item.name.toLocaleLowerCase().includes(key2)) : entries;
+      const key3 = filter.trim().toLocaleLowerCase();
+      const visible = key3 ? entries.filter((entry) => entry.item.name.toLocaleLowerCase().includes(key3)) : entries;
       const groups = ItemCategories.list(visible.map((entry) => entry.item)).map((name) => ({ name, entries: visible.filter((entry) => ItemCategories.value(entry.item) === name) })).filter((group) => group.entries.length);
       const chip = (entry) => {
         const on = added.has(entry.item.id);
@@ -13343,10 +14376,10 @@
       });
       this.listenForHolds(root);
       whenLayoutChanges(root, () => this.paint());
-      const key2 = this.view === "things" ? FOCUS_GROUP_KEY : FOCUS_CHAPTER_KEY;
+      const key3 = this.view === "things" ? FOCUS_GROUP_KEY : FOCUS_CHAPTER_KEY;
       try {
-        this.openAt = sessionStorage.getItem(key2) ?? void 0;
-        sessionStorage.removeItem(key2);
+        this.openAt = sessionStorage.getItem(key3) ?? void 0;
+        sessionStorage.removeItem(key3);
       } catch {
         this.openAt = void 0;
       }
@@ -14288,6 +15321,8 @@
       this.kept = /* @__PURE__ */ new Map();
       /** Your things with their groups: the examples new things are grouped by. */
       this.examples = [];
+      /** Their names, made once as they arrive, so the reader's knowledge of them is made once too. */
+      this.exampleNames = [];
       this.snapshotTimer = 0;
       this.mounting = false;
       /** Journeys opened from Home during this visit: their cards arrive one after another only the first time. */
@@ -14327,7 +15362,7 @@
                     <a class="dock__btn" href="#/" data-nav="home" aria-label="Home">${icon("home")}</a>
                     <form class="capture" data-capture autocomplete="off">
                         <button class="capture__plus" type="button" data-act="plus" aria-label="Add something">${icon("plus")}</button>
-                        <input class="capture__input" name="capture" maxlength="4000" placeholder="Add anything…" aria-label="Add or ask anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note; or a question, or where to go" enterkeyhint="done" data-capture-input>
+                        <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add or ask anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note; or a question, or where to go" enterkeyhint="done" data-capture-input>
                         <button class="capture__go" type="submit" aria-label="Add">${icon("arrow")}</button>
                     </form>
                     <a class="dock__btn dock__bag" href="#/things" data-nav="shortcut" data-bag aria-label="Your things">
@@ -14606,7 +15641,8 @@
         timeZone: target?.timeZone ?? Temporal.systemTimeZone(),
         ...target ? { habits: this.habits.get(target.id) ?? [] } : { noJourney: true },
         ...records2 ? { records: records2 } : {},
-        ...this.meaning ? { meaning: this.meaning } : {}
+        ...this.meaning ? { meaning: this.meaning } : {},
+        ...this.exampleNames.length ? { things: this.exampleNames } : {}
       };
     }
     /** The journey's records, indexed once for as long as they and the word meanings stay the same. */
@@ -14631,6 +15667,7 @@
       });
       void this.deps.library.examples().then((items) => {
         this.examples = items;
+        this.exampleNames = items.map((item) => item.name);
         if (this.input.value.trim()) this.paintHint();
       }, () => void 0);
       if (!target) return;
@@ -14664,11 +15701,11 @@
     /** The reading, settled against the records it may name; finding them starts here if it hasn't. */
     settled(reading) {
       if (reading.as !== "act") return settle(reading);
-      const key2 = this.actKey(reading.targets);
-      if (this.acting?.key !== key2) {
-        this.acting = { key: key2, act: reading.act };
-        void this.candidatesFor(key2, reading.act, reading.targets).then(() => {
-          if (this.acting?.key === key2) this.paintHint();
+      const key3 = this.actKey(reading.targets);
+      if (this.acting?.key !== key3) {
+        this.acting = { key: key3, act: reading.act };
+        void this.candidatesFor(key3, reading.act, reading.targets).then(() => {
+          if (this.acting?.key === key3) this.paintHint();
         });
       }
       return settle(reading, this.acting?.candidates, this.acting?.picked);
@@ -14686,22 +15723,22 @@
       if (ask.kind === "go") return goView(ask, this.trips.find((trip) => trip.id === (ask.tripId ?? this.activeTarget()?.id))?.name);
       const target = this.askedAbout(ask);
       if (!target) return ASK_WITHOUT_JOURNEY;
-      const key2 = `${target.id}|${this.input.value}`;
-      if (this.answered?.key !== key2) {
+      const key3 = `${target.id}|${this.input.value}`;
+      if (this.answered?.key !== key3) {
         void this.deps.journeys.answer(ask, target.id).then((answer) => {
-          this.answered = { key: key2, answer };
-          if (`${this.askedAbout(ask)?.id}|${this.input.value}` === key2) this.paintHint();
+          this.answered = { key: key3, answer };
+          if (`${this.askedAbout(ask)?.id}|${this.input.value}` === key3) this.paintHint();
         }, () => void 0);
         return ASK_LOADING;
       }
       return this.answered.answer ? answerView(this.answered.answer, Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), target.timeZone ?? Temporal.systemTimeZone())) : ASK_WITHOUT_JOURNEY;
     }
     /** The records an act could mean, found once per line and journey. */
-    async candidatesFor(key2, act, targets) {
-      if (this.acting?.key === key2 && this.acting.candidates) return this.acting.candidates;
+    async candidatesFor(key3, act, targets) {
+      if (this.acting?.key === key3 && this.acting.candidates) return this.acting.candidates;
       const target = this.activeTarget();
       const candidates = target ? await this.deps.acts.candidates(act, target.id, void 0, targets).catch(() => []) : [];
-      if (this.acting?.key !== key2) this.acting = { key: key2, act };
+      if (this.acting?.key !== key3) this.acting = { key: key3, act };
       this.acting.candidates = candidates;
       return candidates;
     }
@@ -14771,11 +15808,6 @@
       const zone = target?.timeZone ?? Temporal.systemTimeZone();
       switch (intent.kind) {
         case "thing": {
-          if (intent.lists?.length) {
-            const groups = intent.lists.map((line) => line.group ?? this.groupsLine({ kind: "thing", text: "", items: line.items }) ?? "Miscellaneous");
-            const count = intent.lists.reduce((sum2, line) => sum2 + line.items.length, 0);
-            return html`<strong>${intent.lists.length} lists · ${count} things</strong><small class="capture-hint__groups">into ${[...new Set(groups.flatMap((group) => group.split(", ")))].join(", ")}</small>`;
-          }
           const into = intent.group ? void 0 : this.groupsLine(intent);
           if (intent.items && intent.items.length > 1 || intent.group) {
             const names = (intent.items ?? []).map((item) => `${item.quantity ? `${item.quantity} ` : ""}${item.name.toLocaleLowerCase()}${item.maybe ? "?" : ""}`);
@@ -14935,7 +15967,7 @@
         const lines = pasted.split(/\r?\n/).map((line) => line.replace(/^\s*[-*•]\s+/, "").trim()).filter(Boolean);
         const start = this.input.selectionStart ?? this.input.value.length;
         const end = this.input.selectionEnd ?? start;
-        const text = lines.join("; ");
+        const text = lines.join(", ");
         this.input.value = `${this.input.value.slice(0, start)}${text}${this.input.value.slice(end)}`.slice(0, this.input.maxLength > 0 ? this.input.maxLength : void 0);
         this.input.setSelectionRange(start + text.length, start + text.length);
         this.input.dispatchEvent(new Event("input"));

@@ -55,7 +55,7 @@ export async function livedInJourney(app) {
   const trip = await app.trips.create({ name: "Hampi", kind: "short", startDate: "2026-09-28", endDate: "2026-10-03", timeZone: "Asia/Kolkata" });
   const now = new Date("2026-09-29T04:30:00Z");
   await app.library.addStarterItems();
-  await app.library.create({ name: "Contact lenses", category: "Personal care", essential: true, defaultQuantity: 2 });
+  await app.library.create({ name: "Contact lenses", category: "Toiletries", essential: true, defaultQuantity: 2 });
   await app.packing.addEssentials(trip.id);
   for (const line of [
     "Clothes: 3 t-shirts, socks x5, rain jacket?, sunscreen (spf 50)",

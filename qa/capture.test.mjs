@@ -86,7 +86,7 @@ describe("capture: before, paying, bought", () => {
     assert.equal(parse("picked up a sim card").acquired, true);
   });
   test("'buy' a belonging means it is still to get; bookings stay to-dos", () => {
-    assert.deepEqual(parse("buy sunscreen"), { kind: "thing", text: "Sunscreen", category: "Personal care", toGet: true });
+    assert.deepEqual(parse("buy sunscreen"), { kind: "thing", text: "Sunscreen", category: "Toiletries", toGet: true });
     assert.equal(parse("borrow a raincoat").toGet, true);
     assert.equal(parse("buy tickets").kind, "task");
     assert.equal(parse("buy travel insurance").kind, "task");
@@ -321,7 +321,7 @@ describe("capture: slips", () => {
     reads("Frida", { kind: "thing", text: "Frida" });
     reads("meet Frida at the café", { names: ["Frida"], when: undefined });
     reads("sun hat", { kind: "thing", category: "Clothing" });
-    reads("sun cream", { kind: "thing", category: "Personal care" });
+    reads("sun cream", { kind: "thing", category: "Toiletries" });
     reads("2 decks of cards", { kind: "thing", quantity: 2 });
     reads("3 marbles", { kind: "thing", quantity: 3 });
   });

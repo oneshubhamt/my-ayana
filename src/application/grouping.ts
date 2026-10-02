@@ -1,17 +1,17 @@
-import { CATEGORY_KEYWORDS } from "./item-knowledge";
+import { STARTER_GROUPS } from "./starter-groups";
 import type { Meaning } from "./reader/meaning";
-import { slipDistance, stem } from "./reader/records";
+import { slipDistance, soundKey, stem } from "./reader/records";
 import { grammarOf } from "./reader/vocabulary";
 
 /**
- * Which group a thing belongs in, when nobody said: "soap" in Personal care, "theplas" in Food.
+ * Which group a thing belongs in, when nobody said: "soap" in Toiletries, "theplas" in Food & snacks.
  * Not a list of words to look up: each group is given by its things, and a new thing joins the
  * group whose things it is nearest, by spelling or by meaning (the word meanings, see
  * reader/meaning.ts).
  *
  * - **Your groups first.** The things you have filed are the examples, under your names for the
  *   groups: someone who keeps a "Kitchen" group gets the plate in it, and someone whose
- *   toothbrush is in "Toiletries" gets the soap there, not in the starter "Personal care".
+ *   toothbrush is in "Bathroom" gets the soap there, not in the starter "Toiletries".
  * - **Starter examples** stand in until you have your own: a few things for each starter group.
  * - **A line agrees with itself.** Things written together are mostly of a kind: a thing nothing
  *   places takes the group most of its line is in ("brush, cheera, soap": cheera is a toiletry).
@@ -39,22 +39,19 @@ export interface Grouping {
     readonly meaning?: Meaning;
 }
 
-/** Example things for the groups a new list starts with: the starter keyword table, and two groups it lacks. */
-const STARTER: ReadonlyArray<readonly [group: string, examples: readonly string[]]> = [
-    ...CATEGORY_KEYWORDS,
-    ["Food", ["food", "snacks", "almonds", "nuts", "biscuits", "chocolate", "fruit", "bread", "tea", "coffee", "noodles", "chips", "cheese", "honey", "sugar", "dates", "oats", "cereal", "juice", "rice", "dal", "pickle", "spices", "seeds"]],
-    ["Bedding", ["bedding", "blanket", "bedsheet", "sheet", "pillow", "pillowcase", "quilt", "mattress", "sleeping bag", "duvet", "linen", "comforter", "bedspread"]],
-];
+/** Example things for the groups a new list starts with. */
+const STARTER = STARTER_GROUPS;
 
 /** How near (0 to 1) a thing must be to a group's things to be placed there at all, and to be filed without a "?". */
 export const GROUP_NEAR = 0.65;
 export const GROUP_SURE = 0.85;
 /** Meaning is blunter than spelling: placed by meaning alone, a thing must be nearer still. */
-export const GROUP_NEAR_IN_MEANING = 0.85;
+export const GROUP_NEAR_IN_MEANING = 0.8;
 /** How much nearer the best group must be than the next to be sure. */
 export const GROUP_MARGIN = 0.1;
-/** How much of a line must agree to place a thing nothing else places. */
+/** How much of its neighbours (the two each side) must agree to place a thing nothing else places. */
 const LINE_SHARE = 2 / 3;
+const NEIGHBOURS = 2;
 
 /** The words of a thing's name that say what it is: "2 pillow covers" is pillow and cover. */
 function wordsOf(name: string): string[] {
@@ -71,11 +68,22 @@ export interface Grouper {
 
 export function grouper({ library = [], meaning }: Grouping, limits: { readonly near?: number; readonly nearInMeaning?: number; readonly sure?: number; readonly margin?: number } = {}): Grouper {
     const { near: NEAR = GROUP_NEAR, nearInMeaning: NEAR_IN_MEANING = GROUP_NEAR_IN_MEANING, sure: SURE = GROUP_SURE, margin: MARGIN = GROUP_MARGIN } = limits;
+    /**
+     * How near two words are: the same word 1, its plural 0.98; a slip of it (letters missing, extra or
+     * swapped, counted on the stems: "ladoos" and "laddoo"), or the same sound by the phonetic key the
+     * names use ("khajur", "khajoor"), 0.95; a word cut short of a long one ("medicin") 0.9; else, when
+     * asked, the nearness of their meanings.
+     */
     const nearWords = (a: string, b: string, byMeaning: boolean): number => {
-        if (a === b || stem(a) === stem(b)) return 1;
-        const most = Math.min(slipsAllowed(a), slipsAllowed(b));
-        if (most && slipDistance(a, b, most) <= most) return 0.95;
-        return meaning && byMeaning ? Math.max(0, meaning.similarity(a, b), meaning.similarity(stem(a), stem(b))) : 0;
+        const [x, y] = [stem(a), stem(b)];
+        if (a === b) return 1;
+        // The same word, but as plural or singular: a little less, so "glass" is the glass, not the glasses.
+        if (x === y) return 0.98;
+        const most = Math.min(slipsAllowed(x), slipsAllowed(y));
+        if (most && slipDistance(x, y, most) <= most) return 0.95;
+        if (x.length >= 4 && y.length >= 4 && soundKey(x) === soundKey(y)) return 0.95;
+        if (Math.min(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x))) return 0.9;
+        return meaning && byMeaning ? Math.max(0, meaning.similarity(a, b), meaning.similarity(x, y)) : 0;
     };
     /**
      * How near two names are, as wholes: each word of one matched to its nearest in the other, both
@@ -83,13 +91,16 @@ export function grouper({ library = [], meaning }: Grouping, limits: { readonly 
      */
     const near = (a: readonly string[], b: readonly string[], byMeaning = false): number => {
         if (!a.length || !b.length) return 0;
+        // A word written with a space inside ("tooth paste") is that word.
+        if (a.length > 1 && b.length === 1 && a.join("") === b[0]) return 1;
+        if (b.length > 1 && a.length === 1 && b.join("") === a[0]) return 1;
         const across = (x: readonly string[], y: readonly string[]) => x.reduce((sum, word) => sum + Math.max(...y.map((other) => nearWords(word, other, byMeaning))), 0) / x.length;
         const one = across(a, b);
         const other = across(b, a);
         return one + other > 0 ? (2 * one * other) / (one + other) : 0;
     };
-    // Your groups stand in for the starter groups they match: if most of your "Toiletries" would have been
-    // "Personal care", then Personal care's examples are Toiletries' too, and Personal care isn't offered.
+    // Your groups stand in for the starter groups they match: if most of your "Bathroom" would have been
+    // "Toiletries", then Toiletries' examples are Bathroom's too, and Toiletries isn't offered.
     const yours = new Map<string, string[][]>();
     for (const { name, group } of library) {
         const words = wordsOf(name);
@@ -137,22 +148,41 @@ export function grouper({ library = [], meaning }: Grouping, limits: { readonly 
             if (first && first.mine >= 0.95) guess = { group: first.group, sure: true, by: "yours" };
             else if (first && first.top >= floor) {
                 const margin = first.top - (second?.top ?? 0);
-                guess = { group: first.group, sure: first.top >= SURE && margin >= MARGIN, by: "near" };
+                // Placed by meaning alone, it is never sure: meaning is the blunter evidence, so it asks.
+                guess = { group: first.group, sure: floor === NEAR && first.top >= SURE && margin >= MARGIN, by: "near" };
             }
         }
         if (remembered.size > 2000) remembered.clear();
         remembered.set(key, guess);
         return guess;
     };
+    /**
+     * A thing nothing places takes the group its neighbours agree on: things written together are
+     * mostly written a kind at a time ("brush cheera soap"), even in a line that mixes kinds, so the
+     * two before it and the two after it are asked, the nearer counting more, and two-thirds must agree;
+     * with too few of them, the whole line.
+     */
     const groupLine = (names: readonly string[]) => {
         const guesses = names.map(groupFor);
         return guesses.map((guess, index) => {
             if (guess) return guess;
-            const others = guesses.filter((other, at) => at !== index && other);
             const votes = new Map<string, number>();
-            for (const other of others) if (other) votes.set(other.group, (votes.get(other.group) ?? 0) + 1);
+            let weight = 0;
+            for (let offset = -NEIGHBOURS; offset <= NEIGHBOURS; offset += 1) {
+                const other = offset ? guesses[index + offset] : undefined;
+                if (!other) continue;
+                const each = 1 / Math.abs(offset);
+                weight += each;
+                votes.set(other.group, (votes.get(other.group) ?? 0) + each);
+            }
             const [top] = [...votes.entries()].sort((x, y) => y[1] - x[1]);
-            return top && others.length >= 2 && top[1] >= LINE_SHARE * others.length ? { group: top[0], sure: false, by: "line" as const } : undefined;
+            if (top && weight >= 1.5 && top[1] >= LINE_SHARE * weight) return { group: top[0], sure: false, by: "line" as const };
+            // Too few neighbours to say (the first or last thing): the whole line, if two-thirds of it agree.
+            const others = guesses.filter((other, at) => at !== index && other);
+            const count = new Map<string, number>();
+            for (const other of others) if (other) count.set(other.group, (count.get(other.group) ?? 0) + 1);
+            const [most] = [...count.entries()].sort((x, y) => y[1] - x[1]);
+            return most && others.length >= 2 && most[1] >= LINE_SHARE * others.length ? { group: most[0], sure: false, by: "line" as const } : undefined;
         });
     };
     return { groupFor, groupLine };

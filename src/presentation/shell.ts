@@ -59,6 +59,8 @@ export class AppShell {
     private readonly kept = new Map<string, readonly Kept[]>();
     /** Your things with their groups: the examples new things are grouped by. */
     private examples: readonly { readonly name: string; readonly category?: string }[] = [];
+    /** Their names, made once as they arrive, so the reader's knowledge of them is made once too. */
+    private exampleNames: readonly string[] = [];
     private indexed: { readonly key: string; readonly kept: readonly Kept[]; readonly meaning: Meaning | undefined; readonly index: RecordsIndex } | undefined;
     private meaning: Meaning | undefined;
     /** An act on something kept ("packed charger"), the records it could mean, and the one picked. */
@@ -113,7 +115,7 @@ export class AppShell {
                     <a class="dock__btn" href="#/" data-nav="home" aria-label="Home">${icon("home")}</a>
                     <form class="capture" data-capture autocomplete="off">
                         <button class="capture__plus" type="button" data-act="plus" aria-label="Add something">${icon("plus")}</button>
-                        <input class="capture__input" name="capture" maxlength="4000" placeholder="Add anything…" aria-label="Add or ask anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note; or a question, or where to go" enterkeyhint="done" data-capture-input>
+                        <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add or ask anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note; or a question, or where to go" enterkeyhint="done" data-capture-input>
                         <button class="capture__go" type="submit" aria-label="Add">${icon("arrow")}</button>
                     </form>
                     <a class="dock__btn dock__bag" href="#/things" data-nav="shortcut" data-bag aria-label="Your things">
@@ -395,7 +397,7 @@ export class AppShell {
         return this.chosenTarget === null ? undefined : this.chosenTarget ?? this.target;
     }
 
-    private captureContext(): CaptureContext & { readonly records?: RecordsIndex; readonly meaning?: Meaning } {
+    private captureContext(): CaptureContext & { readonly records?: RecordsIndex; readonly meaning?: Meaning; readonly things?: readonly string[] } {
         const target = this.activeTarget();
         const records = target ? this.recordsIndex(target.id) : undefined;
         return {
@@ -403,6 +405,7 @@ export class AppShell {
             ...(target ? { habits: this.habits.get(target.id) ?? [] } : { noJourney: true }),
             ...(records ? { records } : {}),
             ...(this.meaning ? { meaning: this.meaning } : {}),
+            ...(this.exampleNames.length ? { things: this.exampleNames } : {}),
         };
     }
 
@@ -431,6 +434,7 @@ export class AppShell {
         // Your things and their groups, so the hint shows where new things will go, as saving them will.
         void this.deps.library.examples().then((items) => {
             this.examples = items;
+            this.exampleNames = items.map((item) => item.name);
             if (this.input.value.trim()) this.paintHint();
         }, () => undefined);
         if (!target) return;
@@ -576,12 +580,6 @@ export class AppShell {
         const zone = target?.timeZone ?? Temporal.systemTimeZone();
         switch (intent.kind) {
             case "thing": {
-                if (intent.lists?.length) {
-                    // A block of lists: how many, and the groups they will go into, each written heading as written.
-                    const groups = intent.lists.map((line) => line.group ?? this.groupsLine({ kind: "thing", text: "", items: line.items }) ?? "Miscellaneous");
-                    const count = intent.lists.reduce((sum, line) => sum + line.items.length, 0);
-                    return html`<strong>${intent.lists.length} lists · ${count} things</strong><small class="capture-hint__groups">into ${[...new Set(groups.flatMap((group) => group.split(", ")))].join(", ")}</small>`;
-                }
                 const into = intent.group ? undefined : this.groupsLine(intent);
                 if (intent.items && intent.items.length > 1 || intent.group) {
                     const names = (intent.items ?? []).map((item) => `${item.quantity ? `${item.quantity} ` : ""}${item.name.toLocaleLowerCase()}${item.maybe ? "?" : ""}`);
@@ -752,8 +750,8 @@ export class AppShell {
             if (!this.input.value.trim()) this.forcedKind = undefined;
             this.paintHint();
         });
-        // A list pasted from notes keeps its lines: a one-line box would drop the breaks and run the lines
-        // together ("…3 shirtsToiletries"), so each break becomes "; ", which the reader reads as a new line.
+        // The bar is one line. A list pasted from notes would have its breaks dropped and its lines run
+        // together ("…3 shirtsToiletries"), so each break becomes a comma: one line, its things apart.
         this.input.addEventListener("paste", (event) => {
             const pasted = event.clipboardData?.getData("text/plain") ?? "";
             if (!/[\r\n]/.test(pasted)) return;
@@ -761,7 +759,7 @@ export class AppShell {
             const lines = pasted.split(/\r?\n/).map((line) => line.replace(/^\s*[-*•]\s+/, "").trim()).filter(Boolean);
             const start = this.input.selectionStart ?? this.input.value.length;
             const end = this.input.selectionEnd ?? start;
-            const text = lines.join("; ");
+            const text = lines.join(", ");
             this.input.value = `${this.input.value.slice(0, start)}${text}${this.input.value.slice(end)}`.slice(0, this.input.maxLength > 0 ? this.input.maxLength : undefined);
             this.input.setSelectionRange(start + text.length, start + text.length);
             this.input.dispatchEvent(new Event("input"));

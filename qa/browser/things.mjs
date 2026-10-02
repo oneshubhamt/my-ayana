@@ -178,24 +178,24 @@ describe("a journey's things", () => {
 });
 
 describe("grouping things for you", () => {
-  test("a list pasted into the + bar keeps its lines, shows where things will go, and files each part", async () => {
+  test("a list pasted into the + bar becomes one line, shows where things will go, and files each thing in its group", async () => {
     const { page } = await thingsPage();
-    // Pasted from a notes app: lines, some with a heading of their own.
+    // Pasted from a notes app, one thing a line: the bar is one line, so the breaks become commas.
     await page.evaluate(`(() => {
       const input = document.querySelector("[data-capture-input]");
       input.focus();
       const data = new DataTransfer();
-      data.setData("text/plain", "Medicines - crocin, dolo\\nbrush, cheera, soap, toothpaste\\nFoodstuff - walnut, almond, anjeer");
+      data.setData("text/plain", "crocin\\nbrush\\n- almonds");
       input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
       return true;
     })()`);
-    assert.equal(await page.evaluate(`document.querySelector("[data-capture-input]").value`), "Medicines - crocin, dolo; brush, cheera, soap, toothpaste; Foodstuff - walnut, almond, anjeer", "each line break kept as a semicolon");
-    await page.waitFor(`document.querySelector(".capture-hint__what strong")?.textContent === "3 lists · 9 things" && document.querySelector(".capture-hint__groups")?.textContent.includes("Personal care")`, "The hint counts the lists and names where they will go.");
+    assert.equal(await page.evaluate(`document.querySelector("[data-capture-input]").value`), "crocin, brush, almonds", "each line break kept as a comma");
+    await page.waitFor(`["Medicines", "Toiletries", "Food & snacks"].every((group) => document.querySelector(".capture-hint__groups")?.textContent.includes(group))`, "The hint names where they will go.");
     await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
-    await page.waitFor(`document.querySelector("[data-capture-input]").value === ""`, "The block is saved.");
+    await page.waitFor(`document.querySelector("[data-capture-input]").value === ""`, "The line is saved.");
     const { items } = await page.stored();
     const group = (name) => items.find((item) => item.name.toLowerCase() === name)?.category;
-    assert.deepEqual(["crocin", "cheera", "walnut"].map(group), ["Medicines", "Personal care", "Foodstuff"]);
+    assert.deepEqual(["crocin", "brush", "almonds"].map(group), ["Medicines", "Toiletries", "Food & snacks"]);
   });
   test("switched off in Settings, new things wait in Miscellaneous; a heading still files them", async () => {
     const { page, trip } = await thingsPage();

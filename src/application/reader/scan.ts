@@ -41,7 +41,7 @@ export type PieceValue =
      * `joined`, several tokens read as one word: parts of a word written whole ("glued"), or a word
      * written with a space inside it ("spaced": "ba nk").
      */
-    | { readonly kind: "word"; readonly word: string; readonly cue?: boolean; readonly grammar?: readonly GrammarRole[]; readonly form?: readonly WordForm[]; readonly goes?: boolean; readonly asks?: boolean; readonly listed?: boolean; readonly judges?: boolean; readonly joined?: "glued" | "spaced" }
+    | { readonly kind: "word"; readonly word: string; readonly cue?: boolean; readonly grammar?: readonly GrammarRole[]; readonly form?: readonly WordForm[]; readonly goes?: boolean; readonly asks?: boolean; readonly listed?: boolean; readonly opens?: boolean; readonly judges?: boolean; readonly joined?: "glued" | "spaced" }
     | { readonly kind: "mark"; readonly mark: string }
     /**
      * `past`: the day has gone, which plans rarely are and money often is. `ahead`: a day named
@@ -243,12 +243,26 @@ function writtenAsList(tokens: readonly Token[]): boolean {
  */
 function onlyNames(tokens: readonly Token[]): boolean {
     const content = tokens.filter((token) => !token.mark);
-    if (content.length < 2 || content.length > 12) return false;
-    return content.every((token) => {
+    if (content.length < 2) return false;
+    return content.every((token, at) => {
         const roles = grammarOf(token.lower);
+        const next = content[at + 1];
+        const named = next && !grammarOf(next.lower).length && !/^\d/.test(next.text);
         if (roles.some((role) => role === "subject" || role === "helper" || role === "question" || role === "negation")) return false;
+        // A count before a thing ("3 shirts", "three towels") counts it.
+        if ((/^\d{1,2}$/.test(token.text) || NUMBER_WORDS[token.lower] !== undefined) && named) return true;
+        // The app's own nouns (a passport, a lunch box) name things; its verbs don't.
+        if (rolesOf(token.lower).some((role) => role !== "document" && role !== "meal")) return false;
         // An -ing word names an activity as readily as it does one ("parking", "sightseeing"): it doesn't make a sentence.
-        if (formsOf(token.lower).some((form) => form !== "gerund") || rolesOf(token.lower).length || /\d/.test(token.text) || verbSlipOf(token.lower)) return false;
+        // Nor does a verb's form after the first word ("luggage lock", "extension board"), or before a thing it
+        // describes ("roasted chana", "dried mango"): there it is a noun or a describing word.
+        const forms = formsOf(token.lower).filter((form) => form !== "gerund");
+        if (forms.length && !(at > 0 && forms.every((form) => form === "base")) && !(named && forms.every((form) => form === "past"))) return false;
+        // "socks x4": a count after the thing.
+        if (/^x\d{1,3}$/i.test(token.text) && at > 0) return true;
+        if (/\d/.test(token.text) || (at === 0 && verbSlipOf(token.lower))) return false;
+        // A word of grammar is no name, and no day misspelt either ("the" is no "tue").
+        if (roles.length) return true;
         // A day or a time, written whole, short, or with a slip ("fri", "firday", "tomorow"), or a number in words, is no name of a thing.
         if (WHEN_START.has(token.lower) || fixSlips(token.lower) !== token.lower || NUMBER_WORDS[token.lower] !== undefined || AM_PM.test(token.lower)) return false;
         return !/^(?:sunrise|sunset|dawn|dusk|tmrw|tomorow|tommorow)$/.test(token.lower);
@@ -298,8 +312,19 @@ export function scan(text: string, context: ReaderContext): Lattice {
     });
     // A list, or a line that says what follows is to pack ("pack my sunglasses and the beach towel"): its words are things.
     const firstWord = tokens.findIndex((token) => !token.mark && !grammarOf(token.lower).every((role) => role === "filler") || (!token.mark && !grammarOf(token.lower).length));
-    const packing = firstWord >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(firstWord, firstWord + length).map((token) => token.lower).join(" ")).includes("pack"));
-    const listed = writtenAsList(tokens) || packing || onlyNames(tokens);
+    // Dictation puts a clause before a list: "I need to pack …", "we should carry …", "we need blankets, …".
+    // Past a subject and its helpers, the app's word for packing, or a run of names, lists things all the same.
+    const packsAt = (from: number) => from >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(from, from + length).map((token) => token.lower).join(" ")).includes("pack"));
+    let opening = Math.max(firstWord, 0);
+    // And a short word of where or when for the whole line before it ("for the trip, I will carry …").
+    const opens = (token: Token | undefined) => Boolean(token && (token.mark || grammarOf(token.lower).some((role) => role === "subject" || role === "helper" || role === "filler" || role === "preposition" || role === "determiner") || /^(?:trip|journey|holiday|vacation|stay|travel)$/.test(token.lower)));
+    while (opening < n && opening - firstWord < 6 && opens(tokens[opening])) opening += 1;
+    if (opening < n && !packsAt(opening) && !/^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "")) opening = Math.max(firstWord, 0);
+    const introduced = opening > firstWord && firstWord >= 0;
+    const packing = packsAt(firstWord) || (introduced && (packsAt(opening) || (tokens[opening - 1]?.lower === "to" ? false : packsAt(opening - 1))));
+    // "we need blankets, pillows …": a helper of having or needing, without "to", before nothing but names.
+    const needing = introduced && /^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "") && opening < n && onlyNames(tokens.slice(opening));
+    const listed = writtenAsList(tokens) || packing || needing || onlyNames(tokens);
     const caselessLine = /\p{Lu}/u.test(text) && text === text.toUpperCase();
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     /**
@@ -347,6 +372,8 @@ export function scan(text: string, context: ReaderContext): Lattice {
             ...(form.includes("base") && goes(slipOf ?? token.lower) ? { goes: true } : {}),
             ...(asks ? { asks: true } : {}),
             ...(listed ? { listed: true } : {}),
+            // The clause that introduces a list ("I need to …", "we need …") belongs to the list.
+            ...((packing || needing) && introduced && from >= firstWord && from < opening ? { opens: true } : {}),
             ...(judgesHere(from) ? { judges: true } : {}),
         }, filler ? ["filler"] : [
             "word",

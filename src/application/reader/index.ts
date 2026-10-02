@@ -19,3 +19,4 @@ export { latticeEngine, readByModel, view as latticeView, type LatticeView } fro
 /** The engines that can read the + bar, by name. */
 export const READER_ENGINES: Readonly<Partial<Record<ReaderEngineName, ReaderEngine>>> = { rules: rulesEngine, lattice: latticeEngine };
 export * from "./learn";
+export * from "./items";

@@ -101,10 +101,13 @@ export const FRAMES: readonly Frame[] = [
             : cue(piece, "buy") ? ["thing.buy"]
             : cue(piece, "bought") ? ["thing.bought"]
             : is(piece, "mark") ? ["mark"]
+            : piece.value.kind === "word" && piece.value.opens ? ["thing.listed"]
             : grammar(piece, "subject", "helper", "question", "negation") ? [...(plain(piece) ?? []), "thing.clause"]
             // "of" holds a noun phrase together ("2 decks of cards", "bottle of water"), so it costs a thing nothing extra.
             : grammar(piece, "determiner", "preposition", "conjunction") && !(piece.value.kind === "word" && (piece.value.word === "of" || piece.value.listed)) ? [...(plain(piece) ?? []), "thing.function"]
             : form(piece, "past") ? [...(plain(piece) ?? []), "thing.verb"]
+            // A filler is a filler in every frame ("okay so three shirts …"), so it never sways the kind.
+            : grammar(piece, "filler") ? plain(piece)
             : piece.value.kind === "word" && piece.value.listed ? ["thing.listed"]
             : plain(piece),
     },

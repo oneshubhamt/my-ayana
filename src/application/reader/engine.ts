@@ -64,7 +64,7 @@ function render(text: string, chance: KindChance, lattice: Lattice, context: Rea
 
 /** A new kind said in its own words, which takes the guess whatever else the line could be. */
 function ownWords(intent: CaptureIntent | undefined): boolean {
-    return Boolean(intent && (intent.kind === "journey" || intent.kind === "document" || intent.checkIn || intent.visited || intent.budget || intent.remind || intent.lists));
+    return Boolean(intent && (intent.kind === "journey" || intent.kind === "document" || intent.checkIn || intent.visited || intent.budget || intent.remind));
 }
 
 /** What the hard precedence decides before the model reads anything, or what the model is to read. */
