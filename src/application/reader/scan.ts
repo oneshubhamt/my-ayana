@@ -2,6 +2,7 @@ import { daysIn, fixSlips, onTheClock, whenIn } from "../capture";
 import { Temporal } from "../foundation";
 import { costOf, type Feature } from "./costs";
 import { formsOf, goes, verbSlipOf, type WordForm } from "./forms";
+import { brokenWord, lexiconOf, parts, type Lexicon } from "./spacing";
 import type { ReaderContext } from "./reading";
 import type { MatchLevel, RecordHit } from "./records";
 import { grammarOf, LONGEST_CUE, rolesOf, type CueRole, type GrammarRole } from "./vocabulary";
@@ -26,6 +27,8 @@ export interface Token {
     readonly end: number;
     /** Punctuation: a comma, a colon, a question mark, a spaced dash. */
     readonly mark: boolean;
+    /** Part of the same written word as the token before: "taxi450" is "taxi" and a glued "450". */
+    readonly glued?: boolean;
 }
 
 export type PieceValue =
@@ -34,9 +37,11 @@ export type PieceValue =
      * strong words ("met", "hope to"); `grammar`, its closed-class roles; `form`, its likely verb form;
      * `goes`, a verb of going or doing ("drive", "see"); `asks`, it opens the line as a question does
      * ("what time…", "is the…"); `listed`, the line is written as a list ("socks, charger, 3 tees");
-     * `judges`, by its meaning it judges, where it stands ("great day", "hotel nice"; not "warm jacket").
+     * `judges`, by its meaning it judges, where it stands ("great day", "hotel nice"; not "warm jacket");
+     * `joined`, several tokens read as one word: parts of a word written whole ("glued"), or a word
+     * written with a space inside it ("spaced": "ba nk").
      */
-    | { readonly kind: "word"; readonly word: string; readonly cue?: boolean; readonly grammar?: readonly GrammarRole[]; readonly form?: readonly WordForm[]; readonly goes?: boolean; readonly asks?: boolean; readonly listed?: boolean; readonly judges?: boolean }
+    | { readonly kind: "word"; readonly word: string; readonly cue?: boolean; readonly grammar?: readonly GrammarRole[]; readonly form?: readonly WordForm[]; readonly goes?: boolean; readonly asks?: boolean; readonly listed?: boolean; readonly judges?: boolean; readonly joined?: "glued" | "spaced" }
     | { readonly kind: "mark"; readonly mark: string }
     /**
      * `past`: the day has gone, which plans rarely are and money often is. `ahead`: a day named
@@ -88,6 +93,20 @@ const COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
 /** A time said with am, pm, noon or minutes is precise; anything else was read loosely. */
 const PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
 const LONGEST_WHEN = 5;
+
+/**
+ * Remembered readings of days and times, by the words and the minute they were read in: typing a
+ * line reads the same few words again at every keystroke, and the calendar is the costliest part.
+ */
+const remembered = new Map<string, unknown>();
+function rememberedIn<T>(kind: string, said: string, context: ReaderContext, read: () => T): T {
+    const key = `${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 60000)}|${said}`;
+    if (remembered.has(key)) return remembered.get(key) as T;
+    const value = read();
+    if (remembered.size > 1000) remembered.clear();
+    remembered.set(key, value);
+    return value;
+}
 const TIME_UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)$/;
 const UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
 const CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
@@ -116,16 +135,38 @@ const SCALES: Readonly<Record<string, number>> = { hundred: 100, thousand: 1000,
 const AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;
 /** A phone number (ten digits or more, perhaps with a country code) or an email address. */
 const CONTACT = /^(?:\+?\d{10,13}|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
+/** A document's reference by its shape: letters and digits mixed, five or more, or an expiry month. */
+const REFERENCE = /^(?:(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]{4,}|\d{2}\/\d{4})$/i;
 /** Times of day said by the sun: "fort at sunrise". */
 const SUN_HOURS: Readonly<Record<string, number>> = { sunrise: 6, dawn: 6, sunset: 18, dusk: 18 };
 
-export function tokenize(text: string): Token[] {
-    return [...text.matchAll(TOKEN)].map((match) => {
+/** The line's words and marks; with a lexicon, a word written as several ("dinnertomorrow", "taxi450") parted, each part after the first glued. */
+export function tokenize(text: string, lexicon?: Lexicon): Token[] {
+    const tokens = [...text.matchAll(TOKEN)].flatMap((match) => {
         const raw = match[0];
         const start = (match.index ?? 0) + (raw.length - raw.trimStart().length);
         const word = raw.trim();
-        return { text: word, lower: word.toLowerCase().replace(/[’]/g, "'"), start, end: start + word.length, mark: MARK.test(raw) };
+        const mark = MARK.test(raw);
+        const pieces = !mark && lexicon && /\p{L}/u.test(word) ? parts(word, lexicon) : [word];
+        let at = start;
+        return pieces.map((part, index): Token => {
+            const token = { text: part, lower: part.toLowerCase().replace(/[’]/g, "'"), start: at, end: at + part.length, mark, ...(index > 0 ? { glued: true } : {}) };
+            at += part.length;
+            return token;
+        });
     });
+    if (!lexicon) return tokens;
+    // A word with a stray space inside it ("ba nk", "tomo rrow") is one word again.
+    const merged: Token[] = [];
+    for (const token of tokens) {
+        const before = merged[merged.length - 1];
+        if (before && !before.mark && !token.mark && !token.glued && token.start - before.end === 1 && brokenWord(before.text, token.text, lexicon)) {
+            const whole = `${before.text}${token.text}`;
+            merged[merged.length - 1] = { text: whole, lower: whole.toLowerCase(), start: before.start, end: token.end, mark: false, ...(before.glued ? { glued: true } : {}) };
+        }
+        else merged.push(token);
+    }
+    return merged;
 }
 
 function piece(from: number, to: number, value: PieceValue, features: readonly Feature[]): Piece {
@@ -206,20 +247,32 @@ function onlyNames(tokens: readonly Token[]): boolean {
     return content.every((token) => {
         const roles = grammarOf(token.lower);
         if (roles.some((role) => role === "subject" || role === "helper" || role === "question" || role === "negation")) return false;
-        if (formsOf(token.lower).length || rolesOf(token.lower).length || /\d/.test(token.text) || verbSlipOf(token.lower)) return false;
+        // An -ing word names an activity as readily as it does one ("parking", "sightseeing"): it doesn't make a sentence.
+        if (formsOf(token.lower).some((form) => form !== "gerund") || rolesOf(token.lower).length || /\d/.test(token.text) || verbSlipOf(token.lower)) return false;
         // A day or a time, written whole, short, or with a slip ("fri", "firday", "tomorow"), or a number in words, is no name of a thing.
         if (WHEN_START.has(token.lower) || fixSlips(token.lower) !== token.lower || NUMBER_WORDS[token.lower] !== undefined || AM_PM.test(token.lower)) return false;
         return !/^(?:sunrise|sunset|dawn|dusk|tmrw|tomorow|tommorow)$/.test(token.lower);
     }) && !/^(?:the|my|our|your|his|her|their)$/.test(content[1]?.lower ?? "");
 }
 
+/**
+ * The line with its glued words parted ("packedcharger" is "packed charger"), for the grammars that
+ * read whole lines (questions, acts): they see the words as the lattice does.
+ */
+export function respaced(text: string, context: ReaderContext): string {
+    const tokens = tokenize(text, lexiconOf(context.meaning, context.records));
+    return tokens.map((token, index) => (index === 0 ? "" : token.glued ? " " : text.slice(tokens[index - 1]?.end ?? 0, token.start)) + token.text).join("");
+}
+
 /** Builds the lattice of a line: every way each run of its words could be read. */
 export function scan(text: string, context: ReaderContext): Lattice {
-    const tokens = tokenize(text);
+    const lexicon = lexiconOf(context.meaning, context.records);
+    const tokens = tokenize(text, lexicon);
     const pieces: Piece[] = [];
     const n = tokens.length;
     const words = (from: number, to: number) => tokens.slice(from, to);
-    const span = (from: number, to: number) => text.slice(tokens[from]?.start ?? 0, tokens[to - 1]?.end ?? 0);
+    // The words of a run as the reader parts them: parts of a glued word spaced, a broken word whole.
+    const span = (from: number, to: number) => tokens.slice(from, to).map((token, index) => (index === 0 ? "" : token.glued ? " " : text.slice(tokens[from + index - 1]?.end ?? token.start, token.start)) + token.text).join("");
     const clean = (from: number, to: number) => !words(from, to).some((token) => token.mark);
     const word = (at: number) => { const token = tokens[at]; return token && !token.mark ? token.lower : ""; };
     const isNumber = (at: number) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS[word(at)] !== undefined;
@@ -303,32 +356,50 @@ export function scan(text: string, context: ReaderContext): Lattice {
             ...(slipOf ? ["slip" as const] : []),
         ]));
 
+        // The word as written, when it was parted ("taxi450", "dinnertomorrow"): still one way to read it, at a little cost.
+        if (!token.glued && tokens[from + 1]?.glued) {
+            let end = from + 1;
+            while (tokens[end]?.glued) end += 1;
+            const whole = text.slice(token.start, tokens[end - 1]?.end ?? token.end);
+            pieces.push(piece(from, end, { kind: "word", word: whole.toLowerCase(), joined: "glued" }, ["word", "word.glued", ...(/\d/.test(whole) ? ["word.number" as const] : [])]));
+            if (REFERENCE.test(whole)) pieces.push(piece(from, end, { kind: "reference" }, ["reference"]));
+        }
+        const after = tokens[from + 1];
+        // A number written with a space inside it: "4 50" may be 450, "2 000" two thousand.
+        if (/^\d{1,3}$/.test(token.text) && /^\d{2,3}$/.test(after?.text ?? "") && !after?.glued) {
+            const value = Number(`${token.text}${after?.text ?? ""}`);
+            pieces.push(piece(from, from + 2, { kind: "amount", amount: value, currency: false }, ["amount.bare", ...amountSize(value), "word.joined"]));
+        }
+
         // A day, a time, or both, read by the same reader the rules engine trusts.
         for (let to = from + 1; mayStartWhen(token) && to <= Math.min(n, from + LONGEST_WHEN); to += 1) {
             if (!clean(from, to)) break;
             // "3000 per night", "₹500 a day": a rate, not a day or a time.
             if ((/^(?:per|a|an|each)$/.test(word(from - 1)) || tokens[from - 1]?.text === "/") && /^(?:night|day|morning|evening|week|person|head)s?$/.test(token.lower)) break;
             const said = span(from, to);
-            const when = whenIn(said, context);
+            const when = rememberedIn("when", said, context, () => whenIn(said, context));
             if (!when || when.rest || (when.date === undefined && when.hour === undefined)) continue;
             const features: Feature[] = [when.date && when.hour !== undefined ? "when.day-time" : when.date ? (when.dayFrom === "weekday" ? "when.weekday" : "when.day") : "when.time"];
             const loose = when.hour !== undefined && !PRECISE_TIME.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
             if (loose) features.push("time.loose");
-            // "dinner at 8", "dinner at 8:30": with no am or pm, the half of the day is read from the whole line.
-            const clock = /(?:\b(?:at|around|by)\s+|@\s*|^)([1-9]|1[0-2])(?:[:.]\d\d)?(?:\s*o'?clock)?$/i.exec(said.replace(/^.*?(?=(?:\b(?:at|around|by)\s+|@)\s*\d|\d{1,2}[:.]\d\d$)/i, ""));
+            // "dinner at 8", "dinner at 8:30", "dinner at 8 tomorrow": with no am or pm, the half of the day is read from
+            // the whole line, not from these words alone. The hour as typed is the one the reading's hour came from.
+            const typed = [...said.matchAll(/\d{1,2}/g)].map((each) => Number(each[0]));
+            const spoken = when.hour === undefined ? undefined : typed.includes(when.hour) ? when.hour : typed.includes(when.hour - 12) ? when.hour - 12 : undefined;
             const unsaid = when.hour !== undefined && !/\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d\s*[ap]\.?m\b|\b0\d[:.]/i.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
             if (fixSlips(said).toLowerCase() !== said.toLowerCase()) features.push("slip");
             // A short weekday followed by a word ("sun cream") is likelier that word's first half than a day.
             const next = tokens[to];
             if (to === from + 1 && SHORT_DAY.test(token.lower) && next && !next.mark && !isNumber(to) && !mayStartWhen(next) && !grammarOf(next.lower).length) features.push("when.short");
             const { rest: _rest, ...value } = when;
-            const hour = unsaid && clock?.[1] ? onTheClock(Number(clock[1]), text) : value.hour;
+            const hour = unsaid && spoken !== undefined && spoken >= 1 && spoken <= 12 ? onTheClock(spoken, text) : value.hour;
             pieces.push(piece(from, to, { kind: "when", ...value, ...(hour !== undefined ? { hour } : {}), ...(value.date && value.date < today ? { past: true } : {}), ...(value.date && value.date > today && value.dayFrom !== "weekday" ? { ahead: true } : {}) }, features));
         }
         // Several days, which may be written with a dash between them: "fri - sun".
         for (let to = from + 2; mayStartWhen(token) && to <= Math.min(n, from + LONGEST_SPAN); to += 1) {
             if (words(from, to).some((each) => each.mark && !/^(?:\s-\s|–|—|-)$/.test(each.text))) break;
-            const days = daysIn(span(from, to), context);
+            const said = span(from, to);
+            const days = rememberedIn("days", said, context, () => daysIn(said, context));
             if (days && !days.rest) pieces.push(piece(from, to, { kind: "span", date: days.date, until: days.until }, ["span"]));
         }
         // An amount, with or without its currency, over up to three tokens: "₹450", "450 rs", "rs 450".
@@ -398,7 +469,7 @@ export function scan(text: string, context: ReaderContext): Lattice {
 
         if (CONTACT.test(token.text)) pieces.push(piece(from, from + 1, { kind: "contact" }, ["contact"]));
         // A reference: letters and digits mixed, five or more ("Z1234567", "HB-55120", "AB12C9"), or an expiry month ("03/2028").
-        if (/^(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]{4,}$/i.test(token.text) || /^\d{2}\/\d{4}$/.test(token.text)) pieces.push(piece(from, from + 1, { kind: "reference" }, ["reference"]));
+        if (REFERENCE.test(token.text) && !token.glued && !tokens[from + 1]?.glued) pieces.push(piece(from, from + 1, { kind: "reference" }, ["reference"]));
         // A phone number written in two halves, as Indian numbers often are: "98200 45123".
         if (/^\d{5}$/.test(token.text) && /^\d{5}$/.test(tokens[from + 1]?.text ?? "")) pieces.push(piece(from, from + 2, { kind: "contact" }, ["contact"]));
         // A date in numbers: "12/11" is the 12th of November as most of the world writes it, or the 11th of December as the US does.
@@ -441,7 +512,10 @@ export function scan(text: string, context: ReaderContext): Lattice {
                 if (!clean(from, to)) break;
                 const last = tokens[to - 1];
                 if (!last || grammarOf(last.lower).length) continue;
-                const found = context.records.find(words(from, to).map((each) => each.text));
+                const said = words(from, to).map((each) => each.text);
+                let found = context.records.find(said);
+                // "tooth brush" for Toothbrush: two words written for one.
+                if (!found.length && said.length === 2) found = context.records.find([said.join("")]);
                 // Every word must meet a name, so once these words meet none, more words won't either.
                 if (!found.length) break;
                 for (const hit of found.filter((each) => each.record.kind === "person").slice(0, 2)) {
@@ -470,7 +544,7 @@ export function scan(text: string, context: ReaderContext): Lattice {
         // The shape of a sentence: someone, then a verb ("we loved", "I was"), or a thing, then a
         // helper ("the sunset was"). And of a question: a question word, or a helper first ("is the").
         const subject = grammar.includes("subject");
-        const verbAt = (at: number) => grammarOf(word(at)).includes("helper") || formsOf(word(at)).length > 0;
+        const verbAt = (at: number) => grammarOf(word(at)).includes("helper") || formsOf(word(at)).some((form) => form !== "gerund");
         if (subject && verbAt(from + 1)) pieces.push(piece(from, from + 2, { kind: "shape", shape: "clause" }, ["shape"]));
         // A bare noun then "is", "was", or a past verb: "wifi is weak", "kids loved the ride", "today was exhausting".
         if (!grammar.length && /^\p{L}+$/u.test(token.text) && !rolesOf(token.lower).length && (/^(?:is|are|was|were)$/.test(word(from + 1)) || (formsOf(word(from + 1)).includes("past") && !rolesOf(word(from + 1)).length))) {

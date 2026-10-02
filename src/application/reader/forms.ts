@@ -44,13 +44,16 @@ export function baseOf(past: string): readonly string[] {
     return [...new Set([stem, past.slice(0, -1), ...(past.endsWith("ied") ? [`${past.slice(0, -3)}y`] : []), ...(/(.)\1$/.test(stem) ? [stem.slice(0, -1)] : [])])];
 }
 
-/** Words ending in -ed or -ing that are not verb forms. */
+/**
+ * Words ending in -ed or -ing that are not verb forms. Nouns made from verbs ("booking", "parking",
+ * "sightseeing") are not listed: an -ing word is read as able to name an activity, wherever it stands.
+ */
 const NOT_VERB_FORMS = new Set([
+    // Words ending in -ed that are no past: a closed handful of English.
     "bed", "red", "shed", "wed", "fed", "led", "hundred", "naked", "wicked", "sacred", "beloved", "kindred", "rugged", "jagged",
+    // Words ending in -ing that are no verb form at all, as "thing" or "morning" are.
     "thing", "things", "king", "spring", "string", "sing", "bring", "swing", "wing", "sting", "sling", "morning", "evening",
-    "ceiling", "during", "nothing", "something", "anything", "everything", "wedding", "building", "pudding", "ping", "darling",
-    "sibling", "duckling", "dumpling", "dumplings", "awning", "lightning", "icing", "stuffing", "filling", "earring", "earrings",
-    "clothing", "bedding", "lodging", "parking", "booking", "bookings", "meeting", "sightseeing", "shopping", "tailoring",
+    "ceiling", "during", "nothing", "something", "anything", "everything", "ping",
 ]);
 
 /**

@@ -23,6 +23,54 @@ describe("stage 1: tokens", () => {
   });
 });
 
+describe("stage 1: where the spaces go", () => {
+  const { lexiconOf, segment, brokenWord, indexRecords } = Application;
+  const narrow = lexiconOf();
+  const words = (text, lexicon = narrow) => tokenize(text, lexicon).map((token) => `${token.glued ? "+" : ""}${token.text}`);
+  test("letters and digits glued together part, unless a unit, a count or a code", () => {
+    assert.deepEqual(words("taxi450"), ["taxi", "+450"]);
+    assert.deepEqual(words("₹450taxi"), ["₹450", "+taxi"]);
+    assert.deepEqual(words("dinner8pm"), ["dinner", "+8pm"]);
+    assert.deepEqual(words("at5"), ["at", "+5"]);
+    assert.deepEqual(words("8pm 5km 2nd x4 Z1234567"), ["8pm", "5km", "2nd", "x4", "Z1234567"]);
+  });
+  test("a glued word parts only where structure shows a glue: a time, the app's words, grammar, your records", () => {
+    assert.deepEqual(segment("dinnertomorrow", narrow), ["dinner", "tomorrow"]);
+    assert.deepEqual(segment("packedtoothbrush", narrow), ["packed", "toothbrush"]);
+    assert.deepEqual(segment("thecharger", narrow), ["the", "charger"]);
+    assert.deepEqual(segment("atnoon", narrow), ["at", "noon"]);
+    // Words, not glues: a compound, a word with its ending, a word some of whose letters are a word.
+    for (const word of ["forget", "together", "planned", "allowed", "beach", "marbles", "firday", "ishaan"]) assert.equal(segment(word, narrow), undefined, word);
+  });
+  test("compounds stay whole, and your records' words split a glue English alone would leave", () => {
+    const meaning = loadMeaningTable();
+    const broad = lexiconOf(meaning);
+    for (const word of ["swimsuit", "homestay", "checkout", "trekking"]) assert.equal(segment(word, broad), undefined, word);
+    const yours = lexiconOf(meaning, indexRecords(recordsFixture(), meaning));
+    assert.deepEqual(segment("phonecharger", yours), ["phone", "charger"]);
+    // A slip of one of your words is that word, not two glued.
+    assert.equal(segment("toothbursh", yours), undefined);
+  });
+  test("a stray space inside a word is closed, and a split number joined", () => {
+    const meaning = loadMeaningTable();
+    assert.ok(brokenWord("ba", "nk", lexiconOf(meaning)));
+    assert.ok(!brokenWord("the", "bank", lexiconOf(meaning)));
+    assert.equal(latticeEngine.read("call the ba nk", { ...context, meaning }).intent.text, "Call the bank");
+    assert.equal(latticeEngine.read("taxi 4 50", context).intent.amount, 450);
+  });
+  test("glued or spaced, a line reads as it does written well", () => {
+    for (const [well, badly] of [["dinner 8pm tomorrow", "dinner8pm tomorrow"], ["taxi 450", "taxi450"], ["dinner tomorrow", "dinnertomorrow"], ["dinner at 8, tomorrow", "dinner at 8,tomorrow"], ["dinner at 8 tomorrow", "dinner at 8 . tomorrow"], ["meet Ravi at 5", "meet Ravi at5"]]) {
+      const [a, b] = [well, badly].map((line) => latticeEngine.read(line, context).intent);
+      assert.deepEqual([b.kind, b.text, b.amount, b.when], [a.kind, a.text, a.amount, a.when], badly);
+    }
+  });
+  test("an hour without its half of the day takes it from the line: dinner at 8 is in the evening", () => {
+    assert.equal(latticeEngine.read("dinner at 8 tomorrow", context).intent.when, "2026-10-01T20:00");
+    assert.equal(latticeEngine.read("dinner at 8am tomorrow", context).intent.when, "2026-10-01T08:00");
+    assert.equal(latticeEngine.read("flight at 7 tomorrow", context).intent.when, "2026-10-01T07:00");
+  });
+});
+
 describe("stage 1: each scanner on its own", () => {
   test("days and times, read as the rules engine reads them", () => {
     assert.deepEqual(at("dinner 8pm", 1, 2, "when"), [{ hour: 20, minute: 0 }]);
@@ -305,7 +353,7 @@ describe("the lattice engine", () => {
     assert.ok(measure(latticeEngine, sets.madeUp).right - measure(rulesEngine, sets.madeUp).right >= 5, "made-up words");
     assert.ok(measure(latticeEngine, sets.loose).right - measure(rulesEngine, sets.loose).right >= 10, "loose lines");
   });
-  test("rewritten lines keep their reading: case, punctuation, fillers, spoken numbers, dictation, made-up words, terse and sparse writing, slips", () => {
+  test("rewritten lines keep their reading: case, punctuation, fillers, spoken numbers, dictation, made-up words, terse and sparse writing, slips, missed and stray spaces and marks", () => {
     const sets = labelledSets();
     const tuned = TUNED.flatMap((name) => sets[name]);
     const right = (engine, line, kinds) => { const read = readKinds(engine, line); return kinds.includes(read.guess) || (read.guess === "act" && kinds.includes(read.otherwise)); };

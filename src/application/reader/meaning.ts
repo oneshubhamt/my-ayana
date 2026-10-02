@@ -27,6 +27,8 @@ export interface MeaningTable {
 
 export interface Meaning {
     has(word: string): boolean;
+    /** A word's place by corpus frequency, 0 the commonest; undefined if unknown. */
+    rank(word: string): number | undefined;
     /** Cosine similarity, from −1 to 1; 0 when either word is unknown. */
     similarity(a: string, b: string): number;
     /**
@@ -101,6 +103,7 @@ export function meaningFrom(table: MeaningTable): Meaning {
 
     return {
         has: (word) => at.has(word),
+        rank: (word) => at.get(word),
         similarity: (a, b) => {
             const va = vector(a);
             const vb = vector(b);

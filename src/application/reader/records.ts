@@ -41,6 +41,10 @@ export interface RecordHit {
 
 export interface RecordsIndex {
     readonly kept: readonly Kept[];
+    /** Whether a word is one of the words of your records' names. */
+    knows(word: string): boolean;
+    /** Whether a word is one of those words, or one of them misspelt or spelt by sound ("toothbursh"). */
+    resembles(word: string): boolean;
     /** The records some words name, cheapest first; every content word must meet the name. */
     find(words: readonly string[], kinds?: readonly KeptKind[]): RecordHit[];
 }
@@ -85,20 +89,27 @@ export function soundKey(word: string): string {
 /** The consonants of a sound key, its first letter kept: "mohamed" and "muhamad" are both "mhmd". */
 const skeleton = (key: string) => key.charAt(0) + key.slice(1).replace(/[aeiou]/g, "");
 
+/** Three rows of the distance table, reused: the table is filled a row at a time, and a swap looks two rows back. */
+let rows = [new Int32Array(32), new Int32Array(32), new Int32Array(32)] as const;
+
 /** Damerau–Levenshtein distance (optimal string alignment): letters missing, extra, wrong or two swapped. */
 export function slipDistance(a: string, b: string, most = 2): number {
     if (Math.abs(a.length - b.length) > most) return most + 1;
-    const rows: number[][] = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
+    if (rows[0].length <= b.length) rows = [new Int32Array(b.length + 1), new Int32Array(b.length + 1), new Int32Array(b.length + 1)];
+    let [twoBack, above, row] = rows;
+    for (let j = 0; j <= b.length; j += 1) above[j] = j;
     for (let i = 1; i <= a.length; i += 1) {
+        row[0] = i;
+        const ai = a.charCodeAt(i - 1);
         for (let j = 1; j <= b.length; j += 1) {
-            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-            const row = rows[i] as number[];
-            const above = rows[i - 1] as number[];
-            row[j] = Math.min((above[j] ?? 0) + 1, (row[j - 1] ?? 0) + 1, (above[j - 1] ?? 0) + cost);
-            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j] ?? 0, ((rows[i - 2] as number[])[j - 2] ?? 0) + 1);
+            const bj = b.charCodeAt(j - 1);
+            let best = Math.min((above[j] as number) + 1, (row[j - 1] as number) + 1, (above[j - 1] as number) + (ai === bj ? 0 : 1));
+            if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) best = Math.min(best, (twoBack[j - 2] as number) + 1);
+            row[j] = best;
         }
+        [twoBack, above, row] = [above, row, twoBack];
     }
-    return (rows[a.length] as number[])[b.length] ?? most + 1;
+    return above[b.length] as number;
 }
 
 /** How many slips a word may hold and still be the word: none under four letters, one to seven, two from eight. */
@@ -197,6 +208,8 @@ export function indexRecords(kept: readonly Kept[], meaning?: Meaning): RecordsI
 
     return {
         kept,
+        knows: (word) => documents.has(stem(word)),
+        resembles: (word) => [...meets(stem(word.toLowerCase())).values()].some(({ level }) => level !== "meaning"),
         find(words, kinds) {
             // Each word as written is remembered too, so its meaning can be looked up whole.
             for (const word of words.flatMap((each) => each.toLowerCase().split(/[^\p{L}\p{N}]+/u))) if (word && !surface.has(stem(word))) surface.set(stem(word), word);

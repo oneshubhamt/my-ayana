@@ -10,6 +10,7 @@ export * from "./forms";
 export * from "./records";
 export * from "./meaning";
 export * from "./acts";
+export * from "./spacing";
 export * from "./scan";
 export * from "./frames";
 export * from "./rank";

@@ -1844,7 +1844,7 @@
       if (!isValidTimeZone2(normalized)) throw new RangeError("Invalid IANA time zone.");
       return normalized;
     }, zonedParts2 = function(date, timeZone) {
-      const parts = Object.fromEntries(formatter2("en-CA", {
+      const parts2 = Object.fromEntries(formatter2("en-CA", {
         timeZone: normalizeTimeZone2(timeZone),
         year: "numeric",
         month: "2-digit",
@@ -1854,21 +1854,21 @@
         second: "2-digit",
         hourCycle: "h23"
       }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-      return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
+      return { year: Number(parts2.year), month: Number(parts2.month), day: Number(parts2.day), hour: Number(parts2.hour), minute: Number(parts2.minute), second: Number(parts2.second) };
     }, dateInTimeZone2 = function(date = /* @__PURE__ */ new Date(), timeZone = systemTimeZone2()) {
-      const parts = zonedParts2(date, timeZone);
+      const parts2 = zonedParts2(date, timeZone);
       const pad3 = (value) => String(value).padStart(2, "0");
-      return `${parts.year}-${pad3(parts.month)}-${pad3(parts.day)}`;
+      return `${parts2.year}-${pad3(parts2.month)}-${pad3(parts2.day)}`;
     }, instantToTripLocal2 = function(instant, timeZone = systemTimeZone2()) {
       if (!instant) return "";
       const date = instant instanceof Date ? instant : new Date(instant);
       if (Number.isNaN(date.getTime())) return "";
-      const parts = zonedParts2(date, timeZone);
+      const parts2 = zonedParts2(date, timeZone);
       const pad3 = (value) => String(value).padStart(2, "0");
-      return `${parts.year}-${pad3(parts.month)}-${pad3(parts.day)}T${pad3(parts.hour)}:${pad3(parts.minute)}`;
+      return `${parts2.year}-${pad3(parts2.month)}-${pad3(parts2.day)}T${pad3(parts2.hour)}:${pad3(parts2.minute)}`;
     }, offsetMilliseconds2 = function(date, timeZone) {
-      const parts = zonedParts2(date, timeZone);
-      return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(date.getTime() / 1e3) * 1e3;
+      const parts2 = zonedParts2(date, timeZone);
+      return Date.UTC(parts2.year, parts2.month - 1, parts2.day, parts2.hour, parts2.minute, parts2.second) - Math.floor(date.getTime() / 1e3) * 1e3;
     }, parseLocalDateTime2 = function(value) {
       const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
       if (!match) throw new RangeError("Invalid local date-time.");
@@ -1885,8 +1885,8 @@
       const probes = [-864e5, -432e5, 0, 432e5, 864e5].map((delta) => new Date(localUtc + delta));
       const offsets = [...new Set(probes.map((probe) => offsetMilliseconds2(probe, zone)))];
       const matches = offsets.map((offset) => new Date(localUtc - offset)).filter((candidate) => {
-        const parts = zonedParts2(candidate, zone);
-        return parts.year === target.year && parts.month === target.month && parts.day === target.day && parts.hour === target.hour && parts.minute === target.minute && parts.second === target.second;
+        const parts2 = zonedParts2(candidate, zone);
+        return parts2.year === target.year && parts2.month === target.month && parts2.day === target.day && parts2.hour === target.hour && parts2.minute === target.minute && parts2.second === target.second;
       }).sort((a, b) => a.getTime() - b.getTime());
       if (!matches.length) throw new RangeError("This local time does not exist in the selected time zone.");
       return matches[0].toISOString();
@@ -2849,7 +2849,7 @@
   var GROUP_HEADING = /^([^,:\d][^,:]{0,38}?)\s*(?::|\s[-–—]\s)\s*(.+)$/;
   var LIST_SEPARATORS = /\s*[,;]\s*|\s+[-–—]\s+/;
   function splitThings(body) {
-    const parts = [];
+    const parts2 = [];
     let depth = 0;
     let start = 0;
     for (let index = 0; index < body.length; index += 1) {
@@ -2860,13 +2860,13 @@
       const rest = body.slice(index);
       const separator = /^(?:\s*[,;]\s*|\s+[-–—]\s+)/.exec(rest);
       if (separator && (char === "," || char === ";" || /\s/.test(char ?? ""))) {
-        parts.push(body.slice(start, index));
+        parts2.push(body.slice(start, index));
         index += separator[0].length - 1;
         start = index + 1;
       }
     }
-    parts.push(body.slice(start));
-    return parts;
+    parts2.push(body.slice(start));
+    return parts2;
   }
   function parseThingsLine(input) {
     const text = tidy(input);
@@ -2926,8 +2926,8 @@
     const when2 = findWhen(text, context);
     if (when2?.hasTime) return false;
     const body = GROUP_HEADING.exec(text)?.[2] ?? text;
-    const parts = body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS);
-    return parts.every((part) => part.trim().split(/\s+/).length <= 5);
+    const parts2 = body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS);
+    return parts2.every((part) => part.trim().split(/\s+/).length <= 5);
   }
   function asExpense(amount, text, day) {
     const note = sentence(text);
@@ -3118,8 +3118,8 @@
     return void 0;
   }
   function asHabit(text) {
-    const parts = habitParts(text);
-    return parts ? { kind: "rhythm", text: sentence(parts.title), cadence: parts.cadence } : void 0;
+    const parts2 = habitParts(text);
+    return parts2 ? { kind: "rhythm", text: sentence(parts2.title), cadence: parts2.cadence } : void 0;
   }
   var MET = /^(?:met|ran into|bumped into|made friends with)\s+(.+)$/i;
   var EXPECT = /^(meet|meeting|staying with|stay with|(?:breakfast|lunch|dinner|coffee|tea|drinks|chai) with)\s+(.+)$/i;
@@ -3534,8 +3534,8 @@
     return groups;
   }
   function isMidnight(instant, timeZone) {
-    const parts = Temporal.zonedParts(new Date(instant), timeZone);
-    return parts.hour === 0 && parts.minute === 0;
+    const parts2 = Temporal.zonedParts(new Date(instant), timeZone);
+    return parts2.hour === 0 && parts2.minute === 0;
   }
   function selectSuggestions(items, allTripItems, tripId, limit = 12) {
     const onTrip = new Set(allTripItems.filter((entry) => entry.tripId === tripId).map((entry) => entry.itemId));
@@ -3812,6 +3812,10 @@
     "word.day": 0.6,
     /** Money read as a plain word: a ₹ amount is money wherever it sits. */
     "word.money": 1.5,
+    /** A word read as written although it parts into known words ("dinnertomorrow"): likelier glued. */
+    "word.glued": 0.6,
+    /** Two written numbers read as one amount ("taxi 4 50"): likelier one number with a stray space. */
+    "word.joined": 0.4,
     /** Punctuation: costs nothing to read. */
     "mark": 0,
     /** Reading past one of the app's strong words ("met", "hope to", "buy") as a plain word: unlikely, since people mean them. */
@@ -4449,6 +4453,7 @@
     return [.../* @__PURE__ */ new Set([stem2, past.slice(0, -1), ...past.endsWith("ied") ? [`${past.slice(0, -3)}y`] : [], .../(.)\1$/.test(stem2) ? [stem2.slice(0, -1)] : []])];
   }
   var NOT_VERB_FORMS = /* @__PURE__ */ new Set([
+    // Words ending in -ed that are no past: a closed handful of English.
     "bed",
     "red",
     "shed",
@@ -4463,6 +4468,7 @@
     "kindred",
     "rugged",
     "jagged",
+    // Words ending in -ing that are no verb form at all, as "thing" or "morning" are.
     "thing",
     "things",
     "king",
@@ -4482,32 +4488,7 @@
     "something",
     "anything",
     "everything",
-    "wedding",
-    "building",
-    "pudding",
-    "ping",
-    "darling",
-    "sibling",
-    "duckling",
-    "dumpling",
-    "dumplings",
-    "awning",
-    "lightning",
-    "icing",
-    "stuffing",
-    "filling",
-    "earring",
-    "earrings",
-    "clothing",
-    "bedding",
-    "lodging",
-    "parking",
-    "booking",
-    "bookings",
-    "meeting",
-    "sightseeing",
-    "shopping",
-    "tailoring"
+    "ping"
   ]);
   var ERRAND_VERBS = /* @__PURE__ */ new Set([
     "call",
@@ -4877,19 +4858,24 @@
     return key2.length > 2 && key2.endsWith("h") ? key2.slice(0, -1) : key2;
   }
   var skeleton = (key2) => key2.charAt(0) + key2.slice(1).replace(/[aeiou]/g, "");
+  var rows = [new Int32Array(32), new Int32Array(32), new Int32Array(32)];
   function slipDistance(a, b, most = 2) {
     if (Math.abs(a.length - b.length) > most) return most + 1;
-    const rows = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_2, j) => i === 0 ? j : j === 0 ? i : 0));
+    if (rows[0].length <= b.length) rows = [new Int32Array(b.length + 1), new Int32Array(b.length + 1), new Int32Array(b.length + 1)];
+    let [twoBack, above, row] = rows;
+    for (let j = 0; j <= b.length; j += 1) above[j] = j;
     for (let i = 1; i <= a.length; i += 1) {
+      row[0] = i;
+      const ai = a.charCodeAt(i - 1);
       for (let j = 1; j <= b.length; j += 1) {
-        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-        const row = rows[i];
-        const above = rows[i - 1];
-        row[j] = Math.min((above[j] ?? 0) + 1, (row[j - 1] ?? 0) + 1, (above[j - 1] ?? 0) + cost);
-        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j] ?? 0, (rows[i - 2][j - 2] ?? 0) + 1);
+        const bj = b.charCodeAt(j - 1);
+        let best = Math.min(above[j] + 1, row[j - 1] + 1, above[j - 1] + (ai === bj ? 0 : 1));
+        if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) best = Math.min(best, twoBack[j - 2] + 1);
+        row[j] = best;
       }
+      [twoBack, above, row] = [above, row, twoBack];
     }
-    return rows[a.length][b.length] ?? most + 1;
+    return above[b.length];
   }
   var slipsAllowed = (word) => word.length < 4 ? 0 : word.length < 8 ? 1 : 2;
   var BkTree = class {
@@ -4951,9 +4937,9 @@
       const bones = skeleton(key2);
       if (bones.replace(/[aeiou]/g, "").length >= 3) bySkeleton.set(bones, [...bySkeleton.get(bones) ?? [], word]);
     }
-    const remembered2 = /* @__PURE__ */ new Map();
+    const remembered3 = /* @__PURE__ */ new Map();
     const meets = (word) => {
-      const known = remembered2.get(word);
+      const known = remembered3.get(word);
       if (known) return known;
       const found = /* @__PURE__ */ new Map();
       const offer = (other, level, cost) => {
@@ -4976,12 +4962,14 @@
           if (near >= MEANING_NEAR) offer(other, "meaning", MATCH_COSTS.meaning);
         }
       }
-      if (remembered2.size > 2e3) remembered2.clear();
-      remembered2.set(word, found);
+      if (remembered3.size > 2e3) remembered3.clear();
+      remembered3.set(word, found);
       return found;
     };
     return {
       kept,
+      knows: (word) => documents.has(stem(word)),
+      resembles: (word) => [...meets(stem(word.toLowerCase())).values()].some(({ level }) => level !== "meaning"),
       find(words2, kinds) {
         for (const word of words2.flatMap((each) => each.toLowerCase().split(/[^\p{L}\p{N}]+/u))) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
         const asked = [...new Set(words2.flatMap((word) => contentWords(word)))];
@@ -5083,11 +5071,16 @@
     let text = "";
     let last;
     for (const piece2 of pieces) {
-      const start = lattice.tokens[piece2.from]?.start ?? 0;
-      const end = lattice.tokens[piece2.to - 1]?.end ?? start;
-      text += last === void 0 ? "" : last === piece2.from ? lattice.text.slice(lattice.tokens[piece2.from - 1]?.end ?? start, start) : " ";
-      text += lattice.text.slice(start, end);
-      last = piece2.to;
+      for (let at = piece2.from; at < piece2.to; at += 1) {
+        const token2 = lattice.tokens[at];
+        if (!token2) continue;
+        const previous = lattice.tokens[at - 1];
+        const between = last === void 0 ? "" : last === at ? token2.glued ? " " : lattice.text.slice(previous?.end ?? token2.start, token2.start) : " ";
+        if (piece2.value.kind === "word" && piece2.value.joined === "spaced") {
+          if (at === piece2.from) text += between + piece2.value.word;
+        } else text += between + token2.text;
+        last = at + 1;
+      }
     }
     return text;
   }
@@ -5240,6 +5233,76 @@
     }
   }
 
+  // src/application/reader/spacing.ts
+  var UNITS = /^(?:am|pm|kms?|kgs?|gms?|mah|ml|ltrs?|gb|mb|tb|st|nd|rd|th|x)$/i;
+  var TIME = /^(?:today|tonight|tomorrow|yesterday|morning|afternoon|evening|night|noon|midnight|weekend|week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|june|july|august|september|october|november|december|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|days?|nights?|hours?|minutes?|weeks?)$/;
+  var SHORT_TIME = /^(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mins?|hrs?)$/;
+  function lexiconOf(meaning, records2) {
+    return {
+      broad: Boolean(meaning),
+      yours: (word) => Boolean(records2?.knows(word)),
+      resembles: (word) => Boolean(records2?.resembles(word)),
+      cost(word) {
+        if (word.length === 1) return void 0;
+        if (grammarOf(word).length || rolesOf(word).length || TIME.test(word) || SHORT_TIME.test(word)) return 1;
+        if (records2?.knows(word)) return 1;
+        const rank = meaning?.rank(word);
+        if (rank !== void 0) return 1 + 3 * Math.log(1 + rank) / Math.log(20001);
+        if (formsOf(word).includes("base")) return 1.5;
+        return void 0;
+      }
+    };
+  }
+  var structural = (part) => TIME.test(part) || rolesOf(part).length > 0 || grammarOf(part).some((role) => role !== "preposition" && role !== "filler");
+  var partable = (part) => part.length >= 3 ? true : part.length === 2 && grammarOf(part).length > 0 && !grammarOf(part).includes("filler");
+  function segment(word, lexicon) {
+    if (word.length < 5 || !/^[a-z]+$/.test(word) || lexicon.cost(word) !== void 0 || lexicon.resembles(word)) return void 0;
+    if (formsOf(word).some((form2) => form2 === "past" || form2 === "gerund")) return void 0;
+    const best = [{ cost: 0, from: -1 }];
+    for (let end = 1; end <= word.length; end += 1) {
+      best[end] = { cost: Infinity, from: -1 };
+      for (let start = Math.max(0, end - 20); start < end; start += 1) {
+        const before = best[start];
+        const part = word.slice(start, end);
+        const cost = partable(part) ? lexicon.cost(part) : void 0;
+        if (!before || before.cost === Infinity || cost === void 0) continue;
+        if (before.cost + cost < (best[end]?.cost ?? Infinity)) best[end] = { cost: before.cost + cost, from: start };
+      }
+    }
+    const parts2 = [];
+    for (let end = word.length; end > 0; end = best[end]?.from ?? 0) parts2.unshift(word.slice(best[end]?.from ?? 0, end));
+    const justified = parts2.some((part) => structural(part) || lexicon.yours(part)) && parts2.some((part) => part.length >= 4);
+    if ((best[word.length]?.cost ?? Infinity) < Infinity && parts2.length >= 2 && justified) return parts2;
+    for (let cut = word.length - 4; cut >= 2; cut -= 1) {
+      const head = word.slice(0, cut);
+      const tail = word.slice(cut);
+      if (partable(head) && (rolesOf(head).length || TIME.test(head) || grammarOf(head).includes("determiner") || grammarOf(head).includes("preposition") && TIME.test(tail))) return [head, tail];
+    }
+    for (let cut = 4; cut <= word.length - 3; cut += 1) {
+      const head = word.slice(0, cut);
+      const tail = word.slice(cut);
+      if (TIME.test(tail) || rolesOf(tail).length) return [head, tail];
+    }
+    return void 0;
+  }
+  function parts(written, lexicon) {
+    const code = written === written.toUpperCase() && /\p{Lu}/u.test(written);
+    const lettersFirst = /^(\p{L}+)(\d[\d,.:]*\p{L}*)$/u.exec(written);
+    if (lettersFirst?.[1] && lettersFirst[2] && !/^x$/i.test(lettersFirst[1]) && !code) return [...parts(lettersFirst[1], lexicon), ...parts(lettersFirst[2], lexicon)];
+    const digitsFirst = /^([₹$€£¥]?\d[\d,.:/-]*)(\p{L}{3,})$/u.exec(written);
+    if (digitsFirst?.[1] && digitsFirst[2] && !UNITS.test(digitsFirst[2]) && !code) return [digitsFirst[1], ...parts(digitsFirst[2], lexicon)];
+    return segment(written.toLowerCase(), lexicon)?.map((part, index, all) => {
+      const start = all.slice(0, index).join("").length;
+      return written.slice(start, start + part.length);
+    }) ?? [written];
+  }
+  function brokenWord(first, second, lexicon) {
+    if (!/^\p{L}+$/u.test(first) || !/^\p{L}+$/u.test(second)) return false;
+    const a = first.toLowerCase();
+    const b = second.toLowerCase();
+    return lexicon.cost(`${a}${b}`) !== void 0 && (lexicon.cost(a) === void 0 || lexicon.cost(b) === void 0);
+  }
+
   // src/application/reader/scan.ts
   var TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—/=]|\s-\s|[✓✔@#₹$€£¥]|\p{Extended_Pictographic}/gu;
   var MARK = /^(?:[,;:?!()–—/=]|\s-\s|\p{Extended_Pictographic})$/u;
@@ -5249,6 +5312,15 @@
   var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
   var PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
   var LONGEST_WHEN = 5;
+  var remembered = /* @__PURE__ */ new Map();
+  function rememberedIn(kind, said, context, read) {
+    const key2 = `${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`;
+    if (remembered.has(key2)) return remembered.get(key2);
+    const value = read();
+    if (remembered.size > 1e3) remembered.clear();
+    remembered.set(key2, value);
+    return value;
+  }
   var TIME_UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)$/;
   var UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
   var CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
@@ -5359,14 +5431,32 @@
   var SCALES = { hundred: 100, thousand: 1e3, lakh: 1e5, lakhs: 1e5 };
   var AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;
   var CONTACT = /^(?:\+?\d{10,13}|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
+  var REFERENCE2 = /^(?:(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]{4,}|\d{2}\/\d{4})$/i;
   var SUN_HOURS = { sunrise: 6, dawn: 6, sunset: 18, dusk: 18 };
-  function tokenize(text) {
-    return [...text.matchAll(TOKEN)].map((match) => {
+  function tokenize(text, lexicon) {
+    const tokens = [...text.matchAll(TOKEN)].flatMap((match) => {
       const raw = match[0];
       const start = (match.index ?? 0) + (raw.length - raw.trimStart().length);
       const word = raw.trim();
-      return { text: word, lower: word.toLowerCase().replace(/[’]/g, "'"), start, end: start + word.length, mark: MARK.test(raw) };
+      const mark = MARK.test(raw);
+      const pieces = !mark && lexicon && /\p{L}/u.test(word) ? parts(word, lexicon) : [word];
+      let at = start;
+      return pieces.map((part, index) => {
+        const token2 = { text: part, lower: part.toLowerCase().replace(/[’]/g, "'"), start: at, end: at + part.length, mark, ...index > 0 ? { glued: true } : {} };
+        at += part.length;
+        return token2;
+      });
     });
+    if (!lexicon) return tokens;
+    const merged = [];
+    for (const token2 of tokens) {
+      const before = merged[merged.length - 1];
+      if (before && !before.mark && !token2.mark && !token2.glued && token2.start - before.end === 1 && brokenWord(before.text, token2.text, lexicon)) {
+        const whole = `${before.text}${token2.text}`;
+        merged[merged.length - 1] = { text: whole, lower: whole.toLowerCase(), start: before.start, end: token2.end, mark: false, ...before.glued ? { glued: true } : {} };
+      } else merged.push(token2);
+    }
+    return merged;
   }
   function piece(from, to, value, features) {
     return { from, to, value, features, cost: costOf(features) };
@@ -5406,7 +5496,7 @@
     return check(year) ? date(year) : void 0;
   }
   function writtenAsList(tokens) {
-    const parts = [0];
+    const parts2 = [0];
     let depth = 0;
     let separators = 0;
     let starts = true;
@@ -5414,19 +5504,19 @@
       if (token2.text === "(") depth += 1;
       else if (token2.text === ")") depth = Math.max(0, depth - 1);
       else if (depth === 0 && (token2.mark && /^(?:,|;|:|\s-\s|–|—)$/.test(token2.text) || separators > 0 && /^(?:and|&)$/.test(token2.lower))) {
-        parts.push(0);
+        parts2.push(0);
         separators += 1;
         starts = true;
         continue;
       } else if (depth === 0 && !token2.mark) {
-        parts[parts.length - 1] = (parts[parts.length - 1] ?? 0) + 1;
+        parts2[parts2.length - 1] = (parts2[parts2.length - 1] ?? 0) + 1;
         if (starts && formsOf(token2.lower).includes("base")) return false;
         if (/^\d{2,}$/.test(token2.text) && !tokens[index + 1]?.lower.match(/^[a-z]/)) return false;
         starts = false;
       }
       if (/^[₹$€£¥]|\d[:.]\d\d|\d\s*[ap]m$/i.test(token2.text)) return false;
     }
-    return separators > 0 && parts.filter((count) => count > 0).length >= 2 && parts.every((count) => count <= 6);
+    return separators > 0 && parts2.filter((count) => count > 0).length >= 2 && parts2.every((count) => count <= 6);
   }
   function onlyNames(tokens) {
     const content2 = tokens.filter((token2) => !token2.mark);
@@ -5434,17 +5524,22 @@
     return content2.every((token2) => {
       const roles2 = grammarOf(token2.lower);
       if (roles2.some((role) => role === "subject" || role === "helper" || role === "question" || role === "negation")) return false;
-      if (formsOf(token2.lower).length || rolesOf(token2.lower).length || /\d/.test(token2.text) || verbSlipOf(token2.lower)) return false;
+      if (formsOf(token2.lower).some((form2) => form2 !== "gerund") || rolesOf(token2.lower).length || /\d/.test(token2.text) || verbSlipOf(token2.lower)) return false;
       if (WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower || NUMBER_WORDS[token2.lower] !== void 0 || AM_PM.test(token2.lower)) return false;
       return !/^(?:sunrise|sunset|dawn|dusk|tmrw|tomorow|tommorow)$/.test(token2.lower);
     }) && !/^(?:the|my|our|your|his|her|their)$/.test(content2[1]?.lower ?? "");
   }
+  function respaced(text, context) {
+    const tokens = tokenize(text, lexiconOf(context.meaning, context.records));
+    return tokens.map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text.slice(tokens[index - 1]?.end ?? 0, token2.start)) + token2.text).join("");
+  }
   function scan(text, context) {
-    const tokens = tokenize(text);
+    const lexicon = lexiconOf(context.meaning, context.records);
+    const tokens = tokenize(text, lexicon);
     const pieces = [];
     const n = tokens.length;
     const words2 = (from2, to) => tokens.slice(from2, to);
-    const span = (from2, to) => text.slice(tokens[from2]?.start ?? 0, tokens[to - 1]?.end ?? 0);
+    const span = (from2, to) => tokens.slice(from2, to).map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text.slice(tokens[from2 + index - 1]?.end ?? token2.start, token2.start)) + token2.text).join("");
     const clean2 = (from2, to) => !words2(from2, to).some((token2) => token2.mark);
     const word = (at) => {
       const token2 = tokens[at];
@@ -5514,27 +5609,41 @@
         ...DAY_WORD.test(token2.lower) ? ["word.day"] : [],
         ...slipOf ? ["slip"] : []
       ]));
+      if (!token2.glued && tokens[from2 + 1]?.glued) {
+        let end2 = from2 + 1;
+        while (tokens[end2]?.glued) end2 += 1;
+        const whole = text.slice(token2.start, tokens[end2 - 1]?.end ?? token2.end);
+        pieces.push(piece(from2, end2, { kind: "word", word: whole.toLowerCase(), joined: "glued" }, ["word", "word.glued", .../\d/.test(whole) ? ["word.number"] : []]));
+        if (REFERENCE2.test(whole)) pieces.push(piece(from2, end2, { kind: "reference" }, ["reference"]));
+      }
+      const after = tokens[from2 + 1];
+      if (/^\d{1,3}$/.test(token2.text) && /^\d{2,3}$/.test(after?.text ?? "") && !after?.glued) {
+        const value = Number(`${token2.text}${after?.text ?? ""}`);
+        pieces.push(piece(from2, from2 + 2, { kind: "amount", amount: value, currency: false }, ["amount.bare", ...amountSize(value), "word.joined"]));
+      }
       for (let to = from2 + 1; mayStartWhen(token2) && to <= Math.min(n, from2 + LONGEST_WHEN); to += 1) {
         if (!clean2(from2, to)) break;
         if ((/^(?:per|a|an|each)$/.test(word(from2 - 1)) || tokens[from2 - 1]?.text === "/") && /^(?:night|day|morning|evening|week|person|head)s?$/.test(token2.lower)) break;
         const said = span(from2, to);
-        const when2 = whenIn(said, context);
+        const when2 = rememberedIn("when", said, context, () => whenIn(said, context));
         if (!when2 || when2.rest || when2.date === void 0 && when2.hour === void 0) continue;
         const features = [when2.date && when2.hour !== void 0 ? "when.day-time" : when2.date ? when2.dayFrom === "weekday" ? "when.weekday" : "when.day" : "when.time"];
         const loose = when2.hour !== void 0 && !PRECISE_TIME.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
         if (loose) features.push("time.loose");
-        const clock3 = /(?:\b(?:at|around|by)\s+|@\s*|^)([1-9]|1[0-2])(?:[:.]\d\d)?(?:\s*o'?clock)?$/i.exec(said.replace(/^.*?(?=(?:\b(?:at|around|by)\s+|@)\s*\d|\d{1,2}[:.]\d\d$)/i, ""));
+        const typed = [...said.matchAll(/\d{1,2}/g)].map((each) => Number(each[0]));
+        const spoken2 = when2.hour === void 0 ? void 0 : typed.includes(when2.hour) ? when2.hour : typed.includes(when2.hour - 12) ? when2.hour - 12 : void 0;
         const unsaid = when2.hour !== void 0 && !/\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d\s*[ap]\.?m\b|\b0\d[:.]/i.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
         if (fixSlips(said).toLowerCase() !== said.toLowerCase()) features.push("slip");
         const next2 = tokens[to];
         if (to === from2 + 1 && SHORT_DAY.test(token2.lower) && next2 && !next2.mark && !isNumber(to) && !mayStartWhen(next2) && !grammarOf(next2.lower).length) features.push("when.short");
         const { rest: _rest, ...value } = when2;
-        const hour2 = unsaid && clock3?.[1] ? onTheClock(Number(clock3[1]), text) : value.hour;
+        const hour2 = unsaid && spoken2 !== void 0 && spoken2 >= 1 && spoken2 <= 12 ? onTheClock(spoken2, text) : value.hour;
         pieces.push(piece(from2, to, { kind: "when", ...value, ...hour2 !== void 0 ? { hour: hour2 } : {}, ...value.date && value.date < today ? { past: true } : {}, ...value.date && value.date > today && value.dayFrom !== "weekday" ? { ahead: true } : {} }, features));
       }
       for (let to = from2 + 2; mayStartWhen(token2) && to <= Math.min(n, from2 + LONGEST_SPAN); to += 1) {
         if (words2(from2, to).some((each) => each.mark && !/^(?:\s-\s|–|—|-)$/.test(each.text))) break;
-        const days = daysIn(span(from2, to), context);
+        const said = span(from2, to);
+        const days = rememberedIn("days", said, context, () => daysIn(said, context));
         if (days && !days.rest) pieces.push(piece(from2, to, { kind: "span", date: days.date, until: days.until }, ["span"]));
       }
       for (let to = from2 + 1; to <= Math.min(n, from2 + 3); to += 1) {
@@ -5591,7 +5700,7 @@
         pieces.push(piece(from2, from2 + 2, { kind: "when", hour: onTheClock(hour, text), minute: 0, bare: true, meal: true }, ["time.meal"]));
       }
       if (CONTACT.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "contact" }, ["contact"]));
-      if (/^(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]{4,}$/i.test(token2.text) || /^\d{2}\/\d{4}$/.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "reference" }, ["reference"]));
+      if (REFERENCE2.test(token2.text) && !token2.glued && !tokens[from2 + 1]?.glued) pieces.push(piece(from2, from2 + 1, { kind: "reference" }, ["reference"]));
       if (/^\d{5}$/.test(token2.text) && /^\d{5}$/.test(tokens[from2 + 1]?.text ?? "")) pieces.push(piece(from2, from2 + 2, { kind: "contact" }, ["contact"]));
       const numeric = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(token2.text);
       if (numeric) {
@@ -5623,7 +5732,9 @@
           if (!clean2(from2, to)) break;
           const last = tokens[to - 1];
           if (!last || grammarOf(last.lower).length) continue;
-          const found = context.records.find(words2(from2, to).map((each) => each.text));
+          const said = words2(from2, to).map((each) => each.text);
+          let found = context.records.find(said);
+          if (!found.length && said.length === 2) found = context.records.find([said.join("")]);
           if (!found.length) break;
           for (const hit of found.filter((each) => each.record.kind === "person").slice(0, 2)) {
             if (hit.coverage < 0.5) continue;
@@ -5645,7 +5756,7 @@
         pieces.push(piece(from2, from2 + 1, { kind: "name", name: shown.charAt(0).toLocaleUpperCase() + shown.slice(1), known: false }, ["name.loose"]));
       }
       const subject = grammar2.includes("subject");
-      const verbAt = (at) => grammarOf(word(at)).includes("helper") || formsOf(word(at)).length > 0;
+      const verbAt = (at) => grammarOf(word(at)).includes("helper") || formsOf(word(at)).some((form3) => form3 !== "gerund");
       if (subject && verbAt(from2 + 1)) pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
       if (!grammar2.length && /^\p{L}+$/u.test(token2.text) && !rolesOf(token2.lower).length && (/^(?:is|are|was|were)$/.test(word(from2 + 1)) || formsOf(word(from2 + 1)).includes("past") && !rolesOf(word(from2 + 1)).length)) {
         pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
@@ -5701,17 +5812,18 @@
       if (PREFIXED.test(said)) return { as: "keep", intent: rules };
       const marked = MARKED.exec(said);
       if (marked?.[1] && marked[2]) return { as: "keep", intent: captureAs(marked[2], /^remind/i.test(marked[1]) ? "task" : "note", context) };
-      const ask = parseAsk(said, context);
+      const parted = respaced(said, context);
+      const ask = parseAsk(parted, context);
       if (ask) return { as: "ask", ask };
       const keep = ownWords(rules) ? rules : modelReading(text, context, rules);
-      const act = context.inJourney ? parseAct(said, context) : void 0;
+      const act = context.inJourney ? parseAct(parted, context) : void 0;
       const index = context.inJourney ? context.records : void 0;
       if (act && index) {
         const targets = actTargets(act, index);
         if (targets.ids.length) return { as: "act", act, otherwise: keep, targets: targets.ids };
       } else if (act) return { as: "act", act, otherwise: keep };
       else if (index) {
-        const done = doneByItsVerb(said, index);
+        const done = doneByItsVerb(parted, index);
         if (done) return { as: "act", act: done.act, otherwise: keep, targets: done.targets.ids };
       }
       return { as: "keep", intent: keep, ...keep.unsure ? { unsure: true } : {} };
@@ -5792,8 +5904,8 @@
     const at = new Map(words2.map((word, index) => [word, index]));
     const cache = /* @__PURE__ */ new Map();
     const vector = (word) => {
-      const remembered2 = cache.get(word);
-      if (remembered2) return remembered2;
+      const remembered3 = cache.get(word);
+      if (remembered3) return remembered3;
       const index = at.get(word);
       if (index === void 0) return void 0;
       const out = new Float32Array(dimensions);
@@ -5838,6 +5950,7 @@
     const judged2 = /* @__PURE__ */ new Map();
     return {
       has: (word) => at.has(word),
+      rank: (word) => at.get(word),
       similarity: (a, b) => {
         const va = vector(a);
         const vb = vector(b);
@@ -8172,8 +8285,8 @@
           const where = result.group ? ` · ${result.group}` : "";
           if (drafts.length === 1 && result.updated) return { kind: "thing", label: `${intent.text} updated${where}`, tripId: trip.id };
           if (drafts.length === 1) return { kind: "thing", label: `${intent.text}${intent.maybe ? " (maybe)" : ""} · ${intent.toGet ? "to get" : "to pack"}${where}`, tripId: trip.id };
-          const parts = [result.added ? `${result.added} added` : "", result.updated ? `${result.updated} updated` : ""].filter(Boolean).join(", ");
-          return { kind: "thing", label: `${parts}${where}`, tripId: trip.id };
+          const parts2 = [result.added ? `${result.added} added` : "", result.updated ? `${result.updated} updated` : ""].filter(Boolean).join(", ");
+          return { kind: "thing", label: `${parts2}${where}`, tripId: trip.id };
         }
         case "expense":
           if (intent.budget) {
@@ -8367,18 +8480,18 @@
       localStorage.setItem(KEY, choice);
     } catch {
     }
-    remembered = choice;
+    remembered2 = choice;
     window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: choice }));
   }
-  var remembered;
+  var remembered2;
   function shortcut() {
-    remembered ?? (remembered = readShortcut());
-    return remembered;
+    remembered2 ?? (remembered2 = readShortcut());
+    return remembered2;
   }
   if (typeof window !== "undefined") {
     window.addEventListener("storage", (event) => {
       if (event.key !== KEY) return;
-      remembered = void 0;
+      remembered2 = void 0;
       window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: shortcut() }));
     });
   }
@@ -9443,10 +9556,10 @@
     const isToday = date === journey.today;
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const nowIndex = isToday ? entries.findIndex((entry) => !entry.allDay && entry.at !== void 0 && entry.at > nowIso) : -1;
-    const rows = entries.map((entry) => momentRow(entry, currency, true));
-    if (isToday && entries.length) rows.splice(nowIndex === -1 ? rows.length : nowIndex, 0, html`<li class="rail__now" data-key="now" aria-label="Now"><span>now</span></li>`);
+    const rows2 = entries.map((entry) => momentRow(entry, currency, true));
+    if (isToday && entries.length) rows2.splice(nowIndex === -1 ? rows2.length : nowIndex, 0, html`<li class="rail__now" data-key="now" aria-label="Now"><span>now</span></li>`);
     return html`<div class="rail-wrap" data-key="rail-${date}">
-        ${entries.length ? html`<ol class="rail" role="list">${rows}</ol>` : html`<p class="rail__empty">${isToday ? "Nothing planned today." : `A free ${weekday(date)}.`} Type a plan into <strong>+</strong>, like <em>dinner 8pm</em>.</p>`}
+        ${entries.length ? html`<ol class="rail" role="list">${rows2}</ol>` : html`<p class="rail__empty">${isToday ? "Nothing planned today." : `A free ${weekday(date)}.`} Type a plan into <strong>+</strong>, like <em>dinner 8pm</em>.</p>`}
     </div>`;
   }
   function momentRow(entry, currency, onRail = false) {
@@ -11919,7 +12032,7 @@
     paint() {
       if (!this.root) return;
       const trip = this.trip;
-      const parts = PARTS2.filter((part) => !part.desktopOnly || mouseFirst());
+      const parts2 = PARTS2.filter((part) => !part.desktopOnly || mouseFirst());
       morph(this.root, html`<div class="page guide" ${trip ? html`style="--hue:${tripHue(trip.id)}"` : ""}>
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
             <header class="page-head">
@@ -11935,9 +12048,9 @@
                 </ol>
             </section>
             <nav class="chapters" aria-label="Parts of the guide">
-                ${parts.map((part) => html`<button class="chapters__item" type="button" data-act="guide-part" data-part="${part.id}">${icon(part.icon, "icon icon--sm")}<span>${part.title}</span></button>`)}
+                ${parts2.map((part) => html`<button class="chapters__item" type="button" data-act="guide-part" data-part="${part.id}">${icon(part.icon, "icon icon--sm")}<span>${part.title}</span></button>`)}
             </nav>
-            ${parts.map((part) => this.part(part))}
+            ${parts2.map((part) => this.part(part))}
         </div>`);
     }
     part(part) {
@@ -12695,19 +12808,19 @@
     </button>`;
   }
   function suitcase(things) {
-    const parts = things.groups.filter((group) => group.total > 0);
-    if (parts.length === 0) return html``;
+    const parts2 = things.groups.filter((group) => group.total > 0);
+    if (parts2.length === 0) return html``;
     return html`<div class="suitcase" role="group" aria-label="Groups at a glance">
-        ${parts.map((group) => html`<button class="suitcase__part ${group.complete ? "is-complete" : ""}" type="button" data-act="to-group" data-group="${group.name}"
+        ${parts2.map((group) => html`<button class="suitcase__part ${group.complete ? "is-complete" : ""}" type="button" data-act="to-group" data-group="${group.name}"
             style="flex-grow:${group.total}" aria-label="${group.name}: ${group.done} of ${group.total}" data-key="part-${slug(group.name)}">
             <i style="--fill:${(group.done / group.total).toFixed(3)}"></i>
         </button>`)}
     </div>`;
   }
   function compartments(things, tripId) {
-    const parts = things.groups.filter((group) => group.total > 0);
+    const parts2 = things.groups.filter((group) => group.total > 0);
     return html`<div class="compartments" role="list" aria-label="Groups">
-        ${parts.map((group) => html`<a class="compartment ${group.complete ? "is-complete" : ""}" role="listitem" href="${Routes.tripSection(tripId, "things")}"
+        ${parts2.map((group) => html`<a class="compartment ${group.complete ? "is-complete" : ""}" role="listitem" href="${Routes.tripSection(tripId, "things")}"
             data-act="to-things" data-focus-group="${group.name}" data-key="compartment-${slug(group.name)}" style="--fill:${(group.done / group.total).toFixed(3)}"
             aria-label="${group.name}: ${group.done} of ${group.total}">
             <span class="compartment__name">${group.name}</span><small>${group.done}/${group.total}</small>
@@ -12728,12 +12841,12 @@
     let latest = { added: [], updated: [], removed: [] };
     let timer;
     const summary = (result) => {
-      const parts = [
+      const parts2 = [
         result.added.length ? `${result.added.length} new` : "",
         result.updated.length ? `${result.updated.length} changed` : ""
       ].filter(Boolean);
       const removed = result.removed.length ? `Takes off ${result.removed.length > 4 ? `${result.removed.slice(0, 3).join(", ")} and ${result.removed.length - 3} more` : result.removed.join(", ")}` : "";
-      return [parts.join(" · "), removed].filter(Boolean).join(". ") || "Nothing changed yet";
+      return [parts2.join(" · "), removed].filter(Boolean).join(". ") || "Nothing changed yet";
     };
     const saveLabel = (result) => result.removed.length ? `Save · take off ${result.removed.length}` : "Save";
     const sheet = openSheet({
@@ -14128,17 +14241,20 @@
       }
       return this.indexed.index;
     }
-    /** The journey's records and the word meanings, for the reader. Read again each time the bar opens. */
+    /** The journey's records and the word meanings, for the reader, indexed as they arrive. Read again each time the bar opens. */
     learnRecords() {
       const target = this.activeTarget();
       void loadMeaning().then((meaning) => {
         if (!meaning || this.meaning) return;
         this.meaning = meaning;
+        const current = this.activeTarget();
+        if (current) this.recordsIndex(current.id);
         if (this.input.value.trim()) this.paintHint();
       });
       if (!target) return;
       void this.deps.acts.kept(target.id).then((kept) => {
         this.kept.set(target.id, kept);
+        this.recordsIndex(target.id);
         if (this.input.value.trim()) this.paintHint();
       }, () => void 0);
     }

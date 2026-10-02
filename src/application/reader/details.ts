@@ -23,16 +23,26 @@ const roles = (piece: Piece) => (piece.value.kind === "word" ? piece.value.gramm
 const empty = (piece: Piece) => roles(piece).length > 0 && roles(piece).every((role) => role === "filler");
 const cueRole = (piece: Piece) => (piece.value.kind === "cue" ? piece.value.role : undefined);
 
-/** The words of the pieces kept, as written, joined as they stood in the line. */
+/**
+ * The words of the pieces kept, as written, joined as they stood in the line; a word written with a
+ * space inside it is written whole ("ba nk" is "bank"), and parts of a glued word are spaced
+ * ("phonecharger" is "phone charger").
+ */
 function wordsOf(lattice: Lattice, pieces: readonly Piece[]): string {
     let text = "";
     let last: number | undefined;
     for (const piece of pieces) {
-        const start = lattice.tokens[piece.from]?.start ?? 0;
-        const end = lattice.tokens[piece.to - 1]?.end ?? start;
-        text += last === undefined ? "" : last === piece.from ? lattice.text.slice(lattice.tokens[piece.from - 1]?.end ?? start, start) : " ";
-        text += lattice.text.slice(start, end);
-        last = piece.to;
+        for (let at = piece.from; at < piece.to; at += 1) {
+            const token = lattice.tokens[at];
+            if (!token) continue;
+            const previous = lattice.tokens[at - 1];
+            const between = last === undefined ? "" : last === at ? (token.glued ? " " : lattice.text.slice(previous?.end ?? token.start, token.start)) : " ";
+            if (piece.value.kind === "word" && piece.value.joined === "spaced") {
+                if (at === piece.from) text += between + piece.value.word;
+            }
+            else text += between + token.text;
+            last = at + 1;
+        }
     }
     return text;
 }

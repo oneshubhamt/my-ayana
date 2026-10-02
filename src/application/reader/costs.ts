@@ -16,6 +16,10 @@ export const WEIGHTS = {
     "word.day": 0.6,
     /** Money read as a plain word: a ₹ amount is money wherever it sits. */
     "word.money": 1.5,
+    /** A word read as written although it parts into known words ("dinnertomorrow"): likelier glued. */
+    "word.glued": 0.6,
+    /** Two written numbers read as one amount ("taxi 4 50"): likelier one number with a stray space. */
+    "word.joined": 0.4,
     /** Punctuation: costs nothing to read. */
     "mark": 0,
     /** Reading past one of the app's strong words ("met", "hope to", "buy") as a plain word: unlikely, since people mean them. */

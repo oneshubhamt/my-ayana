@@ -15,7 +15,7 @@ The document is in four parts: the principles, the mathematical foundations, the
 - **Tolerant.** People write in fragments, in their own English, and more and more by dictation. Grammar is evidence, never a gate: a line that breaks the rules is still read.
 - **Well defined.** One pure function: the same line and context always give the same reading, and every reading can say why.
 - **Superior, measurably.** Not just different: better on lines labelled by reasoning, by the measures in *Proving it's better*, and never worse on the lines that already read well.
-- **Local, small, fast.** Offline, no network, no large model files; a keystroke read in under 2 ms with 10,000 records.
+- **Local, small, fast.** Offline, no network, no large model files; every keystroke read well inside one frame on an ordinary phone, for the largest journey a person really keeps (see *Performance: what it must be*).
 
 ### Reasoning over precedent
 
@@ -64,6 +64,7 @@ The reader is written for how people actually write a quick line, not for textbo
 - **Grammar varies and slips.** Indian English and other Englishes, mixed words (*chai*, *auto*, *dhaba*), wrong forms (*we goes*, *2 shirt*), unusual order (*tomorrow morning breakfast with Priya*).
 - **Dictation has its own errors.** Speech to text adds and drops things: no punctuation, run-on lines, fillers (*um*, *okay so*), politeness (*please*), numbers as words (*eight*, *four fifty*), *p.m.* with dots, homophones (*for/4*, *to/two*), names not capitalised, a misheard word.
 - **Typing slips**: letters missing, extra, wrong or swapped (*tursday*, *chargr*).
+- **Spaces and marks go astray.** Left out (*dinnertomorrow*, *taxi450*, *meet Ravi at5*, *charger,adapter,socks*), typed inside a word (*ba nk*, *taxi 4 50*), or stray (*dinner at 8 . tomorrow*). Where the spaces fall is evidence to weigh, not a given (see *Where the spaces go*).
 
 So the rules of grammar are **costs, never prohibitions**:
 - missing little words cost nothing;
@@ -120,7 +121,8 @@ Each model is here because it does a job a simpler means does worse, and each mu
 | **Maximum likelihood, L2 regularisation, gradient descent, cross-validation** | Fitting the cost table to labelled lines without memorising them | Held-out accuracy at least the hand-set table's | Phase 6 |
 | **Temperature scaling, expected calibration error** | When the bar is 90% sure, it is right about 90% of the time | Lower calibration error | Phase 6 |
 | **A Gaussian prior** (Bayesian adaptation) | *Learn from my corrections*: a capped adjustment pulled back toward the shipped table | Fewer corrections needed over time, with no drift | Phase 8 |
-| **Damerau–Levenshtein distance; a BK-tree** | Matching records through typing slips, without comparing against every record | Records found despite slips; time with 10,000 records | Built (phase 5) |
+| **Damerau–Levenshtein distance; a BK-tree** | Matching records through typing slips, without comparing against every record | Records found despite slips; time per keystroke on a heavy journey | Built (phase 5) |
+| **Unigram word segmentation**, by dynamic programming | Where a missed space was: the cheapest split of a glued word into known words, accepted only where structure shows a glue | Lines with a space left out or typed inside a word read as written well (93% and 95%; the rules engine 60% and 76%) | Built (after phase 5) |
 | **A phonetic key**, after Indian spelling rules | Matching names by sound, also for misheard dictation | Names found across spellings | Built (phase 5), in place of Double Metaphone (see *Built so far*) |
 | **Word vectors; cosine similarity; principal components; 4-bit quantisation** | Matching records by meaning; words that judge; a spending group for an unknown word | Records named, notes read, worth their size | Built (phase 5), whole words; kept while they earn it (phase 7) |
 | **IDF weighting (as in BM25); an inverted index** | Rarer words count more in a match; a search visits only names that share a word | Better record picks; time per keystroke | Built (phase 5). Recency decay not built (see *Built so far*) |
@@ -206,6 +208,22 @@ Each piece covers a run of words and carries a **cost**: how much it would take 
 
 Every word always has a plain *word* edge, so there is always at least one path from start to end. That is what makes the reader **total**: any line has a reading.
 
+#### Where the spaces go
+
+Spaces are typed by thumbs and by speech engines, and both get them wrong. So the tokenizer does not trust them; it proposes, and the lattice weighs (`spacing.ts`):
+
+- **Letters and digits glued together part**: *taxi450*, *at5*, *₹450taxi*, *dinner8pm*. Not a unit (*8pm*, *5km*, *2nd*), a count (*x4*) or a code written in capitals (*Z1234567*).
+- **A glued word parts into known words**, at the cheapest split: a unigram model (commoner words cheaper) solved by dynamic programming, the same shortest path as the lattice. The words known are grammar, the app's words, the verbs, your records' words, and, once loaded, the 20,000 commonest English words.
+- **But only where structure shows a glue.** English writes compounds solid (*swimsuit*, *homestay*, *checkout*), and a compound splits into two words as readily as a glue does. What a glue leaves that a compound doesn't is structure: a day or a time (*dinnertomorrow*), one of the app's words (*packedcharger*), grammar other than a particle (*whatstomorrow*), or a word of your own records (*phonecharger*); and one part with some length (*forget* is no *for get*, *together* no *to get her*).
+- **Structure glued to a word nobody listed** parts at the structure: *removekite*, *packedtoothbrush*, *riverfriday*. The unlisted part has four letters or more; of grammar, only a determiner may stand before it (*thecharger*), and a preposition only before a time (*atnoon*). Three things are never split: a word that ends as a verb's form does (*allowed*, *trekking*), a slip of one of your words (*toothbursh* is Toothbrush), and short pieces (*Beach* is no *be ach*, *planned* no *plan ned*, *ishaan* no *is haan*).
+- **A stray space inside a word is closed** when the two halves together are a word and one alone is none (*ba nk*). Two numbers that read as one amount join (*4 50*).
+- **Both readings are kept.** Each split part is marked as glued; the scanner also offers the parts joined back into the word as written, at a little more cost (`word.glued`), since a word that parts into known words was likelier glued. The cheaper explanation of the whole line wins.
+- **A stray mark** (*8 . tomorrow*) is a mark piece like any other, and marks cost nothing inside a reading.
+
+The precedence tiers (questions, acts) read the respaced line, so *whats tomorrow?* is a question and *packedcharger* an act.
+
+**An hour with no half of the day** (*dinner at 8 tomorrow*) takes its half from the whole line, not from the window of words that names it. Dinner, evening and tonight make it the evening; breakfast and morning the morning; otherwise seven to twelve is the morning and one to six the afternoon, as the rules engine reads it. An *am* or *pm*, a *0* before the hour, or a part of the day said beside it decides it outright.
+
 #### Stage 2: every candidate reading
 
 A **frame** is the shape of a kind of line, written as a small grammar over pieces, by structure rather than by particular words:
@@ -257,6 +275,31 @@ Your words are matched to your records (things, spending, payments, plans, to-do
   - Loaded the first time the bar is used, beside `app.js`, so the app opens as fast as before and still works from a file; the reader reads without them until they arrive.
   - Three jobs: matching records by meaning; **words that judge** (by how much nearer a word is to a few judging examples than to a few naming ones: strongly, like *great* or *awful*, a note anywhere; mildly, like *nice* or *warm*, only where it judges what came before, *hotel nice*, not before a noun it describes, *warm jacket*); and a **spending group** for a word the starter lists don't know (*tram* → Transport, *noodles* → Food).
 - Built once per journey when the bar opens, rebuilt when its records or the meanings change, and refreshed after every save and act.
+
+### Performance: what it must be
+
+**What a record is.** One thing kept in a journey: an item to pack, a plan, a to-do, an expense, a note, a person, a habit, a document. The reader matches a line against **the records of the journey in view**, not every journey ever kept, so the size that matters is the largest single journey, not years of travel.
+
+**How many that is.** A two-week trip kept closely is about 150–250 records: 40–80 things to pack, 40–60 expenses (three or four a day), 20–30 plans, 10–20 to-dos, 10–20 notes, a few people and habits. A month away is about 300–500. A three-month journey kept every day, about 800–1,000. *1,000 records* is therefore the **heavy journey** the budget is set for; 3,000 is a stress case; 10,000, the figure first written here, was a round ceiling chosen for safety, not taken from any journey, and stays only as a stress test.
+
+**What a millisecond means here.** The reader runs on every keystroke: the hint under the bar is read again as each letter is typed. A screen draws a frame every 16.7 ms (60 Hz); a keystroke feels instant when its work fits in a frame with room for the drawing. The figures below are on one core of a 2.1 GHz server processor; an ordinary mid-range phone runs the same JavaScript about 4–6 times slower (the app's browser budgets slow the CPU 4× to stand in for one). So 2 ms here is about 8–12 ms on a phone: inside the frame.
+
+**The budget**, for a heavy journey (1,000 records) with word meanings loaded, typing a line letter by letter:
+
+| Measure | Budget here | Measured | About, on a phone |
+| --- | --- | --- | --- |
+| A keystroke, median | ≤ 1 ms | 0.4 ms | 2 ms |
+| A keystroke, 95th percentile | ≤ 2 ms | 1.5 ms | 6–9 ms |
+| A keystroke, 99th percentile | ≤ 3 ms | 2.2 ms | 9–13 ms |
+| The worst keystroke | ≤ 12 ms | 8 ms | under three frames, rarely |
+| Indexing the journey's records | ≤ 50 ms, never on a keystroke | 8 ms | 35–50 ms, when the bar opens |
+| Loading the word meanings | once, after the app has drawn | 35 ms | 150–200 ms, in the background |
+
+Measured over 33,682 keystrokes (every labelled line, typed letter by letter). At 300 records the 95th percentile is 1.2 ms; at 3,000, 2.3 ms; at 10,000, 4.3 ms (a 99th percentile of 7.9 ms): still inside a phone's frame at 3,000, over it at 10,000, which no journey reaches.
+
+**How it got there.** The edit distance behind spelling matches was rewritten to reuse three rows of numbers instead of building a table for every comparison (twice as fast overall); days and times are remembered by their words and the minute, since typing reads the same words again at every keystroke; the records index is built when the records arrive, not on the next keystroke. The rest is the index itself: only the names that share a word with the line are looked at, and meaning only when letters and sound find nothing.
+
+Phase 7 turns this table into a test in `qa/perf`, measured in the real app with the CPU slowed 4×.
 
 ### Laws the tests will state
 
@@ -327,6 +370,7 @@ Audited before phase 5, so that what follows is measured against something trust
   - `scan.ts`: the scanners;
   - `vocabulary.ts`: grammar words and the app's own words, nothing from the world;
   - `forms.ts`: word forms (endings, irregular pasts, verbs of errands and of going);
+  - `spacing.ts`: where the spaces go (letters and digits, glued words, broken words);
   - `frames.ts`;
   - `costs.ts`: the one table of features and weights;
   - `rank.ts`: Viterbi and k-best, the forward pass, entropy;
@@ -380,7 +424,18 @@ Audited before phase 5, so that what follows is measured against something trust
    | Kinds right, your lines (61) | 33 | 54 | 56 |
    | Kinds right, scenarios (289) | 220 | 272 | 276 |
 
-   Time a line, with meanings: 1.4 ms with 500 records, 2.0 ms with 2,000, 3.4 ms with 10,000 (without meanings 2.3 ms): within the 2 ms budget for any real journey, over it at 10,000 records, still far under a frame. Phase 7 sets the budget as a test.
+   Time: see *Performance: what it must be*.
+
+   **Done, after phase 5: spaces and marks** (see *Where the spaces go*), and the hour read from the whole line (*dinner at 8 tomorrow* is 20:00). Of the tuned lines each engine reads right, how many still read right with a space left out, a space typed inside a word, a stray full stop, or the commas gone:
+
+   | Rewriting | Rules | Lattice |
+   | --- | --- | --- |
+   | A space left out (782 lines) | 60% | **93%** |
+   | A space inside a word (461) | 76% | **95%** |
+   | A stray full stop (879) | 86% | **92%** |
+   | No commas (93) | 79% | **92%** |
+
+   Kinds right on every tuned set are unchanged; on the blind held-out set one line fewer (163 of 237 without meanings, 166 with), within noise, and not tuned on.
 6. **Learning and calibration**: the shipped table fitted to the labelled lines with cross-validation; temperature scaling; the hardest-lines report.
 7. **Laws, measures and budgets**: the remaining laws as tests, the held-out set, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
 8. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
@@ -449,6 +504,7 @@ Audited before phase 5, so that what follows is measured against something trust
 - **No recency preference yet.** Within one journey, which of two equally good matches was added last is a weak signal and the list shows both; it waits until a measure shows it helps.
 - **The reader chooses the records; the act service changes them.** The reader passes record ids, likeliest first; the act service computes each one's before → after for exactly those. The rules engine still finds records by its three word scores, so the two engines are compared fairly.
 - **Words that judge, by strength and place.** A describing word before a noun names a thing (*warm jacket*, *comfortable shoes*); after it, or alone, or after *so*, *very*, *is*, it judges (*hotel nice*, *so tired*). Only the strongest verdicts (*great day*) judge before a noun. A capitalised word inside a line is a name (*Delicate Arch*) and judges nothing.
+- **No word of the world was learned from the test lines.** An audit of every list: the grammar (closed classes), the app's own words (its kinds, acts and documents), verb forms (endings, the irregular pasts, and two classes of common verbs by what they do, errands and going), time words, units and currencies. A list of *-ing* nouns (*booking*, *parking*, *sightseeing*) had crept into the word forms; it named the world, so it went, leaving only the closed *-ing* words that are no activity (*thing*, *morning*, *during*). Lines that needed it now read by structure, records or meaning.
 - **A bug the browser test caught**: an act's records were cached by its words alone, so a reading made before the journey's records arrived kept "none of yours" after they had. The cache is now keyed by the records the reader chose too.
 
 ### Later
@@ -460,4 +516,4 @@ The journey's phase as a prior is noted in [LATER.md](LATER.md).
 - **A graph database** (Neo4j and the like). The lattice is a graph, but a small one in memory for one line; a database would need a server and break *offline, nothing uploaded*.
 - **A neural language model in the reader.** Tens of megabytes, harder to predict and explain, and at odds with an app that opens from a file. Meaning comes from the small, fixed word vectors above instead.
 - **Learning you can't see.** Learning *is* part of the design (see *Learning the cost table*): the shipped table is learned from labelled lines, and *Learn from my corrections* adapts it to you. What it will never do is learn invisibly: adaptive learning is off until you switch it on, shows what it has learned in plain words, and can be forgotten, so tomorrow's reading never changes without a reason you can see.
-- **A web worker, for now.** A keystroke is read in about 0.5 ms today; record matching is the only growing cost, and the index removes it. A performance budget will say if that ever changes.
+- **A web worker, for now.** A keystroke is read in about 0.4 ms (1.5 ms at the 95th percentile) for a heavy journey; record matching is the only growing cost, and the index keeps it small. The budget in *Performance: what it must be* will say if that ever changes.

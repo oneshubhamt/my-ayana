@@ -411,17 +411,21 @@ export class AppShell {
         return this.indexed.index;
     }
 
-    /** The journey's records and the word meanings, for the reader. Read again each time the bar opens. */
+    /** The journey's records and the word meanings, for the reader, indexed as they arrive. Read again each time the bar opens. */
     private learnRecords(): void {
         const target = this.activeTarget();
         void loadMeaning().then((meaning) => {
             if (!meaning || this.meaning) return;
             this.meaning = meaning;
+            // Indexed now, not on the next keystroke.
+            const current = this.activeTarget();
+            if (current) this.recordsIndex(current.id);
             if (this.input.value.trim()) this.paintHint();
         });
         if (!target) return;
         void this.deps.acts.kept(target.id).then((kept) => {
             this.kept.set(target.id, kept);
+            this.recordsIndex(target.id);
             if (this.input.value.trim()) this.paintHint();
         }, () => undefined);
     }

@@ -8,7 +8,7 @@ import { grammarOf } from "./vocabulary";
 import { FRAMES } from "./frames";
 import { chances, spread, uncertainty, type KindChance } from "./rank";
 import type { LineReading, ReadOptions, ReaderContext, ReaderEngine } from "./reading";
-import { scan, type Lattice } from "./scan";
+import { respaced, scan, type Lattice } from "./scan";
 
 /**
  * The lattice reader. The hard precedence comes first, written once: an explicit prefix
@@ -81,10 +81,12 @@ export const latticeEngine: ReaderEngine = {
         // "Make a note, …", "note that …", "Reminder: …": the app's own word for a kind, first, is as plain as a prefix.
         const marked = MARKED.exec(said);
         if (marked?.[1] && marked[2]) return { as: "keep", intent: captureAs(marked[2], /^remind/i.test(marked[1]) ? "task" : "note", context) };
-        const ask = parseAsk(said, context);
+        // Questions and acts read the words as the lattice parts them: "whatstomorrow", "packedcharger".
+        const parted = respaced(said, context);
+        const ask = parseAsk(parted, context);
         if (ask) return { as: "ask", ask };
         const keep = ownWords(rules) ? rules : modelReading(text, context, rules);
-        const act = context.inJourney ? parseAct(said, context) : undefined;
+        const act = context.inJourney ? parseAct(parted, context) : undefined;
         const index = context.inJourney ? context.records : undefined;
         if (act && index) {
             // The journey's records are known: the act names the ones it means, or none, and then the line reads as it always did.
@@ -93,7 +95,7 @@ export const latticeEngine: ReaderEngine = {
         }
         else if (act) return { as: "act", act, otherwise: keep };
         else if (index) {
-            const done = doneByItsVerb(said, index);
+            const done = doneByItsVerb(parted, index);
             if (done) return { as: "act", act: done.act, otherwise: keep, targets: done.targets.ids };
         }
         return { as: "keep", intent: keep, ...(keep.unsure ? { unsure: true } : {}) };

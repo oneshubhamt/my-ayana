@@ -221,6 +221,26 @@ export const VARIANTS = {
     if (at.length < 2) return undefined;
     return words.map((word, index) => (at.includes(index) ? `${word.slice(0, 2)}${word[3]}${word[2]}${word.slice(4)}` : word)).join("");
   },
+  "glued": (line) => {
+    // One space left out, between the last two words that aren't marks: "dinner tomorrow" → "dinnertomorrow".
+    const match = /^(.*\S)\s+([^\s,;:()!?.-]+)$/.exec(line);
+    return match && /[\p{L}\d]$/u.test(match[1]) ? `${match[1]}${match[2]}` : undefined;
+  },
+  "spaced": (line) => {
+    // A space typed inside the longest word of seven letters or more: "charger" → "cha rger".
+    const words = line.split(/(\s+)/);
+    const longest = words.reduce((best, word, index) => (/^\p{L}{7,}$/u.test(word) && word.length > (words[best]?.length ?? 0) ? index : best), -1);
+    if (longest < 0) return undefined;
+    const word = words[longest];
+    const cut = Math.floor(word.length / 2);
+    return [...words.slice(0, longest), `${word.slice(0, cut)} ${word.slice(cut)}`, ...words.slice(longest + 1)].join("");
+  },
+  "stray mark": (line) => {
+    // A full stop with spaces round it before the last word, as dictation and quick thumbs leave them.
+    const match = /^(.*\S)\s+(\S+)$/.exec(line);
+    return match ? `${match[1]} . ${match[2]}` : undefined;
+  },
+  "no commas": (line) => (line.includes(",") ? line.replace(/,\s*/g, " ") : undefined),
   "slip": (line) => {
     // Two letters swapped in the middle of a long world word: "charger" → "chrager".
     const words = line.split(/(\s+|[,:;()])/);
