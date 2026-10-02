@@ -6,7 +6,7 @@ import test, { describe } from "node:test";
 
 import { Application } from "./support/app.mjs";
 import { forAll } from "./support/property.mjs";
-import { labelledSets, measure, measureDetails, readKinds, TUNED, variantsOf } from "./support/readings.mjs";
+import { LABELLED_CONTEXT, labelledSets, loadMeaningTable, measure, measureDetails, measureTargets, readKinds, recordsFixture, TUNED, variantsOf } from "./support/readings.mjs";
 const { scan, tokenize, WEIGHTS, FRAMES, stepFeatures, cheapest, totalWeight, chances, spread, uncertainty, latticeEngine, rulesEngine, latticeView, DECISION, formsOf, grammarOf } = Application;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC), as in capture.test.
@@ -323,3 +323,121 @@ describe("the lattice engine", () => {
 
 });
 
+
+// Phase 5: the journey's records, found by spelling, sound and meaning, and the word meanings.
+describe("the records index", () => {
+  const { indexRecords, slipDistance, soundKey, stem, actTargets, doneByItsVerb } = Application;
+  const kept = recordsFixture();
+  const index = indexRecords(kept);
+  const meaning = loadMeaningTable();
+  const meant = indexRecords(kept, meaning);
+  const names = (hits) => hits.map((hit) => hit.record.name);
+  test("four ways to match, each costlier than the one before", () => {
+    const [exact] = index.find(["sunscreen"]);
+    assert.deepEqual([exact.record.name, exact.level, exact.cost], ["Sunscreen", "exact", 0]);
+    const [spelling] = index.find(["sunscrean"]);
+    assert.deepEqual([spelling.record.name, spelling.level], ["Sunscreen", "spelling"]);
+    const [sound] = index.find(["Laxmi"], ["person"]);
+    assert.deepEqual([sound.record.name, sound.level], ["Lakshmi", "sound"]);
+    assert.deepEqual(names(index.find(["Mira"], ["person"])), ["Meera"]);
+    assert.deepEqual(names(index.find(["Shubham"], ["person"])), ["Subham"]);
+    assert.deepEqual(index.find(["shades"]), [], "without meanings, shades are nothing of yours");
+    const [meaningful] = meant.find(["shades"]);
+    assert.deepEqual([meaningful.record.name, meaningful.level], ["Sunglasses", "meaning"]);
+    assert.ok(exact.cost < spelling.cost && spelling.cost < sound.cost && sound.cost < meaningful.cost);
+  });
+  test("rarer words weigh more: all of a name beats part of it, and a shared word names both", () => {
+    assert.deepEqual(names(index.find(["phone charger"])), ["Phone charger"], "every word must meet the name");
+    const both = index.find(["charger"]);
+    assert.deepEqual(names(both).sort(), ["Laptop charger", "Phone charger"]);
+    assert.equal(both[0].cost, both[1].cost);
+    assert.ok(both[0].coverage < 1);
+    assert.equal(stem("chargers"), "charger");
+    assert.equal(stem("batteries"), "battery");
+  });
+  test("the BK-tree finds exactly what comparing against every word would", async () => {
+    const words = [...new Set(kept.flatMap((record) => record.name.toLowerCase().split(/\s+/)))];
+    await forAll((gen) => gen.string([..."abcdeghiklmnoprstuy"], 3, 10), (typed) => {
+      const near = index.find([typed]).filter((hit) => hit.level === "exact" || hit.level === "spelling").map((hit) => hit.record.name);
+      const allowed = typed.length < 4 ? 0 : typed.length < 8 ? 1 : 2;
+      const brute = kept.filter((record) => record.name.toLowerCase().split(/\s+/).map(stem).some((word) => slipDistance(stem(typed), word, 3) <= allowed)).map((record) => record.name);
+      for (const name of brute) assert.ok(near.includes(name), `${typed}: ${name} is within reach`);
+    }, { runs: 300 });
+    assert.equal(slipDistance("charger", "chrager"), 1, "two letters swapped is one slip");
+    assert.equal(slipDistance("toothbrush", "toothbursh"), 1);
+    assert.ok(words.length > 0);
+  });
+  test("sound keys: the ways Indian names are written in Latin letters are one", () => {
+    for (const [a, b] of [["Laxmi", "Lakshmi"], ["Mira", "Meera"], ["Subham", "Shubham"], ["Pooja", "Puja"], ["Deepak", "Dipak"], ["Jyothi", "Jyoti"], ["Aarti", "Arti"], ["Vijay", "Wijay"]]) assert.equal(soundKey(a), soundKey(b), `${a} sounds like ${b}`);
+    assert.notEqual(soundKey("Ravi"), soundKey("Meera"));
+  });
+  test("one record or a list, by entropy: concentrated is the guess, spread is the list", () => {
+    const one = actTargets({ verb: "pack", target: "phone charger" }, index);
+    assert.deepEqual(one.ids, ["thing:Phone charger"]);
+    const list = actTargets({ verb: "pack", target: "charger" }, index);
+    assert.deepEqual([...list.ids].sort(), ["thing:Laptop charger", "thing:Phone charger"]);
+    assert.deepEqual(actTargets({ verb: "pack", target: "passport" }, index).ids, [], "nothing of yours, nothing to act on");
+    assert.deepEqual(actTargets({ verb: "paid", target: "homestay" }, index).ids, ["payable:Homestay"], "an act changes only what it can");
+  });
+  test("a to-do's own verb in the past marks it done", () => {
+    assert.deepEqual(doneByItsVerb("called the bank", index)?.targets.ids, ["task:Call the bank"]);
+    assert.deepEqual(doneByItsVerb("insurance renewed", index)?.targets.ids, ["task:Renew insurance"]);
+    assert.equal(doneByItsVerb("called mom", index), undefined, "no such to-do");
+  });
+  test("the lattice reads acts against the records, and links what a line names", () => {
+    const habits = kept.filter((record) => record.kind === "habit").map((record) => record.name);
+    const context = { ...LABELLED_CONTEXT, habits, records: meant, meaning };
+    const read = (text) => latticeEngine.read(text, context);
+    assert.deepEqual(read("packed chargr").targets.sort(), ["thing:Laptop charger", "thing:Phone charger"]);
+    assert.deepEqual(read("remove the shades").targets, ["thing:Sunglasses"]);
+    assert.deepEqual(read("called the bank").act, { verb: "done", target: "call the bank" });
+    assert.equal(read("packed the passport").as, "keep", "nothing of yours matches: the line reads as it always did");
+    assert.deepEqual(read("Meera loved the museum").intent.links.map((link) => link.name).sort(), ["Meera", "Museum"]);
+    assert.deepEqual(read("buy sunscreen").intent.kind, "thing", "sunscreen is on your list: that thing, still to get");
+    const measured = measureTargets(latticeEngine, labelledSets().records, context);
+    const rules = measureTargets(rulesEngine, labelledSets().records, { ...context, records: index });
+    assert.ok(measured.right >= 36 && measured.right > rules.right, `records named right: ${measured.right} of ${measured.lines}, against ${rules.right}`);
+  });
+  test("records matter only where named: a line naming none of them reads as without them", () => {
+    const stored = JSON.parse(readFileSync(new URL("./reference/phrases.json", import.meta.url), "utf8"));
+    // An act whose records aren't known yet reads, once none of them match, as what it otherwise is.
+    const settled = (reading) => (reading.as === "act" && !reading.targets?.length ? { as: "keep", intent: reading.otherwise } : reading);
+    const strip = (reading) => JSON.stringify(settled(reading), (key, value) => (key === "links" || key === "targets" || key === "unsure" ? undefined : value));
+    for (const { phrase } of stored) {
+      const named = scan(phrase, { ...context, records: index }).pieces.some((piece) => piece.value.kind === "record" || (piece.value.kind === "name" && piece.value.id));
+      if (named) continue;
+      assert.equal(strip(latticeEngine.read(phrase, { ...context, inJourney: true, records: index })), strip(latticeEngine.read(phrase, { ...context, inJourney: true })), phrase);
+    }
+  });
+});
+
+describe("word meanings", () => {
+  const meaning = loadMeaningTable();
+  test("the table loads as the app loads it, and near meanings are near", () => {
+    assert.ok(meaning.has("taxi") && !meaning.has("zorp"));
+    for (const [a, b] of [["cab", "taxi"], ["boat", "ferry"], ["cash", "money"], ["luggage", "baggage"]]) assert.ok(meaning.similarity(a, b) >= 0.6, `${a} near ${b}`);
+    for (const [a, b] of [["cab", "towel"], ["hotel", "socks"], ["temple", "laptop"]]) assert.ok(meaning.similarity(a, b) < 0.3, `${a} far from ${b}`);
+  });
+  test("words that judge, strongly or mildly, and words that name or describe", () => {
+    for (const word of ["great", "awful", "tired", "amazing"]) assert.equal(meaning.judges(word), "strong", word);
+    for (const word of ["nice", "warm"]) assert.equal(meaning.judges(word), "mild", word);
+    for (const word of ["hotel", "towel", "small", "new", "kids"]) assert.equal(meaning.judges(word), false, word);
+    const context = { ...LABELLED_CONTEXT, meaning };
+    assert.equal(latticeEngine.read("hotel nice", context).intent.kind, "note", "a mild verdict after what it judges");
+    assert.equal(latticeEngine.read("warm jacket", context).intent.kind, "thing", "not before a noun it describes");
+    assert.equal(latticeEngine.read("great day", context).intent.kind, "note", "a strong verdict anywhere");
+  });
+  test("a spending group for a word the starter lists don't know", () => {
+    const context = { ...LABELLED_CONTEXT, meaning };
+    assert.equal(latticeEngine.read("tram 3", { ...context }).intent.category ?? latticeEngine.read("€3 tram", context).intent.category, "Transport");
+    assert.equal(latticeEngine.read("€12 noodles", context).intent.category, "Food");
+  });
+  test("with meanings, the lattice engine is still never worse than the rules engine, on every set", () => {
+    const context = { ...LABELLED_CONTEXT, meaning };
+    for (const [name, set] of Object.entries(labelledSets())) {
+      const lattice = measure(latticeEngine, set, context);
+      const rules = measure(rulesEngine, set, context);
+      assert.ok(lattice.right >= rules.right, `${name}: ${lattice.right} against ${rules.right}`);
+    }
+  });
+});

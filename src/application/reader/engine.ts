@@ -2,6 +2,7 @@ import { parseAct } from "../act";
 import { parseAsk } from "../ask";
 import { captureAs, parseCapture, type CaptureIntent } from "../capture";
 import { DECISION } from "./costs";
+import { actTargets, doneByItsVerb } from "./acts";
 import { detailsOf } from "./details";
 import { grammarOf } from "./vocabulary";
 import { FRAMES } from "./frames";
@@ -84,7 +85,17 @@ export const latticeEngine: ReaderEngine = {
         if (ask) return { as: "ask", ask };
         const keep = ownWords(rules) ? rules : modelReading(text, context, rules);
         const act = context.inJourney ? parseAct(said, context) : undefined;
-        if (act) return { as: "act", act, otherwise: keep };
+        const index = context.inJourney ? context.records : undefined;
+        if (act && index) {
+            // The journey's records are known: the act names the ones it means, or none, and then the line reads as it always did.
+            const targets = actTargets(act, index);
+            if (targets.ids.length) return { as: "act", act, otherwise: keep, targets: targets.ids };
+        }
+        else if (act) return { as: "act", act, otherwise: keep };
+        else if (index) {
+            const done = doneByItsVerb(said, index);
+            if (done) return { as: "act", act: done.act, otherwise: keep, targets: done.targets.ids };
+        }
         return { as: "keep", intent: keep, ...(keep.unsure ? { unsure: true } : {}) };
     },
 };
@@ -101,6 +112,37 @@ function modelReading(text: string, context: ReaderContext, rules: CaptureIntent
     const unsure = bits >= DECISION.unsureBits;
     const offered = second && (unsure || uncertainty([first.probability, second.probability], 2) >= DECISION.orBits) ? render(text, second, lattice, context) : !guess.alternative ? newKind : undefined;
     const { alternative: _, ...plain } = offered ?? {};
-    const intent: CaptureIntent = offered ? { ...guess, alternative: plain as CaptureIntent } : guess;
+    const linked = linksOf(lattice, guess);
+    const withLinks: CaptureIntent = linked.length ? { ...guess, links: linked } : guess;
+    const intent: CaptureIntent = offered ? { ...withLinks, alternative: plain as CaptureIntent } : withLinks;
     return unsure ? { ...intent, unsure: true } : intent;
+}
+
+/**
+ * What else of the journey a line names: the records and people it mentions besides its own
+ * subject, each named once, the longest and closest match first. "Call Sujan once I reach
+ * Hyderabad" links Sujan; "toothpaste ₹350" links the toothpaste on your list.
+ */
+function linksOf(lattice: Lattice, intent: CaptureIntent): NonNullable<CaptureIntent["links"]> {
+    const own = new Set((intent.names ?? []).map((name) => name.toLowerCase()));
+    const found: { from: number; to: number; kind: string; id: string; name: string; cost: number }[] = [];
+    for (const piece of lattice.pieces) {
+        if (piece.value.kind === "record") {
+            const [hit] = piece.value.hits;
+            if (hit && hit.level !== "meaning" && hit.coverage >= 0.5) found.push({ from: piece.from, to: piece.to, kind: hit.record.kind, id: hit.record.id, name: hit.record.name, cost: piece.cost });
+        }
+        else if (piece.value.kind === "name" && piece.value.known && !own.has(piece.value.name.toLowerCase())) {
+            if (piece.value.id) found.push({ from: piece.from, to: piece.to, kind: "person", id: piece.value.id, name: piece.value.name, cost: piece.cost });
+        }
+    }
+    found.sort((a, b) => (b.to - b.from) - (a.to - a.from) || a.cost - b.cost);
+    const taken = new Set<number>();
+    const links: { kind: string; id: string; name: string }[] = [];
+    for (const each of found) {
+        const covers = Array.from({ length: each.to - each.from }, (_, offset) => each.from + offset);
+        if (covers.some((point) => taken.has(point)) || links.some((link) => link.id === each.id)) continue;
+        covers.forEach((point) => taken.add(point));
+        links.push({ kind: each.kind, id: each.id, name: each.name });
+    }
+    return links;
 }

@@ -93,6 +93,18 @@ describe("keeping your data", () => {
     await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Spend" && !document.querySelector(".capture-hint__or")`, "Sure, it states it, with nothing else offered.");
   });
 
+  test("with the lattice engine, acts find your records by spelling and by meaning", async () => {
+    const page = await pages.open();
+    const { data, trip } = await away();
+    await page.seed(data, "#/settings", "settings");
+    await page.click('[data-act="reader"][data-engine="lattice"]');
+    await page.go(`#/trip/${trip.id}`, "trip");
+    await page.type("packed phone chargr");
+    await page.waitFor(`document.querySelector(".capture-hint")?.textContent.includes("Phone charger")`, "A slip still finds the phone charger, with what packing it changes.");
+    await page.type("the cab was 500");
+    await page.waitFor(`document.querySelector(".capture-hint")?.textContent.includes("Taxi")`, "The word meanings load, and the cab is the taxi spent.");
+  });
+
   test("an unknown link recovers to home", async () => {
     const page = await pages.open();
     await page.go("#/", "home");

@@ -1,5 +1,6 @@
 import type { ExpenseId, ItemId, ItineraryEventId, PayableId, TripId, TripItemId, TripItemState, WorkItemId } from "../../domain";
 import type { Act } from "../act";
+import type { Kept } from "../reader/records";
 import { Temporal } from "../foundation";
 import type { JourneyModel } from "../journey";
 import type { ItineraryService } from "./itinerary";
@@ -58,7 +59,7 @@ export function matchScore(target: string, name: string): number {
 }
 
 /** The best matches only: the same words beat a word in common, which beats a part of one. */
-function best<T extends { readonly name: string }>(target: string, options: readonly T[]): T[] {
+function bestByWords<T extends { readonly name: string }>(target: string, options: readonly T[]): T[] {
     const scored = options.map((option) => ({ option, score: matchScore(target, option.name) })).filter((entry) => entry.score > 0);
     const top = Math.max(0, ...scored.map((entry) => entry.score));
     return scored.filter((entry) => entry.score === top).map((entry) => entry.option);
@@ -79,10 +80,20 @@ export class ActService {
         private readonly preparation: Pick<PreparationService, "get" | "setCompleted" | "delete" | "restore">,
     ) {}
 
-    /** The records an act could mean, best matches only; none when nothing of yours fits. */
-    async candidates(act: Act, tripId: TripId, now: Date = new Date()): Promise<ActCandidate[]> {
+    /**
+     * The records an act could mean, best matches only; none when nothing of yours fits. With
+     * `targets` (record ids a reader has already chosen, likeliest first), exactly those, in that order.
+     */
+    async candidates(act: Act, tripId: TripId, now: Date = new Date(), targets?: readonly string[]): Promise<ActCandidate[]> {
         const journey = await this.journeys.journey(tripId, now);
-        return journey ? candidatesIn(journey, act) : [];
+        const found = journey ? candidatesIn(journey, act, targets) : [];
+        return targets ? found.sort((a, b) => targets.indexOf(a.id) - targets.indexOf(b.id)) : found;
+    }
+
+    /** The journey's records by name, for the reader's records index. */
+    async kept(tripId: TripId, now: Date = new Date()): Promise<Kept[]> {
+        const journey = await this.journeys.journey(tripId, now);
+        return journey ? keptIn(journey) : [];
     }
 
     async apply(candidate: ActCandidate, tripId: TripId, now: Date = new Date()): Promise<ActOutcome> {
@@ -203,8 +214,26 @@ const STATE_WORDS: Readonly<Record<TripItemState, string>> = {
 };
 export { STATE_WORDS as THING_STATE_WORDS };
 
+/** Every record of the journey a line could name, by name: what the reader's records index is built from. */
+function keptIn(journey: JourneyModel): Kept[] {
+    const seen = new Set<string>();
+    const timeline = journey.timeline.flatMap((group) => group.entries).filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
+    return [
+        ...journey.packing.entries.map((entry): Kept => ({ id: entry.tripItem.id, kind: "thing", name: entry.item.name })),
+        ...journey.money.expenses.map((entry): Kept => ({ id: entry.expense.id, kind: "expense", name: entry.expense.note || entry.category?.name || "" })),
+        ...journey.money.payables.map((entry): Kept => ({ id: entry.payable.id, kind: "payable", name: entry.payable.title })),
+        ...timeline.flatMap((entry): Kept[] => entry.kind === "event" ? [{ id: entry.id, kind: "plan", name: entry.title }] : entry.kind === "task" || entry.kind === "prep" ? [{ id: entry.id, kind: entry.kind, name: entry.title }] : []),
+        ...journey.glance.company.expected.map((person): Kept => ({ id: person.planId, kind: "person", name: person.name })),
+    ].filter((record) => record.name.trim());
+}
+
 /** Every record of the journey an act could mean, as name and what it would change. */
-function candidatesIn(journey: JourneyModel, act: Act): ActCandidate[] {
+function candidatesIn(journey: JourneyModel, act: Act, targets?: readonly string[]): ActCandidate[] {
+    // A reader that has chosen the records gives their ids; otherwise the best matches by words.
+    const best = <T extends { readonly name: string }>(target: string, options: readonly T[], idOf: (option: T) => string): T[] => {
+        if (!targets) return bestByWords(target, options);
+        return options.filter((option) => targets.includes(idOf(option))).sort((a, b) => targets.indexOf(idOf(a)) - targets.indexOf(idOf(b)));
+    };
     const currency = journey.money.settings.currency;
     const zone = journey.trip.timeZone ?? Temporal.systemTimeZone();
     const things = journey.packing.entries.map((entry) => ({ name: entry.item.name, entry }));
@@ -216,16 +245,16 @@ function candidatesIn(journey: JourneyModel, act: Act): ActCandidate[] {
     const todos = timeline.filter((entry) => entry.kind === "task" || entry.kind === "prep").map((entry) => ({ name: entry.title, entry }));
     const make = (record: ActRecord, id: string, name: string, change: ActChange): ActCandidate => ({ record, id, name, change, currency });
     const thing = (change: (entry: (typeof things)[number]["entry"]) => ActChange | undefined) =>
-        best(act.target, things).flatMap(({ entry }) => {
+        best(act.target, things, (option) => option.entry.tripItem.id).flatMap(({ entry }) => {
             const next = change(entry);
             return next ? [make("thing", entry.tripItem.id, entry.item.name, next)] : [];
         });
     const removing = () => [
         ...thing(() => ({ kind: "remove" })),
-        ...best(act.target, expenses).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "remove" })),
-        ...best(act.target, payables).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "remove" })),
-        ...best(act.target, plans).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
-        ...best(act.target, todos).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" })),
+        ...best(act.target, expenses, (option) => option.entry.expense.id).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "remove" })),
+        ...best(act.target, payables, (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "remove" })),
+        ...best(act.target, plans, (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
+        ...best(act.target, todos, (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" })),
     ];
     switch (act.verb) {
         case "pack": {
@@ -244,7 +273,7 @@ function candidatesIn(journey: JourneyModel, act: Act): ActCandidate[] {
             if (act.to) return thing(({ item }) => ({ kind: "group", from: item.category ?? "Other", to: act.to ?? "" }));
             const when = act.when;
             if (!when) return [];
-            const timed = [...best(act.target, plans), ...best(act.target, todos.filter(({ entry }) => entry.kind === "task"))];
+            const timed = [...best(act.target, plans, (option) => option.entry.id), ...best(act.target, todos.filter(({ entry }) => entry.kind === "task"), (option) => option.entry.id)];
             return timed.flatMap(({ entry }) => {
                 const tz = entry.timeZone ?? zone;
                 const from = entry.at ? Temporal.instantToTripLocal(entry.at, tz) : "";
@@ -256,23 +285,23 @@ function candidatesIn(journey: JourneyModel, act: Act): ActCandidate[] {
         }
         case "amount":
             return [
-                ...best(act.target, expenses).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "amount", from: entry.expense.amount, to: act.amount ?? 0 })),
-                ...best(act.target, payables).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "amount", ...(entry.payable.amount !== undefined ? { from: entry.payable.amount } : {}), to: act.amount ?? 0 })),
+                ...best(act.target, expenses, (option) => option.entry.expense.id).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "amount", from: entry.expense.amount, to: act.amount ?? 0 })),
+                ...best(act.target, payables, (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "amount", ...(entry.payable.amount !== undefined ? { from: entry.payable.amount } : {}), to: act.amount ?? 0 })),
             ];
         case "done":
             return [
-                ...best(act.target, todos.filter(({ entry }) => !entry.done)).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "done" })),
-                ...best(act.target, plans.filter(({ entry }) => !entry.done)).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "done" })),
+                ...best(act.target, todos.filter(({ entry }) => !entry.done), (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "done" })),
+                ...best(act.target, plans.filter(({ entry }) => !entry.done), (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "done" })),
             ];
         case "cancel":
             return [
-                ...best(act.target, plans).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
-                ...best(act.target, todos).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" })),
+                ...best(act.target, plans, (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
+                ...best(act.target, todos, (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" })),
             ];
         case "met":
-            return best(act.target, journey.glance.company.expected).map((person) => make("person", person.planId, person.name, { kind: "met", plan: person.plan }));
+            return best(act.target, journey.glance.company.expected, (person) => person.planId).map((person) => make("person", person.planId, person.name, { kind: "met", plan: person.plan }));
         case "paid":
-            return best(act.target, payables.filter(({ entry }) => !entry.payable.paid)).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "paid", ...(act.amount ?? entry.payable.amount) !== undefined ? { amount: act.amount ?? entry.payable.amount } : {} }));
+            return best(act.target, payables.filter(({ entry }) => !entry.payable.paid), (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "paid", ...(act.amount ?? entry.payable.amount) !== undefined ? { amount: act.amount ?? entry.payable.amount } : {} }));
         case "remove":
             return removing();
     }

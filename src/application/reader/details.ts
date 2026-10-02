@@ -1,4 +1,6 @@
-import { captureAs, personIn, sentence, spendingCategoryOf, tidy, type CaptureContext, type CaptureIntent, type CaptureKind } from "../capture";
+import { captureAs, personIn, sentence, SPENDING, spendingCategoryOf, tidy, type CaptureContext, type CaptureIntent, type CaptureKind } from "../capture";
+import { contentWords } from "./records";
+import type { Meaning } from "./meaning";
 import { Temporal } from "../foundation";
 import type { FramePath } from "./rank";
 import type { Lattice, Piece } from "./scan";
@@ -137,8 +139,21 @@ function expense(text: string, path: FramePath, lattice: Lattice, context: Captu
     // "budget 50k", "2 lakh budget": the journey's budget.
     if (path.pieces.some((piece) => cueRole(piece) === "budget") && value !== undefined) return { kind: "expense", budget: true, text: "Budget", amount: value };
     if (planned) return { kind: "expense", planned: true, text: title, ...(value !== undefined ? { amount: value } : {}), ...(moment?.date ? { when: moment.date } : {}) };
-    const category = spendingCategoryOf(title);
+    // The starter words first; then, for a word they don't know, its meaning: "tram" is nearest Transport.
+    const category = spendingCategoryOf(title) ?? groupByMeaning(title, (context as { readonly meaning?: Meaning }).meaning);
     return { kind: "expense", text: title, ...(value !== undefined ? { amount: value } : {}), ...(category ? { category } : {}), ...(day ? { when: day } : {}) };
+}
+
+/** The spending group a title's words are nearest in meaning, the last word (the head of a phrase) first. */
+function groupByMeaning(title: string, meaning: Meaning | undefined): string | undefined {
+    if (!meaning) return undefined;
+    const groups = SPENDING.filter(([group]) => group !== "Other");
+    // Whole words, as meanings are of whole words ("noodles", not "noodle").
+    for (const word of title.toLowerCase().split(/[^\p{L}]+/u).filter((each) => each && contentWords(each).length).reverse()) {
+        const group = meaning.groupOf(word, groups);
+        if (group) return group;
+    }
+    return undefined;
 }
 
 function person(text: string, path: FramePath, lattice: Lattice, context: CaptureContext): CaptureIntent {

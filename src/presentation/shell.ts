@@ -1,4 +1,4 @@
-import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, rulesEngine, settle, type Act, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type ResolvedRoute, type SettledReading } from "../application";
+import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, indexRecords, rulesEngine, settle, type Act, type Kept, type Meaning, type RecordsIndex, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type ResolvedRoute, type SettledReading } from "../application";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
 import { attachSwitcher, offerSwitcherTip } from "./switcher";
@@ -16,6 +16,7 @@ import { SettingsScreen } from "./screens/settings";
 import { FOCUS_GUIDE_KEY, GuideScreen } from "./screens/guide";
 import { ThingsScreen } from "./screens/things";
 import { TripScreen } from "./screens/trip";
+import { loadMeaning } from "./meaning-loader";
 import { readerChoice } from "./reader-choice";
 import { tripHue } from "./sky";
 import { ASK_LOADING, ASK_WITHOUT_JOURNEY, answerView, goView, whereTo, type AskView } from "./views/answers";
@@ -53,6 +54,10 @@ export class AppShell {
     /** The last answer to a question in the bar, for the words and journey it was asked about. */
     private answered: { readonly key: string; readonly answer: Answer | undefined } | undefined;
     private readonly habits = new Map<string, readonly string[]>();
+    /** The journey's records by name, read each time the bar opens, and their index for the reader. */
+    private readonly kept = new Map<string, readonly Kept[]>();
+    private indexed: { readonly key: string; readonly kept: readonly Kept[]; readonly meaning: Meaning | undefined; readonly index: RecordsIndex } | undefined;
+    private meaning: Meaning | undefined;
     /** An act on something kept ("packed charger"), the records it could mean, and the one picked. */
     private acting: { readonly key: string; readonly act: Act; candidates?: readonly ActCandidate[]; picked?: number } | undefined;
     /** The other reading, once tapped: it holds while the words stay the same. */
@@ -385,12 +390,40 @@ export class AppShell {
         return this.chosenTarget === null ? undefined : this.chosenTarget ?? this.target;
     }
 
-    private captureContext(): CaptureContext {
+    private captureContext(): CaptureContext & { readonly records?: RecordsIndex; readonly meaning?: Meaning } {
         const target = this.activeTarget();
+        const records = target ? this.recordsIndex(target.id) : undefined;
         return {
             now: new Date(), timeZone: target?.timeZone ?? Temporal.systemTimeZone(),
             ...(target ? { habits: this.habits.get(target.id) ?? [] } : { noJourney: true }),
+            ...(records ? { records } : {}),
+            ...(this.meaning ? { meaning: this.meaning } : {}),
         };
+    }
+
+    /** The journey's records, indexed once for as long as they and the word meanings stay the same. */
+    private recordsIndex(tripId: string): RecordsIndex | undefined {
+        const kept = this.kept.get(tripId);
+        if (!kept) return undefined;
+        if (this.indexed?.key !== tripId || this.indexed.kept !== kept || this.indexed.meaning !== this.meaning) {
+            this.indexed = { key: tripId, kept, meaning: this.meaning, index: indexRecords(kept, this.meaning) };
+        }
+        return this.indexed.index;
+    }
+
+    /** The journey's records and the word meanings, for the reader. Read again each time the bar opens. */
+    private learnRecords(): void {
+        const target = this.activeTarget();
+        void loadMeaning().then((meaning) => {
+            if (!meaning || this.meaning) return;
+            this.meaning = meaning;
+            if (this.input.value.trim()) this.paintHint();
+        });
+        if (!target) return;
+        void this.deps.acts.kept(target.id).then((kept) => {
+            this.kept.set(target.id, kept);
+            if (this.input.value.trim()) this.paintHint();
+        }, () => undefined);
     }
 
     /** The habits of the journey in view, so "did yoga" can be that habit kept. Read again each time the bar opens. */
@@ -419,16 +452,17 @@ export class AppShell {
     /** The reading, settled against the records it may name; finding them starts here if it hasn't. */
     private settled(reading: LineReading): SettledReading {
         if (reading.as !== "act") return settle(reading);
-        const key = this.actKey();
+        const key = this.actKey(reading.targets);
         if (this.acting?.key !== key) {
             this.acting = { key, act: reading.act };
-            void this.candidatesFor(key, reading.act).then(() => { if (this.actKey() === key) this.paintHint(); });
+            void this.candidatesFor(key, reading.act, reading.targets).then(() => { if (this.acting?.key === key) this.paintHint(); });
         }
         return settle(reading, this.acting?.candidates, this.acting?.picked);
     }
 
-    private actKey(): string {
-        return `${this.activeTarget()?.id ?? ""}|${this.input.value}`;
+    /** An act's records are found once per line, journey and the records the reader chose (which arrive with the journey's records). */
+    private actKey(targets?: readonly string[]): string {
+        return `${this.activeTarget()?.id ?? ""}|${this.input.value}|${targets?.join(",") ?? ""}`;
     }
 
     /** The journey a question is about: the one named in it ("in Goa"), else the one in view. */
@@ -453,10 +487,10 @@ export class AppShell {
     }
 
     /** The records an act could mean, found once per line and journey. */
-    private async candidatesFor(key: string, act: Act): Promise<readonly ActCandidate[]> {
+    private async candidatesFor(key: string, act: Act, targets?: readonly string[]): Promise<readonly ActCandidate[]> {
         if (this.acting?.key === key && this.acting.candidates) return this.acting.candidates;
         const target = this.activeTarget();
-        const candidates = target ? await this.deps.acts.candidates(act, target.id).catch(() => []) : [];
+        const candidates = target ? await this.deps.acts.candidates(act, target.id, undefined, targets).catch(() => []) : [];
         if (this.acting?.key !== key) this.acting = { key, act };
         this.acting.candidates = candidates;
         return candidates;
@@ -468,6 +502,7 @@ export class AppShell {
         try {
             const outcome = await this.deps.acts.apply(candidate, target.id);
             haptic([6, 30, 10]);
+            this.learnRecords();
             this.closeCapture();
             this.input.blur();
             toast(outcome.label, {
@@ -673,7 +708,7 @@ export class AppShell {
             if (!this.input.value.trim()) this.forcedKind = undefined;
             this.paintHint();
         });
-        this.input.addEventListener("focus", () => { document.documentElement.dataset.capturing = ""; this.answered = undefined; this.acting = undefined; this.learnHabits(); this.paintHint(); });
+        this.input.addEventListener("focus", () => { document.documentElement.dataset.capturing = ""; this.answered = undefined; this.acting = undefined; this.learnHabits(); this.learnRecords(); this.paintHint(); });
         this.input.addEventListener("blur", () => {
             window.setTimeout(() => {
                 if (this.hint.contains(document.activeElement) || document.activeElement === this.input) return;
@@ -727,7 +762,7 @@ export class AppShell {
     private async save(): Promise<void> {
         const reading = this.reading();
         // Enter decides exactly as the preview does: the same reading, settled the same way.
-        const candidates = reading.as === "act" ? await this.candidatesFor(this.actKey(), reading.act) : undefined;
+        const candidates = reading.as === "act" ? await this.candidatesFor(this.actKey(reading.targets), reading.act, reading.targets) : undefined;
         const settled = settle(reading, candidates, this.acting?.picked);
         if (settled.as === "ask") { this.go(settled.ask); return; }
         if (settled.as === "act") {
@@ -743,6 +778,7 @@ export class AppShell {
         try {
             const outcome = await this.deps.capture.save(intent, target?.id, original);
             haptic([6, 30, 10]);
+            this.learnRecords();
             // Clear what was sent, but never words typed since.
             if (this.input.value === original) {
                 this.input.value = "";

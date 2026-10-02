@@ -82,6 +82,14 @@ export const WEIGHTS = {
     "reference": 0.3,
     /** A phone number or an email address. */
     "contact": 0.1,
+    /** A record of the journey, named: "the charger" when a charger is on your list. */
+    "record": 0.3,
+    /** A record named by only part of its name: "charger" for Phone charger. */
+    "record.partial": 0.3,
+    /** A record named by meaning, not by its words: "the cab" for Taxi. */
+    "record.meaning": 0.8,
+    /** A name found by its sound: "Laxmi" for Lakshmi. */
+    "name.sound": 0.5,
     /** One of the app's own words (see the vocabulary). */
     "cue": 0.3,
     /** The shape of a sentence or a question, read as one piece. */
@@ -98,6 +106,14 @@ export const WEIGHTS = {
     "thing.pack": 0.1,
     /** A word in a line written as a list: lists are things. */
     "thing.listed": 0.5,
+    /** A thing already on your list, named: "buy sunscreen" with sunscreen on it is that thing, still to get. */
+    "thing.known": 0.2,
+    /** A word that judges, in a thing to pack ("hotel nice"): things are named, not judged. */
+    "thing.judged": 3,
+    /** A word that judges, in a note: what notes are for. */
+    "note.judged": 0.1,
+    /** A word that judges, in a plan or a to-do: they rarely judge. */
+    "plan.judged": 1,
     /** "buy", "get", "borrow": still to get. */
     "thing.buy": 0.6,
     /** "bought", "got", "picked up": picked up on the way. */
@@ -185,6 +201,8 @@ export const DECISION = {
     temperature: 0.6,
     /** Offer the "or" when the guess and the runner-up hold at least this many bits between them (0.9: about 68 to 32). */
     orBits: 0.9,
+    /** Name one record when the matches hold fewer bits than this; else list them to pick from. */
+    pickBits: 0.8,
     /** Ask rather than state the kind ("Plan?") when the top three readings hold this many bits or more (0.97: a two-way toss closer than 58 to 42). */
     unsureBits: 0.97,
 } as const;

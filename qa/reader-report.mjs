@@ -5,7 +5,7 @@
  * (add --wrong to list the lattice engine's misreadings, set by set).
  */
 import { Application } from "./support/app.mjs";
-import { labelledSets, measure, measureDetails, readKinds, TUNED, variantsOf } from "./support/readings.mjs";
+import { LABELLED_CONTEXT, labelledSets, loadMeaningTable, measure, measureDetails, measureTargets, readKinds, recordsFixture, TUNED, variantsOf } from "./support/readings.mjs";
 
 const { rulesEngine, latticeEngine } = Application;
 const engines = [rulesEngine, latticeEngine];
@@ -63,6 +63,25 @@ for (const [name, variants] of Object.entries(variantsOf([sets.yours]))) {
     return `${pct(right.filter(({ line, kinds }) => kinds.includes(readKinds(engine, line).guess)).length, right.length)} of ${right.length}`;
   });
   console.log(row([name, variants.length, ...kept], [18, 6, 14, 14]));
+}
+
+// Phase 5: the journey's records, and the word meanings.
+const meaning = loadMeaningTable();
+const kept = recordsFixture();
+const habits = kept.filter((record) => record.kind === "habit").map((record) => record.name);
+console.log("\nRecords named (records.json): the act's records, one or the list, or the line's links: rules · lattice · lattice with meanings\n");
+{
+  const r = measureTargets(rulesEngine, sets.records, { ...LABELLED_CONTEXT, habits, records: Application.indexRecords(kept) });
+  const l = measureTargets(latticeEngine, sets.records, { ...LABELLED_CONTEXT, habits, records: Application.indexRecords(kept) });
+  const m = measureTargets(latticeEngine, sets.records, { ...LABELLED_CONTEXT, habits, records: Application.indexRecords(kept, meaning), meaning });
+  console.log(row(["records", sets.records.length, `${r.right}`, `${l.right}`, `${m.right}`], [10, 6, 8, 8, 8]));
+  if (showWrong) for (const { line, named, targets } of m.wrong) console.log(`  ${line}  named ${JSON.stringify(named)}  want ${JSON.stringify(targets)}`);
+}
+console.log("\nWhat the word meanings add: kinds right by the lattice engine, without · with them\n");
+for (const [name, set] of Object.entries(sets)) {
+  const a = measure(latticeEngine, set);
+  const b = measure(latticeEngine, set, { ...LABELLED_CONTEXT, meaning });
+  console.log(row([name, set.length, `${a.right}`, `${b.right}`], [10, 6, 8, 8]));
 }
 
 if (showWrong) {

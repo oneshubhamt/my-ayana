@@ -5,6 +5,7 @@
  * reader-report.mjs (which prints the whole picture).
  */
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 
 import { Application } from "./app.mjs";
 
@@ -87,6 +88,61 @@ export function measureDetails(engine, set, context = LABELLED_CONTEXT) {
     const ok = found && Object.entries(expect).every(([key, value]) => JSON.stringify(found[key]) === JSON.stringify(value));
     if (ok) result.right += 1;
     else result.wrong.push({ line, expect, found });
+  }
+  return result;
+}
+
+// ------------------------------------------------------------------------------- records and meanings
+
+/** The word meanings in meaning.js, as the app loads them. */
+export function loadMeaningTable() {
+  const box = {};
+  vm.runInNewContext(readFileSync(new URL("../../meaning.js", import.meta.url), "utf8"), { globalThis: box });
+  return Application.meaningFrom(box.AYANA_MEANING);
+}
+
+/** The fixed records of records.json, each with an id of its kind and name. */
+export function recordsFixture() {
+  const { records } = load("records.json");
+  const kept = [
+    ...records.things.map((name) => ({ id: `thing:${name}`, kind: "thing", name })),
+    ...records.spending.map(({ text }) => ({ id: `expense:${text}`, kind: "expense", name: text })),
+    ...records.payments.map(({ text }) => ({ id: `payable:${text}`, kind: "payable", name: text })),
+    ...records.plans.map(({ text }) => ({ id: `plan:${text}`, kind: "plan", name: text })),
+    ...records.todos.map((name) => ({ id: `task:${name}`, kind: "task", name })),
+    ...records.people.map((name) => ({ id: `person:${name}`, kind: "person", name })),
+    ...records.habits.map((name) => ({ id: `habit:${name}`, kind: "habit", name })),
+  ];
+  return kept;
+}
+
+/** The kinds of record each act can change, as the act service has them. */
+const ACT_KINDS = { pack: ["thing"], unpack: ["thing"], rename: ["thing"], quantity: ["thing"], move: ["thing", "plan", "task"], amount: ["expense", "payable"], done: ["task", "prep", "plan"], cancel: ["plan", "task", "prep"], met: ["person"], paid: ["payable"], remove: ["thing", "expense", "payable", "plan", "task", "prep"] };
+
+/**
+ * Whether a line names the records it should (records.json, `targets`): an act, the ones it would
+ * change, the same set (one, or the list to pick from); any other line, among its links. The rules
+ * engine's records are found as its act service finds them: the best scores by words.
+ */
+export function measureTargets(engine, lines, context) {
+  const result = { lines: lines.length, right: 0, wrong: [] };
+  const names = new Map(Application.indexRecords(context.records.kept).kept.map((record) => [record.id, record.name]));
+  for (const { line, kinds, targets } of lines) {
+    const reading = engine.read(line, context);
+    let named = [];
+    if (reading.as === "act") {
+      if (reading.targets) named = reading.targets.map((id) => names.get(id));
+      else {
+        const kinds = reading.act.verb === "move" ? (reading.act.when ? ["plan", "task"] : ["thing"]) : ACT_KINDS[reading.act.verb];
+        const scored = context.records.kept.filter((record) => kinds.includes(record.kind)).map((record) => ({ record, score: Application.matchScore(reading.act.target, record.name) })).filter((entry) => entry.score > 0);
+        const top = Math.max(0, ...scored.map((entry) => entry.score));
+        named = scored.filter((entry) => entry.score === top).map((entry) => entry.record.name);
+      }
+    }
+    else if (reading.as === "keep") named = [...(reading.intent.links ?? []).map((link) => link.name), ...(reading.intent.names ?? []), ...(reading.intent.checkIn ? [reading.intent.text] : [])];
+    const ok = reading.as === "act" ? JSON.stringify([...named].sort()) === JSON.stringify([...targets].sort()) : targets.every((target) => named.includes(target));
+    if (ok) result.right += 1;
+    else result.wrong.push({ line, as: reading.as, named, targets });
   }
   return result;
 }

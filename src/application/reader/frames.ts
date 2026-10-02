@@ -53,6 +53,8 @@ export const beforeLead = (piece: Piece): boolean =>
 
 /** A verb in the past ("skipped", "wrote") that is none of the app's words: what happened is no plan or to-do. */
 const told = (piece: Piece) => form(piece, "past") && piece.value.kind === "word" && !piece.value.cue;
+/** A word that judges where it stands ("great day", "hotel nice"). */
+const judged = (piece: Piece) => piece.value.kind === "word" && piece.value.judges === true;
 /** "is", "was": a plan or a to-do rarely says what something is. */
 const copula = (piece: Piece) => piece.value.kind === "word" && /^(?:is|are|was|were)$/.test(piece.value.word);
 
@@ -93,6 +95,8 @@ export const FRAMES: readonly Frame[] = [
     {
         name: "thing", kind: "thing", base: "frame.thing",
         use: (piece) => is(piece, "quantity") ? piece.features
+            : piece.value.kind === "record" ? (piece.value.hits.some((hit) => hit.record.kind === "thing") ? ["thing.known", ...piece.features.slice(1)] : undefined)
+            : judged(piece) ? [...(plain(piece) ?? []), "thing.judged"]
             : cue(piece, "pack") ? ["thing.pack"]
             : cue(piece, "buy") ? ["thing.buy"]
             : cue(piece, "bought") ? ["thing.bought"]
@@ -106,7 +110,7 @@ export const FRAMES: readonly Frame[] = [
     },
     {
         name: "note", kind: "note", base: "frame.note",
-        use: (piece) => piece.value.kind === "word" ? (piece.value.grammar?.includes("filler") && piece.value.grammar.length === 1 ? ["filler"] : /\d/.test(piece.value.word) ? ["note.word", "note.number"] : ["note.word"])
+        use: (piece) => piece.value.kind === "word" ? (piece.value.grammar?.includes("filler") && piece.value.grammar.length === 1 ? ["filler"] : piece.value.judges ? ["note.judged"] : /\d/.test(piece.value.word) ? ["note.word", "note.number"] : ["note.word"])
             : is(piece, "shape") ? ["note.shape"]
             : cue(piece, "noting") ? ["note.marked"]
             : is(piece, "mark") ? ["mark"]
@@ -120,6 +124,7 @@ export const FRAMES: readonly Frame[] = [
             : piece.value.kind === "word" && piece.value.goes ? ["event.going"]
             : negated(piece) ? [...(plain(piece) ?? []), "event.negated"]
             : told(piece) ? [...(plain(piece) ?? []), "event.told"]
+            : judged(piece) ? [...(plain(piece) ?? []), "plan.judged"]
             : copula(piece) ? [...(plain(piece) ?? []), "event.copula"]
             : plain(piece),
         needs: [dated],
@@ -131,6 +136,7 @@ export const FRAMES: readonly Frame[] = [
             : form(piece, "base") ? (piece.value.kind === "word" && piece.value.goes ? ["task.lead", "task.going", ...piece.features.filter((feature) => feature === "slip")] : ["task.lead", ...piece.features.filter((feature) => feature === "slip")])
             : negated(piece) ? [...(plain(piece) ?? []), "task.negated"]
             : told(piece) ? [...(plain(piece) ?? []), "task.told"]
+            : judged(piece) ? [...(plain(piece) ?? []), "plan.judged"]
             : is(piece, "span") ? [...piece.features, "task.span"]
             // A clock time is a plan's more than a to-do's ("surf lesson 9am"); "call mom at 6" still has its verb.
             : piece.value.kind === "when" && piece.value.hour !== undefined && !piece.value.bare ? [...piece.features, "task.clock"]

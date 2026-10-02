@@ -71,14 +71,15 @@ npm ci
 npm run build   # strict TypeScript check, then app.js
 npm test        # unit and integration tests, in seconds
 npm run qa      # all of it, as CI runs it: coverage, the app in Chromium, performance
+npm run qa:reader  # how the + bar's readers read every labelled line
 ~~~
 
-The source is TypeScript under `src/`; `app.js` is generated from it and checked in so `index.html` opens without a build. Never edit `app.js` by hand; CI checks it matches the source.
+The source is TypeScript under `src/`; `app.js` is generated from it and checked in so `index.html` opens without a build. Never edit `app.js` by hand; CI checks it matches the source. `meaning.js` holds the word meanings the + bar's reader loads when it is first used; it is built from open GloVe vectors by `scripts/meaning.mjs` (see its header) and checked in too.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how Ayana is built: the model, its rules, the layers, persistence, and the engineering contract.
 - [qa/README.md](qa/README.md) — how it is tested: principles, layout, and where a new test goes.
 - [STYLE.md](STYLE.md) — what makes Ayana feel like Ayana: voice, design and code, in principles.
-- [PARSER.md](PARSER.md) — the + bar's next reader, designed as a lattice of pieces ranked by shortest paths (a plan, not yet built).
+- [PARSER.md](PARSER.md) — the + bar's lattice reader: its principles, mathematics, engineering and plan, and what is built so far.
 - [LATER.md](LATER.md) — things to come back to.
 
 ~~~text
@@ -90,9 +91,9 @@ src/
   bootstrap.ts    wires it all together
   main.ts         the browser entry
 qa/               tests (see qa/README.md)
-scripts/          the build
+scripts/          the build, and the word meanings
 fonts/            Fraunces and Instrument Sans (SIL OFL), bundled for offline use
-index.html, styles.css, app.js (generated)
+index.html, styles.css, app.js (generated), meaning.js (word meanings, generated)
 ~~~
 
 For substantial work: audit → objectives → implementation → verify the objectives → QA.

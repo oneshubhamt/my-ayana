@@ -3,6 +3,7 @@ import { Temporal } from "../foundation";
 import { costOf, type Feature } from "./costs";
 import { formsOf, goes, verbSlipOf, type WordForm } from "./forms";
 import type { ReaderContext } from "./reading";
+import type { MatchLevel, RecordHit } from "./records";
 import { grammarOf, LONGEST_CUE, rolesOf, type CueRole, type GrammarRole } from "./vocabulary";
 
 /**
@@ -32,9 +33,10 @@ export type PieceValue =
      * Any word, as itself, with what can be told from its form: `cue`, it begins one of the app's
      * strong words ("met", "hope to"); `grammar`, its closed-class roles; `form`, its likely verb form;
      * `goes`, a verb of going or doing ("drive", "see"); `asks`, it opens the line as a question does
-     * ("what time…", "is the…"); `listed`, the line is written as a list ("socks, charger, 3 tees").
+     * ("what time…", "is the…"); `listed`, the line is written as a list ("socks, charger, 3 tees");
+     * `judges`, by its meaning it judges, where it stands ("great day", "hotel nice"; not "warm jacket").
      */
-    | { readonly kind: "word"; readonly word: string; readonly cue?: boolean; readonly grammar?: readonly GrammarRole[]; readonly form?: readonly WordForm[]; readonly goes?: boolean; readonly asks?: boolean; readonly listed?: boolean }
+    | { readonly kind: "word"; readonly word: string; readonly cue?: boolean; readonly grammar?: readonly GrammarRole[]; readonly form?: readonly WordForm[]; readonly goes?: boolean; readonly asks?: boolean; readonly listed?: boolean; readonly judges?: boolean }
     | { readonly kind: "mark"; readonly mark: string }
     /**
      * `past`: the day has gone, which plans rarely are and money often is. `ahead`: a day named
@@ -47,11 +49,14 @@ export type PieceValue =
     /** A length of time: "3 hours", "two days". Never money, never a count of things. */
     | { readonly kind: "duration" }
     | { readonly kind: "cue"; readonly phrase: string; readonly role: CueRole }
-    | { readonly kind: "name"; readonly name: string; readonly known: boolean }
+    /** `id`: the person's record, when the name is one of the journey's people. */
+    | { readonly kind: "name"; readonly name: string; readonly known: boolean; readonly id?: string }
     /** How to reach someone: a phone number or an email address, by its shape. */
     | { readonly kind: "contact" }
     /** A document's reference or expiry, by its shape: letters and digits mixed. */
     | { readonly kind: "reference" }
+    /** One or more of the journey's records these words name, cheapest first. */
+    | { readonly kind: "record"; readonly hits: readonly RecordHit[] }
     /** The shape of a sentence ("we loved", "the sunset was") or of a question ("what time", "is the"). */
     | { readonly kind: "shape"; readonly shape: "clause" | "question" };
 
@@ -97,6 +102,8 @@ const WHEN_START = new Set([
 ]);
 const mayStartWhen = (token: Token) => /\d/.test(token.text) || WHEN_START.has(token.lower) || fixSlips(token.lower) !== token.lower;
 const LONGEST_SPAN = 6;
+/** What a match by each way costs a name or a record piece, on top of its own. */
+const LEVEL_FEATURE: Readonly<Record<MatchLevel, readonly Feature[]>> = { exact: [], spelling: ["slip"], sound: ["name.sound"], meaning: ["record.meaning"] };
 /** Words that name a day on their own. */
 const DAY_WORD = /^(?:today|tonight|tomorrow|tmrw|tmr|yesterday|sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/;
 /** Numbers said as words, as dictation often writes them: "dinner at eight", "four hundred". */
@@ -240,7 +247,22 @@ export function scan(text: string, context: ReaderContext): Lattice {
     const firstWord = tokens.findIndex((token) => !token.mark && !grammarOf(token.lower).every((role) => role === "filler") || (!token.mark && !grammarOf(token.lower).length));
     const packing = firstWord >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(firstWord, firstWord + length).map((token) => token.lower).join(" ")).includes("pack"));
     const listed = writtenAsList(tokens) || packing || onlyNames(tokens);
+    const caselessLine = /\p{Lu}/u.test(text) && text === text.toUpperCase();
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    /**
+     * A word that judges, by its meaning and its place: a strong verdict anywhere ("great day"); a
+     * milder one only where it says something of what came before ("hotel nice", "so tired"), not
+     * before a noun it describes ("warm jacket").
+     */
+    const judgesHere = (at: number) => {
+        // A capital inside a line is a name ("Delicate Arch"), which describes nothing.
+        if (at > 0 && /^\p{Lu}/u.test(tokens[at]?.text ?? "") && !caselessLine) return false;
+        const strength = context.meaning?.judges(word(at));
+        if (!strength) return false;
+        if (strength === "strong") return true;
+        const next = tokens[at + 1];
+        return !next || next.mark || /^(?:is|are|was|were|so|very|too|really|quite|super|pretty)$/.test(word(at - 1));
+    };
     const meetsSomeone = (at: number) => rolesOf(word(at)).some((role) => role === "met" || role === "meet") || word(at) === "with";
 
     for (let from = 0; from < n; from += 1) {
@@ -270,6 +292,7 @@ export function scan(text: string, context: ReaderContext): Lattice {
             ...(form.includes("base") && goes(slipOf ?? token.lower) ? { goes: true } : {}),
             ...(asks ? { asks: true } : {}),
             ...(listed ? { listed: true } : {}),
+            ...(judgesHere(from) ? { judges: true } : {}),
         }, filler ? ["filler"] : [
             "word",
             ...(strong ? ["cue.ignored" as const] : []),
@@ -409,6 +432,26 @@ export function scan(text: string, context: ReaderContext): Lattice {
             if (from + length <= n && words(from, from + length).map((each) => each.lower).join(" ") === name.trim().toLowerCase()) {
                 pieces.push(piece(from, from + length, { kind: "name", name, known: true }, ["name.known"]));
                 knownName = true;
+            }
+        }
+        // The journey's records, named by up to four words that begin and end with words of content:
+        // people as names, found by spelling and sound too ("Laxmi" is Lakshmi); anything else as a record.
+        if (context.records && !grammar.length && !/^\d/.test(token.text)) {
+            for (let to = from + 1; to <= Math.min(n, from + 4); to += 1) {
+                if (!clean(from, to)) break;
+                const last = tokens[to - 1];
+                if (!last || grammarOf(last.lower).length) continue;
+                const found = context.records.find(words(from, to).map((each) => each.text));
+                // Every word must meet a name, so once these words meet none, more words won't either.
+                if (!found.length) break;
+                for (const hit of found.filter((each) => each.record.kind === "person").slice(0, 2)) {
+                    if (hit.coverage < 0.5) continue;
+                    pieces.push(piece(from, to, { kind: "name", name: hit.record.name, known: true, id: hit.record.id }, ["name.known", ...LEVEL_FEATURE[hit.level]]));
+                    knownName = true;
+                }
+                const hits = found.filter((hit) => hit.record.kind !== "person").slice(0, 6);
+                const [first] = hits;
+                if (first) pieces.push(piece(from, to, { kind: "record", hits }, ["record", ...LEVEL_FEATURE[first.level], ...(first.coverage < 1 ? ["record.partial" as const] : [])]));
             }
         }
         const nameLike = !knownName && !rolesOf(token.lower).length && !grammar.length && !/\d/.test(token.text);

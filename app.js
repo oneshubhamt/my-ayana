@@ -3878,6 +3878,14 @@
     "reference": 0.3,
     /** A phone number or an email address. */
     "contact": 0.1,
+    /** A record of the journey, named: "the charger" when a charger is on your list. */
+    "record": 0.3,
+    /** A record named by only part of its name: "charger" for Phone charger. */
+    "record.partial": 0.3,
+    /** A record named by meaning, not by its words: "the cab" for Taxi. */
+    "record.meaning": 0.8,
+    /** A name found by its sound: "Laxmi" for Lakshmi. */
+    "name.sound": 0.5,
     /** One of the app's own words (see the vocabulary). */
     "cue": 0.3,
     /** The shape of a sentence or a question, read as one piece. */
@@ -3893,6 +3901,14 @@
     "thing.pack": 0.1,
     /** A word in a line written as a list: lists are things. */
     "thing.listed": 0.5,
+    /** A thing already on your list, named: "buy sunscreen" with sunscreen on it is that thing, still to get. */
+    "thing.known": 0.2,
+    /** A word that judges, in a thing to pack ("hotel nice"): things are named, not judged. */
+    "thing.judged": 3,
+    /** A word that judges, in a note: what notes are for. */
+    "note.judged": 0.1,
+    /** A word that judges, in a plan or a to-do: they rarely judge. */
+    "plan.judged": 1,
     /** "buy", "get", "borrow": still to get. */
     "thing.buy": 0.6,
     /** "bought", "got", "picked up": picked up on the way. */
@@ -3974,6 +3990,8 @@
     temperature: 0.6,
     /** Offer the "or" when the guess and the runner-up hold at least this many bits between them (0.9: about 68 to 32). */
     orBits: 0.9,
+    /** Name one record when the matches hold fewer bits than this; else list them to pick from. */
+    pickBits: 0.8,
     /** Ask rather than state the kind ("Plan?") when the top three readings hold this many bits or more (0.97: a two-way toss closer than 58 to 42). */
     unsureBits: 0.97
   };
@@ -3981,161 +3999,281 @@
     return features.reduce((sum2, feature) => sum2 + WEIGHTS[feature], 0);
   }
 
-  // src/application/reader/details.ts
-  var pad2 = (value) => String(value).padStart(2, "0");
-  var isWord = (piece2) => piece2.value.kind === "word";
-  var roles = (piece2) => piece2.value.kind === "word" ? piece2.value.grammar ?? [] : [];
-  var empty = (piece2) => roles(piece2).length > 0 && roles(piece2).every((role) => role === "filler");
-  var cueRole = (piece2) => piece2.value.kind === "cue" ? piece2.value.role : void 0;
-  function wordsOf(lattice, pieces) {
-    let text = "";
-    let last;
-    for (const piece2 of pieces) {
-      const start = lattice.tokens[piece2.from]?.start ?? 0;
-      const end = lattice.tokens[piece2.to - 1]?.end ?? start;
-      text += last === void 0 ? "" : last === piece2.from ? lattice.text.slice(lattice.tokens[piece2.from - 1]?.end ?? start, start) : " ";
-      text += lattice.text.slice(start, end);
-      last = piece2.to;
+  // src/application/services/act.ts
+  var MOST_CANDIDATES = 4;
+  var words = (text) => text.toLowerCase().replace(/[’]/g, "'").replace(/^(?:the|my|our|a|an)\s+/, "").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+  var same = (a, b) => a === b || a === `${b}s` || b === `${a}s` || a === `${b}es` || b === `${a}es`;
+  function matchScore(target, name) {
+    const t = words(target);
+    const n = words(name);
+    if (!t || !n) return 0;
+    const tw = t.split(" ");
+    const nw = n.split(" ");
+    const all = tw.every((word) => nw.some((other) => same(word, other)));
+    if (all && tw.length === nw.length) return 3;
+    if (all) return 2;
+    return n.includes(t) || t.length > 3 && t.includes(n) ? 1 : 0;
+  }
+  function bestByWords(target, options) {
+    const scored = options.map((option) => ({ option, score: matchScore(target, option.name) })).filter((entry) => entry.score > 0);
+    const top = Math.max(0, ...scored.map((entry) => entry.score));
+    return scored.filter((entry) => entry.score === top).map((entry) => entry.option);
+  }
+  var ActService = class {
+    constructor(journeys, packing, library, money2, itinerary, tasks, preparation) {
+      this.journeys = journeys;
+      this.packing = packing;
+      this.library = library;
+      this.money = money2;
+      this.itinerary = itinerary;
+      this.tasks = tasks;
+      this.preparation = preparation;
     }
-    return text;
-  }
-  function titled(text) {
-    const trimmed = tidy(text).replace(/^(?:(?:um+|uh+|er+m?|hmm+|okay|ok|so|please|pls|plz|kindly|just|actually|well|oh|hey|and|then)\b[\s,]*)+/i, "").replace(/\s+(?:at|on|by|around|for|from|in|till|until|to|of)$/i, "");
-    return sentence(trimmed);
-  }
-  function nextClock(hour, minute, context) {
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    const clock2 = Temporal.zonedParts(context.now, context.timeZone);
-    const passed = hour < clock2.hour || hour === clock2.hour && minute <= clock2.minute;
-    return passed ? Temporal.addDays(today, 1) : today;
-  }
-  function momentOf(pieces, context) {
-    let moment2;
-    for (const piece2 of pieces) {
-      const value = piece2.value;
-      if (value.kind === "span") moment2 = { ...moment2, minute: moment2?.minute ?? 0, date: moment2?.date ?? value.date, until: value.until };
-      if (value.kind !== "when") continue;
-      moment2 ?? (moment2 = { minute: 0 });
-      if (value.date && !moment2.date) {
-        moment2.date = value.date;
-        if (value.dayFrom) moment2.dayFrom = value.dayFrom;
-        if (value.otherDate) moment2.otherDate = value.otherDate;
-      }
-      if (value.hour !== void 0 && moment2.hour === void 0) {
-        moment2.hour = value.hour;
-        moment2.minute = value.minute ?? 0;
+    /**
+     * The records an act could mean, best matches only; none when nothing of yours fits. With
+     * `targets` (record ids a reader has already chosen, likeliest first), exactly those, in that order.
+     */
+    async candidates(act, tripId, now = /* @__PURE__ */ new Date(), targets) {
+      const journey = await this.journeys.journey(tripId, now);
+      const found = journey ? candidatesIn(journey, act, targets) : [];
+      return targets ? found.sort((a, b) => targets.indexOf(a.id) - targets.indexOf(b.id)) : found;
+    }
+    /** The journey's records by name, for the reader's records index. */
+    async kept(tripId, now = /* @__PURE__ */ new Date()) {
+      const journey = await this.journeys.journey(tripId, now);
+      return journey ? keptIn(journey) : [];
+    }
+    async apply(candidate, tripId, now = /* @__PURE__ */ new Date()) {
+      const { change, name } = candidate;
+      const journey = await this.journeys.journey(tripId, now);
+      if (!journey) throw new Error("Journey not found.");
+      switch (candidate.record) {
+        case "thing": {
+          const entry = journey.packing.entries.find((each) => each.tripItem.id === candidate.id);
+          if (!entry) throw new Error(`${name} is no longer on this journey.`);
+          const { tripItem, item } = entry;
+          const fields = { quantity: tripItem.quantity, state: tripItem.state, acquiredDuringTrip: tripItem.acquiredDuringTrip, ...tripItem.bag ? { bag: tripItem.bag } : {}, ...tripItem.location ? { location: tripItem.location } : {}, ...tripItem.notes ? { notes: tripItem.notes } : {} };
+          const id = tripItem.id;
+          if (change.kind === "state") {
+            await this.packing.setState(id, change.to);
+            return { label: `${name} · ${STATE_WORDS[change.to]}`, undo: async () => {
+              await this.packing.setState(id, change.from);
+            } };
+          }
+          if (change.kind === "quantity") {
+            await this.packing.updateTripItem(id, { ...fields, quantity: change.to });
+            return { label: `${name} × ${change.to}`, undo: async () => {
+              await this.packing.updateTripItem(id, fields);
+            } };
+          }
+          if (change.kind === "rename" || change.kind === "group") {
+            const before = { name: item.name, ...item.category ? { category: item.category } : {} };
+            await this.library.update(item.id, change.kind === "rename" ? { ...before, name: change.to } : { name: item.name, category: change.to });
+            return { label: change.kind === "rename" ? `${name} → ${change.to}` : `${name} → ${change.to}`, undo: async () => {
+              await this.library.update(item.id, before);
+            } };
+          }
+          await this.packing.removeFromTrip(id);
+          return { label: `${name} removed`, undo: () => this.packing.restoreTripItem(tripItem) };
+        }
+        case "expense": {
+          const entry = journey.money.expenses.find((each) => each.expense.id === candidate.id);
+          if (!entry) throw new Error(`${name} is no longer here.`);
+          const { expense: expense2, category } = entry;
+          const fields = { amount: expense2.amount, occurredOn: expense2.occurredOn, ...category ? { categoryName: category.name } : {}, ...expense2.note ? { note: expense2.note } : {}, ...expense2.place ? { place: expense2.place } : {}, ...expense2.paymentMethod ? { paymentMethod: expense2.paymentMethod } : {} };
+          if (change.kind === "amount") {
+            await this.money.updateExpense(expense2.id, { ...fields, amount: change.to });
+            return { label: `${name} corrected`, undo: async () => {
+              await this.money.updateExpense(expense2.id, fields);
+            } };
+          }
+          const removed = await this.money.deleteExpense(expense2.id);
+          return { label: `${name} removed`, undo: async () => {
+            if (removed) await this.money.restoreExpense(removed);
+          } };
+        }
+        case "payable": {
+          const entry = journey.money.payables.find((each) => each.payable.id === candidate.id);
+          if (!entry) throw new Error(`${name} is no longer here.`);
+          const { payable, category } = entry;
+          const id = payable.id;
+          const fields = { title: payable.title, ...payable.amount !== void 0 ? { amount: payable.amount } : {}, ...category ? { categoryName: category.name } : {}, ...payable.dueDate ? { dueDate: payable.dueDate } : {}, ...payable.notes ? { notes: payable.notes } : {} };
+          if (change.kind === "amount") {
+            await this.money.updatePayable(id, { ...fields, amount: change.to });
+            return { label: `${name} corrected`, undo: async () => {
+              await this.money.updatePayable(id, fields);
+            } };
+          }
+          if (change.kind === "paid") {
+            if (change.amount !== void 0 && change.amount !== payable.amount) await this.money.updatePayable(id, { ...fields, amount: change.amount });
+            const amount = change.amount ?? payable.amount;
+            const paid = await this.money.setPayablePaid(id, true, amount !== void 0);
+            return {
+              label: `${name} paid`,
+              undo: async () => {
+                if (paid.expenseId) await this.money.deleteExpense(paid.expenseId);
+                await this.money.setPayablePaid(id, false);
+                await this.money.updatePayable(id, fields);
+              }
+            };
+          }
+          const removed = await this.money.deletePayable(id);
+          return { label: `${name} removed`, undo: async () => {
+            if (removed) await this.money.restorePayable(removed);
+          } };
+        }
+        case "plan":
+        case "person": {
+          const id = candidate.id;
+          const event = await this.itinerary.get(id);
+          if (!event) throw new Error(`${name} is no longer planned.`);
+          if (change.kind === "done" || change.kind === "met") {
+            await this.itinerary.setCompleted(id, true);
+            return { label: change.kind === "met" ? `Met ${name}` : `${name} · done`, undo: async () => {
+              await this.itinerary.setCompleted(id, false);
+            } };
+          }
+          if (change.kind === "when") {
+            await this.itinerary.reschedule(id, change.to, change.allDay);
+            return { label: `${name} moved`, undo: async () => {
+              await this.itinerary.reschedule(id, change.from, Boolean(event.allDay));
+            } };
+          }
+          await this.itinerary.delete(id);
+          return { label: `${name} removed`, undo: async () => {
+            await this.itinerary.restore(event);
+          } };
+        }
+        case "task": {
+          const id = candidate.id;
+          const task = await this.tasks.get(id);
+          if (!task) throw new Error(`${name} is no longer on your list.`);
+          const zone = journey.trip.timeZone ?? Temporal.systemTimeZone();
+          const fields = { title: task.title, priority: task.priority ?? "normal", ...task.dueAt ? { dueAtLocal: Temporal.instantToTripLocal(task.dueAt, zone) } : {}, ...task.note ? { note: task.note } : {} };
+          if (change.kind === "done") {
+            await this.tasks.setCompleted(id, true);
+            return { label: `${name} · done`, undo: async () => {
+              await this.tasks.setCompleted(id, false);
+            } };
+          }
+          if (change.kind === "when") {
+            await this.tasks.update(id, { ...fields, dueAtLocal: change.to });
+            return { label: `${name} moved`, undo: async () => {
+              await this.tasks.update(id, fields);
+            } };
+          }
+          await this.tasks.delete(id);
+          return { label: `${name} removed`, undo: () => this.tasks.restore(task) };
+        }
+        case "prep": {
+          const id = candidate.id;
+          const prep = await this.preparation.get(id);
+          if (!prep) throw new Error(`${name} is no longer on your list.`);
+          if (change.kind === "done") {
+            await this.preparation.setCompleted(id, true);
+            return { label: `${name} · done`, undo: async () => {
+              await this.preparation.setCompleted(id, false);
+            } };
+          }
+          await this.preparation.delete(id);
+          return { label: `${name} removed`, undo: () => this.preparation.restore(prep) };
+        }
       }
     }
-    if (!moment2) return void 0;
-    if (!moment2.date && moment2.hour !== void 0) moment2.date = nextClock(moment2.hour, moment2.minute, context);
-    return moment2.date ? moment2 : void 0;
-  }
-  function onOtherDay2(intent, moment2) {
-    if (!moment2?.otherDate || !moment2.date || !intent.when) return intent;
-    const shift = Temporal.dayDistance(moment2.date, moment2.otherDate);
-    return { ...intent, alternative: { ...intent, when: `${moment2.otherDate}${intent.when.slice(10)}`, ...intent.until ? { until: Temporal.addDays(intent.until, shift) } : {} } };
-  }
-  function dayGone2(moment2, context) {
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    if (!moment2.date) return void 0;
-    if (moment2.date <= today) return moment2.date;
-    return moment2.dayFrom === "weekday" ? Temporal.addDays(moment2.date, -7) : void 0;
-  }
-  var timed = (kind, moment2) => {
-    const hasTime = moment2.hour !== void 0;
-    const clock2 = hasTime ? `${pad2(moment2.hour ?? 0)}:${pad2(moment2.minute)}` : kind === "task" ? "00:00" : "12:00";
-    return { when: `${moment2.date}T${clock2}`, hasTime, ...moment2.until ? { until: moment2.until } : {} };
   };
-  var isDay = (piece2) => piece2.value.kind === "when" || piece2.value.kind === "span";
-  var mealWord = (lattice, piece2) => piece2.value.kind === "when" && piece2.value.meal ? [{ from: piece2.from, to: piece2.from + 1, value: { kind: "word", word: lattice.tokens[piece2.from]?.lower ?? "" }, features: [], cost: 0 }] : [];
-  function eventOrTask(kind, text, path, lattice, context) {
-    const before = path.frame.name === "before";
-    let pieces = path.pieces.flatMap((piece2) => isDay(piece2) ? mealWord(lattice, piece2) : [piece2]);
-    if (kind === "task") {
-      const lead = pieces.findIndex((piece2) => path.frame.lead?.(piece2));
-      if (lead >= 0) pieces = pieces.slice(lead);
-      pieces = pieces.filter((piece2) => !["task", "remind", "before"].includes(cueRole(piece2) ?? ""));
-    }
-    const moment2 = momentOf(path.pieces, context);
-    const title = titled(wordsOf(lattice, pieces.filter((piece2) => !empty(piece2)))) || sentence(text);
-    const intent = { kind, text: title, ...moment2 ? timed(kind, moment2) : {}, ...before ? { beforeTrip: true } : {} };
-    return onOtherDay2(intent, moment2);
+  var STATE_WORDS = {
+    need: "to pack",
+    ready: "ready",
+    packed: "packed",
+    "with-me": "with you",
+    "return-packed": "packed for home",
+    home: "home"
+  };
+  function keptIn(journey) {
+    const seen = /* @__PURE__ */ new Set();
+    const timeline = journey.timeline.flatMap((group) => group.entries).filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
+    return [
+      ...journey.packing.entries.map((entry) => ({ id: entry.tripItem.id, kind: "thing", name: entry.item.name })),
+      ...journey.money.expenses.map((entry) => ({ id: entry.expense.id, kind: "expense", name: entry.expense.note || entry.category?.name || "" })),
+      ...journey.money.payables.map((entry) => ({ id: entry.payable.id, kind: "payable", name: entry.payable.title })),
+      ...timeline.flatMap((entry) => entry.kind === "event" ? [{ id: entry.id, kind: "plan", name: entry.title }] : entry.kind === "task" || entry.kind === "prep" ? [{ id: entry.id, kind: entry.kind, name: entry.title }] : []),
+      ...journey.glance.company.expected.map((person2) => ({ id: person2.planId, kind: "person", name: person2.name }))
+    ].filter((record) => record.name.trim());
   }
-  function expense(text, path, lattice, context) {
-    const amount = path.pieces.find((piece2) => piece2.value.kind === "amount");
-    const moment2 = momentOf(path.pieces, context);
-    const words2 = path.pieces.filter((piece2) => !isDay(piece2) && piece2 !== amount && !["spent", "pay", "bought"].includes(cueRole(piece2) ?? "") && !empty(piece2));
-    const title = titled(wordsOf(lattice, words2).replace(/^(?:on|for|the|a|an|some)\s+/i, "").replace(/^(?:the|a|an|some)\s+/i, "")) || sentence(text);
-    const owed = path.frame.name === "pay" || path.pieces.some((piece2) => cueRole(piece2) === "pay");
-    const day = moment2 && !owed ? dayGone2(moment2, context) : void 0;
-    const planned = owed || Boolean(moment2 && !day);
-    const value = amount?.value.kind === "amount" ? amount.value.amount : void 0;
-    if (path.pieces.some((piece2) => cueRole(piece2) === "budget") && value !== void 0) return { kind: "expense", budget: true, text: "Budget", amount: value };
-    if (planned) return { kind: "expense", planned: true, text: title, ...value !== void 0 ? { amount: value } : {}, ...moment2?.date ? { when: moment2.date } : {} };
-    const category = spendingCategoryOf(title);
-    return { kind: "expense", text: title, ...value !== void 0 ? { amount: value } : {}, ...category ? { category } : {}, ...day ? { when: day } : {} };
-  }
-  function person(text, path, lattice, context) {
-    const said = personIn(text, context);
-    if (said) return said;
-    const names = path.pieces.filter((piece2) => piece2.value.kind === "name");
-    if (!names.length) return captureAs(text, "person", context);
-    const list = names.map((piece2) => piece2.value.kind === "name" ? piece2.value.name : "");
-    const met = path.pieces.some((piece2) => cueRole(piece2) === "met");
-    const moment2 = momentOf(path.pieces, context);
-    const lastName = names[names.length - 1];
-    const after = path.pieces.filter((piece2) => piece2.from >= lastName.to && !isDay(piece2) && !empty(piece2));
-    const at = after[0] && isWord(after[0]) && after[0].value.kind === "word" && after[0].value.word === "at";
-    const rest = titled(wordsOf(lattice, at ? after.slice(1) : after)).replace(/^./, (first) => first.toLocaleLowerCase());
-    const where = rest ? at || !met ? { place: rest } : { detail: rest } : {};
-    if (met) {
-      const day = moment2 ? dayGone2(moment2, context) : void 0;
-      return { kind: "person", text: list.join(", "), names: list, ...where, ...moment2 && day ? { when: `${day}T${pad2(moment2.hour ?? 12)}:${pad2(moment2.minute)}`, hasTime: moment2.hour !== void 0 } : {} };
-    }
-    const meet = path.pieces.find((piece2) => cueRole(piece2) === "meet");
-    const firstName = names[0];
-    const withWord = path.pieces.find((piece2) => piece2.value.kind === "word" && piece2.value.word === "with" && piece2.to <= firstName.from);
-    const verb = meet?.value.kind === "cue" ? meet.value.phrase.replace(/^meeting$/, "meet").replace(/^stay with$/, "staying with") : void 0;
-    const doing = withWord ? titled(wordsOf(lattice, path.pieces.filter((piece2) => piece2.to <= withWord.from && !isDay(piece2) && !empty(piece2)))) : "";
-    const planTitle = sentence(verb ? `${verb} ${list.join(" and ")}` : doing ? `${doing} with ${list.join(" and ")}` : `meet ${list.join(" and ")}`);
-    const intent = {
-      kind: "person",
-      expected: true,
-      text: list.join(", "),
-      names: list,
-      planTitle,
-      ...where,
-      ...moment2 ? { when: `${moment2.date}T${moment2.hour !== void 0 ? `${pad2(moment2.hour)}:${pad2(moment2.minute)}` : "00:00"}`, hasTime: moment2.hour !== void 0, ...moment2.until ? { until: moment2.until } : {} } : {}
+  function candidatesIn(journey, act, targets) {
+    const best = (target, options, idOf) => {
+      if (!targets) return bestByWords(target, options);
+      return options.filter((option) => targets.includes(idOf(option))).sort((a, b) => targets.indexOf(idOf(a)) - targets.indexOf(idOf(b)));
     };
-    return onOtherDay2(intent, moment2);
-  }
-  function thing(text, path, lattice, context) {
-    const cueAt = path.pieces.findIndex((piece2) => cueRole(piece2) === "bought" || cueRole(piece2) === "buy");
-    const cue2 = path.pieces[cueAt];
-    const leading = cueAt >= 0 && path.pieces.slice(0, cueAt).every((piece2) => empty(piece2) || roles(piece2).length > 0);
-    if (cue2 && leading) {
-      const rest = wordsOf(lattice, path.pieces.slice(cueAt + 1)).replace(/^(?:a|an|some|the|new)\s+/i, "");
-      const read = captureAs(rest || text, "thing", context);
-      return cueRole(cue2) === "bought" ? { ...read, acquired: true } : { ...read, toGet: true };
-    }
-    return captureAs(titled(wordsOf(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
-  }
-  function detailsOf(text, kind, path, lattice, context) {
-    if (!path) return captureAs(text, kind, context);
-    switch (kind) {
-      case "event":
-      case "task":
-        return eventOrTask(kind, text, path, lattice, context);
-      case "expense":
-        return expense(text, path, lattice, context);
-      case "person":
-        return person(text, path, lattice, context);
-      case "thing":
-        return thing(text, path, lattice, context);
-      case "document":
-        return captureAs(text, "document", context);
-      default:
-        return captureAs(text, kind, context);
+    const currency = journey.money.settings.currency;
+    const zone = journey.trip.timeZone ?? Temporal.systemTimeZone();
+    const things = journey.packing.entries.map((entry) => ({ name: entry.item.name, entry }));
+    const expenses = journey.money.expenses.map((entry) => ({ name: entry.expense.note || entry.category?.name || "", entry }));
+    const payables = journey.money.payables.map((entry) => ({ name: entry.payable.title, entry }));
+    const seen = /* @__PURE__ */ new Set();
+    const timeline = journey.timeline.flatMap((group) => group.entries).filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
+    const plans = timeline.filter((entry) => entry.kind === "event").map((entry) => ({ name: entry.title, entry }));
+    const todos = timeline.filter((entry) => entry.kind === "task" || entry.kind === "prep").map((entry) => ({ name: entry.title, entry }));
+    const make = (record, id, name, change) => ({ record, id, name, change, currency });
+    const thing2 = (change) => best(act.target, things, (option) => option.entry.tripItem.id).flatMap(({ entry }) => {
+      const next = change(entry);
+      return next ? [make("thing", entry.tripItem.id, entry.item.name, next)] : [];
+    });
+    const removing = () => [
+      ...thing2(() => ({ kind: "remove" })),
+      ...best(act.target, expenses, (option) => option.entry.expense.id).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "remove" })),
+      ...best(act.target, payables, (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "remove" })),
+      ...best(act.target, plans, (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
+      ...best(act.target, todos, (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" }))
+    ];
+    switch (act.verb) {
+      case "pack": {
+        const to = journey.things.mode === "return" ? "return-packed" : "packed";
+        return thing2(({ tripItem }) => tripItem.state === to ? void 0 : { kind: "state", from: tripItem.state, to });
+      }
+      case "unpack": {
+        const to = journey.phase === "after" || journey.phase === "return" ? "home" : "need";
+        return thing2(({ tripItem }) => tripItem.state === to || tripItem.state === "ready" ? void 0 : { kind: "state", from: tripItem.state, to });
+      }
+      case "rename":
+        return act.to ? thing2(() => ({ kind: "rename", to: act.to ?? "" })) : [];
+      case "quantity":
+        return thing2(({ tripItem }) => tripItem.quantity === act.amount ? void 0 : { kind: "quantity", from: tripItem.quantity, to: act.amount ?? 1 });
+      case "move": {
+        if (act.to) return thing2(({ item }) => ({ kind: "group", from: item.category ?? "Other", to: act.to ?? "" }));
+        const when2 = act.when;
+        if (!when2) return [];
+        const timed2 = [...best(act.target, plans, (option) => option.entry.id), ...best(act.target, todos.filter(({ entry }) => entry.kind === "task"), (option) => option.entry.id)];
+        return timed2.flatMap(({ entry }) => {
+          const tz = entry.timeZone ?? zone;
+          const from = entry.at ? Temporal.instantToTripLocal(entry.at, tz) : "";
+          const date = when2.date ?? (from.slice(0, 10) || journey.today);
+          const allDay = when2.hour === void 0 && Boolean(entry.allDay || !entry.at);
+          const time = when2.hour !== void 0 ? `${String(when2.hour).padStart(2, "0")}:${String(when2.minute ?? 0).padStart(2, "0")}` : from.slice(11, 16) || "00:00";
+          return [make(entry.kind === "event" ? "plan" : "task", entry.id, entry.title, { kind: "when", from: from || `${date}T00:00`, to: `${date}T${time}`, allDay })];
+        });
+      }
+      case "amount":
+        return [
+          ...best(act.target, expenses, (option) => option.entry.expense.id).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "amount", from: entry.expense.amount, to: act.amount ?? 0 })),
+          ...best(act.target, payables, (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "amount", ...entry.payable.amount !== void 0 ? { from: entry.payable.amount } : {}, to: act.amount ?? 0 }))
+        ];
+      case "done":
+        return [
+          ...best(act.target, todos.filter(({ entry }) => !entry.done), (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "done" })),
+          ...best(act.target, plans.filter(({ entry }) => !entry.done), (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "done" }))
+        ];
+      case "cancel":
+        return [
+          ...best(act.target, plans, (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
+          ...best(act.target, todos, (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" }))
+        ];
+      case "met":
+        return best(act.target, journey.glance.company.expected, (person2) => person2.planId).map((person2) => make("person", person2.planId, person2.name, { kind: "met", plan: person2.plan }));
+      case "paid":
+        return best(act.target, payables.filter(({ entry }) => !entry.payable.paid), (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "paid", ...(act.amount ?? entry.payable.amount) !== void 0 ? { amount: act.amount ?? entry.payable.amount } : {} }));
+      case "remove":
+        return removing();
     }
   }
 
@@ -4188,186 +4326,6 @@
   for (const [role, phrases] of CUES) for (const phrase of phrases) BY_PHRASE.set(phrase, [...BY_PHRASE.get(phrase) ?? [], role]);
   function rolesOf(phrase) {
     return BY_PHRASE.get(phrase) ?? [];
-  }
-
-  // src/application/reader/frames.ts
-  var cue = (piece2, ...roles2) => piece2.value.kind === "cue" && roles2.includes(piece2.value.role);
-  var is = (piece2, kind) => piece2.value.kind === kind;
-  var grammar = (piece2, ...roles2) => piece2.value.kind === "word" && Boolean(piece2.value.grammar?.some((role) => roles2.includes(role)));
-  var form = (piece2, wanted) => piece2.value.kind === "word" && Boolean(piece2.value.form?.includes(wanted));
-  var listMark = (piece2) => piece2.value.kind === "mark" && (piece2.value.mark === ":" || piece2.value.mark === ",");
-  var asks = (piece2) => piece2.value.kind === "word" && piece2.value.asks === true;
-  var plain = (piece2) => is(piece2, "word") ? asks(piece2) ? [...piece2.features, "question.first"] : piece2.features : is(piece2, "mark") ? listMark(piece2) ? ["mark.list"] : ["mark"] : void 0;
-  var beforeLead = (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "mark") || piece2.value.kind === "word" && Boolean(piece2.value.grammar?.length) && Boolean(piece2.value.grammar?.every((role) => role === "filler" || role === "subject" || role === "helper" || role === "conjunction" || role === "negation"));
-  var told = (piece2) => form(piece2, "past") && piece2.value.kind === "word" && !piece2.value.cue;
-  var copula = (piece2) => piece2.value.kind === "word" && /^(?:is|are|was|were)$/.test(piece2.value.word);
-  function stepFeatures(frame2, piece2, led) {
-    const features = frame2.use(piece2);
-    if (!features) return void 0;
-    if (!led && frame2.lead && !frame2.lead(piece2) && !beforeLead(piece2)) return [...features, "lead.late"];
-    if (led && frame2.lead && frame2.object && !frame2.lead(piece2) && features[0] === "word") return [frame2.object, ...features.slice(1)];
-    return features;
-  }
-  var dated = (piece2) => is(piece2, "when") && !(piece2.value.kind === "when" && piece2.value.bare && !piece2.value.meal) || is(piece2, "span");
-  var content = (piece2) => piece2.value.kind === "word" && !piece2.value.grammar?.length && !piece2.value.form?.includes("base") || is(piece2, "name") || is(piece2, "quantity");
-  var meetsSomeone = (piece2) => cue(piece2, "met", "meet") || piece2.value.kind === "word" && piece2.value.word === "with" || is(piece2, "contact");
-  var negated = (piece2) => grammar(piece2, "negation") && piece2.value.kind === "word" && !/^(?:not|no|don'?t)$/.test(piece2.value.word);
-  var expenseUse = (piece2) => is(piece2, "amount") ? piece2.features : cue(piece2, "spent", "budget") ? ["expense.spent"] : cue(piece2, "pay") ? ["expense.pay"] : cue(piece2, "bought") ? ["expense.bought"] : form(piece2, "past") ? ["expense.past"] : piece2.value.kind === "when" && piece2.value.ahead ? [...piece2.features, "expense.ahead"] : piece2.value.kind === "when" && piece2.value.hour !== void 0 && !piece2.value.date ? [...piece2.features, "expense.clock"] : dated(piece2) ? piece2.features : plain(piece2);
-  var FRAMES = [
-    {
-      name: "thing",
-      kind: "thing",
-      base: "frame.thing",
-      use: (piece2) => is(piece2, "quantity") ? piece2.features : cue(piece2, "pack") ? ["thing.pack"] : cue(piece2, "buy") ? ["thing.buy"] : cue(piece2, "bought") ? ["thing.bought"] : is(piece2, "mark") ? ["mark"] : grammar(piece2, "subject", "helper", "question", "negation") ? [...plain(piece2) ?? [], "thing.clause"] : grammar(piece2, "determiner", "preposition", "conjunction") && !(piece2.value.kind === "word" && (piece2.value.word === "of" || piece2.value.listed)) ? [...plain(piece2) ?? [], "thing.function"] : form(piece2, "past") ? [...plain(piece2) ?? [], "thing.verb"] : piece2.value.kind === "word" && piece2.value.listed ? ["thing.listed"] : plain(piece2)
-    },
-    {
-      name: "note",
-      kind: "note",
-      base: "frame.note",
-      use: (piece2) => piece2.value.kind === "word" ? piece2.value.grammar?.includes("filler") && piece2.value.grammar.length === 1 ? ["filler"] : /\d/.test(piece2.value.word) ? ["note.word", "note.number"] : ["note.word"] : is(piece2, "shape") ? ["note.shape"] : cue(piece2, "noting") ? ["note.marked"] : is(piece2, "mark") ? ["mark"] : void 0
-    },
-    {
-      name: "event",
-      kind: "event",
-      base: "frame.event",
-      use: (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "quantity") ? piece2.features : cue(piece2, "meet", "planning") ? piece2.features : piece2.value.kind === "word" && piece2.value.goes ? ["event.going"] : negated(piece2) ? [...plain(piece2) ?? [], "event.negated"] : told(piece2) ? [...plain(piece2) ?? [], "event.told"] : copula(piece2) ? [...plain(piece2) ?? [], "event.copula"] : plain(piece2),
-      needs: [dated]
-    },
-    {
-      name: "task",
-      kind: "task",
-      base: "frame.task",
-      use: (piece2) => cue(piece2, "task", "remind") ? ["task.lead"] : cue(piece2, "buy") ? ["task.buy"] : form(piece2, "base") ? piece2.value.kind === "word" && piece2.value.goes ? ["task.lead", "task.going", ...piece2.features.filter((feature) => feature === "slip")] : ["task.lead", ...piece2.features.filter((feature) => feature === "slip")] : negated(piece2) ? [...plain(piece2) ?? [], "task.negated"] : told(piece2) ? [...plain(piece2) ?? [], "task.told"] : is(piece2, "span") ? [...piece2.features, "task.span"] : piece2.value.kind === "when" && piece2.value.hour !== void 0 && !piece2.value.bare ? [...piece2.features, "task.clock"] : dated(piece2) ? piece2.features : plain(piece2),
-      lead: (piece2) => cue(piece2, "task", "remind", "buy") || form(piece2, "base"),
-      needs: [content],
-      object: "object"
-    },
-    {
-      // "before I go: renew insurance", or "buy gifts for Priya's children before I leave".
-      name: "before",
-      kind: "task",
-      base: "frame.before",
-      use: (piece2) => cue(piece2, "before") || dated(piece2) ? piece2.features : plain(piece2),
-      needs: [(piece2) => cue(piece2, "before")]
-    },
-    { name: "expense", kind: "expense", base: "frame.expense", use: expenseUse, needs: [(piece2) => is(piece2, "amount")] },
-    { name: "pay", kind: "expense", base: "frame.pay", use: expenseUse, lead: (piece2) => cue(piece2, "pay") },
-    {
-      name: "person",
-      kind: "person",
-      base: "frame.person",
-      use: (piece2) => cue(piece2, "met", "meet") || is(piece2, "name") || is(piece2, "contact") || dated(piece2) ? piece2.features : piece2.value.kind === "word" && piece2.value.word === "with" ? ["cue"] : piece2.value.kind === "when" && piece2.value.bare ? ["person.hour"] : piece2.value.kind === "word" && /\d/.test(piece2.value.word) ? [...piece2.features, "person.number"] : plain(piece2),
-      needs: [(piece2) => is(piece2, "name"), meetsSomeone]
-    },
-    {
-      // "met Arjun, who runs the spice shop by the temple": after "met", the rest is about them.
-      name: "met",
-      kind: "person",
-      base: "frame.person",
-      use: (piece2) => cue(piece2, "met") || is(piece2, "name") || is(piece2, "contact") || dated(piece2) ? piece2.features : plain(piece2),
-      lead: (piece2) => cue(piece2, "met"),
-      needs: [(piece2) => is(piece2, "name")],
-      object: "object"
-    },
-    {
-      name: "hope",
-      kind: "rhythm",
-      base: "frame.hope",
-      use: (piece2) => cue(piece2, "hope") ? piece2.features : plain(piece2),
-      lead: (piece2) => cue(piece2, "hope"),
-      object: "object"
-    },
-    {
-      // A cadence is decisive: "I want to do my paath every morning on this yatra" is a habit, however long.
-      name: "habit",
-      kind: "rhythm",
-      base: "frame.habit",
-      use: (piece2) => cue(piece2, "cadence") ? piece2.features : piece2.value.kind === "word" && piece2.features[0] === "word" ? ["object", ...piece2.features.slice(1)] : plain(piece2),
-      needs: [(piece2) => cue(piece2, "cadence")]
-    },
-    {
-      // "passport Z1234567 exp 2031": one of the app's document words and a reference.
-      name: "document",
-      kind: "document",
-      base: "frame.document",
-      use: (piece2) => cue(piece2, "document") || is(piece2, "reference") || dated(piece2) ? piece2.features : plain(piece2),
-      needs: [(piece2) => cue(piece2, "document"), (piece2) => is(piece2, "reference")]
-    }
-  ];
-
-  // src/application/reader/rank.ts
-  var STATES = 8;
-  var LEAD = 4;
-  var ALL_NEEDS = (frame2) => (1 << (frame2.needs?.length ?? 0)) - 1;
-  function steps(lattice, frame2) {
-    const n = lattice.tokens.length;
-    const moves = Array.from({ length: (n + 1) * STATES }, () => []);
-    for (let point = 0; point < n; point += 1) {
-      for (const piece2 of lattice.from[point] ?? []) {
-        if (!frame2.use(piece2)) continue;
-        const met = (frame2.needs ?? []).reduce((bits, need, index) => need(piece2) ? bits | 1 << index : bits, 0);
-        const before = costOf(stepFeatures(frame2, piece2, false) ?? []);
-        const after = costOf(stepFeatures(frame2, piece2, true) ?? []);
-        for (let state = 0; state < STATES; state += 1) {
-          const led = Boolean(state & LEAD);
-          const next = state | met | (!led && frame2.lead?.(piece2) ? LEAD : 0);
-          moves[point * STATES + state]?.push({ next: piece2.to * STATES + next, piece: piece2, cost: led ? after : before });
-        }
-      }
-    }
-    return moves;
-  }
-  var startOf = (frame2) => frame2.lead ? 0 : LEAD;
-  var accepting = (lattice, frame2) => lattice.tokens.length * STATES + LEAD + ALL_NEEDS(frame2);
-  function cheapest(lattice, frame2) {
-    if (!lattice.tokens.length) return void 0;
-    const moves = steps(lattice, frame2);
-    const best2 = new Array(moves.length).fill(Infinity);
-    const back = new Array(moves.length).fill(void 0);
-    const from = new Array(moves.length).fill(-1);
-    best2[startOf(frame2)] = 0;
-    for (let at = 0; at < moves.length; at += 1) {
-      const here = best2[at] ?? Infinity;
-      if (here === Infinity) continue;
-      for (const step of moves[at] ?? []) {
-        const cost = here + step.cost;
-        if (cost < (best2[step.next] ?? Infinity)) {
-          best2[step.next] = cost;
-          back[step.next] = step;
-          from[step.next] = at;
-        }
-      }
-    }
-    const end = accepting(lattice, frame2);
-    if ((best2[end] ?? Infinity) === Infinity) return void 0;
-    const pieces = [];
-    for (let at = end; at !== startOf(frame2) && back[at]; at = from[at] ?? -1) pieces.unshift(back[at].piece);
-    return { frame: frame2, cost: (best2[end] ?? 0) + costOf([frame2.base]), pieces };
-  }
-  var logAdd = (a, b) => a === -Infinity ? b : b === -Infinity ? a : Math.max(a, b) + Math.log1p(Math.exp(-Math.abs(a - b)));
-  function chances(lattice, frames, temperature = DECISION.temperature) {
-    const byKind = /* @__PURE__ */ new Map();
-    for (const frame2 of frames) {
-      const best2 = cheapest(lattice, frame2);
-      const current = byKind.get(frame2.kind);
-      if (best2 && (!current || best2.cost < current.cost)) byKind.set(frame2.kind, best2);
-    }
-    const scores = [...byKind.entries()].map(([kind, best2]) => ({ kind, best: best2, score: -best2.cost / temperature }));
-    const total = scores.reduce((sum2, entry) => logAdd(sum2, entry.score), -Infinity);
-    return scores.map(({ kind, best: best2, score }) => ({ kind, probability: Math.exp(score - total), best: best2 })).sort((a, b) => b.probability - a.probability || a.best.cost - b.best.cost);
-  }
-  function spread(probabilities, top = 3) {
-    const head = probabilities.slice(0, top);
-    const sum2 = head.reduce((total, p) => total + p, 0);
-    if (head.length < 2 || sum2 <= 0) return 0;
-    const entropy = head.reduce((total, p) => p > 0 ? total - p / sum2 * Math.log2(p / sum2) : total, 0);
-    return entropy / Math.log2(head.length);
-  }
-  function uncertainty(probabilities, top = 3) {
-    const head = probabilities.slice(0, top);
-    const sum2 = head.reduce((total, p) => total + p, 0);
-    if (head.length < 2 || sum2 <= 0) return 0;
-    return head.reduce((total, p) => p > 0 ? total - p / sum2 * Math.log2(p / sum2) : total, 0);
   }
 
   // src/application/reader/forms.ts
@@ -4453,6 +4411,43 @@
     "wound",
     "climbed"
   ]);
+  var IRREGULAR_BASE = {
+    went: "go",
+    bought: "buy",
+    got: "get",
+    ate: "eat",
+    saw: "see",
+    took: "take",
+    made: "make",
+    left: "leave",
+    paid: "pay",
+    spent: "spend",
+    met: "meet",
+    found: "find",
+    gave: "give",
+    sent: "send",
+    told: "tell",
+    brought: "bring",
+    kept: "keep",
+    wrote: "write",
+    did: "do",
+    drove: "drive",
+    rode: "ride",
+    flew: "fly",
+    ran: "run",
+    sold: "sell",
+    taught: "teach",
+    caught: "catch",
+    chose: "choose",
+    read: "read"
+  };
+  function baseOf(past) {
+    const irregular = IRREGULAR_BASE[past];
+    if (irregular) return [irregular];
+    if (!/ed$/.test(past) || past.length < 4) return [];
+    const stem2 = past.slice(0, -2);
+    return [.../* @__PURE__ */ new Set([stem2, past.slice(0, -1), ...past.endsWith("ied") ? [`${past.slice(0, -3)}y`] : [], .../(.)\1$/.test(stem2) ? [stem2.slice(0, -1)] : []])];
+  }
   var NOT_VERB_FORMS = /* @__PURE__ */ new Set([
     "bed",
     "red",
@@ -4682,6 +4677,569 @@
     return GOING_VERBS.has(word);
   }
 
+  // src/application/reader/frames.ts
+  var cue = (piece2, ...roles2) => piece2.value.kind === "cue" && roles2.includes(piece2.value.role);
+  var is = (piece2, kind) => piece2.value.kind === kind;
+  var grammar = (piece2, ...roles2) => piece2.value.kind === "word" && Boolean(piece2.value.grammar?.some((role) => roles2.includes(role)));
+  var form = (piece2, wanted) => piece2.value.kind === "word" && Boolean(piece2.value.form?.includes(wanted));
+  var listMark = (piece2) => piece2.value.kind === "mark" && (piece2.value.mark === ":" || piece2.value.mark === ",");
+  var asks = (piece2) => piece2.value.kind === "word" && piece2.value.asks === true;
+  var plain = (piece2) => is(piece2, "word") ? asks(piece2) ? [...piece2.features, "question.first"] : piece2.features : is(piece2, "mark") ? listMark(piece2) ? ["mark.list"] : ["mark"] : void 0;
+  var beforeLead = (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "mark") || piece2.value.kind === "word" && Boolean(piece2.value.grammar?.length) && Boolean(piece2.value.grammar?.every((role) => role === "filler" || role === "subject" || role === "helper" || role === "conjunction" || role === "negation"));
+  var told = (piece2) => form(piece2, "past") && piece2.value.kind === "word" && !piece2.value.cue;
+  var judged = (piece2) => piece2.value.kind === "word" && piece2.value.judges === true;
+  var copula = (piece2) => piece2.value.kind === "word" && /^(?:is|are|was|were)$/.test(piece2.value.word);
+  function stepFeatures(frame2, piece2, led) {
+    const features = frame2.use(piece2);
+    if (!features) return void 0;
+    if (!led && frame2.lead && !frame2.lead(piece2) && !beforeLead(piece2)) return [...features, "lead.late"];
+    if (led && frame2.lead && frame2.object && !frame2.lead(piece2) && features[0] === "word") return [frame2.object, ...features.slice(1)];
+    return features;
+  }
+  var dated = (piece2) => is(piece2, "when") && !(piece2.value.kind === "when" && piece2.value.bare && !piece2.value.meal) || is(piece2, "span");
+  var content = (piece2) => piece2.value.kind === "word" && !piece2.value.grammar?.length && !piece2.value.form?.includes("base") || is(piece2, "name") || is(piece2, "quantity");
+  var meetsSomeone = (piece2) => cue(piece2, "met", "meet") || piece2.value.kind === "word" && piece2.value.word === "with" || is(piece2, "contact");
+  var negated = (piece2) => grammar(piece2, "negation") && piece2.value.kind === "word" && !/^(?:not|no|don'?t)$/.test(piece2.value.word);
+  var expenseUse = (piece2) => is(piece2, "amount") ? piece2.features : cue(piece2, "spent", "budget") ? ["expense.spent"] : cue(piece2, "pay") ? ["expense.pay"] : cue(piece2, "bought") ? ["expense.bought"] : form(piece2, "past") ? ["expense.past"] : piece2.value.kind === "when" && piece2.value.ahead ? [...piece2.features, "expense.ahead"] : piece2.value.kind === "when" && piece2.value.hour !== void 0 && !piece2.value.date ? [...piece2.features, "expense.clock"] : dated(piece2) ? piece2.features : plain(piece2);
+  var FRAMES = [
+    {
+      name: "thing",
+      kind: "thing",
+      base: "frame.thing",
+      use: (piece2) => is(piece2, "quantity") ? piece2.features : piece2.value.kind === "record" ? piece2.value.hits.some((hit) => hit.record.kind === "thing") ? ["thing.known", ...piece2.features.slice(1)] : void 0 : judged(piece2) ? [...plain(piece2) ?? [], "thing.judged"] : cue(piece2, "pack") ? ["thing.pack"] : cue(piece2, "buy") ? ["thing.buy"] : cue(piece2, "bought") ? ["thing.bought"] : is(piece2, "mark") ? ["mark"] : grammar(piece2, "subject", "helper", "question", "negation") ? [...plain(piece2) ?? [], "thing.clause"] : grammar(piece2, "determiner", "preposition", "conjunction") && !(piece2.value.kind === "word" && (piece2.value.word === "of" || piece2.value.listed)) ? [...plain(piece2) ?? [], "thing.function"] : form(piece2, "past") ? [...plain(piece2) ?? [], "thing.verb"] : piece2.value.kind === "word" && piece2.value.listed ? ["thing.listed"] : plain(piece2)
+    },
+    {
+      name: "note",
+      kind: "note",
+      base: "frame.note",
+      use: (piece2) => piece2.value.kind === "word" ? piece2.value.grammar?.includes("filler") && piece2.value.grammar.length === 1 ? ["filler"] : piece2.value.judges ? ["note.judged"] : /\d/.test(piece2.value.word) ? ["note.word", "note.number"] : ["note.word"] : is(piece2, "shape") ? ["note.shape"] : cue(piece2, "noting") ? ["note.marked"] : is(piece2, "mark") ? ["mark"] : void 0
+    },
+    {
+      name: "event",
+      kind: "event",
+      base: "frame.event",
+      use: (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "quantity") ? piece2.features : cue(piece2, "meet", "planning") ? piece2.features : piece2.value.kind === "word" && piece2.value.goes ? ["event.going"] : negated(piece2) ? [...plain(piece2) ?? [], "event.negated"] : told(piece2) ? [...plain(piece2) ?? [], "event.told"] : judged(piece2) ? [...plain(piece2) ?? [], "plan.judged"] : copula(piece2) ? [...plain(piece2) ?? [], "event.copula"] : plain(piece2),
+      needs: [dated]
+    },
+    {
+      name: "task",
+      kind: "task",
+      base: "frame.task",
+      use: (piece2) => cue(piece2, "task", "remind") ? ["task.lead"] : cue(piece2, "buy") ? ["task.buy"] : form(piece2, "base") ? piece2.value.kind === "word" && piece2.value.goes ? ["task.lead", "task.going", ...piece2.features.filter((feature) => feature === "slip")] : ["task.lead", ...piece2.features.filter((feature) => feature === "slip")] : negated(piece2) ? [...plain(piece2) ?? [], "task.negated"] : told(piece2) ? [...plain(piece2) ?? [], "task.told"] : judged(piece2) ? [...plain(piece2) ?? [], "plan.judged"] : is(piece2, "span") ? [...piece2.features, "task.span"] : piece2.value.kind === "when" && piece2.value.hour !== void 0 && !piece2.value.bare ? [...piece2.features, "task.clock"] : dated(piece2) ? piece2.features : plain(piece2),
+      lead: (piece2) => cue(piece2, "task", "remind", "buy") || form(piece2, "base"),
+      needs: [content],
+      object: "object"
+    },
+    {
+      // "before I go: renew insurance", or "buy gifts for Priya's children before I leave".
+      name: "before",
+      kind: "task",
+      base: "frame.before",
+      use: (piece2) => cue(piece2, "before") || dated(piece2) ? piece2.features : plain(piece2),
+      needs: [(piece2) => cue(piece2, "before")]
+    },
+    { name: "expense", kind: "expense", base: "frame.expense", use: expenseUse, needs: [(piece2) => is(piece2, "amount")] },
+    { name: "pay", kind: "expense", base: "frame.pay", use: expenseUse, lead: (piece2) => cue(piece2, "pay") },
+    {
+      name: "person",
+      kind: "person",
+      base: "frame.person",
+      use: (piece2) => cue(piece2, "met", "meet") || is(piece2, "name") || is(piece2, "contact") || dated(piece2) ? piece2.features : piece2.value.kind === "word" && piece2.value.word === "with" ? ["cue"] : piece2.value.kind === "when" && piece2.value.bare ? ["person.hour"] : piece2.value.kind === "word" && /\d/.test(piece2.value.word) ? [...piece2.features, "person.number"] : plain(piece2),
+      needs: [(piece2) => is(piece2, "name"), meetsSomeone]
+    },
+    {
+      // "met Arjun, who runs the spice shop by the temple": after "met", the rest is about them.
+      name: "met",
+      kind: "person",
+      base: "frame.person",
+      use: (piece2) => cue(piece2, "met") || is(piece2, "name") || is(piece2, "contact") || dated(piece2) ? piece2.features : plain(piece2),
+      lead: (piece2) => cue(piece2, "met"),
+      needs: [(piece2) => is(piece2, "name")],
+      object: "object"
+    },
+    {
+      name: "hope",
+      kind: "rhythm",
+      base: "frame.hope",
+      use: (piece2) => cue(piece2, "hope") ? piece2.features : plain(piece2),
+      lead: (piece2) => cue(piece2, "hope"),
+      object: "object"
+    },
+    {
+      // A cadence is decisive: "I want to do my paath every morning on this yatra" is a habit, however long.
+      name: "habit",
+      kind: "rhythm",
+      base: "frame.habit",
+      use: (piece2) => cue(piece2, "cadence") ? piece2.features : piece2.value.kind === "word" && piece2.features[0] === "word" ? ["object", ...piece2.features.slice(1)] : plain(piece2),
+      needs: [(piece2) => cue(piece2, "cadence")]
+    },
+    {
+      // "passport Z1234567 exp 2031": one of the app's document words and a reference.
+      name: "document",
+      kind: "document",
+      base: "frame.document",
+      use: (piece2) => cue(piece2, "document") || is(piece2, "reference") || dated(piece2) ? piece2.features : plain(piece2),
+      needs: [(piece2) => cue(piece2, "document"), (piece2) => is(piece2, "reference")]
+    }
+  ];
+
+  // src/application/reader/rank.ts
+  var STATES = 8;
+  var LEAD = 4;
+  var ALL_NEEDS = (frame2) => (1 << (frame2.needs?.length ?? 0)) - 1;
+  function steps(lattice, frame2) {
+    const n = lattice.tokens.length;
+    const moves = Array.from({ length: (n + 1) * STATES }, () => []);
+    for (let point = 0; point < n; point += 1) {
+      for (const piece2 of lattice.from[point] ?? []) {
+        if (!frame2.use(piece2)) continue;
+        const met = (frame2.needs ?? []).reduce((bits, need, index) => need(piece2) ? bits | 1 << index : bits, 0);
+        const before = costOf(stepFeatures(frame2, piece2, false) ?? []);
+        const after = costOf(stepFeatures(frame2, piece2, true) ?? []);
+        for (let state = 0; state < STATES; state += 1) {
+          const led = Boolean(state & LEAD);
+          const next = state | met | (!led && frame2.lead?.(piece2) ? LEAD : 0);
+          moves[point * STATES + state]?.push({ next: piece2.to * STATES + next, piece: piece2, cost: led ? after : before });
+        }
+      }
+    }
+    return moves;
+  }
+  var startOf = (frame2) => frame2.lead ? 0 : LEAD;
+  var accepting = (lattice, frame2) => lattice.tokens.length * STATES + LEAD + ALL_NEEDS(frame2);
+  function cheapest(lattice, frame2) {
+    if (!lattice.tokens.length) return void 0;
+    const moves = steps(lattice, frame2);
+    const best = new Array(moves.length).fill(Infinity);
+    const back = new Array(moves.length).fill(void 0);
+    const from = new Array(moves.length).fill(-1);
+    best[startOf(frame2)] = 0;
+    for (let at = 0; at < moves.length; at += 1) {
+      const here = best[at] ?? Infinity;
+      if (here === Infinity) continue;
+      for (const step of moves[at] ?? []) {
+        const cost = here + step.cost;
+        if (cost < (best[step.next] ?? Infinity)) {
+          best[step.next] = cost;
+          back[step.next] = step;
+          from[step.next] = at;
+        }
+      }
+    }
+    const end = accepting(lattice, frame2);
+    if ((best[end] ?? Infinity) === Infinity) return void 0;
+    const pieces = [];
+    for (let at = end; at !== startOf(frame2) && back[at]; at = from[at] ?? -1) pieces.unshift(back[at].piece);
+    return { frame: frame2, cost: (best[end] ?? 0) + costOf([frame2.base]), pieces };
+  }
+  var logAdd = (a, b) => a === -Infinity ? b : b === -Infinity ? a : Math.max(a, b) + Math.log1p(Math.exp(-Math.abs(a - b)));
+  function chances(lattice, frames, temperature = DECISION.temperature) {
+    const byKind = /* @__PURE__ */ new Map();
+    for (const frame2 of frames) {
+      const best = cheapest(lattice, frame2);
+      const current = byKind.get(frame2.kind);
+      if (best && (!current || best.cost < current.cost)) byKind.set(frame2.kind, best);
+    }
+    const scores = [...byKind.entries()].map(([kind, best]) => ({ kind, best, score: -best.cost / temperature }));
+    const total = scores.reduce((sum2, entry) => logAdd(sum2, entry.score), -Infinity);
+    return scores.map(({ kind, best, score }) => ({ kind, probability: Math.exp(score - total), best })).sort((a, b) => b.probability - a.probability || a.best.cost - b.best.cost);
+  }
+  function spread(probabilities, top = 3) {
+    const head = probabilities.slice(0, top);
+    const sum2 = head.reduce((total, p) => total + p, 0);
+    if (head.length < 2 || sum2 <= 0) return 0;
+    const entropy = head.reduce((total, p) => p > 0 ? total - p / sum2 * Math.log2(p / sum2) : total, 0);
+    return entropy / Math.log2(head.length);
+  }
+  function uncertainty(probabilities, top = 3) {
+    const head = probabilities.slice(0, top);
+    const sum2 = head.reduce((total, p) => total + p, 0);
+    if (head.length < 2 || sum2 <= 0) return 0;
+    return head.reduce((total, p) => p > 0 ? total - p / sum2 * Math.log2(p / sum2) : total, 0);
+  }
+
+  // src/application/reader/records.ts
+  var MATCH_COSTS = { exact: 0, spelling: 0.6, sound: 0.8, meaning: 1.2, uncovered: 1 };
+  var MEANING_NEAR = 0.6;
+  var LEVELS = ["exact", "spelling", "sound", "meaning"];
+  function stem(word) {
+    const plain2 = word.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/['’]s$/, "").replace(/[^a-z0-9]/g, "");
+    if (plain2.length > 4 && plain2.endsWith("ies")) return `${plain2.slice(0, -3)}y`;
+    if (plain2.length > 4 && /(?:ss|x|z|ch|sh)es$/.test(plain2)) return plain2.slice(0, -2);
+    if (plain2.length > 3 && plain2.endsWith("s") && !plain2.endsWith("ss") && !plain2.endsWith("us")) return plain2.slice(0, -1);
+    return plain2;
+  }
+  function contentWords(text) {
+    return text.split(/[^\p{L}\p{N}'’-]+/u).filter((word) => word && !grammarOf(word.toLowerCase().replace(/[’]/g, "'")).length).map(stem).filter(Boolean);
+  }
+  function soundKey(word) {
+    const key2 = stem(word).replace(/ksh|x/g, "ks").replace(/ph/g, "f").replace(/ck|q/g, "k").replace(/c(?=[eiy])/g, "s").replace(/c/g, "k").replace(/sh/g, "s").replace(/([bdgjkpt])h/g, "$1").replace(/w/g, "v").replace(/z/g, "j").replace(/ee|ie|ea|ii/g, "i").replace(/oo|ou|uu/g, "u").replace(/aa/g, "a").replace(/y(?=[^aeiou]|$)/g, "i").replace(/(.)\1+/g, "$1");
+    return key2.length > 2 && key2.endsWith("h") ? key2.slice(0, -1) : key2;
+  }
+  var skeleton = (key2) => key2.charAt(0) + key2.slice(1).replace(/[aeiou]/g, "");
+  function slipDistance(a, b, most = 2) {
+    if (Math.abs(a.length - b.length) > most) return most + 1;
+    const rows = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_2, j) => i === 0 ? j : j === 0 ? i : 0));
+    for (let i = 1; i <= a.length; i += 1) {
+      for (let j = 1; j <= b.length; j += 1) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        const row = rows[i];
+        const above = rows[i - 1];
+        row[j] = Math.min((above[j] ?? 0) + 1, (row[j - 1] ?? 0) + 1, (above[j - 1] ?? 0) + cost);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j] ?? 0, (rows[i - 2][j - 2] ?? 0) + 1);
+      }
+    }
+    return rows[a.length][b.length] ?? most + 1;
+  }
+  var slipsAllowed = (word) => word.length < 4 ? 0 : word.length < 8 ? 1 : 2;
+  var BkTree = class {
+    add(word) {
+      if (!this.root) {
+        this.root = { word, children: /* @__PURE__ */ new Map() };
+        return;
+      }
+      let node = this.root;
+      for (; ; ) {
+        const distance = slipDistance(word, node.word, 64);
+        if (distance === 0) return;
+        const child = node.children.get(distance);
+        if (!child) {
+          node.children.set(distance, { word, children: /* @__PURE__ */ new Map() });
+          return;
+        }
+        node = child;
+      }
+    }
+    within(word, most) {
+      const found = [];
+      const stack = this.root ? [this.root] : [];
+      while (stack.length) {
+        const node = stack.pop();
+        if (!node) break;
+        const distance = slipDistance(word, node.word, 64);
+        if (distance <= most) found.push({ word: node.word, distance });
+        for (const [edge, child] of node.children) if (child && edge >= distance - most && edge <= distance + most) stack.push(child);
+      }
+      return found;
+    }
+  };
+  function indexRecords(kept, meaning) {
+    const names = kept.map((record) => ({ record, words: [...new Set(contentWords(record.name))] })).filter((entry) => entry.words.length);
+    const surface = /* @__PURE__ */ new Map();
+    for (const record of kept) for (const word of record.name.toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
+    const meant = (word) => [word, surface.get(word)].filter((each) => Boolean(each && meaning?.has(each)));
+    const meaningful = [];
+    const documents = /* @__PURE__ */ new Map();
+    for (const { words: words2 } of names) for (const word of words2) documents.set(word, (documents.get(word) ?? 0) + 1);
+    const weight = (word) => Math.log(1 + names.length / (documents.get(word) ?? 1));
+    const vocabulary = [...documents.keys()];
+    const postings = /* @__PURE__ */ new Map();
+    names.forEach(({ words: words2 }, at) => {
+      for (const word of words2) postings.set(word, [...postings.get(word) ?? [], at]);
+    });
+    const tree = new BkTree();
+    for (const word of vocabulary) tree.add(word);
+    for (const word of vocabulary) {
+      const forms = meant(word);
+      if (forms.length) meaningful.push([word, forms]);
+    }
+    const bySound = /* @__PURE__ */ new Map();
+    const bySkeleton = /* @__PURE__ */ new Map();
+    for (const word of vocabulary) {
+      const key2 = soundKey(word);
+      bySound.set(key2, [...bySound.get(key2) ?? [], word]);
+      const bones = skeleton(key2);
+      if (bones.replace(/[aeiou]/g, "").length >= 3) bySkeleton.set(bones, [...bySkeleton.get(bones) ?? [], word]);
+    }
+    const remembered2 = /* @__PURE__ */ new Map();
+    const meets = (word) => {
+      const known = remembered2.get(word);
+      if (known) return known;
+      const found = /* @__PURE__ */ new Map();
+      const offer = (other, level, cost) => {
+        const best = found.get(other);
+        if (!best || cost < best.cost) found.set(other, { level, cost });
+      };
+      if (documents.has(word)) offer(word, "exact", MATCH_COSTS.exact);
+      for (const { word: other, distance } of tree.within(word, slipsAllowed(word))) if (distance > 0) offer(other, "spelling", MATCH_COSTS.spelling * distance);
+      if (word.length >= 3) {
+        const key2 = soundKey(word);
+        for (const other of bySound.get(key2) ?? []) offer(other, "sound", MATCH_COSTS.sound);
+        for (const other of bySkeleton.get(skeleton(key2)) ?? []) offer(other, "sound", MATCH_COSTS.sound);
+      }
+      const asked = found.size ? [] : meant(word);
+      if (meaning && asked.length) {
+        for (const [other, forms] of meaningful) {
+          if (other === word) continue;
+          let near = -1;
+          for (const a of asked) for (const b of forms) near = Math.max(near, meaning.similarity(a, b));
+          if (near >= MEANING_NEAR) offer(other, "meaning", MATCH_COSTS.meaning);
+        }
+      }
+      if (remembered2.size > 2e3) remembered2.clear();
+      remembered2.set(word, found);
+      return found;
+    };
+    return {
+      kept,
+      find(words2, kinds) {
+        for (const word of words2.flatMap((each) => each.toLowerCase().split(/[^\p{L}\p{N}]+/u))) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
+        const asked = [...new Set(words2.flatMap((word) => contentWords(word)))];
+        if (!asked.length) return [];
+        const reach = asked.map((word) => [...meets(word).keys()].flatMap((other) => postings.get(other) ?? []));
+        const narrowest = reach.reduce((a, b) => b.length < a.length ? b : a);
+        const hits = [];
+        for (const at of new Set(narrowest)) {
+          const entry = names[at];
+          if (!entry) continue;
+          const { record, words: named } = entry;
+          if (kinds && !kinds.includes(record.kind)) continue;
+          let cost = 0;
+          let worst = 0;
+          const covered = /* @__PURE__ */ new Set();
+          let every = true;
+          for (const word of asked) {
+            const ways = meets(word);
+            let best;
+            for (const other of named) {
+              const way = ways.get(other);
+              if (way && (!best || way.cost < best.cost)) best = { other, ...way };
+            }
+            if (!best) {
+              every = false;
+              break;
+            }
+            cost += best.cost;
+            worst = Math.max(worst, LEVELS.indexOf(best.level));
+            covered.add(best.other);
+          }
+          if (!every) continue;
+          const total = named.reduce((sum2, word) => sum2 + weight(word), 0);
+          const coverage = named.filter((word) => covered.has(word)).reduce((sum2, word) => sum2 + weight(word), 0) / total;
+          hits.push({ record, level: LEVELS[worst] ?? "exact", coverage, cost: cost + (1 - coverage) * MATCH_COSTS.uncovered });
+        }
+        return hits.sort((a, b) => a.cost - b.cost || b.coverage - a.coverage || a.record.name.localeCompare(b.record.name));
+      }
+    };
+  }
+  function hitChances(hits, temperature) {
+    if (!hits.length) return [];
+    const best = Math.min(...hits.map((hit) => hit.cost));
+    const weights = hits.map((hit) => Math.exp(-(hit.cost - best) / temperature));
+    const total = weights.reduce((sum2, value) => sum2 + value, 0);
+    return weights.map((value) => value / total);
+  }
+
+  // src/application/reader/acts.ts
+  var KINDS = {
+    pack: ["thing"],
+    unpack: ["thing"],
+    rename: ["thing"],
+    quantity: ["thing"],
+    move: ["thing", "plan", "task"],
+    amount: ["expense", "payable"],
+    done: ["task", "prep", "plan"],
+    cancel: ["plan", "task", "prep"],
+    met: ["person"],
+    paid: ["payable"],
+    remove: ["thing", "expense", "payable", "plan", "task", "prep"]
+  };
+  function chooseTargets(hits) {
+    const top = hits.slice(0, 12);
+    const [first] = top;
+    if (!first) return { ids: [] };
+    const chances2 = hitChances(top, DECISION.temperature);
+    if (uncertainty(chances2, MOST_CANDIDATES) < DECISION.pickBits) return { ids: [first.record.id], level: first.level };
+    const best = chances2[0] ?? 1;
+    return { ids: top.filter((_, index) => (chances2[index] ?? 0) >= best / 5).slice(0, MOST_CANDIDATES).map((hit) => hit.record.id), level: first.level };
+  }
+  function actTargets(act, index) {
+    const kinds = act.verb === "move" ? act.when ? ["plan", "task"] : ["thing"] : KINDS[act.verb];
+    return chooseTargets(index.find([act.target], kinds));
+  }
+  function doneByItsVerb(text, index) {
+    const words2 = text.toLowerCase().split(/[^\p{L}\p{N}'’]+/u).filter(Boolean);
+    for (const [at, word] of words2.entries()) {
+      if (!formsOf(word).includes("past")) continue;
+      const bases = baseOf(word);
+      if (!bases.length) continue;
+      const rest = contentWords(words2.filter((_, other) => other !== at).join(" "));
+      if (!rest.length) continue;
+      const hits = index.find(rest, ["task", "prep"]).filter((hit) => bases.includes(stem(hit.record.name.split(/\s+/)[0] ?? "")));
+      const targets = chooseTargets(hits);
+      const first = hits[0];
+      if (first && targets.ids.length) return { act: { verb: "done", target: first.record.name.toLowerCase() }, targets };
+    }
+    return void 0;
+  }
+
+  // src/application/reader/details.ts
+  var pad2 = (value) => String(value).padStart(2, "0");
+  var isWord = (piece2) => piece2.value.kind === "word";
+  var roles = (piece2) => piece2.value.kind === "word" ? piece2.value.grammar ?? [] : [];
+  var empty = (piece2) => roles(piece2).length > 0 && roles(piece2).every((role) => role === "filler");
+  var cueRole = (piece2) => piece2.value.kind === "cue" ? piece2.value.role : void 0;
+  function wordsOf(lattice, pieces) {
+    let text = "";
+    let last;
+    for (const piece2 of pieces) {
+      const start = lattice.tokens[piece2.from]?.start ?? 0;
+      const end = lattice.tokens[piece2.to - 1]?.end ?? start;
+      text += last === void 0 ? "" : last === piece2.from ? lattice.text.slice(lattice.tokens[piece2.from - 1]?.end ?? start, start) : " ";
+      text += lattice.text.slice(start, end);
+      last = piece2.to;
+    }
+    return text;
+  }
+  function titled(text) {
+    const trimmed = tidy(text).replace(/^(?:(?:um+|uh+|er+m?|hmm+|okay|ok|so|please|pls|plz|kindly|just|actually|well|oh|hey|and|then)\b[\s,]*)+/i, "").replace(/\s+(?:at|on|by|around|for|from|in|till|until|to|of)$/i, "");
+    return sentence(trimmed);
+  }
+  function nextClock(hour, minute, context) {
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    const clock2 = Temporal.zonedParts(context.now, context.timeZone);
+    const passed = hour < clock2.hour || hour === clock2.hour && minute <= clock2.minute;
+    return passed ? Temporal.addDays(today, 1) : today;
+  }
+  function momentOf(pieces, context) {
+    let moment2;
+    for (const piece2 of pieces) {
+      const value = piece2.value;
+      if (value.kind === "span") moment2 = { ...moment2, minute: moment2?.minute ?? 0, date: moment2?.date ?? value.date, until: value.until };
+      if (value.kind !== "when") continue;
+      moment2 ?? (moment2 = { minute: 0 });
+      if (value.date && !moment2.date) {
+        moment2.date = value.date;
+        if (value.dayFrom) moment2.dayFrom = value.dayFrom;
+        if (value.otherDate) moment2.otherDate = value.otherDate;
+      }
+      if (value.hour !== void 0 && moment2.hour === void 0) {
+        moment2.hour = value.hour;
+        moment2.minute = value.minute ?? 0;
+      }
+    }
+    if (!moment2) return void 0;
+    if (!moment2.date && moment2.hour !== void 0) moment2.date = nextClock(moment2.hour, moment2.minute, context);
+    return moment2.date ? moment2 : void 0;
+  }
+  function onOtherDay2(intent, moment2) {
+    if (!moment2?.otherDate || !moment2.date || !intent.when) return intent;
+    const shift = Temporal.dayDistance(moment2.date, moment2.otherDate);
+    return { ...intent, alternative: { ...intent, when: `${moment2.otherDate}${intent.when.slice(10)}`, ...intent.until ? { until: Temporal.addDays(intent.until, shift) } : {} } };
+  }
+  function dayGone2(moment2, context) {
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    if (!moment2.date) return void 0;
+    if (moment2.date <= today) return moment2.date;
+    return moment2.dayFrom === "weekday" ? Temporal.addDays(moment2.date, -7) : void 0;
+  }
+  var timed = (kind, moment2) => {
+    const hasTime = moment2.hour !== void 0;
+    const clock2 = hasTime ? `${pad2(moment2.hour ?? 0)}:${pad2(moment2.minute)}` : kind === "task" ? "00:00" : "12:00";
+    return { when: `${moment2.date}T${clock2}`, hasTime, ...moment2.until ? { until: moment2.until } : {} };
+  };
+  var isDay = (piece2) => piece2.value.kind === "when" || piece2.value.kind === "span";
+  var mealWord = (lattice, piece2) => piece2.value.kind === "when" && piece2.value.meal ? [{ from: piece2.from, to: piece2.from + 1, value: { kind: "word", word: lattice.tokens[piece2.from]?.lower ?? "" }, features: [], cost: 0 }] : [];
+  function eventOrTask(kind, text, path, lattice, context) {
+    const before = path.frame.name === "before";
+    let pieces = path.pieces.flatMap((piece2) => isDay(piece2) ? mealWord(lattice, piece2) : [piece2]);
+    if (kind === "task") {
+      const lead = pieces.findIndex((piece2) => path.frame.lead?.(piece2));
+      if (lead >= 0) pieces = pieces.slice(lead);
+      pieces = pieces.filter((piece2) => !["task", "remind", "before"].includes(cueRole(piece2) ?? ""));
+    }
+    const moment2 = momentOf(path.pieces, context);
+    const title = titled(wordsOf(lattice, pieces.filter((piece2) => !empty(piece2)))) || sentence(text);
+    const intent = { kind, text: title, ...moment2 ? timed(kind, moment2) : {}, ...before ? { beforeTrip: true } : {} };
+    return onOtherDay2(intent, moment2);
+  }
+  function expense(text, path, lattice, context) {
+    const amount = path.pieces.find((piece2) => piece2.value.kind === "amount");
+    const moment2 = momentOf(path.pieces, context);
+    const words2 = path.pieces.filter((piece2) => !isDay(piece2) && piece2 !== amount && !["spent", "pay", "bought"].includes(cueRole(piece2) ?? "") && !empty(piece2));
+    const title = titled(wordsOf(lattice, words2).replace(/^(?:on|for|the|a|an|some)\s+/i, "").replace(/^(?:the|a|an|some)\s+/i, "")) || sentence(text);
+    const owed = path.frame.name === "pay" || path.pieces.some((piece2) => cueRole(piece2) === "pay");
+    const day = moment2 && !owed ? dayGone2(moment2, context) : void 0;
+    const planned = owed || Boolean(moment2 && !day);
+    const value = amount?.value.kind === "amount" ? amount.value.amount : void 0;
+    if (path.pieces.some((piece2) => cueRole(piece2) === "budget") && value !== void 0) return { kind: "expense", budget: true, text: "Budget", amount: value };
+    if (planned) return { kind: "expense", planned: true, text: title, ...value !== void 0 ? { amount: value } : {}, ...moment2?.date ? { when: moment2.date } : {} };
+    const category = spendingCategoryOf(title) ?? groupByMeaning(title, context.meaning);
+    return { kind: "expense", text: title, ...value !== void 0 ? { amount: value } : {}, ...category ? { category } : {}, ...day ? { when: day } : {} };
+  }
+  function groupByMeaning(title, meaning) {
+    if (!meaning) return void 0;
+    const groups = SPENDING.filter(([group]) => group !== "Other");
+    for (const word of title.toLowerCase().split(/[^\p{L}]+/u).filter((each) => each && contentWords(each).length).reverse()) {
+      const group = meaning.groupOf(word, groups);
+      if (group) return group;
+    }
+    return void 0;
+  }
+  function person(text, path, lattice, context) {
+    const said = personIn(text, context);
+    if (said) return said;
+    const names = path.pieces.filter((piece2) => piece2.value.kind === "name");
+    if (!names.length) return captureAs(text, "person", context);
+    const list = names.map((piece2) => piece2.value.kind === "name" ? piece2.value.name : "");
+    const met = path.pieces.some((piece2) => cueRole(piece2) === "met");
+    const moment2 = momentOf(path.pieces, context);
+    const lastName = names[names.length - 1];
+    const after = path.pieces.filter((piece2) => piece2.from >= lastName.to && !isDay(piece2) && !empty(piece2));
+    const at = after[0] && isWord(after[0]) && after[0].value.kind === "word" && after[0].value.word === "at";
+    const rest = titled(wordsOf(lattice, at ? after.slice(1) : after)).replace(/^./, (first) => first.toLocaleLowerCase());
+    const where = rest ? at || !met ? { place: rest } : { detail: rest } : {};
+    if (met) {
+      const day = moment2 ? dayGone2(moment2, context) : void 0;
+      return { kind: "person", text: list.join(", "), names: list, ...where, ...moment2 && day ? { when: `${day}T${pad2(moment2.hour ?? 12)}:${pad2(moment2.minute)}`, hasTime: moment2.hour !== void 0 } : {} };
+    }
+    const meet = path.pieces.find((piece2) => cueRole(piece2) === "meet");
+    const firstName = names[0];
+    const withWord = path.pieces.find((piece2) => piece2.value.kind === "word" && piece2.value.word === "with" && piece2.to <= firstName.from);
+    const verb = meet?.value.kind === "cue" ? meet.value.phrase.replace(/^meeting$/, "meet").replace(/^stay with$/, "staying with") : void 0;
+    const doing = withWord ? titled(wordsOf(lattice, path.pieces.filter((piece2) => piece2.to <= withWord.from && !isDay(piece2) && !empty(piece2)))) : "";
+    const planTitle = sentence(verb ? `${verb} ${list.join(" and ")}` : doing ? `${doing} with ${list.join(" and ")}` : `meet ${list.join(" and ")}`);
+    const intent = {
+      kind: "person",
+      expected: true,
+      text: list.join(", "),
+      names: list,
+      planTitle,
+      ...where,
+      ...moment2 ? { when: `${moment2.date}T${moment2.hour !== void 0 ? `${pad2(moment2.hour)}:${pad2(moment2.minute)}` : "00:00"}`, hasTime: moment2.hour !== void 0, ...moment2.until ? { until: moment2.until } : {} } : {}
+    };
+    return onOtherDay2(intent, moment2);
+  }
+  function thing(text, path, lattice, context) {
+    const cueAt = path.pieces.findIndex((piece2) => cueRole(piece2) === "bought" || cueRole(piece2) === "buy");
+    const cue2 = path.pieces[cueAt];
+    const leading = cueAt >= 0 && path.pieces.slice(0, cueAt).every((piece2) => empty(piece2) || roles(piece2).length > 0);
+    if (cue2 && leading) {
+      const rest = wordsOf(lattice, path.pieces.slice(cueAt + 1)).replace(/^(?:a|an|some|the|new)\s+/i, "");
+      const read = captureAs(rest || text, "thing", context);
+      return cueRole(cue2) === "bought" ? { ...read, acquired: true } : { ...read, toGet: true };
+    }
+    return captureAs(titled(wordsOf(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
+  }
+  function detailsOf(text, kind, path, lattice, context) {
+    if (!path) return captureAs(text, kind, context);
+    switch (kind) {
+      case "event":
+      case "task":
+        return eventOrTask(kind, text, path, lattice, context);
+      case "expense":
+        return expense(text, path, lattice, context);
+      case "person":
+        return person(text, path, lattice, context);
+      case "thing":
+        return thing(text, path, lattice, context);
+      case "document":
+        return captureAs(text, "document", context);
+      default:
+        return captureAs(text, kind, context);
+    }
+  }
+
   // src/application/reader/scan.ts
   var TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—/=]|\s-\s|[✓✔@#₹$€£¥]|\p{Extended_Pictographic}/gu;
   var MARK = /^(?:[,;:?!()–—/=]|\s-\s|\p{Extended_Pictographic})$/u;
@@ -4767,6 +5325,7 @@
   ]);
   var mayStartWhen = (token2) => /\d/.test(token2.text) || WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower;
   var LONGEST_SPAN = 6;
+  var LEVEL_FEATURE = { exact: [], spelling: ["slip"], sound: ["name.sound"], meaning: ["record.meaning"] };
   var DAY_WORD = /^(?:today|tonight|tomorrow|tmrw|tmr|yesterday|sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/;
   var NUMBER_WORDS = {
     one: 1,
@@ -4909,7 +5468,16 @@
     const firstWord = tokens.findIndex((token2) => !token2.mark && !grammarOf(token2.lower).every((role) => role === "filler") || !token2.mark && !grammarOf(token2.lower).length);
     const packing = firstWord >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(firstWord, firstWord + length).map((token2) => token2.lower).join(" ")).includes("pack"));
     const listed = writtenAsList(tokens) || packing || onlyNames(tokens);
+    const caselessLine = /\p{Lu}/u.test(text) && text === text.toUpperCase();
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    const judgesHere = (at) => {
+      if (at > 0 && /^\p{Lu}/u.test(tokens[at]?.text ?? "") && !caselessLine) return false;
+      const strength = context.meaning?.judges(word(at));
+      if (!strength) return false;
+      if (strength === "strong") return true;
+      const next = tokens[at + 1];
+      return !next || next.mark || /^(?:is|are|was|were|so|very|too|really|quite|super|pretty)$/.test(word(at - 1));
+    };
     const meetsSomeone2 = (at) => rolesOf(word(at)).some((role) => role === "met" || role === "meet") || word(at) === "with";
     for (let from2 = 0; from2 < n; from2 += 1) {
       const token2 = tokens[from2];
@@ -4935,7 +5503,8 @@
         ...form2.length ? { form: form2 } : {},
         ...form2.includes("base") && goes(slipOf ?? token2.lower) ? { goes: true } : {},
         ...asks2 ? { asks: true } : {},
-        ...listed ? { listed: true } : {}
+        ...listed ? { listed: true } : {},
+        ...judgesHere(from2) ? { judges: true } : {}
       }, filler ? ["filler"] : [
         "word",
         ...strong ? ["cue.ignored"] : [],
@@ -5049,6 +5618,23 @@
           knownName = true;
         }
       }
+      if (context.records && !grammar2.length && !/^\d/.test(token2.text)) {
+        for (let to = from2 + 1; to <= Math.min(n, from2 + 4); to += 1) {
+          if (!clean2(from2, to)) break;
+          const last = tokens[to - 1];
+          if (!last || grammarOf(last.lower).length) continue;
+          const found = context.records.find(words2(from2, to).map((each) => each.text));
+          if (!found.length) break;
+          for (const hit of found.filter((each) => each.record.kind === "person").slice(0, 2)) {
+            if (hit.coverage < 0.5) continue;
+            pieces.push(piece(from2, to, { kind: "name", name: hit.record.name, known: true, id: hit.record.id }, ["name.known", ...LEVEL_FEATURE[hit.level]]));
+            knownName = true;
+          }
+          const hits = found.filter((hit) => hit.record.kind !== "person").slice(0, 6);
+          const [first] = hits;
+          if (first) pieces.push(piece(from2, to, { kind: "record", hits }, ["record", ...LEVEL_FEATURE[first.level], ...first.coverage < 1 ? ["record.partial"] : []]));
+        }
+      }
       const nameLike = !knownName && !rolesOf(token2.lower).length && !grammar2.length && !/\d/.test(token2.text);
       const caseless = /\p{Lu}/u.test(text) && text === text.toUpperCase();
       const shown = caseless ? token2.lower : token2.text;
@@ -5119,7 +5705,15 @@
       if (ask) return { as: "ask", ask };
       const keep = ownWords(rules) ? rules : modelReading(text, context, rules);
       const act = context.inJourney ? parseAct(said, context) : void 0;
-      if (act) return { as: "act", act, otherwise: keep };
+      const index = context.inJourney ? context.records : void 0;
+      if (act && index) {
+        const targets = actTargets(act, index);
+        if (targets.ids.length) return { as: "act", act, otherwise: keep, targets: targets.ids };
+      } else if (act) return { as: "act", act, otherwise: keep };
+      else if (index) {
+        const done = doneByItsVerb(said, index);
+        if (done) return { as: "act", act: done.act, otherwise: keep, targets: done.targets.ids };
+      }
       return { as: "keep", intent: keep, ...keep.unsure ? { unsure: true } : {} };
     }
   };
@@ -5132,8 +5726,32 @@
     const unsure = bits >= DECISION.unsureBits;
     const offered = second && (unsure || uncertainty([first.probability, second.probability], 2) >= DECISION.orBits) ? render(text, second, lattice, context) : !guess.alternative ? newKind : void 0;
     const { alternative: _, ...plain2 } = offered ?? {};
-    const intent = offered ? { ...guess, alternative: plain2 } : guess;
+    const linked = linksOf(lattice, guess);
+    const withLinks = linked.length ? { ...guess, links: linked } : guess;
+    const intent = offered ? { ...withLinks, alternative: plain2 } : withLinks;
     return unsure ? { ...intent, unsure: true } : intent;
+  }
+  function linksOf(lattice, intent) {
+    const own = new Set((intent.names ?? []).map((name) => name.toLowerCase()));
+    const found = [];
+    for (const piece2 of lattice.pieces) {
+      if (piece2.value.kind === "record") {
+        const [hit] = piece2.value.hits;
+        if (hit && hit.level !== "meaning" && hit.coverage >= 0.5) found.push({ from: piece2.from, to: piece2.to, kind: hit.record.kind, id: hit.record.id, name: hit.record.name, cost: piece2.cost });
+      } else if (piece2.value.kind === "name" && piece2.value.known && !own.has(piece2.value.name.toLowerCase())) {
+        if (piece2.value.id) found.push({ from: piece2.from, to: piece2.to, kind: "person", id: piece2.value.id, name: piece2.value.name, cost: piece2.cost });
+      }
+    }
+    found.sort((a, b) => b.to - b.from - (a.to - a.from) || a.cost - b.cost);
+    const taken = /* @__PURE__ */ new Set();
+    const links = [];
+    for (const each of found) {
+      const covers = Array.from({ length: each.to - each.from }, (_, offset) => each.from + offset);
+      if (covers.some((point) => taken.has(point)) || links.some((link) => link.id === each.id)) continue;
+      covers.forEach((point) => taken.add(point));
+      links.push({ kind: each.kind, id: each.id, name: each.name });
+    }
+    return links;
   }
 
   // src/application/reader/rules.ts
@@ -5158,6 +5776,96 @@
     if (!candidates?.length) return reading.otherwise ? { as: "keep", intent: reading.otherwise } : { as: "nothing" };
     const chosen = candidates.length === 1 ? candidates[0] : picked !== void 0 ? candidates[picked] : void 0;
     return { as: "act", act: reading.act, candidates, ...chosen ? { chosen } : {} };
+  }
+
+  // src/application/reader/meaning.ts
+  var JUDGING = ["good", "great", "nice", "amazing", "beautiful", "lovely", "wonderful", "awesome", "bad", "terrible", "awful", "boring", "tired", "exhausted", "crowded", "noisy", "delicious", "horrible", "perfect", "stunning", "peaceful", "fantastic", "disappointing", "incredible", "rude", "friendly", "dirty", "expensive", "worst", "best", "fun", "sad", "happy", "scary"];
+  var NAMING = ["charger", "towel", "ticket", "hotel", "table", "bag", "shirt", "phone", "passport", "bottle", "camera", "laptop", "shoes", "socks", "jacket", "umbrella", "wallet", "keys", "book", "pen", "taxi", "bus", "train", "museum", "fort", "beach", "lunch", "coffee", "market", "temple", "room", "bed", "road", "car", "boat", "map", "guide", "card", "cash", "water"];
+  var JUDGING_MARGIN = 0.15;
+  var STRONGLY = 0.22;
+  var GROUP_NEAR = 0.5;
+  var GROUP_MARGIN = 0.08;
+  function meaningFrom(table) {
+    const words2 = table.words.split(" ");
+    const dimensions = table.dimensions;
+    const bytes = Uint8Array.from(atob(table.data), (char) => char.charCodeAt(0));
+    const at = new Map(words2.map((word, index) => [word, index]));
+    const cache = /* @__PURE__ */ new Map();
+    const vector = (word) => {
+      const remembered2 = cache.get(word);
+      if (remembered2) return remembered2;
+      const index = at.get(word);
+      if (index === void 0) return void 0;
+      const out = new Float32Array(dimensions);
+      let norm = 0;
+      for (let d = 0; d < dimensions; d += 1) {
+        const position = index * dimensions + d;
+        const byte = bytes[position >> 1] ?? 0;
+        const q = position % 2 === 0 ? byte >> 4 : byte & 15;
+        const value = (q - 7.5) / 7.5 * (table.scale[d] ?? 1);
+        out[d] = value;
+        norm += value * value;
+      }
+      const length = Math.sqrt(norm) || 1;
+      for (let d = 0; d < dimensions; d += 1) out[d] = (out[d] ?? 0) / length;
+      if (cache.size > 5e3) cache.clear();
+      cache.set(word, out);
+      return out;
+    };
+    const dot = (a, b) => {
+      let sum2 = 0;
+      for (let d = 0; d < dimensions; d += 1) sum2 += (a[d] ?? 0) * (b[d] ?? 0);
+      return sum2;
+    };
+    const centre = (examples) => {
+      const sum2 = new Float32Array(dimensions);
+      let count = 0;
+      for (const example of examples) {
+        const v = vector(example);
+        if (!v) continue;
+        count += 1;
+        for (let d = 0; d < dimensions; d += 1) sum2[d] = (sum2[d] ?? 0) + (v[d] ?? 0);
+      }
+      const length = Math.sqrt(dot(sum2, sum2)) || 1;
+      return count ? sum2.map((value) => value / length) : void 0;
+    };
+    const average = (word, examples) => {
+      const v = vector(word);
+      const known = examples.map(vector).filter((each) => Boolean(each));
+      return v && known.length ? known.reduce((sum2, each) => sum2 + dot(v, each), 0) / known.length : 0;
+    };
+    const centres = /* @__PURE__ */ new Map();
+    const judged2 = /* @__PURE__ */ new Map();
+    return {
+      has: (word) => at.has(word),
+      similarity: (a, b) => {
+        const va = vector(a);
+        const vb = vector(b);
+        return va && vb ? dot(va, vb) : 0;
+      },
+      judges: (word) => {
+        if (!at.has(word)) return void 0;
+        const known = judged2.get(word);
+        if (known !== void 0) return known;
+        const score = average(word, JUDGING) - average(word, NAMING);
+        const strength = score >= STRONGLY ? "strong" : score >= JUDGING_MARGIN ? "mild" : false;
+        if (judged2.size > 5e3) judged2.clear();
+        judged2.set(word, strength);
+        return strength;
+      },
+      groupOf: (word, groups) => {
+        const v = vector(word);
+        if (!v) return void 0;
+        const scored = groups.map(([group, examples]) => {
+          const key2 = `${group}|${examples.join(" ")}`;
+          if (!centres.has(key2)) centres.set(key2, centre(examples));
+          const c = centres.get(key2);
+          return { group, score: c ? dot(v, c) : -1 };
+        }).sort((a, b) => b.score - a.score);
+        const [first, second] = scored;
+        return first && first.score >= GROUP_NEAR && first.score - (second?.score ?? -1) >= GROUP_MARGIN ? first.group : void 0;
+      }
+    };
   }
 
   // src/application/reader/index.ts
@@ -7565,260 +8273,6 @@
     return next ? packing.setState(id, next) : tripItem;
   }
 
-  // src/application/services/act.ts
-  var MOST_CANDIDATES = 4;
-  var words = (text) => text.toLowerCase().replace(/[’]/g, "'").replace(/^(?:the|my|our|a|an)\s+/, "").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
-  var same = (a, b) => a === b || a === `${b}s` || b === `${a}s` || a === `${b}es` || b === `${a}es`;
-  function matchScore(target, name) {
-    const t = words(target);
-    const n = words(name);
-    if (!t || !n) return 0;
-    const tw = t.split(" ");
-    const nw = n.split(" ");
-    const all = tw.every((word) => nw.some((other) => same(word, other)));
-    if (all && tw.length === nw.length) return 3;
-    if (all) return 2;
-    return n.includes(t) || t.length > 3 && t.includes(n) ? 1 : 0;
-  }
-  function best(target, options) {
-    const scored = options.map((option) => ({ option, score: matchScore(target, option.name) })).filter((entry) => entry.score > 0);
-    const top = Math.max(0, ...scored.map((entry) => entry.score));
-    return scored.filter((entry) => entry.score === top).map((entry) => entry.option);
-  }
-  var ActService = class {
-    constructor(journeys, packing, library, money2, itinerary, tasks, preparation) {
-      this.journeys = journeys;
-      this.packing = packing;
-      this.library = library;
-      this.money = money2;
-      this.itinerary = itinerary;
-      this.tasks = tasks;
-      this.preparation = preparation;
-    }
-    /** The records an act could mean, best matches only; none when nothing of yours fits. */
-    async candidates(act, tripId, now = /* @__PURE__ */ new Date()) {
-      const journey = await this.journeys.journey(tripId, now);
-      return journey ? candidatesIn(journey, act) : [];
-    }
-    async apply(candidate, tripId, now = /* @__PURE__ */ new Date()) {
-      const { change, name } = candidate;
-      const journey = await this.journeys.journey(tripId, now);
-      if (!journey) throw new Error("Journey not found.");
-      switch (candidate.record) {
-        case "thing": {
-          const entry = journey.packing.entries.find((each) => each.tripItem.id === candidate.id);
-          if (!entry) throw new Error(`${name} is no longer on this journey.`);
-          const { tripItem, item } = entry;
-          const fields = { quantity: tripItem.quantity, state: tripItem.state, acquiredDuringTrip: tripItem.acquiredDuringTrip, ...tripItem.bag ? { bag: tripItem.bag } : {}, ...tripItem.location ? { location: tripItem.location } : {}, ...tripItem.notes ? { notes: tripItem.notes } : {} };
-          const id = tripItem.id;
-          if (change.kind === "state") {
-            await this.packing.setState(id, change.to);
-            return { label: `${name} · ${STATE_WORDS[change.to]}`, undo: async () => {
-              await this.packing.setState(id, change.from);
-            } };
-          }
-          if (change.kind === "quantity") {
-            await this.packing.updateTripItem(id, { ...fields, quantity: change.to });
-            return { label: `${name} × ${change.to}`, undo: async () => {
-              await this.packing.updateTripItem(id, fields);
-            } };
-          }
-          if (change.kind === "rename" || change.kind === "group") {
-            const before = { name: item.name, ...item.category ? { category: item.category } : {} };
-            await this.library.update(item.id, change.kind === "rename" ? { ...before, name: change.to } : { name: item.name, category: change.to });
-            return { label: change.kind === "rename" ? `${name} → ${change.to}` : `${name} → ${change.to}`, undo: async () => {
-              await this.library.update(item.id, before);
-            } };
-          }
-          await this.packing.removeFromTrip(id);
-          return { label: `${name} removed`, undo: () => this.packing.restoreTripItem(tripItem) };
-        }
-        case "expense": {
-          const entry = journey.money.expenses.find((each) => each.expense.id === candidate.id);
-          if (!entry) throw new Error(`${name} is no longer here.`);
-          const { expense: expense2, category } = entry;
-          const fields = { amount: expense2.amount, occurredOn: expense2.occurredOn, ...category ? { categoryName: category.name } : {}, ...expense2.note ? { note: expense2.note } : {}, ...expense2.place ? { place: expense2.place } : {}, ...expense2.paymentMethod ? { paymentMethod: expense2.paymentMethod } : {} };
-          if (change.kind === "amount") {
-            await this.money.updateExpense(expense2.id, { ...fields, amount: change.to });
-            return { label: `${name} corrected`, undo: async () => {
-              await this.money.updateExpense(expense2.id, fields);
-            } };
-          }
-          const removed = await this.money.deleteExpense(expense2.id);
-          return { label: `${name} removed`, undo: async () => {
-            if (removed) await this.money.restoreExpense(removed);
-          } };
-        }
-        case "payable": {
-          const entry = journey.money.payables.find((each) => each.payable.id === candidate.id);
-          if (!entry) throw new Error(`${name} is no longer here.`);
-          const { payable, category } = entry;
-          const id = payable.id;
-          const fields = { title: payable.title, ...payable.amount !== void 0 ? { amount: payable.amount } : {}, ...category ? { categoryName: category.name } : {}, ...payable.dueDate ? { dueDate: payable.dueDate } : {}, ...payable.notes ? { notes: payable.notes } : {} };
-          if (change.kind === "amount") {
-            await this.money.updatePayable(id, { ...fields, amount: change.to });
-            return { label: `${name} corrected`, undo: async () => {
-              await this.money.updatePayable(id, fields);
-            } };
-          }
-          if (change.kind === "paid") {
-            if (change.amount !== void 0 && change.amount !== payable.amount) await this.money.updatePayable(id, { ...fields, amount: change.amount });
-            const amount = change.amount ?? payable.amount;
-            const paid = await this.money.setPayablePaid(id, true, amount !== void 0);
-            return {
-              label: `${name} paid`,
-              undo: async () => {
-                if (paid.expenseId) await this.money.deleteExpense(paid.expenseId);
-                await this.money.setPayablePaid(id, false);
-                await this.money.updatePayable(id, fields);
-              }
-            };
-          }
-          const removed = await this.money.deletePayable(id);
-          return { label: `${name} removed`, undo: async () => {
-            if (removed) await this.money.restorePayable(removed);
-          } };
-        }
-        case "plan":
-        case "person": {
-          const id = candidate.id;
-          const event = await this.itinerary.get(id);
-          if (!event) throw new Error(`${name} is no longer planned.`);
-          if (change.kind === "done" || change.kind === "met") {
-            await this.itinerary.setCompleted(id, true);
-            return { label: change.kind === "met" ? `Met ${name}` : `${name} · done`, undo: async () => {
-              await this.itinerary.setCompleted(id, false);
-            } };
-          }
-          if (change.kind === "when") {
-            await this.itinerary.reschedule(id, change.to, change.allDay);
-            return { label: `${name} moved`, undo: async () => {
-              await this.itinerary.reschedule(id, change.from, Boolean(event.allDay));
-            } };
-          }
-          await this.itinerary.delete(id);
-          return { label: `${name} removed`, undo: async () => {
-            await this.itinerary.restore(event);
-          } };
-        }
-        case "task": {
-          const id = candidate.id;
-          const task = await this.tasks.get(id);
-          if (!task) throw new Error(`${name} is no longer on your list.`);
-          const zone = journey.trip.timeZone ?? Temporal.systemTimeZone();
-          const fields = { title: task.title, priority: task.priority ?? "normal", ...task.dueAt ? { dueAtLocal: Temporal.instantToTripLocal(task.dueAt, zone) } : {}, ...task.note ? { note: task.note } : {} };
-          if (change.kind === "done") {
-            await this.tasks.setCompleted(id, true);
-            return { label: `${name} · done`, undo: async () => {
-              await this.tasks.setCompleted(id, false);
-            } };
-          }
-          if (change.kind === "when") {
-            await this.tasks.update(id, { ...fields, dueAtLocal: change.to });
-            return { label: `${name} moved`, undo: async () => {
-              await this.tasks.update(id, fields);
-            } };
-          }
-          await this.tasks.delete(id);
-          return { label: `${name} removed`, undo: () => this.tasks.restore(task) };
-        }
-        case "prep": {
-          const id = candidate.id;
-          const prep = await this.preparation.get(id);
-          if (!prep) throw new Error(`${name} is no longer on your list.`);
-          if (change.kind === "done") {
-            await this.preparation.setCompleted(id, true);
-            return { label: `${name} · done`, undo: async () => {
-              await this.preparation.setCompleted(id, false);
-            } };
-          }
-          await this.preparation.delete(id);
-          return { label: `${name} removed`, undo: () => this.preparation.restore(prep) };
-        }
-      }
-    }
-  };
-  var STATE_WORDS = {
-    need: "to pack",
-    ready: "ready",
-    packed: "packed",
-    "with-me": "with you",
-    "return-packed": "packed for home",
-    home: "home"
-  };
-  function candidatesIn(journey, act) {
-    const currency = journey.money.settings.currency;
-    const zone = journey.trip.timeZone ?? Temporal.systemTimeZone();
-    const things = journey.packing.entries.map((entry) => ({ name: entry.item.name, entry }));
-    const expenses = journey.money.expenses.map((entry) => ({ name: entry.expense.note || entry.category?.name || "", entry }));
-    const payables = journey.money.payables.map((entry) => ({ name: entry.payable.title, entry }));
-    const seen = /* @__PURE__ */ new Set();
-    const timeline = journey.timeline.flatMap((group) => group.entries).filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
-    const plans = timeline.filter((entry) => entry.kind === "event").map((entry) => ({ name: entry.title, entry }));
-    const todos = timeline.filter((entry) => entry.kind === "task" || entry.kind === "prep").map((entry) => ({ name: entry.title, entry }));
-    const make = (record, id, name, change) => ({ record, id, name, change, currency });
-    const thing2 = (change) => best(act.target, things).flatMap(({ entry }) => {
-      const next = change(entry);
-      return next ? [make("thing", entry.tripItem.id, entry.item.name, next)] : [];
-    });
-    const removing = () => [
-      ...thing2(() => ({ kind: "remove" })),
-      ...best(act.target, expenses).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "remove" })),
-      ...best(act.target, payables).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "remove" })),
-      ...best(act.target, plans).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
-      ...best(act.target, todos).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" }))
-    ];
-    switch (act.verb) {
-      case "pack": {
-        const to = journey.things.mode === "return" ? "return-packed" : "packed";
-        return thing2(({ tripItem }) => tripItem.state === to ? void 0 : { kind: "state", from: tripItem.state, to });
-      }
-      case "unpack": {
-        const to = journey.phase === "after" || journey.phase === "return" ? "home" : "need";
-        return thing2(({ tripItem }) => tripItem.state === to || tripItem.state === "ready" ? void 0 : { kind: "state", from: tripItem.state, to });
-      }
-      case "rename":
-        return act.to ? thing2(() => ({ kind: "rename", to: act.to ?? "" })) : [];
-      case "quantity":
-        return thing2(({ tripItem }) => tripItem.quantity === act.amount ? void 0 : { kind: "quantity", from: tripItem.quantity, to: act.amount ?? 1 });
-      case "move": {
-        if (act.to) return thing2(({ item }) => ({ kind: "group", from: item.category ?? "Other", to: act.to ?? "" }));
-        const when2 = act.when;
-        if (!when2) return [];
-        const timed2 = [...best(act.target, plans), ...best(act.target, todos.filter(({ entry }) => entry.kind === "task"))];
-        return timed2.flatMap(({ entry }) => {
-          const tz = entry.timeZone ?? zone;
-          const from = entry.at ? Temporal.instantToTripLocal(entry.at, tz) : "";
-          const date = when2.date ?? (from.slice(0, 10) || journey.today);
-          const allDay = when2.hour === void 0 && Boolean(entry.allDay || !entry.at);
-          const time = when2.hour !== void 0 ? `${String(when2.hour).padStart(2, "0")}:${String(when2.minute ?? 0).padStart(2, "0")}` : from.slice(11, 16) || "00:00";
-          return [make(entry.kind === "event" ? "plan" : "task", entry.id, entry.title, { kind: "when", from: from || `${date}T00:00`, to: `${date}T${time}`, allDay })];
-        });
-      }
-      case "amount":
-        return [
-          ...best(act.target, expenses).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "amount", from: entry.expense.amount, to: act.amount ?? 0 })),
-          ...best(act.target, payables).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "amount", ...entry.payable.amount !== void 0 ? { from: entry.payable.amount } : {}, to: act.amount ?? 0 }))
-        ];
-      case "done":
-        return [
-          ...best(act.target, todos.filter(({ entry }) => !entry.done)).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "done" })),
-          ...best(act.target, plans.filter(({ entry }) => !entry.done)).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "done" }))
-        ];
-      case "cancel":
-        return [
-          ...best(act.target, plans).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
-          ...best(act.target, todos).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" }))
-        ];
-      case "met":
-        return best(act.target, journey.glance.company.expected).map((person2) => make("person", person2.planId, person2.name, { kind: "met", plan: person2.plan }));
-      case "paid":
-        return best(act.target, payables.filter(({ entry }) => !entry.payable.paid)).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "paid", ...(act.amount ?? entry.payable.amount) !== void 0 ? { amount: act.amount ?? entry.payable.amount } : {} }));
-      case "remove":
-        return removing();
-    }
-  }
-
   // src/application/router.ts
   var SIMPLE_ROUTES = Object.freeze({
     "#/": "home",
@@ -8776,7 +9230,7 @@
       });
     }
   };
-  var KINDS = [
+  var KINDS2 = [
     { kind: "passport", label: "Passport" },
     { kind: "ticket", label: "Ticket" },
     { kind: "booking", label: "Booking" },
@@ -8825,7 +9279,7 @@
                 ${this.entries.length ? html`<ul class="cards-list" role="list">${this.entries.map((entry) => html`<li data-key="${entry.document.id}">
                     <button class="person-row" type="button" data-id="${entry.document.id}" data-act="document">
                         <span class="avatar avatar--place" aria-hidden="true">${icon(entry.document.kind === "passport" ? "passport" : "note", "icon icon--sm")}</span>
-                        <span class="person-row__text"><strong>${entry.document.title}</strong><small>${[KINDS.find((option) => option.kind === entry.document.kind)?.label, entry.document.referenceNumber, entry.ownerTrip ? entry.ownerTrip.name : ""].filter(Boolean).join(" · ")}</small></span>
+                        <span class="person-row__text"><strong>${entry.document.title}</strong><small>${[KINDS2.find((option) => option.kind === entry.document.kind)?.label, entry.document.referenceNumber, entry.ownerTrip ? entry.ownerTrip.name : ""].filter(Boolean).join(" · ")}</small></span>
                     </button>
                 </li>`)}</ul>` : html`<p class="muted">For example <em>Passport - Z1234567</em>.</p>`}
                 ${adder("document", "Passport - number", "Add a document")}
@@ -8836,7 +9290,7 @@
       let kind = document2.kind;
       const body = (message = "") => html`<form class="form">
             <label class="field field--hero"><span class="field__label">Title</span><input name="title" maxlength="180" required value="${document2.title}"></label>
-            <fieldset class="choices"><legend class="field__label">Kind</legend>${KINDS.map((option) => html`<button class="chip ${kind === option.kind ? "is-on" : ""}" type="button" data-act="kind" data-kind="${option.kind}">${option.label}</button>`)}</fieldset>
+            <fieldset class="choices"><legend class="field__label">Kind</legend>${KINDS2.map((option) => html`<button class="chip ${kind === option.kind ? "is-on" : ""}" type="button" data-act="kind" data-kind="${option.kind}">${option.label}</button>`)}</fieldset>
             <label class="field"><span class="field__label">Number or reference</span><input name="reference" maxlength="180" value="${document2.referenceNumber ?? ""}"></label>
             <label class="field"><span class="field__label">Link</span><input name="url" type="url" maxlength="1000" placeholder="https://" value="${document2.externalUrl ?? ""}"></label>
             <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${document2.notes ?? ""}</textarea></label>
@@ -13110,6 +13564,32 @@
     }
   };
 
+  // src/presentation/meaning-loader.ts
+  var loading;
+  function loadMeaning() {
+    loading ?? (loading = new Promise((resolve) => {
+      const ready = () => {
+        const table = globalThis.AYANA_MEANING;
+        try {
+          resolve(table ? meaningFrom(table) : void 0);
+        } catch {
+          resolve(void 0);
+        }
+      };
+      if (globalThis.AYANA_MEANING) {
+        ready();
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = "meaning.js";
+      script.async = true;
+      script.addEventListener("load", ready);
+      script.addEventListener("error", () => resolve(void 0));
+      document.head.append(script);
+    }));
+    return loading;
+  }
+
   // src/presentation/views/answers.ts
   var PART_NAMES = {
     days: "Days",
@@ -13317,6 +13797,8 @@
       this.screen = null;
       this.route = null;
       this.habits = /* @__PURE__ */ new Map();
+      /** The journey's records by name, read each time the bar opens, and their index for the reader. */
+      this.kept = /* @__PURE__ */ new Map();
       this.snapshotTimer = 0;
       this.mounting = false;
       /** Journeys opened from Home during this visit: their cards arrive one after another only the first time. */
@@ -13628,11 +14110,37 @@
     }
     captureContext() {
       const target = this.activeTarget();
+      const records2 = target ? this.recordsIndex(target.id) : void 0;
       return {
         now: /* @__PURE__ */ new Date(),
         timeZone: target?.timeZone ?? Temporal.systemTimeZone(),
-        ...target ? { habits: this.habits.get(target.id) ?? [] } : { noJourney: true }
+        ...target ? { habits: this.habits.get(target.id) ?? [] } : { noJourney: true },
+        ...records2 ? { records: records2 } : {},
+        ...this.meaning ? { meaning: this.meaning } : {}
       };
+    }
+    /** The journey's records, indexed once for as long as they and the word meanings stay the same. */
+    recordsIndex(tripId) {
+      const kept = this.kept.get(tripId);
+      if (!kept) return void 0;
+      if (this.indexed?.key !== tripId || this.indexed.kept !== kept || this.indexed.meaning !== this.meaning) {
+        this.indexed = { key: tripId, kept, meaning: this.meaning, index: indexRecords(kept, this.meaning) };
+      }
+      return this.indexed.index;
+    }
+    /** The journey's records and the word meanings, for the reader. Read again each time the bar opens. */
+    learnRecords() {
+      const target = this.activeTarget();
+      void loadMeaning().then((meaning) => {
+        if (!meaning || this.meaning) return;
+        this.meaning = meaning;
+        if (this.input.value.trim()) this.paintHint();
+      });
+      if (!target) return;
+      void this.deps.acts.kept(target.id).then((kept) => {
+        this.kept.set(target.id, kept);
+        if (this.input.value.trim()) this.paintHint();
+      }, () => void 0);
     }
     /** The habits of the journey in view, so "did yoga" can be that habit kept. Read again each time the bar opens. */
     learnHabits() {
@@ -13658,17 +14166,18 @@
     /** The reading, settled against the records it may name; finding them starts here if it hasn't. */
     settled(reading) {
       if (reading.as !== "act") return settle(reading);
-      const key2 = this.actKey();
+      const key2 = this.actKey(reading.targets);
       if (this.acting?.key !== key2) {
         this.acting = { key: key2, act: reading.act };
-        void this.candidatesFor(key2, reading.act).then(() => {
-          if (this.actKey() === key2) this.paintHint();
+        void this.candidatesFor(key2, reading.act, reading.targets).then(() => {
+          if (this.acting?.key === key2) this.paintHint();
         });
       }
       return settle(reading, this.acting?.candidates, this.acting?.picked);
     }
-    actKey() {
-      return `${this.activeTarget()?.id ?? ""}|${this.input.value}`;
+    /** An act's records are found once per line, journey and the records the reader chose (which arrive with the journey's records). */
+    actKey(targets) {
+      return `${this.activeTarget()?.id ?? ""}|${this.input.value}|${targets?.join(",") ?? ""}`;
     }
     /** The journey a question is about: the one named in it ("in Goa"), else the one in view. */
     askedAbout(ask) {
@@ -13690,10 +14199,10 @@
       return this.answered.answer ? answerView(this.answered.answer, Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), target.timeZone ?? Temporal.systemTimeZone())) : ASK_WITHOUT_JOURNEY;
     }
     /** The records an act could mean, found once per line and journey. */
-    async candidatesFor(key2, act) {
+    async candidatesFor(key2, act, targets) {
       if (this.acting?.key === key2 && this.acting.candidates) return this.acting.candidates;
       const target = this.activeTarget();
-      const candidates = target ? await this.deps.acts.candidates(act, target.id).catch(() => []) : [];
+      const candidates = target ? await this.deps.acts.candidates(act, target.id, void 0, targets).catch(() => []) : [];
       if (this.acting?.key !== key2) this.acting = { key: key2, act };
       this.acting.candidates = candidates;
       return candidates;
@@ -13704,6 +14213,7 @@
       try {
         const outcome = await this.deps.acts.apply(candidate, target.id);
         haptic([6, 30, 10]);
+        this.learnRecords();
         this.closeCapture();
         this.input.blur();
         toast(outcome.label, {
@@ -13898,6 +14408,7 @@
         this.answered = void 0;
         this.acting = void 0;
         this.learnHabits();
+        this.learnRecords();
         this.paintHint();
       });
       this.input.addEventListener("blur", () => {
@@ -13960,7 +14471,7 @@
     }
     async save() {
       const reading = this.reading();
-      const candidates = reading.as === "act" ? await this.candidatesFor(this.actKey(), reading.act) : void 0;
+      const candidates = reading.as === "act" ? await this.candidatesFor(this.actKey(reading.targets), reading.act, reading.targets) : void 0;
       const settled = settle(reading, candidates, this.acting?.picked);
       if (settled.as === "ask") {
         this.go(settled.ask);
@@ -13984,6 +14495,7 @@
       try {
         const outcome = await this.deps.capture.save(intent, target?.id, original);
         haptic([6, 30, 10]);
+        this.learnRecords();
         if (this.input.value === original) {
           this.input.value = "";
           this.forcedKind = void 0;

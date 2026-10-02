@@ -1,6 +1,6 @@
 # The + bar's reader: the lattice design
 
-How the + bar should read a line, designed from first principles. Phases 0 to 4 are built (see *Phases*); the rest is the plan.
+How the + bar should read a line, designed from first principles. Phases 0 to 5 are built (see *Phases*); the rest is the plan.
 
 The reader in use today is rule-based: an ordered list of patterns where the first match wins, with questions, acts and new kinds added as gates. It is kept, unchanged, as the **rules** engine (its last commit before this design is `2ec7bef`, tagged `parser-rules-v1` locally). The new **lattice** engine is built beside it, and a setting chooses between them, so both can be tried live and compared phrase by phrase.
 
@@ -120,10 +120,10 @@ Each model is here because it does a job a simpler means does worse, and each mu
 | **Maximum likelihood, L2 regularisation, gradient descent, cross-validation** | Fitting the cost table to labelled lines without memorising them | Held-out accuracy at least the hand-set table's | Phase 6 |
 | **Temperature scaling, expected calibration error** | When the bar is 90% sure, it is right about 90% of the time | Lower calibration error | Phase 6 |
 | **A Gaussian prior** (Bayesian adaptation) | *Learn from my corrections*: a capped adjustment pulled back toward the shipped table | Fewer corrections needed over time, with no drift | Phase 8 |
-| **Damerau–Levenshtein distance; a Levenshtein automaton or BK-tree** | Matching records through typing slips, without comparing against every record | Records found despite slips; time with 10,000 records | Phase 5 |
-| **Double Metaphone**, after Indian spelling rules | Matching names by sound, also for misheard dictation | Names found across spellings | Phase 5 |
-| **Word vectors from word fragments; cosine similarity** | Meaning for any word, even unseen: matching records, guessing a spending group | Better on made-up and unseen words, worth their size | Phase 5 (kept only if earned) |
-| **BM25 weighting; exponential decay** | Rarer words count more in a match; recent records rank a little higher | Better record picks | Phase 5 |
+| **Damerau–Levenshtein distance; a BK-tree** | Matching records through typing slips, without comparing against every record | Records found despite slips; time with 10,000 records | Built (phase 5) |
+| **A phonetic key**, after Indian spelling rules | Matching names by sound, also for misheard dictation | Names found across spellings | Built (phase 5), in place of Double Metaphone (see *Built so far*) |
+| **Word vectors; cosine similarity; principal components; 4-bit quantisation** | Matching records by meaning; words that judge; a spending group for an unknown word | Records named, notes read, worth their size | Built (phase 5), whole words; kept while they earn it (phase 7) |
+| **IDF weighting (as in BM25); an inverted index** | Rarer words count more in a match; a search visits only names that share a word | Better record picks; time per keystroke | Built (phase 5). Recency decay not built (see *Built so far*) |
 
 Alongside the mathematics, **linguistics** supplies the structure: closed and open word classes, morphology (word endings), part of speech by form and position, and the shapes of lines. And **property-based and metamorphic testing** supply the proof: laws checked over generated and rewritten lines.
 
@@ -239,22 +239,24 @@ Each reading's cost is a pair, compared tier first:
 
 ### The records index
 
-Your words are matched to your records (things, spending, payments, plans, to-dos, people) in four ways, each a little costlier than the one before, so a closer kind of match always wins:
+Your words are matched to your records (things, spending, payments, plans, to-dos, people, habits) in four ways, each a little costlier than the one before, so a closer kind of match always wins (`reader/records.ts`):
 
 | Match | Finds | How |
 | --- | --- | --- |
-| **Exact** | `charger` → *Charger* | normalised words: case, accents, plural endings |
-| **Spelling** | `chargr`, `tooth bursh` → *Charger*, *Toothbrush* | names within one or two slips (letters missing, extra, wrong or swapped: Damerau–Levenshtein distance), found with a precomputed **Levenshtein automaton** or a BK-tree, never by comparing against every record |
-| **Sound** | `Mira` → *Meera*, `Laxmi` → *Lakshmi*, `Subham` → *Shubham*, a misheard dictated name | each name reduced to a phonetic key (**Double Metaphone**), after rules for how Indian names are spelled in Latin letters (ee/i, oo/u, ks/x, w/v, aa/a, th/t, ph/f, sh/s) |
-| **Meaning** | `the cab` → *Taxi*, `cable` → *Phone charger*, `meal` → *Dinner* | **word vectors** compared by cosine similarity |
+| **Exact** | `charger` → *Phone charger*, *Laptop charger* | normalised words: case, accents, plural endings |
+| **Spelling** | `chargr`, `sunscrean` → *Phone charger*, *Sunscreen* | names within one slip (two from eight letters): Damerau–Levenshtein distance, letters missing, extra, wrong or swapped; found with a **BK-tree**, never by comparing against every name |
+| **Sound** | `Mira` → *Meera*, `Laxmi` → *Lakshmi*, `Shubham` → *Subham* | each word reduced to a **phonetic key**: the ways Indian names are written in Latin letters made one (ksh/x, ee/i, oo/u, aa/a, w/v, ph/f, sh/s, an h after a consonant), doubled letters made single; and, for longer names, the consonants alone (*Mohammed*, *Muhammad*) |
+| **Meaning** | `the cab` → *Taxi*, `the shades` → *Sunglasses*, `the boat` → *Ferry* | **word vectors** compared by cosine similarity, at least 0.6; only for a word that meets no name by its letters or its sound |
 
-- **Scoring**: the kind of match, how much of the name the words cover (rarer words weigh more, as in BM25), and a small preference for recent records (exponential decay). This becomes the Record piece's cost.
-- **Meaning is the weakest kind** on purpose: it only wins when nothing matches by spelling or sound, its cost is highest, and it is always shown first as the preview, so `remove the cab` says *Taxi · taken off* before anything happens. If its matches are spread thin, the bar lists them rather than choose (see *How sure is the bar*).
-- **The word vectors** serve two jobs: matching your records by meaning, and giving an unseen world word a meaning, such as its likely spending group, by its nearness to a few example words per group.
-  - **Built from word fragments** (as fastText does), so a word that isn't in the table still gets a vector from its pieces. That is what makes them work for the word nobody listed, including Indian words and spellings.
-  - Open data, cut down and stored as small integers (int8), bundled so the app still opens from a file and works offline.
-  - **Size against benefit, measured:** a whole-word table (GloVe, a few thousand words, about 150–300 KB) or a fragment table (somewhat larger, but covers any word). Whichever stays must improve the measures; if neither does, they go.
-- Built when the journey's records are first read and updated incrementally, so a keystroke never waits on it.
+- **Scoring**: what each of your words needed (nothing for exact, then spelling, sound, meaning), plus how much of the name your words left out, rarer words weighing more (inverse document frequency, as in BM25). Every word you wrote must meet the name. That is the Record piece's cost, and how *phone charger* names one charger while *charger* names both.
+- **One record or a list** is decided by entropy over the matches' probabilities (see *How sure is the bar*): concentrated, one guess with its before → after; spread, a short list (at most four, each at least a fifth as likely as the first).
+- **In the lattice**: people's names become Name pieces, found by spelling and sound too; other records become Record pieces, which a thing to pack reads cheaply (*buy sunscreen* with sunscreen on your list is that thing, still to get). A line's **links** are the records and people it names besides its subject (*Meera loved the museum* links Meera and the Museum), carried on the reading; keeping them with the record waits on the app (see [LATER.md](LATER.md)).
+- **Acts**: the reader finds the records an act names and passes their ids, likeliest first; the act service works out each one's before → after. A to-do's own verb in the past marks it done (*called the bank*, *insurance renewed*), whatever the verb. When nothing of yours matches, the line reads as it always did. The rules engine's path is unchanged.
+- **The word vectors** (`reader/meaning.ts`, `meaning.js`):
+  - GloVe (public domain), as packaged in wink-embeddings-sg-100d (MIT); the 20,000 most frequent English words by corpus frequency, no list chosen by hand; reduced to 24 principal components and stored in 4 bits a number: 471 KB, built by `scripts/meaning.mjs`.
+  - Loaded the first time the bar is used, beside `app.js`, so the app opens as fast as before and still works from a file; the reader reads without them until they arrive.
+  - Three jobs: matching records by meaning; **words that judge** (by how much nearer a word is to a few judging examples than to a few naming ones: strongly, like *great* or *awful*, a note anywhere; mildly, like *nice* or *warm*, only where it judges what came before, *hotel nice*, not before a noun it describes, *warm jacket*); and a **spending group** for a word the starter lists don't know (*tram* → Transport, *noodles* → Food).
+- Built once per journey when the bar opens, rebuilt when its records or the meanings change, and refreshed after every save and act.
 
 ### Laws the tests will state
 
@@ -330,7 +332,9 @@ Audited before phase 5, so that what follows is measured against something trust
   - `rank.ts`: Viterbi and k-best, the forward pass, entropy;
   - `engine.ts`: the reading;
   - `details.ts`: a kind's details from the pieces of its best reading;
-  - later, `index.ts` (records), `meaning.ts` (word vectors) and `learn.ts` (fitting the weights, offline and adaptive).
+  - `records.ts`: the records index; `acts.ts`: the records an act names, one or a list;
+  - `meaning.ts`: the word meanings, read from `meaning.js` (built by `scripts/meaning.mjs`, loaded by `presentation/meaning-loader.ts`);
+  - later, `learn.ts` (fitting the weights, offline and adaptive).
 - Both engines answer the same interface (`src/application/reader/reading.ts`): `read()` gives one `LineReading`, and `settle()` decides it once records are known, for the preview and Enter alike. The rules engine (`reader/rules.ts`) is today's reader behind it. *(Built in phase 1.)*
 - *Reading the + bar* in Settings: Rules, or Lattice (experimental). *(Built in phases 1 and 3.)*
 - *Learn from my corrections* in Settings, off by default (phase 8).
@@ -367,7 +371,16 @@ Audited before phase 5, so that what follows is measured against something trust
 
    It reads the same kind as the rules engine on 283 of the 301 phrases, and the whole reading on 276. It offered an "or" on 18 phrases and said it wasn't sure on 11 (before the test sets below retuned the decision). About 0.55 ms a line (the rules engine: 0.1 ms). The made-up-word and tolerance laws are tests, as is "never worse than the rules engine on any set, and better by a margin on made-up words and loose lines". Decisions are in *Built so far*.
 
-5. **The records index**: exact, spelling, sound and meaning; Record and Name pieces; entropy for one record or a list; acts through the lattice; word meanings for unseen words' details, and for words that judge (*nice*, *unreal*, *tiring*), which make a line a note. **Links**: the Record and Name pieces on the winning reading that aren't its subject are what the line refers to (*call Sujan once I reach Hyderabad*: a to-do, linking Sujan and Hyderabad; *toothpaste ₹350*: spending, linking the thing). Measured on the `records` set.
+5. **Done: the records index**: exact, spelling, sound and meaning (`records.ts`); Name and Record pieces in the lattice; entropy for one record or a list (`acts.ts`); acts resolved by the reader, and a to-do's verb in the past marking it done; links; word meanings (`meaning.ts`, `meaning.js`) for matching, for words that judge and for spending groups.
+
+   | Measure | Rules | Lattice | Lattice with meanings |
+   | --- | --- | --- | --- |
+   | Records named right (`records`, 40 lines) | 16 | 37 | **40** |
+   | Kinds right, blind held-out (237) | 133 | 164 | **167** |
+   | Kinds right, your lines (61) | 33 | 54 | 56 |
+   | Kinds right, scenarios (289) | 220 | 272 | 276 |
+
+   Time a line, with meanings: 1.4 ms with 500 records, 2.0 ms with 2,000, 3.4 ms with 10,000 (without meanings 2.3 ms): within the 2 ms budget for any real journey, over it at 10,000 records, still far under a frame. Phase 7 sets the budget as a test.
 6. **Learning and calibration**: the shipped table fitted to the labelled lines with cross-validation; temperature scaling; the hardest-lines report.
 7. **Laws, measures and budgets**: the remaining laws as tests, the held-out set, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
 8. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
@@ -427,6 +440,16 @@ Audited before phase 5, so that what follows is measured against something trust
 - **What they show the app can't do yet** (in `gaps` on your lines, and in [LATER.md](LATER.md)): a person's phone or email; cadences like *every alternate day*; a budget for a day or for one kind of spending, and a limit (*can't spend more than 80k today*); a habit missed today; a plan cancelled or put off when said in the negative (*I won't be able to…*, *deferring…*); a to-do due on arriving somewhere; a thing lost or found; lines in Hindi written in Latin letters.
 - **Links between records** (your observation that plans, people, places, things, money and the journal refer to each other) come with phase 5: once records are pieces in the lattice, a line's links are simply the records it names besides its subject.
 - **Goals and habits** are told apart by cadence: a cadence (*every day*, *every alternate day*, *twice a week*) makes a habit; a one-off aim (*climb Mount Everest*, *visit all the heritage sites*) is a goal, which the bar reads as a to-do or an intention, both offered.
+
+**Phase 5:**
+
+- **A phonetic key, not Double Metaphone.** The design named Double Metaphone, a general English phonetic code. Names here are mostly Indian names in Latin letters, where the variation is specific (Laxmi/Lakshmi, Mira/Meera, Subham/Shubham, Pooja/Puja, Jyothi/Jyoti), so a key built from those rules does the job in a few lines and is tested on such pairs. Double Metaphone stays an option if names from elsewhere are missed.
+- **Whole-word vectors, not word fragments.** Fragment vectors (as fastText makes them) would give any word a meaning but had to be trained here; the open whole-word vectors were measured first. They earn their place on the blind set (+3 lines), your lines (+2), scenarios (+4) and records (40 of 40), and cost 2 lines on the development set. Their limit is coverage: GloVe comes from news and Wikipedia, so *sunscreen*, *chai*, *rickshaw* and *tiring* are not in the 20,000 words; those stay with structure and the starter lists. Phase 7 decides the size (more words, fewer dimensions, or fragments) by measurement.
+- **Meaning only as a last resort**, as designed: a word that meets a name by its letters or sound never looks further; that also keeps the search narrow.
+- **No recency preference yet.** Within one journey, which of two equally good matches was added last is a weak signal and the list shows both; it waits until a measure shows it helps.
+- **The reader chooses the records; the act service changes them.** The reader passes record ids, likeliest first; the act service computes each one's before → after for exactly those. The rules engine still finds records by its three word scores, so the two engines are compared fairly.
+- **Words that judge, by strength and place.** A describing word before a noun names a thing (*warm jacket*, *comfortable shoes*); after it, or alone, or after *so*, *very*, *is*, it judges (*hotel nice*, *so tired*). Only the strongest verdicts (*great day*) judge before a noun. A capitalised word inside a line is a name (*Delicate Arch*) and judges nothing.
+- **A bug the browser test caught**: an act's records were cached by its words alone, so a reading made before the journey's records arrived kept "none of yours" after they had. The cache is now keyed by the records the reader chose too.
 
 ### Later
 

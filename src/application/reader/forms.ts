@@ -28,6 +28,22 @@ const IRREGULAR_PAST = new Set([
     "spun", "swung", "tore", "wept", "wound", "climbed",
 ]);
 
+/** The base form of the commonest irregular pasts, so "sent the documents" can be the to-do "Send the documents" done. */
+const IRREGULAR_BASE: Readonly<Record<string, string>> = {
+    went: "go", bought: "buy", got: "get", ate: "eat", saw: "see", took: "take", made: "make", left: "leave", paid: "pay", spent: "spend",
+    met: "meet", found: "find", gave: "give", sent: "send", told: "tell", brought: "bring", kept: "keep", wrote: "write", did: "do",
+    drove: "drive", rode: "ride", flew: "fly", ran: "run", sold: "sell", taught: "teach", caught: "catch", chose: "choose", read: "read",
+};
+
+/** The base forms a past form may come from: "called" call, "cancelled" cancel, "tried" try, "sent" send. */
+export function baseOf(past: string): readonly string[] {
+    const irregular = IRREGULAR_BASE[past];
+    if (irregular) return [irregular];
+    if (!/ed$/.test(past) || past.length < 4) return [];
+    const stem = past.slice(0, -2);
+    return [...new Set([stem, past.slice(0, -1), ...(past.endsWith("ied") ? [`${past.slice(0, -3)}y`] : []), ...(/(.)\1$/.test(stem) ? [stem.slice(0, -1)] : [])])];
+}
+
 /** Words ending in -ed or -ing that are not verb forms. */
 const NOT_VERB_FORMS = new Set([
     "bed", "red", "shed", "wed", "fed", "led", "hundred", "naked", "wicked", "sacred", "beloved", "kindred", "rugged", "jagged",
