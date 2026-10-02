@@ -20,3 +20,4 @@ export { latticeEngine, readByModel, readIntent, view as latticeView, type Latti
 export const READER_ENGINES: Readonly<Partial<Record<ReaderEngineName, ReaderEngine>>> = { rules: rulesEngine, lattice: latticeEngine };
 export * from "./learn";
 export * from "./items";
+export * from "./omega";

@@ -1,4 +1,4 @@
-# The + bar's reader: the lattice design
+# The + bar's reader: Practical Dijkstra baseline and Ayana Ω
 
 How the + bar should read a line, designed from first principles. Phases 0 to 5 are built (see *Phases*); the rest is the plan.
 
@@ -560,3 +560,369 @@ The journey's phase as a prior is noted in [LATER.md](LATER.md).
 - **A neural language model in the reader.** Tens of megabytes, harder to predict and explain, and at odds with an app that opens from a file. Meaning comes from the small, fixed word vectors above instead.
 - **Learning you can't see.** Learning *is* part of the design (see *Learning the cost table*): the shipped table is learned from labelled lines, and *Learn from my corrections* adapts it to you. What it will never do is learn invisibly: adaptive learning is off until you switch it on, shows what it has learned in plain words, and can be forgotten, so tomorrow's reading never changes without a reason you can see.
 - **A web worker, for now.** A keystroke is read in about 0.4 ms (1.5 ms at the 95th percentile) for a heavy journey; record matching is the only growing cost, and the index keeps it small. The budget in *Performance: what it must be* will say if that ever changes.
+
+# Part 5: Ayana Ω — the research reader
+
+> **Status on `claude/experimental-parser`.** Parts 1–4 above are the Practical Dijkstra baseline: they record the principles, measurements and engineering decisions that produced the lattice reader. They remain evidence and a comparator, not an oracle. This Part 5 is the authoritative implementation programme for **Ayana Ω**. Shared principles continue unless this section explicitly changes them. Every Ω implementation pass must return here first, record what changed and why, and update status only after its objectives and targeted QA are satisfied.
+
+Ayana Ω has one end goal: **materially better natural-language understanding inside Ayana**. Its mathematics is a means to that end. It is not a collection of sophisticated names, and it is not permitted to become one.
+
+The working conception changes from:
+
+[
+	ext{words} ightarrow 	ext{candidate pieces} ightarrow 	ext{weighted paths} ightarrow argmin
+]
+
+to:
+
+[
+	ext{words}
+ightarrow 	ext{local observations}
+ightarrow 	ext{local semantic possibilities}
+ightarrow 	ext{typed composition}
+ightarrow 	ext{compatibility and gluing}
+ightarrow 	ext{global semantic sections}
+ightarrow 	ext{stability and uncertainty}
+ightarrow 	ext{executable Ayana meaning}.
+]
+
+Practical Dijkstra is not discarded. Its scanner, language knowledge, record matching and tropical/min-plus inference are assets. Ω must reuse or generalise what is genuinely useful rather than rewriting working code merely to look new.
+
+## Part 5.1: First principles
+
+### The product principles remain
+
+The following principles from the lattice programme are technology-independent and binding on Ω.
+
+- **Simple on the surface.** The person using Ayana still sees one natural reading, at most one useful alternative, a short record choice only when necessary, and the existing correction affordances. Mathematical richness must reduce cognitive burden, never expose it.
+- **Generic.** Open-world words do not decide kinds merely because somebody listed them. Structure, context, the person's own records and learned meaning must let an unseen word participate naturally.
+- **Tolerant.** Fragments, Indian English and other Englishes, dictation, missing punctuation, fillers, misspellings, stray spaces, number words and unusual order are ordinary input rather than malformed input.
+- **Well defined.** The same utterance and the same context produce the same semantic result. Every result must have an inspectable derivation or certificate.
+- **Executable.** Ω does not stop at linguistic analysis. A sufficiently complete global meaning must map to the same typed Ayana operations and intents the application can actually perform.
+- **Local and private.** The production reader stays offline and local-first. No network service or remote large model is allowed to become necessary to understand the + bar.
+- **Small and fast.** Research phases may temporarily miss production latency, but no Ω design graduates to production without meeting the per-keystroke budgets or replacing them with demonstrably better, equally strict budgets.
+- **Superior, measurably.** Ω exists to improve NLP. It must eventually beat the shipped reader materially on blind language understanding, ambiguity, robustness or a new useful inference capability without unacceptable regression elsewhere.
+- **Reasoning over precedent.** Existing behaviour is retained only when it is right. Practical Dijkstra is a comparator, never a source of truth.
+- **No benchmark gaming.** The blind held-out sets remain blind until the designated evaluation phase. A test label is never changed to make Ω pass.
+- **No mathematical cosplay.** No mathematical object enters the production reader merely because it is beautiful. It must create an observable capability or measurable gain unavailable, worse, or materially harder in a simpler construction.
+
+### What Ω should make possible
+
+The research programme is successful only if richer structure turns into better language behaviour. The capabilities to seek are:
+
+1. **Local-to-global understanding.** A phrase can contribute a meaning locally while other overlapping phrases constrain what that meaning can be globally.
+2. **Structural ambiguity.** Two meanings may both be globally valid. That is different from one winner with a close numeric runner-up.
+3. **Obstruction.** Locally plausible meanings may be mutually incompatible. Ω should be able to say where compatibility fails rather than hiding the failure in a low score.
+4. **Partial certainty.** Ω may know a consequence without knowing the whole parse: for example, every coherent reading may agree that Friday is the relevant date.
+5. **Typed compositionality.** Meanings compose according to the operations Ayana understands, so impossible compositions are rejected for a semantic reason, not merely given an arbitrary penalty.
+6. **Robust meaning.** Confidence should reflect whether meaning survives ordinary perturbations such as typos, spacing, fillers, synonyms and reordered fragments.
+7. **Efficient projection.** Rich semantics should admit fast computational shadows where possible, preserving the practical strengths of the lattice reader.
+8. **Useful adaptation.** If corrections eventually alter the model, the change should be intrinsic, stable, local and explainable rather than an arbitrary parameter nudge.
+
+### Mathematical honesty
+
+Names are used only when their definitions are actually satisfied.
+
+- A finite compatibility check is not called cohomology merely because it detects a conflict.
+- Min-plus inference is not called tropicalization unless a valuation or projection from the richer object is defined.
+- A graph embedding is not called differential geometry merely because distances are measured.
+- Equivalent parses are not called homotopic until a useful path/equivalence structure is defined.
+
+This matters because the project is trying to discover useful mathematics, not decorate ordinary algorithms.
+
+## Part 5.2: Mathematical foundations
+
+### The foundation and the candidates
+
+Every mathematical family below remains in the programme. Their status differs: some define Ω's foundation now; others are explicit experiments that must earn their place.
+
+| Mathematics | Proposed job in Ayana Ω | Observable capability or gain it must earn | Phase |
+| --- | --- | --- | --- |
+| **Sheaf theory** | Put possible meanings on local regions of an utterance and require compatible meanings on overlaps to glue | Better compositional disambiguation; explicit global sections; useful incompatibility certificates | Ω1 foundation |
+| **Category theory / operads** | Define semantic types and legal composition of meanings and Ayana operations | Fewer structurally impossible readings; reusable composition that generalises beyond memorised phrases | Ω0–Ω2 foundation |
+| **Higher categories** | Represent meaningful transformations between different compositions or derivations | A real case where derivational equivalence matters to understanding, explanation or learning | Deferred experiment |
+| **Algebraic geometry** | Encode finite semantic compatibility as polynomial constraints and study families of solutions | Structural decomposition or consequences that finite enumeration cannot provide as clearly or efficiently | Ω6 experiment |
+| **Gröbner bases / elimination theory** | Eliminate hidden semantic variables and derive consequences common to all consistent interpretations | Infer a useful fact without committing to a complete parse | Ω6 experiment |
+| **Tropical geometry / min-plus algebra** | Project richer constraints into efficient piecewise-linear/min-cost inference | Preserve rich-reader answers at practical per-keystroke speed | Ω4 bridge to Practical Dijkstra |
+| **Information geometry** | Treat distributions over meanings intrinsically, especially when learning from corrections | Better-calibrated or more stable adaptation than ordinary parameter updates | Ω7 experiment |
+| **Differential geometry** | Measure local sensitivity of interpretations to small changes of wording/context | A stability signal that predicts parser fragility better than entropy or margins | Ω7 experiment |
+| **Optimal transport / Wasserstein geometry** | Match utterance structure to records or semantic structures by transporting semantic mass | Better record resolution or semantic similarity on hard cases than current cosine/index methods | Ω7 experiment |
+| **Hyperbolic geometry** | Represent hierarchical concepts and record/type neighbourhoods | Better hierarchical generalisation or record retrieval at comparable size/latency | Ω7 experiment |
+| **Persistent homology / TDA** | Track which interpretations persist across meaning-preserving perturbations | Confidence/robustness that better predicts correctness and survives realistic input noise | Ω5 experiment |
+| **Homotopy / type theory** | Represent explicit equivalences between parses or semantic derivations | Principled deduplication or proof-relevant equivalence that improves NLP behaviour | Deferred experiment |
+| **Spectral geometry** | Use graph Laplacians/eigenstructure over contextual record graphs | Better context-sensitive semantic neighbourhoods than simpler graph/index methods | Ω7 experiment |
+
+A candidate that fails its measured benefit is removed from the production design, however attractive its mathematics.
+
+### Sheaves: the local-to-global foundation
+
+For an utterance, Ω will choose a finite cover of token regions. A region may be one token, a useful span, or a larger overlap such as “dinner with Ravi”. Each region carries a set of possible **local sections**: typed semantic terms supported by evidence in that region.
+
+If V is contained in U, a restriction map
+
+[
+ho_{U,V}: F(U)ightarrow F(V)
+]
+
+says what the meaning on U entails when viewed only on V.
+
+Local sections are compatible when their restrictions agree on overlaps. A **global section** is a coherent interpretation of the whole covered utterance.
+
+Ω1 begins with a finite, executable form of this idea. It must first implement and test restriction identity, restriction composition, compatibility, sound gluing and complete finite search. Cohomology is deliberately deferred until a representation exists for which cohomological objects are mathematically meaningful and operationally useful.
+
+### Category theory and the domain algebra
+
+Category theory supplies the backbone for *what may compose*.
+
+Ayana already has a small executable semantic universe: things, people, places, plans, tasks, expenses, payables, documents, dates, amounts and actions. Ω represents these as semantic sorts, with typed morphisms such as:
+
+[
+	extsf{Plan}otimes	extsf{Person}ightarrow	extsf{Plan}
+]
+
+[
+	extsf{Plan}otimes	extsf{Date}ightarrow	extsf{Plan}
+]
+
+[
+	extsf{Expense}otimes	extsf{Amount}ightarrow	extsf{Expense}
+]
+
+[
+	extsf{Plan}otimes	extsf{Date}ightarrow	extsf{Action}.
+]
+
+The point is not notation. The parser should construct a typed semantic diagram instead of selecting a flat label. Ω0 establishes this small domain algebra. Ω2 will make composition itself first-class and test associativity/equivalence laws where they are genuinely intended.
+
+Operadic language may become useful where several typed semantic inputs combine into one operation with order/attachment structure. It earns use only if it makes those compositions cleaner or more general than ordinary typed functions.
+
+### Algebraic and tropical semantics
+
+Finite semantic alternatives can later be represented by Boolean polynomial constraints such as
+
+[
+x_i^2-x_i=0
+]
+
+with exclusivity or compatibility equations. The solution set represents globally permissible semantic assignments.
+
+Ω6 will ask a concrete question before adopting general algebraic machinery: can elimination derive useful consequences shared by every solution without enumerating complete parses?
+
+Tropical structure is closer to production today. Practical Dijkstra already uses min-plus costs. Ω4 will define, where possible, an explicit projection from the richer semantic constraint system to a min-plus optimisation problem. If that projection preserves the answers we care about, the old reader's practical machinery becomes a computational shadow of the richer semantics rather than something thrown away.
+
+### Topological stability
+
+The existing QA already creates meaning-preserving rewrites: case changes, punctuation, fillers, number words, dictation forms, made-up world words, terse/sparse forms and slips.
+
+Ω5 turns that strength into a filtration of nearby utterances. At increasing perturbation radius, it tracks the semantic components that persist. The first implementation should prefer the simplest useful topology—likely connected-component / 0-dimensional persistence—before higher-dimensional invariants.
+
+A robust meaning should survive a broad neighbourhood of ordinary perturbations. A transient reading should not receive confidence merely because two scores happen to be far apart on one exact string.
+
+### Geometries for later experiments
+
+Information, differential, Wasserstein, hyperbolic and spectral geometry remain explicit research directions, not forgotten ideas.
+
+They are intentionally delayed because Ω first needs meaningful semantic objects on which geometry can act. Geometry applied too early would measure artifacts of the representation rather than language.
+
+The order is therefore: **semantics first, geometry second**.
+
+## Part 5.3: Engineering and architecture
+
+### The boundary
+
+Ω must implement the same application-layer contract as every other reader:
+
+    read(text, context, options) -> LineReading
+
+The rest of Ayana must not know whether meaning came from rules, a lattice or Ω.
+
+The intended isolation is:
+
+    rules -------\
+    lattice ------> ReaderEngine -> existing application and UI
+    omega --------/
+
+Ω-specific implementation belongs under:
+
+    src/application/reader/omega/
+
+No Ω mathematics belongs in the data layer, domain persistence or presentation layer.
+
+### Reuse observations, not conclusions
+
+Practical Dijkstra already contains valuable language engineering: tokenization, spacing repair, date/time recognition, amounts, word forms, names, phonetic/spelling matching, the records index and compact word meaning data.
+
+Ω should reuse these as **observations** wherever their semantics are neutral. It should not inherit lattice costs or frame conclusions merely to save work.
+
+The desired eventual split is:
+
+    neutral language observations
+              |
+              +--> Practical Dijkstra: weighted pieces and paths
+              |
+              +--> Ayana Ω: local semantic sections and gluing
+
+Do not perform that refactor speculatively. Extract a neutral observation only when Ω actually needs it and the extraction removes duplication or coupling.
+
+### Explainability is a proof object
+
+An Ω explanation should eventually contain enough structure to reconstruct why the result exists:
+
+- the regions used;
+- the local sections considered;
+- the evidence supporting them;
+- the restriction/compatibility relations;
+- the global section selected or the family left ambiguous;
+- any obstruction certificate;
+- any projection used for fast inference.
+
+A prose sentence may be rendered for the UI, but the source explanation is structured data.
+
+### Research and production gates
+
+There are two gates.
+
+**Research gate:** mathematically correct objects and laws; deterministic execution; no uncontrolled combinatorial explosion on the research corpus; a demonstrated NLP capability.
+
+**Production gate:** the existing full reader quality measures plus practical latency, memory and bundle-size constraints. No slower budget is accepted merely because the mathematics is richer without an explicit product reason.
+
+The current lattice performance tests remain the production reference until a later documented decision changes them.
+
+### Evaluation discipline
+
+The existing labelled corpus, generated rewrites, details checks, record-resolution tests and performance harness remain the baseline.
+
+The blind held-out sets stay untouched during Ω0–Ω7. Development may use the existing non-held-out material plus small hand-proved mathematical examples. Ω8 is the designated comparative evaluation.
+
+Practical Dijkstra is compared by:
+
+- kind correctness;
+- right reading among guess/alternative;
+- ambiguity behaviour;
+- extracted details;
+- record resolution;
+- robustness under rewrites;
+- calibration/stability;
+- latency and memory;
+- and **new capabilities**, such as a correct invariant consequence without a full parse or an explicit structural obstruction.
+
+## Part 5.4: Implementation programme
+
+### Ω0 — formal semantics
+
+**Objective:** define the objects later mathematics will operate on before writing another parser.
+
+Built in this phase:
+
+- token regions as half-open intervals;
+- semantic sorts for Ayana's bounded executable universe;
+- atomic meanings and record references;
+- a small typed domain algebra of semantic morphisms;
+- typed composition with runtime validation;
+- deterministic semantic identity;
+- local semantic sections with evidence confined to their own region;
+- unit laws for the above;
+- this authoritative programme.
+
+Not built in Ω0:
+
+- no new ReaderEngine;
+- no production reader switch;
+- no gluing;
+- no cohomology;
+- no algebraic solver;
+- no tropical projection;
+- no probability model;
+- no persistence;
+- no user-visible behaviour change.
+
+The deliberately small implementation lives in `src/application/reader/omega/semantics.ts`. Its purpose is to prevent later phases from inventing incompatible semantic representations ad hoc.
+
+### Ω1 — finite sheaf engine
+
+Define a cover of an utterance, local section families, restrictions, overlap compatibility, global sections and minimal obstruction certificates.
+
+Required laws:
+
+- restriction identity;
+- restriction composition;
+- gluing soundness;
+- finite gluing completeness;
+- determinism;
+- stable canonical ordering/identity.
+
+Required demonstration: local pieces that are individually sensible but globally incompatible must be distinguishable from an utterance with two coherent global meanings.
+
+### Ω2 — compositional semantic algebra
+
+Make typed semantic composition the normal construction path. Extend the seed signatures only from demonstrated Ayana language.
+
+Required demonstration: composition generalises across unseen world words and rejects a materially useful class of impossible attachments without phrase-specific rules.
+
+### Ω3 — executable Ω reader
+
+Add `omegaEngine` beside `rulesEngine` and `latticeEngine`, adapt coherent global sections to existing `LineReading`, and expose Ω in the Settings experiment switch.
+
+No default change. Practical Dijkstra remains default until the full evidence gate is passed.
+
+### Ω4 — tropical projection
+
+Define an honest projection/valuation from appropriate rich semantic constraints to min-plus inference. Reuse Practical Dijkstra machinery where it is the cleanest implementation.
+
+Required demonstration: the projected solver agrees with direct finite semantics on its declared domain and materially improves runtime.
+
+### Ω5 — semantic persistence
+
+Build perturbation neighbourhoods from the existing metamorphic rewrite machinery and measure persistence of semantic components.
+
+Required demonstration: persistence predicts correctness/fragility or improves the decision to ask/show an alternative better than present entropy/margin signals.
+
+### Ω6 — algebraic semantics and elimination
+
+Encode a bounded semantic problem algebraically. Test decomposition and elimination on cases where the complete parse is ambiguous.
+
+Required demonstration: infer a useful necessary consequence shared by all valid interpretations, or obtain another measurable capability not reasonably delivered by the finite solver.
+
+### Ω7 — geometry and context experiments
+
+Run focused, independent experiments for information geometry, differential sensitivity, optimal transport, hyperbolic hierarchy and spectral context. Higher-category and homotopy/type-theoretic experiments may enter here only with a concrete problem.
+
+Each experiment gets its own baseline and deletion criterion. Nothing becomes a dependency merely because another Ω experiment uses it.
+
+### Ω8 — blind comparison and production decision
+
+Only here expose the untouched blind evaluation sets to Ω.
+
+Compare Rules, Practical Dijkstra and Ω on every established measure plus Ω's new capabilities. Then run comprehensive application QA and the production performance suite.
+
+Ω becomes the default only if the evidence shows a material NLP advantage and its complexity is justified. Otherwise it remains an experiment and its useful pieces may be folded selectively into the simpler reader.
+
+## Part 5.5: Ω0 implementation record
+
+### Audit
+
+The baseline already isolates reader implementations behind `ReaderEngine`. Practical Dijkstra lives mainly in `src/application/reader/`; its language recognition, ranking, learning and record matching are separated enough that Ω can grow beside it. The application and UI consume `LineReading`, so Ω does not require a domain, storage or presentation rewrite.
+
+The existing tests already provide strong experimental discipline: labelled and blind sets, metamorphic rewrites, details, record resolution, architecture checks and per-keystroke performance.
+
+### Decisions made
+
+1. **Do not wire an Ω engine in Ω0.** There is not yet a semantics capable of reading a sentence; exposing a fake engine would create pressure to fill the gap with ad-hoc rules.
+2. **Use typed semantic terms as the common substrate.** This gives category-theoretic composition a concrete executable meaning immediately without requiring a category library or abstraction layer.
+3. **Represent spans independently of lattice costs.** Regions are neutral half-open token intervals so sheaf restrictions can later operate on them without inheriting the old scoring ontology.
+4. **Evidence is local and human-readable.** A local section may cite only evidence lying inside its region. This is an early structural guard against explanations that smuggle in unrelated context.
+5. **Keep the signature small.** Ω0 contains only enough morphisms to establish the formalism. New morphisms are added from real language cases, not imagined completeness.
+6. **Export the foundation through the reader module, but change no runtime selection.** QA and later phases can use the semantics while production behaviour remains identical.
+
+### Exit criteria
+
+Ω0 is complete when:
+
+- TypeScript accepts the semantic foundation;
+- its focused tests pass;
+- the existing application build/tests do not regress;
+- the experimental branch differs from Practical Dijkstra only by Ω documentation/foundation work;
+- no production reader behaviour has changed.
+
+Every later phase must add its own implementation record below this one or amend the relevant section above before it is considered complete.
+
