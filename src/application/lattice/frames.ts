@@ -1,8 +1,8 @@
 import type { CaptureKind } from "../reading/intent";
 import type { Feature } from "./costs";
-import type { WordForm } from "./forms";
+import type { WordForm } from "../language/forms";
 import type { Piece } from "./scan";
-import type { CueRole, GrammarRole } from "./vocabulary";
+import type { CueRole, GrammarRole } from "../language/vocabulary";
 
 /**
  * Stage 2: the shape of each kind of line, as a small weighted automaton over the lattice's

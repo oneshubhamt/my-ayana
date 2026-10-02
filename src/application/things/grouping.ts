@@ -1,7 +1,7 @@
 import { STARTER_GROUPS } from "./starter-groups";
-import type { Meaning } from "./reader/meaning";
-import { slipDistance, soundKey, stem } from "./reader/records";
-import { grammarOf } from "./reader/vocabulary";
+import type { Meaning } from "../language/meaning";
+import { slipDistance, soundKey, stem } from "../language/words";
+import { grammarOf } from "../language/vocabulary";
 
 /**
  * Which group a thing belongs in, when nobody said: "soap" in Toiletries, "theplas" in Food & snacks.

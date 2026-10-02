@@ -1,6 +1,6 @@
 import type { ExpenseId, ItemId, ItineraryEventId, PayableId, TripId, TripItemId, TripItemState, WorkItemId } from "../../domain";
-import type { Act } from "../act";
-import type { Kept } from "../reader/records";
+import type { Act } from "../reading/act";
+import type { Kept } from "../records/records";
 import { Temporal } from "../foundation";
 import type { JourneyModel } from "../journey";
 import type { ItineraryService } from "./itinerary";
@@ -39,8 +39,6 @@ export interface ActOutcome {
     readonly undo: () => Promise<void>;
 }
 
-/** More matches than this, and the bar asks for more words rather than a long list. */
-export const MOST_CANDIDATES = 4;
 
 const words = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replace(/^(?:the|my|our|a|an)\s+/, "").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
 const same = (a: string, b: string) => a === b || a === `${b}s` || b === `${a}s` || a === `${b}es` || b === `${a}es`;

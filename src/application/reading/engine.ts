@@ -1,17 +1,16 @@
-import { parseAct } from "../act";
-import { parseAsk } from "../ask";
+import { parseAsk } from "./ask";
 import { meaningful } from "../language/text";
-import { asPrefixed, inOwnWords, newKindOffer, prefixed, remindable, reminderIn, withNewKinds } from "../reading/explicit";
-import type { CaptureContext, CaptureIntent } from "../reading/intent";
-import { captureAs } from "../reading/kinds";
-import { DECISION } from "./costs";
-import { actTargets, doneByItsVerb } from "./acts";
+import { asPrefixed, inOwnWords, newKindOffer, prefixed, remindable, reminderIn, withNewKinds } from "./explicit";
+import type { CaptureContext, CaptureIntent } from "./intent";
+import { captureAs } from "./kinds";
+import { DECISION } from "../lattice/costs";
+import { actTargets, doneByItsVerb, parseAct } from "./act";
 import { detailsOf } from "./details";
-import { grammarOf } from "./vocabulary";
-import { FRAMES } from "./frames";
-import { chances, spread, uncertainty, type KindChance } from "./rank";
+import { grammarOf } from "../language/vocabulary";
+import { FRAMES } from "../lattice/frames";
+import { chances, spread, uncertainty, type KindChance } from "../lattice/rank";
 import type { LineReading, ReadOptions, ReaderContext, ReaderEngine } from "./reading";
-import { respaced, scan, type Lattice } from "./scan";
+import { respaced, scan, type Lattice } from "../lattice/scan";
 
 /**
  * The lattice reader. The hard precedence comes first, written once: an explicit prefix

@@ -1,4 +1,4 @@
-import { guessItemCategory } from "../item-knowledge";
+import { guessItemCategory } from "./knowledge";
 import { sentence, tidy } from "../language/text";
 
 /**

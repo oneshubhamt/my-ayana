@@ -1,14 +1,14 @@
-import { parseAct } from "../act";
-import { parseAsk } from "../ask";
+import { parseAct } from "../reading/act";
+import { parseAsk } from "../reading/ask";
 import { Temporal } from "../foundation";
-import { guessItemCategory } from "../item-knowledge";
+import { guessItemCategory } from "../things/knowledge";
 import { CURRENCY_WORD } from "../language/money";
 import { meaningful, sentence, tidy } from "../language/text";
 import { findWhen, FOR_NIGHTS, spansDays, type Clock } from "../language/time";
 import { asPrefixed, inOwnWords, prefixed, remindable, reminderIn, withNewKinds } from "../reading/explicit";
 import type { CaptureContext, CaptureIntent } from "../reading/intent";
 import { asHabit, asHope, asPerson, asPlannedPayment, asSpending, asThing, asThings, captureAs, moneyOf, orElse, spentOn, withWhen } from "../reading/kinds";
-import type { LineReading, ReadOptions, ReaderContext, ReaderEngine } from "../reader/reading";
+import type { LineReading, ReadOptions, ReaderContext, ReaderEngine } from "../reading/reading";
 import { GROUP_HEADING, LIST_SEPARATORS, parseThingsLine, TO_GET_PREFIX } from "../things/lines";
 
 /**

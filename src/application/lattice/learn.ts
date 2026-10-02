@@ -2,7 +2,7 @@ import type { CaptureKind } from "../reading/intent";
 import { DECISION, HAND_SET, type Feature, type Weights } from "./costs";
 import { FRAMES } from "./frames";
 import { chancesOf, movesOf, walk, type Moves } from "./rank";
-import type { ReaderContext } from "./reading";
+import type { ReaderContext } from "../reading/reading";
 import { scan, type Lattice } from "./scan";
 
 /**

@@ -2413,7 +2413,7 @@
     selectTravel
   });
 
-  // src/application/item-knowledge.ts
+  // src/application/things/knowledge.ts
   var CATEGORY_KEYWORDS = [
     ["Electronics", ["charger", "cable", "adapter", "adaptor", "phone", "laptop", "tablet", "ipad", "kindle", "headphone", "earphone", "earbuds", "airpods", "power bank", "powerbank", "camera", "battery", "batteries", "usb", "plug", "watch", "speaker", "hard drive", "sd card", "tripod", "mouse", "keyboard"]],
     ["Clothing", ["shirt", "t-shirt", "tee", "trouser", "pants", "jeans", "shorts", "dress", "skirt", "sock", "underwear", "jacket", "coat", "sweater", "hoodie", "scarf", "hat", "cap", "swimsuit", "swimwear", "belt", "gloves", "kurta", "saree", "pyjama", "pajama", "raincoat"]],
@@ -2461,7 +2461,971 @@
     { name: "House keys", category: "Documents & money", essential: true }
   ];
 
-  // src/application/starter-groups.ts
+  // src/application/language/text.ts
+  var pad = (value) => String(value).padStart(2, "0");
+  var tidy = (text) => text.replace(/\s+/g, " ").replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, "").trim();
+  var sentence = (text) => {
+    const cleaned = tidy(text);
+    return cleaned ? cleaned.charAt(0).toLocaleUpperCase() + cleaned.slice(1) : cleaned;
+  };
+  var meaningful = (text) => /[\p{L}\p{N}]/u.test(text);
+
+  // src/application/things/lines.ts
+  var TO_GET_PREFIX = /^(?:buy|get|borrow)\s+(?:a\s+|an\s+|some\s+|new\s+)?/i;
+  var TO_GET_NOTE = /^(?:to\s+)?(?:buy|get|borrow|find)$/i;
+  function thingFrom(raw) {
+    let text = tidy(raw.replace(/^(?:pack|bring|take|carry|don'?t forget)\s+(?:my\s+|the\s+)?/i, ""));
+    const getPrefix = TO_GET_PREFIX.exec(text);
+    if (getPrefix) text = tidy(text.slice(getPrefix[0].length));
+    const maybe = /\?+$/.test(text);
+    text = tidy(text.replace(/\?+$/, ""));
+    const noteMatch = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(text);
+    const noteText = noteMatch?.[2] && !/^\d{1,3}$/.test(noteMatch[2].trim()) ? tidy(noteMatch[2]) : void 0;
+    if (noteText !== void 0 && noteMatch?.[1]) text = tidy(noteMatch[1]);
+    const toGet = Boolean(getPrefix) || noteText !== void 0 && TO_GET_NOTE.test(noteText);
+    const leading = /^(\d{1,3})\s*x?\s+(.+)$/i.exec(text);
+    const trailing = leading ? null : /^(.+?)\s*(?:x\s*(\d{1,3})|\((\d{1,3})\))$/i.exec(text);
+    const quantity = Number(leading?.[1] ?? trailing?.[2] ?? trailing?.[3] ?? 1);
+    const name = sentence(leading?.[2] ?? trailing?.[1] ?? text);
+    if (!name) return void 0;
+    const category = guessItemCategory(name);
+    return {
+      name,
+      ...quantity > 1 ? { quantity } : {},
+      ...maybe ? { maybe: true } : {},
+      ...noteText && !TO_GET_NOTE.test(noteText) ? { note: noteText } : {},
+      ...category ? { category } : {},
+      ...toGet ? { toGet: true } : {}
+    };
+  }
+  var GROUP_HEADING = /^([^,:\d][^,:]{0,38}?)\s*(?::|\s[-–—]\s)\s*(.+)$/;
+  var LIST_SEPARATORS = /\s*[,;]\s*|\s+[-–—]\s+/;
+  function splitList(body) {
+    const parts2 = [];
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index < body.length; index += 1) {
+      const char = body[index];
+      if (char === "(") depth += 1;
+      else if (char === ")") depth = Math.max(0, depth - 1);
+      if (depth > 0) continue;
+      const rest = body.slice(index);
+      const separator = /^(?:\s*[,;]\s*|\s+[-–—]\s+)/.exec(rest);
+      if (separator && (char === "," || char === ";" || /\s/.test(char ?? ""))) {
+        parts2.push(body.slice(start, index));
+        index += separator[0].length - 1;
+        start = index + 1;
+      }
+    }
+    parts2.push(body.slice(start));
+    return parts2;
+  }
+  function parseThingsLine(input) {
+    const text = tidy(input);
+    const heading = GROUP_HEADING.exec(text);
+    const group = heading?.[1] && heading[2] ? sentence(heading[1]) : void 0;
+    const body = heading?.[2] && group ? heading[2] : text;
+    const items = splitList(body).map(thingFrom).filter((item) => item !== void 0);
+    if (!items.length || !group && items.length < 2) return void 0;
+    return { ...group ? { group } : {}, items };
+  }
+  function parseList(text) {
+    return text.split(/\r?\n/).flatMap((raw) => {
+      const line = tidy(raw.replace(/^\s*[-*•]\s+/, ""));
+      if (!line) return [];
+      const heading = GROUP_HEADING.exec(line);
+      const group = heading?.[1] && heading[2] ? sentence(heading[1]) : void 0;
+      const body = group && heading?.[2] ? heading[2] : line;
+      const items = splitList(body).map(thingFrom).filter((item) => item !== void 0);
+      return items.length ? [{ ...group ? { group } : {}, items }] : [];
+    });
+  }
+  function writeThing(thing2) {
+    return [
+      thing2.toGet ? "buy " : "",
+      thing2.quantity && thing2.quantity > 1 ? `${thing2.quantity} ` : "",
+      thing2.name,
+      thing2.note ? ` (${thing2.note.replace(/[()]/g, "")})` : "",
+      thing2.maybe ? "?" : ""
+    ].join("");
+  }
+
+  // src/application/journey.ts
+  var THINGS_MODES = Object.freeze({
+    pack: { pending: ["need", "ready"], done: ["packed", "with-me", "return-packed", "home"], target: "packed", undo: "need" },
+    away: { pending: ["packed"], done: ["with-me", "return-packed", "home"], target: "with-me", undo: "packed" },
+    return: { pending: ["with-me", "packed"], done: ["return-packed", "home"], target: "return-packed", undo: "with-me" },
+    home: { pending: ["return-packed", "with-me", "packed"], done: ["home"], target: "home", undo: "return-packed" }
+  });
+  var DEFAULT_MODE = Object.freeze({
+    before: "pack",
+    away: "away",
+    return: "return",
+    after: "home"
+  });
+  function suggestedMode(phase, counts) {
+    const leftHome = counts["with-me"] + counts["return-packed"] + counts.home;
+    if ((phase === "away" || phase === "return") && leftHome === 0 && counts.need + counts.ready > 0) return "pack";
+    return DEFAULT_MODE[phase];
+  }
+  function planDays(event, timeZone) {
+    const start = Temporal.dateInTimeZone(new Date(event.startsAt), timeZone);
+    if (!event.endDate || event.endDate <= start) return [start];
+    const days = [];
+    for (let date = start; date <= event.endDate && days.length < 60; date = Temporal.addDays(date, 1)) days.push(date);
+    return days;
+  }
+  function selectExpected(snapshot, trip, today) {
+    const peopleById = new Map(snapshot.people.map((person2) => [person2.id, person2]));
+    const met = new Set(snapshot.encounters.map((encounter) => encounter.personId));
+    const soonest = /* @__PURE__ */ new Map();
+    const plans = snapshot.itineraryEvents.filter((event) => !event.completed && event.personIds.length).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    for (const event of plans) {
+      const zone = Temporal.resolveEventTimeZone(event, trip);
+      for (const personId of event.personIds) {
+        const person2 = peopleById.get(personId);
+        if (!person2 || met.has(personId) || soonest.has(personId)) continue;
+        soonest.set(personId, {
+          id: person2.id,
+          name: person2.name,
+          planId: event.id,
+          plan: event.title,
+          at: event.startsAt,
+          timeZone: zone,
+          allDay: Boolean(event.allDay),
+          ...event.location ? { location: event.location } : {},
+          ...event.endDate ? { until: event.endDate } : {},
+          // A stay counts on every one of its days.
+          isToday: planDays(event, zone).includes(today)
+        });
+      }
+    }
+    return [...soonest.values()];
+  }
+  function selectGlance(snapshot, trip, today, habits) {
+    const zone = trip.timeZone ?? Temporal.systemTimeZone();
+    const dayCount = Math.max(1, Temporal.dayDistance(trip.startDate, trip.endDate) + 1);
+    const dates = Array.from({ length: Math.min(dayCount, 120) }, (_, index) => Temporal.addDays(trip.startDate, index));
+    const counts = /* @__PURE__ */ new Map();
+    const bump = (date) => {
+      if (date) counts.set(date, (counts.get(date) ?? 0) + 1);
+    };
+    for (const event of snapshot.itineraryEvents) planDays(event, Temporal.resolveEventTimeZone(event, trip)).forEach(bump);
+    for (const task of snapshot.tasks) if (task.dueAt) bump(Temporal.dateInTimeZone(new Date(task.dueAt), zone));
+    for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueDate);
+    const spentOn2 = /* @__PURE__ */ new Map();
+    for (const expense2 of snapshot.expenses) spentOn2.set(expense2.occurredOn, (spentOn2.get(expense2.occurredOn) ?? 0) + expense2.amount);
+    const names = new Map(snapshot.expenseCategories.map((category) => [category.id, category.name]));
+    const byCategory = /* @__PURE__ */ new Map();
+    for (const expense2 of snapshot.expenses) {
+      const name = expense2.categoryId && names.get(expense2.categoryId) || "Other";
+      byCategory.set(name, (byCategory.get(name) ?? 0) + expense2.amount);
+    }
+    const budgets = new Map(snapshot.categoryBudgets.map((budget) => [names.get(budget.categoryId) ?? "", budget.amount]));
+    for (const name of budgets.keys()) if (name && !byCategory.has(name)) byCategory.set(name, 0);
+    const lastDay = today < trip.startDate ? void 0 : today > trip.endDate ? trip.endDate : today;
+    const soFar = lastDay ? dates.filter((date) => date <= lastDay) : [];
+    const kept = (habitId, date) => snapshot.habitCheckIns.some((checkIn) => checkIn.habitId === habitId && checkIn.date === date);
+    const peopleById = new Map(snapshot.people.map((person2) => [person2.id, person2]));
+    const placesById = new Map(snapshot.places.map((place) => [place.id, place]));
+    const seenPeople = /* @__PURE__ */ new Set();
+    const seenPlaces = /* @__PURE__ */ new Set();
+    return {
+      days: dates.map((date) => ({ date, count: counts.get(date) ?? 0, spent: spentOn2.get(date) ?? 0, isToday: date === today, isPast: date < today })),
+      money: {
+        spent: snapshot.expenses.reduce((sum2, expense2) => sum2 + expense2.amount, 0),
+        ...snapshot.moneySettings?.budgetAmount !== void 0 ? { budget: snapshot.moneySettings.budgetAmount } : {},
+        toPay: (snapshot.payables ?? []).filter((payable) => !payable.paid).reduce((sum2, payable) => sum2 + (payable.amount ?? 0), 0),
+        categories: [...byCategory.entries()].map(([name, amount]) => ({ name, amount, ...budgets.has(name) ? { budget: budgets.get(name) ?? 0 } : {} })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
+      },
+      rhythm: {
+        goals: snapshot.goals.map((goal) => ({ id: goal.id, title: goal.title, done: goal.completed, ...goal.completedAt ? { completedAt: goal.completedAt } : {} })),
+        habits: habits.map((status) => ({ status, days: soFar.map((date) => kept(status.habit.id, date)) }))
+      },
+      company: {
+        people: [...snapshot.encounters].sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt)).flatMap((encounter) => {
+          const person2 = peopleById.get(encounter.personId);
+          if (!person2 || seenPeople.has(person2.id)) return [];
+          seenPeople.add(person2.id);
+          return [{ id: person2.id, name: person2.name, ...encounter.context ? { context: encounter.context } : {} }];
+        }),
+        places: [...snapshot.placeVisits].sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt)).flatMap((visit) => {
+          const place = placesById.get(visit.placeId);
+          if (!place || seenPlaces.has(place.id)) return [];
+          seenPlaces.add(place.id);
+          return [{ id: place.id, name: place.name }];
+        }),
+        expected: selectExpected(snapshot, trip, today)
+      }
+    };
+  }
+  function selectLeaving(snapshot, packing) {
+    const toPack = selectThings(packing, "return").pending.length;
+    const unpaid = (snapshot.payables ?? []).filter((payable) => !payable.paid);
+    const openTasks = snapshot.tasks.filter((task) => !task.completed).length;
+    return {
+      toPack,
+      unpaid: unpaid.length,
+      unpaidAmount: unpaid.reduce((sum2, payable) => sum2 + (payable.amount ?? 0), 0),
+      openTasks,
+      clear: toPack === 0 && unpaid.length === 0 && openTasks === 0
+    };
+  }
+  function journeyPhase(trip, today) {
+    const temporal = Temporal.classifyTrip(trip, today);
+    if (temporal === "upcoming") return "before";
+    if (temporal === "past") return "after";
+    return today === trip.endDate ? "return" : "away";
+  }
+  function selectThings(packing, mode) {
+    const rule = THINGS_MODES[mode];
+    const isPending = (entry) => rule.pending.includes(entry.tripItem.state);
+    const isDone = (entry) => rule.done.includes(entry.tripItem.state);
+    const decided = packing.entries.filter((entry) => !entry.tripItem.maybe);
+    const maybe = packing.entries.filter((entry) => entry.tripItem.maybe && isPending(entry));
+    const pending = decided.filter(isPending);
+    const done = decided.filter(isDone);
+    const aside = packing.entries.filter((entry) => !isPending(entry) && !isDone(entry));
+    const inView = packing.entries.filter((entry) => isPending(entry) || isDone(entry));
+    const groups = /* @__PURE__ */ new Map();
+    for (const entry of inView) {
+      const name = groupOf(entry);
+      groups.set(name, [...groups.get(name) ?? [], entry]);
+    }
+    const total = pending.length + done.length;
+    return {
+      mode,
+      // Groups appear in the order their first thing was written; things inside keep their order too.
+      groups: [...groups.entries()].map(([name, entries]) => {
+        const counted = entries.filter((entry) => !entry.tripItem.maybe);
+        const finished = counted.filter(isDone).length;
+        return { name, entries, done: finished, total: counted.length, complete: counted.length > 0 && finished === counted.length };
+      }),
+      maybe,
+      pending,
+      toGet: mode === "pack" ? [...pending, ...maybe].filter((entry) => entry.tripItem.toGet) : [],
+      done,
+      aside,
+      total,
+      percent: total === 0 ? 0 : Math.round(done.length / total * 100)
+    };
+  }
+  function groupOf(entry) {
+    return entry.item.category.trim() || "Miscellaneous";
+  }
+  function toggledState(state, mode) {
+    const rule = THINGS_MODES[mode];
+    if (rule.pending.includes(state)) return rule.target;
+    if (state === rule.target) return rule.undo;
+    return void 0;
+  }
+  function selectTimeline(snapshot, trip, now, phase) {
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const byDate = /* @__PURE__ */ new Map();
+    const overdue = [];
+    const anytime = [];
+    const push = (date, entry) => {
+      const list = byDate.get(date) ?? [];
+      list.push(entry);
+      byDate.set(date, list);
+    };
+    const peopleById = new Map((snapshot.people ?? []).map((person2) => [person2.id, person2]));
+    const met = new Set((snapshot.encounters ?? []).map((encounter) => encounter.personId));
+    for (const event of snapshot.itineraryEvents) {
+      const zone = Temporal.resolveEventTimeZone(event, trip);
+      const days = planDays(event, zone);
+      if ((days[days.length - 1] ?? "") < today) continue;
+      const people = event.personIds.flatMap((id) => {
+        const person2 = peopleById.get(id);
+        return person2 ? [{ id: person2.id, name: person2.name, met: met.has(person2.id) }] : [];
+      });
+      days.forEach((date, index) => {
+        if (date < today) return;
+        push(date, {
+          kind: "event",
+          id: event.id,
+          title: event.title,
+          done: event.completed,
+          at: event.startsAt,
+          timeZone: zone,
+          ...event.location ? { location: event.location } : {},
+          ...event.allDay || index > 0 ? { allDay: true } : {},
+          ...people.length ? { people } : {},
+          ...days.length > 1 ? { span: { day: index + 1, of: days.length } } : {}
+        });
+      });
+    }
+    const recentlyDone = (updatedAt) => Temporal.dateInTimeZone(new Date(updatedAt), timeZone) === today;
+    for (const task of snapshot.tasks) {
+      if (task.completed && !recentlyDone(task.updatedAt)) continue;
+      const entry = {
+        kind: "task",
+        id: task.id,
+        title: task.title,
+        done: task.completed,
+        ...task.dueAt ? { at: task.dueAt, timeZone, ...isMidnight(task.dueAt, timeZone) ? { allDay: true } : {} } : {},
+        ...task.priority === "important" ? { important: true } : {}
+      };
+      if (!task.dueAt) {
+        anytime.push(entry);
+        continue;
+      }
+      const date = Temporal.dateInTimeZone(new Date(task.dueAt), timeZone);
+      if (date < today && !task.completed) overdue.push(entry);
+      else if (date >= today) push(date, entry);
+    }
+    for (const payable of snapshot.payables ?? []) {
+      if (payable.paid && !recentlyDone(payable.updatedAt)) continue;
+      const entry = {
+        kind: "payment",
+        id: payable.id,
+        title: payable.title,
+        done: payable.paid,
+        ...payable.amount !== void 0 ? { amount: payable.amount } : {}
+      };
+      if (!payable.dueDate) anytime.push(entry);
+      else if (payable.dueDate < today) {
+        if (!payable.paid) overdue.push(entry);
+      } else push(payable.dueDate, entry);
+    }
+    const before = phase === "before" || phase === "away" ? snapshot.preparationTasks.filter((prep) => !prep.completed || recentlyDone(prep.updatedAt)).map((prep) => ({ kind: "prep", id: prep.id, title: prep.title, done: prep.completed })) : [];
+    const byTime = (a, b) => (a.at ?? "").localeCompare(b.at ?? "") || a.title.localeCompare(b.title);
+    const openFirst2 = (a, b) => Number(a.done) - Number(b.done);
+    const groups = [];
+    if (overdue.length) groups.push({ key: "overdue", entries: overdue.sort(byTime) });
+    if (before.length) groups.push({ key: "before", entries: before.sort(openFirst2) });
+    for (const date of [...byDate.keys()].sort()) groups.push({ key: "day", date, entries: (byDate.get(date) ?? []).sort(byTime) });
+    if (anytime.length) groups.push({ key: "anytime", entries: anytime.sort((a, b) => openFirst2(a, b) || Number(Boolean(b.important)) - Number(Boolean(a.important))) });
+    return groups;
+  }
+  function isMidnight(instant, timeZone) {
+    const parts2 = Temporal.zonedParts(new Date(instant), timeZone);
+    return parts2.hour === 0 && parts2.minute === 0;
+  }
+  function selectSuggestions(items, allTripItems, tripId, limit = 12) {
+    const onTrip = new Set(allTripItems.filter((entry) => entry.tripId === tripId).map((entry) => entry.itemId));
+    const tripsPerItem = /* @__PURE__ */ new Map();
+    for (const entry of allTripItems) {
+      if (entry.tripId === tripId) continue;
+      const trips = tripsPerItem.get(entry.itemId) ?? /* @__PURE__ */ new Set();
+      trips.add(entry.tripId);
+      tripsPerItem.set(entry.itemId, trips);
+    }
+    return items.filter((item) => !onTrip.has(item.id)).map((item) => ({ item, reason: item.essential ? "essential" : "frequent", trips: tripsPerItem.get(item.id)?.size ?? 0 })).filter((suggestion) => suggestion.reason === "essential" || suggestion.trips > 0).sort((a, b) => Number(b.reason === "essential") - Number(a.reason === "essential") || b.trips - a.trips || a.item.name.localeCompare(b.item.name)).slice(0, limit);
+  }
+  function selectJourney(snapshot, trip, now, context) {
+    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+    const today = Temporal.dateInTimeZone(now, timeZone);
+    const temporal = Temporal.classifyTrip(trip, today);
+    const phase = journeyPhase(trip, today);
+    const packing = selectPacking(snapshot);
+    const timeline = selectTimeline(snapshot, trip, now, phase);
+    const nowIso = now.toISOString();
+    const open = (entry) => !entry.done && entry.at !== void 0 && (entry.kind !== "event" || entry.allDay || (entry.at ?? "") >= nowIso);
+    const nextGroup = timeline.find((group) => group.entries.some(open));
+    const nextEntries = nextGroup?.entries.filter(open) ?? [];
+    const next = nextEntries.find((entry) => !entry.allDay) ?? nextEntries[0];
+    const clock2 = Temporal.zonedParts(now, timeZone);
+    const habits = habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active");
+    return {
+      trip,
+      temporal,
+      phase,
+      today,
+      dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1,
+      ...temporal === "active" ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {},
+      ...temporal === "upcoming" ? { daysUntil: Temporal.dayDistance(today, trip.startDate) } : {},
+      ...temporal === "past" ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {},
+      localHour: clock2.hour,
+      localMinute: clock2.minute,
+      packing,
+      suggestedMode: suggestedMode(phase, packing.summary.counts),
+      things: selectThings(packing, context.mode ?? suggestedMode(phase, packing.summary.counts)),
+      timeline,
+      ...next ? { next } : {},
+      ...phase === "return" ? { leaving: selectLeaving(snapshot, packing) } : {},
+      money: selectMoneySummary(snapshot, now, timeZone),
+      notes: [...snapshot.journalEntries].filter((entry) => entry.type !== "final-reflection").sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 5),
+      pinned: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      reminders: snapshot.itineraryEvents.filter((event) => {
+        if (event.completed || event.reminderMinutesBefore === void 0) return false;
+        const window2 = reminderWindow(event);
+        return now.getTime() >= window2.triggerMs && now.getTime() <= window2.visibleUntilMs;
+      }).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((event) => ({ kind: "event", id: event.id, title: event.title, done: false, at: event.startsAt, timeZone: Temporal.resolveEventTimeZone(event, trip), ...event.location ? { location: event.location } : {} })),
+      status: selectTripStatus(snapshot, trip, now),
+      suggestions: selectSuggestions(snapshot.items, context.allTripItems, trip.id),
+      habits,
+      glance: selectGlance(snapshot, trip, today, habits),
+      more: {
+        journal: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection").length,
+        goals: snapshot.goals.length,
+        habits: snapshot.habits.length,
+        people: snapshot.encounters.length,
+        places: snapshot.placeVisits.length,
+        reflection: snapshot.journalEntries.some((entry) => entry.type === "final-reflection")
+      }
+    };
+  }
+  function selectFocusTrip(trips, now, unsettled) {
+    const today = (trip) => Temporal.dateInTimeZone(now, trip.timeZone ?? Temporal.systemTimeZone());
+    const status = (trip) => Temporal.classifyTrip(trip, today(trip));
+    const active = trips.filter((trip) => status(trip) === "active").sort((a, b) => a.endDate.localeCompare(b.endDate));
+    if (active[0]) return active[0];
+    const recentPast = trips.filter((trip) => status(trip) === "past" && unsettled.has(trip.id) && Temporal.dayDistance(trip.endDate, today(trip)) <= 14).sort((a, b) => b.endDate.localeCompare(a.endDate));
+    if (recentPast[0]) return recentPast[0];
+    return trips.filter((trip) => status(trip) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+  }
+  function listText(packing) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const entry of packing.entries) groups.set(groupOf(entry), [...groups.get(groupOf(entry)) ?? [], entry]);
+    return [...groups.entries()].map(([group, entries]) => `${group}: ${entries.map(({ item, tripItem }) => writeThing({
+      name: item.name,
+      quantity: tripItem.quantity,
+      ...tripItem.maybe ? { maybe: true } : {},
+      ...tripItem.notes ? { note: tripItem.notes } : {},
+      ...tripItem.toGet && (tripItem.state === "need" || tripItem.state === "ready") ? { toGet: true } : {}
+    })).join(", ")}`).join("\n");
+  }
+
+  // src/application/language/vocabulary.ts
+  var GRAMMAR = [
+    ["subject", ["i", "we", "you", "he", "she", "they", "it", "i'm", "im", "we're", "you're", "they're", "it's", "i've", "we've", "i'd", "we'd", "i'll", "we'll", "there"]],
+    ["determiner", ["a", "an", "the", "my", "our", "your", "his", "her", "their", "its", "some", "this", "that", "these", "those", "any", "all", "every", "each", "another", "more", "few", "much", "many"]],
+    ["preposition", ["at", "in", "on", "for", "with", "from", "to", "by", "near", "of", "about", "into", "onto", "over", "under", "after", "before", "around", "till", "until", "via", "per", "without", "through", "across", "inside", "outside", "off", "up", "out"]],
+    ["helper", ["am", "is", "are", "was", "were", "be", "been", "being", "has", "have", "had", "will", "would", "shall", "should", "can", "could", "may", "might", "must", "do", "does", "did", "gonna", "wanna", "gotta", "going", "got", "need", "want", "isn't", "wasn't", "aren't", "weren't", "won't", "can't", "couldn't", "shouldn't", "didn't", "don't", "doesn't"]],
+    ["question", ["what", "when", "where", "who", "why", "how", "which", "whose", "what's", "whats", "where's", "wheres", "who's", "whos", "when's", "how's"]],
+    ["conjunction", ["and", "or", "but", "then", "also", "plus", "because", "if", "while", "&"]],
+    ["negation", ["not", "no", "never", "nothing", "couldn't", "couldnt", "can't", "cant", "won't", "wont", "didn't", "didnt", "don't", "dont", "wasn't", "isn't", "shouldn't", "unable"]],
+    ["general", ["stuff", "thing", "things", "something", "anything", "everything", "item", "items"]],
+    ["degree", ["very", "too", "really", "quite", "super", "extremely", "pretty", "totally", "absolutely"]],
+    ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "so", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now", "lol", "haha", "ngl", "omg", "tbh", "btw", "imo", "fyi", "pls", "plss"]]
+  ];
+  var BY_GRAMMAR = /* @__PURE__ */ new Map();
+  for (const [role, words2] of GRAMMAR) for (const word of words2) BY_GRAMMAR.set(word, [...BY_GRAMMAR.get(word) ?? [], role]);
+  function grammarOf(word) {
+    return BY_GRAMMAR.get(word) ?? [];
+  }
+  var CUES = [
+    ["prefix", ["note", "task", "todo", "pack", "thing", "plan", "event", "spent", "expense", "goal", "intention", "habit", "person", "journey", "trip", "document", "doc"]],
+    ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
+    ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
+    ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],
+    ["meet", ["meet", "meeting", "staying with", "stay with"]],
+    ["met", ["met", "ran into", "bumped into", "made friends with"]],
+    ["hope", ["hope to", "hoping to", "hope of", "wish to", "would love to", "i'd love to", "really want to", "dream of", "i hope to", "i'm hoping to", "i am hoping to", "we hope to", "we're hoping to", "i wish to", "i'd like to", "i want to", "we want to", "want to", "i wanna"]],
+    ["cadence", ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night", "every afternoon", "weekly", "every week", "once a week", "twice a week", "thrice a week", "every weekend", "twice a day", "every alternate day", "every other day", "alternate days", "on alternate days"]],
+    ["noting", ["note", "make a note", "make note", "note that", "note down", "quick note", "noted", "journal"]],
+    ["planning", ["plan", "plans to", "plan to", "planning to", "plan is to", "the plan is"]],
+    ["before", ["before i go", "before we go", "before i leave", "before we leave", "before leaving", "before the trip", "before the journey", "before we start", "before go", "before leave", "before trip"]],
+    ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my", "carry", "bring my", "take my", "need to carry", "need to pack", "packing list", "pack list", "things to pack", "stuff to pack", "to pack", "to carry", "carrying", "bringing", "taking my"]],
+    // The kinds of document the app keeps, by name: they make a document only with a reference ("passport Z1234567").
+    ["document", ["passport", "visa", "ticket", "boarding pass", "pnr", "booking", "reservation", "voucher", "insurance", "permit", "licence", "license", "policy", "aadhaar", "pan card", "id card"]],
+    ["buy", ["buy", "get", "borrow"]],
+    ["bought", ["bought", "got", "picked up"]],
+    ["pay", ["pay", "owe"]],
+    ["spent", ["spent", "paid", "spend"]],
+    // The phrases that make a line a to-do whatever verb follows; the verbs themselves are read by their form.
+    ["task", ["remember to", "remember", "reminder", "don't forget to", "dont forget to", "need to", "have to", "has to", "must", "gotta", "got to", "should", "todo", "to do", "remind me to"]],
+    ["journey", ["new journey", "new trip", "start a journey", "plan a trip"]],
+    ["visit", ["visited", "been to", "went to see"]],
+    ["budget", ["budget"]],
+    ["remind", ["remind me"]],
+    ["meal", ["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"]]
+  ];
+  var LONGEST_CUE = Math.max(...CUES.flatMap(([, phrases]) => phrases.map((phrase) => phrase.split(" ").length)));
+  var BY_PHRASE = /* @__PURE__ */ new Map();
+  for (const [role, phrases] of CUES) for (const phrase of phrases) BY_PHRASE.set(phrase, [...BY_PHRASE.get(phrase) ?? [], role]);
+  function rolesOf(phrase) {
+    return BY_PHRASE.get(phrase) ?? [];
+  }
+
+  // src/application/language/forms.ts
+  var IRREGULAR_PAST = /* @__PURE__ */ new Set([
+    "went",
+    "bought",
+    "got",
+    "ate",
+    "saw",
+    "took",
+    "had",
+    "made",
+    "came",
+    "left",
+    "paid",
+    "spent",
+    "met",
+    "lost",
+    "found",
+    "gave",
+    "sat",
+    "slept",
+    "swam",
+    "drank",
+    "flew",
+    "rode",
+    "drove",
+    "ran",
+    "wrote",
+    "felt",
+    "kept",
+    "brought",
+    "caught",
+    "sent",
+    "told",
+    "thought",
+    "won",
+    "wore",
+    "broke",
+    "chose",
+    "forgot",
+    "began",
+    "built",
+    "did",
+    "drew",
+    "fell",
+    "fought",
+    "froze",
+    "grew",
+    "heard",
+    "hid",
+    "held",
+    "hurt",
+    "knew",
+    "led",
+    "lent",
+    "lit",
+    "meant",
+    "rang",
+    "rose",
+    "said",
+    "sang",
+    "sold",
+    "stood",
+    "stole",
+    "stuck",
+    "taught",
+    "threw",
+    "understood",
+    "woke",
+    "became",
+    "dug",
+    "fed",
+    "hung",
+    "laid",
+    "shook",
+    "shot",
+    "spoke",
+    "spun",
+    "swung",
+    "tore",
+    "wept",
+    "wound",
+    "climbed"
+  ]);
+  var IRREGULAR_BASE = {
+    went: "go",
+    bought: "buy",
+    got: "get",
+    ate: "eat",
+    saw: "see",
+    took: "take",
+    made: "make",
+    left: "leave",
+    paid: "pay",
+    spent: "spend",
+    met: "meet",
+    found: "find",
+    gave: "give",
+    sent: "send",
+    told: "tell",
+    brought: "bring",
+    kept: "keep",
+    wrote: "write",
+    did: "do",
+    drove: "drive",
+    rode: "ride",
+    flew: "fly",
+    ran: "run",
+    sold: "sell",
+    taught: "teach",
+    caught: "catch",
+    chose: "choose",
+    read: "read"
+  };
+  function baseOf(past) {
+    const irregular = IRREGULAR_BASE[past];
+    if (irregular) return [irregular];
+    if (!/ed$/.test(past) || past.length < 4) return [];
+    const stem2 = past.slice(0, -2);
+    return [.../* @__PURE__ */ new Set([stem2, past.slice(0, -1), ...past.endsWith("ied") ? [`${past.slice(0, -3)}y`] : [], .../(.)\1$/.test(stem2) ? [stem2.slice(0, -1)] : []])];
+  }
+  var NOT_VERB_FORMS = /* @__PURE__ */ new Set([
+    // Words ending in -ed that are no past: a closed handful of English.
+    "bed",
+    "red",
+    "shed",
+    "wed",
+    "fed",
+    "led",
+    "hundred",
+    "naked",
+    "wicked",
+    "sacred",
+    "beloved",
+    "kindred",
+    "rugged",
+    "jagged",
+    // Words ending in -ing that are no verb form at all, as "thing" or "morning" are.
+    "thing",
+    "things",
+    "king",
+    "spring",
+    "string",
+    "sing",
+    "bring",
+    "swing",
+    "wing",
+    "sting",
+    "sling",
+    "morning",
+    "evening",
+    "ceiling",
+    "during",
+    "nothing",
+    "something",
+    "anything",
+    "everything",
+    "ping"
+  ]);
+  var ERRAND_VERBS = /* @__PURE__ */ new Set([
+    "call",
+    "email",
+    "mail",
+    "book",
+    "confirm",
+    "cancel",
+    "renew",
+    "print",
+    "send",
+    "return",
+    "collect",
+    "submit",
+    "apply",
+    "message",
+    "text",
+    "whatsapp",
+    "order",
+    "reserve",
+    "exchange",
+    "withdraw",
+    "recharge",
+    "download",
+    "upload",
+    "fill",
+    "sign",
+    "schedule",
+    "ask",
+    "tell",
+    "find",
+    "change",
+    "update",
+    "backup",
+    "lock",
+    "check",
+    "pick",
+    "drop",
+    "wash",
+    "clean",
+    "charge",
+    "fix",
+    "repair",
+    "write",
+    "ring",
+    "contact",
+    "arrange",
+    "organise",
+    "organize",
+    "prepare",
+    "sort",
+    "transfer",
+    "convert",
+    "register",
+    "enrol",
+    "enroll",
+    "hire",
+    "rent",
+    "borrow",
+    "lend",
+    "share",
+    "pickup",
+    "verify",
+    "photocopy",
+    "save",
+    "keep",
+    "remove",
+    "replace",
+    "install",
+    "feed",
+    "make",
+    "do",
+    "research",
+    "compare",
+    "decide",
+    "choose",
+    "open",
+    "close",
+    "finish",
+    "complete",
+    "review",
+    "list",
+    "remind",
+    "inform",
+    "notify",
+    "invite",
+    "thank",
+    "reply",
+    "respond",
+    "follow",
+    "chase",
+    "settle",
+    "split",
+    "refund",
+    "claim",
+    "learn",
+    "read",
+    "cook"
+  ]);
+  var GOING_VERBS = /* @__PURE__ */ new Set([
+    "go",
+    "drive",
+    "ride",
+    "fly",
+    "walk",
+    "visit",
+    "see",
+    "explore",
+    "hike",
+    "swim",
+    "try",
+    "watch",
+    "eat",
+    "drink",
+    "travel",
+    "head",
+    "leave",
+    "board",
+    "catch",
+    "climb",
+    "surf",
+    "dive",
+    "run",
+    "cycle",
+    "trek",
+    "sail",
+    "attend",
+    "join",
+    "start",
+    "stop",
+    "wake",
+    "sleep",
+    "relax",
+    "shop",
+    "dance",
+    "play"
+  ]);
+  function formsOf(word) {
+    if (grammarOf(word).length || !/^[a-z][a-z'-]*$/.test(word) || NOT_VERB_FORMS.has(word)) return [];
+    const forms = [];
+    if (IRREGULAR_PAST.has(word) || word.length >= 5 && /ed$/.test(word) && !/eed$/.test(word)) forms.push("past");
+    if (word.length >= 5 && /ing$/.test(word)) forms.push("gerund");
+    if (ERRAND_VERBS.has(word) || GOING_VERBS.has(word)) forms.push("base");
+    return forms;
+  }
+  function oneSlip(typed, word) {
+    if (typed === word || typed[0] !== word[0] || Math.abs(typed.length - word.length) > 1) return false;
+    if (typed.length === word.length) {
+      const differ = [...typed].flatMap((char, index) => char === word[index] ? [] : [index]);
+      const [first = 0, second = 0] = differ;
+      const swapped = differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first];
+      return swapped;
+    }
+    const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
+    for (let index = 0; index < short.length; index += 1) {
+      if (short[index] !== long[index]) return short.slice(index) === long.slice(index + 1) && (long[index] === long[index - 1] || long[index] === long[index + 1]);
+    }
+    return long[long.length - 1] === long[long.length - 2];
+  }
+  var VERBS = [...ERRAND_VERBS, ...GOING_VERBS];
+  function verbSlipOf(word) {
+    if (word.length < 3 || grammarOf(word).length || formsOf(word).length || !/^[a-z]+$/.test(word)) return void 0;
+    const near = VERBS.filter((verb) => verb.length >= 4 && oneSlip(word, verb));
+    return near.length === 1 ? near[0] : void 0;
+  }
+  function goes(word) {
+    return GOING_VERBS.has(word);
+  }
+
+  // src/application/language/words.ts
+  function stem(word) {
+    const plain2 = word.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/['’]s$/, "").replace(/[^a-z0-9]/g, "");
+    if (plain2.length > 4 && plain2.endsWith("ies")) return `${plain2.slice(0, -3)}y`;
+    if (plain2.length > 4 && /(?:ss|x|z|ch|sh)es$/.test(plain2)) return plain2.slice(0, -2);
+    if (plain2.length > 3 && plain2.endsWith("s") && !plain2.endsWith("ss") && !plain2.endsWith("us")) return plain2.slice(0, -1);
+    return plain2;
+  }
+  function contentWords(text) {
+    return text.split(/[^\p{L}\p{N}'’-]+/u).filter((word) => word && !grammarOf(word.toLowerCase().replace(/[’]/g, "'")).length).map(stem).filter(Boolean);
+  }
+  function soundKey(word) {
+    const key3 = stem(word).replace(/ksh|x/g, "ks").replace(/ph/g, "f").replace(/ck|q/g, "k").replace(/c(?=[eiy])/g, "s").replace(/c/g, "k").replace(/sh/g, "s").replace(/([bdgjkpt])h/g, "$1").replace(/w/g, "v").replace(/z/g, "j").replace(/ee|ie|ea|ii/g, "i").replace(/oo|ou|uu/g, "u").replace(/aa/g, "a").replace(/y(?=[^aeiou]|$)/g, "i").replace(/(.)\1+/g, "$1");
+    return key3.length > 2 && key3.endsWith("h") ? key3.slice(0, -1) : key3;
+  }
+  var skeleton = (key3) => key3.charAt(0) + key3.slice(1).replace(/[aeiou]/g, "");
+  var rows = [new Int32Array(32), new Int32Array(32), new Int32Array(32)];
+  function slipDistance(a, b, most = 2) {
+    if (Math.abs(a.length - b.length) > most) return most + 1;
+    if (rows[0].length <= b.length) rows = [new Int32Array(b.length + 1), new Int32Array(b.length + 1), new Int32Array(b.length + 1)];
+    let [twoBack, above, row] = rows;
+    for (let j = 0; j <= b.length; j += 1) above[j] = j;
+    for (let i = 1; i <= a.length; i += 1) {
+      row[0] = i;
+      const ai = a.charCodeAt(i - 1);
+      for (let j = 1; j <= b.length; j += 1) {
+        const bj = b.charCodeAt(j - 1);
+        let best = Math.min(above[j] + 1, row[j - 1] + 1, above[j - 1] + (ai === bj ? 0 : 1));
+        if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) best = Math.min(best, twoBack[j - 2] + 1);
+        row[j] = best;
+      }
+      [twoBack, above, row] = [above, row, twoBack];
+    }
+    return above[b.length];
+  }
+  var slipsAllowed = (word) => word.length < 4 ? 0 : word.length < 8 ? 1 : 2;
+  var BkTree = class {
+    add(word) {
+      if (!this.root) {
+        this.root = { word, children: /* @__PURE__ */ new Map() };
+        return;
+      }
+      let node = this.root;
+      for (; ; ) {
+        const distance = slipDistance(word, node.word, 64);
+        if (distance === 0) return;
+        const child = node.children.get(distance);
+        if (!child) {
+          node.children.set(distance, { word, children: /* @__PURE__ */ new Map() });
+          return;
+        }
+        node = child;
+      }
+    }
+    within(word, most) {
+      const found = [];
+      const stack = this.root ? [this.root] : [];
+      while (stack.length) {
+        const node = stack.pop();
+        if (!node) break;
+        const distance = slipDistance(word, node.word, 64);
+        if (distance <= most) found.push({ word: node.word, distance });
+        for (const [edge, child] of node.children) if (child && edge >= distance - most && edge <= distance + most) stack.push(child);
+      }
+      return found;
+    }
+  };
+
+  // src/application/language/meaning.ts
+  var JUDGING = ["good", "great", "nice", "amazing", "beautiful", "lovely", "wonderful", "awesome", "bad", "terrible", "awful", "boring", "tired", "exhausted", "crowded", "noisy", "delicious", "horrible", "perfect", "stunning", "peaceful", "fantastic", "disappointing", "incredible", "rude", "friendly", "dirty", "expensive", "worst", "best", "fun", "sad", "happy", "scary"];
+  var NAMING = ["charger", "towel", "ticket", "hotel", "table", "bag", "shirt", "phone", "passport", "bottle", "camera", "laptop", "shoes", "socks", "jacket", "umbrella", "wallet", "keys", "book", "pen", "taxi", "bus", "train", "museum", "fort", "beach", "lunch", "coffee", "market", "temple", "room", "bed", "road", "car", "boat", "map", "guide", "card", "cash", "water"];
+  var JUDGING_MARGIN = 0.15;
+  var STRONGLY = 0.22;
+  var GROUP_NEAR = 0.5;
+  var GROUP_MARGIN = 0.08;
+  function meaningFrom(table) {
+    const words2 = table.words.split(" ");
+    const dimensions = table.dimensions;
+    const bytes = Uint8Array.from(atob(table.data), (char) => char.charCodeAt(0));
+    const at = new Map(words2.map((word, index) => [word, index]));
+    const cache = /* @__PURE__ */ new Map();
+    const vector = (word) => {
+      const remembered3 = cache.get(word);
+      if (remembered3) return remembered3;
+      const index = at.get(word);
+      if (index === void 0) return void 0;
+      const out = new Float32Array(dimensions);
+      let norm = 0;
+      for (let d = 0; d < dimensions; d += 1) {
+        const position = index * dimensions + d;
+        const byte = bytes[position >> 1] ?? 0;
+        const q = position % 2 === 0 ? byte >> 4 : byte & 15;
+        const value = (q - 7.5) / 7.5 * (table.scale[d] ?? 1);
+        out[d] = value;
+        norm += value * value;
+      }
+      const length = Math.sqrt(norm) || 1;
+      for (let d = 0; d < dimensions; d += 1) out[d] = (out[d] ?? 0) / length;
+      if (cache.size > 5e3) cache.clear();
+      cache.set(word, out);
+      return out;
+    };
+    const dot = (a, b) => {
+      let sum2 = 0;
+      for (let d = 0; d < dimensions; d += 1) sum2 += (a[d] ?? 0) * (b[d] ?? 0);
+      return sum2;
+    };
+    const centre = (examples) => {
+      const sum2 = new Float32Array(dimensions);
+      let count = 0;
+      for (const example of examples) {
+        const v = vector(example);
+        if (!v) continue;
+        count += 1;
+        for (let d = 0; d < dimensions; d += 1) sum2[d] = (sum2[d] ?? 0) + (v[d] ?? 0);
+      }
+      const length = Math.sqrt(dot(sum2, sum2)) || 1;
+      return count ? sum2.map((value) => value / length) : void 0;
+    };
+    const average = (word, examples) => {
+      const v = vector(word);
+      const known = examples.map(vector).filter((each) => Boolean(each));
+      return v && known.length ? known.reduce((sum2, each) => sum2 + dot(v, each), 0) / known.length : 0;
+    };
+    const centres = /* @__PURE__ */ new Map();
+    const judged2 = /* @__PURE__ */ new Map();
+    return {
+      has: (word) => at.has(word),
+      rank: (word) => at.get(word),
+      similarity: (a, b) => {
+        const va = vector(a);
+        const vb = vector(b);
+        return va && vb ? dot(va, vb) : 0;
+      },
+      judges: (word) => {
+        if (!at.has(word)) return void 0;
+        const known = judged2.get(word);
+        if (known !== void 0) return known;
+        const score = average(word, JUDGING) - average(word, NAMING);
+        const strength = score >= STRONGLY ? "strong" : score >= JUDGING_MARGIN ? "mild" : false;
+        if (judged2.size > 5e3) judged2.clear();
+        judged2.set(word, strength);
+        return strength;
+      },
+      groupOf: (word, groups) => {
+        const v = vector(word);
+        if (!v) return void 0;
+        const scored = groups.map(([group, examples]) => {
+          const key3 = `${group}|${examples.join(" ")}`;
+          if (!centres.has(key3)) centres.set(key3, centre(examples));
+          const c = centres.get(key3);
+          return { group, score: c ? dot(v, c) : -1 };
+        }).sort((a, b) => b.score - a.score);
+        const [first, second] = scored;
+        return first && first.score >= GROUP_NEAR && first.score - (second?.score ?? -1) >= GROUP_MARGIN ? first.group : void 0;
+      }
+    };
+  }
+
+  // src/application/things/starter-groups.ts
   var STARTER_GROUPS = [
     ["Clothing", [
       "clothes",
@@ -3374,826 +4338,79 @@
     ]]
   ];
 
-  // src/application/reader/vocabulary.ts
-  var GRAMMAR = [
-    ["subject", ["i", "we", "you", "he", "she", "they", "it", "i'm", "im", "we're", "you're", "they're", "it's", "i've", "we've", "i'd", "we'd", "i'll", "we'll", "there"]],
-    ["determiner", ["a", "an", "the", "my", "our", "your", "his", "her", "their", "its", "some", "this", "that", "these", "those", "any", "all", "every", "each", "another", "more", "few", "much", "many"]],
-    ["preposition", ["at", "in", "on", "for", "with", "from", "to", "by", "near", "of", "about", "into", "onto", "over", "under", "after", "before", "around", "till", "until", "via", "per", "without", "through", "across", "inside", "outside", "off", "up", "out"]],
-    ["helper", ["am", "is", "are", "was", "were", "be", "been", "being", "has", "have", "had", "will", "would", "shall", "should", "can", "could", "may", "might", "must", "do", "does", "did", "gonna", "wanna", "gotta", "going", "got", "need", "want", "isn't", "wasn't", "aren't", "weren't", "won't", "can't", "couldn't", "shouldn't", "didn't", "don't", "doesn't"]],
-    ["question", ["what", "when", "where", "who", "why", "how", "which", "whose", "what's", "whats", "where's", "wheres", "who's", "whos", "when's", "how's"]],
-    ["conjunction", ["and", "or", "but", "then", "also", "plus", "because", "if", "while", "&"]],
-    ["negation", ["not", "no", "never", "nothing", "couldn't", "couldnt", "can't", "cant", "won't", "wont", "didn't", "didnt", "don't", "dont", "wasn't", "isn't", "shouldn't", "unable"]],
-    ["general", ["stuff", "thing", "things", "something", "anything", "everything", "item", "items"]],
-    ["degree", ["very", "too", "really", "quite", "super", "extremely", "pretty", "totally", "absolutely"]],
-    ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "so", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now", "lol", "haha", "ngl", "omg", "tbh", "btw", "imo", "fyi", "pls", "plss"]]
-  ];
-  var BY_GRAMMAR = /* @__PURE__ */ new Map();
-  for (const [role, words2] of GRAMMAR) for (const word of words2) BY_GRAMMAR.set(word, [...BY_GRAMMAR.get(word) ?? [], role]);
-  function grammarOf(word) {
-    return BY_GRAMMAR.get(word) ?? [];
-  }
-  var CUES = [
-    ["prefix", ["note", "task", "todo", "pack", "thing", "plan", "event", "spent", "expense", "goal", "intention", "habit", "person", "journey", "trip", "document", "doc"]],
-    ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
-    ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
-    ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],
-    ["meet", ["meet", "meeting", "staying with", "stay with"]],
-    ["met", ["met", "ran into", "bumped into", "made friends with"]],
-    ["hope", ["hope to", "hoping to", "hope of", "wish to", "would love to", "i'd love to", "really want to", "dream of", "i hope to", "i'm hoping to", "i am hoping to", "we hope to", "we're hoping to", "i wish to", "i'd like to", "i want to", "we want to", "want to", "i wanna"]],
-    ["cadence", ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night", "every afternoon", "weekly", "every week", "once a week", "twice a week", "thrice a week", "every weekend", "twice a day", "every alternate day", "every other day", "alternate days", "on alternate days"]],
-    ["noting", ["note", "make a note", "make note", "note that", "note down", "quick note", "noted", "journal"]],
-    ["planning", ["plan", "plans to", "plan to", "planning to", "plan is to", "the plan is"]],
-    ["before", ["before i go", "before we go", "before i leave", "before we leave", "before leaving", "before the trip", "before the journey", "before we start", "before go", "before leave", "before trip"]],
-    ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my", "carry", "bring my", "take my", "need to carry", "need to pack", "packing list", "pack list", "things to pack", "stuff to pack", "to pack", "to carry", "carrying", "bringing", "taking my"]],
-    // The kinds of document the app keeps, by name: they make a document only with a reference ("passport Z1234567").
-    ["document", ["passport", "visa", "ticket", "boarding pass", "pnr", "booking", "reservation", "voucher", "insurance", "permit", "licence", "license", "policy", "aadhaar", "pan card", "id card"]],
-    ["buy", ["buy", "get", "borrow"]],
-    ["bought", ["bought", "got", "picked up"]],
-    ["pay", ["pay", "owe"]],
-    ["spent", ["spent", "paid", "spend"]],
-    // The phrases that make a line a to-do whatever verb follows; the verbs themselves are read by their form.
-    ["task", ["remember to", "remember", "reminder", "don't forget to", "dont forget to", "need to", "have to", "has to", "must", "gotta", "got to", "should", "todo", "to do", "remind me to"]],
-    ["journey", ["new journey", "new trip", "start a journey", "plan a trip"]],
-    ["visit", ["visited", "been to", "went to see"]],
-    ["budget", ["budget"]],
-    ["remind", ["remind me"]],
-    ["meal", ["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"]]
-  ];
-  var LONGEST_CUE = Math.max(...CUES.flatMap(([, phrases]) => phrases.map((phrase) => phrase.split(" ").length)));
-  var BY_PHRASE = /* @__PURE__ */ new Map();
-  for (const [role, phrases] of CUES) for (const phrase of phrases) BY_PHRASE.set(phrase, [...BY_PHRASE.get(phrase) ?? [], role]);
-  function rolesOf(phrase) {
-    return BY_PHRASE.get(phrase) ?? [];
-  }
-
-  // src/application/reader/records.ts
-  var MATCH_COSTS = { exact: 0, spelling: 0.6, sound: 0.8, meaning: 1.2, uncovered: 1 };
-  var SHORTEST_START = 4;
-  var MEANING_NEAR = 0.6;
-  var LEVELS = ["exact", "spelling", "sound", "meaning"];
-  function stem(word) {
-    const plain2 = word.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/['’]s$/, "").replace(/[^a-z0-9]/g, "");
-    if (plain2.length > 4 && plain2.endsWith("ies")) return `${plain2.slice(0, -3)}y`;
-    if (plain2.length > 4 && /(?:ss|x|z|ch|sh)es$/.test(plain2)) return plain2.slice(0, -2);
-    if (plain2.length > 3 && plain2.endsWith("s") && !plain2.endsWith("ss") && !plain2.endsWith("us")) return plain2.slice(0, -1);
-    return plain2;
-  }
-  function contentWords(text) {
-    return text.split(/[^\p{L}\p{N}'’-]+/u).filter((word) => word && !grammarOf(word.toLowerCase().replace(/[’]/g, "'")).length).map(stem).filter(Boolean);
-  }
-  function soundKey(word) {
-    const key3 = stem(word).replace(/ksh|x/g, "ks").replace(/ph/g, "f").replace(/ck|q/g, "k").replace(/c(?=[eiy])/g, "s").replace(/c/g, "k").replace(/sh/g, "s").replace(/([bdgjkpt])h/g, "$1").replace(/w/g, "v").replace(/z/g, "j").replace(/ee|ie|ea|ii/g, "i").replace(/oo|ou|uu/g, "u").replace(/aa/g, "a").replace(/y(?=[^aeiou]|$)/g, "i").replace(/(.)\1+/g, "$1");
-    return key3.length > 2 && key3.endsWith("h") ? key3.slice(0, -1) : key3;
-  }
-  var skeleton = (key3) => key3.charAt(0) + key3.slice(1).replace(/[aeiou]/g, "");
-  var rows = [new Int32Array(32), new Int32Array(32), new Int32Array(32)];
-  function slipDistance(a, b, most = 2) {
-    if (Math.abs(a.length - b.length) > most) return most + 1;
-    if (rows[0].length <= b.length) rows = [new Int32Array(b.length + 1), new Int32Array(b.length + 1), new Int32Array(b.length + 1)];
-    let [twoBack, above, row] = rows;
-    for (let j = 0; j <= b.length; j += 1) above[j] = j;
-    for (let i = 1; i <= a.length; i += 1) {
-      row[0] = i;
-      const ai = a.charCodeAt(i - 1);
-      for (let j = 1; j <= b.length; j += 1) {
-        const bj = b.charCodeAt(j - 1);
-        let best = Math.min(above[j] + 1, row[j - 1] + 1, above[j - 1] + (ai === bj ? 0 : 1));
-        if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) best = Math.min(best, twoBack[j - 2] + 1);
-        row[j] = best;
-      }
-      [twoBack, above, row] = [above, row, twoBack];
-    }
-    return above[b.length];
-  }
-  var slipsAllowed = (word) => word.length < 4 ? 0 : word.length < 8 ? 1 : 2;
-  var BkTree = class {
-    add(word) {
-      if (!this.root) {
-        this.root = { word, children: /* @__PURE__ */ new Map() };
-        return;
-      }
-      let node = this.root;
-      for (; ; ) {
-        const distance = slipDistance(word, node.word, 64);
-        if (distance === 0) return;
-        const child = node.children.get(distance);
-        if (!child) {
-          node.children.set(distance, { word, children: /* @__PURE__ */ new Map() });
-          return;
-        }
-        node = child;
-      }
-    }
-    within(word, most) {
-      const found = [];
-      const stack = this.root ? [this.root] : [];
-      while (stack.length) {
-        const node = stack.pop();
-        if (!node) break;
-        const distance = slipDistance(word, node.word, 64);
-        if (distance <= most) found.push({ word: node.word, distance });
-        for (const [edge, child] of node.children) if (child && edge >= distance - most && edge <= distance + most) stack.push(child);
-      }
-      return found;
-    }
-  };
-  function indexRecords(kept, meaning) {
-    const names = kept.map((record) => ({ record, words: [...new Set(contentWords(record.name))] })).filter((entry) => entry.words.length);
-    const surface = /* @__PURE__ */ new Map();
-    for (const record of kept) for (const word of record.name.toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
-    const meant = (word) => [word, surface.get(word)].filter((each) => Boolean(each && meaning?.has(each)));
-    const meaningful2 = [];
-    const documents = /* @__PURE__ */ new Map();
-    for (const { words: words2 } of names) for (const word of words2) documents.set(word, (documents.get(word) ?? 0) + 1);
-    const weight = (word) => Math.log(1 + names.length / (documents.get(word) ?? 1));
-    const vocabulary = [...documents.keys()];
-    const postings = /* @__PURE__ */ new Map();
-    names.forEach(({ words: words2 }, at) => {
-      for (const word of words2) postings.set(word, [...postings.get(word) ?? [], at]);
-    });
-    const tree = new BkTree();
-    for (const word of vocabulary) tree.add(word);
-    const sorted = [...vocabulary].sort();
-    const beginning = (start) => {
-      let low = 0;
-      let high = sorted.length;
-      while (low < high) {
-        const mid = low + high >> 1;
-        if ((sorted[mid] ?? "") < start) low = mid + 1;
-        else high = mid;
-      }
-      const words2 = [];
-      for (let at = low; at < sorted.length && sorted[at]?.startsWith(start); at += 1) words2.push(sorted[at] ?? "");
-      return words2;
-    };
-    for (const word of vocabulary) {
-      const forms = meant(word);
-      if (forms.length) meaningful2.push([word, forms]);
-    }
-    const bySound = /* @__PURE__ */ new Map();
-    const bySkeleton = /* @__PURE__ */ new Map();
-    for (const word of vocabulary) {
-      const key3 = soundKey(word);
-      bySound.set(key3, [...bySound.get(key3) ?? [], word]);
-      const bones = skeleton(key3);
-      if (bones.replace(/[aeiou]/g, "").length >= 3) bySkeleton.set(bones, [...bySkeleton.get(bones) ?? [], word]);
-    }
-    const remembered3 = /* @__PURE__ */ new Map();
-    const meets = (word) => {
-      const known = remembered3.get(word);
-      if (known) return known;
-      const found2 = /* @__PURE__ */ new Map();
-      const offer = (other, level, cost) => {
-        const best = found2.get(other);
-        if (!best || cost < best.cost) found2.set(other, { level, cost });
-      };
-      if (documents.has(word)) offer(word, "exact", MATCH_COSTS.exact);
-      for (const { word: other, distance } of tree.within(word, slipsAllowed(word))) if (distance > 0) offer(other, "spelling", MATCH_COSTS.spelling * distance);
-      if (word.length >= SHORTEST_START) {
-        for (const other of beginning(word)) if (other !== word) offer(other, "spelling", MATCH_COSTS.spelling);
-      }
-      if (word.length >= 3) {
-        const key3 = soundKey(word);
-        for (const other of bySound.get(key3) ?? []) offer(other, "sound", MATCH_COSTS.sound);
-        for (const other of bySkeleton.get(skeleton(key3)) ?? []) offer(other, "sound", MATCH_COSTS.sound);
-      }
-      const asked = found2.size ? [] : meant(word);
-      if (meaning && asked.length) {
-        for (const [other, forms] of meaningful2) {
-          if (other === word) continue;
-          let near = -1;
-          for (const a of asked) for (const b of forms) near = Math.max(near, meaning.similarity(a, b));
-          if (near >= MEANING_NEAR) offer(other, "meaning", MATCH_COSTS.meaning);
-        }
-      }
-      if (remembered3.size > 2e3) remembered3.clear();
-      remembered3.set(word, found2);
-      return found2;
-    };
-    const found = /* @__PURE__ */ new Map();
+  // src/application/language/spacing.ts
+  var STARTER_WORDS = new Set(STARTER_GROUPS.flatMap(([, examples]) => examples.filter((example) => /^[a-z]+$/.test(example))));
+  var UNITS = /^(?:am|pm|kms?|kgs?|gms?|mah|ml|ltrs?|gb|mb|tb|st|nd|rd|th|x)$/i;
+  var TIME = /^(?:today|tonight|tomorrow|yesterday|morning|afternoon|evening|night|noon|midnight|weekend|week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|june|july|august|september|october|november|december|days?|nights?|hours?|minutes?|weeks?)$/;
+  var SHORT_TIME = /^(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mins?|hrs?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand)$/;
+  function lexiconOf(meaning, records2) {
     return {
-      kept,
-      knows: (word) => documents.has(stem(word)),
-      resembles: (word) => [...meets(stem(word.toLowerCase())).values()].some(({ level }) => level !== "meaning"),
-      find(words2, kinds) {
-        const key3 = `${kinds?.join(",") ?? ""}|${words2.join(" ").toLowerCase()}`;
-        const known = found.get(key3);
-        if (known) return known;
-        const hits = search(words2, kinds);
-        if (found.size > 2e3) found.clear();
-        found.set(key3, hits);
-        return hits;
+      broad: Boolean(meaning),
+      yours: (word) => Boolean(records2?.knows(word)),
+      resembles: (word) => Boolean(records2?.resembles(word)),
+      cost(word) {
+        if (word.length === 1) return void 0;
+        if (grammarOf(word).length || rolesOf(word).length || TIME.test(word) || SHORT_TIME.test(word)) return 1;
+        if (records2?.knows(word)) return 1;
+        const rank = meaning?.rank(word);
+        if (rank !== void 0) return 1 + 3 * Math.log(1 + rank) / Math.log(20001);
+        if (formsOf(word).includes("base")) return 1.5;
+        if (STARTER_WORDS.has(word)) return 2;
+        return void 0;
       }
     };
-    function search(words2, kinds) {
-      for (const word of words2.flatMap((each) => each.toLowerCase().split(/[^\p{L}\p{N}]+/u))) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
-      const asked = [...new Set(words2.flatMap((word) => contentWords(word)))];
-      if (!asked.length) return [];
-      const reach = asked.map((word) => [...meets(word).keys()].flatMap((other) => postings.get(other) ?? []));
-      const narrowest = reach.reduce((a, b) => b.length < a.length ? b : a);
-      const hits = [];
-      for (const at of new Set(narrowest)) {
-        const entry = names[at];
-        if (!entry) continue;
-        const { record, words: named } = entry;
-        if (kinds && !kinds.includes(record.kind)) continue;
-        let cost = 0;
-        let worst = 0;
-        const covered = /* @__PURE__ */ new Set();
-        let every = true;
-        for (const word of asked) {
-          const ways = meets(word);
-          let best;
-          for (const other of named) {
-            const way = ways.get(other);
-            if (way && (!best || way.cost < best.cost)) best = { other, ...way };
-          }
-          if (!best) {
-            every = false;
-            break;
-          }
-          cost += best.cost;
-          worst = Math.max(worst, LEVELS.indexOf(best.level));
-          covered.add(best.other);
-        }
-        if (!every) continue;
-        const total = named.reduce((sum2, word) => sum2 + weight(word), 0);
-        const coverage = named.filter((word) => covered.has(word)).reduce((sum2, word) => sum2 + weight(word), 0) / total;
-        hits.push({ record, level: LEVELS[worst] ?? "exact", coverage, cost: cost + (1 - coverage) * MATCH_COSTS.uncovered });
+  }
+  var structural = (part) => TIME.test(part) || rolesOf(part).length > 0 || grammarOf(part).some((role) => role !== "preposition" && role !== "filler" && role !== "general");
+  var partable = (part) => part.length >= 3 ? true : part.length === 2 && grammarOf(part).length > 0 && !grammarOf(part).includes("filler");
+  var ONSETS = /^(?:[aeiouy]|[bcdfghjklmnpqrstvwxz][aeiouy]|bh|bl|br|ch|cl|cr|dh|dr|dw|fl|fr|gh|gl|gr|gw|jh|kh|kl|kn|kr|ph|pl|pr|ps|qu|sc|sh|sk|sl|sm|sn|sp|sq|st|sv|sw|th|tr|ts|tw|vr|wh|wr)/;
+  var beginsAsWord = (letters) => ONSETS.test(letters);
+  var agrees = (parts2) => parts2.every((part, index) => part !== "an" || /^[aeiouh]/.test(parts2[index + 1] ?? "a"));
+  function segment(word, lexicon) {
+    if (word.length < 5 || !/^[a-z]+$/.test(word) || lexicon.cost(word) !== void 0 || lexicon.resembles(word)) return void 0;
+    if (formsOf(word).some((form2) => form2 === "past" || form2 === "gerund")) return void 0;
+    const best = [{ cost: 0, from: -1 }];
+    for (let end = 1; end <= word.length; end += 1) {
+      best[end] = { cost: Infinity, from: -1 };
+      for (let start = Math.max(0, end - 20); start < end; start += 1) {
+        const before = best[start];
+        const part = word.slice(start, end);
+        const cost = partable(part) ? lexicon.cost(part) : void 0;
+        if (!before || before.cost === Infinity || cost === void 0) continue;
+        if (before.cost + cost < (best[end]?.cost ?? Infinity)) best[end] = { cost: before.cost + cost, from: start };
       }
-      return hits.sort((a, b) => a.cost - b.cost || b.coverage - a.coverage || a.record.name.localeCompare(b.record.name));
     }
-  }
-  function hitChances(hits, temperature) {
-    if (!hits.length) return [];
-    const best = Math.min(...hits.map((hit) => hit.cost));
-    const weights = hits.map((hit) => Math.exp(-(hit.cost - best) / temperature));
-    const total = weights.reduce((sum2, value) => sum2 + value, 0);
-    return weights.map((value) => value / total);
-  }
-
-  // src/application/grouping.ts
-  var STARTER = STARTER_GROUPS;
-  var GROUP_NEAR = 0.65;
-  var GROUP_SURE = 0.85;
-  var GROUP_NEAR_IN_MEANING = 0.8;
-  var GROUP_MARGIN = 0.1;
-  var LINE_SHARE = 2 / 3;
-  var NEIGHBOURS = 2;
-  function wordsOf(name) {
-    return name.toLowerCase().split(/[^\p{L}]+/u).filter((word) => word.length > 1 && !grammarOf(word).length);
-  }
-  var slipsAllowed2 = (word) => word.length < 5 ? 0 : word.length < 8 ? 1 : 2;
-  function grouper({ library = [], meaning }, limits = {}) {
-    const { near: NEAR = GROUP_NEAR, nearInMeaning: NEAR_IN_MEANING = GROUP_NEAR_IN_MEANING, sure: SURE = GROUP_SURE, margin: MARGIN = GROUP_MARGIN } = limits;
-    const nearWords = (a, b, byMeaning) => {
-      const [x, y] = [stem(a), stem(b)];
-      if (a === b) return 1;
-      if (x === y) return 0.98;
-      const most = Math.min(slipsAllowed2(x), slipsAllowed2(y));
-      if (most && slipDistance(x, y, most) <= most) return 0.95;
-      if (x.length >= 4 && y.length >= 4 && soundKey(x) === soundKey(y)) return 0.95;
-      if (Math.min(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x))) return 0.9;
-      return meaning && byMeaning ? Math.max(0, meaning.similarity(a, b), meaning.similarity(x, y)) : 0;
-    };
-    const near = (a, b, byMeaning = false) => {
-      if (!a.length || !b.length) return 0;
-      if (a.length > 1 && b.length === 1 && a.join("") === b[0]) return 1;
-      if (b.length > 1 && a.length === 1 && b.join("") === a[0]) return 1;
-      const across = (x, y) => x.reduce((sum2, word) => sum2 + Math.max(...y.map((other2) => nearWords(word, other2, byMeaning))), 0) / x.length;
-      const one = across(a, b);
-      const other = across(b, a);
-      return one + other > 0 ? 2 * one * other / (one + other) : 0;
-    };
-    const yours = /* @__PURE__ */ new Map();
-    for (const { name, group } of library) {
-      const words2 = wordsOf(name);
-      if (words2.length && group.trim()) yours.set(group, [...yours.get(group) ?? [], words2]);
-    }
-    const starter = STARTER.map(([group, examples]) => [group, examples.map(wordsOf)]);
-    const starterOf = (words2) => {
-      const scored = starter.map(([group, examples]) => ({ group, score: Math.max(0, ...examples.map((example) => near(words2, example))) })).sort((x, y) => y.score - x.score);
-      return scored[0] && scored[0].score >= SURE ? scored[0].group : void 0;
-    };
-    const standsFor = /* @__PURE__ */ new Map();
-    for (const [group, things] of yours) {
-      if (starter.some(([name]) => name === group)) {
-        standsFor.set(group, group);
-        continue;
-      }
-      const votes = /* @__PURE__ */ new Map();
-      for (const words2 of things) {
-        const g = starterOf(words2);
-        if (g) votes.set(g, (votes.get(g) ?? 0) + 1);
-      }
-      const [top] = [...votes.entries()].sort((x, y) => y[1] - x[1]);
-      if (top && top[1] > things.length / 2 && !yours.has(top[0]) && ![...standsFor.values()].includes(top[0])) standsFor.set(top[0], group);
-    }
-    const groups = /* @__PURE__ */ new Map();
-    for (const [group, things] of yours) groups.set(group, { examples: [], yours: things });
-    for (const [group, examples] of starter) {
-      const name = standsFor.get(group) ?? group;
-      const entry = groups.get(name) ?? { examples: [], yours: [] };
-      groups.set(name, { ...entry, examples: [...entry.examples, ...examples] });
-    }
-    const remembered3 = /* @__PURE__ */ new Map();
-    const groupFor = (name) => {
-      const key3 = name.toLowerCase();
-      if (remembered3.has(key3)) return remembered3.get(key3);
-      const words2 = wordsOf(name);
-      let guess;
-      const score = (byMeaning) => [...groups.entries()].map(([group, { examples, yours: own }]) => {
-        const nearness = [...own, ...examples].map((thing2) => near(words2, thing2, byMeaning)).sort((x, y) => y - x);
-        const mine = own.length ? Math.max(...own.map((thing2) => near(words2, thing2, byMeaning))) : 0;
-        return { group, top: nearness[0] ?? 0, next: nearness[1] ?? 0, mine };
-      }).sort((x, y) => y.top - x.top || y.next - x.next);
-      if (words2.length) {
-        let scored = score(false);
-        let floor = NEAR;
-        if (meaning && (scored[0]?.top ?? 0) < NEAR) {
-          scored = score(true);
-          floor = NEAR_IN_MEANING;
-        }
-        const [first, second] = scored;
-        if (first && first.mine >= 0.95) guess = { group: first.group, sure: true, by: "yours" };
-        else if (first && first.top >= floor) {
-          const margin = first.top - (second?.top ?? 0);
-          guess = { group: first.group, sure: floor === NEAR && first.top >= SURE && margin >= MARGIN, by: "near" };
-        }
-      }
-      if (remembered3.size > 2e3) remembered3.clear();
-      remembered3.set(key3, guess);
-      return guess;
-    };
-    const groupLine = (names) => {
-      const guesses2 = names.map(groupFor);
-      return guesses2.map((guess, index) => {
-        if (guess) return guess;
-        const votes = /* @__PURE__ */ new Map();
-        let weight = 0;
-        for (let offset = -NEIGHBOURS; offset <= NEIGHBOURS; offset += 1) {
-          const other = offset ? guesses2[index + offset] : void 0;
-          if (!other) continue;
-          const each = 1 / Math.abs(offset);
-          weight += each;
-          votes.set(other.group, (votes.get(other.group) ?? 0) + each);
-        }
-        const [top] = [...votes.entries()].sort((x, y) => y[1] - x[1]);
-        if (top && weight >= 1.5 && top[1] >= LINE_SHARE * weight) return { group: top[0], sure: false, by: "line" };
-        const others = guesses2.filter((other, at) => at !== index && other);
-        const count = /* @__PURE__ */ new Map();
-        for (const other of others) if (other) count.set(other.group, (count.get(other.group) ?? 0) + 1);
-        const [most] = [...count.entries()].sort((x, y) => y[1] - x[1]);
-        return most && others.length >= 2 && most[1] >= LINE_SHARE * others.length ? { group: most[0], sure: false, by: "line" } : void 0;
-      });
-    };
-    return { groupFor, groupLine };
-  }
-  var settings = { automatic: true };
-  function configureGrouping(next) {
-    settings = { ...settings, ...next };
-  }
-  function groupingSettings() {
-    return settings;
-  }
-  var last;
-  function groupsFor(names, kept) {
-    if (!settings.automatic) return names.map(() => void 0);
-    const library = kept.flatMap((item) => {
-      const group = item.category?.trim() ?? "";
-      return group && group.toLowerCase() !== "miscellaneous" ? [{ name: item.name, group }] : [];
-    });
-    const key3 = library.map((example) => `${example.name}\0${example.group}`).join("");
-    const made = last && last.key === key3 && last.meaning === settings.meaning ? last.made : grouper({ library, ...settings.meaning ? { meaning: settings.meaning } : {} });
-    last = { key: key3, meaning: settings.meaning, made };
-    return made.groupLine(names);
-  }
-
-  // src/application/language/text.ts
-  var pad = (value) => String(value).padStart(2, "0");
-  var tidy = (text) => text.replace(/\s+/g, " ").replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, "").trim();
-  var sentence = (text) => {
-    const cleaned = tidy(text);
-    return cleaned ? cleaned.charAt(0).toLocaleUpperCase() + cleaned.slice(1) : cleaned;
-  };
-  var meaningful = (text) => /[\p{L}\p{N}]/u.test(text);
-
-  // src/application/things/lines.ts
-  var TO_GET_PREFIX = /^(?:buy|get|borrow)\s+(?:a\s+|an\s+|some\s+|new\s+)?/i;
-  var TO_GET_NOTE = /^(?:to\s+)?(?:buy|get|borrow|find)$/i;
-  function thingFrom(raw) {
-    let text = tidy(raw.replace(/^(?:pack|bring|take|carry|don'?t forget)\s+(?:my\s+|the\s+)?/i, ""));
-    const getPrefix = TO_GET_PREFIX.exec(text);
-    if (getPrefix) text = tidy(text.slice(getPrefix[0].length));
-    const maybe = /\?+$/.test(text);
-    text = tidy(text.replace(/\?+$/, ""));
-    const noteMatch = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(text);
-    const noteText = noteMatch?.[2] && !/^\d{1,3}$/.test(noteMatch[2].trim()) ? tidy(noteMatch[2]) : void 0;
-    if (noteText !== void 0 && noteMatch?.[1]) text = tidy(noteMatch[1]);
-    const toGet = Boolean(getPrefix) || noteText !== void 0 && TO_GET_NOTE.test(noteText);
-    const leading = /^(\d{1,3})\s*x?\s+(.+)$/i.exec(text);
-    const trailing = leading ? null : /^(.+?)\s*(?:x\s*(\d{1,3})|\((\d{1,3})\))$/i.exec(text);
-    const quantity = Number(leading?.[1] ?? trailing?.[2] ?? trailing?.[3] ?? 1);
-    const name = sentence(leading?.[2] ?? trailing?.[1] ?? text);
-    if (!name) return void 0;
-    const category = guessItemCategory(name);
-    return {
-      name,
-      ...quantity > 1 ? { quantity } : {},
-      ...maybe ? { maybe: true } : {},
-      ...noteText && !TO_GET_NOTE.test(noteText) ? { note: noteText } : {},
-      ...category ? { category } : {},
-      ...toGet ? { toGet: true } : {}
-    };
-  }
-  var GROUP_HEADING = /^([^,:\d][^,:]{0,38}?)\s*(?::|\s[-–—]\s)\s*(.+)$/;
-  var LIST_SEPARATORS = /\s*[,;]\s*|\s+[-–—]\s+/;
-  function splitList(body) {
     const parts2 = [];
-    let depth = 0;
-    let start = 0;
-    for (let index = 0; index < body.length; index += 1) {
-      const char = body[index];
-      if (char === "(") depth += 1;
-      else if (char === ")") depth = Math.max(0, depth - 1);
-      if (depth > 0) continue;
-      const rest = body.slice(index);
-      const separator = /^(?:\s*[,;]\s*|\s+[-–—]\s+)/.exec(rest);
-      if (separator && (char === "," || char === ";" || /\s/.test(char ?? ""))) {
-        parts2.push(body.slice(start, index));
-        index += separator[0].length - 1;
-        start = index + 1;
-      }
+    for (let end = word.length; end > 0; end = best[end]?.from ?? 0) parts2.unshift(word.slice(best[end]?.from ?? 0, end));
+    const justified = parts2.some((part) => structural(part) || lexicon.yours(part)) && parts2.some((part) => part.length >= 4);
+    if ((best[word.length]?.cost ?? Infinity) < Infinity && parts2.length >= 2 && justified && agrees(parts2)) return parts2;
+    for (let cut = word.length - 4; cut >= 2; cut -= 1) {
+      const head = word.slice(0, cut);
+      const tail = word.slice(cut);
+      if (partable(head) && (rolesOf(head).length || TIME.test(head) || grammarOf(head).includes("determiner") && agrees([head, tail]) && tail.length >= 5 && beginsAsWord(tail) || grammarOf(head).includes("preposition") && TIME.test(tail))) return [head, tail];
     }
-    parts2.push(body.slice(start));
-    return parts2;
-  }
-  function parseThingsLine(input) {
-    const text = tidy(input);
-    const heading = GROUP_HEADING.exec(text);
-    const group = heading?.[1] && heading[2] ? sentence(heading[1]) : void 0;
-    const body = heading?.[2] && group ? heading[2] : text;
-    const items = splitList(body).map(thingFrom).filter((item) => item !== void 0);
-    if (!items.length || !group && items.length < 2) return void 0;
-    return { ...group ? { group } : {}, items };
-  }
-  function parseList(text) {
-    return text.split(/\r?\n/).flatMap((raw) => {
-      const line = tidy(raw.replace(/^\s*[-*•]\s+/, ""));
-      if (!line) return [];
-      const heading = GROUP_HEADING.exec(line);
-      const group = heading?.[1] && heading[2] ? sentence(heading[1]) : void 0;
-      const body = group && heading?.[2] ? heading[2] : line;
-      const items = splitList(body).map(thingFrom).filter((item) => item !== void 0);
-      return items.length ? [{ ...group ? { group } : {}, items }] : [];
-    });
-  }
-  function writeThing(thing2) {
-    return [
-      thing2.toGet ? "buy " : "",
-      thing2.quantity && thing2.quantity > 1 ? `${thing2.quantity} ` : "",
-      thing2.name,
-      thing2.note ? ` (${thing2.note.replace(/[()]/g, "")})` : "",
-      thing2.maybe ? "?" : ""
-    ].join("");
-  }
-
-  // src/application/journey.ts
-  var THINGS_MODES = Object.freeze({
-    pack: { pending: ["need", "ready"], done: ["packed", "with-me", "return-packed", "home"], target: "packed", undo: "need" },
-    away: { pending: ["packed"], done: ["with-me", "return-packed", "home"], target: "with-me", undo: "packed" },
-    return: { pending: ["with-me", "packed"], done: ["return-packed", "home"], target: "return-packed", undo: "with-me" },
-    home: { pending: ["return-packed", "with-me", "packed"], done: ["home"], target: "home", undo: "return-packed" }
-  });
-  var DEFAULT_MODE = Object.freeze({
-    before: "pack",
-    away: "away",
-    return: "return",
-    after: "home"
-  });
-  function suggestedMode(phase, counts) {
-    const leftHome = counts["with-me"] + counts["return-packed"] + counts.home;
-    if ((phase === "away" || phase === "return") && leftHome === 0 && counts.need + counts.ready > 0) return "pack";
-    return DEFAULT_MODE[phase];
-  }
-  function planDays(event, timeZone) {
-    const start = Temporal.dateInTimeZone(new Date(event.startsAt), timeZone);
-    if (!event.endDate || event.endDate <= start) return [start];
-    const days = [];
-    for (let date = start; date <= event.endDate && days.length < 60; date = Temporal.addDays(date, 1)) days.push(date);
-    return days;
-  }
-  function selectExpected(snapshot, trip, today) {
-    const peopleById = new Map(snapshot.people.map((person2) => [person2.id, person2]));
-    const met = new Set(snapshot.encounters.map((encounter) => encounter.personId));
-    const soonest = /* @__PURE__ */ new Map();
-    const plans = snapshot.itineraryEvents.filter((event) => !event.completed && event.personIds.length).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-    for (const event of plans) {
-      const zone = Temporal.resolveEventTimeZone(event, trip);
-      for (const personId of event.personIds) {
-        const person2 = peopleById.get(personId);
-        if (!person2 || met.has(personId) || soonest.has(personId)) continue;
-        soonest.set(personId, {
-          id: person2.id,
-          name: person2.name,
-          planId: event.id,
-          plan: event.title,
-          at: event.startsAt,
-          timeZone: zone,
-          allDay: Boolean(event.allDay),
-          ...event.location ? { location: event.location } : {},
-          ...event.endDate ? { until: event.endDate } : {},
-          // A stay counts on every one of its days.
-          isToday: planDays(event, zone).includes(today)
-        });
-      }
+    for (let cut = 4; cut <= word.length - 3; cut += 1) {
+      const head = word.slice(0, cut);
+      const tail = word.slice(cut);
+      if (TIME.test(tail) || rolesOf(tail).length) return [head, tail];
     }
-    return [...soonest.values()];
-  }
-  function selectGlance(snapshot, trip, today, habits) {
-    const zone = trip.timeZone ?? Temporal.systemTimeZone();
-    const dayCount = Math.max(1, Temporal.dayDistance(trip.startDate, trip.endDate) + 1);
-    const dates = Array.from({ length: Math.min(dayCount, 120) }, (_, index) => Temporal.addDays(trip.startDate, index));
-    const counts = /* @__PURE__ */ new Map();
-    const bump = (date) => {
-      if (date) counts.set(date, (counts.get(date) ?? 0) + 1);
-    };
-    for (const event of snapshot.itineraryEvents) planDays(event, Temporal.resolveEventTimeZone(event, trip)).forEach(bump);
-    for (const task of snapshot.tasks) if (task.dueAt) bump(Temporal.dateInTimeZone(new Date(task.dueAt), zone));
-    for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueDate);
-    const spentOn2 = /* @__PURE__ */ new Map();
-    for (const expense2 of snapshot.expenses) spentOn2.set(expense2.occurredOn, (spentOn2.get(expense2.occurredOn) ?? 0) + expense2.amount);
-    const names = new Map(snapshot.expenseCategories.map((category) => [category.id, category.name]));
-    const byCategory = /* @__PURE__ */ new Map();
-    for (const expense2 of snapshot.expenses) {
-      const name = expense2.categoryId && names.get(expense2.categoryId) || "Other";
-      byCategory.set(name, (byCategory.get(name) ?? 0) + expense2.amount);
-    }
-    const budgets = new Map(snapshot.categoryBudgets.map((budget) => [names.get(budget.categoryId) ?? "", budget.amount]));
-    for (const name of budgets.keys()) if (name && !byCategory.has(name)) byCategory.set(name, 0);
-    const lastDay = today < trip.startDate ? void 0 : today > trip.endDate ? trip.endDate : today;
-    const soFar = lastDay ? dates.filter((date) => date <= lastDay) : [];
-    const kept = (habitId, date) => snapshot.habitCheckIns.some((checkIn) => checkIn.habitId === habitId && checkIn.date === date);
-    const peopleById = new Map(snapshot.people.map((person2) => [person2.id, person2]));
-    const placesById = new Map(snapshot.places.map((place) => [place.id, place]));
-    const seenPeople = /* @__PURE__ */ new Set();
-    const seenPlaces = /* @__PURE__ */ new Set();
-    return {
-      days: dates.map((date) => ({ date, count: counts.get(date) ?? 0, spent: spentOn2.get(date) ?? 0, isToday: date === today, isPast: date < today })),
-      money: {
-        spent: snapshot.expenses.reduce((sum2, expense2) => sum2 + expense2.amount, 0),
-        ...snapshot.moneySettings?.budgetAmount !== void 0 ? { budget: snapshot.moneySettings.budgetAmount } : {},
-        toPay: (snapshot.payables ?? []).filter((payable) => !payable.paid).reduce((sum2, payable) => sum2 + (payable.amount ?? 0), 0),
-        categories: [...byCategory.entries()].map(([name, amount]) => ({ name, amount, ...budgets.has(name) ? { budget: budgets.get(name) ?? 0 } : {} })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
-      },
-      rhythm: {
-        goals: snapshot.goals.map((goal) => ({ id: goal.id, title: goal.title, done: goal.completed, ...goal.completedAt ? { completedAt: goal.completedAt } : {} })),
-        habits: habits.map((status) => ({ status, days: soFar.map((date) => kept(status.habit.id, date)) }))
-      },
-      company: {
-        people: [...snapshot.encounters].sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt)).flatMap((encounter) => {
-          const person2 = peopleById.get(encounter.personId);
-          if (!person2 || seenPeople.has(person2.id)) return [];
-          seenPeople.add(person2.id);
-          return [{ id: person2.id, name: person2.name, ...encounter.context ? { context: encounter.context } : {} }];
-        }),
-        places: [...snapshot.placeVisits].sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt)).flatMap((visit) => {
-          const place = placesById.get(visit.placeId);
-          if (!place || seenPlaces.has(place.id)) return [];
-          seenPlaces.add(place.id);
-          return [{ id: place.id, name: place.name }];
-        }),
-        expected: selectExpected(snapshot, trip, today)
-      }
-    };
-  }
-  function selectLeaving(snapshot, packing) {
-    const toPack = selectThings(packing, "return").pending.length;
-    const unpaid = (snapshot.payables ?? []).filter((payable) => !payable.paid);
-    const openTasks = snapshot.tasks.filter((task) => !task.completed).length;
-    return {
-      toPack,
-      unpaid: unpaid.length,
-      unpaidAmount: unpaid.reduce((sum2, payable) => sum2 + (payable.amount ?? 0), 0),
-      openTasks,
-      clear: toPack === 0 && unpaid.length === 0 && openTasks === 0
-    };
-  }
-  function journeyPhase(trip, today) {
-    const temporal = Temporal.classifyTrip(trip, today);
-    if (temporal === "upcoming") return "before";
-    if (temporal === "past") return "after";
-    return today === trip.endDate ? "return" : "away";
-  }
-  function selectThings(packing, mode) {
-    const rule = THINGS_MODES[mode];
-    const isPending = (entry) => rule.pending.includes(entry.tripItem.state);
-    const isDone = (entry) => rule.done.includes(entry.tripItem.state);
-    const decided = packing.entries.filter((entry) => !entry.tripItem.maybe);
-    const maybe = packing.entries.filter((entry) => entry.tripItem.maybe && isPending(entry));
-    const pending = decided.filter(isPending);
-    const done = decided.filter(isDone);
-    const aside = packing.entries.filter((entry) => !isPending(entry) && !isDone(entry));
-    const inView = packing.entries.filter((entry) => isPending(entry) || isDone(entry));
-    const groups = /* @__PURE__ */ new Map();
-    for (const entry of inView) {
-      const name = groupOf(entry);
-      groups.set(name, [...groups.get(name) ?? [], entry]);
-    }
-    const total = pending.length + done.length;
-    return {
-      mode,
-      // Groups appear in the order their first thing was written; things inside keep their order too.
-      groups: [...groups.entries()].map(([name, entries]) => {
-        const counted = entries.filter((entry) => !entry.tripItem.maybe);
-        const finished = counted.filter(isDone).length;
-        return { name, entries, done: finished, total: counted.length, complete: counted.length > 0 && finished === counted.length };
-      }),
-      maybe,
-      pending,
-      toGet: mode === "pack" ? [...pending, ...maybe].filter((entry) => entry.tripItem.toGet) : [],
-      done,
-      aside,
-      total,
-      percent: total === 0 ? 0 : Math.round(done.length / total * 100)
-    };
-  }
-  function groupOf(entry) {
-    return entry.item.category.trim() || "Miscellaneous";
-  }
-  function toggledState(state, mode) {
-    const rule = THINGS_MODES[mode];
-    if (rule.pending.includes(state)) return rule.target;
-    if (state === rule.target) return rule.undo;
     return void 0;
   }
-  function selectTimeline(snapshot, trip, now, phase) {
-    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const today = Temporal.dateInTimeZone(now, timeZone);
-    const byDate = /* @__PURE__ */ new Map();
-    const overdue = [];
-    const anytime = [];
-    const push = (date, entry) => {
-      const list = byDate.get(date) ?? [];
-      list.push(entry);
-      byDate.set(date, list);
-    };
-    const peopleById = new Map((snapshot.people ?? []).map((person2) => [person2.id, person2]));
-    const met = new Set((snapshot.encounters ?? []).map((encounter) => encounter.personId));
-    for (const event of snapshot.itineraryEvents) {
-      const zone = Temporal.resolveEventTimeZone(event, trip);
-      const days = planDays(event, zone);
-      if ((days[days.length - 1] ?? "") < today) continue;
-      const people = event.personIds.flatMap((id) => {
-        const person2 = peopleById.get(id);
-        return person2 ? [{ id: person2.id, name: person2.name, met: met.has(person2.id) }] : [];
-      });
-      days.forEach((date, index) => {
-        if (date < today) return;
-        push(date, {
-          kind: "event",
-          id: event.id,
-          title: event.title,
-          done: event.completed,
-          at: event.startsAt,
-          timeZone: zone,
-          ...event.location ? { location: event.location } : {},
-          ...event.allDay || index > 0 ? { allDay: true } : {},
-          ...people.length ? { people } : {},
-          ...days.length > 1 ? { span: { day: index + 1, of: days.length } } : {}
-        });
-      });
-    }
-    const recentlyDone = (updatedAt) => Temporal.dateInTimeZone(new Date(updatedAt), timeZone) === today;
-    for (const task of snapshot.tasks) {
-      if (task.completed && !recentlyDone(task.updatedAt)) continue;
-      const entry = {
-        kind: "task",
-        id: task.id,
-        title: task.title,
-        done: task.completed,
-        ...task.dueAt ? { at: task.dueAt, timeZone, ...isMidnight(task.dueAt, timeZone) ? { allDay: true } : {} } : {},
-        ...task.priority === "important" ? { important: true } : {}
-      };
-      if (!task.dueAt) {
-        anytime.push(entry);
-        continue;
-      }
-      const date = Temporal.dateInTimeZone(new Date(task.dueAt), timeZone);
-      if (date < today && !task.completed) overdue.push(entry);
-      else if (date >= today) push(date, entry);
-    }
-    for (const payable of snapshot.payables ?? []) {
-      if (payable.paid && !recentlyDone(payable.updatedAt)) continue;
-      const entry = {
-        kind: "payment",
-        id: payable.id,
-        title: payable.title,
-        done: payable.paid,
-        ...payable.amount !== void 0 ? { amount: payable.amount } : {}
-      };
-      if (!payable.dueDate) anytime.push(entry);
-      else if (payable.dueDate < today) {
-        if (!payable.paid) overdue.push(entry);
-      } else push(payable.dueDate, entry);
-    }
-    const before = phase === "before" || phase === "away" ? snapshot.preparationTasks.filter((prep) => !prep.completed || recentlyDone(prep.updatedAt)).map((prep) => ({ kind: "prep", id: prep.id, title: prep.title, done: prep.completed })) : [];
-    const byTime = (a, b) => (a.at ?? "").localeCompare(b.at ?? "") || a.title.localeCompare(b.title);
-    const openFirst2 = (a, b) => Number(a.done) - Number(b.done);
-    const groups = [];
-    if (overdue.length) groups.push({ key: "overdue", entries: overdue.sort(byTime) });
-    if (before.length) groups.push({ key: "before", entries: before.sort(openFirst2) });
-    for (const date of [...byDate.keys()].sort()) groups.push({ key: "day", date, entries: (byDate.get(date) ?? []).sort(byTime) });
-    if (anytime.length) groups.push({ key: "anytime", entries: anytime.sort((a, b) => openFirst2(a, b) || Number(Boolean(b.important)) - Number(Boolean(a.important))) });
-    return groups;
+  function parts(written, lexicon) {
+    const code = written === written.toUpperCase() && /\p{Lu}/u.test(written);
+    const lettersFirst = /^(\p{L}+)(\d[\d,.:]*\p{L}*)$/u.exec(written);
+    if (lettersFirst?.[1] && lettersFirst[2] && !/^x$/i.test(lettersFirst[1]) && !code) return [...parts(lettersFirst[1], lexicon), ...parts(lettersFirst[2], lexicon)];
+    const digitsFirst = /^([₹$€£¥]?\d[\d,.:/-]*)(\p{L}{3,})$/u.exec(written);
+    if (digitsFirst?.[1] && digitsFirst[2] && !UNITS.test(digitsFirst[2]) && !code) return [digitsFirst[1], ...parts(digitsFirst[2], lexicon)];
+    return segment(written.toLowerCase(), lexicon)?.map((part, index, all) => {
+      const start = all.slice(0, index).join("").length;
+      return written.slice(start, start + part.length);
+    }) ?? [written];
   }
-  function isMidnight(instant, timeZone) {
-    const parts2 = Temporal.zonedParts(new Date(instant), timeZone);
-    return parts2.hour === 0 && parts2.minute === 0;
-  }
-  function selectSuggestions(items, allTripItems, tripId, limit = 12) {
-    const onTrip = new Set(allTripItems.filter((entry) => entry.tripId === tripId).map((entry) => entry.itemId));
-    const tripsPerItem = /* @__PURE__ */ new Map();
-    for (const entry of allTripItems) {
-      if (entry.tripId === tripId) continue;
-      const trips = tripsPerItem.get(entry.itemId) ?? /* @__PURE__ */ new Set();
-      trips.add(entry.tripId);
-      tripsPerItem.set(entry.itemId, trips);
-    }
-    return items.filter((item) => !onTrip.has(item.id)).map((item) => ({ item, reason: item.essential ? "essential" : "frequent", trips: tripsPerItem.get(item.id)?.size ?? 0 })).filter((suggestion) => suggestion.reason === "essential" || suggestion.trips > 0).sort((a, b) => Number(b.reason === "essential") - Number(a.reason === "essential") || b.trips - a.trips || a.item.name.localeCompare(b.item.name)).slice(0, limit);
-  }
-  function selectJourney(snapshot, trip, now, context) {
-    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const today = Temporal.dateInTimeZone(now, timeZone);
-    const temporal = Temporal.classifyTrip(trip, today);
-    const phase = journeyPhase(trip, today);
-    const packing = selectPacking(snapshot);
-    const timeline = selectTimeline(snapshot, trip, now, phase);
-    const nowIso = now.toISOString();
-    const open = (entry) => !entry.done && entry.at !== void 0 && (entry.kind !== "event" || entry.allDay || (entry.at ?? "") >= nowIso);
-    const nextGroup = timeline.find((group) => group.entries.some(open));
-    const nextEntries = nextGroup?.entries.filter(open) ?? [];
-    const next = nextEntries.find((entry) => !entry.allDay) ?? nextEntries[0];
-    const clock2 = Temporal.zonedParts(now, timeZone);
-    const habits = habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active");
-    return {
-      trip,
-      temporal,
-      phase,
-      today,
-      dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1,
-      ...temporal === "active" ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {},
-      ...temporal === "upcoming" ? { daysUntil: Temporal.dayDistance(today, trip.startDate) } : {},
-      ...temporal === "past" ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {},
-      localHour: clock2.hour,
-      localMinute: clock2.minute,
-      packing,
-      suggestedMode: suggestedMode(phase, packing.summary.counts),
-      things: selectThings(packing, context.mode ?? suggestedMode(phase, packing.summary.counts)),
-      timeline,
-      ...next ? { next } : {},
-      ...phase === "return" ? { leaving: selectLeaving(snapshot, packing) } : {},
-      money: selectMoneySummary(snapshot, now, timeZone),
-      notes: [...snapshot.journalEntries].filter((entry) => entry.type !== "final-reflection").sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 5),
-      pinned: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-      reminders: snapshot.itineraryEvents.filter((event) => {
-        if (event.completed || event.reminderMinutesBefore === void 0) return false;
-        const window2 = reminderWindow(event);
-        return now.getTime() >= window2.triggerMs && now.getTime() <= window2.visibleUntilMs;
-      }).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((event) => ({ kind: "event", id: event.id, title: event.title, done: false, at: event.startsAt, timeZone: Temporal.resolveEventTimeZone(event, trip), ...event.location ? { location: event.location } : {} })),
-      status: selectTripStatus(snapshot, trip, now),
-      suggestions: selectSuggestions(snapshot.items, context.allTripItems, trip.id),
-      habits,
-      glance: selectGlance(snapshot, trip, today, habits),
-      more: {
-        journal: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection").length,
-        goals: snapshot.goals.length,
-        habits: snapshot.habits.length,
-        people: snapshot.encounters.length,
-        places: snapshot.placeVisits.length,
-        reflection: snapshot.journalEntries.some((entry) => entry.type === "final-reflection")
-      }
-    };
-  }
-  function selectFocusTrip(trips, now, unsettled) {
-    const today = (trip) => Temporal.dateInTimeZone(now, trip.timeZone ?? Temporal.systemTimeZone());
-    const status = (trip) => Temporal.classifyTrip(trip, today(trip));
-    const active = trips.filter((trip) => status(trip) === "active").sort((a, b) => a.endDate.localeCompare(b.endDate));
-    if (active[0]) return active[0];
-    const recentPast = trips.filter((trip) => status(trip) === "past" && unsettled.has(trip.id) && Temporal.dayDistance(trip.endDate, today(trip)) <= 14).sort((a, b) => b.endDate.localeCompare(a.endDate));
-    if (recentPast[0]) return recentPast[0];
-    return trips.filter((trip) => status(trip) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
-  }
-  function listText(packing) {
-    const groups = /* @__PURE__ */ new Map();
-    for (const entry of packing.entries) groups.set(groupOf(entry), [...groups.get(groupOf(entry)) ?? [], entry]);
-    return [...groups.entries()].map(([group, entries]) => `${group}: ${entries.map(({ item, tripItem }) => writeThing({
-      name: item.name,
-      quantity: tripItem.quantity,
-      ...tripItem.maybe ? { maybe: true } : {},
-      ...tripItem.notes ? { note: tripItem.notes } : {},
-      ...tripItem.toGet && (tripItem.state === "need" || tripItem.state === "ready") ? { toGet: true } : {}
-    })).join(", ")}`).join("\n");
+  function brokenWord(first, second, lexicon) {
+    if (!/^\p{L}+$/u.test(first) || !/^\p{L}+$/u.test(second)) return false;
+    const a = first.toLowerCase();
+    const b = second.toLowerCase();
+    return lexicon.cost(`${a}${b}`) !== void 0 && (lexicon.cost(a) === void 0 || lexicon.cost(b) === void 0);
   }
 
   // src/application/language/time.ts
@@ -4534,663 +4751,356 @@
     return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(text.replace(match[0], "").replace(CURRENCY_WORD, "")) } : void 0;
   }
 
-  // src/application/reading/intent.ts
-  var CAPTURE_KINDS = ["thing", "task", "event", "expense", "person", "rhythm", "note", "journey", "document"];
-
-  // src/application/reading/kinds.ts
-  var TASK_LEAD = /^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)\s*/i;
-  function moneyOf(raw, spent = false) {
-    return findMoney(raw, (rest) => spent || Boolean(spendingCategoryOf(rest) && !guessItemCategory(rest)));
+  // src/application/things/runs.ts
+  var key2 = (words2) => words2.map(stem).join(" ");
+  var STARTER_NAMES = new Set(STARTER_GROUPS.flatMap(([, examples]) => examples.map((example) => key2(example.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean)))));
+  function itemKnowledge(yours = []) {
+    const names = new Set(yours.map((name) => key2(name.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean))));
+    return { knows: (words2) => {
+      const k = key2(words2);
+      return STARTER_NAMES.has(k) || names.has(k);
+    } };
   }
-  function asThing(raw) {
-    const thing2 = thingFrom(raw);
-    if (!thing2) return { kind: "thing", text: sentence(raw) };
-    const { name, ...rest } = thing2;
-    return { kind: "thing", text: name, ...rest };
-  }
-  function asThings(line) {
-    const text = line.items.map((item) => item.name).join(", ");
-    return { kind: "thing", text, items: line.items, ...line.group ? { group: line.group } : {} };
-  }
-  function asPlannedPayment(text, context) {
-    const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
-    const found = findWhen(body, context);
-    const rest = found?.rest ?? body;
-    const money2 = moneyOf(rest) ?? anyAmount(rest);
-    const title = sentence((money2?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
-    return onOtherDay({
-      kind: "expense",
-      planned: true,
-      text: title || sentence(body),
-      ...money2 ? { amount: money2.amount } : {},
-      ...found ? { when: found.date } : {}
-    }, found);
-  }
-  function asExpense(amount, text, day) {
-    const note = sentence(text);
-    const category = spendingCategoryOf(note);
-    return { kind: "expense", text: note, amount, ...category ? { category } : {}, ...day ? { when: day } : {} };
-  }
-  function asSpending(money2, context) {
-    const found = findWhen(money2.rest, context);
-    return found?.dayFrom ? spentOn(money2.amount, found.rest || money2.rest, found, context) : asExpense(money2.amount, money2.rest);
-  }
-  function spentOn(amount, words2, found, context) {
-    const day = dayGone(found, context);
-    return day ? asExpense(amount, words2, day) : { kind: "expense", planned: true, text: sentence(words2), amount, when: found.date };
-  }
-  function withWhen(kind, text, context, options = {}) {
-    const { found, until: until2 } = kind === "event" ? findWhenAndUntil(text, context, options) : { found: findWhen(text, context, options), until: void 0 };
-    const title = (words2) => sentence(kind === "task" ? words2.replace(TASK_LEAD, "") : words2);
-    if (!found) return { kind, text: title(text) };
-    const hour = kind === "task" && !found.hasTime ? 0 : found.hour;
-    return onOtherDay({
-      kind,
-      text: title(found.rest || text),
-      when: `${found.date}T${pad(hour)}:${pad(found.minute)}`,
-      hasTime: found.hasTime,
-      ...until2 ? { until: until2 } : {}
-    }, found);
-  }
-  function onOtherDay(intent, found) {
-    if (!found?.otherDate || !intent.when) return intent;
-    const shift = Temporal.dayDistance(found.date, found.otherDate);
-    return orElse(intent, {
-      ...intent,
-      when: `${found.otherDate}${intent.when.slice(10)}`,
-      ...intent.until ? { until: Temporal.addDays(intent.until, shift) } : {}
-    });
-  }
-  function orElse(guess, other) {
-    const { alternative, ...reading } = other;
-    return { ...guess, alternative: reading };
-  }
-  function captureAs(input, kind, context) {
-    const text = tidy(input);
-    switch (kind) {
-      case "thing": {
-        const line = parseThingsLine(text);
-        return line ? asThings(line) : asThing(text);
-      }
-      case "note":
-        return { kind, text: sentence(text) };
-      case "rhythm":
-        return asCheckIn(text, context) ?? asHabit(text) ?? asHope(text) ?? { kind, text: sentence(text) };
-      case "person":
-        return asVisit(text, context) ?? asPerson(text, context) ?? asPersonLoosely(text, context);
-      case "journey":
-        return asJourney(NEW_JOURNEY.exec(text)?.[1] ?? text, context);
-      case "document":
-        return asDocument(text);
-      // Chosen as a plan or to-do by hand, a bare number at the end is its hour: "coffee 4".
-      case "task":
-        return withWhen("task", text, context, { trailingHour: true });
-      case "event":
-        return withWhen("event", text, context, { trailingHour: true });
-      case "expense": {
-        const money2 = moneyOf(text) ?? anyAmount(text);
-        return money2 ? asSpending({ ...money2, rest: money2.rest || text }, context) : { kind, text: sentence(text) };
-      }
-    }
-  }
-  var HOPE = /^(?:i\s*|i['’]?m\s+|i\s+am\s+)?(?:hope|hoping|wish|wishing|would love|['’]d love|really want|dream|dreaming)\s+(?:to|of)\s+(.+)$/i;
-  var HABIT_TRAILING = /\s*(?:,\s*)?(daily|every ?day|each day|every (?:morning|evening|night)|weekly|every ?week|once a week)\s*$/i;
-  var HABIT_LEADING = /^(?:every|each)\s+(day|morning|evening|night|week)\s*[:,-]?\s+(.+)$/i;
-  function habitParts(text) {
-    const leading = HABIT_LEADING.exec(text);
-    if (leading?.[1] && leading[2]) return { title: tidy(leading[2]), cadence: leading[1].toLowerCase() === "week" ? "weekly" : "daily" };
-    const trailing = HABIT_TRAILING.exec(text);
-    if (trailing?.[1] && trailing.index > 0) return { title: tidy(text.slice(0, trailing.index)), cadence: /week/i.test(trailing[1]) ? "weekly" : "daily" };
-    return void 0;
-  }
-  function asHabit(text) {
-    const parts2 = habitParts(text);
-    return parts2 ? { kind: "rhythm", text: sentence(parts2.title), cadence: parts2.cadence } : void 0;
-  }
-  function asHope(text) {
-    const hope = HOPE.exec(text);
-    return hope?.[1] ? { kind: "rhythm", text: sentence(hope[1]) } : void 0;
-  }
-  var MET = /^(?:met|ran into|bumped into|made friends with)\s+(.+)$/i;
-  var EXPECT = /^(meet|meeting|staying with|stay with|(?:breakfast|lunch|dinner|coffee|tea|drinks|chai) with)\s+(.+)$/i;
-  var NOT_A_NAME = /^(?:the|a|an|my|our|your|his|her|their|some|someone|people|everyone)\b/i;
-  var NAME_END = /\s+(?:at|in|near|from|by|for|who|about|over|on)\s+|\s[-–—]\s|,\s*(?![A-Z][a-z]*\s*(?:,|and\b|$))|:\s*/;
-  function splitNames(text) {
-    const end = NAME_END.exec(text);
-    const head = end ? text.slice(0, end.index) : text;
-    const rest = end ? text.slice(end.index + end[0].length) : "";
-    const names = head.split(/\s*(?:,|&|\band\b)\s*/i).map((name) => tidy(name)).filter(Boolean).map((name) => name.split(/\s+/).map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1)).join(" "));
-    return { names, rest: tidy(rest), joiner: end ? end[0].trim().toLowerCase() : "" };
-  }
-  function asPerson(text, context) {
-    const met = MET.exec(text);
-    if (met?.[1] && !NOT_A_NAME.test(met[1])) {
-      const found = findWhen(met[1], context, { words: text });
-      const day = found ? dayGone(found, context) : void 0;
-      const { names, rest, joiner } = splitNames(found?.rest || met[1]);
-      if (!names.length || names.some((name) => name.split(" ").length > 4 || /\d/.test(name))) return void 0;
-      return {
-        kind: "person",
-        text: names.join(", "),
-        names,
-        ...rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {},
-        ...found && day && (found.dayFrom || found.hasTime) ? { when: `${day}T${pad(found.hour)}:${pad(found.minute)}`, hasTime: found.hasTime } : {}
-      };
-    }
-    const expect = EXPECT.exec(text);
-    if (expect?.[1] && expect[2]) {
-      const { found, until: until2 } = findWhenAndUntil(expect[2], context, { trailingHour: true, words: text });
-      const body = found?.rest ?? expect[2];
-      if (NOT_A_NAME.test(body)) return void 0;
-      const { names, rest, joiner } = splitNames(body);
-      if (!names.length || names.some((name) => name.split(" ").length > 3 || /\d/.test(name))) return void 0;
-      const verb = expect[1].toLowerCase() === "meeting" ? "meet" : expect[1].toLowerCase() === "stay with" ? "staying with" : expect[1].toLowerCase();
-      return onOtherDay({
-        kind: "person",
-        expected: true,
-        text: names.join(", "),
-        names,
-        planTitle: sentence(`${verb} ${names.join(" and ")}`),
-        ...rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {},
-        ...found ? { when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`, hasTime: found.hasTime } : {},
-        ...until2 ? { until: until2 } : {}
-      }, found);
-    }
-    return void 0;
-  }
-  function personIn(text, context) {
-    return asPerson(tidy(text), context);
-  }
-  function asPersonLoosely(text, context) {
-    const { found, until: until2 } = findWhenAndUntil(text, context, { trailingHour: true });
-    if (found) {
-      const { names, rest, joiner } = splitNames(found.rest || text);
-      const list = names.length ? names : [sentence(found.rest || text)];
-      return onOtherDay({
-        kind: "person",
-        expected: true,
-        text: list.join(", "),
-        names: list,
-        planTitle: sentence(`meet ${list.join(" and ")}`),
-        ...rest && joiner === "at" ? { place: rest } : {},
-        when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`,
-        hasTime: found.hasTime,
-        ...until2 ? { until: until2 } : {}
-      }, found);
-    }
-    const { name, detail } = splitDetail(text);
-    return { kind: "person", text: sentence(name), names: [sentence(name)], ...detail ? { detail } : {} };
-  }
-  function splitDetail(text) {
-    const match = /^(.+?)\s*(?:\s[-–—]\s|:|,)\s*(.+)$/.exec(text.trim());
-    return match?.[1] && match[2] ? { name: match[1].trim(), detail: match[2].trim() } : { name: text.trim() };
-  }
-  function parseHabit(text) {
-    const title = text.trim();
-    return habitParts(title) ?? { title, cadence: "flexible" };
-  }
-  function guessDocumentKind(text) {
-    if (/\bpassport\b/i.test(text)) return "passport";
-    if (/\b(?:ticket|boarding pass|e-?ticket|pnr)\b/i.test(text)) return "ticket";
-    if (/\b(?:booking|reservation|voucher|confirmation)\b/i.test(text)) return "booking";
-    if (/\binsurance\b/i.test(text)) return "insurance";
-    if (/\b(?:permit|visa|licen[cs]e)\b/i.test(text)) return "permit";
-    return "other";
-  }
-  var NEW_JOURNEY = /^(?:new|start a|plan a)\s+(?:journey|trip)\b\s*[:\-]?\s*(.*)$/i;
-  function asJourney(words2, context) {
-    const { found, until: until2 } = findWhenAndUntil(words2, context);
-    const name = sentence((found?.rest ?? words2).replace(/^(?:to|for)\s+/i, ""));
-    return { kind: "journey", text: name || "New journey", ...found ? { when: found.date, until: until2 ?? found.date } : {} };
-  }
-  var DOCUMENT_WORD = /\b(?:passport|visa|tickets?|boarding pass|e-?ticket|pnr|booking|reservation|voucher|confirmation|insurance|permit|licen[cs]e|id card|aadhaar|pan card)\b/i;
-  var DOCUMENT_MARKER = /(?:\b(?:no\.?|number|ref(?:erence)?|pnr|code|expires?|expiry|valid (?:till|until|to))\b|#)/i;
-  var REFERENCE = /\b(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{4,}\b/gi;
-  var EXPIRES = /\b(?:expires?|expiry|exp\.?|valid (?:till|until|to))\s*(?:on\s+|in\s+)?(.+)$/i;
-  var DOCUMENT_TITLES = { passport: "Passport", ticket: "Ticket", booking: "Booking", insurance: "Insurance", permit: "Permit", other: "Document" };
-  function referenceIn(text) {
-    return [...text.matchAll(REFERENCE)].map((match) => match[0]).find((token2) => !/^\d{1,2}-\d{1,2}$/.test(token2) && !/^\d{4}$/.test(token2));
-  }
-  function asDocument(text) {
-    const body = tidy(text.replace(/^(?:document|doc)\s*[:\-]\s*/i, ""));
-    const expiry = EXPIRES.exec(body);
-    const before = expiry ? tidy(body.slice(0, expiry.index)) : body;
-    const reference = referenceIn(before);
-    const documentKind = guessDocumentKind(body);
-    const words2 = tidy((reference ? before.replace(reference, " ") : before).replace(/(?:\b(?:no\.?|number|ref(?:erence)?|code|pnr)\b|#)\s*[:\-]?/gi, " "));
-    return {
-      kind: "document",
-      text: sentence(words2) || DOCUMENT_TITLES[documentKind],
-      documentKind,
-      ...reference ? { reference: reference.toUpperCase() } : {},
-      ...expiry?.[1] ? { expires: tidy(expiry[1]) } : {}
+  var NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, a: 1, an: 1 };
+  var MEASURES = /^(?:pairs?|sets?|packets?|pieces?|pcs)$/;
+  var SPLIT_COSTS = { known: 0.5, describing: 0.5, describingThing: 0.6, unknown: 1, unknownMore: 0.5 };
+  function splitThings(words2, knowledge, COST = SPLIT_COSTS) {
+    const stretches = [];
+    let current = { words: [] };
+    const close = () => {
+      if (current.words.length) stretches.push(current);
+      current = { words: [] };
     };
-  }
-  var KEPT = /^(?:did|done|kept|finished|✓|✔)\s*[:\-]?\s*(.+)$|^(.+?)\s*(?:done|✓|✔)$/i;
-  function pastOf(said, title) {
-    const [typed = "", ...rest] = said.split(" ");
-    const [word = "", ...others] = title.split(" ");
-    if (rest.join(" ") !== others.join(" ") || word.length < 2) return false;
-    return typed === `${word}ed` || typed === `${word}d` || typed === `${word}${word.slice(-1)}ed` || word.endsWith("y") && typed === `${word.slice(0, -1)}ied`;
-  }
-  function asCheckIn(text, context) {
-    if (!context.habits?.length) return void 0;
-    const found = findWhen(text, context);
-    const words2 = found?.dayFrom ? found.rest : text;
-    const kept = KEPT.exec(words2);
-    const said = tidy(kept?.[1] ?? kept?.[2] ?? words2).toLowerCase().replace(/^(?:my|the|some)\s+/, "");
-    const habit = context.habits.find((title) => {
-      const name = title.toLowerCase();
-      const same2 = said === name || said.startsWith(`${name} `) || name.startsWith(`${said} `);
-      return kept ? same2 : pastOf(said, name);
-    });
-    if (!habit) return void 0;
-    const day = found?.dayFrom ? dayGone(found, context) : void 0;
-    return { kind: "rhythm", checkIn: true, text: habit, ...day ? { when: day } : {} };
-  }
-  var VISITED = /^(?:visited|been to|went to see)\s+(.+)$/i;
-  function asVisit(text, context) {
-    const visited = VISITED.exec(text);
-    if (!visited?.[1]) return void 0;
-    const found = findWhen(visited[1], context);
-    const day = found?.dayFrom ? dayGone(found, context) : void 0;
-    const place = sentence(found?.dayFrom ? found.rest : visited[1]);
-    if (!place) return void 0;
-    return { kind: "person", visited: true, text: place, place, ...day ? { when: `${day}T12:00` } : {} };
-  }
-  var BUDGET = /^(?:(?:trip|journey|total|my|our|the)\s+)?budget(?:\s+is|\s+of)?\s*[:\-]?\s*(.+)$|^(.+?)\s+budget$/i;
-  var BUDGET_AMOUNT = /^(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:₹|rs\.?|inr|rupees|dollars|euros|usd|eur)?$/i;
-  function asBudget(text) {
-    const budget = BUDGET.exec(text);
-    const amount = BUDGET_AMOUNT.exec(tidy(budget?.[1] ?? budget?.[2] ?? ""));
-    if (!amount?.[1]) return void 0;
-    const value = parseAmount(amount[1]) * (amount[2] ? 1e3 : 1);
-    return value > 0 ? { kind: "expense", budget: true, text: "Budget", amount: value } : void 0;
-  }
-
-  // src/application/act.ts
-  var AMOUNT = String.raw`(?:₹|rs\.?|\$|€|£|¥)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(?:₹|rs\.?|rupees|dollars|euros)?`;
-  var VERBS = [
-    ["pack", /^packed\s+(.+)$|^(.+?)\s+(?:is\s+|are\s+)?packed$/i],
-    ["unpack", /^unpack(?:ed)?\s+(.+)$|^(.+?)\s+(?:is\s+|are\s+)?unpacked$/i],
-    ["remove", /^(?:remove|delete|take off)\s+(.+?)(?:\s+from\s+(?:the\s+|my\s+)?(?:list|things|plans|money|bag))?$/i],
-    ["rename", /^rename\s+(.+?)\s+(?:to|as)\s+(.+)$/i],
-    ["quantity", /^(?:make|set)\s+(.+?)\s+(?:to\s+)?(\d{1,3})$|^(\d{1,3})\s+(.+?),?\s+not\s+\d{1,3}$/i],
-    ["move", /^(?:move|shift|push)\s+(.+?)\s+to\s+(.+)$/i],
-    ["amount", new RegExp(String.raw`^(.+?)\s+(?:was|cost|costs|is|came to)\s+(?:actually\s+|only\s+)?${AMOUNT}(?:,?\s*not\s+.+)?$|^change\s+(.+?)\s+to\s+${AMOUNT}$`, "i")],
-    ["done", /^(?:done|did|finished|completed)\s*[:\-]?\s+(.+)$|^(.+?)\s+(?:is\s+)?(?:done|finished|completed)$/i],
-    ["cancel", /^(?:cancel|call off|scrap)\s+(.+)$|^(.+?)\s+(?:is\s+)?(?:cancelled|canceled|off)$/i],
-    ["met", /^met\s+(.+)$/i],
-    ["paid", new RegExp(String.raw`^paid\s+(?:for\s+)?(.+?)(?:\s+${AMOUNT})?$|^(.+?)\s+(?:is\s+)?paid$`, "i")]
-  ];
-  var QUESTION = /^(?:how|what|what's|whats|when|where|who|which|any|anything)\b|\?$/i;
-  var AFTER_NAMES = /\s+(?:at|in|near|from|by|for|on|over|yesterday|today|tonight|this|last)\b.*$|\s[-–—]\s.*$|,.*$/i;
-  var clean = (words2) => words2.toLowerCase().replace(/[’]/g, "'").replace(/^(?:the|my|our|a|an)\s+/, "").replace(/\s+/g, " ").trim();
-  var amountOf = (digits, thousands) => digits ? Number(digits.replace(/,/g, "")) * (thousands ? 1e3 : 1) : void 0;
-  function parseAct(input, context) {
-    const text = input.trim().replace(/[.!]+$/, "");
-    if (QUESTION.test(text)) return void 0;
-    for (const [verb, pattern] of VERBS) {
-      const match = pattern.exec(text);
-      if (!match) continue;
-      const act = actFrom(verb, match, context);
-      if (act && act.target) return act;
-    }
-    return void 0;
-  }
-  function actFrom(verb, match, context) {
-    switch (verb) {
-      case "rename":
-        return match[1] && match[2] ? { verb, target: clean(match[1]), to: match[2].trim() } : void 0;
-      case "quantity": {
-        const target = match[1] ?? match[4];
-        const count = Number(match[2] ?? match[3]);
-        return target && count > 0 ? { verb, target: clean(target), amount: count } : void 0;
+    for (let at = 0; at < words2.length; at += 1) {
+      const written = words2[at] ?? "";
+      const lower = written.toLowerCase();
+      const count = /^\d{1,3}$/.test(lower) ? Number(lower) : /^x\d{1,3}$/.test(lower) ? void 0 : NUMBER_WORDS[lower];
+      const roles2 = grammarOf(lower);
+      if (count !== void 0 && words2[at + 1] && !grammarOf((words2[at + 1] ?? "").toLowerCase()).length) {
+        close();
+        if (lower !== "a" && lower !== "an") current.quantity = count;
+        continue;
       }
-      case "move": {
-        if (!match[1] || !match[2]) return void 0;
-        const when2 = whenIn(match[2], context);
-        if (when2 && !when2.rest && (when2.date || when2.hour !== void 0)) {
-          return { verb, target: clean(match[1]), when: { ...when2.date ? { date: when2.date } : {}, ...when2.hour !== void 0 ? { hour: when2.hour, minute: when2.minute ?? 0 } : {} } };
+      const after = /^x(\d{1,3})$/.exec(lower);
+      if (after?.[1]) {
+        current.quantity = Number(after[1]);
+        close();
+        continue;
+      }
+      if (MEASURES.test(lower) && words2[at + 1]?.toLowerCase() === "of") {
+        at += 1;
+        continue;
+      }
+      if (roles2.length && lower !== "of" && !roles2.every((role) => role === "general")) {
+        close();
+        continue;
+      }
+      current.words.push(written);
+    }
+    close();
+    const things = [];
+    for (const stretch of stretches) {
+      const lower = stretch.words.map((word) => word.toLowerCase());
+      const n = lower.length;
+      const best = [{ cost: 0, from: -1 }];
+      for (let end = 1; end <= n; end += 1) {
+        best[end] = { cost: Infinity, from: -1 };
+        for (let start = Math.max(0, end - 3); start < end; start += 1) {
+          const phrase = lower.slice(start, end);
+          const head = phrase.slice(-1);
+          const cost = knowledge.knows(phrase) ? COST.known : phrase.length === 1 ? COST.unknown : knowledge.knows(head) ? COST.known + phrase.slice(0, -1).reduce((sum2, word) => sum2 + (knowledge.knows([word]) ? COST.describingThing : COST.describing), 0) : COST.unknown + COST.unknownMore * (phrase.length - 1);
+          const total = (best[start]?.cost ?? Infinity) + cost;
+          if (total < (best[end]?.cost ?? Infinity)) best[end] = { cost: total, from: start };
         }
-        return { verb, target: clean(match[1]), to: match[2].trim() };
       }
-      case "amount": {
-        const target = match[1] ?? match[4];
-        const amount = amountOf(match[2] ?? match[5], match[3] ?? match[6]);
-        return target && amount ? { verb, target: clean(target), amount } : void 0;
-      }
-      case "paid": {
-        const target = match[1] ?? match[4];
-        const amount = amountOf(match[2], match[3]);
-        return target ? { verb, target: clean(target), ...amount ? { amount } : {} } : void 0;
-      }
-      case "met":
-        return match[1] ? { verb, target: clean(match[1].replace(AFTER_NAMES, "")) } : void 0;
-      default: {
-        const target = match[1] ?? match[2];
-        return target ? { verb, target: clean(target) } : void 0;
-      }
+      const cuts = [];
+      for (let end = n; end > 0; end = best[end]?.from ?? 0) cuts.unshift([best[end]?.from ?? 0, end]);
+      cuts.forEach(([start, end], index) => {
+        const name = stretch.words.slice(start, end).join(" ");
+        things.push({ name, ...index === 0 && stretch.quantity !== void 0 && stretch.quantity > 1 ? { quantity: stretch.quantity } : {} });
+      });
     }
+    return things.length >= 2 ? things : void 0;
   }
 
-  // src/application/ask.ts
-  var PARTS = {
-    days: "days",
-    plans: "days",
-    timeline: "days",
-    schedule: "days",
-    itinerary: "days",
-    calendar: "days",
-    people: "company",
-    places: "company",
-    "people and places": "company",
-    "people & places": "company",
-    company: "company",
-    money: "money",
-    spending: "money",
-    expenses: "money",
-    budget: "money",
-    things: "things",
-    packing: "things",
-    "packing list": "things",
-    bag: "things",
-    rhythm: "rhythm",
-    habits: "rhythm",
-    intentions: "rhythm",
-    journal: "journal",
-    notes: "journal",
-    diary: "journal"
-  };
-  var PLACES = {
-    home: "home",
-    journeys: "journeys",
-    "all journeys": "journeys",
-    trips: "journeys",
-    "your things": "library",
-    "my things": "library",
-    library: "library",
-    settings: "settings",
-    inbox: "inbox",
-    everyone: "people",
-    documents: "documents",
-    docs: "documents",
-    guide: "guide",
-    help: "guide",
-    "how ayana works": "guide"
-  };
-  var ASKING = /^(?:how|what|what's|whats|when|where|who|who's|whos|which|any|anything|do|did|open|go|show|take me|jump|switch)\b/i;
-  var GO = /^(?:open|go to|goto|go|show me|show|take me to|jump to|switch to)\s+(?:the\s+|my\s+)?(.+)$/i;
-  var SPENT = /^(?:how much|what(?:'s|s| is| did| have)?|show me)\b.*\b(?:spen[dt]|spending|paid|cost)\b|^how much\s+(?:on|for)\b/i;
-  var FILLER = /\b(?:so far|in total|altogether|this (?:trip|journey)|on this (?:trip|journey)|here)\b/gi;
-  var ON = /\b(?:on|for)\s+(?:the\s+|my\s+)?([a-z][a-z &'-]*?)\s*$/i;
-  var DAY = /^(?:what(?:'s|s| is)?\s+(?:on\s+|happening\s+|planned\s+|up\s+|the plan\s+)?(?:for\s+)?|what am i doing\s+|what do i have\s+|anything\s+(?:on\s+|planned\s+)?(?:for\s+)?|show me\s+)(.+)$/i;
-  var NEXT = /^(?:what(?:'s|s| is)\s+(?:next|coming up)|what now)$/i;
-  var LEFT = /^what(?:'s|s| is)\s+(?:still\s+)?(?:left|remaining)(?:\s+to\s+(?:pack|get))?$|^what (?:haven't i|have i not|do i still need to|still needs to be) pack(?:ed)?$|^(?:anything|what(?:'s|s| is)?)\s+(?:still\s+)?(?:left\s+)?to pack$|^what(?:'s|s| is) not packed$/i;
-  var OWED = /^(?:what|how much)\s+(?:do|does|did)\s+(?:i|we)\s+(?:still\s+)?(?:owe|have to pay|need to pay)\b|^do (?:i|we) (?:still )?owe\b|^what(?:'s|s| is)\s+(?:still\s+)?(?:to pay|owed|unpaid|due)$|^who (?:do|does) (?:i|we) (?:still\s+)?(?:owe|have to pay)\b/i;
-  var TODO = /^what(?:'s|s| is)\s+(?:left\s+|still\s+)?to do$|^what do i (?:still\s+)?(?:have|need) to do\b|^any\s+to-?dos?$|^what(?:'s|s| is) overdue$/i;
-  var MEETING = /^who(?:'s|s| is| am i| are we| do i| will i)?\s+(?:meeting|seeing|expected|coming|meet|see)\b/i;
-  var normalize = (text) => text.toLowerCase().replace(/[’]/g, "'").replace(/[?!.]+$/, "").replace(/\s+/g, " ").trim();
-  var escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  function parseAsk(input, context) {
-    const text = normalize(input);
-    if (!ASKING.test(text)) return void 0;
-    const go = GO.exec(text);
-    if (go?.[1]) {
-      const place = destination(go[1], context);
-      if (place) return place;
+  // src/application/things/grouping.ts
+  var STARTER = STARTER_GROUPS;
+  var GROUP_NEAR2 = 0.65;
+  var GROUP_SURE = 0.85;
+  var GROUP_NEAR_IN_MEANING = 0.8;
+  var GROUP_MARGIN2 = 0.1;
+  var LINE_SHARE = 2 / 3;
+  var NEIGHBOURS = 2;
+  function wordsOf(name) {
+    return name.toLowerCase().split(/[^\p{L}]+/u).filter((word) => word.length > 1 && !grammarOf(word).length);
+  }
+  var slipsAllowed2 = (word) => word.length < 5 ? 0 : word.length < 8 ? 1 : 2;
+  function grouper({ library = [], meaning }, limits = {}) {
+    const { near: NEAR = GROUP_NEAR2, nearInMeaning: NEAR_IN_MEANING = GROUP_NEAR_IN_MEANING, sure: SURE = GROUP_SURE, margin: MARGIN = GROUP_MARGIN2 } = limits;
+    const nearWords = (a, b, byMeaning) => {
+      const [x, y] = [stem(a), stem(b)];
+      if (a === b) return 1;
+      if (x === y) return 0.98;
+      const most = Math.min(slipsAllowed2(x), slipsAllowed2(y));
+      if (most && slipDistance(x, y, most) <= most) return 0.95;
+      if (x.length >= 4 && y.length >= 4 && soundKey(x) === soundKey(y)) return 0.95;
+      if (Math.min(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x))) return 0.9;
+      return meaning && byMeaning ? Math.max(0, meaning.similarity(a, b), meaning.similarity(x, y)) : 0;
+    };
+    const near = (a, b, byMeaning = false) => {
+      if (!a.length || !b.length) return 0;
+      if (a.length > 1 && b.length === 1 && a.join("") === b[0]) return 1;
+      if (b.length > 1 && a.length === 1 && b.join("") === a[0]) return 1;
+      const across = (x, y) => x.reduce((sum2, word) => sum2 + Math.max(...y.map((other2) => nearWords(word, other2, byMeaning))), 0) / x.length;
+      const one = across(a, b);
+      const other = across(b, a);
+      return one + other > 0 ? 2 * one * other / (one + other) : 0;
+    };
+    const yours = /* @__PURE__ */ new Map();
+    for (const { name, group } of library) {
+      const words2 = wordsOf(name);
+      if (words2.length && group.trim()) yours.set(group, [...yours.get(group) ?? [], words2]);
     }
-    const { tripId, words: words2 } = journeyIn(text, context);
-    const about = tripId ? { tripId } : {};
-    if (NEXT.test(words2)) return { kind: "next", ...about };
-    if (LEFT.test(words2)) return { kind: "left", ...about };
-    if (OWED.test(words2)) return { kind: "owed", ...about };
-    if (TODO.test(words2)) return { kind: "todo", ...about };
-    if (MEETING.test(words2)) return { kind: "meeting", ...about };
-    if (SPENT.test(words2)) return { ...spentAsk(words2, context), ...about };
-    const asked = DAY.exec(words2)?.[1];
-    const day = asked ? dayIn(asked, context) : void 0;
-    return day && !day.rest ? { kind: "day", date: day.date, ...about } : void 0;
-  }
-  function spentAsk(text, context) {
-    const plain2 = text.replace(FILLER, " ").replace(/\s+/g, " ").trim();
-    const day = dayIn(plain2, context);
-    const words2 = day?.rest ?? plain2;
-    const on = ON.exec(words2)?.[1]?.trim();
-    return { kind: "spent", ...on ? { on } : {}, ...day ? { day: day.date } : {} };
-  }
-  function journeyIn(text, context) {
-    for (const journey of [...context.journeys].sort((a, b) => b.name.length - a.name.length)) {
-      const name = normalize(journey.name);
-      if (!name) continue;
-      const named = new RegExp(String.raw`\s+(?:in|on|for|during|at)\s+(?:the\s+|my\s+)?${escape(name)}(?:\s+(?:trip|journey))?(?=\s|$)`, "i").exec(text);
-      if (named) return { tripId: journey.id, words: `${text.slice(0, named.index)}${text.slice(named.index + named[0].length)}`.trim() };
-    }
-    return { words: text };
-  }
-  function destination(words2, context) {
-    const part = PARTS[words2];
-    if (part === "company" && !context.inJourney && (words2 === "people" || words2 === "company")) return { kind: "go", place: "people" };
-    if (part) return { kind: "go", part };
-    const place = PLACES[words2];
-    if (place) return { kind: "go", place };
-    for (const journey of [...context.journeys].sort((a, b) => b.name.length - a.name.length)) {
-      const name = normalize(journey.name);
-      if (!name || !(words2 === name || words2.startsWith(`${name} `) || words2.startsWith(`${name}'s `))) continue;
-      const rest = words2.slice(name.length).replace(/^'s/, "").trim();
-      if (!rest) return { kind: "go", tripId: journey.id };
-      const named = PARTS[rest];
-      if (named) return { kind: "go", tripId: journey.id, part: named };
-    }
-    const partial = context.journeys.find((journey) => normalize(journey.name).startsWith(words2));
-    return partial ? { kind: "go", tripId: partial.id } : void 0;
-  }
-
-  // src/application/reading/explicit.ts
-  var PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person|journey|trip|document|doc)\s*[:\-]\s*/i;
-  var PREFIXED = {
-    note: "note",
-    task: "task",
-    todo: "task",
-    pack: "thing",
-    thing: "thing",
-    plan: "event",
-    event: "event",
-    spent: "expense",
-    expense: "expense",
-    goal: "goal",
-    intention: "goal",
-    habit: "rhythm",
-    person: "person",
-    journey: "journey",
-    trip: "journey",
-    document: "document",
-    doc: "document"
-  };
-  function prefixed(text) {
-    const prefix = PREFIX.exec(text);
-    const kind = prefix ? PREFIXED[prefix[1]?.toLowerCase() ?? ""] : void 0;
-    return prefix && kind ? { kind, rest: tidy(text.slice(prefix[0].length)) } : void 0;
-  }
-  function asPrefixed({ kind, rest }, context) {
-    if (!rest) return void 0;
-    return kind === "goal" ? { kind: "rhythm", text: sentence(rest) } : captureAs(rest, kind, context);
-  }
-  function inOwnWords(text, context) {
-    const journey = NEW_JOURNEY.exec(text);
-    if (journey) return asJourney(journey[1] ?? "", context);
-    if (DOCUMENT_WORD.test(text) && referenceIn(text) && DOCUMENT_MARKER.test(text)) return asDocument(text);
-    return asCheckIn(text, context) ?? asVisit(text, context) ?? asBudget(text);
-  }
-  var REMIND = /\s*[,;]?\s*(?:and\s+)?remind me(?:\s+(\d{1,3}|an?|one|half an?)\s*(minutes?|mins?|m|hours?|hrs?|h))?(?:\s+(?:before|earlier|ahead))?\s*$/i;
-  function reminderIn(text) {
-    const match = REMIND.exec(text);
-    if (!match || match.index === 0) return void 0;
-    const count = !match[1] || !match[2] ? void 0 : /^half/i.test(match[1]) ? 0.5 : COUNTS[match[1].toLowerCase()] ?? Number(match[1]);
-    return { head: text.slice(0, match.index), minutes: count === void 0 ? 30 : Math.round(count * (/^h/i.test(match[2] ?? "") ? 60 : 1)) };
-  }
-  function remindable(intent) {
-    return Boolean(intent?.hasTime && (intent.kind === "event" || intent.kind === "person" && intent.expected));
-  }
-  function newKindOffer(read, text, context) {
-    if (read.kind !== "document" && DOCUMENT_WORD.test(text) && referenceIn(text)) return asDocument(text);
-    if (context.noJourney && read.kind === "event" && read.until && read.when) return { kind: "journey", text: read.text, when: read.when.slice(0, 10), until: read.until };
-    return void 0;
-  }
-  function withNewKinds(read, text, context) {
-    if (read.alternative) return read;
-    const offer = newKindOffer(read, text, context);
-    return offer ? orElse(read, offer) : read;
-  }
-
-  // src/application/rules/rules.ts
-  var rulesEngine = {
-    name: "rules",
-    read(text, context, options = {}) {
-      if (!text.trim()) return { as: "nothing" };
-      if (options.chosen) return { as: "keep", intent: options.chosen };
-      if (options.kind) return { as: "keep", intent: captureAs(text, options.kind, context) };
-      const ask = parseAsk(text, context);
-      if (ask) return { as: "ask", ask };
-      const keep = parseCapture(text, context);
-      const act = context.inJourney ? parseAct(text, context) : void 0;
-      if (act) return { as: "act", act, ...keep ? { otherwise: keep } : {} };
-      return keep ? { as: "keep", intent: keep } : { as: "nothing" };
-    }
-  };
-  var TASK_VERBS = [
-    "call",
-    "email",
-    "mail",
-    "book",
-    "buy",
-    "pay",
-    "confirm",
-    "cancel",
-    "renew",
-    "print",
-    "send",
-    "pick up",
-    "pickup",
-    "return",
-    "collect",
-    "check in",
-    "check-in",
-    "check out",
-    "check-out",
-    "submit",
-    "apply",
-    "message",
-    "text",
-    "whatsapp",
-    "order",
-    "reserve",
-    "exchange",
-    "withdraw",
-    "top up",
-    "recharge",
-    "download",
-    "upload",
-    "fill",
-    "sign",
-    "schedule",
-    "ask",
-    "tell",
-    "find",
-    "get",
-    "change",
-    "update",
-    "backup",
-    "back up",
-    "remind",
-    "water the",
-    "lock",
-    "drop off"
-  ];
-  var TASK_PATTERN = new RegExp(String.raw`^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)?\s*(${TASK_VERBS.map((verb) => verb.replace(/[-]/g, "\\-")).join("|")})\b`, "i");
-  var BEFORE_TRIP = /^before\s+(?:i|we)\s+(?:go|leave)\s*[:,-]?\s*(.+)$|^(.+?)\s+before\s+(?:i|we)\s+(?:go|leave)$/i;
-  var SPENT2 = /^(?:spent|paid)\s+(.+)$/i;
-  var TIME_SPENT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)\b/i;
-  var MEAL = /\b(?:breakfast|brunch|lunch|dinner|supper|drinks)\b/i;
-  var BOOKED = /\b(?:tickets?|pass(?:es)?|visas?|insurance|bookings?|reservations?|sim\s+recharge)\b/i;
-  function parseCapture(input, context) {
-    const text = tidy(input);
-    const reminder = reminderIn(text);
-    const reminded = reminder ? readCapture(reminder.head, context) : void 0;
-    const read = reminder && remindable(reminded) && reminded ? { ...reminded, remind: reminder.minutes } : reminded ?? readCapture(text, context);
-    return read && withNewKinds(read, text, context);
-  }
-  function looksLikeList(text, context) {
-    if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
-    if (CURRENCY_WORD.test(text)) return false;
-    if (spansDays(text)) return false;
-    const when2 = findWhen(text, context);
-    if (when2?.hasTime) return false;
-    const body = GROUP_HEADING.exec(text)?.[2] ?? text;
-    const parts2 = body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS);
-    return parts2.every((part) => part.trim().split(/\s+/).length <= 5);
-  }
-  function readCapture(input, context) {
-    let text = tidy(input);
-    if (!meaningful(text)) return void 0;
-    const prefix = prefixed(text);
-    if (prefix) {
-      text = prefix.rest;
-      if (prefix.kind === "goal" && !text) return void 0;
-      if (text) return asPrefixed(prefix, context);
-    }
-    const own = inOwnWords(text, context);
-    if (own) return own;
-    const before = BEFORE_TRIP.exec(text);
-    if (before) {
-      const task = tidy((before[1] ?? "") || (before[2] ?? ""));
-      if (task) return { ...withWhen("task", task, context), beforeTrip: true };
-    }
-    const person2 = asPerson(text, context);
-    if (person2) return person2;
-    const hope = asHope(text) ?? asHabit(text);
-    if (hope) return hope;
-    if (looksLikeList(text, context) && !TASK_PATTERN.test(text)) {
-      const line = parseThingsLine(text);
-      if (line) return asThings(line);
-    }
-    if (/^(?:pay|owe)\b/i.test(text)) return asPlannedPayment(text, context);
-    const spent = SPENT2.exec(text);
-    const paid = spent?.[1] ? moneyOf(spent[1], true) : void 0;
-    if (paid && paid.amount > 0 && !TIME_SPENT.test(paid.rest)) return asSpending(paid, context);
-    const bought = /^(?:bought|got|picked up)\s+(?:a\s+|an\s+|some\s+)?(.+)$/i.exec(text);
-    if (bought?.[1] && !moneyOf(text)) return { ...asThing(bought[1]), acquired: true };
-    const money2 = moneyOf(text);
-    if (money2 && money2.amount > 0) {
-      if (money2.bareAfter && Number.isInteger(money2.amount) && money2.amount <= 12) {
-        const time = withWhen("event", text, context, { trailingHour: true });
-        return MEAL.test(money2.rest) ? orElse(time, asSpending(money2, context)) : orElse(asSpending(money2, context), time);
+    const starter = STARTER.map(([group, examples]) => [group, examples.map(wordsOf)]);
+    const starterOf = (words2) => {
+      const scored = starter.map(([group, examples]) => ({ group, score: Math.max(0, ...examples.map((example) => near(words2, example))) })).sort((x, y) => y.score - x.score);
+      return scored[0] && scored[0].score >= SURE ? scored[0].group : void 0;
+    };
+    const standsFor = /* @__PURE__ */ new Map();
+    for (const [group, things] of yours) {
+      if (starter.some(([name]) => name === group)) {
+        standsFor.set(group, group);
+        continue;
       }
-      return asSpending(money2, context);
-    }
-    const day = findWhen(text, context);
-    const beforeDay = day?.dayFrom && !day.hasTime ? moneyOf(day.rest) : void 0;
-    if (day && beforeDay && beforeDay.amount > 0) {
-      if (beforeDay.bareAfter && Number.isInteger(beforeDay.amount) && beforeDay.amount <= 12) {
-        const time = withWhen("event", text, context, { trailingHour: true });
-        const money3 = spentOn(beforeDay.amount, beforeDay.rest, day, context);
-        return day.date >= Temporal.dateInTimeZone(context.now, context.timeZone) ? orElse(time, money3) : orElse(money3, time);
+      const votes = /* @__PURE__ */ new Map();
+      for (const words2 of things) {
+        const g = starterOf(words2);
+        if (g) votes.set(g, (votes.get(g) ?? 0) + 1);
       }
-      return spentOn(beforeDay.amount, beforeDay.rest, day, context);
+      const [top] = [...votes.entries()].sort((x, y) => y[1] - x[1]);
+      if (top && top[1] > things.length / 2 && !yours.has(top[0]) && ![...standsFor.values()].includes(top[0])) standsFor.set(top[0], group);
     }
-    const toGet = TO_GET_PREFIX.exec(text);
-    const wanted = toGet ? text.slice(toGet[0].length) : "";
-    if (toGet && !findWhen(text, context) && !BOOKED.test(wanted) && guessItemCategory(wanted)) return asThing(text);
-    if ((spansDays(text) || FOR_NIGHTS.test(text)) && findWhen(text, context)) return withWhen("event", text, context);
-    const words2 = text.split(/\s+/).length;
-    if (words2 >= 9 || text.length > 70) return { kind: "note", text: sentence(text) };
-    const when2 = findWhen(text, context);
-    if (TASK_PATTERN.test(text) || when2 && TASK_PATTERN.test(when2.rest)) return withWhen("task", text, context);
-    if (when2) return withWhen("event", text, context);
-    return asThing(text);
+    const groups = /* @__PURE__ */ new Map();
+    for (const [group, things] of yours) groups.set(group, { examples: [], yours: things });
+    for (const [group, examples] of starter) {
+      const name = standsFor.get(group) ?? group;
+      const entry = groups.get(name) ?? { examples: [], yours: [] };
+      groups.set(name, { ...entry, examples: [...entry.examples, ...examples] });
+    }
+    const remembered3 = /* @__PURE__ */ new Map();
+    const groupFor = (name) => {
+      const key3 = name.toLowerCase();
+      if (remembered3.has(key3)) return remembered3.get(key3);
+      const words2 = wordsOf(name);
+      let guess;
+      const score = (byMeaning) => [...groups.entries()].map(([group, { examples, yours: own }]) => {
+        const nearness = [...own, ...examples].map((thing2) => near(words2, thing2, byMeaning)).sort((x, y) => y - x);
+        const mine = own.length ? Math.max(...own.map((thing2) => near(words2, thing2, byMeaning))) : 0;
+        return { group, top: nearness[0] ?? 0, next: nearness[1] ?? 0, mine };
+      }).sort((x, y) => y.top - x.top || y.next - x.next);
+      if (words2.length) {
+        let scored = score(false);
+        let floor = NEAR;
+        if (meaning && (scored[0]?.top ?? 0) < NEAR) {
+          scored = score(true);
+          floor = NEAR_IN_MEANING;
+        }
+        const [first, second] = scored;
+        if (first && first.mine >= 0.95) guess = { group: first.group, sure: true, by: "yours" };
+        else if (first && first.top >= floor) {
+          const margin = first.top - (second?.top ?? 0);
+          guess = { group: first.group, sure: floor === NEAR && first.top >= SURE && margin >= MARGIN, by: "near" };
+        }
+      }
+      if (remembered3.size > 2e3) remembered3.clear();
+      remembered3.set(key3, guess);
+      return guess;
+    };
+    const groupLine = (names) => {
+      const guesses2 = names.map(groupFor);
+      return guesses2.map((guess, index) => {
+        if (guess) return guess;
+        const votes = /* @__PURE__ */ new Map();
+        let weight = 0;
+        for (let offset = -NEIGHBOURS; offset <= NEIGHBOURS; offset += 1) {
+          const other = offset ? guesses2[index + offset] : void 0;
+          if (!other) continue;
+          const each = 1 / Math.abs(offset);
+          weight += each;
+          votes.set(other.group, (votes.get(other.group) ?? 0) + each);
+        }
+        const [top] = [...votes.entries()].sort((x, y) => y[1] - x[1]);
+        if (top && weight >= 1.5 && top[1] >= LINE_SHARE * weight) return { group: top[0], sure: false, by: "line" };
+        const others = guesses2.filter((other, at) => at !== index && other);
+        const count = /* @__PURE__ */ new Map();
+        for (const other of others) if (other) count.set(other.group, (count.get(other.group) ?? 0) + 1);
+        const [most] = [...count.entries()].sort((x, y) => y[1] - x[1]);
+        return most && others.length >= 2 && most[1] >= LINE_SHARE * others.length ? { group: most[0], sure: false, by: "line" } : void 0;
+      });
+    };
+    return { groupFor, groupLine };
+  }
+  var settings = { automatic: true };
+  function configureGrouping(next) {
+    settings = { ...settings, ...next };
+  }
+  function groupingSettings() {
+    return settings;
+  }
+  var last;
+  function groupsFor(names, kept) {
+    if (!settings.automatic) return names.map(() => void 0);
+    const library = kept.flatMap((item) => {
+      const group = item.category?.trim() ?? "";
+      return group && group.toLowerCase() !== "miscellaneous" ? [{ name: item.name, group }] : [];
+    });
+    const key3 = library.map((example) => `${example.name}\0${example.group}`).join("");
+    const made = last && last.key === key3 && last.meaning === settings.meaning ? last.made : grouper({ library, ...settings.meaning ? { meaning: settings.meaning } : {} });
+    last = { key: key3, meaning: settings.meaning, made };
+    return made.groupLine(names);
   }
 
-  // src/application/reader/learned.ts
+  // src/application/records/records.ts
+  var MATCH_COSTS = { exact: 0, spelling: 0.6, sound: 0.8, meaning: 1.2, uncovered: 1 };
+  var SHORTEST_START = 4;
+  var MEANING_NEAR = 0.6;
+  var LEVELS = ["exact", "spelling", "sound", "meaning"];
+  function indexRecords(kept, meaning) {
+    const names = kept.map((record) => ({ record, words: [...new Set(contentWords(record.name))] })).filter((entry) => entry.words.length);
+    const surface = /* @__PURE__ */ new Map();
+    for (const record of kept) for (const word of record.name.toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
+    const meant = (word) => [word, surface.get(word)].filter((each) => Boolean(each && meaning?.has(each)));
+    const meaningful2 = [];
+    const documents = /* @__PURE__ */ new Map();
+    for (const { words: words2 } of names) for (const word of words2) documents.set(word, (documents.get(word) ?? 0) + 1);
+    const weight = (word) => Math.log(1 + names.length / (documents.get(word) ?? 1));
+    const vocabulary = [...documents.keys()];
+    const postings = /* @__PURE__ */ new Map();
+    names.forEach(({ words: words2 }, at) => {
+      for (const word of words2) postings.set(word, [...postings.get(word) ?? [], at]);
+    });
+    const tree = new BkTree();
+    for (const word of vocabulary) tree.add(word);
+    const sorted = [...vocabulary].sort();
+    const beginning = (start) => {
+      let low = 0;
+      let high = sorted.length;
+      while (low < high) {
+        const mid = low + high >> 1;
+        if ((sorted[mid] ?? "") < start) low = mid + 1;
+        else high = mid;
+      }
+      const words2 = [];
+      for (let at = low; at < sorted.length && sorted[at]?.startsWith(start); at += 1) words2.push(sorted[at] ?? "");
+      return words2;
+    };
+    for (const word of vocabulary) {
+      const forms = meant(word);
+      if (forms.length) meaningful2.push([word, forms]);
+    }
+    const bySound = /* @__PURE__ */ new Map();
+    const bySkeleton = /* @__PURE__ */ new Map();
+    for (const word of vocabulary) {
+      const key3 = soundKey(word);
+      bySound.set(key3, [...bySound.get(key3) ?? [], word]);
+      const bones = skeleton(key3);
+      if (bones.replace(/[aeiou]/g, "").length >= 3) bySkeleton.set(bones, [...bySkeleton.get(bones) ?? [], word]);
+    }
+    const remembered3 = /* @__PURE__ */ new Map();
+    const meets = (word) => {
+      const known = remembered3.get(word);
+      if (known) return known;
+      const found2 = /* @__PURE__ */ new Map();
+      const offer = (other, level, cost) => {
+        const best = found2.get(other);
+        if (!best || cost < best.cost) found2.set(other, { level, cost });
+      };
+      if (documents.has(word)) offer(word, "exact", MATCH_COSTS.exact);
+      for (const { word: other, distance } of tree.within(word, slipsAllowed(word))) if (distance > 0) offer(other, "spelling", MATCH_COSTS.spelling * distance);
+      if (word.length >= SHORTEST_START) {
+        for (const other of beginning(word)) if (other !== word) offer(other, "spelling", MATCH_COSTS.spelling);
+      }
+      if (word.length >= 3) {
+        const key3 = soundKey(word);
+        for (const other of bySound.get(key3) ?? []) offer(other, "sound", MATCH_COSTS.sound);
+        for (const other of bySkeleton.get(skeleton(key3)) ?? []) offer(other, "sound", MATCH_COSTS.sound);
+      }
+      const asked = found2.size ? [] : meant(word);
+      if (meaning && asked.length) {
+        for (const [other, forms] of meaningful2) {
+          if (other === word) continue;
+          let near = -1;
+          for (const a of asked) for (const b of forms) near = Math.max(near, meaning.similarity(a, b));
+          if (near >= MEANING_NEAR) offer(other, "meaning", MATCH_COSTS.meaning);
+        }
+      }
+      if (remembered3.size > 2e3) remembered3.clear();
+      remembered3.set(word, found2);
+      return found2;
+    };
+    const found = /* @__PURE__ */ new Map();
+    return {
+      kept,
+      knows: (word) => documents.has(stem(word)),
+      resembles: (word) => [...meets(stem(word.toLowerCase())).values()].some(({ level }) => level !== "meaning"),
+      find(words2, kinds) {
+        const key3 = `${kinds?.join(",") ?? ""}|${words2.join(" ").toLowerCase()}`;
+        const known = found.get(key3);
+        if (known) return known;
+        const hits = search(words2, kinds);
+        if (found.size > 2e3) found.clear();
+        found.set(key3, hits);
+        return hits;
+      }
+    };
+    function search(words2, kinds) {
+      for (const word of words2.flatMap((each) => each.toLowerCase().split(/[^\p{L}\p{N}]+/u))) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
+      const asked = [...new Set(words2.flatMap((word) => contentWords(word)))];
+      if (!asked.length) return [];
+      const reach = asked.map((word) => [...meets(word).keys()].flatMap((other) => postings.get(other) ?? []));
+      const narrowest = reach.reduce((a, b) => b.length < a.length ? b : a);
+      const hits = [];
+      for (const at of new Set(narrowest)) {
+        const entry = names[at];
+        if (!entry) continue;
+        const { record, words: named } = entry;
+        if (kinds && !kinds.includes(record.kind)) continue;
+        let cost = 0;
+        let worst = 0;
+        const covered = /* @__PURE__ */ new Set();
+        let every = true;
+        for (const word of asked) {
+          const ways = meets(word);
+          let best;
+          for (const other of named) {
+            const way = ways.get(other);
+            if (way && (!best || way.cost < best.cost)) best = { other, ...way };
+          }
+          if (!best) {
+            every = false;
+            break;
+          }
+          cost += best.cost;
+          worst = Math.max(worst, LEVELS.indexOf(best.level));
+          covered.add(best.other);
+        }
+        if (!every) continue;
+        const total = named.reduce((sum2, word) => sum2 + weight(word), 0);
+        const coverage = named.filter((word) => covered.has(word)).reduce((sum2, word) => sum2 + weight(word), 0) / total;
+        hits.push({ record, level: LEVELS[worst] ?? "exact", coverage, cost: cost + (1 - coverage) * MATCH_COSTS.uncovered });
+      }
+      return hits.sort((a, b) => a.cost - b.cost || b.coverage - a.coverage || a.record.name.localeCompare(b.record.name));
+    }
+  }
+  function hitChances(hits, temperature) {
+    if (!hits.length) return [];
+    const best = Math.min(...hits.map((hit) => hit.cost));
+    const weights = hits.map((hit) => Math.exp(-(hit.cost - best) / temperature));
+    const total = weights.reduce((sum2, value) => sum2 + value, 0);
+    return weights.map((value) => value / total);
+  }
+
+  // src/application/lattice/learned.ts
   var LEARNED = {
     weights: {
       "frame.thing": 1.56,
@@ -5288,7 +5198,7 @@
     }
   };
 
-  // src/application/reader/costs.ts
+  // src/application/lattice/costs.ts
   var HAND_SET = {
     /** Any word, read as itself: the fallback every line can always be read with. */
     "word": 1,
@@ -5498,611 +5408,506 @@
     return sum2;
   }
 
-  // src/application/services/act.ts
-  var MOST_CANDIDATES = 4;
-  var words = (text) => text.toLowerCase().replace(/[’]/g, "'").replace(/^(?:the|my|our|a|an)\s+/, "").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
-  var same = (a, b) => a === b || a === `${b}s` || b === `${a}s` || a === `${b}es` || b === `${a}es`;
-  function matchScore(target, name) {
-    const t = words(target);
-    const n = words(name);
-    if (!t || !n) return 0;
-    const tw = t.split(" ");
-    const nw = n.split(" ");
-    const all = tw.every((word) => nw.some((other) => same(word, other)));
-    if (all && tw.length === nw.length) return 3;
-    if (all) return 2;
-    return n.includes(t) || t.length > 3 && t.includes(n) ? 1 : 0;
+  // src/application/lattice/scan.ts
+  var STARTER_ITEMS2 = itemKnowledge();
+  var TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—/=]|\s-\s|[✓✔@#₹$€£¥]|\p{Extended_Pictographic}/gu;
+  var MARK = /^(?:[,;:?!()–—/=]|\s-\s|\p{Extended_Pictographic})$/u;
+  var FEELING = /^(?:[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}\u{1F970}-\u{1F97A}\u{2639}\u{263A}\u{2764}\u{1F44D}\u{1F44E}\u{1F4AA}])$/u;
+  var CURRENCIES = String.raw`₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|vnd|lkr|npr|myr|idr|rupees?|dollars?|bucks|euros?|pounds?|quid|dirhams?|baht|dong|yen|ringgit`;
+  var AMOUNT = new RegExp(String.raw`^(?:(${CURRENCIES})\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k|lakhs?|lacs?)?\s*(${CURRENCIES.replace(String.raw`\$|`, "").replace("€|", "").replace("£|", "").replace("¥|", "")})?$`, "i");
+  var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
+  var PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
+  var LONGEST_WHEN = 5;
+  var remembered = /* @__PURE__ */ new Map();
+  function rememberedIn(kind, said, context, read) {
+    const key3 = `${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`;
+    if (remembered.has(key3)) return remembered.get(key3);
+    const value = read();
+    if (remembered.size > 1e3) remembered.clear();
+    remembered.set(key3, value);
+    return value;
   }
-  function bestByWords(target, options) {
-    const scored = options.map((option) => ({ option, score: matchScore(target, option.name) })).filter((entry) => entry.score > 0);
-    const top = Math.max(0, ...scored.map((entry) => entry.score));
-    return scored.filter((entry) => entry.score === top).map((entry) => entry.option);
-  }
-  var ActService = class {
-    constructor(journeys, packing, library, money2, itinerary, tasks, preparation) {
-      this.journeys = journeys;
-      this.packing = packing;
-      this.library = library;
-      this.money = money2;
-      this.itinerary = itinerary;
-      this.tasks = tasks;
-      this.preparation = preparation;
-    }
-    /**
-     * The records an act could mean, best matches only; none when nothing of yours fits. With
-     * `targets` (record ids a reader has already chosen, likeliest first), exactly those, in that order.
-     */
-    async candidates(act, tripId, now = /* @__PURE__ */ new Date(), targets) {
-      const journey = await this.journeys.journey(tripId, now);
-      const found = journey ? candidatesIn(journey, act, targets) : [];
-      return targets ? found.sort((a, b) => targets.indexOf(a.id) - targets.indexOf(b.id)) : found;
-    }
-    /** The journey's records by name, for the reader's records index. */
-    async kept(tripId, now = /* @__PURE__ */ new Date()) {
-      const journey = await this.journeys.journey(tripId, now);
-      return journey ? keptIn(journey) : [];
-    }
-    async apply(candidate, tripId, now = /* @__PURE__ */ new Date()) {
-      const { change, name } = candidate;
-      const journey = await this.journeys.journey(tripId, now);
-      if (!journey) throw new Error("Journey not found.");
-      switch (candidate.record) {
-        case "thing": {
-          const entry = journey.packing.entries.find((each) => each.tripItem.id === candidate.id);
-          if (!entry) throw new Error(`${name} is no longer on this journey.`);
-          const { tripItem, item } = entry;
-          const fields = { quantity: tripItem.quantity, state: tripItem.state, acquiredDuringTrip: tripItem.acquiredDuringTrip, ...tripItem.bag ? { bag: tripItem.bag } : {}, ...tripItem.location ? { location: tripItem.location } : {}, ...tripItem.notes ? { notes: tripItem.notes } : {} };
-          const id = tripItem.id;
-          if (change.kind === "state") {
-            await this.packing.setState(id, change.to);
-            return { label: `${name} · ${STATE_WORDS[change.to]}`, undo: async () => {
-              await this.packing.setState(id, change.from);
-            } };
-          }
-          if (change.kind === "quantity") {
-            await this.packing.updateTripItem(id, { ...fields, quantity: change.to });
-            return { label: `${name} × ${change.to}`, undo: async () => {
-              await this.packing.updateTripItem(id, fields);
-            } };
-          }
-          if (change.kind === "rename" || change.kind === "group") {
-            const before = { name: item.name, ...item.category ? { category: item.category } : {} };
-            await this.library.update(item.id, change.kind === "rename" ? { ...before, name: change.to } : { name: item.name, category: change.to });
-            return { label: change.kind === "rename" ? `${name} → ${change.to}` : `${name} → ${change.to}`, undo: async () => {
-              await this.library.update(item.id, before);
-            } };
-          }
-          await this.packing.removeFromTrip(id);
-          return { label: `${name} removed`, undo: () => this.packing.restoreTripItem(tripItem) };
-        }
-        case "expense": {
-          const entry = journey.money.expenses.find((each) => each.expense.id === candidate.id);
-          if (!entry) throw new Error(`${name} is no longer here.`);
-          const { expense: expense2, category } = entry;
-          const fields = { amount: expense2.amount, occurredOn: expense2.occurredOn, ...category ? { categoryName: category.name } : {}, ...expense2.note ? { note: expense2.note } : {}, ...expense2.place ? { place: expense2.place } : {}, ...expense2.paymentMethod ? { paymentMethod: expense2.paymentMethod } : {} };
-          if (change.kind === "amount") {
-            await this.money.updateExpense(expense2.id, { ...fields, amount: change.to });
-            return { label: `${name} corrected`, undo: async () => {
-              await this.money.updateExpense(expense2.id, fields);
-            } };
-          }
-          const removed = await this.money.deleteExpense(expense2.id);
-          return { label: `${name} removed`, undo: async () => {
-            if (removed) await this.money.restoreExpense(removed);
-          } };
-        }
-        case "payable": {
-          const entry = journey.money.payables.find((each) => each.payable.id === candidate.id);
-          if (!entry) throw new Error(`${name} is no longer here.`);
-          const { payable, category } = entry;
-          const id = payable.id;
-          const fields = { title: payable.title, ...payable.amount !== void 0 ? { amount: payable.amount } : {}, ...category ? { categoryName: category.name } : {}, ...payable.dueDate ? { dueDate: payable.dueDate } : {}, ...payable.notes ? { notes: payable.notes } : {} };
-          if (change.kind === "amount") {
-            await this.money.updatePayable(id, { ...fields, amount: change.to });
-            return { label: `${name} corrected`, undo: async () => {
-              await this.money.updatePayable(id, fields);
-            } };
-          }
-          if (change.kind === "paid") {
-            if (change.amount !== void 0 && change.amount !== payable.amount) await this.money.updatePayable(id, { ...fields, amount: change.amount });
-            const amount = change.amount ?? payable.amount;
-            const paid = await this.money.setPayablePaid(id, true, amount !== void 0);
-            return {
-              label: `${name} paid`,
-              undo: async () => {
-                if (paid.expenseId) await this.money.deleteExpense(paid.expenseId);
-                await this.money.setPayablePaid(id, false);
-                await this.money.updatePayable(id, fields);
-              }
-            };
-          }
-          const removed = await this.money.deletePayable(id);
-          return { label: `${name} removed`, undo: async () => {
-            if (removed) await this.money.restorePayable(removed);
-          } };
-        }
-        case "plan":
-        case "person": {
-          const id = candidate.id;
-          const event = await this.itinerary.get(id);
-          if (!event) throw new Error(`${name} is no longer planned.`);
-          if (change.kind === "done" || change.kind === "met") {
-            await this.itinerary.setCompleted(id, true);
-            return { label: change.kind === "met" ? `Met ${name}` : `${name} · done`, undo: async () => {
-              await this.itinerary.setCompleted(id, false);
-            } };
-          }
-          if (change.kind === "when") {
-            await this.itinerary.reschedule(id, change.to, change.allDay);
-            return { label: `${name} moved`, undo: async () => {
-              await this.itinerary.reschedule(id, change.from, Boolean(event.allDay));
-            } };
-          }
-          await this.itinerary.delete(id);
-          return { label: `${name} removed`, undo: async () => {
-            await this.itinerary.restore(event);
-          } };
-        }
-        case "task": {
-          const id = candidate.id;
-          const task = await this.tasks.get(id);
-          if (!task) throw new Error(`${name} is no longer on your list.`);
-          const zone = journey.trip.timeZone ?? Temporal.systemTimeZone();
-          const fields = { title: task.title, priority: task.priority ?? "normal", ...task.dueAt ? { dueAtLocal: Temporal.instantToTripLocal(task.dueAt, zone) } : {}, ...task.note ? { note: task.note } : {} };
-          if (change.kind === "done") {
-            await this.tasks.setCompleted(id, true);
-            return { label: `${name} · done`, undo: async () => {
-              await this.tasks.setCompleted(id, false);
-            } };
-          }
-          if (change.kind === "when") {
-            await this.tasks.update(id, { ...fields, dueAtLocal: change.to });
-            return { label: `${name} moved`, undo: async () => {
-              await this.tasks.update(id, fields);
-            } };
-          }
-          await this.tasks.delete(id);
-          return { label: `${name} removed`, undo: () => this.tasks.restore(task) };
-        }
-        case "prep": {
-          const id = candidate.id;
-          const prep = await this.preparation.get(id);
-          if (!prep) throw new Error(`${name} is no longer on your list.`);
-          if (change.kind === "done") {
-            await this.preparation.setCompleted(id, true);
-            return { label: `${name} · done`, undo: async () => {
-              await this.preparation.setCompleted(id, false);
-            } };
-          }
-          await this.preparation.delete(id);
-          return { label: `${name} removed`, undo: () => this.preparation.restore(prep) };
-        }
-      }
-    }
-  };
-  var STATE_WORDS = {
-    need: "to pack",
-    ready: "ready",
-    packed: "packed",
-    "with-me": "with you",
-    "return-packed": "packed for home",
-    home: "home"
-  };
-  function keptIn(journey) {
-    const seen = /* @__PURE__ */ new Set();
-    const timeline = journey.timeline.flatMap((group) => group.entries).filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
-    return [
-      ...journey.packing.entries.map((entry) => ({ id: entry.tripItem.id, kind: "thing", name: entry.item.name })),
-      ...journey.money.expenses.map((entry) => ({ id: entry.expense.id, kind: "expense", name: entry.expense.note || entry.category?.name || "" })),
-      ...journey.money.payables.map((entry) => ({ id: entry.payable.id, kind: "payable", name: entry.payable.title })),
-      ...timeline.flatMap((entry) => entry.kind === "event" ? [{ id: entry.id, kind: "plan", name: entry.title }] : entry.kind === "task" || entry.kind === "prep" ? [{ id: entry.id, kind: entry.kind, name: entry.title }] : []),
-      ...journey.glance.company.expected.map((person2) => ({ id: person2.planId, kind: "person", name: person2.name }))
-    ].filter((record) => record.name.trim());
-  }
-  function candidatesIn(journey, act, targets) {
-    const best = (target, options, idOf) => {
-      if (!targets) return bestByWords(target, options);
-      return options.filter((option) => targets.includes(idOf(option))).sort((a, b) => targets.indexOf(idOf(a)) - targets.indexOf(idOf(b)));
-    };
-    const currency = journey.money.settings.currency;
-    const zone = journey.trip.timeZone ?? Temporal.systemTimeZone();
-    const things = journey.packing.entries.map((entry) => ({ name: entry.item.name, entry }));
-    const expenses = journey.money.expenses.map((entry) => ({ name: entry.expense.note || entry.category?.name || "", entry }));
-    const payables = journey.money.payables.map((entry) => ({ name: entry.payable.title, entry }));
-    const seen = /* @__PURE__ */ new Set();
-    const timeline = journey.timeline.flatMap((group) => group.entries).filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
-    const plans = timeline.filter((entry) => entry.kind === "event").map((entry) => ({ name: entry.title, entry }));
-    const todos = timeline.filter((entry) => entry.kind === "task" || entry.kind === "prep").map((entry) => ({ name: entry.title, entry }));
-    const make = (record, id, name, change) => ({ record, id, name, change, currency });
-    const thing2 = (change) => best(act.target, things, (option) => option.entry.tripItem.id).flatMap(({ entry }) => {
-      const next = change(entry);
-      return next ? [make("thing", entry.tripItem.id, entry.item.name, next)] : [];
-    });
-    const removing = () => [
-      ...thing2(() => ({ kind: "remove" })),
-      ...best(act.target, expenses, (option) => option.entry.expense.id).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "remove" })),
-      ...best(act.target, payables, (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "remove" })),
-      ...best(act.target, plans, (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
-      ...best(act.target, todos, (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" }))
-    ];
-    switch (act.verb) {
-      case "pack": {
-        const to = journey.things.mode === "return" ? "return-packed" : "packed";
-        return thing2(({ tripItem }) => tripItem.state === to ? void 0 : { kind: "state", from: tripItem.state, to });
-      }
-      case "unpack": {
-        const to = journey.phase === "after" || journey.phase === "return" ? "home" : "need";
-        return thing2(({ tripItem }) => tripItem.state === to || tripItem.state === "ready" ? void 0 : { kind: "state", from: tripItem.state, to });
-      }
-      case "rename":
-        return act.to ? thing2(() => ({ kind: "rename", to: act.to ?? "" })) : [];
-      case "quantity":
-        return thing2(({ tripItem }) => tripItem.quantity === act.amount ? void 0 : { kind: "quantity", from: tripItem.quantity, to: act.amount ?? 1 });
-      case "move": {
-        if (act.to) return thing2(({ item }) => ({ kind: "group", from: item.category ?? "Other", to: act.to ?? "" }));
-        const when2 = act.when;
-        if (!when2) return [];
-        const timed2 = [...best(act.target, plans, (option) => option.entry.id), ...best(act.target, todos.filter(({ entry }) => entry.kind === "task"), (option) => option.entry.id)];
-        return timed2.flatMap(({ entry }) => {
-          const tz = entry.timeZone ?? zone;
-          const from = entry.at ? Temporal.instantToTripLocal(entry.at, tz) : "";
-          const date = when2.date ?? (from.slice(0, 10) || journey.today);
-          const allDay = when2.hour === void 0 && Boolean(entry.allDay || !entry.at);
-          const time = when2.hour !== void 0 ? `${String(when2.hour).padStart(2, "0")}:${String(when2.minute ?? 0).padStart(2, "0")}` : from.slice(11, 16) || "00:00";
-          return [make(entry.kind === "event" ? "plan" : "task", entry.id, entry.title, { kind: "when", from: from || `${date}T00:00`, to: `${date}T${time}`, allDay })];
-        });
-      }
-      case "amount":
-        return [
-          ...best(act.target, expenses, (option) => option.entry.expense.id).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "amount", from: entry.expense.amount, to: act.amount ?? 0 })),
-          ...best(act.target, payables, (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "amount", ...entry.payable.amount !== void 0 ? { from: entry.payable.amount } : {}, to: act.amount ?? 0 }))
-        ];
-      case "done":
-        return [
-          ...best(act.target, todos.filter(({ entry }) => !entry.done), (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "done" })),
-          ...best(act.target, plans.filter(({ entry }) => !entry.done), (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "done" }))
-        ];
-      case "cancel":
-        return [
-          ...best(act.target, plans, (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
-          ...best(act.target, todos, (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" }))
-        ];
-      case "met":
-        return best(act.target, journey.glance.company.expected, (person2) => person2.planId).map((person2) => make("person", person2.planId, person2.name, { kind: "met", plan: person2.plan }));
-      case "paid":
-        return best(act.target, payables.filter(({ entry }) => !entry.payable.paid), (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "paid", ...(act.amount ?? entry.payable.amount) !== void 0 ? { amount: act.amount ?? entry.payable.amount } : {} }));
-      case "remove":
-        return removing();
-    }
-  }
-
-  // src/application/reader/forms.ts
-  var IRREGULAR_PAST = /* @__PURE__ */ new Set([
-    "went",
-    "bought",
-    "got",
-    "ate",
-    "saw",
-    "took",
-    "had",
-    "made",
-    "came",
-    "left",
-    "paid",
-    "spent",
-    "met",
-    "lost",
-    "found",
-    "gave",
-    "sat",
-    "slept",
-    "swam",
-    "drank",
-    "flew",
-    "rode",
-    "drove",
-    "ran",
-    "wrote",
-    "felt",
-    "kept",
-    "brought",
-    "caught",
-    "sent",
-    "told",
-    "thought",
-    "won",
-    "wore",
-    "broke",
-    "chose",
-    "forgot",
-    "began",
-    "built",
-    "did",
-    "drew",
-    "fell",
-    "fought",
-    "froze",
-    "grew",
-    "heard",
-    "hid",
-    "held",
-    "hurt",
-    "knew",
-    "led",
-    "lent",
-    "lit",
-    "meant",
-    "rang",
-    "rose",
-    "said",
-    "sang",
-    "sold",
-    "stood",
-    "stole",
-    "stuck",
-    "taught",
-    "threw",
-    "understood",
-    "woke",
-    "became",
-    "dug",
-    "fed",
-    "hung",
-    "laid",
-    "shook",
-    "shot",
-    "spoke",
-    "spun",
-    "swung",
-    "tore",
-    "wept",
-    "wound",
-    "climbed"
-  ]);
-  var IRREGULAR_BASE = {
-    went: "go",
-    bought: "buy",
-    got: "get",
-    ate: "eat",
-    saw: "see",
-    took: "take",
-    made: "make",
-    left: "leave",
-    paid: "pay",
-    spent: "spend",
-    met: "meet",
-    found: "find",
-    gave: "give",
-    sent: "send",
-    told: "tell",
-    brought: "bring",
-    kept: "keep",
-    wrote: "write",
-    did: "do",
-    drove: "drive",
-    rode: "ride",
-    flew: "fly",
-    ran: "run",
-    sold: "sell",
-    taught: "teach",
-    caught: "catch",
-    chose: "choose",
-    read: "read"
-  };
-  function baseOf(past) {
-    const irregular = IRREGULAR_BASE[past];
-    if (irregular) return [irregular];
-    if (!/ed$/.test(past) || past.length < 4) return [];
-    const stem2 = past.slice(0, -2);
-    return [.../* @__PURE__ */ new Set([stem2, past.slice(0, -1), ...past.endsWith("ied") ? [`${past.slice(0, -3)}y`] : [], .../(.)\1$/.test(stem2) ? [stem2.slice(0, -1)] : []])];
-  }
-  var NOT_VERB_FORMS = /* @__PURE__ */ new Set([
-    // Words ending in -ed that are no past: a closed handful of English.
-    "bed",
-    "red",
-    "shed",
-    "wed",
-    "fed",
-    "led",
-    "hundred",
-    "naked",
-    "wicked",
-    "sacred",
-    "beloved",
-    "kindred",
-    "rugged",
-    "jagged",
-    // Words ending in -ing that are no verb form at all, as "thing" or "morning" are.
-    "thing",
-    "things",
-    "king",
-    "spring",
-    "string",
-    "sing",
-    "bring",
-    "swing",
-    "wing",
-    "sting",
-    "sling",
+  var TIME_UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)$/;
+  var UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
+  var CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
+  var SHORT_DAY = /^(?:sun|mon|tue|wed|thu|fri|sat)$/;
+  var WHEN_START = /* @__PURE__ */ new Set([
+    "today",
+    "tonight",
+    "tomorrow",
+    "tmrw",
+    "tmr",
+    "yesterday",
+    "day",
+    "last",
+    "next",
+    "this",
+    "on",
+    "at",
+    "around",
+    "by",
+    "the",
+    "in",
+    "noon",
+    "midday",
+    "midnight",
     "morning",
+    "afternoon",
     "evening",
-    "ceiling",
-    "during",
-    "nothing",
-    "something",
-    "anything",
-    "everything",
-    "ping"
+    "night",
+    "weekend",
+    "over",
+    "from",
+    "sunday",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sun",
+    "mon",
+    "tue",
+    "tues",
+    "wed",
+    "weds",
+    "thu",
+    "thur",
+    "thurs",
+    "fri",
+    "sat",
+    "jan",
+    "january",
+    "feb",
+    "february",
+    "mar",
+    "march",
+    "apr",
+    "april",
+    "may",
+    "jun",
+    "june",
+    "jul",
+    "july",
+    "aug",
+    "august",
+    "sep",
+    "sept",
+    "september",
+    "oct",
+    "october",
+    "nov",
+    "november",
+    "dec",
+    "december"
   ]);
-  var ERRAND_VERBS = /* @__PURE__ */ new Set([
-    "call",
-    "email",
-    "mail",
-    "book",
-    "confirm",
-    "cancel",
-    "renew",
-    "print",
-    "send",
-    "return",
-    "collect",
-    "submit",
-    "apply",
-    "message",
-    "text",
-    "whatsapp",
-    "order",
-    "reserve",
-    "exchange",
-    "withdraw",
-    "recharge",
-    "download",
-    "upload",
-    "fill",
-    "sign",
-    "schedule",
-    "ask",
-    "tell",
-    "find",
-    "change",
-    "update",
-    "backup",
-    "lock",
-    "check",
-    "pick",
-    "drop",
-    "wash",
-    "clean",
-    "charge",
-    "fix",
-    "repair",
-    "write",
-    "ring",
-    "contact",
-    "arrange",
-    "organise",
-    "organize",
-    "prepare",
-    "sort",
-    "transfer",
-    "convert",
-    "register",
-    "enrol",
-    "enroll",
-    "hire",
-    "rent",
-    "borrow",
-    "lend",
-    "share",
-    "pickup",
-    "verify",
-    "photocopy",
-    "save",
-    "keep",
-    "remove",
-    "replace",
-    "install",
-    "feed",
-    "make",
-    "do",
-    "research",
-    "compare",
-    "decide",
-    "choose",
-    "open",
-    "close",
-    "finish",
-    "complete",
-    "review",
-    "list",
-    "remind",
-    "inform",
-    "notify",
-    "invite",
-    "thank",
-    "reply",
-    "respond",
-    "follow",
-    "chase",
-    "settle",
-    "split",
-    "refund",
-    "claim",
-    "learn",
-    "read",
-    "cook"
-  ]);
-  var GOING_VERBS = /* @__PURE__ */ new Set([
-    "go",
-    "drive",
-    "ride",
-    "fly",
-    "walk",
-    "visit",
-    "see",
-    "explore",
-    "hike",
-    "swim",
-    "try",
-    "watch",
-    "eat",
-    "drink",
-    "travel",
-    "head",
-    "leave",
-    "board",
-    "catch",
-    "climb",
-    "surf",
-    "dive",
-    "run",
-    "cycle",
-    "trek",
-    "sail",
-    "attend",
-    "join",
-    "start",
-    "stop",
-    "wake",
-    "sleep",
-    "relax",
-    "shop",
-    "dance",
-    "play"
-  ]);
-  function formsOf(word) {
-    if (grammarOf(word).length || !/^[a-z][a-z'-]*$/.test(word) || NOT_VERB_FORMS.has(word)) return [];
-    const forms = [];
-    if (IRREGULAR_PAST.has(word) || word.length >= 5 && /ed$/.test(word) && !/eed$/.test(word)) forms.push("past");
-    if (word.length >= 5 && /ing$/.test(word)) forms.push("gerund");
-    if (ERRAND_VERBS.has(word) || GOING_VERBS.has(word)) forms.push("base");
-    return forms;
-  }
-  function oneSlip(typed, word) {
-    if (typed === word || typed[0] !== word[0] || Math.abs(typed.length - word.length) > 1) return false;
-    if (typed.length === word.length) {
-      const differ = [...typed].flatMap((char, index) => char === word[index] ? [] : [index]);
-      const [first = 0, second = 0] = differ;
-      const swapped = differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first];
-      return swapped;
+  var PARTICLE = /^(?:up|out|off|down|back|away)$/;
+  var mayStartWhen = (token2) => /\d/.test(token2.text) || WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower;
+  var LONGEST_SPAN = 6;
+  var LEVEL_FEATURE = { exact: [], spelling: ["slip"], sound: ["name.sound"], meaning: ["record.meaning"] };
+  var DAY_WORD = /^(?:today|tonight|tomorrow|tmrw|tmr|yesterday|sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/;
+  var NUMBER_WORDS2 = {
+    one: 1,
+    two: 2,
+    three: 3,
+    four: 4,
+    five: 5,
+    six: 6,
+    seven: 7,
+    eight: 8,
+    nine: 9,
+    ten: 10,
+    eleven: 11,
+    twelve: 12,
+    thirteen: 13,
+    fourteen: 14,
+    fifteen: 15,
+    sixteen: 16,
+    seventeen: 17,
+    eighteen: 18,
+    nineteen: 19,
+    twenty: 20,
+    thirty: 30,
+    forty: 40,
+    fifty: 50,
+    sixty: 60,
+    seventy: 70,
+    eighty: 80,
+    ninety: 90
+  };
+  var SCALES = { hundred: 100, thousand: 1e3, lakh: 1e5, lakhs: 1e5 };
+  var AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;
+  var CONTACT = /^(?:\+?\d{10,13}|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
+  var REFERENCE = /^(?:(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]{4,}|\d{2}\/\d{4})$/i;
+  var SUN_HOURS = { sunrise: 6, dawn: 6, sunset: 18, dusk: 18 };
+  function tokenize(text, lexicon) {
+    const tokens = [...text.matchAll(TOKEN)].flatMap((match) => {
+      const raw = match[0];
+      const start = (match.index ?? 0) + (raw.length - raw.trimStart().length);
+      const word = raw.trim();
+      const mark = MARK.test(raw);
+      const pieces = !mark && lexicon && /\p{L}/u.test(word) ? parts(word, lexicon) : [word];
+      let at = start;
+      return pieces.map((part, index) => {
+        const token2 = { text: part, lower: part.toLowerCase().replace(/[’]/g, "'"), start: at, end: at + part.length, mark, ...index > 0 ? { glued: true } : {} };
+        at += part.length;
+        return token2;
+      });
+    });
+    if (!lexicon) return tokens;
+    const merged = [];
+    for (const token2 of tokens) {
+      const before = merged[merged.length - 1];
+      if (before && !before.mark && !token2.mark && !token2.glued && token2.start - before.end === 1 && brokenWord(before.text, token2.text, lexicon)) {
+        const whole = `${before.text}${token2.text}`;
+        merged[merged.length - 1] = { text: whole, lower: whole.toLowerCase(), start: before.start, end: token2.end, mark: false, ...before.glued ? { glued: true } : {} };
+      } else merged.push(token2);
     }
-    const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
-    for (let index = 0; index < short.length; index += 1) {
-      if (short[index] !== long[index]) return short.slice(index) === long.slice(index + 1) && (long[index] === long[index - 1] || long[index] === long[index + 1]);
+    return merged;
+  }
+  function piece(from, to, value, features) {
+    return { from, to, value, features, cost: costOf(features) };
+  }
+  function spokenNumber(tokens, from) {
+    let total = 0;
+    let current = 0;
+    let to = from;
+    while (to < tokens.length) {
+      const word = tokens[to]?.lower ?? "";
+      const unit = NUMBER_WORDS2[word];
+      const scale = SCALES[word];
+      if (unit !== void 0) current += unit;
+      else if (scale !== void 0 && (current || total)) {
+        total += (current || 1) * scale;
+        current = 0;
+      } else if (word === "and" && to > from) {
+        to += 1;
+        continue;
+      } else break;
+      to += 1;
     }
-    return long[long.length - 1] === long[long.length - 2];
+    const value = total + current;
+    return value > 0 && to > from && tokens[to - 1]?.lower !== "and" ? { value, to } : void 0;
   }
-  var VERBS2 = [...ERRAND_VERBS, ...GOING_VERBS];
-  function verbSlipOf(word) {
-    if (word.length < 3 || grammarOf(word).length || formsOf(word).length || !/^[a-z]+$/.test(word)) return void 0;
-    const near = VERBS2.filter((verb) => verb.length >= 4 && oneSlip(word, verb));
-    return near.length === 1 ? near[0] : void 0;
+  function amountSize(value) {
+    if (!Number.isInteger(value)) return [];
+    return value < 10 ? ["amount.small"] : value < 100 ? ["amount.tens"] : value >= 1e6 ? ["amount.huge"] : [];
   }
-  function goes(word) {
-    return GOING_VERBS.has(word);
+  function calendarDate(day, month, today) {
+    if (month < 1 || month > 12 || day < 1) return void 0;
+    let year = Number(today.slice(0, 4));
+    const check = (y) => new Date(Date.UTC(y, month - 1, day)).getUTCDate() === day;
+    if (!check(year)) return void 0;
+    const date = (y) => `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    if (date(year) < Temporal.addDays(today, -30)) year += 1;
+    return check(year) ? date(year) : void 0;
+  }
+  function writtenAsList(tokens) {
+    const parts2 = [0];
+    let depth = 0;
+    let separators = 0;
+    let starts = true;
+    for (const [index, token2] of tokens.entries()) {
+      if (token2.text === "(") depth += 1;
+      else if (token2.text === ")") depth = Math.max(0, depth - 1);
+      else if (depth === 0 && (token2.mark && /^(?:,|;|:|\s-\s|–|—)$/.test(token2.text) || separators > 0 && /^(?:and|&)$/.test(token2.lower))) {
+        parts2.push(0);
+        separators += 1;
+        starts = true;
+        continue;
+      } else if (depth === 0 && !token2.mark) {
+        parts2[parts2.length - 1] = (parts2[parts2.length - 1] ?? 0) + 1;
+        if (starts && formsOf(token2.lower).includes("base")) return false;
+        if (/^\d{2,}$/.test(token2.text) && !tokens[index + 1]?.lower.match(/^[a-z]/)) return false;
+        if (starts && rolesOf(token2.lower).some((role) => role === "spent" || role === "pay" || role === "bought" || role === "budget")) return false;
+        if (/^\d{3,}$/.test(token2.text.replace(/,/g, ""))) return false;
+        starts = false;
+      }
+      if (/^[₹$€£¥]|\d[:.]\d\d|\d\s*[ap]m$/i.test(token2.text)) return false;
+    }
+    return separators > 0 && parts2.filter((count) => count > 0).length >= 2 && parts2.every((count) => count <= 6);
+  }
+  function onlyNames(tokens) {
+    const content2 = tokens.filter((token2) => !token2.mark);
+    if (content2.length < 2) return false;
+    return content2.every((token2, at) => {
+      const roles2 = grammarOf(token2.lower);
+      const next = content2[at + 1];
+      const named = next && !grammarOf(next.lower).length && !/^\d/.test(next.text);
+      if (roles2.some((role) => role === "subject" || role === "helper" || role === "question" || role === "negation")) return false;
+      if ((/^\d{1,2}$/.test(token2.text) || NUMBER_WORDS2[token2.lower] !== void 0) && named) return true;
+      if (rolesOf(token2.lower).some((role) => role !== "document" && role !== "meal" && !(role === "pack" && at > 0 && named))) return false;
+      const forms = formsOf(token2.lower).filter((form2) => form2 !== "gerund");
+      const naming = at === 0 && next !== void 0 && STARTER_ITEMS2.knows([token2.lower, next.lower]);
+      if (forms.length && !naming && !(at > 0 && forms.every((form2) => form2 === "base")) && !(named && forms.every((form2) => form2 === "past"))) return false;
+      if (/^x\d{1,3}$/i.test(token2.text) && at > 0) return true;
+      if (/\d/.test(token2.text) || at === 0 && verbSlipOf(token2.lower)) return false;
+      if (roles2.length) return true;
+      if (WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower || NUMBER_WORDS2[token2.lower] !== void 0 || AM_PM.test(token2.lower)) return false;
+      return !/^(?:sunrise|sunset|dawn|dusk|tmrw|tomorow|tommorow)$/.test(token2.lower);
+    }) && !/^(?:the|my|our|your|his|her|their)$/.test(content2[1]?.lower ?? "");
+  }
+  function respaced(text, context) {
+    const tokens = tokenize(text, lexiconOf(context.meaning, context.records));
+    return tokens.map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text.slice(tokens[index - 1]?.end ?? 0, token2.start)) + token2.text).join("");
+  }
+  function scan(text, context) {
+    const lexicon = lexiconOf(context.meaning, context.records);
+    const tokens = tokenize(text, lexicon);
+    const pieces = [];
+    const n = tokens.length;
+    const words2 = (from2, to) => tokens.slice(from2, to);
+    const span = (from2, to) => tokens.slice(from2, to).map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text.slice(tokens[from2 + index - 1]?.end ?? token2.start, token2.start)) + token2.text).join("");
+    const clean2 = (from2, to) => !words2(from2, to).some((token2) => token2.mark);
+    const word = (at) => {
+      const token2 = tokens[at];
+      return token2 && !token2.mark ? token2.lower : "";
+    };
+    const isNumber = (at) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS2[word(at)] !== void 0;
+    const isDayWord = (at) => DAY_WORD.test(word(at));
+    const countAfter = (at, end) => {
+      if (at === 0 || tokens[at - 1]?.mark || grammarOf(word(at - 1)).length > 0) return false;
+      const next = tokens[end];
+      return !next || next.mark || isDayWord(end) || mayStartWhen(next) || isNumber(end) || grammarOf(next.lower).length > 0;
+    };
+    const strongCue = tokens.map((_, from2) => {
+      for (let to = Math.min(n, from2 + LONGEST_CUE); to > from2; to -= 1) {
+        if (!clean2(from2, to)) continue;
+        const roles2 = rolesOf(words2(from2, to).map((each) => each.lower).join(" "));
+        if (roles2.some((role) => role !== "meal" && role !== "document")) return true;
+      }
+      return false;
+    });
+    const firstWord = tokens.findIndex((token2) => !token2.mark && !grammarOf(token2.lower).every((role) => role === "filler") || !token2.mark && !grammarOf(token2.lower).length);
+    const packsAt = (from2) => from2 >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(from2, from2 + length).map((token2) => token2.lower).join(" ")).includes("pack"));
+    let opening = Math.max(firstWord, 0);
+    const opens = (token2) => Boolean(token2 && (token2.mark || grammarOf(token2.lower).some((role) => role === "subject" || role === "helper" || role === "filler" || role === "preposition" || role === "determiner") || /^(?:trip|journey|holiday|vacation|stay|travel)$/.test(token2.lower)));
+    while (opening < n && opening - firstWord < 6 && opens(tokens[opening])) opening += 1;
+    if (opening < n && !packsAt(opening) && !/^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "")) opening = Math.max(firstWord, 0);
+    const introduced = opening > firstWord && firstWord >= 0;
+    const packing = packsAt(firstWord) || introduced && (packsAt(opening) || (tokens[opening - 1]?.lower === "to" ? false : packsAt(opening - 1)));
+    const needing = introduced && /^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "") && opening < n && onlyNames(tokens.slice(opening));
+    const listed = writtenAsList(tokens) || packing || needing || onlyNames(tokens);
+    const caselessLine = /\p{Lu}/u.test(text) && text === text.toUpperCase();
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    const judgesHere = (at) => {
+      if (at > 0 && /^\p{Lu}/u.test(tokens[at]?.text ?? "") && !caselessLine) return false;
+      if (grammarOf(word(at)).length) return false;
+      const strength = context.meaning?.judges(word(at));
+      if (!strength) return false;
+      if (strength === "strong") return true;
+      const next = tokens[at + 1];
+      return !next || next.mark || /^(?:is|are|was|were|so|very|too|really|quite|super|pretty)$/.test(word(at - 1));
+    };
+    const meetsSomeone2 = (at) => rolesOf(word(at)).some((role) => role === "met" || role === "meet") || word(at) === "with";
+    const formAt = [];
+    for (let from2 = 0; from2 < n; from2 += 1) {
+      const token2 = tokens[from2];
+      if (!token2) continue;
+      if (token2.mark) {
+        pieces.push(piece(from2, from2 + 1, { kind: "mark", mark: token2.text }, ["mark"]));
+        if (FEELING.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "shape", shape: "clause" }, ["shape"]));
+        continue;
+      }
+      const strong = strongCue[from2] ?? false;
+      const particle = PARTICLE.test(token2.lower) && Boolean(formAt[from2 - 1]?.includes("base")) && !tokens[from2 - 1]?.mark;
+      const grammar2 = particle ? [] : grammarOf(token2.lower);
+      const leading = tokens.slice(0, from2).every((each) => grammarOf(each.lower).every((role) => role === "filler" || role === "subject")) || rolesOf(word(from2 - 1)).includes("task") || rolesOf(`${word(from2 - 2)} ${word(from2 - 1)}`).includes("task");
+      const slipOf = leading ? verbSlipOf(token2.lower) : void 0;
+      const placed = leading && !grammar2.length && !rolesOf(token2.lower).length && /^[a-z]+$/.test(token2.lower) && /^(?:the|my|our|your|his|her|their|them|him)$/.test(word(from2 + 1));
+      const form2 = formsOf(token2.lower).length ? formsOf(token2.lower) : slipOf || placed ? ["base"] : [];
+      formAt[from2] = form2;
+      const filler = grammar2.length > 0 && grammar2.every((role) => role === "filler");
+      const asks2 = from2 === 0 && (grammar2.includes("question") || grammar2.includes("helper") && grammarOf(word(1)).some((role) => role === "subject" || role === "determiner"));
+      pieces.push(piece(from2, from2 + 1, {
+        kind: "word",
+        word: token2.lower,
+        ...strong ? { cue: true } : {},
+        ...grammar2.length ? { grammar: grammar2 } : {},
+        ...form2.length ? { form: form2 } : {},
+        ...form2.includes("base") && goes(slipOf ?? token2.lower) ? { goes: true } : {},
+        ...asks2 ? { asks: true } : {},
+        ...listed ? { listed: true } : {},
+        // The clause that introduces a list ("I need to …", "we need …") belongs to the list.
+        ...(packing || needing) && introduced && from2 >= firstWord && from2 < opening ? { opens: true } : {},
+        ...judgesHere(from2) ? { judges: true } : {}
+      }, filler ? ["filler"] : [
+        "word",
+        ...strong ? ["cue.ignored"] : [],
+        // A number read as a plain word is a number left unexplained; money so read, more so.
+        .../^[₹$€£¥]/.test(token2.text) || /\d/.test(token2.text) && AMOUNT.exec(token2.text)?.[4] ? ["word.money"] : /\d/.test(token2.text) ? ["word.number"] : [],
+        // So is a day: "taxi 8 yesterday" read with "yesterday" as a plain word.
+        ...DAY_WORD.test(token2.lower) ? ["word.day"] : [],
+        ...slipOf ? ["slip"] : []
+      ]));
+      if (!token2.glued && tokens[from2 + 1]?.glued) {
+        let end2 = from2 + 1;
+        while (tokens[end2]?.glued) end2 += 1;
+        const whole = text.slice(token2.start, tokens[end2 - 1]?.end ?? token2.end);
+        pieces.push(piece(from2, end2, { kind: "word", word: whole.toLowerCase(), joined: "glued" }, ["word", "word.glued", .../\d/.test(whole) ? ["word.number"] : []]));
+        if (REFERENCE.test(whole)) pieces.push(piece(from2, end2, { kind: "reference" }, ["reference"]));
+      }
+      const after = tokens[from2 + 1];
+      if (/^\d{1,3}$/.test(token2.text) && /^\d{2,3}$/.test(after?.text ?? "") && !after?.glued) {
+        const value = Number(`${token2.text}${after?.text ?? ""}`);
+        pieces.push(piece(from2, from2 + 2, { kind: "amount", amount: value, currency: false }, ["amount.bare", ...amountSize(value), "word.joined"]));
+      }
+      for (let to = from2 + 1; mayStartWhen(token2) && to <= Math.min(n, from2 + LONGEST_WHEN); to += 1) {
+        if (!clean2(from2, to)) break;
+        if ((/^(?:per|a|an|each)$/.test(word(from2 - 1)) || tokens[from2 - 1]?.text === "/") && /^(?:night|day|morning|evening|week|person|head)s?$/.test(token2.lower)) break;
+        const said = span(from2, to);
+        const when2 = rememberedIn("when", said, context, () => whenIn(said, context));
+        if (!when2 || when2.rest || when2.date === void 0 && when2.hour === void 0) continue;
+        const features = [when2.date && when2.hour !== void 0 ? "when.day-time" : when2.date ? when2.dayFrom === "weekday" ? "when.weekday" : "when.day" : "when.time"];
+        const loose = when2.hour !== void 0 && !PRECISE_TIME.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
+        if (loose) features.push("time.loose");
+        const typed = [...said.matchAll(/\d{1,2}/g)].map((each) => Number(each[0]));
+        const spoken2 = when2.hour === void 0 ? void 0 : typed.includes(when2.hour) ? when2.hour : typed.includes(when2.hour - 12) ? when2.hour - 12 : void 0;
+        const unsaid = when2.hour !== void 0 && !/\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d\s*[ap]\.?m\b|\b0\d[:.]/i.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
+        if (fixSlips(said).toLowerCase() !== said.toLowerCase()) features.push("slip");
+        const next2 = tokens[to];
+        if (to === from2 + 1 && SHORT_DAY.test(token2.lower) && next2 && !next2.mark && !isNumber(to) && !mayStartWhen(next2) && !grammarOf(next2.lower).length) features.push("when.short");
+        const { rest: _rest, ...value } = when2;
+        const hour2 = unsaid && spoken2 !== void 0 && spoken2 >= 1 && spoken2 <= 12 ? onTheClock(spoken2, text) : value.hour;
+        pieces.push(piece(from2, to, { kind: "when", ...value, ...hour2 !== void 0 ? { hour: hour2 } : {}, ...value.date && value.date < today ? { past: true } : {}, ...value.date && value.date > today && value.dayFrom !== "weekday" ? { ahead: true } : {} }, features));
+      }
+      for (let to = from2 + 2; (mayStartWhen(token2) || token2.lower === "for") && to <= Math.min(n, from2 + LONGEST_SPAN); to += 1) {
+        if (words2(from2, to).some((each) => each.mark && !/^(?:\s-\s|–|—|-)$/.test(each.text))) break;
+        const said = span(from2, to);
+        const days = rememberedIn("days", said, context, () => daysIn(said, context));
+        if (days && !days.rest) pieces.push(piece(from2, to, { kind: "span", date: days.date, until: days.until }, ["span"]));
+      }
+      for (let to = from2 + 1; to <= Math.min(n, from2 + 3); to += 1) {
+        if (!clean2(from2, to)) break;
+        const amount = AMOUNT.exec(span(from2, to));
+        if (!amount?.[2]) continue;
+        const value = Number(amount[2].replace(/,/g, "")) * (!amount[3] ? 1 : /^l/i.test(amount[3]) ? 1e5 : 1e3);
+        const currency = Boolean(amount[1] || amount[4]);
+        if (!(value > 0)) continue;
+        if (!currency && (UNIT.test(tokens[to]?.lower ?? "") || CLOCK_WORD.test(tokens[from2 - 1]?.lower ?? ""))) continue;
+        const priced = !currency && (word(from2 - 1) === "for" || tokens[from2 - 1]?.text === "=" || tokens[to]?.text === "/" || from2 === 0 && /^(?:for|on)$/.test(word(to)));
+        const leadingCount = !currency && !priced && from2 === 0 && to < n && !tokens[to]?.mark;
+        const features = currency ? ["amount"] : priced ? ["amount.priced", ...amountSize(value)] : ["amount.bare", ...amountSize(value), ...leadingCount ? ["amount.first"] : []];
+        if (amount[3]) features.push("amount.thousands");
+        pieces.push(piece(from2, to, { kind: "amount", amount: value, currency }, features));
+      }
+      const count = COUNT.exec(token2.text);
+      const spoken = count ? void 0 : spokenNumber(tokens, from2);
+      const number = count ? Number(count[1] ?? count[2] ?? count[3]) : spoken?.value ?? 0;
+      const end = spoken?.to ?? from2 + 1;
+      const plain2 = Boolean(count?.[1] || spoken);
+      if (number > 0 && (count || spoken)) {
+        if (TIME_UNIT.test(word(end))) pieces.push(piece(from2, end + 1, { kind: "duration" }, ["duration"]));
+        const marked = Boolean(count?.[2] || count?.[3]);
+        if (marked || number < 100) {
+          const features = [marked ? "quantity.marked" : "quantity"];
+          if (!marked && number > 12) features.push("quantity.large");
+          if (!marked && countAfter(from2, end)) features.push("quantity.after");
+          pieces.push(piece(from2, end, { kind: "quantity", count: number }, features));
+        }
+        if (spoken) {
+          if (!UNIT.test(word(end)) && !CLOCK_WORD.test(word(from2 - 1))) pieces.push(piece(from2, end, { kind: "amount", amount: number, currency: false }, word(from2 - 1) === "for" ? ["amount.priced", ...amountSize(number)] : ["amount.bare", ...amountSize(number)]));
+          const hourSaid = NUMBER_WORDS2[token2.lower];
+          const minutes = { fifteen: 15, thirty: 30, "forty five": 45, "forty-five": 45 }[`${word(from2 + 1)}${word(from2 + 1) === "forty" ? ` ${word(from2 + 2)}` : ""}`];
+          if (hourSaid !== void 0 && hourSaid >= 1 && hourSaid <= 12 && minutes !== void 0 && (/^(?:at|around|by|@)$/.test(word(from2 - 1)) || isDayWord(from2 - 1) || isDayWord(from2 + (word(from2 + 1) === "forty" ? 3 : 2)))) {
+            const clockFrom = /^(?:at|around|by|@)$/.test(word(from2 - 1)) ? from2 - 1 : from2;
+            pieces.push(piece(clockFrom, from2 + (word(from2 + 1) === "forty" ? 3 : 2), { kind: "when", hour: onTheClock(hourSaid, text), minute: minutes }, ["when.time", "time.loose"]));
+          }
+          if (end === from2 + 1 && number <= 12) {
+            if (AM_PM.test(word(end))) {
+              const pm = /^p/.test(word(end));
+              pieces.push(piece(from2, end + 1, { kind: "when", hour: word(end).startsWith("o") ? onTheClock(number, text) : number % 12 + (pm ? 12 : 0), minute: 0 }, ["when.time"]));
+            }
+            if (CLOCK_WORD.test(word(from2 - 1)) && from2 > 0) pieces.push(piece(from2 - 1, end, { kind: "when", hour: onTheClock(number, text), minute: 0 }, ["when.time", "time.loose"]));
+          }
+        }
+      }
+      if (plain2 && number >= 1 && number <= 12 && end === from2 + 1 && !UNIT.test(word(end))) {
+        const beside = isDayWord(from2 - 1) || isDayWord(end) || word(end) === "last";
+        const gone = [word(from2 - 1), word(end)].some((each) => each === "yesterday" || each === "last");
+        pieces.push(piece(from2, from2 + 1, { kind: "when", hour: onTheClock(number, text), minute: 0, bare: true }, [beside ? gone ? "time.gone" : "time.beside" : "time.bare"]));
+      }
+      const next = tokens[from2 + 1];
+      const hour = next && /^\d{1,2}$/.test(next.text) ? Number(next.text) : 0;
+      if (rolesOf(token2.lower).includes("meal") && hour >= 1 && hour <= 12 && !UNIT.test(word(from2 + 2))) {
+        pieces.push(piece(from2, from2 + 2, { kind: "when", hour: onTheClock(hour, text), minute: 0, bare: true, meal: true }, ["time.meal"]));
+      }
+      if (CONTACT.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "contact" }, ["contact"]));
+      if (REFERENCE.test(token2.text) && !token2.glued && !tokens[from2 + 1]?.glued) pieces.push(piece(from2, from2 + 1, { kind: "reference" }, ["reference"]));
+      if (/^\d{5}$/.test(token2.text) && /^\d{5}$/.test(tokens[from2 + 1]?.text ?? "")) pieces.push(piece(from2, from2 + 2, { kind: "contact" }, ["contact"]));
+      const numeric = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(token2.text);
+      if (numeric) {
+        const asDay = calendarDate(Number(numeric[1]), Number(numeric[2]), today);
+        const asMonth = calendarDate(Number(numeric[2]), Number(numeric[1]), today);
+        const date = asDay ?? asMonth;
+        if (date) pieces.push(piece(from2, from2 + 1, { kind: "when", date, dayFrom: "named", ...asDay && asMonth && asMonth !== asDay ? { otherDate: asMonth } : {}, ...date > today ? { ahead: true } : {} }, ["when.day"]));
+      }
+      const clock2 = /^([01]\d|2[0-3])([0-5]\d)$/.exec(token2.text);
+      if (clock2 && (token2.text.startsWith("0") || /^(?:at|by|@)$/.test(word(from2 - 1)))) pieces.push(piece(from2, from2 + 1, { kind: "when", hour: Number(clock2[1]), minute: Number(clock2[2]) }, ["when.time"]));
+      if (token2.lower === "to" && word(from2 + 1) === "be" && formsOf(word(from2 + 2)).includes("past")) pieces.push(piece(from2, from2 + 3, { kind: "cue", phrase: `to be ${word(from2 + 2)}`, role: "task" }, ["cue"]));
+      const sun = SUN_HOURS[token2.lower];
+      if (sun !== void 0) pieces.push(piece(from2, from2 + 1, { kind: "when", hour: sun, minute: 0 }, ["when.time", "time.loose"]));
+      for (let to = Math.min(n, from2 + LONGEST_CUE); to > from2; to -= 1) {
+        if (!clean2(from2, to)) continue;
+        const phrase = words2(from2, to).map((each) => each.lower).join(" ");
+        for (const role of rolesOf(phrase)) pieces.push(piece(from2, to, { kind: "cue", phrase, role }, ["cue"]));
+      }
+      let knownName = false;
+      for (const name of context.names ?? []) {
+        const length = name.trim().split(/\s+/).length;
+        if (from2 + length <= n && words2(from2, from2 + length).map((each) => each.lower).join(" ") === name.trim().toLowerCase()) {
+          pieces.push(piece(from2, from2 + length, { kind: "name", name, known: true }, ["name.known"]));
+          knownName = true;
+        }
+      }
+      if (context.records && !grammar2.length && !/^\d/.test(token2.text)) {
+        for (let to = from2 + 1; to <= Math.min(n, from2 + 4); to += 1) {
+          if (!clean2(from2, to)) break;
+          const last2 = tokens[to - 1];
+          if (!last2 || grammarOf(last2.lower).length) continue;
+          const said = words2(from2, to).map((each) => each.text);
+          let found = context.records.find(said);
+          if (!found.length && said.length === 2) found = context.records.find([said.join("")]);
+          if (!found.length) break;
+          for (const hit of found.filter((each) => each.record.kind === "person").slice(0, 2)) {
+            if (hit.coverage < 0.5) continue;
+            pieces.push(piece(from2, to, { kind: "name", name: hit.record.name, known: true, id: hit.record.id }, ["name.known", ...LEVEL_FEATURE[hit.level]]));
+            knownName = true;
+          }
+          const hits = found.filter((hit) => hit.record.kind !== "person").slice(0, 6);
+          const [first] = hits;
+          if (first) pieces.push(piece(from2, to, { kind: "record", hits }, ["record", ...LEVEL_FEATURE[first.level], ...first.coverage < 1 ? ["record.partial"] : []]));
+        }
+      }
+      const nameLike = !knownName && !rolesOf(token2.lower).length && !grammar2.length && !/\d/.test(token2.text);
+      const caseless = /\p{Lu}/u.test(text) && text === text.toUpperCase();
+      const shown = caseless ? token2.lower : token2.text;
+      const another = /^(?:and|&|,)$/.test(tokens[from2 - 1]?.lower ?? "") && /^\p{Lu}/u.test(tokens[from2 - 2]?.text ?? "");
+      const reached = tokens.slice(from2 + 1).some((each) => CONTACT.test(each.text));
+      if (nameLike && (from2 > 0 || reached) && (/^\p{Lu}\p{Ll}+$/u.test(token2.text) || caseless && reached && /^\p{L}+$/u.test(token2.text))) pieces.push(piece(from2, from2 + 1, { kind: "name", name: caseless ? shown.charAt(0).toLocaleUpperCase() + shown.slice(1) : token2.text, known: false }, meetsSomeone2(from2 - 1) || another ? ["name.met"] : ["name.capitalised"]));
+      else if (nameLike && from2 > 0 && /^\p{Ll}+$/u.test(shown) && meetsSomeone2(from2 - 1) && !form2.length) {
+        pieces.push(piece(from2, from2 + 1, { kind: "name", name: shown.charAt(0).toLocaleUpperCase() + shown.slice(1), known: false }, ["name.loose"]));
+      }
+      const subject = grammar2.includes("subject");
+      const verbAt = (at) => grammarOf(word(at)).includes("helper") || formsOf(word(at)).some((form3) => form3 !== "gerund");
+      if (subject && verbAt(from2 + 1)) pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
+      if (!grammar2.length && /^\p{L}+$/u.test(token2.text) && !rolesOf(token2.lower).length && (/^(?:is|are|was|were)$/.test(word(from2 + 1)) || formsOf(word(from2 + 1)).includes("past") && !rolesOf(word(from2 + 1)).length)) {
+        pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
+      }
+      if (grammar2.includes("degree") && word(from2 + 1)) pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
+      if (grammar2.includes("determiner") && word(from2 + 1) && !grammarOf(word(from2 + 1)).length && grammarOf(word(from2 + 2)).includes("helper")) {
+        pieces.push(piece(from2, from2 + 3, { kind: "shape", shape: "clause" }, ["shape"]));
+      }
+      if (asks2) pieces.push(piece(0, 1, { kind: "shape", shape: "question" }, ["shape"]));
+      if (from2 === 0 && form2.includes("past") && !strong && n > 1) pieces.push(piece(0, 1, { kind: "shape", shape: "clause" }, ["shape"]));
+    }
+    pieces.sort((a, b) => a.from - b.from || a.to - b.to || a.cost - b.cost);
+    const from = Array.from({ length: n + 1 }, () => []);
+    for (const each of pieces) from[each.from]?.push(each);
+    return { text, tokens, pieces, from };
   }
 
-  // src/application/reader/frames.ts
+  // src/application/lattice/frames.ts
   var cue = (piece2, ...roles2) => piece2.value.kind === "cue" && roles2.includes(piece2.value.role);
   var is = (piece2, kind) => piece2.value.kind === kind;
   var grammar = (piece2, ...roles2) => piece2.value.kind === "word" && Boolean(piece2.value.grammar?.some((role) => roles2.includes(role)));
@@ -6208,7 +6013,7 @@
     }
   ];
 
-  // src/application/reader/rank.ts
+  // src/application/lattice/rank.ts
   var STATES = 8;
   var LEAD = 4;
   var ALL_NEEDS = (frame2) => (1 << (frame2.needs?.length ?? 0)) - 1;
@@ -6301,7 +6106,527 @@
     return head.reduce((total, p) => p > 0 ? total - p / sum2 * Math.log2(p / sum2) : total, 0);
   }
 
-  // src/application/reader/acts.ts
+  // src/application/lattice/learn.ts
+  var MODEL_KINDS = new Set(FRAMES.map((frame2) => frame2.kind));
+  var FEATURES = Object.keys(HAND_SET);
+
+  // src/application/reading/intent.ts
+  var CAPTURE_KINDS = ["thing", "task", "event", "expense", "person", "rhythm", "note", "journey", "document"];
+
+  // src/application/reading/reading.ts
+  function settle(reading, candidates, picked) {
+    if (reading.as !== "act") return reading;
+    if (!candidates?.length) return reading.otherwise ? { as: "keep", intent: reading.otherwise } : { as: "nothing" };
+    const chosen = candidates.length === 1 ? candidates[0] : picked !== void 0 ? candidates[picked] : void 0;
+    return { as: "act", act: reading.act, candidates, ...chosen ? { chosen } : {} };
+  }
+
+  // src/application/reading/kinds.ts
+  var TASK_LEAD = /^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)\s*/i;
+  function moneyOf(raw, spent = false) {
+    return findMoney(raw, (rest) => spent || Boolean(spendingCategoryOf(rest) && !guessItemCategory(rest)));
+  }
+  function asThing(raw) {
+    const thing2 = thingFrom(raw);
+    if (!thing2) return { kind: "thing", text: sentence(raw) };
+    const { name, ...rest } = thing2;
+    return { kind: "thing", text: name, ...rest };
+  }
+  function asThings(line) {
+    const text = line.items.map((item) => item.name).join(", ");
+    return { kind: "thing", text, items: line.items, ...line.group ? { group: line.group } : {} };
+  }
+  function asPlannedPayment(text, context) {
+    const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
+    const found = findWhen(body, context);
+    const rest = found?.rest ?? body;
+    const money2 = moneyOf(rest) ?? anyAmount(rest);
+    const title = sentence((money2?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
+    return onOtherDay({
+      kind: "expense",
+      planned: true,
+      text: title || sentence(body),
+      ...money2 ? { amount: money2.amount } : {},
+      ...found ? { when: found.date } : {}
+    }, found);
+  }
+  function asExpense(amount, text, day) {
+    const note = sentence(text);
+    const category = spendingCategoryOf(note);
+    return { kind: "expense", text: note, amount, ...category ? { category } : {}, ...day ? { when: day } : {} };
+  }
+  function asSpending(money2, context) {
+    const found = findWhen(money2.rest, context);
+    return found?.dayFrom ? spentOn(money2.amount, found.rest || money2.rest, found, context) : asExpense(money2.amount, money2.rest);
+  }
+  function spentOn(amount, words2, found, context) {
+    const day = dayGone(found, context);
+    return day ? asExpense(amount, words2, day) : { kind: "expense", planned: true, text: sentence(words2), amount, when: found.date };
+  }
+  function withWhen(kind, text, context, options = {}) {
+    const { found, until: until2 } = kind === "event" ? findWhenAndUntil(text, context, options) : { found: findWhen(text, context, options), until: void 0 };
+    const title = (words2) => sentence(kind === "task" ? words2.replace(TASK_LEAD, "") : words2);
+    if (!found) return { kind, text: title(text) };
+    const hour = kind === "task" && !found.hasTime ? 0 : found.hour;
+    return onOtherDay({
+      kind,
+      text: title(found.rest || text),
+      when: `${found.date}T${pad(hour)}:${pad(found.minute)}`,
+      hasTime: found.hasTime,
+      ...until2 ? { until: until2 } : {}
+    }, found);
+  }
+  function onOtherDay(intent, found) {
+    if (!found?.otherDate || !intent.when) return intent;
+    const shift = Temporal.dayDistance(found.date, found.otherDate);
+    return orElse(intent, {
+      ...intent,
+      when: `${found.otherDate}${intent.when.slice(10)}`,
+      ...intent.until ? { until: Temporal.addDays(intent.until, shift) } : {}
+    });
+  }
+  function orElse(guess, other) {
+    const { alternative, ...reading } = other;
+    return { ...guess, alternative: reading };
+  }
+  function captureAs(input, kind, context) {
+    const text = tidy(input);
+    switch (kind) {
+      case "thing": {
+        const line = parseThingsLine(text);
+        return line ? asThings(line) : asThing(text);
+      }
+      case "note":
+        return { kind, text: sentence(text) };
+      case "rhythm":
+        return asCheckIn(text, context) ?? asHabit(text) ?? asHope(text) ?? { kind, text: sentence(text) };
+      case "person":
+        return asVisit(text, context) ?? asPerson(text, context) ?? asPersonLoosely(text, context);
+      case "journey":
+        return asJourney(NEW_JOURNEY.exec(text)?.[1] ?? text, context);
+      case "document":
+        return asDocument(text);
+      // Chosen as a plan or to-do by hand, a bare number at the end is its hour: "coffee 4".
+      case "task":
+        return withWhen("task", text, context, { trailingHour: true });
+      case "event":
+        return withWhen("event", text, context, { trailingHour: true });
+      case "expense": {
+        const money2 = moneyOf(text) ?? anyAmount(text);
+        return money2 ? asSpending({ ...money2, rest: money2.rest || text }, context) : { kind, text: sentence(text) };
+      }
+    }
+  }
+  var HOPE = /^(?:i\s*|i['’]?m\s+|i\s+am\s+)?(?:hope|hoping|wish|wishing|would love|['’]d love|really want|dream|dreaming)\s+(?:to|of)\s+(.+)$/i;
+  var HABIT_TRAILING = /\s*(?:,\s*)?(daily|every ?day|each day|every (?:morning|evening|night)|weekly|every ?week|once a week)\s*$/i;
+  var HABIT_LEADING = /^(?:every|each)\s+(day|morning|evening|night|week)\s*[:,-]?\s+(.+)$/i;
+  function habitParts(text) {
+    const leading = HABIT_LEADING.exec(text);
+    if (leading?.[1] && leading[2]) return { title: tidy(leading[2]), cadence: leading[1].toLowerCase() === "week" ? "weekly" : "daily" };
+    const trailing = HABIT_TRAILING.exec(text);
+    if (trailing?.[1] && trailing.index > 0) return { title: tidy(text.slice(0, trailing.index)), cadence: /week/i.test(trailing[1]) ? "weekly" : "daily" };
+    return void 0;
+  }
+  function asHabit(text) {
+    const parts2 = habitParts(text);
+    return parts2 ? { kind: "rhythm", text: sentence(parts2.title), cadence: parts2.cadence } : void 0;
+  }
+  function asHope(text) {
+    const hope = HOPE.exec(text);
+    return hope?.[1] ? { kind: "rhythm", text: sentence(hope[1]) } : void 0;
+  }
+  var MET = /^(?:met|ran into|bumped into|made friends with)\s+(.+)$/i;
+  var EXPECT = /^(meet|meeting|staying with|stay with|(?:breakfast|lunch|dinner|coffee|tea|drinks|chai) with)\s+(.+)$/i;
+  var NOT_A_NAME = /^(?:the|a|an|my|our|your|his|her|their|some|someone|people|everyone)\b/i;
+  var NAME_END = /\s+(?:at|in|near|from|by|for|who|about|over|on)\s+|\s[-–—]\s|,\s*(?![A-Z][a-z]*\s*(?:,|and\b|$))|:\s*/;
+  function splitNames(text) {
+    const end = NAME_END.exec(text);
+    const head = end ? text.slice(0, end.index) : text;
+    const rest = end ? text.slice(end.index + end[0].length) : "";
+    const names = head.split(/\s*(?:,|&|\band\b)\s*/i).map((name) => tidy(name)).filter(Boolean).map((name) => name.split(/\s+/).map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1)).join(" "));
+    return { names, rest: tidy(rest), joiner: end ? end[0].trim().toLowerCase() : "" };
+  }
+  function asPerson(text, context) {
+    const met = MET.exec(text);
+    if (met?.[1] && !NOT_A_NAME.test(met[1])) {
+      const found = findWhen(met[1], context, { words: text });
+      const day = found ? dayGone(found, context) : void 0;
+      const { names, rest, joiner } = splitNames(found?.rest || met[1]);
+      if (!names.length || names.some((name) => name.split(" ").length > 4 || /\d/.test(name))) return void 0;
+      return {
+        kind: "person",
+        text: names.join(", "),
+        names,
+        ...rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {},
+        ...found && day && (found.dayFrom || found.hasTime) ? { when: `${day}T${pad(found.hour)}:${pad(found.minute)}`, hasTime: found.hasTime } : {}
+      };
+    }
+    const expect = EXPECT.exec(text);
+    if (expect?.[1] && expect[2]) {
+      const { found, until: until2 } = findWhenAndUntil(expect[2], context, { trailingHour: true, words: text });
+      const body = found?.rest ?? expect[2];
+      if (NOT_A_NAME.test(body)) return void 0;
+      const { names, rest, joiner } = splitNames(body);
+      if (!names.length || names.some((name) => name.split(" ").length > 3 || /\d/.test(name))) return void 0;
+      const verb = expect[1].toLowerCase() === "meeting" ? "meet" : expect[1].toLowerCase() === "stay with" ? "staying with" : expect[1].toLowerCase();
+      return onOtherDay({
+        kind: "person",
+        expected: true,
+        text: names.join(", "),
+        names,
+        planTitle: sentence(`${verb} ${names.join(" and ")}`),
+        ...rest && joiner === "at" ? { place: rest } : rest ? { detail: rest } : {},
+        ...found ? { when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`, hasTime: found.hasTime } : {},
+        ...until2 ? { until: until2 } : {}
+      }, found);
+    }
+    return void 0;
+  }
+  function personIn(text, context) {
+    return asPerson(tidy(text), context);
+  }
+  function asPersonLoosely(text, context) {
+    const { found, until: until2 } = findWhenAndUntil(text, context, { trailingHour: true });
+    if (found) {
+      const { names, rest, joiner } = splitNames(found.rest || text);
+      const list = names.length ? names : [sentence(found.rest || text)];
+      return onOtherDay({
+        kind: "person",
+        expected: true,
+        text: list.join(", "),
+        names: list,
+        planTitle: sentence(`meet ${list.join(" and ")}`),
+        ...rest && joiner === "at" ? { place: rest } : {},
+        when: `${found.date}T${found.hasTime ? `${pad(found.hour)}:${pad(found.minute)}` : "00:00"}`,
+        hasTime: found.hasTime,
+        ...until2 ? { until: until2 } : {}
+      }, found);
+    }
+    const { name, detail } = splitDetail(text);
+    return { kind: "person", text: sentence(name), names: [sentence(name)], ...detail ? { detail } : {} };
+  }
+  function splitDetail(text) {
+    const match = /^(.+?)\s*(?:\s[-–—]\s|:|,)\s*(.+)$/.exec(text.trim());
+    return match?.[1] && match[2] ? { name: match[1].trim(), detail: match[2].trim() } : { name: text.trim() };
+  }
+  function parseHabit(text) {
+    const title = text.trim();
+    return habitParts(title) ?? { title, cadence: "flexible" };
+  }
+  function guessDocumentKind(text) {
+    if (/\bpassport\b/i.test(text)) return "passport";
+    if (/\b(?:ticket|boarding pass|e-?ticket|pnr)\b/i.test(text)) return "ticket";
+    if (/\b(?:booking|reservation|voucher|confirmation)\b/i.test(text)) return "booking";
+    if (/\binsurance\b/i.test(text)) return "insurance";
+    if (/\b(?:permit|visa|licen[cs]e)\b/i.test(text)) return "permit";
+    return "other";
+  }
+  var NEW_JOURNEY = /^(?:new|start a|plan a)\s+(?:journey|trip)\b\s*[:\-]?\s*(.*)$/i;
+  function asJourney(words2, context) {
+    const { found, until: until2 } = findWhenAndUntil(words2, context);
+    const name = sentence((found?.rest ?? words2).replace(/^(?:to|for)\s+/i, ""));
+    return { kind: "journey", text: name || "New journey", ...found ? { when: found.date, until: until2 ?? found.date } : {} };
+  }
+  var DOCUMENT_WORD = /\b(?:passport|visa|tickets?|boarding pass|e-?ticket|pnr|booking|reservation|voucher|confirmation|insurance|permit|licen[cs]e|id card|aadhaar|pan card)\b/i;
+  var DOCUMENT_MARKER = /(?:\b(?:no\.?|number|ref(?:erence)?|pnr|code|expires?|expiry|valid (?:till|until|to))\b|#)/i;
+  var REFERENCE2 = /\b(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{4,}\b/gi;
+  var EXPIRES = /\b(?:expires?|expiry|exp\.?|valid (?:till|until|to))\s*(?:on\s+|in\s+)?(.+)$/i;
+  var DOCUMENT_TITLES = { passport: "Passport", ticket: "Ticket", booking: "Booking", insurance: "Insurance", permit: "Permit", other: "Document" };
+  function referenceIn(text) {
+    return [...text.matchAll(REFERENCE2)].map((match) => match[0]).find((token2) => !/^\d{1,2}-\d{1,2}$/.test(token2) && !/^\d{4}$/.test(token2));
+  }
+  function asDocument(text) {
+    const body = tidy(text.replace(/^(?:document|doc)\s*[:\-]\s*/i, ""));
+    const expiry = EXPIRES.exec(body);
+    const before = expiry ? tidy(body.slice(0, expiry.index)) : body;
+    const reference = referenceIn(before);
+    const documentKind = guessDocumentKind(body);
+    const words2 = tidy((reference ? before.replace(reference, " ") : before).replace(/(?:\b(?:no\.?|number|ref(?:erence)?|code|pnr)\b|#)\s*[:\-]?/gi, " "));
+    return {
+      kind: "document",
+      text: sentence(words2) || DOCUMENT_TITLES[documentKind],
+      documentKind,
+      ...reference ? { reference: reference.toUpperCase() } : {},
+      ...expiry?.[1] ? { expires: tidy(expiry[1]) } : {}
+    };
+  }
+  var KEPT = /^(?:did|done|kept|finished|✓|✔)\s*[:\-]?\s*(.+)$|^(.+?)\s*(?:done|✓|✔)$/i;
+  function pastOf(said, title) {
+    const [typed = "", ...rest] = said.split(" ");
+    const [word = "", ...others] = title.split(" ");
+    if (rest.join(" ") !== others.join(" ") || word.length < 2) return false;
+    return typed === `${word}ed` || typed === `${word}d` || typed === `${word}${word.slice(-1)}ed` || word.endsWith("y") && typed === `${word.slice(0, -1)}ied`;
+  }
+  function asCheckIn(text, context) {
+    if (!context.habits?.length) return void 0;
+    const found = findWhen(text, context);
+    const words2 = found?.dayFrom ? found.rest : text;
+    const kept = KEPT.exec(words2);
+    const said = tidy(kept?.[1] ?? kept?.[2] ?? words2).toLowerCase().replace(/^(?:my|the|some)\s+/, "");
+    const habit = context.habits.find((title) => {
+      const name = title.toLowerCase();
+      const same2 = said === name || said.startsWith(`${name} `) || name.startsWith(`${said} `);
+      return kept ? same2 : pastOf(said, name);
+    });
+    if (!habit) return void 0;
+    const day = found?.dayFrom ? dayGone(found, context) : void 0;
+    return { kind: "rhythm", checkIn: true, text: habit, ...day ? { when: day } : {} };
+  }
+  var VISITED = /^(?:visited|been to|went to see)\s+(.+)$/i;
+  function asVisit(text, context) {
+    const visited = VISITED.exec(text);
+    if (!visited?.[1]) return void 0;
+    const found = findWhen(visited[1], context);
+    const day = found?.dayFrom ? dayGone(found, context) : void 0;
+    const place = sentence(found?.dayFrom ? found.rest : visited[1]);
+    if (!place) return void 0;
+    return { kind: "person", visited: true, text: place, place, ...day ? { when: `${day}T12:00` } : {} };
+  }
+  var BUDGET = /^(?:(?:trip|journey|total|my|our|the)\s+)?budget(?:\s+is|\s+of)?\s*[:\-]?\s*(.+)$|^(.+?)\s+budget$/i;
+  var BUDGET_AMOUNT = /^(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:₹|rs\.?|inr|rupees|dollars|euros|usd|eur)?$/i;
+  function asBudget(text) {
+    const budget = BUDGET.exec(text);
+    const amount = BUDGET_AMOUNT.exec(tidy(budget?.[1] ?? budget?.[2] ?? ""));
+    if (!amount?.[1]) return void 0;
+    const value = parseAmount(amount[1]) * (amount[2] ? 1e3 : 1);
+    return value > 0 ? { kind: "expense", budget: true, text: "Budget", amount: value } : void 0;
+  }
+
+  // src/application/reading/explicit.ts
+  var PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person|journey|trip|document|doc)\s*[:\-]\s*/i;
+  var PREFIXED = {
+    note: "note",
+    task: "task",
+    todo: "task",
+    pack: "thing",
+    thing: "thing",
+    plan: "event",
+    event: "event",
+    spent: "expense",
+    expense: "expense",
+    goal: "goal",
+    intention: "goal",
+    habit: "rhythm",
+    person: "person",
+    journey: "journey",
+    trip: "journey",
+    document: "document",
+    doc: "document"
+  };
+  function prefixed(text) {
+    const prefix = PREFIX.exec(text);
+    const kind = prefix ? PREFIXED[prefix[1]?.toLowerCase() ?? ""] : void 0;
+    return prefix && kind ? { kind, rest: tidy(text.slice(prefix[0].length)) } : void 0;
+  }
+  function asPrefixed({ kind, rest }, context) {
+    if (!rest) return void 0;
+    return kind === "goal" ? { kind: "rhythm", text: sentence(rest) } : captureAs(rest, kind, context);
+  }
+  function inOwnWords(text, context) {
+    const journey = NEW_JOURNEY.exec(text);
+    if (journey) return asJourney(journey[1] ?? "", context);
+    if (DOCUMENT_WORD.test(text) && referenceIn(text) && DOCUMENT_MARKER.test(text)) return asDocument(text);
+    return asCheckIn(text, context) ?? asVisit(text, context) ?? asBudget(text);
+  }
+  var REMIND = /\s*[,;]?\s*(?:and\s+)?remind me(?:\s+(\d{1,3}|an?|one|half an?)\s*(minutes?|mins?|m|hours?|hrs?|h))?(?:\s+(?:before|earlier|ahead))?\s*$/i;
+  function reminderIn(text) {
+    const match = REMIND.exec(text);
+    if (!match || match.index === 0) return void 0;
+    const count = !match[1] || !match[2] ? void 0 : /^half/i.test(match[1]) ? 0.5 : COUNTS[match[1].toLowerCase()] ?? Number(match[1]);
+    return { head: text.slice(0, match.index), minutes: count === void 0 ? 30 : Math.round(count * (/^h/i.test(match[2] ?? "") ? 60 : 1)) };
+  }
+  function remindable(intent) {
+    return Boolean(intent?.hasTime && (intent.kind === "event" || intent.kind === "person" && intent.expected));
+  }
+  function newKindOffer(read, text, context) {
+    if (read.kind !== "document" && DOCUMENT_WORD.test(text) && referenceIn(text)) return asDocument(text);
+    if (context.noJourney && read.kind === "event" && read.until && read.when) return { kind: "journey", text: read.text, when: read.when.slice(0, 10), until: read.until };
+    return void 0;
+  }
+  function withNewKinds(read, text, context) {
+    if (read.alternative) return read;
+    const offer = newKindOffer(read, text, context);
+    return offer ? orElse(read, offer) : read;
+  }
+
+  // src/application/reading/ask.ts
+  var PARTS = {
+    days: "days",
+    plans: "days",
+    timeline: "days",
+    schedule: "days",
+    itinerary: "days",
+    calendar: "days",
+    people: "company",
+    places: "company",
+    "people and places": "company",
+    "people & places": "company",
+    company: "company",
+    money: "money",
+    spending: "money",
+    expenses: "money",
+    budget: "money",
+    things: "things",
+    packing: "things",
+    "packing list": "things",
+    bag: "things",
+    rhythm: "rhythm",
+    habits: "rhythm",
+    intentions: "rhythm",
+    journal: "journal",
+    notes: "journal",
+    diary: "journal"
+  };
+  var PLACES = {
+    home: "home",
+    journeys: "journeys",
+    "all journeys": "journeys",
+    trips: "journeys",
+    "your things": "library",
+    "my things": "library",
+    library: "library",
+    settings: "settings",
+    inbox: "inbox",
+    everyone: "people",
+    documents: "documents",
+    docs: "documents",
+    guide: "guide",
+    help: "guide",
+    "how ayana works": "guide"
+  };
+  var ASKING = /^(?:how|what|what's|whats|when|where|who|who's|whos|which|any|anything|do|did|open|go|show|take me|jump|switch)\b/i;
+  var GO = /^(?:open|go to|goto|go|show me|show|take me to|jump to|switch to)\s+(?:the\s+|my\s+)?(.+)$/i;
+  var SPENT = /^(?:how much|what(?:'s|s| is| did| have)?|show me)\b.*\b(?:spen[dt]|spending|paid|cost)\b|^how much\s+(?:on|for)\b/i;
+  var FILLER = /\b(?:so far|in total|altogether|this (?:trip|journey)|on this (?:trip|journey)|here)\b/gi;
+  var ON = /\b(?:on|for)\s+(?:the\s+|my\s+)?([a-z][a-z &'-]*?)\s*$/i;
+  var DAY = /^(?:what(?:'s|s| is)?\s+(?:on\s+|happening\s+|planned\s+|up\s+|the plan\s+)?(?:for\s+)?|what am i doing\s+|what do i have\s+|anything\s+(?:on\s+|planned\s+)?(?:for\s+)?|show me\s+)(.+)$/i;
+  var NEXT = /^(?:what(?:'s|s| is)\s+(?:next|coming up)|what now)$/i;
+  var LEFT = /^what(?:'s|s| is)\s+(?:still\s+)?(?:left|remaining)(?:\s+to\s+(?:pack|get))?$|^what (?:haven't i|have i not|do i still need to|still needs to be) pack(?:ed)?$|^(?:anything|what(?:'s|s| is)?)\s+(?:still\s+)?(?:left\s+)?to pack$|^what(?:'s|s| is) not packed$/i;
+  var OWED = /^(?:what|how much)\s+(?:do|does|did)\s+(?:i|we)\s+(?:still\s+)?(?:owe|have to pay|need to pay)\b|^do (?:i|we) (?:still )?owe\b|^what(?:'s|s| is)\s+(?:still\s+)?(?:to pay|owed|unpaid|due)$|^who (?:do|does) (?:i|we) (?:still\s+)?(?:owe|have to pay)\b/i;
+  var TODO = /^what(?:'s|s| is)\s+(?:left\s+|still\s+)?to do$|^what do i (?:still\s+)?(?:have|need) to do\b|^any\s+to-?dos?$|^what(?:'s|s| is) overdue$/i;
+  var MEETING = /^who(?:'s|s| is| am i| are we| do i| will i)?\s+(?:meeting|seeing|expected|coming|meet|see)\b/i;
+  var normalize = (text) => text.toLowerCase().replace(/[’]/g, "'").replace(/[?!.]+$/, "").replace(/\s+/g, " ").trim();
+  var escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  function parseAsk(input, context) {
+    const text = normalize(input);
+    if (!ASKING.test(text)) return void 0;
+    const go = GO.exec(text);
+    if (go?.[1]) {
+      const place = destination(go[1], context);
+      if (place) return place;
+    }
+    const { tripId, words: words2 } = journeyIn(text, context);
+    const about = tripId ? { tripId } : {};
+    if (NEXT.test(words2)) return { kind: "next", ...about };
+    if (LEFT.test(words2)) return { kind: "left", ...about };
+    if (OWED.test(words2)) return { kind: "owed", ...about };
+    if (TODO.test(words2)) return { kind: "todo", ...about };
+    if (MEETING.test(words2)) return { kind: "meeting", ...about };
+    if (SPENT.test(words2)) return { ...spentAsk(words2, context), ...about };
+    const asked = DAY.exec(words2)?.[1];
+    const day = asked ? dayIn(asked, context) : void 0;
+    return day && !day.rest ? { kind: "day", date: day.date, ...about } : void 0;
+  }
+  function spentAsk(text, context) {
+    const plain2 = text.replace(FILLER, " ").replace(/\s+/g, " ").trim();
+    const day = dayIn(plain2, context);
+    const words2 = day?.rest ?? plain2;
+    const on = ON.exec(words2)?.[1]?.trim();
+    return { kind: "spent", ...on ? { on } : {}, ...day ? { day: day.date } : {} };
+  }
+  function journeyIn(text, context) {
+    for (const journey of [...context.journeys].sort((a, b) => b.name.length - a.name.length)) {
+      const name = normalize(journey.name);
+      if (!name) continue;
+      const named = new RegExp(String.raw`\s+(?:in|on|for|during|at)\s+(?:the\s+|my\s+)?${escape(name)}(?:\s+(?:trip|journey))?(?=\s|$)`, "i").exec(text);
+      if (named) return { tripId: journey.id, words: `${text.slice(0, named.index)}${text.slice(named.index + named[0].length)}`.trim() };
+    }
+    return { words: text };
+  }
+  function destination(words2, context) {
+    const part = PARTS[words2];
+    if (part === "company" && !context.inJourney && (words2 === "people" || words2 === "company")) return { kind: "go", place: "people" };
+    if (part) return { kind: "go", part };
+    const place = PLACES[words2];
+    if (place) return { kind: "go", place };
+    for (const journey of [...context.journeys].sort((a, b) => b.name.length - a.name.length)) {
+      const name = normalize(journey.name);
+      if (!name || !(words2 === name || words2.startsWith(`${name} `) || words2.startsWith(`${name}'s `))) continue;
+      const rest = words2.slice(name.length).replace(/^'s/, "").trim();
+      if (!rest) return { kind: "go", tripId: journey.id };
+      const named = PARTS[rest];
+      if (named) return { kind: "go", tripId: journey.id, part: named };
+    }
+    const partial = context.journeys.find((journey) => normalize(journey.name).startsWith(words2));
+    return partial ? { kind: "go", tripId: partial.id } : void 0;
+  }
+
+  // src/application/reading/act.ts
+  var AMOUNT2 = String.raw`(?:₹|rs\.?|\$|€|£|¥)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(?:₹|rs\.?|rupees|dollars|euros)?`;
+  var VERBS2 = [
+    ["pack", /^packed\s+(.+)$|^(.+?)\s+(?:is\s+|are\s+)?packed$/i],
+    ["unpack", /^unpack(?:ed)?\s+(.+)$|^(.+?)\s+(?:is\s+|are\s+)?unpacked$/i],
+    ["remove", /^(?:remove|delete|take off)\s+(.+?)(?:\s+from\s+(?:the\s+|my\s+)?(?:list|things|plans|money|bag))?$/i],
+    ["rename", /^rename\s+(.+?)\s+(?:to|as)\s+(.+)$/i],
+    ["quantity", /^(?:make|set)\s+(.+?)\s+(?:to\s+)?(\d{1,3})$|^(\d{1,3})\s+(.+?),?\s+not\s+\d{1,3}$/i],
+    ["move", /^(?:move|shift|push)\s+(.+?)\s+to\s+(.+)$/i],
+    ["amount", new RegExp(String.raw`^(.+?)\s+(?:was|cost|costs|is|came to)\s+(?:actually\s+|only\s+)?${AMOUNT2}(?:,?\s*not\s+.+)?$|^change\s+(.+?)\s+to\s+${AMOUNT2}$`, "i")],
+    ["done", /^(?:done|did|finished|completed)\s*[:\-]?\s+(.+)$|^(.+?)\s+(?:is\s+)?(?:done|finished|completed)$/i],
+    ["cancel", /^(?:cancel|call off|scrap)\s+(.+)$|^(.+?)\s+(?:is\s+)?(?:cancelled|canceled|off)$/i],
+    ["met", /^met\s+(.+)$/i],
+    ["paid", new RegExp(String.raw`^paid\s+(?:for\s+)?(.+?)(?:\s+${AMOUNT2})?$|^(.+?)\s+(?:is\s+)?paid$`, "i")]
+  ];
+  var QUESTION = /^(?:how|what|what's|whats|when|where|who|which|any|anything)\b|\?$/i;
+  var AFTER_NAMES = /\s+(?:at|in|near|from|by|for|on|over|yesterday|today|tonight|this|last)\b.*$|\s[-–—]\s.*$|,.*$/i;
+  var clean = (words2) => words2.toLowerCase().replace(/[’]/g, "'").replace(/^(?:the|my|our|a|an)\s+/, "").replace(/\s+/g, " ").trim();
+  var amountOf = (digits, thousands) => digits ? Number(digits.replace(/,/g, "")) * (thousands ? 1e3 : 1) : void 0;
+  function parseAct(input, context) {
+    const text = input.trim().replace(/[.!]+$/, "");
+    if (QUESTION.test(text)) return void 0;
+    for (const [verb, pattern] of VERBS2) {
+      const match = pattern.exec(text);
+      if (!match) continue;
+      const act = actFrom(verb, match, context);
+      if (act && act.target) return act;
+    }
+    return void 0;
+  }
+  function actFrom(verb, match, context) {
+    switch (verb) {
+      case "rename":
+        return match[1] && match[2] ? { verb, target: clean(match[1]), to: match[2].trim() } : void 0;
+      case "quantity": {
+        const target = match[1] ?? match[4];
+        const count = Number(match[2] ?? match[3]);
+        return target && count > 0 ? { verb, target: clean(target), amount: count } : void 0;
+      }
+      case "move": {
+        if (!match[1] || !match[2]) return void 0;
+        const when2 = whenIn(match[2], context);
+        if (when2 && !when2.rest && (when2.date || when2.hour !== void 0)) {
+          return { verb, target: clean(match[1]), when: { ...when2.date ? { date: when2.date } : {}, ...when2.hour !== void 0 ? { hour: when2.hour, minute: when2.minute ?? 0 } : {} } };
+        }
+        return { verb, target: clean(match[1]), to: match[2].trim() };
+      }
+      case "amount": {
+        const target = match[1] ?? match[4];
+        const amount = amountOf(match[2] ?? match[5], match[3] ?? match[6]);
+        return target && amount ? { verb, target: clean(target), amount } : void 0;
+      }
+      case "paid": {
+        const target = match[1] ?? match[4];
+        const amount = amountOf(match[2], match[3]);
+        return target ? { verb, target: clean(target), ...amount ? { amount } : {} } : void 0;
+      }
+      case "met":
+        return match[1] ? { verb, target: clean(match[1].replace(AFTER_NAMES, "")) } : void 0;
+      default: {
+        const target = match[1] ?? match[2];
+        return target ? { verb, target: clean(target) } : void 0;
+      }
+    }
+  }
+  var MOST_CANDIDATES = 4;
   var KINDS = {
     pack: ["thing"],
     unpack: ["thing"],
@@ -6344,79 +6669,7 @@
     return void 0;
   }
 
-  // src/application/reader/items.ts
-  var key2 = (words2) => words2.map(stem).join(" ");
-  var STARTER_NAMES = new Set(STARTER_GROUPS.flatMap(([, examples]) => examples.map((example) => key2(example.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean)))));
-  function itemKnowledge(yours = []) {
-    const names = new Set(yours.map((name) => key2(name.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean))));
-    return { knows: (words2) => {
-      const k = key2(words2);
-      return STARTER_NAMES.has(k) || names.has(k);
-    } };
-  }
-  var NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, a: 1, an: 1 };
-  var MEASURES = /^(?:pairs?|sets?|packets?|pieces?|pcs)$/;
-  var SPLIT_COSTS = { known: 0.5, describing: 0.5, describingThing: 0.6, unknown: 1, unknownMore: 0.5 };
-  function splitThings(words2, knowledge, COST = SPLIT_COSTS) {
-    const stretches = [];
-    let current = { words: [] };
-    const close = () => {
-      if (current.words.length) stretches.push(current);
-      current = { words: [] };
-    };
-    for (let at = 0; at < words2.length; at += 1) {
-      const written = words2[at] ?? "";
-      const lower = written.toLowerCase();
-      const count = /^\d{1,3}$/.test(lower) ? Number(lower) : /^x\d{1,3}$/.test(lower) ? void 0 : NUMBER_WORDS[lower];
-      const roles2 = grammarOf(lower);
-      if (count !== void 0 && words2[at + 1] && !grammarOf((words2[at + 1] ?? "").toLowerCase()).length) {
-        close();
-        if (lower !== "a" && lower !== "an") current.quantity = count;
-        continue;
-      }
-      const after = /^x(\d{1,3})$/.exec(lower);
-      if (after?.[1]) {
-        current.quantity = Number(after[1]);
-        close();
-        continue;
-      }
-      if (MEASURES.test(lower) && words2[at + 1]?.toLowerCase() === "of") {
-        at += 1;
-        continue;
-      }
-      if (roles2.length && lower !== "of" && !roles2.every((role) => role === "general")) {
-        close();
-        continue;
-      }
-      current.words.push(written);
-    }
-    close();
-    const things = [];
-    for (const stretch of stretches) {
-      const lower = stretch.words.map((word) => word.toLowerCase());
-      const n = lower.length;
-      const best = [{ cost: 0, from: -1 }];
-      for (let end = 1; end <= n; end += 1) {
-        best[end] = { cost: Infinity, from: -1 };
-        for (let start = Math.max(0, end - 3); start < end; start += 1) {
-          const phrase = lower.slice(start, end);
-          const head = phrase.slice(-1);
-          const cost = knowledge.knows(phrase) ? COST.known : phrase.length === 1 ? COST.unknown : knowledge.knows(head) ? COST.known + phrase.slice(0, -1).reduce((sum2, word) => sum2 + (knowledge.knows([word]) ? COST.describingThing : COST.describing), 0) : COST.unknown + COST.unknownMore * (phrase.length - 1);
-          const total = (best[start]?.cost ?? Infinity) + cost;
-          if (total < (best[end]?.cost ?? Infinity)) best[end] = { cost: total, from: start };
-        }
-      }
-      const cuts = [];
-      for (let end = n; end > 0; end = best[end]?.from ?? 0) cuts.unshift([best[end]?.from ?? 0, end]);
-      cuts.forEach(([start, end], index) => {
-        const name = stretch.words.slice(start, end).join(" ");
-        things.push({ name, ...index === 0 && stretch.quantity !== void 0 && stretch.quantity > 1 ? { quantity: stretch.quantity } : {} });
-      });
-    }
-    return things.length >= 2 ? things : void 0;
-  }
-
-  // src/application/reader/details.ts
+  // src/application/reading/details.ts
   var pad2 = (value) => String(value).padStart(2, "0");
   var isWord = (piece2) => piece2.value.kind === "word";
   var roles = (piece2) => piece2.value.kind === "word" ? piece2.value.grammar ?? [] : [];
@@ -6638,581 +6891,7 @@
     }
   }
 
-  // src/application/reader/spacing.ts
-  var STARTER_WORDS = new Set(STARTER_GROUPS.flatMap(([, examples]) => examples.filter((example) => /^[a-z]+$/.test(example))));
-  var UNITS = /^(?:am|pm|kms?|kgs?|gms?|mah|ml|ltrs?|gb|mb|tb|st|nd|rd|th|x)$/i;
-  var TIME = /^(?:today|tonight|tomorrow|yesterday|morning|afternoon|evening|night|noon|midnight|weekend|week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|june|july|august|september|october|november|december|days?|nights?|hours?|minutes?|weeks?)$/;
-  var SHORT_TIME = /^(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mins?|hrs?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand)$/;
-  function lexiconOf(meaning, records2) {
-    return {
-      broad: Boolean(meaning),
-      yours: (word) => Boolean(records2?.knows(word)),
-      resembles: (word) => Boolean(records2?.resembles(word)),
-      cost(word) {
-        if (word.length === 1) return void 0;
-        if (grammarOf(word).length || rolesOf(word).length || TIME.test(word) || SHORT_TIME.test(word)) return 1;
-        if (records2?.knows(word)) return 1;
-        const rank = meaning?.rank(word);
-        if (rank !== void 0) return 1 + 3 * Math.log(1 + rank) / Math.log(20001);
-        if (formsOf(word).includes("base")) return 1.5;
-        if (STARTER_WORDS.has(word)) return 2;
-        return void 0;
-      }
-    };
-  }
-  var structural = (part) => TIME.test(part) || rolesOf(part).length > 0 || grammarOf(part).some((role) => role !== "preposition" && role !== "filler" && role !== "general");
-  var partable = (part) => part.length >= 3 ? true : part.length === 2 && grammarOf(part).length > 0 && !grammarOf(part).includes("filler");
-  var ONSETS = /^(?:[aeiouy]|[bcdfghjklmnpqrstvwxz][aeiouy]|bh|bl|br|ch|cl|cr|dh|dr|dw|fl|fr|gh|gl|gr|gw|jh|kh|kl|kn|kr|ph|pl|pr|ps|qu|sc|sh|sk|sl|sm|sn|sp|sq|st|sv|sw|th|tr|ts|tw|vr|wh|wr)/;
-  var beginsAsWord = (letters) => ONSETS.test(letters);
-  var agrees = (parts2) => parts2.every((part, index) => part !== "an" || /^[aeiouh]/.test(parts2[index + 1] ?? "a"));
-  function segment(word, lexicon) {
-    if (word.length < 5 || !/^[a-z]+$/.test(word) || lexicon.cost(word) !== void 0 || lexicon.resembles(word)) return void 0;
-    if (formsOf(word).some((form2) => form2 === "past" || form2 === "gerund")) return void 0;
-    const best = [{ cost: 0, from: -1 }];
-    for (let end = 1; end <= word.length; end += 1) {
-      best[end] = { cost: Infinity, from: -1 };
-      for (let start = Math.max(0, end - 20); start < end; start += 1) {
-        const before = best[start];
-        const part = word.slice(start, end);
-        const cost = partable(part) ? lexicon.cost(part) : void 0;
-        if (!before || before.cost === Infinity || cost === void 0) continue;
-        if (before.cost + cost < (best[end]?.cost ?? Infinity)) best[end] = { cost: before.cost + cost, from: start };
-      }
-    }
-    const parts2 = [];
-    for (let end = word.length; end > 0; end = best[end]?.from ?? 0) parts2.unshift(word.slice(best[end]?.from ?? 0, end));
-    const justified = parts2.some((part) => structural(part) || lexicon.yours(part)) && parts2.some((part) => part.length >= 4);
-    if ((best[word.length]?.cost ?? Infinity) < Infinity && parts2.length >= 2 && justified && agrees(parts2)) return parts2;
-    for (let cut = word.length - 4; cut >= 2; cut -= 1) {
-      const head = word.slice(0, cut);
-      const tail = word.slice(cut);
-      if (partable(head) && (rolesOf(head).length || TIME.test(head) || grammarOf(head).includes("determiner") && agrees([head, tail]) && tail.length >= 5 && beginsAsWord(tail) || grammarOf(head).includes("preposition") && TIME.test(tail))) return [head, tail];
-    }
-    for (let cut = 4; cut <= word.length - 3; cut += 1) {
-      const head = word.slice(0, cut);
-      const tail = word.slice(cut);
-      if (TIME.test(tail) || rolesOf(tail).length) return [head, tail];
-    }
-    return void 0;
-  }
-  function parts(written, lexicon) {
-    const code = written === written.toUpperCase() && /\p{Lu}/u.test(written);
-    const lettersFirst = /^(\p{L}+)(\d[\d,.:]*\p{L}*)$/u.exec(written);
-    if (lettersFirst?.[1] && lettersFirst[2] && !/^x$/i.test(lettersFirst[1]) && !code) return [...parts(lettersFirst[1], lexicon), ...parts(lettersFirst[2], lexicon)];
-    const digitsFirst = /^([₹$€£¥]?\d[\d,.:/-]*)(\p{L}{3,})$/u.exec(written);
-    if (digitsFirst?.[1] && digitsFirst[2] && !UNITS.test(digitsFirst[2]) && !code) return [digitsFirst[1], ...parts(digitsFirst[2], lexicon)];
-    return segment(written.toLowerCase(), lexicon)?.map((part, index, all) => {
-      const start = all.slice(0, index).join("").length;
-      return written.slice(start, start + part.length);
-    }) ?? [written];
-  }
-  function brokenWord(first, second, lexicon) {
-    if (!/^\p{L}+$/u.test(first) || !/^\p{L}+$/u.test(second)) return false;
-    const a = first.toLowerCase();
-    const b = second.toLowerCase();
-    return lexicon.cost(`${a}${b}`) !== void 0 && (lexicon.cost(a) === void 0 || lexicon.cost(b) === void 0);
-  }
-
-  // src/application/reader/scan.ts
-  var STARTER_ITEMS2 = itemKnowledge();
-  var TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—/=]|\s-\s|[✓✔@#₹$€£¥]|\p{Extended_Pictographic}/gu;
-  var MARK = /^(?:[,;:?!()–—/=]|\s-\s|\p{Extended_Pictographic})$/u;
-  var FEELING = /^(?:[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}\u{1F970}-\u{1F97A}\u{2639}\u{263A}\u{2764}\u{1F44D}\u{1F44E}\u{1F4AA}])$/u;
-  var CURRENCIES = String.raw`₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|vnd|lkr|npr|myr|idr|rupees?|dollars?|bucks|euros?|pounds?|quid|dirhams?|baht|dong|yen|ringgit`;
-  var AMOUNT2 = new RegExp(String.raw`^(?:(${CURRENCIES})\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k|lakhs?|lacs?)?\s*(${CURRENCIES.replace(String.raw`\$|`, "").replace("€|", "").replace("£|", "").replace("¥|", "")})?$`, "i");
-  var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
-  var PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
-  var LONGEST_WHEN = 5;
-  var remembered = /* @__PURE__ */ new Map();
-  function rememberedIn(kind, said, context, read) {
-    const key3 = `${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`;
-    if (remembered.has(key3)) return remembered.get(key3);
-    const value = read();
-    if (remembered.size > 1e3) remembered.clear();
-    remembered.set(key3, value);
-    return value;
-  }
-  var TIME_UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)$/;
-  var UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
-  var CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
-  var SHORT_DAY = /^(?:sun|mon|tue|wed|thu|fri|sat)$/;
-  var WHEN_START = /* @__PURE__ */ new Set([
-    "today",
-    "tonight",
-    "tomorrow",
-    "tmrw",
-    "tmr",
-    "yesterday",
-    "day",
-    "last",
-    "next",
-    "this",
-    "on",
-    "at",
-    "around",
-    "by",
-    "the",
-    "in",
-    "noon",
-    "midday",
-    "midnight",
-    "morning",
-    "afternoon",
-    "evening",
-    "night",
-    "weekend",
-    "over",
-    "from",
-    "sunday",
-    "monday",
-    "tuesday",
-    "wednesday",
-    "thursday",
-    "friday",
-    "saturday",
-    "sun",
-    "mon",
-    "tue",
-    "tues",
-    "wed",
-    "weds",
-    "thu",
-    "thur",
-    "thurs",
-    "fri",
-    "sat",
-    "jan",
-    "january",
-    "feb",
-    "february",
-    "mar",
-    "march",
-    "apr",
-    "april",
-    "may",
-    "jun",
-    "june",
-    "jul",
-    "july",
-    "aug",
-    "august",
-    "sep",
-    "sept",
-    "september",
-    "oct",
-    "october",
-    "nov",
-    "november",
-    "dec",
-    "december"
-  ]);
-  var PARTICLE = /^(?:up|out|off|down|back|away)$/;
-  var mayStartWhen = (token2) => /\d/.test(token2.text) || WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower;
-  var LONGEST_SPAN = 6;
-  var LEVEL_FEATURE = { exact: [], spelling: ["slip"], sound: ["name.sound"], meaning: ["record.meaning"] };
-  var DAY_WORD = /^(?:today|tonight|tomorrow|tmrw|tmr|yesterday|sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/;
-  var NUMBER_WORDS2 = {
-    one: 1,
-    two: 2,
-    three: 3,
-    four: 4,
-    five: 5,
-    six: 6,
-    seven: 7,
-    eight: 8,
-    nine: 9,
-    ten: 10,
-    eleven: 11,
-    twelve: 12,
-    thirteen: 13,
-    fourteen: 14,
-    fifteen: 15,
-    sixteen: 16,
-    seventeen: 17,
-    eighteen: 18,
-    nineteen: 19,
-    twenty: 20,
-    thirty: 30,
-    forty: 40,
-    fifty: 50,
-    sixty: 60,
-    seventy: 70,
-    eighty: 80,
-    ninety: 90
-  };
-  var SCALES = { hundred: 100, thousand: 1e3, lakh: 1e5, lakhs: 1e5 };
-  var AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;
-  var CONTACT = /^(?:\+?\d{10,13}|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
-  var REFERENCE2 = /^(?:(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]{4,}|\d{2}\/\d{4})$/i;
-  var SUN_HOURS = { sunrise: 6, dawn: 6, sunset: 18, dusk: 18 };
-  function tokenize(text, lexicon) {
-    const tokens = [...text.matchAll(TOKEN)].flatMap((match) => {
-      const raw = match[0];
-      const start = (match.index ?? 0) + (raw.length - raw.trimStart().length);
-      const word = raw.trim();
-      const mark = MARK.test(raw);
-      const pieces = !mark && lexicon && /\p{L}/u.test(word) ? parts(word, lexicon) : [word];
-      let at = start;
-      return pieces.map((part, index) => {
-        const token2 = { text: part, lower: part.toLowerCase().replace(/[’]/g, "'"), start: at, end: at + part.length, mark, ...index > 0 ? { glued: true } : {} };
-        at += part.length;
-        return token2;
-      });
-    });
-    if (!lexicon) return tokens;
-    const merged = [];
-    for (const token2 of tokens) {
-      const before = merged[merged.length - 1];
-      if (before && !before.mark && !token2.mark && !token2.glued && token2.start - before.end === 1 && brokenWord(before.text, token2.text, lexicon)) {
-        const whole = `${before.text}${token2.text}`;
-        merged[merged.length - 1] = { text: whole, lower: whole.toLowerCase(), start: before.start, end: token2.end, mark: false, ...before.glued ? { glued: true } : {} };
-      } else merged.push(token2);
-    }
-    return merged;
-  }
-  function piece(from, to, value, features) {
-    return { from, to, value, features, cost: costOf(features) };
-  }
-  function spokenNumber(tokens, from) {
-    let total = 0;
-    let current = 0;
-    let to = from;
-    while (to < tokens.length) {
-      const word = tokens[to]?.lower ?? "";
-      const unit = NUMBER_WORDS2[word];
-      const scale = SCALES[word];
-      if (unit !== void 0) current += unit;
-      else if (scale !== void 0 && (current || total)) {
-        total += (current || 1) * scale;
-        current = 0;
-      } else if (word === "and" && to > from) {
-        to += 1;
-        continue;
-      } else break;
-      to += 1;
-    }
-    const value = total + current;
-    return value > 0 && to > from && tokens[to - 1]?.lower !== "and" ? { value, to } : void 0;
-  }
-  function amountSize(value) {
-    if (!Number.isInteger(value)) return [];
-    return value < 10 ? ["amount.small"] : value < 100 ? ["amount.tens"] : value >= 1e6 ? ["amount.huge"] : [];
-  }
-  function calendarDate(day, month, today) {
-    if (month < 1 || month > 12 || day < 1) return void 0;
-    let year = Number(today.slice(0, 4));
-    const check = (y) => new Date(Date.UTC(y, month - 1, day)).getUTCDate() === day;
-    if (!check(year)) return void 0;
-    const date = (y) => `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    if (date(year) < Temporal.addDays(today, -30)) year += 1;
-    return check(year) ? date(year) : void 0;
-  }
-  function writtenAsList(tokens) {
-    const parts2 = [0];
-    let depth = 0;
-    let separators = 0;
-    let starts = true;
-    for (const [index, token2] of tokens.entries()) {
-      if (token2.text === "(") depth += 1;
-      else if (token2.text === ")") depth = Math.max(0, depth - 1);
-      else if (depth === 0 && (token2.mark && /^(?:,|;|:|\s-\s|–|—)$/.test(token2.text) || separators > 0 && /^(?:and|&)$/.test(token2.lower))) {
-        parts2.push(0);
-        separators += 1;
-        starts = true;
-        continue;
-      } else if (depth === 0 && !token2.mark) {
-        parts2[parts2.length - 1] = (parts2[parts2.length - 1] ?? 0) + 1;
-        if (starts && formsOf(token2.lower).includes("base")) return false;
-        if (/^\d{2,}$/.test(token2.text) && !tokens[index + 1]?.lower.match(/^[a-z]/)) return false;
-        if (starts && rolesOf(token2.lower).some((role) => role === "spent" || role === "pay" || role === "bought" || role === "budget")) return false;
-        if (/^\d{3,}$/.test(token2.text.replace(/,/g, ""))) return false;
-        starts = false;
-      }
-      if (/^[₹$€£¥]|\d[:.]\d\d|\d\s*[ap]m$/i.test(token2.text)) return false;
-    }
-    return separators > 0 && parts2.filter((count) => count > 0).length >= 2 && parts2.every((count) => count <= 6);
-  }
-  function onlyNames(tokens) {
-    const content2 = tokens.filter((token2) => !token2.mark);
-    if (content2.length < 2) return false;
-    return content2.every((token2, at) => {
-      const roles2 = grammarOf(token2.lower);
-      const next = content2[at + 1];
-      const named = next && !grammarOf(next.lower).length && !/^\d/.test(next.text);
-      if (roles2.some((role) => role === "subject" || role === "helper" || role === "question" || role === "negation")) return false;
-      if ((/^\d{1,2}$/.test(token2.text) || NUMBER_WORDS2[token2.lower] !== void 0) && named) return true;
-      if (rolesOf(token2.lower).some((role) => role !== "document" && role !== "meal" && !(role === "pack" && at > 0 && named))) return false;
-      const forms = formsOf(token2.lower).filter((form2) => form2 !== "gerund");
-      const naming = at === 0 && next !== void 0 && STARTER_ITEMS2.knows([token2.lower, next.lower]);
-      if (forms.length && !naming && !(at > 0 && forms.every((form2) => form2 === "base")) && !(named && forms.every((form2) => form2 === "past"))) return false;
-      if (/^x\d{1,3}$/i.test(token2.text) && at > 0) return true;
-      if (/\d/.test(token2.text) || at === 0 && verbSlipOf(token2.lower)) return false;
-      if (roles2.length) return true;
-      if (WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower || NUMBER_WORDS2[token2.lower] !== void 0 || AM_PM.test(token2.lower)) return false;
-      return !/^(?:sunrise|sunset|dawn|dusk|tmrw|tomorow|tommorow)$/.test(token2.lower);
-    }) && !/^(?:the|my|our|your|his|her|their)$/.test(content2[1]?.lower ?? "");
-  }
-  function respaced(text, context) {
-    const tokens = tokenize(text, lexiconOf(context.meaning, context.records));
-    return tokens.map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text.slice(tokens[index - 1]?.end ?? 0, token2.start)) + token2.text).join("");
-  }
-  function scan(text, context) {
-    const lexicon = lexiconOf(context.meaning, context.records);
-    const tokens = tokenize(text, lexicon);
-    const pieces = [];
-    const n = tokens.length;
-    const words2 = (from2, to) => tokens.slice(from2, to);
-    const span = (from2, to) => tokens.slice(from2, to).map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text.slice(tokens[from2 + index - 1]?.end ?? token2.start, token2.start)) + token2.text).join("");
-    const clean2 = (from2, to) => !words2(from2, to).some((token2) => token2.mark);
-    const word = (at) => {
-      const token2 = tokens[at];
-      return token2 && !token2.mark ? token2.lower : "";
-    };
-    const isNumber = (at) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS2[word(at)] !== void 0;
-    const isDayWord = (at) => DAY_WORD.test(word(at));
-    const countAfter = (at, end) => {
-      if (at === 0 || tokens[at - 1]?.mark || grammarOf(word(at - 1)).length > 0) return false;
-      const next = tokens[end];
-      return !next || next.mark || isDayWord(end) || mayStartWhen(next) || isNumber(end) || grammarOf(next.lower).length > 0;
-    };
-    const strongCue = tokens.map((_, from2) => {
-      for (let to = Math.min(n, from2 + LONGEST_CUE); to > from2; to -= 1) {
-        if (!clean2(from2, to)) continue;
-        const roles2 = rolesOf(words2(from2, to).map((each) => each.lower).join(" "));
-        if (roles2.some((role) => role !== "meal" && role !== "document")) return true;
-      }
-      return false;
-    });
-    const firstWord = tokens.findIndex((token2) => !token2.mark && !grammarOf(token2.lower).every((role) => role === "filler") || !token2.mark && !grammarOf(token2.lower).length);
-    const packsAt = (from2) => from2 >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(from2, from2 + length).map((token2) => token2.lower).join(" ")).includes("pack"));
-    let opening = Math.max(firstWord, 0);
-    const opens = (token2) => Boolean(token2 && (token2.mark || grammarOf(token2.lower).some((role) => role === "subject" || role === "helper" || role === "filler" || role === "preposition" || role === "determiner") || /^(?:trip|journey|holiday|vacation|stay|travel)$/.test(token2.lower)));
-    while (opening < n && opening - firstWord < 6 && opens(tokens[opening])) opening += 1;
-    if (opening < n && !packsAt(opening) && !/^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "")) opening = Math.max(firstWord, 0);
-    const introduced = opening > firstWord && firstWord >= 0;
-    const packing = packsAt(firstWord) || introduced && (packsAt(opening) || (tokens[opening - 1]?.lower === "to" ? false : packsAt(opening - 1)));
-    const needing = introduced && /^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "") && opening < n && onlyNames(tokens.slice(opening));
-    const listed = writtenAsList(tokens) || packing || needing || onlyNames(tokens);
-    const caselessLine = /\p{Lu}/u.test(text) && text === text.toUpperCase();
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    const judgesHere = (at) => {
-      if (at > 0 && /^\p{Lu}/u.test(tokens[at]?.text ?? "") && !caselessLine) return false;
-      if (grammarOf(word(at)).length) return false;
-      const strength = context.meaning?.judges(word(at));
-      if (!strength) return false;
-      if (strength === "strong") return true;
-      const next = tokens[at + 1];
-      return !next || next.mark || /^(?:is|are|was|were|so|very|too|really|quite|super|pretty)$/.test(word(at - 1));
-    };
-    const meetsSomeone2 = (at) => rolesOf(word(at)).some((role) => role === "met" || role === "meet") || word(at) === "with";
-    const formAt = [];
-    for (let from2 = 0; from2 < n; from2 += 1) {
-      const token2 = tokens[from2];
-      if (!token2) continue;
-      if (token2.mark) {
-        pieces.push(piece(from2, from2 + 1, { kind: "mark", mark: token2.text }, ["mark"]));
-        if (FEELING.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "shape", shape: "clause" }, ["shape"]));
-        continue;
-      }
-      const strong = strongCue[from2] ?? false;
-      const particle = PARTICLE.test(token2.lower) && Boolean(formAt[from2 - 1]?.includes("base")) && !tokens[from2 - 1]?.mark;
-      const grammar2 = particle ? [] : grammarOf(token2.lower);
-      const leading = tokens.slice(0, from2).every((each) => grammarOf(each.lower).every((role) => role === "filler" || role === "subject")) || rolesOf(word(from2 - 1)).includes("task") || rolesOf(`${word(from2 - 2)} ${word(from2 - 1)}`).includes("task");
-      const slipOf = leading ? verbSlipOf(token2.lower) : void 0;
-      const placed = leading && !grammar2.length && !rolesOf(token2.lower).length && /^[a-z]+$/.test(token2.lower) && /^(?:the|my|our|your|his|her|their|them|him)$/.test(word(from2 + 1));
-      const form2 = formsOf(token2.lower).length ? formsOf(token2.lower) : slipOf || placed ? ["base"] : [];
-      formAt[from2] = form2;
-      const filler = grammar2.length > 0 && grammar2.every((role) => role === "filler");
-      const asks2 = from2 === 0 && (grammar2.includes("question") || grammar2.includes("helper") && grammarOf(word(1)).some((role) => role === "subject" || role === "determiner"));
-      pieces.push(piece(from2, from2 + 1, {
-        kind: "word",
-        word: token2.lower,
-        ...strong ? { cue: true } : {},
-        ...grammar2.length ? { grammar: grammar2 } : {},
-        ...form2.length ? { form: form2 } : {},
-        ...form2.includes("base") && goes(slipOf ?? token2.lower) ? { goes: true } : {},
-        ...asks2 ? { asks: true } : {},
-        ...listed ? { listed: true } : {},
-        // The clause that introduces a list ("I need to …", "we need …") belongs to the list.
-        ...(packing || needing) && introduced && from2 >= firstWord && from2 < opening ? { opens: true } : {},
-        ...judgesHere(from2) ? { judges: true } : {}
-      }, filler ? ["filler"] : [
-        "word",
-        ...strong ? ["cue.ignored"] : [],
-        // A number read as a plain word is a number left unexplained; money so read, more so.
-        .../^[₹$€£¥]/.test(token2.text) || /\d/.test(token2.text) && AMOUNT2.exec(token2.text)?.[4] ? ["word.money"] : /\d/.test(token2.text) ? ["word.number"] : [],
-        // So is a day: "taxi 8 yesterday" read with "yesterday" as a plain word.
-        ...DAY_WORD.test(token2.lower) ? ["word.day"] : [],
-        ...slipOf ? ["slip"] : []
-      ]));
-      if (!token2.glued && tokens[from2 + 1]?.glued) {
-        let end2 = from2 + 1;
-        while (tokens[end2]?.glued) end2 += 1;
-        const whole = text.slice(token2.start, tokens[end2 - 1]?.end ?? token2.end);
-        pieces.push(piece(from2, end2, { kind: "word", word: whole.toLowerCase(), joined: "glued" }, ["word", "word.glued", .../\d/.test(whole) ? ["word.number"] : []]));
-        if (REFERENCE2.test(whole)) pieces.push(piece(from2, end2, { kind: "reference" }, ["reference"]));
-      }
-      const after = tokens[from2 + 1];
-      if (/^\d{1,3}$/.test(token2.text) && /^\d{2,3}$/.test(after?.text ?? "") && !after?.glued) {
-        const value = Number(`${token2.text}${after?.text ?? ""}`);
-        pieces.push(piece(from2, from2 + 2, { kind: "amount", amount: value, currency: false }, ["amount.bare", ...amountSize(value), "word.joined"]));
-      }
-      for (let to = from2 + 1; mayStartWhen(token2) && to <= Math.min(n, from2 + LONGEST_WHEN); to += 1) {
-        if (!clean2(from2, to)) break;
-        if ((/^(?:per|a|an|each)$/.test(word(from2 - 1)) || tokens[from2 - 1]?.text === "/") && /^(?:night|day|morning|evening|week|person|head)s?$/.test(token2.lower)) break;
-        const said = span(from2, to);
-        const when2 = rememberedIn("when", said, context, () => whenIn(said, context));
-        if (!when2 || when2.rest || when2.date === void 0 && when2.hour === void 0) continue;
-        const features = [when2.date && when2.hour !== void 0 ? "when.day-time" : when2.date ? when2.dayFrom === "weekday" ? "when.weekday" : "when.day" : "when.time"];
-        const loose = when2.hour !== void 0 && !PRECISE_TIME.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
-        if (loose) features.push("time.loose");
-        const typed = [...said.matchAll(/\d{1,2}/g)].map((each) => Number(each[0]));
-        const spoken2 = when2.hour === void 0 ? void 0 : typed.includes(when2.hour) ? when2.hour : typed.includes(when2.hour - 12) ? when2.hour - 12 : void 0;
-        const unsaid = when2.hour !== void 0 && !/\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d\s*[ap]\.?m\b|\b0\d[:.]/i.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
-        if (fixSlips(said).toLowerCase() !== said.toLowerCase()) features.push("slip");
-        const next2 = tokens[to];
-        if (to === from2 + 1 && SHORT_DAY.test(token2.lower) && next2 && !next2.mark && !isNumber(to) && !mayStartWhen(next2) && !grammarOf(next2.lower).length) features.push("when.short");
-        const { rest: _rest, ...value } = when2;
-        const hour2 = unsaid && spoken2 !== void 0 && spoken2 >= 1 && spoken2 <= 12 ? onTheClock(spoken2, text) : value.hour;
-        pieces.push(piece(from2, to, { kind: "when", ...value, ...hour2 !== void 0 ? { hour: hour2 } : {}, ...value.date && value.date < today ? { past: true } : {}, ...value.date && value.date > today && value.dayFrom !== "weekday" ? { ahead: true } : {} }, features));
-      }
-      for (let to = from2 + 2; (mayStartWhen(token2) || token2.lower === "for") && to <= Math.min(n, from2 + LONGEST_SPAN); to += 1) {
-        if (words2(from2, to).some((each) => each.mark && !/^(?:\s-\s|–|—|-)$/.test(each.text))) break;
-        const said = span(from2, to);
-        const days = rememberedIn("days", said, context, () => daysIn(said, context));
-        if (days && !days.rest) pieces.push(piece(from2, to, { kind: "span", date: days.date, until: days.until }, ["span"]));
-      }
-      for (let to = from2 + 1; to <= Math.min(n, from2 + 3); to += 1) {
-        if (!clean2(from2, to)) break;
-        const amount = AMOUNT2.exec(span(from2, to));
-        if (!amount?.[2]) continue;
-        const value = Number(amount[2].replace(/,/g, "")) * (!amount[3] ? 1 : /^l/i.test(amount[3]) ? 1e5 : 1e3);
-        const currency = Boolean(amount[1] || amount[4]);
-        if (!(value > 0)) continue;
-        if (!currency && (UNIT.test(tokens[to]?.lower ?? "") || CLOCK_WORD.test(tokens[from2 - 1]?.lower ?? ""))) continue;
-        const priced = !currency && (word(from2 - 1) === "for" || tokens[from2 - 1]?.text === "=" || tokens[to]?.text === "/" || from2 === 0 && /^(?:for|on)$/.test(word(to)));
-        const leadingCount = !currency && !priced && from2 === 0 && to < n && !tokens[to]?.mark;
-        const features = currency ? ["amount"] : priced ? ["amount.priced", ...amountSize(value)] : ["amount.bare", ...amountSize(value), ...leadingCount ? ["amount.first"] : []];
-        if (amount[3]) features.push("amount.thousands");
-        pieces.push(piece(from2, to, { kind: "amount", amount: value, currency }, features));
-      }
-      const count = COUNT.exec(token2.text);
-      const spoken = count ? void 0 : spokenNumber(tokens, from2);
-      const number = count ? Number(count[1] ?? count[2] ?? count[3]) : spoken?.value ?? 0;
-      const end = spoken?.to ?? from2 + 1;
-      const plain2 = Boolean(count?.[1] || spoken);
-      if (number > 0 && (count || spoken)) {
-        if (TIME_UNIT.test(word(end))) pieces.push(piece(from2, end + 1, { kind: "duration" }, ["duration"]));
-        const marked = Boolean(count?.[2] || count?.[3]);
-        if (marked || number < 100) {
-          const features = [marked ? "quantity.marked" : "quantity"];
-          if (!marked && number > 12) features.push("quantity.large");
-          if (!marked && countAfter(from2, end)) features.push("quantity.after");
-          pieces.push(piece(from2, end, { kind: "quantity", count: number }, features));
-        }
-        if (spoken) {
-          if (!UNIT.test(word(end)) && !CLOCK_WORD.test(word(from2 - 1))) pieces.push(piece(from2, end, { kind: "amount", amount: number, currency: false }, word(from2 - 1) === "for" ? ["amount.priced", ...amountSize(number)] : ["amount.bare", ...amountSize(number)]));
-          const hourSaid = NUMBER_WORDS2[token2.lower];
-          const minutes = { fifteen: 15, thirty: 30, "forty five": 45, "forty-five": 45 }[`${word(from2 + 1)}${word(from2 + 1) === "forty" ? ` ${word(from2 + 2)}` : ""}`];
-          if (hourSaid !== void 0 && hourSaid >= 1 && hourSaid <= 12 && minutes !== void 0 && (/^(?:at|around|by|@)$/.test(word(from2 - 1)) || isDayWord(from2 - 1) || isDayWord(from2 + (word(from2 + 1) === "forty" ? 3 : 2)))) {
-            const clockFrom = /^(?:at|around|by|@)$/.test(word(from2 - 1)) ? from2 - 1 : from2;
-            pieces.push(piece(clockFrom, from2 + (word(from2 + 1) === "forty" ? 3 : 2), { kind: "when", hour: onTheClock(hourSaid, text), minute: minutes }, ["when.time", "time.loose"]));
-          }
-          if (end === from2 + 1 && number <= 12) {
-            if (AM_PM.test(word(end))) {
-              const pm = /^p/.test(word(end));
-              pieces.push(piece(from2, end + 1, { kind: "when", hour: word(end).startsWith("o") ? onTheClock(number, text) : number % 12 + (pm ? 12 : 0), minute: 0 }, ["when.time"]));
-            }
-            if (CLOCK_WORD.test(word(from2 - 1)) && from2 > 0) pieces.push(piece(from2 - 1, end, { kind: "when", hour: onTheClock(number, text), minute: 0 }, ["when.time", "time.loose"]));
-          }
-        }
-      }
-      if (plain2 && number >= 1 && number <= 12 && end === from2 + 1 && !UNIT.test(word(end))) {
-        const beside = isDayWord(from2 - 1) || isDayWord(end) || word(end) === "last";
-        const gone = [word(from2 - 1), word(end)].some((each) => each === "yesterday" || each === "last");
-        pieces.push(piece(from2, from2 + 1, { kind: "when", hour: onTheClock(number, text), minute: 0, bare: true }, [beside ? gone ? "time.gone" : "time.beside" : "time.bare"]));
-      }
-      const next = tokens[from2 + 1];
-      const hour = next && /^\d{1,2}$/.test(next.text) ? Number(next.text) : 0;
-      if (rolesOf(token2.lower).includes("meal") && hour >= 1 && hour <= 12 && !UNIT.test(word(from2 + 2))) {
-        pieces.push(piece(from2, from2 + 2, { kind: "when", hour: onTheClock(hour, text), minute: 0, bare: true, meal: true }, ["time.meal"]));
-      }
-      if (CONTACT.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "contact" }, ["contact"]));
-      if (REFERENCE2.test(token2.text) && !token2.glued && !tokens[from2 + 1]?.glued) pieces.push(piece(from2, from2 + 1, { kind: "reference" }, ["reference"]));
-      if (/^\d{5}$/.test(token2.text) && /^\d{5}$/.test(tokens[from2 + 1]?.text ?? "")) pieces.push(piece(from2, from2 + 2, { kind: "contact" }, ["contact"]));
-      const numeric = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(token2.text);
-      if (numeric) {
-        const asDay = calendarDate(Number(numeric[1]), Number(numeric[2]), today);
-        const asMonth = calendarDate(Number(numeric[2]), Number(numeric[1]), today);
-        const date = asDay ?? asMonth;
-        if (date) pieces.push(piece(from2, from2 + 1, { kind: "when", date, dayFrom: "named", ...asDay && asMonth && asMonth !== asDay ? { otherDate: asMonth } : {}, ...date > today ? { ahead: true } : {} }, ["when.day"]));
-      }
-      const clock2 = /^([01]\d|2[0-3])([0-5]\d)$/.exec(token2.text);
-      if (clock2 && (token2.text.startsWith("0") || /^(?:at|by|@)$/.test(word(from2 - 1)))) pieces.push(piece(from2, from2 + 1, { kind: "when", hour: Number(clock2[1]), minute: Number(clock2[2]) }, ["when.time"]));
-      if (token2.lower === "to" && word(from2 + 1) === "be" && formsOf(word(from2 + 2)).includes("past")) pieces.push(piece(from2, from2 + 3, { kind: "cue", phrase: `to be ${word(from2 + 2)}`, role: "task" }, ["cue"]));
-      const sun = SUN_HOURS[token2.lower];
-      if (sun !== void 0) pieces.push(piece(from2, from2 + 1, { kind: "when", hour: sun, minute: 0 }, ["when.time", "time.loose"]));
-      for (let to = Math.min(n, from2 + LONGEST_CUE); to > from2; to -= 1) {
-        if (!clean2(from2, to)) continue;
-        const phrase = words2(from2, to).map((each) => each.lower).join(" ");
-        for (const role of rolesOf(phrase)) pieces.push(piece(from2, to, { kind: "cue", phrase, role }, ["cue"]));
-      }
-      let knownName = false;
-      for (const name of context.names ?? []) {
-        const length = name.trim().split(/\s+/).length;
-        if (from2 + length <= n && words2(from2, from2 + length).map((each) => each.lower).join(" ") === name.trim().toLowerCase()) {
-          pieces.push(piece(from2, from2 + length, { kind: "name", name, known: true }, ["name.known"]));
-          knownName = true;
-        }
-      }
-      if (context.records && !grammar2.length && !/^\d/.test(token2.text)) {
-        for (let to = from2 + 1; to <= Math.min(n, from2 + 4); to += 1) {
-          if (!clean2(from2, to)) break;
-          const last2 = tokens[to - 1];
-          if (!last2 || grammarOf(last2.lower).length) continue;
-          const said = words2(from2, to).map((each) => each.text);
-          let found = context.records.find(said);
-          if (!found.length && said.length === 2) found = context.records.find([said.join("")]);
-          if (!found.length) break;
-          for (const hit of found.filter((each) => each.record.kind === "person").slice(0, 2)) {
-            if (hit.coverage < 0.5) continue;
-            pieces.push(piece(from2, to, { kind: "name", name: hit.record.name, known: true, id: hit.record.id }, ["name.known", ...LEVEL_FEATURE[hit.level]]));
-            knownName = true;
-          }
-          const hits = found.filter((hit) => hit.record.kind !== "person").slice(0, 6);
-          const [first] = hits;
-          if (first) pieces.push(piece(from2, to, { kind: "record", hits }, ["record", ...LEVEL_FEATURE[first.level], ...first.coverage < 1 ? ["record.partial"] : []]));
-        }
-      }
-      const nameLike = !knownName && !rolesOf(token2.lower).length && !grammar2.length && !/\d/.test(token2.text);
-      const caseless = /\p{Lu}/u.test(text) && text === text.toUpperCase();
-      const shown = caseless ? token2.lower : token2.text;
-      const another = /^(?:and|&|,)$/.test(tokens[from2 - 1]?.lower ?? "") && /^\p{Lu}/u.test(tokens[from2 - 2]?.text ?? "");
-      const reached = tokens.slice(from2 + 1).some((each) => CONTACT.test(each.text));
-      if (nameLike && (from2 > 0 || reached) && (/^\p{Lu}\p{Ll}+$/u.test(token2.text) || caseless && reached && /^\p{L}+$/u.test(token2.text))) pieces.push(piece(from2, from2 + 1, { kind: "name", name: caseless ? shown.charAt(0).toLocaleUpperCase() + shown.slice(1) : token2.text, known: false }, meetsSomeone2(from2 - 1) || another ? ["name.met"] : ["name.capitalised"]));
-      else if (nameLike && from2 > 0 && /^\p{Ll}+$/u.test(shown) && meetsSomeone2(from2 - 1) && !form2.length) {
-        pieces.push(piece(from2, from2 + 1, { kind: "name", name: shown.charAt(0).toLocaleUpperCase() + shown.slice(1), known: false }, ["name.loose"]));
-      }
-      const subject = grammar2.includes("subject");
-      const verbAt = (at) => grammarOf(word(at)).includes("helper") || formsOf(word(at)).some((form3) => form3 !== "gerund");
-      if (subject && verbAt(from2 + 1)) pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
-      if (!grammar2.length && /^\p{L}+$/u.test(token2.text) && !rolesOf(token2.lower).length && (/^(?:is|are|was|were)$/.test(word(from2 + 1)) || formsOf(word(from2 + 1)).includes("past") && !rolesOf(word(from2 + 1)).length)) {
-        pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
-      }
-      if (grammar2.includes("degree") && word(from2 + 1)) pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
-      if (grammar2.includes("determiner") && word(from2 + 1) && !grammarOf(word(from2 + 1)).length && grammarOf(word(from2 + 2)).includes("helper")) {
-        pieces.push(piece(from2, from2 + 3, { kind: "shape", shape: "clause" }, ["shape"]));
-      }
-      if (asks2) pieces.push(piece(0, 1, { kind: "shape", shape: "question" }, ["shape"]));
-      if (from2 === 0 && form2.includes("past") && !strong && n > 1) pieces.push(piece(0, 1, { kind: "shape", shape: "clause" }, ["shape"]));
-    }
-    pieces.sort((a, b) => a.from - b.from || a.to - b.to || a.cost - b.cost);
-    const from = Array.from({ length: n + 1 }, () => []);
-    for (const each of pieces) from[each.from]?.push(each);
-    return { text, tokens, pieces, from };
-  }
-
-  // src/application/reader/engine.ts
+  // src/application/reading/engine.ts
   var FULL = { whats: "what's", whos: "who's", wheres: "where's", hows: "how's", dont: "don't", cant: "can't", wont: "won't", im: "i'm", ive: "i've", didnt: "didn't", havent: "haven't" };
   var CONTRACTIONS = new RegExp(String.raw`\b(?:${Object.keys(FULL).join("|")})\b`, "gi");
   function withoutFillers(text) {
@@ -7319,110 +6998,154 @@
     return links;
   }
 
-  // src/application/reader/reading.ts
-  function settle(reading, candidates, picked) {
-    if (reading.as !== "act") return reading;
-    if (!candidates?.length) return reading.otherwise ? { as: "keep", intent: reading.otherwise } : { as: "nothing" };
-    const chosen = candidates.length === 1 ? candidates[0] : picked !== void 0 ? candidates[picked] : void 0;
-    return { as: "act", act: reading.act, candidates, ...chosen ? { chosen } : {} };
+  // src/application/rules/rules.ts
+  var rulesEngine = {
+    name: "rules",
+    read(text, context, options = {}) {
+      if (!text.trim()) return { as: "nothing" };
+      if (options.chosen) return { as: "keep", intent: options.chosen };
+      if (options.kind) return { as: "keep", intent: captureAs(text, options.kind, context) };
+      const ask = parseAsk(text, context);
+      if (ask) return { as: "ask", ask };
+      const keep = parseCapture(text, context);
+      const act = context.inJourney ? parseAct(text, context) : void 0;
+      if (act) return { as: "act", act, ...keep ? { otherwise: keep } : {} };
+      return keep ? { as: "keep", intent: keep } : { as: "nothing" };
+    }
+  };
+  var TASK_VERBS = [
+    "call",
+    "email",
+    "mail",
+    "book",
+    "buy",
+    "pay",
+    "confirm",
+    "cancel",
+    "renew",
+    "print",
+    "send",
+    "pick up",
+    "pickup",
+    "return",
+    "collect",
+    "check in",
+    "check-in",
+    "check out",
+    "check-out",
+    "submit",
+    "apply",
+    "message",
+    "text",
+    "whatsapp",
+    "order",
+    "reserve",
+    "exchange",
+    "withdraw",
+    "top up",
+    "recharge",
+    "download",
+    "upload",
+    "fill",
+    "sign",
+    "schedule",
+    "ask",
+    "tell",
+    "find",
+    "get",
+    "change",
+    "update",
+    "backup",
+    "back up",
+    "remind",
+    "water the",
+    "lock",
+    "drop off"
+  ];
+  var TASK_PATTERN = new RegExp(String.raw`^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)?\s*(${TASK_VERBS.map((verb) => verb.replace(/[-]/g, "\\-")).join("|")})\b`, "i");
+  var BEFORE_TRIP = /^before\s+(?:i|we)\s+(?:go|leave)\s*[:,-]?\s*(.+)$|^(.+?)\s+before\s+(?:i|we)\s+(?:go|leave)$/i;
+  var SPENT2 = /^(?:spent|paid)\s+(.+)$/i;
+  var TIME_SPENT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)\b/i;
+  var MEAL = /\b(?:breakfast|brunch|lunch|dinner|supper|drinks)\b/i;
+  var BOOKED = /\b(?:tickets?|pass(?:es)?|visas?|insurance|bookings?|reservations?|sim\s+recharge)\b/i;
+  function parseCapture(input, context) {
+    const text = tidy(input);
+    const reminder = reminderIn(text);
+    const reminded = reminder ? readCapture(reminder.head, context) : void 0;
+    const read = reminder && remindable(reminded) && reminded ? { ...reminded, remind: reminder.minutes } : reminded ?? readCapture(text, context);
+    return read && withNewKinds(read, text, context);
+  }
+  function looksLikeList(text, context) {
+    if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
+    if (CURRENCY_WORD.test(text)) return false;
+    if (spansDays(text)) return false;
+    const when2 = findWhen(text, context);
+    if (when2?.hasTime) return false;
+    const body = GROUP_HEADING.exec(text)?.[2] ?? text;
+    const parts2 = body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS);
+    return parts2.every((part) => part.trim().split(/\s+/).length <= 5);
+  }
+  function readCapture(input, context) {
+    let text = tidy(input);
+    if (!meaningful(text)) return void 0;
+    const prefix = prefixed(text);
+    if (prefix) {
+      text = prefix.rest;
+      if (prefix.kind === "goal" && !text) return void 0;
+      if (text) return asPrefixed(prefix, context);
+    }
+    const own = inOwnWords(text, context);
+    if (own) return own;
+    const before = BEFORE_TRIP.exec(text);
+    if (before) {
+      const task = tidy((before[1] ?? "") || (before[2] ?? ""));
+      if (task) return { ...withWhen("task", task, context), beforeTrip: true };
+    }
+    const person2 = asPerson(text, context);
+    if (person2) return person2;
+    const hope = asHope(text) ?? asHabit(text);
+    if (hope) return hope;
+    if (looksLikeList(text, context) && !TASK_PATTERN.test(text)) {
+      const line = parseThingsLine(text);
+      if (line) return asThings(line);
+    }
+    if (/^(?:pay|owe)\b/i.test(text)) return asPlannedPayment(text, context);
+    const spent = SPENT2.exec(text);
+    const paid = spent?.[1] ? moneyOf(spent[1], true) : void 0;
+    if (paid && paid.amount > 0 && !TIME_SPENT.test(paid.rest)) return asSpending(paid, context);
+    const bought = /^(?:bought|got|picked up)\s+(?:a\s+|an\s+|some\s+)?(.+)$/i.exec(text);
+    if (bought?.[1] && !moneyOf(text)) return { ...asThing(bought[1]), acquired: true };
+    const money2 = moneyOf(text);
+    if (money2 && money2.amount > 0) {
+      if (money2.bareAfter && Number.isInteger(money2.amount) && money2.amount <= 12) {
+        const time = withWhen("event", text, context, { trailingHour: true });
+        return MEAL.test(money2.rest) ? orElse(time, asSpending(money2, context)) : orElse(asSpending(money2, context), time);
+      }
+      return asSpending(money2, context);
+    }
+    const day = findWhen(text, context);
+    const beforeDay = day?.dayFrom && !day.hasTime ? moneyOf(day.rest) : void 0;
+    if (day && beforeDay && beforeDay.amount > 0) {
+      if (beforeDay.bareAfter && Number.isInteger(beforeDay.amount) && beforeDay.amount <= 12) {
+        const time = withWhen("event", text, context, { trailingHour: true });
+        const money3 = spentOn(beforeDay.amount, beforeDay.rest, day, context);
+        return day.date >= Temporal.dateInTimeZone(context.now, context.timeZone) ? orElse(time, money3) : orElse(money3, time);
+      }
+      return spentOn(beforeDay.amount, beforeDay.rest, day, context);
+    }
+    const toGet = TO_GET_PREFIX.exec(text);
+    const wanted = toGet ? text.slice(toGet[0].length) : "";
+    if (toGet && !findWhen(text, context) && !BOOKED.test(wanted) && guessItemCategory(wanted)) return asThing(text);
+    if ((spansDays(text) || FOR_NIGHTS.test(text)) && findWhen(text, context)) return withWhen("event", text, context);
+    const words2 = text.split(/\s+/).length;
+    if (words2 >= 9 || text.length > 70) return { kind: "note", text: sentence(text) };
+    const when2 = findWhen(text, context);
+    if (TASK_PATTERN.test(text) || when2 && TASK_PATTERN.test(when2.rest)) return withWhen("task", text, context);
+    if (when2) return withWhen("event", text, context);
+    return asThing(text);
   }
 
-  // src/application/reader/meaning.ts
-  var JUDGING = ["good", "great", "nice", "amazing", "beautiful", "lovely", "wonderful", "awesome", "bad", "terrible", "awful", "boring", "tired", "exhausted", "crowded", "noisy", "delicious", "horrible", "perfect", "stunning", "peaceful", "fantastic", "disappointing", "incredible", "rude", "friendly", "dirty", "expensive", "worst", "best", "fun", "sad", "happy", "scary"];
-  var NAMING = ["charger", "towel", "ticket", "hotel", "table", "bag", "shirt", "phone", "passport", "bottle", "camera", "laptop", "shoes", "socks", "jacket", "umbrella", "wallet", "keys", "book", "pen", "taxi", "bus", "train", "museum", "fort", "beach", "lunch", "coffee", "market", "temple", "room", "bed", "road", "car", "boat", "map", "guide", "card", "cash", "water"];
-  var JUDGING_MARGIN = 0.15;
-  var STRONGLY = 0.22;
-  var GROUP_NEAR2 = 0.5;
-  var GROUP_MARGIN2 = 0.08;
-  function meaningFrom(table) {
-    const words2 = table.words.split(" ");
-    const dimensions = table.dimensions;
-    const bytes = Uint8Array.from(atob(table.data), (char) => char.charCodeAt(0));
-    const at = new Map(words2.map((word, index) => [word, index]));
-    const cache = /* @__PURE__ */ new Map();
-    const vector = (word) => {
-      const remembered3 = cache.get(word);
-      if (remembered3) return remembered3;
-      const index = at.get(word);
-      if (index === void 0) return void 0;
-      const out = new Float32Array(dimensions);
-      let norm = 0;
-      for (let d = 0; d < dimensions; d += 1) {
-        const position = index * dimensions + d;
-        const byte = bytes[position >> 1] ?? 0;
-        const q = position % 2 === 0 ? byte >> 4 : byte & 15;
-        const value = (q - 7.5) / 7.5 * (table.scale[d] ?? 1);
-        out[d] = value;
-        norm += value * value;
-      }
-      const length = Math.sqrt(norm) || 1;
-      for (let d = 0; d < dimensions; d += 1) out[d] = (out[d] ?? 0) / length;
-      if (cache.size > 5e3) cache.clear();
-      cache.set(word, out);
-      return out;
-    };
-    const dot = (a, b) => {
-      let sum2 = 0;
-      for (let d = 0; d < dimensions; d += 1) sum2 += (a[d] ?? 0) * (b[d] ?? 0);
-      return sum2;
-    };
-    const centre = (examples) => {
-      const sum2 = new Float32Array(dimensions);
-      let count = 0;
-      for (const example of examples) {
-        const v = vector(example);
-        if (!v) continue;
-        count += 1;
-        for (let d = 0; d < dimensions; d += 1) sum2[d] = (sum2[d] ?? 0) + (v[d] ?? 0);
-      }
-      const length = Math.sqrt(dot(sum2, sum2)) || 1;
-      return count ? sum2.map((value) => value / length) : void 0;
-    };
-    const average = (word, examples) => {
-      const v = vector(word);
-      const known = examples.map(vector).filter((each) => Boolean(each));
-      return v && known.length ? known.reduce((sum2, each) => sum2 + dot(v, each), 0) / known.length : 0;
-    };
-    const centres = /* @__PURE__ */ new Map();
-    const judged2 = /* @__PURE__ */ new Map();
-    return {
-      has: (word) => at.has(word),
-      rank: (word) => at.get(word),
-      similarity: (a, b) => {
-        const va = vector(a);
-        const vb = vector(b);
-        return va && vb ? dot(va, vb) : 0;
-      },
-      judges: (word) => {
-        if (!at.has(word)) return void 0;
-        const known = judged2.get(word);
-        if (known !== void 0) return known;
-        const score = average(word, JUDGING) - average(word, NAMING);
-        const strength = score >= STRONGLY ? "strong" : score >= JUDGING_MARGIN ? "mild" : false;
-        if (judged2.size > 5e3) judged2.clear();
-        judged2.set(word, strength);
-        return strength;
-      },
-      groupOf: (word, groups) => {
-        const v = vector(word);
-        if (!v) return void 0;
-        const scored = groups.map(([group, examples]) => {
-          const key3 = `${group}|${examples.join(" ")}`;
-          if (!centres.has(key3)) centres.set(key3, centre(examples));
-          const c = centres.get(key3);
-          return { group, score: c ? dot(v, c) : -1 };
-        }).sort((a, b) => b.score - a.score);
-        const [first, second] = scored;
-        return first && first.score >= GROUP_NEAR2 && first.score - (second?.score ?? -1) >= GROUP_MARGIN2 ? first.group : void 0;
-      }
-    };
-  }
-
-  // src/application/reader/learn.ts
-  var MODEL_KINDS = new Set(FRAMES.map((frame2) => frame2.kind));
-  var FEATURES = Object.keys(HAND_SET);
-
-  // src/application/reader/index.ts
+  // src/application/reading/engines.ts
   var READER_ENGINES = { rules: rulesEngine, lattice: latticeEngine };
 
   // src/application/snapshots.ts
@@ -9903,6 +9626,283 @@
     if (!tripItem) return void 0;
     const next = toggledState(tripItem.state, mode);
     return next ? packing.setState(id, next) : tripItem;
+  }
+
+  // src/application/services/act.ts
+  var words = (text) => text.toLowerCase().replace(/[’]/g, "'").replace(/^(?:the|my|our|a|an)\s+/, "").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+  var same = (a, b) => a === b || a === `${b}s` || b === `${a}s` || a === `${b}es` || b === `${a}es`;
+  function matchScore(target, name) {
+    const t = words(target);
+    const n = words(name);
+    if (!t || !n) return 0;
+    const tw = t.split(" ");
+    const nw = n.split(" ");
+    const all = tw.every((word) => nw.some((other) => same(word, other)));
+    if (all && tw.length === nw.length) return 3;
+    if (all) return 2;
+    return n.includes(t) || t.length > 3 && t.includes(n) ? 1 : 0;
+  }
+  function bestByWords(target, options) {
+    const scored = options.map((option) => ({ option, score: matchScore(target, option.name) })).filter((entry) => entry.score > 0);
+    const top = Math.max(0, ...scored.map((entry) => entry.score));
+    return scored.filter((entry) => entry.score === top).map((entry) => entry.option);
+  }
+  var ActService = class {
+    constructor(journeys, packing, library, money2, itinerary, tasks, preparation) {
+      this.journeys = journeys;
+      this.packing = packing;
+      this.library = library;
+      this.money = money2;
+      this.itinerary = itinerary;
+      this.tasks = tasks;
+      this.preparation = preparation;
+    }
+    /**
+     * The records an act could mean, best matches only; none when nothing of yours fits. With
+     * `targets` (record ids a reader has already chosen, likeliest first), exactly those, in that order.
+     */
+    async candidates(act, tripId, now = /* @__PURE__ */ new Date(), targets) {
+      const journey = await this.journeys.journey(tripId, now);
+      const found = journey ? candidatesIn(journey, act, targets) : [];
+      return targets ? found.sort((a, b) => targets.indexOf(a.id) - targets.indexOf(b.id)) : found;
+    }
+    /** The journey's records by name, for the reader's records index. */
+    async kept(tripId, now = /* @__PURE__ */ new Date()) {
+      const journey = await this.journeys.journey(tripId, now);
+      return journey ? keptIn(journey) : [];
+    }
+    async apply(candidate, tripId, now = /* @__PURE__ */ new Date()) {
+      const { change, name } = candidate;
+      const journey = await this.journeys.journey(tripId, now);
+      if (!journey) throw new Error("Journey not found.");
+      switch (candidate.record) {
+        case "thing": {
+          const entry = journey.packing.entries.find((each) => each.tripItem.id === candidate.id);
+          if (!entry) throw new Error(`${name} is no longer on this journey.`);
+          const { tripItem, item } = entry;
+          const fields = { quantity: tripItem.quantity, state: tripItem.state, acquiredDuringTrip: tripItem.acquiredDuringTrip, ...tripItem.bag ? { bag: tripItem.bag } : {}, ...tripItem.location ? { location: tripItem.location } : {}, ...tripItem.notes ? { notes: tripItem.notes } : {} };
+          const id = tripItem.id;
+          if (change.kind === "state") {
+            await this.packing.setState(id, change.to);
+            return { label: `${name} · ${STATE_WORDS[change.to]}`, undo: async () => {
+              await this.packing.setState(id, change.from);
+            } };
+          }
+          if (change.kind === "quantity") {
+            await this.packing.updateTripItem(id, { ...fields, quantity: change.to });
+            return { label: `${name} × ${change.to}`, undo: async () => {
+              await this.packing.updateTripItem(id, fields);
+            } };
+          }
+          if (change.kind === "rename" || change.kind === "group") {
+            const before = { name: item.name, ...item.category ? { category: item.category } : {} };
+            await this.library.update(item.id, change.kind === "rename" ? { ...before, name: change.to } : { name: item.name, category: change.to });
+            return { label: change.kind === "rename" ? `${name} → ${change.to}` : `${name} → ${change.to}`, undo: async () => {
+              await this.library.update(item.id, before);
+            } };
+          }
+          await this.packing.removeFromTrip(id);
+          return { label: `${name} removed`, undo: () => this.packing.restoreTripItem(tripItem) };
+        }
+        case "expense": {
+          const entry = journey.money.expenses.find((each) => each.expense.id === candidate.id);
+          if (!entry) throw new Error(`${name} is no longer here.`);
+          const { expense: expense2, category } = entry;
+          const fields = { amount: expense2.amount, occurredOn: expense2.occurredOn, ...category ? { categoryName: category.name } : {}, ...expense2.note ? { note: expense2.note } : {}, ...expense2.place ? { place: expense2.place } : {}, ...expense2.paymentMethod ? { paymentMethod: expense2.paymentMethod } : {} };
+          if (change.kind === "amount") {
+            await this.money.updateExpense(expense2.id, { ...fields, amount: change.to });
+            return { label: `${name} corrected`, undo: async () => {
+              await this.money.updateExpense(expense2.id, fields);
+            } };
+          }
+          const removed = await this.money.deleteExpense(expense2.id);
+          return { label: `${name} removed`, undo: async () => {
+            if (removed) await this.money.restoreExpense(removed);
+          } };
+        }
+        case "payable": {
+          const entry = journey.money.payables.find((each) => each.payable.id === candidate.id);
+          if (!entry) throw new Error(`${name} is no longer here.`);
+          const { payable, category } = entry;
+          const id = payable.id;
+          const fields = { title: payable.title, ...payable.amount !== void 0 ? { amount: payable.amount } : {}, ...category ? { categoryName: category.name } : {}, ...payable.dueDate ? { dueDate: payable.dueDate } : {}, ...payable.notes ? { notes: payable.notes } : {} };
+          if (change.kind === "amount") {
+            await this.money.updatePayable(id, { ...fields, amount: change.to });
+            return { label: `${name} corrected`, undo: async () => {
+              await this.money.updatePayable(id, fields);
+            } };
+          }
+          if (change.kind === "paid") {
+            if (change.amount !== void 0 && change.amount !== payable.amount) await this.money.updatePayable(id, { ...fields, amount: change.amount });
+            const amount = change.amount ?? payable.amount;
+            const paid = await this.money.setPayablePaid(id, true, amount !== void 0);
+            return {
+              label: `${name} paid`,
+              undo: async () => {
+                if (paid.expenseId) await this.money.deleteExpense(paid.expenseId);
+                await this.money.setPayablePaid(id, false);
+                await this.money.updatePayable(id, fields);
+              }
+            };
+          }
+          const removed = await this.money.deletePayable(id);
+          return { label: `${name} removed`, undo: async () => {
+            if (removed) await this.money.restorePayable(removed);
+          } };
+        }
+        case "plan":
+        case "person": {
+          const id = candidate.id;
+          const event = await this.itinerary.get(id);
+          if (!event) throw new Error(`${name} is no longer planned.`);
+          if (change.kind === "done" || change.kind === "met") {
+            await this.itinerary.setCompleted(id, true);
+            return { label: change.kind === "met" ? `Met ${name}` : `${name} · done`, undo: async () => {
+              await this.itinerary.setCompleted(id, false);
+            } };
+          }
+          if (change.kind === "when") {
+            await this.itinerary.reschedule(id, change.to, change.allDay);
+            return { label: `${name} moved`, undo: async () => {
+              await this.itinerary.reschedule(id, change.from, Boolean(event.allDay));
+            } };
+          }
+          await this.itinerary.delete(id);
+          return { label: `${name} removed`, undo: async () => {
+            await this.itinerary.restore(event);
+          } };
+        }
+        case "task": {
+          const id = candidate.id;
+          const task = await this.tasks.get(id);
+          if (!task) throw new Error(`${name} is no longer on your list.`);
+          const zone = journey.trip.timeZone ?? Temporal.systemTimeZone();
+          const fields = { title: task.title, priority: task.priority ?? "normal", ...task.dueAt ? { dueAtLocal: Temporal.instantToTripLocal(task.dueAt, zone) } : {}, ...task.note ? { note: task.note } : {} };
+          if (change.kind === "done") {
+            await this.tasks.setCompleted(id, true);
+            return { label: `${name} · done`, undo: async () => {
+              await this.tasks.setCompleted(id, false);
+            } };
+          }
+          if (change.kind === "when") {
+            await this.tasks.update(id, { ...fields, dueAtLocal: change.to });
+            return { label: `${name} moved`, undo: async () => {
+              await this.tasks.update(id, fields);
+            } };
+          }
+          await this.tasks.delete(id);
+          return { label: `${name} removed`, undo: () => this.tasks.restore(task) };
+        }
+        case "prep": {
+          const id = candidate.id;
+          const prep = await this.preparation.get(id);
+          if (!prep) throw new Error(`${name} is no longer on your list.`);
+          if (change.kind === "done") {
+            await this.preparation.setCompleted(id, true);
+            return { label: `${name} · done`, undo: async () => {
+              await this.preparation.setCompleted(id, false);
+            } };
+          }
+          await this.preparation.delete(id);
+          return { label: `${name} removed`, undo: () => this.preparation.restore(prep) };
+        }
+      }
+    }
+  };
+  var STATE_WORDS = {
+    need: "to pack",
+    ready: "ready",
+    packed: "packed",
+    "with-me": "with you",
+    "return-packed": "packed for home",
+    home: "home"
+  };
+  function keptIn(journey) {
+    const seen = /* @__PURE__ */ new Set();
+    const timeline = journey.timeline.flatMap((group) => group.entries).filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
+    return [
+      ...journey.packing.entries.map((entry) => ({ id: entry.tripItem.id, kind: "thing", name: entry.item.name })),
+      ...journey.money.expenses.map((entry) => ({ id: entry.expense.id, kind: "expense", name: entry.expense.note || entry.category?.name || "" })),
+      ...journey.money.payables.map((entry) => ({ id: entry.payable.id, kind: "payable", name: entry.payable.title })),
+      ...timeline.flatMap((entry) => entry.kind === "event" ? [{ id: entry.id, kind: "plan", name: entry.title }] : entry.kind === "task" || entry.kind === "prep" ? [{ id: entry.id, kind: entry.kind, name: entry.title }] : []),
+      ...journey.glance.company.expected.map((person2) => ({ id: person2.planId, kind: "person", name: person2.name }))
+    ].filter((record) => record.name.trim());
+  }
+  function candidatesIn(journey, act, targets) {
+    const best = (target, options, idOf) => {
+      if (!targets) return bestByWords(target, options);
+      return options.filter((option) => targets.includes(idOf(option))).sort((a, b) => targets.indexOf(idOf(a)) - targets.indexOf(idOf(b)));
+    };
+    const currency = journey.money.settings.currency;
+    const zone = journey.trip.timeZone ?? Temporal.systemTimeZone();
+    const things = journey.packing.entries.map((entry) => ({ name: entry.item.name, entry }));
+    const expenses = journey.money.expenses.map((entry) => ({ name: entry.expense.note || entry.category?.name || "", entry }));
+    const payables = journey.money.payables.map((entry) => ({ name: entry.payable.title, entry }));
+    const seen = /* @__PURE__ */ new Set();
+    const timeline = journey.timeline.flatMap((group) => group.entries).filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
+    const plans = timeline.filter((entry) => entry.kind === "event").map((entry) => ({ name: entry.title, entry }));
+    const todos = timeline.filter((entry) => entry.kind === "task" || entry.kind === "prep").map((entry) => ({ name: entry.title, entry }));
+    const make = (record, id, name, change) => ({ record, id, name, change, currency });
+    const thing2 = (change) => best(act.target, things, (option) => option.entry.tripItem.id).flatMap(({ entry }) => {
+      const next = change(entry);
+      return next ? [make("thing", entry.tripItem.id, entry.item.name, next)] : [];
+    });
+    const removing = () => [
+      ...thing2(() => ({ kind: "remove" })),
+      ...best(act.target, expenses, (option) => option.entry.expense.id).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "remove" })),
+      ...best(act.target, payables, (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "remove" })),
+      ...best(act.target, plans, (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
+      ...best(act.target, todos, (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" }))
+    ];
+    switch (act.verb) {
+      case "pack": {
+        const to = journey.things.mode === "return" ? "return-packed" : "packed";
+        return thing2(({ tripItem }) => tripItem.state === to ? void 0 : { kind: "state", from: tripItem.state, to });
+      }
+      case "unpack": {
+        const to = journey.phase === "after" || journey.phase === "return" ? "home" : "need";
+        return thing2(({ tripItem }) => tripItem.state === to || tripItem.state === "ready" ? void 0 : { kind: "state", from: tripItem.state, to });
+      }
+      case "rename":
+        return act.to ? thing2(() => ({ kind: "rename", to: act.to ?? "" })) : [];
+      case "quantity":
+        return thing2(({ tripItem }) => tripItem.quantity === act.amount ? void 0 : { kind: "quantity", from: tripItem.quantity, to: act.amount ?? 1 });
+      case "move": {
+        if (act.to) return thing2(({ item }) => ({ kind: "group", from: item.category ?? "Other", to: act.to ?? "" }));
+        const when2 = act.when;
+        if (!when2) return [];
+        const timed2 = [...best(act.target, plans, (option) => option.entry.id), ...best(act.target, todos.filter(({ entry }) => entry.kind === "task"), (option) => option.entry.id)];
+        return timed2.flatMap(({ entry }) => {
+          const tz = entry.timeZone ?? zone;
+          const from = entry.at ? Temporal.instantToTripLocal(entry.at, tz) : "";
+          const date = when2.date ?? (from.slice(0, 10) || journey.today);
+          const allDay = when2.hour === void 0 && Boolean(entry.allDay || !entry.at);
+          const time = when2.hour !== void 0 ? `${String(when2.hour).padStart(2, "0")}:${String(when2.minute ?? 0).padStart(2, "0")}` : from.slice(11, 16) || "00:00";
+          return [make(entry.kind === "event" ? "plan" : "task", entry.id, entry.title, { kind: "when", from: from || `${date}T00:00`, to: `${date}T${time}`, allDay })];
+        });
+      }
+      case "amount":
+        return [
+          ...best(act.target, expenses, (option) => option.entry.expense.id).map(({ entry, name }) => make("expense", entry.expense.id, name, { kind: "amount", from: entry.expense.amount, to: act.amount ?? 0 })),
+          ...best(act.target, payables, (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "amount", ...entry.payable.amount !== void 0 ? { from: entry.payable.amount } : {}, to: act.amount ?? 0 }))
+        ];
+      case "done":
+        return [
+          ...best(act.target, todos.filter(({ entry }) => !entry.done), (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "done" })),
+          ...best(act.target, plans.filter(({ entry }) => !entry.done), (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "done" }))
+        ];
+      case "cancel":
+        return [
+          ...best(act.target, plans, (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
+          ...best(act.target, todos, (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" }))
+        ];
+      case "met":
+        return best(act.target, journey.glance.company.expected, (person2) => person2.planId).map((person2) => make("person", person2.planId, person2.name, { kind: "met", plan: person2.plan }));
+      case "paid":
+        return best(act.target, payables.filter(({ entry }) => !entry.payable.paid), (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "paid", ...(act.amount ?? entry.payable.amount) !== void 0 ? { amount: act.amount ?? entry.payable.amount } : {} }));
+      case "remove":
+        return removing();
+    }
   }
 
   // src/application/router.ts

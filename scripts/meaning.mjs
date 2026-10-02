@@ -1,5 +1,5 @@
 /**
- * Builds meaning.js, the word meanings the + bar's reader uses (src/application/reader/meaning.ts),
+ * Builds meaning.js, the word meanings the + bar's reader uses (src/application/language/meaning.ts),
  * from the open GloVe vectors packaged as wink-embeddings-sg-100d (MIT; the vectors are public
  * domain, PDDL 1.0):
  *

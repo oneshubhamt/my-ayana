@@ -1,16 +1,16 @@
 import { SPENDING, spendingCategoryOf } from "../language/money";
 import { sentence, tidy } from "../language/text";
 import { onTheClock } from "../language/time";
-import type { CaptureContext, CaptureIntent, CaptureKind } from "../reading/intent";
-import { captureAs, personIn } from "../reading/kinds";
-import { contentWords } from "./records";
-import type { Meaning } from "./meaning";
+import type { CaptureContext, CaptureIntent, CaptureKind } from "./intent";
+import { captureAs, personIn } from "./kinds";
+import { contentWords } from "../language/words";
+import type { RecordsIndex } from "../records/records";
+import type { Meaning } from "../language/meaning";
 import { Temporal } from "../foundation";
-import type { FramePath } from "./rank";
-import type { Lattice, Piece } from "./scan";
-import { rolesOf, type CueRole } from "./vocabulary";
-import { itemKnowledge, splitThings, type ItemKnowledge } from "./items";
-import type { RecordsIndex } from "./records";
+import type { FramePath } from "../lattice/rank";
+import type { Lattice, Piece } from "../lattice/scan";
+import { rolesOf, type CueRole } from "../language/vocabulary";
+import { itemKnowledge, splitThings, type ItemKnowledge } from "../things/runs";
 
 /**
  * Once the model has chosen a kind, its details come from the pieces of that kind's best reading:

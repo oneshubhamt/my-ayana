@@ -16,8 +16,8 @@
  * Nothing is saved: the bar shows the answer, and Enter goes where it lives. The kinds are
  * always offered beneath, so any line can still be kept as anything.
  */
-import { dayIn } from "./language/time";
-import type { CaptureContext } from "./reading/intent";
+import { dayIn } from "../language/time";
+import type { CaptureContext } from "./intent";
 
 /** A part of a journey, as on its page. */
 export type JourneyPart = "days" | "company" | "money" | "things" | "rhythm" | "journal";

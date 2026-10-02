@@ -30,7 +30,7 @@
 | `perf/budgets.mjs` | Performance with the CPU slowed 4× |
 | `grouping.test.mjs` | Things grouped for you, against `reference/groups.json` (ours) and `reference/groups-heldout.json` (written blind): the starter groups, far more right than the keyword table, rarely wrong without asking; your groups first; neighbours; switched off. Runs of things cut into things; guesses checked and unsorted things sorted; the + bar one line |
 | `perf/reader.mjs` | The + bar's reader, a keystroke at a time, with 1,000 and 10,000 records |
-| `learn.mjs` | Not a test: fits the reader's cost table to the labelled lines (5-fold cross-validated) and calibrates it; `--write` ships it to `src/application/reader/learned.ts` |
+| `learn.mjs` | Not a test: fits the reader's cost table to the labelled lines (5-fold cross-validated) and calibrates it; `--write` ships it to `src/application/lattice/learned.ts` |
 | `coverage.mjs` | Coverage of the rules, per source file, with a ratchet floor |
 | `support/` | `app.mjs` (the app over in-memory IndexedDB), `indexeddb.mjs`, `property.mjs` (laws), `browser.mjs` (driving Chromium), `seed.mjs` (journeys to start from) |
 

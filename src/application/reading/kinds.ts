@@ -1,6 +1,6 @@
 import type { DocumentKind, HabitCadence } from "../../domain";
 import { Temporal } from "../foundation";
-import { guessItemCategory } from "../item-knowledge";
+import { guessItemCategory } from "../things/knowledge";
 import { anyAmount, findMoney, parseAmount, spendingCategoryOf, type FoundMoney } from "../language/money";
 import { pad, sentence, tidy } from "../language/text";
 import { dayGone, findWhen, findWhenAndUntil, type FoundWhen, type WhenOptions } from "../language/time";

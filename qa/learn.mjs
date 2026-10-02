@@ -9,7 +9,7 @@
  * 2. Temperature scaling on the out-of-fold probabilities: the temperature at which they are most
  *    likely, and the calibration error before and after.
  * 3. With --write: the table fitted on every tuned line at that strength, and the temperature,
- *    written to src/application/reader/learned.ts (then rebuild).
+ *    written to src/application/lattice/learned.ts (then rebuild).
  *
  * Run after a build: node qa/learn.mjs [--write]
  */
@@ -140,7 +140,7 @@ if (write) {
   const weights = fit(examplesOf(all), { strength: best.strength });
   const moved = Object.entries(weights).filter(([feature, value]) => value !== HAND_SET[feature]);
   const body = moved.map(([feature, value]) => `        "${feature}": ${value}, // ${HAND_SET[feature]} by hand`).join("\n");
-  writeFileSync(new URL("../src/application/reader/learned.ts", import.meta.url), `import type { Feature } from "./costs";
+  writeFileSync(new URL("../src/application/lattice/learned.ts", import.meta.url), `import type { Feature } from "./costs";
 
 /**
  * The cost table's learned values and the fitted temperature, written by \`node qa/learn.mjs --write\`

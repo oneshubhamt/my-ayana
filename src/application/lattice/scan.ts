@@ -1,15 +1,15 @@
 import { daysIn, fixSlips, onTheClock, whenIn } from "../language/time";
 import { Temporal } from "../foundation";
 import { costOf, type Feature } from "./costs";
-import { itemKnowledge } from "./items";
+import { itemKnowledge } from "../things/runs";
 
 /** The starter groups' things, by name: what a run of names may begin with. */
 const STARTER_ITEMS = itemKnowledge();
-import { formsOf, goes, verbSlipOf, type WordForm } from "./forms";
-import { brokenWord, lexiconOf, parts, type Lexicon } from "./spacing";
-import type { ReaderContext } from "./reading";
-import type { MatchLevel, RecordHit } from "./records";
-import { grammarOf, LONGEST_CUE, rolesOf, type CueRole, type GrammarRole } from "./vocabulary";
+import { formsOf, goes, verbSlipOf, type WordForm } from "../language/forms";
+import { brokenWord, lexiconOf, parts, type Lexicon } from "../language/spacing";
+import type { ReaderContext } from "../reading/reading";
+import type { MatchLevel, RecordHit } from "../records/records";
+import { grammarOf, LONGEST_CUE, rolesOf, type CueRole, type GrammarRole } from "../language/vocabulary";
 
 /**
  * Stage 1 of the lattice reader: the line is split into tokens, and scanners mark every run of

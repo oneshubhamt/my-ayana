@@ -1,10 +1,10 @@
 import type { InboxRepository, ItemRepository, TripItemRepository } from "../../data";
 import type { ISODate, Item, Trip, TripId, TripItem, TripItemId } from "../../domain";
-import type { Ask } from "../ask";
+import type { Ask } from "../reading/ask";
 import { spendingCategoryOf } from "../language/money";
 import type { CaptureIntent, CaptureKind } from "../reading/intent";
 import { captureAs } from "../reading/kinds";
-import { readIntent } from "../reader/engine";
+import { readIntent } from "../reading/engine";
 import { Temporal } from "../foundation";
 import { selectFocusTrip, selectJourney, toggledState, type ExpectedPerson, type JourneyModel, type ThingsMode, type TimelineEntry } from "../journey";
 import type { TripSnapshotLoader } from "../snapshots";

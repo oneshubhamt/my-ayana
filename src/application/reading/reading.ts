@@ -1,10 +1,10 @@
-import type { Act } from "../act";
-import type { Ask, AskContext } from "../ask";
-import type { CaptureIntent, CaptureKind } from "../reading/intent";
+import type { Act } from "./act";
+import type { Ask, AskContext } from "./ask";
+import type { CaptureIntent, CaptureKind } from "./intent";
 import type { ActCandidate } from "../services/act";
-import type { Weights } from "./costs";
-import type { Meaning } from "./meaning";
-import type { RecordsIndex } from "./records";
+import type { Weights } from "../lattice/costs";
+import type { Meaning } from "../language/meaning";
+import type { RecordsIndex } from "../records/records";
 
 /**
  * What a line in the + bar is, as one value, whichever engine read it. The screen shows it

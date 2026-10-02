@@ -1,6 +1,6 @@
-import { STARTER_GROUPS } from "../starter-groups";
-import { stem } from "./records";
-import { grammarOf } from "./vocabulary";
+import { STARTER_GROUPS } from "./starter-groups";
+import { stem } from "../language/words";
+import { grammarOf } from "../language/vocabulary";
 
 /**
  * Where one thing ends and the next begins, in a run of things written without commas, as quick

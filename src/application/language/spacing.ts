@@ -1,8 +1,8 @@
 import type { Meaning } from "./meaning";
 import { formsOf } from "./forms";
-import type { RecordsIndex } from "./records";
+import type { RecordsIndex } from "../records/records";
 import { grammarOf, rolesOf } from "./vocabulary";
-import { STARTER_GROUPS } from "../starter-groups";
+import { STARTER_GROUPS } from "../things/starter-groups";
 
 /** The single words among the starter groups' things. */
 const STARTER_WORDS = new Set(STARTER_GROUPS.flatMap(([, examples]) => examples.filter((example) => /^[a-z]+$/.test(example))));

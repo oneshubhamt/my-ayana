@@ -3,8 +3,8 @@ import type { ItemRepository, TripItemRepository } from "../../data";
 import type { ISOInstant, Item, ItemId, TripId, TripItem, TripItemId, TripItemState } from "../../domain";
 import type { ListLine } from "../things/lines";
 import { ItemCategories, Records, Reusable, Text } from "../foundation";
-import { groupingSettings, groupsFor } from "../grouping";
-import { STARTER_ITEMS } from "../item-knowledge";
+import { groupingSettings, groupsFor } from "../things/grouping";
+import { STARTER_ITEMS } from "../things/knowledge";
 import type { ItemInput, ItemLibraryCatalogEntry, PackingAddInput, TripItemUpdateInput } from "./models";
 import { ResourceValidation, ResourceValidationError } from "./validation";
 
