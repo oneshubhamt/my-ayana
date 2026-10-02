@@ -578,6 +578,35 @@ The conversation, round by round, so nothing is lost.
 - **Open: the journey's dates** now that the feet carry sunrise and sunset. Options: a small line under the title again, or only in Days.
 - **Rules kept:** the two-clocks rule still holds. The arc shows only today's sky, never journey progress, so the sun's place and the journey's never contradict.
 
+**Round 9: the second prototype** ([`prototypes/hero.html`](prototypes/hero.html)). Built from rounds 7 and 8, for review; nothing decided yet:
+- **Three arcs to compare,** live and side by side, by day and by night:
+  - **A**, the sun's course (the moon's by night), with the journey's days as beads on the horizon;
+  - **B**, a low bow;
+  - **C**, a thread of lanterns.
+- **Shooting stars:** night only. The first comes within half a minute of a dark sky, then about one a minute, and several a minute on shower nights.
+- **Clouds** drift continuously, phased by the clock, so a redraw never moves them.
+- **The land, rebuilt:**
+  - **Trees by climate:** palms by tropical seas, conifers in the cold, broadleaf in green places, acacia on dry hills.
+  - **Land features:** boulders (Hampi), tea terraces (Munnar), fields and hedgerows on plains, dunes shaded on their lee side and rippled.
+  - **Mountains and towns:** snow on high peaks, mist in the valleys, towns as small roofed houses with a tower.
+  - **The sea:** a swell, a passing sail by day, foam at the shore.
+- **Cities seen from above their rooftops:**
+  - **Rows:** hazy far towers, mid-rises, near rooftops, in urban colours, lit on their sunny side.
+  - **At dusk and night:** windows coming on as it darkens, street and shore lights, moving cars, blinking aircraft lights.
+  - **The sky above:** the city's glow, which dims the faint stars.
+- **Seasons, insects and drifting things:**
+  - **Wet season:** lush greens, low fuller clouds, fireflies on humid nights, butterflies by day.
+  - **Autumn and spring:** autumn trees and falling leaves; blossom and petals in spring.
+  - **Snow:** bare branches and sparkle in the sun.
+  - **Heat:** shimmer and dust in the light.
+  - **Birds** cross at dawn and dusk.
+  - **Falling rain and snow:** only as an experiment you can switch on, labelled as not the true weather.
+- **Memory stars:**
+  - They pulse slowly in the journey's light.
+  - The constellation traces itself on opening.
+  - A one-time hint, *Tap a star to read that day*, steps aside after the first tap, and a tapped star brightens.
+- **The hero folds** into a slim card of the same shape as you scroll. The card holds the live sky's colour, the sun or moon at its true place across the strip, the title and the day.
+
 ## 18. Order of work, and later
 
 1. **Prototype page** (done: [`prototypes/hero.html`](prototypes/hero.html)), outside the app, to settle the look before touching the app:
