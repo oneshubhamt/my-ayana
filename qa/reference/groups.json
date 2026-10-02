@@ -1,0 +1,2103 @@
+{
+ "items": [
+  {
+   "item": "t-shirts",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "jeans",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "shorts",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "kurta",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "saree",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "dupatta",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "leggings",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "salwar suit",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "pyjamas",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "nightsuit",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "innerwear",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "boxers",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "vest",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "sweater",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "thermals",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "woollen cap",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "muffler",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "raincoat",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "jacket",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "hoodie",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "track pants",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "swimsuit",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "socks",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "gloves",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "scarf",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "belt",
+   "groups": [
+    "Clothing",
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "formal shirt",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "blazer",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "lungi",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "stole",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "undergarments",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "shoes",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "sandals",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "chappals",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "slippers",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "flip flops",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "sneakers",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "hiking boots",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "floaters",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "trousers",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "petticoat",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "blouse",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "nighty",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "tshrts",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "jackt",
+   "groups": [
+    "Clothing"
+   ]
+  },
+  {
+   "item": "toothbrush",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "toothpaste",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "tongue cleaner",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "comb",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "hairbrush",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "shampoo",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "conditioner",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "soap",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "face wash",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "moisturiser",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "sunscreen",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "lip balm",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "deodorant",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "perfume",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "razor",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "shaving cream",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "nail cutter",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "cotton buds",
+   "groups": [
+    "Personal care",
+    "Medicines"
+   ]
+  },
+  {
+   "item": "sanitary pads",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "tampons",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "hair oil",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "kajal",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "lipstick",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "makeup kit",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "hand sanitiser",
+   "groups": [
+    "Personal care",
+    "Medicines"
+   ]
+  },
+  {
+   "item": "wet wipes",
+   "groups": [
+    "Personal care",
+    "Medicines"
+   ]
+  },
+  {
+   "item": "tissues",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "body lotion",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "dental floss",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "mouthwash",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "hair ties",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "talcum powder",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "face cream",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "aftershave",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "shampo",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "tooth paste",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "sunscren",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "loofah",
+   "groups": [
+    "Personal care"
+   ]
+  },
+  {
+   "item": "bath towel",
+   "groups": [
+    "Personal care",
+    "Bedding"
+   ]
+  },
+  {
+   "item": "phone charger",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "laptop",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "laptop charger",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "power bank",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "earphones",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "headphones",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "earbuds",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "travel adapter",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "extension board",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "usb cable",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "type-c cable",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "kindle",
+   "groups": [
+    "Electronics",
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "camera",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "camera battery",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "memory card",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "hard disk",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "pen drive",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "smartwatch",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "trimmer charger",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "mouse",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "bluetooth speaker",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "tripod",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "selfie stick",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "batteries",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "ipad",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "mobile",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "wifi dongle",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "charging cable",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "earphnes",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "chargr",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "laptp",
+   "groups": [
+    "Electronics"
+   ]
+  },
+  {
+   "item": "paracetamol",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "crocin",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "dolo",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "ors",
+   "groups": [
+    "Medicines",
+    "Food"
+   ]
+  },
+  {
+   "item": "band aid",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "antiseptic cream",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "dettol",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "vicks",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "digene",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "eno",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "cough syrup",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "eye drops",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "ear drops",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "thermometer",
+   "groups": [
+    "Medicines",
+    "Electronics"
+   ]
+  },
+  {
+   "item": "inhaler",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "insulin",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "vitamins",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "antacid",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "allergy tablets",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "motion sickness pills",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "avomine",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "betadine",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "bandage",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "painkillers",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "moov",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "volini",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "prescription",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "first aid kit",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "mosquito repellent",
+   "groups": [
+    "Medicines",
+    "Personal care"
+   ]
+  },
+  {
+   "item": "odomos",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "glucose",
+   "groups": [
+    "Medicines",
+    "Food"
+   ]
+  },
+  {
+   "item": "electral",
+   "groups": [
+    "Medicines",
+    "Food"
+   ]
+  },
+  {
+   "item": "clindamycin gel",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "adapalene cream",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "cetirizine",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "ibuprofen",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "medicin",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "asthma pump",
+   "groups": [
+    "Medicines"
+   ]
+  },
+  {
+   "item": "passport",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "visa",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "tickets",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "boarding pass",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "aadhaar card",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "pan card",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "driving licence",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "id card",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "wallet",
+   "groups": [
+    "Books & documents",
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "cash",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "atm card",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "credit card",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "forex card",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "insurance papers",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "hotel booking printout",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "itinerary",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "notebook",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "pen",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "novel",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "diary",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "passport photos",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "vaccination certificate",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "cheque book",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "travel guide",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "passprt",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "debit card",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "voter id",
+   "groups": [
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "almonds",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "walnuts",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "cashews",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "raisins",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "dates",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "khajoor",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "chikki",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "biscuits",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "namkeen",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "chips",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "maggi",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "instant noodles",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "theplas",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "khakhra",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "chocolate",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "protein bars",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "peanut butter",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "tea bags",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "coffee sachets",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "sugar",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "pickle",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "fruits",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "apples",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "bananas",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "oats",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "muesli",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "makhana",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "roasted chana",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "anjeer",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "flax seeds",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "beetroot",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "ginger",
+   "groups": [
+    "Food",
+    "Medicines"
+   ]
+  },
+  {
+   "item": "honey",
+   "groups": [
+    "Food",
+    "Medicines"
+   ]
+  },
+  {
+   "item": "jaggery",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "dry fruits",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "energy bars",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "ladoos",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "mathri",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "poha",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "bread",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "cheese",
+   "groups": [
+    "Food"
+   ]
+  },
+  {
+   "item": "blanket",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "bedsheet",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "pillow",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "pillow cover",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "quilt",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "razai",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "sleeping bag",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "dohar",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "comforter",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "mattress",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "bed cover",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "blankit",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "duvet",
+   "groups": [
+    "Bedding"
+   ]
+  },
+  {
+   "item": "water bottle",
+   "groups": [
+    "Miscellaneous",
+    "Food"
+   ]
+  },
+  {
+   "item": "copper bottle",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "steel tumbler",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "umbrella",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "keys",
+   "groups": [
+    "Miscellaneous",
+    "Books & documents"
+   ]
+  },
+  {
+   "item": "padlock",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "backpack",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "daypack",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "ziplock bags",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "plastic bags",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "rope",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "scissors",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "tape",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "safety pins",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "sewing kit",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "playing cards",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "laundry bag",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "hangers",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "detergent",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "shopping bag",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "mosquito net",
+   "groups": [
+    "Miscellaneous",
+    "Bedding"
+   ]
+  },
+  {
+   "item": "lunch box",
+   "groups": [
+    "Miscellaneous",
+    "Food"
+   ]
+  },
+  {
+   "item": "spoon",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "flask",
+   "groups": [
+    "Miscellaneous",
+    "Food"
+   ]
+  },
+  {
+   "item": "sunglasses",
+   "groups": [
+    "Miscellaneous",
+    "Clothing",
+    "Personal care"
+   ]
+  },
+  {
+   "item": "torch",
+   "groups": [
+    "Miscellaneous",
+    "Electronics"
+   ]
+  },
+  {
+   "item": "carry bag",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "duffel bag",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "suitcase",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "cable lock",
+   "groups": [
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "travel pillow",
+   "groups": [
+    "Bedding",
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "neck pillow",
+   "groups": [
+    "Bedding",
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "eye mask",
+   "groups": [
+    "Personal care",
+    "Bedding",
+    "Miscellaneous"
+   ]
+  },
+  {
+   "item": "towel",
+   "groups": [
+    "Personal care",
+    "Bedding"
+   ]
+  }
+ ],
+ "lines": [
+  {
+   "line": "Copper, normal bottle, glass",
+   "groups": [
+    [
+     "Miscellaneous"
+    ],
+    [
+     "Miscellaneous"
+    ],
+    [
+     "Miscellaneous"
+    ]
+   ]
+  },
+  {
+   "line": "Mobile-charger, earphone, laptop-charger, harddisk, trimmer-charger?",
+   "groups": [
+    [
+     "Electronics"
+    ],
+    [
+     "Electronics"
+    ],
+    [
+     "Electronics"
+    ],
+    [
+     "Electronics"
+    ],
+    [
+     "Electronics"
+    ]
+   ]
+  },
+  {
+   "line": "Books",
+   "groups": [
+    [
+     "Books & documents"
+    ]
+   ]
+  },
+  {
+   "line": "3 pajamas, 3 shirts, 4 pants, 3 ug, 5 socks, belt",
+   "groups": [
+    [
+     "Clothing"
+    ],
+    [
+     "Clothing"
+    ],
+    [
+     "Clothing"
+    ],
+    [
+     "Clothing"
+    ],
+    [
+     "Clothing"
+    ],
+    [
+     "Clothing",
+     "Miscellaneous"
+    ]
+   ]
+  },
+  {
+   "line": "3 blankets, 3 towels, 1 bedsheet, 2 pillow covers",
+   "groups": [
+    [
+     "Bedding"
+    ],
+    [
+     "Bedding",
+     "Personal care"
+    ],
+    [
+     "Bedding"
+    ],
+    [
+     "Bedding"
+    ]
+   ]
+  },
+  {
+   "line": "Brush, cheera, soap, toothpaste, shampoo",
+   "groups": [
+    [
+     "Personal care"
+    ],
+    [
+     "Personal care"
+    ],
+    [
+     "Personal care"
+    ],
+    [
+     "Personal care"
+    ],
+    [
+     "Personal care"
+    ]
+   ]
+  },
+  {
+   "line": "Id, atm, other cards, cash, keys",
+   "groups": [
+    [
+     "Books & documents"
+    ],
+    [
+     "Books & documents"
+    ],
+    [
+     "Books & documents"
+    ],
+    [
+     "Books & documents"
+    ],
+    [
+     "Miscellaneous",
+     "Books & documents"
+    ]
+   ]
+  },
+  {
+   "line": "walnut, almond, anjeer, chohara, flax, beet, 2 gingers, fruits",
+   "groups": [
+    [
+     "Food"
+    ],
+    [
+     "Food"
+    ],
+    [
+     "Food"
+    ],
+    [
+     "Food"
+    ],
+    [
+     "Food"
+    ],
+    [
+     "Food"
+    ],
+    [
+     "Food"
+    ],
+    [
+     "Food"
+    ]
+   ]
+  },
+  {
+   "line": "ahaglow, clindamycine-adaplene, eye drops",
+   "groups": [
+    [
+     "Medicines",
+     "Personal care"
+    ],
+    [
+     "Medicines"
+    ],
+    [
+     "Medicines"
+    ]
+   ]
+  },
+  {
+   "line": "crocin, dolo, ors, band aid",
+   "groups": [
+    [
+     "Medicines"
+    ],
+    [
+     "Medicines"
+    ],
+    [
+     "Medicines"
+    ],
+    [
+     "Medicines"
+    ]
+   ]
+  },
+  {
+   "line": "kurta, dupatta, leggings, chappals",
+   "groups": [
+    [
+     "Clothing"
+    ],
+    [
+     "Clothing"
+    ],
+    [
+     "Clothing"
+    ],
+    [
+     "Clothing"
+    ]
+   ]
+  },
+  {
+   "line": "maggi, theplas, khakhra, chikki",
+   "groups": [
+    [
+     "Food"
+    ],
+    [
+     "Food"
+    ],
+    [
+     "Food"
+    ],
+    [
+     "Food"
+    ]
+   ]
+  },
+  {
+   "line": "passport, visa, forex card, tickets",
+   "groups": [
+    [
+     "Books & documents"
+    ],
+    [
+     "Books & documents"
+    ],
+    [
+     "Books & documents"
+    ],
+    [
+     "Books & documents"
+    ]
+   ]
+  },
+  {
+   "line": "charger, adapter, power bank, cables",
+   "groups": [
+    [
+     "Electronics"
+    ],
+    [
+     "Electronics"
+    ],
+    [
+     "Electronics"
+    ],
+    [
+     "Electronics"
+    ]
+   ]
+  },
+  {
+   "line": "razai, dohar, bedsheet",
+   "groups": [
+    [
+     "Bedding"
+    ],
+    [
+     "Bedding"
+    ],
+    [
+     "Bedding"
+    ]
+   ]
+  },
+  {
+   "line": "umbrella, lock, ziplock bags, rope",
+   "groups": [
+    [
+     "Miscellaneous"
+    ],
+    [
+     "Miscellaneous"
+    ],
+    [
+     "Miscellaneous"
+    ],
+    [
+     "Miscellaneous"
+    ]
+   ]
+  }
+ ],
+ "yours": {
+  "library": [
+   {
+    "name": "Copper bottle",
+    "group": "Kitchen"
+   },
+   {
+    "name": "Steel tumbler",
+    "group": "Kitchen"
+   },
+   {
+    "name": "Lunch box",
+    "group": "Kitchen"
+   },
+   {
+    "name": "Spoon",
+    "group": "Kitchen"
+   },
+   {
+    "name": "Sunglasses",
+    "group": "Accessories"
+   },
+   {
+    "name": "Watch",
+    "group": "Accessories"
+   },
+   {
+    "name": "Belt",
+    "group": "Accessories"
+   },
+   {
+    "name": "Earrings",
+    "group": "Accessories"
+   },
+   {
+    "name": "Tongue cleaner",
+    "group": "Toiletries"
+   },
+   {
+    "name": "Toothbrush",
+    "group": "Toiletries"
+   },
+   {
+    "name": "Shampoo",
+    "group": "Toiletries"
+   },
+   {
+    "name": "Phone charger",
+    "group": "Electronics"
+   },
+   {
+    "name": "Passport",
+    "group": "Books & documents"
+   },
+   {
+    "name": "Crocin",
+    "group": "Medicines"
+   }
+  ],
+  "asked": [
+   {
+    "item": "glass bottle",
+    "groups": [
+     "Kitchen"
+    ]
+   },
+   {
+    "item": "flask",
+    "groups": [
+     "Kitchen"
+    ]
+   },
+   {
+    "item": "plate",
+    "groups": [
+     "Kitchen"
+    ]
+   },
+   {
+    "item": "fork",
+    "groups": [
+     "Kitchen"
+    ]
+   },
+   {
+    "item": "steel bottle",
+    "groups": [
+     "Kitchen"
+    ]
+   },
+   {
+    "item": "bracelet",
+    "groups": [
+     "Accessories"
+    ]
+   },
+   {
+    "item": "necklace",
+    "groups": [
+     "Accessories"
+    ]
+   },
+   {
+    "item": "cap",
+    "groups": [
+     "Accessories",
+     "Clothing"
+    ]
+   },
+   {
+    "item": "ring",
+    "groups": [
+     "Accessories"
+    ]
+   },
+   {
+    "item": "soap",
+    "groups": [
+     "Toiletries"
+    ]
+   },
+   {
+    "item": "conditioner",
+    "groups": [
+     "Toiletries"
+    ]
+   },
+   {
+    "item": "comb",
+    "groups": [
+     "Toiletries"
+    ]
+   },
+   {
+    "item": "cheera",
+    "groups": [
+     "Toiletries"
+    ]
+   },
+   {
+    "item": "tonge cleaner",
+    "groups": [
+     "Toiletries"
+    ]
+   },
+   {
+    "item": "laptop charger",
+    "groups": [
+     "Electronics"
+    ]
+   },
+   {
+    "item": "visa",
+    "groups": [
+     "Books & documents"
+    ]
+   },
+   {
+    "item": "dolo",
+    "groups": [
+     "Medicines"
+    ]
+   },
+   {
+    "item": "socks",
+    "groups": [
+     "Clothing"
+    ]
+   },
+   {
+    "item": "almonds",
+    "groups": [
+     "Food"
+    ]
+   }
+  ]
+ }
+}

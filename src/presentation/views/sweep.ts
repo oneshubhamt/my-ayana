@@ -29,6 +29,8 @@ const CATEGORY_ICONS: Readonly<Record<string, IconName>> = {
     "Personal care": "drop",
     Medicines: "pill",
     "Books & documents": "passport",
+    Food: "bowl",
+    Bedding: "bed",
 };
 
 function queueFor(journey: JourneyModel, mode: ThingsMode): PackingEntry[] {

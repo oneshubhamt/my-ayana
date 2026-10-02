@@ -3,7 +3,7 @@
  * sensibly without asking. No network, no model: a keyword table.
  */
 
-const CATEGORY_KEYWORDS: ReadonlyArray<readonly [category: string, keywords: readonly string[]]> = [
+export const CATEGORY_KEYWORDS: ReadonlyArray<readonly [category: string, keywords: readonly string[]]> = [
     ["Electronics", ["charger", "cable", "adapter", "adaptor", "phone", "laptop", "tablet", "ipad", "kindle", "headphone", "earphone", "earbuds", "airpods", "power bank", "powerbank", "camera", "battery", "batteries", "usb", "plug", "watch", "speaker", "hard drive", "sd card", "tripod", "mouse", "keyboard"]],
     ["Clothing", ["shirt", "t-shirt", "tee", "trouser", "pants", "jeans", "shorts", "dress", "skirt", "sock", "underwear", "jacket", "coat", "sweater", "hoodie", "scarf", "hat", "cap", "shoe", "sandal", "slipper", "boots", "swimsuit", "swimwear", "belt", "gloves", "kurta", "saree", "pyjama", "pajama", "raincoat", "sneakers"]],
     ["Personal care", ["toothbrush", "toothpaste", "floss", "shampoo", "conditioner", "soap", "body wash", "deodorant", "razor", "shaver", "comb", "brush", "moisturiser", "moisturizer", "lotion", "sunscreen", "sunblock", "sun cream", "lip balm", "perfume", "cologne", "towel", "makeup", "cleanser", "hair tie", "nail clipper", "tissues", "wipes", "sanitizer", "sanitiser"]],

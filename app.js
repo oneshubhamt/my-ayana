@@ -1080,16 +1080,16 @@
       const record = await this.database.getRecord(STORES.tripMoneySettings, tripId);
       return record === void 0 ? void 0 : PersistedRecordAdapters.toDomain(STORES.tripMoneySettings, record);
     }
-    async save(settings) {
+    async save(settings2) {
       await this.database.putRecord(
         STORES.tripMoneySettings,
-        PersistedRecordAdapters.toPersisted(STORES.tripMoneySettings, settings)
+        PersistedRecordAdapters.toPersisted(STORES.tripMoneySettings, settings2)
       );
     }
-    commitMoneyRecord(storeName, record, settings, category) {
+    commitMoneyRecord(storeName, record, settings2, category) {
       const operations = [];
-      if (settings) {
-        operations.push(persistedPut(STORES.tripMoneySettings, settings));
+      if (settings2) {
+        operations.push(persistedPut(STORES.tripMoneySettings, settings2));
       }
       if (category) {
         operations.push(persistedPut(STORES.expenseCategories, category));
@@ -1097,24 +1097,24 @@
       operations.push(persistedPut(storeName, record));
       return this.database.writeAtomically(operations);
     }
-    saveExpense(settings, category, expense2) {
-      return this.commitMoneyRecord(STORES.expenses, expense2, settings, category);
+    saveExpense(settings2, category, expense2) {
+      return this.commitMoneyRecord(STORES.expenses, expense2, settings2, category);
     }
-    saveCategoryBudget(settings, category, budget) {
+    saveCategoryBudget(settings2, category, budget) {
       return this.commitMoneyRecord(
         STORES.categoryBudgets,
         budget,
-        settings,
+        settings2,
         category
       );
     }
-    savePayable(settings, category, payable) {
-      return this.commitMoneyRecord(STORES.payables, payable, settings, category);
+    savePayable(settings2, category, payable) {
+      return this.commitMoneyRecord(STORES.payables, payable, settings2, category);
     }
-    savePaidExpense(settings, payable, expense2) {
+    savePaidExpense(settings2, payable, expense2) {
       const operations = [];
-      if (settings) {
-        operations.push(persistedPut(STORES.tripMoneySettings, settings));
+      if (settings2) {
+        operations.push(persistedPut(STORES.tripMoneySettings, settings2));
       }
       operations.push(
         persistedPut(STORES.payables, payable),
@@ -1940,6 +1940,8 @@
     "Electronics",
     "Medicines",
     "Books & documents",
+    "Food",
+    "Bedding",
     "Miscellaneous"
   ]);
   var ItemCategories = Object.freeze({
@@ -2064,7 +2066,7 @@
   function selectMoneySummary(snapshot, now, timeZone = Temporal.systemTimeZone()) {
     if (snapshot.moneyCatalog)
       return snapshot.moneyCatalog;
-    const settings = snapshot.moneySettings ?? {
+    const settings2 = snapshot.moneySettings ?? {
       tripId: snapshot.tripId,
       currency: snapshot.defaultCurrency || "INR",
       createdAt: now.toISOString(),
@@ -2113,21 +2115,21 @@
     const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
     return {
       tripId: snapshot.tripId,
-      settings,
+      settings: settings2,
       expenses,
       payables,
       categories: [...snapshot.expenseCategories].sort((a, b) => byText(a.name, b.name)),
       categorySummaries,
       categoryManagement,
       uncategorizedActual,
-      currencyLocked: settings.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0,
+      currencyLocked: settings2.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0,
       summary: {
         actual,
         allocated: sum(snapshot.categoryBudgets.map((budget) => budget.amount)),
         spentToday: sum(snapshot.expenses.filter((expense2) => expense2.occurredOn === today).map((expense2) => expense2.amount)),
         payableCount: outstandingPayables.length,
         payableAmount: sum(outstandingPayables.map((payable) => payable.amount ?? 0)),
-        ...settings.budgetAmount !== void 0 ? { planned: settings.budgetAmount, remaining: settings.budgetAmount - actual } : {}
+        ...settings2.budgetAmount !== void 0 ? { planned: settings2.budgetAmount, remaining: settings2.budgetAmount - actual } : {}
       }
     };
   }
@@ -2441,6 +2443,360 @@
     { name: "House keys", category: "Miscellaneous", essential: true }
   ];
 
+  // src/application/reader/vocabulary.ts
+  var GRAMMAR = [
+    ["subject", ["i", "we", "you", "he", "she", "they", "it", "i'm", "im", "we're", "you're", "they're", "it's", "i've", "we've", "i'd", "we'd", "i'll", "we'll", "there"]],
+    ["determiner", ["a", "an", "the", "my", "our", "your", "his", "her", "their", "its", "some", "this", "that", "these", "those", "any", "all", "every", "each", "another", "more", "few", "much", "many"]],
+    ["preposition", ["at", "in", "on", "for", "with", "from", "to", "by", "near", "of", "about", "into", "onto", "over", "under", "after", "before", "around", "till", "until", "via", "per", "without", "through", "across", "inside", "outside", "off", "up", "out"]],
+    ["helper", ["am", "is", "are", "was", "were", "be", "been", "being", "has", "have", "had", "will", "would", "shall", "should", "can", "could", "may", "might", "must", "do", "does", "did", "gonna", "wanna", "gotta", "going", "got", "need", "want", "isn't", "wasn't", "aren't", "weren't", "won't", "can't", "couldn't", "shouldn't", "didn't", "don't", "doesn't"]],
+    ["question", ["what", "when", "where", "who", "why", "how", "which", "whose", "what's", "whats", "where's", "wheres", "who's", "whos", "when's", "how's"]],
+    ["conjunction", ["and", "or", "but", "then", "also", "plus", "because", "if", "while", "&"]],
+    ["negation", ["not", "no", "never", "nothing", "couldn't", "couldnt", "can't", "cant", "won't", "wont", "didn't", "didnt", "don't", "dont", "wasn't", "isn't", "shouldn't", "unable"]],
+    ["general", ["stuff", "thing", "things", "something", "anything", "everything", "item", "items"]],
+    ["degree", ["very", "too", "really", "quite", "super", "extremely", "pretty", "totally", "absolutely"]],
+    ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "so", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now", "lol", "haha", "ngl", "omg", "tbh", "btw", "imo", "fyi", "pls", "plss"]]
+  ];
+  var BY_GRAMMAR = /* @__PURE__ */ new Map();
+  for (const [role, words2] of GRAMMAR) for (const word of words2) BY_GRAMMAR.set(word, [...BY_GRAMMAR.get(word) ?? [], role]);
+  function grammarOf(word) {
+    return BY_GRAMMAR.get(word) ?? [];
+  }
+  var CUES = [
+    ["prefix", ["note", "task", "todo", "pack", "thing", "plan", "event", "spent", "expense", "goal", "intention", "habit", "person", "journey", "trip", "document", "doc"]],
+    ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
+    ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
+    ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],
+    ["meet", ["meet", "meeting", "staying with", "stay with"]],
+    ["met", ["met", "ran into", "bumped into", "made friends with"]],
+    ["hope", ["hope to", "hoping to", "hope of", "wish to", "would love to", "i'd love to", "really want to", "dream of", "i hope to", "i'm hoping to", "i am hoping to", "we hope to", "we're hoping to", "i wish to", "i'd like to", "i want to", "we want to", "want to", "i wanna"]],
+    ["cadence", ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night", "every afternoon", "weekly", "every week", "once a week", "twice a week", "thrice a week", "every weekend", "twice a day", "every alternate day", "every other day", "alternate days", "on alternate days"]],
+    ["noting", ["note", "make a note", "make note", "note that", "note down", "quick note", "noted", "journal"]],
+    ["planning", ["plan", "plans to", "plan to", "planning to", "plan is to", "the plan is"]],
+    ["before", ["before i go", "before we go", "before i leave", "before we leave", "before leaving", "before the trip", "before the journey", "before we start", "before go", "before leave", "before trip"]],
+    ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my", "carry", "bring my", "take my", "need to carry", "need to pack"]],
+    // The kinds of document the app keeps, by name: they make a document only with a reference ("passport Z1234567").
+    ["document", ["passport", "visa", "ticket", "boarding pass", "pnr", "booking", "reservation", "voucher", "insurance", "permit", "licence", "license", "policy", "aadhaar", "pan card", "id card"]],
+    ["buy", ["buy", "get", "borrow"]],
+    ["bought", ["bought", "got", "picked up"]],
+    ["pay", ["pay", "owe"]],
+    ["spent", ["spent", "paid", "spend"]],
+    // The phrases that make a line a to-do whatever verb follows; the verbs themselves are read by their form.
+    ["task", ["remember to", "remember", "reminder", "don't forget to", "dont forget to", "need to", "have to", "has to", "must", "gotta", "got to", "should", "todo", "to do", "remind me to"]],
+    ["journey", ["new journey", "new trip", "start a journey", "plan a trip"]],
+    ["visit", ["visited", "been to", "went to see"]],
+    ["budget", ["budget"]],
+    ["remind", ["remind me"]],
+    ["meal", ["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"]]
+  ];
+  var LONGEST_CUE = Math.max(...CUES.flatMap(([, phrases]) => phrases.map((phrase) => phrase.split(" ").length)));
+  var BY_PHRASE = /* @__PURE__ */ new Map();
+  for (const [role, phrases] of CUES) for (const phrase of phrases) BY_PHRASE.set(phrase, [...BY_PHRASE.get(phrase) ?? [], role]);
+  function rolesOf(phrase) {
+    return BY_PHRASE.get(phrase) ?? [];
+  }
+
+  // src/application/reader/records.ts
+  var MATCH_COSTS = { exact: 0, spelling: 0.6, sound: 0.8, meaning: 1.2, uncovered: 1 };
+  var MEANING_NEAR = 0.6;
+  var LEVELS = ["exact", "spelling", "sound", "meaning"];
+  function stem(word) {
+    const plain2 = word.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/['’]s$/, "").replace(/[^a-z0-9]/g, "");
+    if (plain2.length > 4 && plain2.endsWith("ies")) return `${plain2.slice(0, -3)}y`;
+    if (plain2.length > 4 && /(?:ss|x|z|ch|sh)es$/.test(plain2)) return plain2.slice(0, -2);
+    if (plain2.length > 3 && plain2.endsWith("s") && !plain2.endsWith("ss") && !plain2.endsWith("us")) return plain2.slice(0, -1);
+    return plain2;
+  }
+  function contentWords(text) {
+    return text.split(/[^\p{L}\p{N}'’-]+/u).filter((word) => word && !grammarOf(word.toLowerCase().replace(/[’]/g, "'")).length).map(stem).filter(Boolean);
+  }
+  function soundKey(word) {
+    const key2 = stem(word).replace(/ksh|x/g, "ks").replace(/ph/g, "f").replace(/ck|q/g, "k").replace(/c(?=[eiy])/g, "s").replace(/c/g, "k").replace(/sh/g, "s").replace(/([bdgjkpt])h/g, "$1").replace(/w/g, "v").replace(/z/g, "j").replace(/ee|ie|ea|ii/g, "i").replace(/oo|ou|uu/g, "u").replace(/aa/g, "a").replace(/y(?=[^aeiou]|$)/g, "i").replace(/(.)\1+/g, "$1");
+    return key2.length > 2 && key2.endsWith("h") ? key2.slice(0, -1) : key2;
+  }
+  var skeleton = (key2) => key2.charAt(0) + key2.slice(1).replace(/[aeiou]/g, "");
+  var rows = [new Int32Array(32), new Int32Array(32), new Int32Array(32)];
+  function slipDistance(a, b, most = 2) {
+    if (Math.abs(a.length - b.length) > most) return most + 1;
+    if (rows[0].length <= b.length) rows = [new Int32Array(b.length + 1), new Int32Array(b.length + 1), new Int32Array(b.length + 1)];
+    let [twoBack, above, row] = rows;
+    for (let j = 0; j <= b.length; j += 1) above[j] = j;
+    for (let i = 1; i <= a.length; i += 1) {
+      row[0] = i;
+      const ai = a.charCodeAt(i - 1);
+      for (let j = 1; j <= b.length; j += 1) {
+        const bj = b.charCodeAt(j - 1);
+        let best = Math.min(above[j] + 1, row[j - 1] + 1, above[j - 1] + (ai === bj ? 0 : 1));
+        if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) best = Math.min(best, twoBack[j - 2] + 1);
+        row[j] = best;
+      }
+      [twoBack, above, row] = [above, row, twoBack];
+    }
+    return above[b.length];
+  }
+  var slipsAllowed = (word) => word.length < 4 ? 0 : word.length < 8 ? 1 : 2;
+  var BkTree = class {
+    add(word) {
+      if (!this.root) {
+        this.root = { word, children: /* @__PURE__ */ new Map() };
+        return;
+      }
+      let node = this.root;
+      for (; ; ) {
+        const distance = slipDistance(word, node.word, 64);
+        if (distance === 0) return;
+        const child = node.children.get(distance);
+        if (!child) {
+          node.children.set(distance, { word, children: /* @__PURE__ */ new Map() });
+          return;
+        }
+        node = child;
+      }
+    }
+    within(word, most) {
+      const found = [];
+      const stack = this.root ? [this.root] : [];
+      while (stack.length) {
+        const node = stack.pop();
+        if (!node) break;
+        const distance = slipDistance(word, node.word, 64);
+        if (distance <= most) found.push({ word: node.word, distance });
+        for (const [edge, child] of node.children) if (child && edge >= distance - most && edge <= distance + most) stack.push(child);
+      }
+      return found;
+    }
+  };
+  function indexRecords(kept, meaning) {
+    const names = kept.map((record) => ({ record, words: [...new Set(contentWords(record.name))] })).filter((entry) => entry.words.length);
+    const surface = /* @__PURE__ */ new Map();
+    for (const record of kept) for (const word of record.name.toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
+    const meant = (word) => [word, surface.get(word)].filter((each) => Boolean(each && meaning?.has(each)));
+    const meaningful = [];
+    const documents = /* @__PURE__ */ new Map();
+    for (const { words: words2 } of names) for (const word of words2) documents.set(word, (documents.get(word) ?? 0) + 1);
+    const weight = (word) => Math.log(1 + names.length / (documents.get(word) ?? 1));
+    const vocabulary = [...documents.keys()];
+    const postings = /* @__PURE__ */ new Map();
+    names.forEach(({ words: words2 }, at) => {
+      for (const word of words2) postings.set(word, [...postings.get(word) ?? [], at]);
+    });
+    const tree = new BkTree();
+    for (const word of vocabulary) tree.add(word);
+    for (const word of vocabulary) {
+      const forms = meant(word);
+      if (forms.length) meaningful.push([word, forms]);
+    }
+    const bySound = /* @__PURE__ */ new Map();
+    const bySkeleton = /* @__PURE__ */ new Map();
+    for (const word of vocabulary) {
+      const key2 = soundKey(word);
+      bySound.set(key2, [...bySound.get(key2) ?? [], word]);
+      const bones = skeleton(key2);
+      if (bones.replace(/[aeiou]/g, "").length >= 3) bySkeleton.set(bones, [...bySkeleton.get(bones) ?? [], word]);
+    }
+    const remembered3 = /* @__PURE__ */ new Map();
+    const meets = (word) => {
+      const known = remembered3.get(word);
+      if (known) return known;
+      const found = /* @__PURE__ */ new Map();
+      const offer = (other, level, cost) => {
+        const best = found.get(other);
+        if (!best || cost < best.cost) found.set(other, { level, cost });
+      };
+      if (documents.has(word)) offer(word, "exact", MATCH_COSTS.exact);
+      for (const { word: other, distance } of tree.within(word, slipsAllowed(word))) if (distance > 0) offer(other, "spelling", MATCH_COSTS.spelling * distance);
+      if (word.length >= 3) {
+        const key2 = soundKey(word);
+        for (const other of bySound.get(key2) ?? []) offer(other, "sound", MATCH_COSTS.sound);
+        for (const other of bySkeleton.get(skeleton(key2)) ?? []) offer(other, "sound", MATCH_COSTS.sound);
+      }
+      const asked = found.size ? [] : meant(word);
+      if (meaning && asked.length) {
+        for (const [other, forms] of meaningful) {
+          if (other === word) continue;
+          let near = -1;
+          for (const a of asked) for (const b of forms) near = Math.max(near, meaning.similarity(a, b));
+          if (near >= MEANING_NEAR) offer(other, "meaning", MATCH_COSTS.meaning);
+        }
+      }
+      if (remembered3.size > 2e3) remembered3.clear();
+      remembered3.set(word, found);
+      return found;
+    };
+    return {
+      kept,
+      knows: (word) => documents.has(stem(word)),
+      resembles: (word) => [...meets(stem(word.toLowerCase())).values()].some(({ level }) => level !== "meaning"),
+      find(words2, kinds) {
+        for (const word of words2.flatMap((each) => each.toLowerCase().split(/[^\p{L}\p{N}]+/u))) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
+        const asked = [...new Set(words2.flatMap((word) => contentWords(word)))];
+        if (!asked.length) return [];
+        const reach = asked.map((word) => [...meets(word).keys()].flatMap((other) => postings.get(other) ?? []));
+        const narrowest = reach.reduce((a, b) => b.length < a.length ? b : a);
+        const hits = [];
+        for (const at of new Set(narrowest)) {
+          const entry = names[at];
+          if (!entry) continue;
+          const { record, words: named } = entry;
+          if (kinds && !kinds.includes(record.kind)) continue;
+          let cost = 0;
+          let worst = 0;
+          const covered = /* @__PURE__ */ new Set();
+          let every = true;
+          for (const word of asked) {
+            const ways = meets(word);
+            let best;
+            for (const other of named) {
+              const way = ways.get(other);
+              if (way && (!best || way.cost < best.cost)) best = { other, ...way };
+            }
+            if (!best) {
+              every = false;
+              break;
+            }
+            cost += best.cost;
+            worst = Math.max(worst, LEVELS.indexOf(best.level));
+            covered.add(best.other);
+          }
+          if (!every) continue;
+          const total = named.reduce((sum2, word) => sum2 + weight(word), 0);
+          const coverage = named.filter((word) => covered.has(word)).reduce((sum2, word) => sum2 + weight(word), 0) / total;
+          hits.push({ record, level: LEVELS[worst] ?? "exact", coverage, cost: cost + (1 - coverage) * MATCH_COSTS.uncovered });
+        }
+        return hits.sort((a, b) => a.cost - b.cost || b.coverage - a.coverage || a.record.name.localeCompare(b.record.name));
+      }
+    };
+  }
+  function hitChances(hits, temperature) {
+    if (!hits.length) return [];
+    const best = Math.min(...hits.map((hit) => hit.cost));
+    const weights = hits.map((hit) => Math.exp(-(hit.cost - best) / temperature));
+    const total = weights.reduce((sum2, value) => sum2 + value, 0);
+    return weights.map((value) => value / total);
+  }
+
+  // src/application/grouping.ts
+  var STARTER = [
+    ...CATEGORY_KEYWORDS,
+    ["Food", ["food", "snacks", "almonds", "nuts", "biscuits", "chocolate", "fruit", "bread", "tea", "coffee", "noodles", "chips", "cheese", "honey", "sugar", "dates", "oats", "cereal", "juice", "rice", "dal", "pickle", "spices", "seeds"]],
+    ["Bedding", ["bedding", "blanket", "bedsheet", "sheet", "pillow", "pillowcase", "quilt", "mattress", "sleeping bag", "duvet", "linen", "comforter", "bedspread"]]
+  ];
+  var GROUP_NEAR = 0.65;
+  var GROUP_SURE = 0.85;
+  var GROUP_NEAR_IN_MEANING = 0.85;
+  var GROUP_MARGIN = 0.1;
+  var LINE_SHARE = 2 / 3;
+  function wordsOf(name) {
+    return name.toLowerCase().split(/[^\p{L}]+/u).filter((word) => word.length > 1 && !grammarOf(word).length);
+  }
+  var slipsAllowed2 = (word) => word.length < 5 ? 0 : word.length < 8 ? 1 : 2;
+  function grouper({ library = [], meaning }, limits = {}) {
+    const { near: NEAR = GROUP_NEAR, nearInMeaning: NEAR_IN_MEANING = GROUP_NEAR_IN_MEANING, sure: SURE = GROUP_SURE, margin: MARGIN = GROUP_MARGIN } = limits;
+    const nearWords = (a, b, byMeaning) => {
+      if (a === b || stem(a) === stem(b)) return 1;
+      const most = Math.min(slipsAllowed2(a), slipsAllowed2(b));
+      if (most && slipDistance(a, b, most) <= most) return 0.95;
+      return meaning && byMeaning ? Math.max(0, meaning.similarity(a, b), meaning.similarity(stem(a), stem(b))) : 0;
+    };
+    const near = (a, b, byMeaning = false) => {
+      if (!a.length || !b.length) return 0;
+      const across = (x, y) => x.reduce((sum2, word) => sum2 + Math.max(...y.map((other2) => nearWords(word, other2, byMeaning))), 0) / x.length;
+      const one = across(a, b);
+      const other = across(b, a);
+      return one + other > 0 ? 2 * one * other / (one + other) : 0;
+    };
+    const yours = /* @__PURE__ */ new Map();
+    for (const { name, group } of library) {
+      const words2 = wordsOf(name);
+      if (words2.length && group.trim()) yours.set(group, [...yours.get(group) ?? [], words2]);
+    }
+    const starter = STARTER.map(([group, examples]) => [group, examples.map(wordsOf)]);
+    const starterOf = (words2) => {
+      const scored = starter.map(([group, examples]) => ({ group, score: Math.max(0, ...examples.map((example) => near(words2, example))) })).sort((x, y) => y.score - x.score);
+      return scored[0] && scored[0].score >= SURE ? scored[0].group : void 0;
+    };
+    const standsFor = /* @__PURE__ */ new Map();
+    for (const [group, things] of yours) {
+      if (starter.some(([name]) => name === group)) {
+        standsFor.set(group, group);
+        continue;
+      }
+      const votes = /* @__PURE__ */ new Map();
+      for (const words2 of things) {
+        const g = starterOf(words2);
+        if (g) votes.set(g, (votes.get(g) ?? 0) + 1);
+      }
+      const [top] = [...votes.entries()].sort((x, y) => y[1] - x[1]);
+      if (top && top[1] > things.length / 2 && !yours.has(top[0]) && ![...standsFor.values()].includes(top[0])) standsFor.set(top[0], group);
+    }
+    const groups = /* @__PURE__ */ new Map();
+    for (const [group, things] of yours) groups.set(group, { examples: [], yours: things });
+    for (const [group, examples] of starter) {
+      const name = standsFor.get(group) ?? group;
+      const entry = groups.get(name) ?? { examples: [], yours: [] };
+      groups.set(name, { ...entry, examples: [...entry.examples, ...examples] });
+    }
+    const remembered3 = /* @__PURE__ */ new Map();
+    const groupFor = (name) => {
+      const key2 = name.toLowerCase();
+      if (remembered3.has(key2)) return remembered3.get(key2);
+      const words2 = wordsOf(name);
+      let guess;
+      const score = (byMeaning) => [...groups.entries()].map(([group, { examples, yours: own }]) => {
+        const nearness = [...own, ...examples].map((thing2) => near(words2, thing2, byMeaning)).sort((x, y) => y - x);
+        const mine = own.length ? Math.max(...own.map((thing2) => near(words2, thing2, byMeaning))) : 0;
+        return { group, top: nearness[0] ?? 0, next: nearness[1] ?? 0, mine };
+      }).sort((x, y) => y.top - x.top || y.next - x.next);
+      if (words2.length) {
+        let scored = score(false);
+        let floor = NEAR;
+        if (meaning && (scored[0]?.top ?? 0) < NEAR) {
+          scored = score(true);
+          floor = NEAR_IN_MEANING;
+        }
+        const [first, second] = scored;
+        if (first && first.mine >= 0.95) guess = { group: first.group, sure: true, by: "yours" };
+        else if (first && first.top >= floor) {
+          const margin = first.top - (second?.top ?? 0);
+          guess = { group: first.group, sure: first.top >= SURE && margin >= MARGIN, by: "near" };
+        }
+      }
+      if (remembered3.size > 2e3) remembered3.clear();
+      remembered3.set(key2, guess);
+      return guess;
+    };
+    const groupLine = (names) => {
+      const guesses = names.map(groupFor);
+      return guesses.map((guess, index) => {
+        if (guess) return guess;
+        const others = guesses.filter((other, at) => at !== index && other);
+        const votes = /* @__PURE__ */ new Map();
+        for (const other of others) if (other) votes.set(other.group, (votes.get(other.group) ?? 0) + 1);
+        const [top] = [...votes.entries()].sort((x, y) => y[1] - x[1]);
+        return top && others.length >= 2 && top[1] >= LINE_SHARE * others.length ? { group: top[0], sure: false, by: "line" } : void 0;
+      });
+    };
+    return { groupFor, groupLine };
+  }
+  var settings = { automatic: true };
+  function configureGrouping(next) {
+    settings = { ...settings, ...next };
+  }
+  function groupingSettings() {
+    return settings;
+  }
+  var last;
+  function groupsFor(names, kept) {
+    if (!settings.automatic) return names.map(() => void 0);
+    const library = kept.flatMap((item) => {
+      const group = item.category?.trim() ?? "";
+      return group && group.toLowerCase() !== "miscellaneous" ? [{ name: item.name, group }] : [];
+    });
+    const key2 = library.map((example) => `${example.name}\0${example.group}`).join("");
+    const made = last && last.key === key2 && last.meaning === settings.meaning ? last.made : grouper({ library, ...settings.meaning ? { meaning: settings.meaning } : {} });
+    last = { key: key2, meaning: settings.meaning, made };
+    return made.groupLine(names);
+  }
+
   // src/application/capture.ts
   var CAPTURE_KINDS = ["thing", "task", "event", "expense", "person", "rhythm", "note", "journey", "document"];
   var CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)`;
@@ -2635,9 +2991,9 @@
     let body = fixed;
     let lastToken;
     let nights;
-    const replace = (match, first, last) => {
+    const replace = (match, first, last2) => {
       body = `${body.slice(0, match.index)} ${first} ${body.slice(match.index + match[0].length)}`;
-      lastToken = last;
+      lastToken = last2;
     };
     const inMonth = RANGE_IN_MONTH.exec(body);
     const monthFirst = inMonth ? null : MONTH_RANGE.exec(body);
@@ -2877,6 +3233,24 @@
     if (!items.length || !group && items.length < 2) return void 0;
     return { ...group ? { group } : {}, items };
   }
+  function listBlock(input, context) {
+    const parts2 = input.split(/\s*[;\r\n]+\s*|(?<=[\p{L}\d)?])\.\s+(?=\p{Lu})/u).map((part) => tidy(part.replace(/^\s*[-*•]\s+/, ""))).filter((part) => MEANINGFUL.test(part));
+    if (parts2.length < 2) return void 0;
+    const lines = [];
+    for (const part of parts2) {
+      if (CURRENCY_WORD.test(part) || spansDays(part) || findWhen(part, context)) return void 0;
+      const heading = GROUP_HEADING.exec(part);
+      const named = heading?.[1] && heading[2] && !EXPLICIT_PREFIX.test(part) ? heading[1] : void 0;
+      const body = named && heading?.[2] ? heading[2] : part;
+      if (!body.replace(/\([^)]*\)/g, "").split(LIST_SEPARATORS).every((name) => name.trim().split(/\s+/).length <= 5)) return void 0;
+      const items2 = splitThings(body).map(thingFrom).filter((item) => item !== void 0);
+      if (!items2.length) return void 0;
+      lines.push({ ...named ? { group: sentence(named) } : {}, items: items2 });
+    }
+    if (!lines.some((line) => line.group) && !lines.every((line) => line.items.length >= 2)) return void 0;
+    const items = lines.flatMap((line) => line.items);
+    return { kind: "thing", text: items.map((item) => item.name).join(", "), items, lists: lines };
+  }
   function parseList(text) {
     return text.split(/\r?\n/).flatMap((raw) => {
       const line = tidy(raw.replace(/^\s*[-*•]\s+/, ""));
@@ -2989,6 +3363,8 @@
     return void 0;
   }
   function parseCapture(input, context) {
+    const block = listBlock(input, context);
+    if (block) return block;
     const text = tidy(input);
     const remind = REMIND.exec(text);
     const reminded = remind && remind.index > 0 ? readCapture(text.slice(0, remind.index), context) : void 0;
@@ -4390,58 +4766,6 @@
     }
   }
 
-  // src/application/reader/vocabulary.ts
-  var GRAMMAR = [
-    ["subject", ["i", "we", "you", "he", "she", "they", "it", "i'm", "im", "we're", "you're", "they're", "it's", "i've", "we've", "i'd", "we'd", "i'll", "we'll", "there"]],
-    ["determiner", ["a", "an", "the", "my", "our", "your", "his", "her", "their", "its", "some", "this", "that", "these", "those", "any", "all", "every", "each", "another", "more", "few", "much", "many"]],
-    ["preposition", ["at", "in", "on", "for", "with", "from", "to", "by", "near", "of", "about", "into", "onto", "over", "under", "after", "before", "around", "till", "until", "via", "per", "without", "through", "across", "inside", "outside", "off", "up", "out"]],
-    ["helper", ["am", "is", "are", "was", "were", "be", "been", "being", "has", "have", "had", "will", "would", "shall", "should", "can", "could", "may", "might", "must", "do", "does", "did", "gonna", "wanna", "gotta", "going", "got", "need", "want", "isn't", "wasn't", "aren't", "weren't", "won't", "can't", "couldn't", "shouldn't", "didn't", "don't", "doesn't"]],
-    ["question", ["what", "when", "where", "who", "why", "how", "which", "whose", "what's", "whats", "where's", "wheres", "who's", "whos", "when's", "how's"]],
-    ["conjunction", ["and", "or", "but", "then", "also", "plus", "because", "if", "while", "&"]],
-    ["negation", ["not", "no", "never", "nothing", "couldn't", "couldnt", "can't", "cant", "won't", "wont", "didn't", "didnt", "don't", "dont", "wasn't", "isn't", "shouldn't", "unable"]],
-    ["general", ["stuff", "thing", "things", "something", "anything", "everything", "item", "items"]],
-    ["degree", ["very", "too", "really", "quite", "super", "extremely", "pretty", "totally", "absolutely"]],
-    ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "so", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now", "lol", "haha", "ngl", "omg", "tbh", "btw", "imo", "fyi", "pls", "plss"]]
-  ];
-  var BY_GRAMMAR = /* @__PURE__ */ new Map();
-  for (const [role, words2] of GRAMMAR) for (const word of words2) BY_GRAMMAR.set(word, [...BY_GRAMMAR.get(word) ?? [], role]);
-  function grammarOf(word) {
-    return BY_GRAMMAR.get(word) ?? [];
-  }
-  var CUES = [
-    ["prefix", ["note", "task", "todo", "pack", "thing", "plan", "event", "spent", "expense", "goal", "intention", "habit", "person", "journey", "trip", "document", "doc"]],
-    ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
-    ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
-    ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],
-    ["meet", ["meet", "meeting", "staying with", "stay with"]],
-    ["met", ["met", "ran into", "bumped into", "made friends with"]],
-    ["hope", ["hope to", "hoping to", "hope of", "wish to", "would love to", "i'd love to", "really want to", "dream of", "i hope to", "i'm hoping to", "i am hoping to", "we hope to", "we're hoping to", "i wish to", "i'd like to", "i want to", "we want to", "want to", "i wanna"]],
-    ["cadence", ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night", "every afternoon", "weekly", "every week", "once a week", "twice a week", "thrice a week", "every weekend", "twice a day", "every alternate day", "every other day", "alternate days", "on alternate days"]],
-    ["noting", ["note", "make a note", "make note", "note that", "note down", "quick note", "noted", "journal"]],
-    ["planning", ["plan", "plans to", "plan to", "planning to", "plan is to", "the plan is"]],
-    ["before", ["before i go", "before we go", "before i leave", "before we leave", "before leaving", "before the trip", "before the journey", "before we start", "before go", "before leave", "before trip"]],
-    ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my", "carry", "bring my", "take my", "need to carry", "need to pack"]],
-    // The kinds of document the app keeps, by name: they make a document only with a reference ("passport Z1234567").
-    ["document", ["passport", "visa", "ticket", "boarding pass", "pnr", "booking", "reservation", "voucher", "insurance", "permit", "licence", "license", "policy", "aadhaar", "pan card", "id card"]],
-    ["buy", ["buy", "get", "borrow"]],
-    ["bought", ["bought", "got", "picked up"]],
-    ["pay", ["pay", "owe"]],
-    ["spent", ["spent", "paid", "spend"]],
-    // The phrases that make a line a to-do whatever verb follows; the verbs themselves are read by their form.
-    ["task", ["remember to", "remember", "reminder", "don't forget to", "dont forget to", "need to", "have to", "has to", "must", "gotta", "got to", "should", "todo", "to do", "remind me to"]],
-    ["journey", ["new journey", "new trip", "start a journey", "plan a trip"]],
-    ["visit", ["visited", "been to", "went to see"]],
-    ["budget", ["budget"]],
-    ["remind", ["remind me"]],
-    ["meal", ["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"]]
-  ];
-  var LONGEST_CUE = Math.max(...CUES.flatMap(([, phrases]) => phrases.map((phrase) => phrase.split(" ").length)));
-  var BY_PHRASE = /* @__PURE__ */ new Map();
-  for (const [role, phrases] of CUES) for (const phrase of phrases) BY_PHRASE.set(phrase, [...BY_PHRASE.get(phrase) ?? [], role]);
-  function rolesOf(phrase) {
-    return BY_PHRASE.get(phrase) ?? [];
-  }
-
   // src/application/reader/forms.ts
   var IRREGULAR_PAST = /* @__PURE__ */ new Set([
     "went",
@@ -4965,185 +5289,6 @@
     return head.reduce((total, p) => p > 0 ? total - p / sum2 * Math.log2(p / sum2) : total, 0);
   }
 
-  // src/application/reader/records.ts
-  var MATCH_COSTS = { exact: 0, spelling: 0.6, sound: 0.8, meaning: 1.2, uncovered: 1 };
-  var MEANING_NEAR = 0.6;
-  var LEVELS = ["exact", "spelling", "sound", "meaning"];
-  function stem(word) {
-    const plain2 = word.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/['’]s$/, "").replace(/[^a-z0-9]/g, "");
-    if (plain2.length > 4 && plain2.endsWith("ies")) return `${plain2.slice(0, -3)}y`;
-    if (plain2.length > 4 && /(?:ss|x|z|ch|sh)es$/.test(plain2)) return plain2.slice(0, -2);
-    if (plain2.length > 3 && plain2.endsWith("s") && !plain2.endsWith("ss") && !plain2.endsWith("us")) return plain2.slice(0, -1);
-    return plain2;
-  }
-  function contentWords(text) {
-    return text.split(/[^\p{L}\p{N}'’-]+/u).filter((word) => word && !grammarOf(word.toLowerCase().replace(/[’]/g, "'")).length).map(stem).filter(Boolean);
-  }
-  function soundKey(word) {
-    const key2 = stem(word).replace(/ksh|x/g, "ks").replace(/ph/g, "f").replace(/ck|q/g, "k").replace(/c(?=[eiy])/g, "s").replace(/c/g, "k").replace(/sh/g, "s").replace(/([bdgjkpt])h/g, "$1").replace(/w/g, "v").replace(/z/g, "j").replace(/ee|ie|ea|ii/g, "i").replace(/oo|ou|uu/g, "u").replace(/aa/g, "a").replace(/y(?=[^aeiou]|$)/g, "i").replace(/(.)\1+/g, "$1");
-    return key2.length > 2 && key2.endsWith("h") ? key2.slice(0, -1) : key2;
-  }
-  var skeleton = (key2) => key2.charAt(0) + key2.slice(1).replace(/[aeiou]/g, "");
-  var rows = [new Int32Array(32), new Int32Array(32), new Int32Array(32)];
-  function slipDistance(a, b, most = 2) {
-    if (Math.abs(a.length - b.length) > most) return most + 1;
-    if (rows[0].length <= b.length) rows = [new Int32Array(b.length + 1), new Int32Array(b.length + 1), new Int32Array(b.length + 1)];
-    let [twoBack, above, row] = rows;
-    for (let j = 0; j <= b.length; j += 1) above[j] = j;
-    for (let i = 1; i <= a.length; i += 1) {
-      row[0] = i;
-      const ai = a.charCodeAt(i - 1);
-      for (let j = 1; j <= b.length; j += 1) {
-        const bj = b.charCodeAt(j - 1);
-        let best = Math.min(above[j] + 1, row[j - 1] + 1, above[j - 1] + (ai === bj ? 0 : 1));
-        if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) best = Math.min(best, twoBack[j - 2] + 1);
-        row[j] = best;
-      }
-      [twoBack, above, row] = [above, row, twoBack];
-    }
-    return above[b.length];
-  }
-  var slipsAllowed = (word) => word.length < 4 ? 0 : word.length < 8 ? 1 : 2;
-  var BkTree = class {
-    add(word) {
-      if (!this.root) {
-        this.root = { word, children: /* @__PURE__ */ new Map() };
-        return;
-      }
-      let node = this.root;
-      for (; ; ) {
-        const distance = slipDistance(word, node.word, 64);
-        if (distance === 0) return;
-        const child = node.children.get(distance);
-        if (!child) {
-          node.children.set(distance, { word, children: /* @__PURE__ */ new Map() });
-          return;
-        }
-        node = child;
-      }
-    }
-    within(word, most) {
-      const found = [];
-      const stack = this.root ? [this.root] : [];
-      while (stack.length) {
-        const node = stack.pop();
-        if (!node) break;
-        const distance = slipDistance(word, node.word, 64);
-        if (distance <= most) found.push({ word: node.word, distance });
-        for (const [edge, child] of node.children) if (child && edge >= distance - most && edge <= distance + most) stack.push(child);
-      }
-      return found;
-    }
-  };
-  function indexRecords(kept, meaning) {
-    const names = kept.map((record) => ({ record, words: [...new Set(contentWords(record.name))] })).filter((entry) => entry.words.length);
-    const surface = /* @__PURE__ */ new Map();
-    for (const record of kept) for (const word of record.name.toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
-    const meant = (word) => [word, surface.get(word)].filter((each) => Boolean(each && meaning?.has(each)));
-    const meaningful = [];
-    const documents = /* @__PURE__ */ new Map();
-    for (const { words: words2 } of names) for (const word of words2) documents.set(word, (documents.get(word) ?? 0) + 1);
-    const weight = (word) => Math.log(1 + names.length / (documents.get(word) ?? 1));
-    const vocabulary = [...documents.keys()];
-    const postings = /* @__PURE__ */ new Map();
-    names.forEach(({ words: words2 }, at) => {
-      for (const word of words2) postings.set(word, [...postings.get(word) ?? [], at]);
-    });
-    const tree = new BkTree();
-    for (const word of vocabulary) tree.add(word);
-    for (const word of vocabulary) {
-      const forms = meant(word);
-      if (forms.length) meaningful.push([word, forms]);
-    }
-    const bySound = /* @__PURE__ */ new Map();
-    const bySkeleton = /* @__PURE__ */ new Map();
-    for (const word of vocabulary) {
-      const key2 = soundKey(word);
-      bySound.set(key2, [...bySound.get(key2) ?? [], word]);
-      const bones = skeleton(key2);
-      if (bones.replace(/[aeiou]/g, "").length >= 3) bySkeleton.set(bones, [...bySkeleton.get(bones) ?? [], word]);
-    }
-    const remembered3 = /* @__PURE__ */ new Map();
-    const meets = (word) => {
-      const known = remembered3.get(word);
-      if (known) return known;
-      const found = /* @__PURE__ */ new Map();
-      const offer = (other, level, cost) => {
-        const best = found.get(other);
-        if (!best || cost < best.cost) found.set(other, { level, cost });
-      };
-      if (documents.has(word)) offer(word, "exact", MATCH_COSTS.exact);
-      for (const { word: other, distance } of tree.within(word, slipsAllowed(word))) if (distance > 0) offer(other, "spelling", MATCH_COSTS.spelling * distance);
-      if (word.length >= 3) {
-        const key2 = soundKey(word);
-        for (const other of bySound.get(key2) ?? []) offer(other, "sound", MATCH_COSTS.sound);
-        for (const other of bySkeleton.get(skeleton(key2)) ?? []) offer(other, "sound", MATCH_COSTS.sound);
-      }
-      const asked = found.size ? [] : meant(word);
-      if (meaning && asked.length) {
-        for (const [other, forms] of meaningful) {
-          if (other === word) continue;
-          let near = -1;
-          for (const a of asked) for (const b of forms) near = Math.max(near, meaning.similarity(a, b));
-          if (near >= MEANING_NEAR) offer(other, "meaning", MATCH_COSTS.meaning);
-        }
-      }
-      if (remembered3.size > 2e3) remembered3.clear();
-      remembered3.set(word, found);
-      return found;
-    };
-    return {
-      kept,
-      knows: (word) => documents.has(stem(word)),
-      resembles: (word) => [...meets(stem(word.toLowerCase())).values()].some(({ level }) => level !== "meaning"),
-      find(words2, kinds) {
-        for (const word of words2.flatMap((each) => each.toLowerCase().split(/[^\p{L}\p{N}]+/u))) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
-        const asked = [...new Set(words2.flatMap((word) => contentWords(word)))];
-        if (!asked.length) return [];
-        const reach = asked.map((word) => [...meets(word).keys()].flatMap((other) => postings.get(other) ?? []));
-        const narrowest = reach.reduce((a, b) => b.length < a.length ? b : a);
-        const hits = [];
-        for (const at of new Set(narrowest)) {
-          const entry = names[at];
-          if (!entry) continue;
-          const { record, words: named } = entry;
-          if (kinds && !kinds.includes(record.kind)) continue;
-          let cost = 0;
-          let worst = 0;
-          const covered = /* @__PURE__ */ new Set();
-          let every = true;
-          for (const word of asked) {
-            const ways = meets(word);
-            let best;
-            for (const other of named) {
-              const way = ways.get(other);
-              if (way && (!best || way.cost < best.cost)) best = { other, ...way };
-            }
-            if (!best) {
-              every = false;
-              break;
-            }
-            cost += best.cost;
-            worst = Math.max(worst, LEVELS.indexOf(best.level));
-            covered.add(best.other);
-          }
-          if (!every) continue;
-          const total = named.reduce((sum2, word) => sum2 + weight(word), 0);
-          const coverage = named.filter((word) => covered.has(word)).reduce((sum2, word) => sum2 + weight(word), 0) / total;
-          hits.push({ record, level: LEVELS[worst] ?? "exact", coverage, cost: cost + (1 - coverage) * MATCH_COSTS.uncovered });
-        }
-        return hits.sort((a, b) => a.cost - b.cost || b.coverage - a.coverage || a.record.name.localeCompare(b.record.name));
-      }
-    };
-  }
-  function hitChances(hits, temperature) {
-    if (!hits.length) return [];
-    const best = Math.min(...hits.map((hit) => hit.cost));
-    const weights = hits.map((hit) => Math.exp(-(hit.cost - best) / temperature));
-    const total = weights.reduce((sum2, value) => sum2 + value, 0);
-    return weights.map((value) => value / total);
-  }
-
   // src/application/reader/acts.ts
   var KINDS = {
     pack: ["thing"],
@@ -5194,19 +5339,19 @@
   var empty = (piece2) => roles(piece2).length > 0 && roles(piece2).every((role) => role === "filler");
   var cueRole = (piece2) => piece2.value.kind === "cue" ? piece2.value.role : void 0;
   var says = (piece2, roles2) => roles2.includes(cueRole(piece2)) || piece2.value.kind === "word" && rolesOf(piece2.value.word).some((role) => roles2.includes(role));
-  function wordsOf(lattice, pieces) {
+  function wordsOf2(lattice, pieces) {
     let text = "";
-    let last;
+    let last2;
     for (const piece2 of pieces) {
       for (let at = piece2.from; at < piece2.to; at += 1) {
         const token2 = lattice.tokens[at];
         if (!token2) continue;
         const previous = lattice.tokens[at - 1];
-        const between = last === void 0 ? "" : last === at ? token2.glued ? " " : lattice.text.slice(previous?.end ?? token2.start, token2.start) : " ";
+        const between = last2 === void 0 ? "" : last2 === at ? token2.glued ? " " : lattice.text.slice(previous?.end ?? token2.start, token2.start) : " ";
         if (piece2.value.kind === "word" && piece2.value.joined === "spaced") {
           if (at === piece2.from) text += between + piece2.value.word;
         } else text += between + token2.text;
-        last = at + 1;
+        last2 = at + 1;
       }
     }
     return text;
@@ -5269,7 +5414,7 @@
       pieces = pieces.filter((piece2) => !["task", "remind", "before"].includes(cueRole(piece2) ?? ""));
     }
     const moment2 = momentOf(path.pieces, context);
-    const title = titled(wordsOf(lattice, pieces.filter((piece2) => !empty(piece2)))) || sentence(text);
+    const title = titled(wordsOf2(lattice, pieces.filter((piece2) => !empty(piece2)))) || sentence(text);
     const intent = { kind, text: title, ...moment2 ? timed(kind, moment2) : {}, ...before ? { beforeTrip: true } : {} };
     return onOtherDay2(intent, moment2);
   }
@@ -5277,7 +5422,7 @@
     const amount = path.pieces.find((piece2) => piece2.value.kind === "amount");
     const moment2 = momentOf(path.pieces, context);
     const words2 = path.pieces.filter((piece2) => !isDay(piece2) && piece2 !== amount && !says(piece2, ["spent", "pay", "bought"]) && !empty(piece2));
-    const title = titled(wordsOf(lattice, words2).replace(/^(?:on|for|the|a|an|some)\s+/i, "").replace(/^(?:the|a|an|some)\s+/i, "")) || sentence(text);
+    const title = titled(wordsOf2(lattice, words2).replace(/^(?:on|for|the|a|an|some)\s+/i, "").replace(/^(?:the|a|an|some)\s+/i, "")) || sentence(text);
     const owed = path.frame.name === "pay" || path.pieces.some((piece2) => cueRole(piece2) === "pay");
     const day = moment2 && !owed ? dayGone2(moment2, context) : void 0;
     const planned = owed || Boolean(moment2 && !day);
@@ -5307,7 +5452,7 @@
     const lastName = names[names.length - 1];
     const after = path.pieces.filter((piece2) => piece2.from >= lastName.to && !isDay(piece2) && !empty(piece2));
     const at = after[0] && isWord(after[0]) && after[0].value.kind === "word" && after[0].value.word === "at";
-    const rest = titled(wordsOf(lattice, at ? after.slice(1) : after)).replace(/^./, (first) => first.toLocaleLowerCase());
+    const rest = titled(wordsOf2(lattice, at ? after.slice(1) : after)).replace(/^./, (first) => first.toLocaleLowerCase());
     const where = rest ? at || !met ? { place: rest } : { detail: rest } : {};
     if (met) {
       const day = moment2 ? dayGone2(moment2, context) : void 0;
@@ -5317,7 +5462,7 @@
     const firstName = names[0];
     const withWord = path.pieces.find((piece2) => piece2.value.kind === "word" && piece2.value.word === "with" && piece2.to <= firstName.from);
     const verb = meet?.value.kind === "cue" ? meet.value.phrase.replace(/^meeting$/, "meet").replace(/^stay with$/, "staying with") : void 0;
-    const doing = withWord ? titled(wordsOf(lattice, path.pieces.filter((piece2) => piece2.to <= withWord.from && !isDay(piece2) && !empty(piece2)))) : "";
+    const doing = withWord ? titled(wordsOf2(lattice, path.pieces.filter((piece2) => piece2.to <= withWord.from && !isDay(piece2) && !empty(piece2)))) : "";
     const planTitle = sentence(verb ? `${verb} ${list.join(" and ")}` : doing ? `${doing} with ${list.join(" and ")}` : `meet ${list.join(" and ")}`);
     const intent = {
       kind: "person",
@@ -5335,11 +5480,11 @@
     const cue2 = path.pieces[cueAt];
     const leading = cueAt >= 0 && path.pieces.slice(0, cueAt).every((piece2) => empty(piece2) || roles(piece2).length > 0);
     if (cue2 && leading) {
-      const rest = wordsOf(lattice, path.pieces.slice(cueAt + 1)).replace(/^(?:a|an|some|the|new)\s+/i, "");
+      const rest = wordsOf2(lattice, path.pieces.slice(cueAt + 1)).replace(/^(?:a|an|some|the|new)\s+/i, "");
       const read = captureAs(rest || text, "thing", context);
       return cueRole(cue2) === "bought" ? { ...read, acquired: true } : { ...read, toGet: true };
     }
-    return captureAs(titled(wordsOf(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
+    return captureAs(titled(wordsOf2(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
   }
   function detailsOf(text, kind, path, lattice, context) {
     if (!path) return captureAs(text, kind, context);
@@ -5859,8 +6004,8 @@
       if (context.records && !grammar2.length && !/^\d/.test(token2.text)) {
         for (let to = from2 + 1; to <= Math.min(n, from2 + 4); to += 1) {
           if (!clean2(from2, to)) break;
-          const last = tokens[to - 1];
-          if (!last || grammarOf(last.lower).length) continue;
+          const last2 = tokens[to - 1];
+          if (!last2 || grammarOf(last2.lower).length) continue;
           const said = words2(from2, to).map((each) => each.text);
           let found = context.records.find(said);
           if (!found.length && said.length === 2) found = context.records.find([said.join("")]);
@@ -5927,7 +6072,7 @@
     return alternative && alternative.kind === chance.kind ? built : intent;
   }
   function ownWords(intent) {
-    return Boolean(intent && (intent.kind === "journey" || intent.kind === "document" || intent.checkIn || intent.visited || intent.budget || intent.remind));
+    return Boolean(intent && (intent.kind === "journey" || intent.kind === "document" || intent.checkIn || intent.visited || intent.budget || intent.remind || intent.lists));
   }
   function precedence(text, context) {
     const said = withoutFillers(text);
@@ -6030,8 +6175,8 @@
   var NAMING = ["charger", "towel", "ticket", "hotel", "table", "bag", "shirt", "phone", "passport", "bottle", "camera", "laptop", "shoes", "socks", "jacket", "umbrella", "wallet", "keys", "book", "pen", "taxi", "bus", "train", "museum", "fort", "beach", "lunch", "coffee", "market", "temple", "room", "bed", "road", "car", "boat", "map", "guide", "card", "cash", "water"];
   var JUDGING_MARGIN = 0.15;
   var STRONGLY = 0.22;
-  var GROUP_NEAR = 0.5;
-  var GROUP_MARGIN = 0.08;
+  var GROUP_NEAR2 = 0.5;
+  var GROUP_MARGIN2 = 0.08;
   function meaningFrom(table) {
     const words2 = table.words.split(" ");
     const dimensions = table.dimensions;
@@ -6111,7 +6256,7 @@
           return { group, score: c ? dot(v, c) : -1 };
         }).sort((a, b) => b.score - a.score);
         const [first, second] = scored;
-        return first && first.score >= GROUP_NEAR && first.score - (second?.score ?? -1) >= GROUP_MARGIN ? first.group : void 0;
+        return first && first.score >= GROUP_NEAR2 && first.score - (second?.score ?? -1) >= GROUP_MARGIN2 ? first.group : void 0;
       }
     };
   }
@@ -6509,8 +6654,9 @@
     async add(tripId, input) {
       const name = this.validateName(input.name);
       const quantity = this.validateQuantity(input.quantity);
-      const category = ItemCategories.normalize(input.category?.trim() || guessItemCategory(name), (message) => new PackingValidationError(message));
-      const itemIndex = Reusable.indexByName(await this.itemRepository.list(), (candidate) => candidate.name);
+      const library = await this.itemRepository.list();
+      const category = ItemCategories.normalize(input.category?.trim() || groupsFor([name], library)[0]?.group, (message) => new PackingValidationError(message));
+      const itemIndex = Reusable.indexByName(library, (candidate) => candidate.name);
       const resolved = await Reusable.resolveByName(name, itemIndex, () => {
         const timestamp = Records.now();
         return { id: Records.createId("item"), name, category, createdAt: timestamp, updatedAt: timestamp };
@@ -6585,59 +6731,75 @@
      * named, the things move into it, so the list reads the way it was written.
      */
     async addDrafts(tripId, drafts, group) {
+      const [result] = await this.addLines(tripId, [{ ...group ? { group } : {}, items: drafts }]);
+      return result ?? { added: 0, updated: 0 };
+    }
+    /**
+     * Adds several written lines at once, each with its own group or none, in one atomic step:
+     * a pasted list is kept whole or not at all. Each line is grouped as a line.
+     */
+    async addLines(tripId, lines) {
       const fail = (message) => new PackingValidationError(message);
       const [items, tripItems] = await Promise.all([this.itemRepository.list(), this.tripItemRepository.listForTrip(tripId)]);
       const itemsByKey = Reusable.indexByName(items, (item) => item.name);
       const onTrip = new Map(tripItems.map((tripItem) => [tripItem.itemId, tripItem]));
-      const groupName = group?.trim() ? matchCategory(capitalize(ItemCategories.normalize(group, fail)), items) : void 0;
-      const merged = /* @__PURE__ */ new Map();
-      for (const draft of drafts.filter((candidate) => candidate.name.trim())) {
-        const key2 = Text.key(draft.name);
-        const previous = merged.get(key2);
-        merged.set(key2, previous ? { ...previous, ...draft, name: previous.name, quantity: (previous.quantity ?? 1) + (draft.quantity ?? 1) } : draft);
-      }
-      const unique = [...merged.values()];
-      const times = stamps(unique.length);
       const itemWrites = /* @__PURE__ */ new Map();
-      const tripItemWrites = [];
-      let added = 0;
-      let updated = 0;
-      unique.forEach((draft, index) => {
-        const name = this.validateName(draft.name);
-        const at = times[index] ?? Records.now();
-        let item = itemsByKey.get(Text.key(name));
-        if (!item) {
-          const category = ItemCategories.normalize(groupName ?? draft.category ?? guessItemCategory(name), fail);
-          item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
-          itemsByKey.set(Text.key(name), item);
-          itemWrites.set(item.id, item);
-        } else if (groupName && Text.key(ItemCategories.value(item)) !== Text.key(groupName)) {
-          item = Records.patch(item, { category: groupName, updatedAt: at });
-          itemWrites.set(item.id, item);
+      const tripItemWrites = /* @__PURE__ */ new Map();
+      const results = [];
+      for (const line of lines) {
+        const groupName = line.group?.trim() ? matchCategory(capitalize(ItemCategories.normalize(line.group, fail)), items) : void 0;
+        const merged = /* @__PURE__ */ new Map();
+        for (const draft of line.items.filter((candidate) => candidate.name.trim())) {
+          const key2 = Text.key(draft.name);
+          const previous = merged.get(key2);
+          merged.set(key2, previous ? { ...previous, ...draft, name: previous.name, quantity: (previous.quantity ?? 1) + (draft.quantity ?? 1) } : draft);
         }
-        const note = this.optional(draft.note, 600, "Keep notes under 600 characters.");
-        const existing = onTrip.get(item.id);
-        if (existing) {
-          tripItemWrites.push(Records.patch(existing, {
-            quantity: draft.quantity ? this.validateQuantity(draft.quantity) : existing.quantity,
-            maybe: draft.maybe || void 0,
-            toGet: draft.toGet || existing.toGet,
-            notes: note ?? existing.notes,
-            updatedAt: at
-          }));
-          updated += 1;
-          return;
-        }
-        const created = Records.patch(
-          this.createTripItem(tripId, item.id, this.validateQuantity(draft.quantity ?? item.defaultQuantity ?? 1), Boolean(draft.acquired), at),
-          { maybe: draft.maybe || void 0, toGet: draft.toGet || void 0, notes: note }
-        );
-        onTrip.set(item.id, created);
-        tripItemWrites.push(created);
-        added += 1;
-      });
-      await this.tripItemRepository.saveBatch([...itemWrites.values()], tripItemWrites);
-      return { added, updated, ...groupName ? { group: groupName } : {} };
+        const unique = [...merged.values()];
+        const guessed = groupName ? [] : groupsFor(unique.map((draft) => draft.name), items);
+        const times = stamps(unique.length);
+        let added = 0;
+        let updated = 0;
+        unique.forEach((draft, index) => {
+          const name = this.validateName(draft.name);
+          const at = times[index] ?? Records.now();
+          let item = itemsByKey.get(Text.key(name));
+          if (!item) {
+            const category = ItemCategories.normalize(groupName ?? guessed[index]?.group ?? (groupingSettings().automatic ? draft.category : void 0), fail);
+            item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
+            itemsByKey.set(Text.key(name), item);
+            itemWrites.set(item.id, item);
+          } else if (groupName && Text.key(ItemCategories.value(item)) !== Text.key(groupName)) {
+            item = Records.patch(item, { category: groupName, updatedAt: at });
+            itemsByKey.set(Text.key(name), item);
+            itemWrites.set(item.id, item);
+          }
+          const note = this.optional(draft.note, 600, "Keep notes under 600 characters.");
+          const existing = onTrip.get(item.id);
+          if (existing) {
+            const next = Records.patch(existing, {
+              quantity: draft.quantity ? this.validateQuantity(draft.quantity) : existing.quantity,
+              maybe: draft.maybe || void 0,
+              toGet: draft.toGet || existing.toGet,
+              notes: note ?? existing.notes,
+              updatedAt: at
+            });
+            onTrip.set(item.id, next);
+            tripItemWrites.set(next.id, next);
+            updated += 1;
+            return;
+          }
+          const created = Records.patch(
+            this.createTripItem(tripId, item.id, this.validateQuantity(draft.quantity ?? item.defaultQuantity ?? 1), Boolean(draft.acquired), at),
+            { maybe: draft.maybe || void 0, toGet: draft.toGet || void 0, notes: note }
+          );
+          onTrip.set(item.id, created);
+          tripItemWrites.set(created.id, created);
+          added += 1;
+        });
+        results.push({ added, updated, ...groupName ? { group: groupName } : {} });
+      }
+      await this.tripItemRepository.saveBatch([...itemWrites.values()], [...tripItemWrites.values()]);
+      return results;
     }
     async setToGet(id, toGet) {
       const existing = await this.requireTripItem(id);
@@ -6695,6 +6857,14 @@
       const itemsById = new Map(items.map((item) => [item.id, item]));
       const onTrip = new Map(tripItems.map((tripItem) => [tripItem.itemId, tripItem]));
       const wanted = /* @__PURE__ */ new Map();
+      const guessed = /* @__PURE__ */ new Map();
+      for (const line of lines) {
+        if (line.group?.trim()) continue;
+        groupsFor(line.items.map((draft) => draft.name), items).forEach((guess, index) => {
+          const draft = line.items[index];
+          if (guess && draft) guessed.set(Text.key(draft.name), guess.group);
+        });
+      }
       for (const line of lines) {
         const group = line.group?.trim() ? matchCategory(capitalize(ItemCategories.normalize(line.group, fail)), items) : void 0;
         for (const draft of line.items) {
@@ -6717,7 +6887,7 @@
         let item = itemsByKey.get(Text.key(name));
         let regrouped = false;
         if (!item) {
-          const category = ItemCategories.normalize(group ?? draft.category ?? guessItemCategory(name), fail);
+          const category = ItemCategories.normalize(group ?? guessed.get(Text.key(name)) ?? (groupingSettings().automatic ? draft.category : void 0), fail);
           item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
           itemsByKey.set(Text.key(name), item);
           itemWrites.set(item.id, item);
@@ -6799,6 +6969,10 @@
       this.items = items;
       this.tripItems = tripItems;
     }
+    /** Every thing you keep, with its group: the examples new things are grouped by. */
+    examples() {
+      return this.items.list();
+    }
     async catalog() {
       const [items, tripItems] = await Promise.all([this.items.list(), this.tripItems.list()]);
       const usage = /* @__PURE__ */ new Map();
@@ -6863,8 +7037,9 @@
     }
     async normalize(input, exceptId) {
       const name = ResourceValidation.requiredName(input.name, 140, "Add an item name.");
-      const category = ItemCategories.normalize(input.category?.trim() || guessItemCategory(name), (message) => new ResourceValidationError(message));
-      ResourceValidation.unique((await this.items.list()).map((item) => ({ id: item.id, name: item.name })), name, exceptId);
+      const library = await this.items.list();
+      const category = ItemCategories.normalize(input.category?.trim() || groupsFor([name], library)[0]?.group, (message) => new ResourceValidationError(message));
+      ResourceValidation.unique(library.map((item) => ({ id: item.id, name: item.name })), name, exceptId);
       const quantity = input.defaultQuantity;
       if (quantity !== void 0 && (!Number.isInteger(quantity) || quantity < 1 || quantity > DATA_LIMITS.tripItemQuantity))
         throw new ResourceValidationError("Quantity must be a whole number from 1 to 9,999.");
@@ -8068,8 +8243,8 @@
     }
   };
   var SettingsService = class {
-    constructor(settings) {
-      this.settings = settings;
+    constructor(settings2) {
+      this.settings = settings2;
     }
     getDefaultCurrency() {
       return this.settings.getDefaultCurrency();
@@ -8084,9 +8259,9 @@
 
   // src/application/services/backup.ts
   var BackupService = class {
-    constructor(backupRepository, settings, codec) {
+    constructor(backupRepository, settings2, codec) {
       this.backupRepository = backupRepository;
-      this.settings = settings;
+      this.settings = settings2;
       this.codec = codec;
     }
     summary() {
@@ -8150,10 +8325,10 @@
     return (hash >>> 0).toString(16).padStart(8, "0");
   }
   var SafetyNetService = class {
-    constructor(backups, checkpoints, settings, themePreference, changes) {
+    constructor(backups, checkpoints, settings2, themePreference, changes) {
       this.backups = backups;
       this.checkpoints = checkpoints;
-      this.settings = settings;
+      this.settings = settings2;
       this.themePreference = themePreference;
       this.changes = changes;
     }
@@ -8411,6 +8586,13 @@
       }
       switch (intent.kind) {
         case "thing": {
+          if (intent.lists?.length) {
+            const results = await this.packing.addLines(trip.id, intent.lists);
+            const added = results.reduce((sum2, result2) => sum2 + result2.added, 0);
+            const updated = results.reduce((sum2, result2) => sum2 + result2.updated, 0);
+            const parts3 = [added ? `${added} added` : "", updated ? `${updated} updated` : ""].filter(Boolean).join(", ");
+            return { kind: "thing", label: `${parts3 || "Nothing new"} · ${intent.lists.length} lists`, tripId: trip.id };
+          }
           const drafts = intent.items ?? [{
             name: intent.text,
             ...intent.acquired ? { acquired: true } : {},
@@ -8429,8 +8611,8 @@
         }
         case "expense":
           if (intent.budget) {
-            const { settings } = await this.money.catalog(trip.id, now);
-            await this.money.saveSettings(trip.id, { currency: settings.currency, budgetAmount: intent.amount ?? 0 });
+            const { settings: settings2 } = await this.money.catalog(trip.id, now);
+            await this.money.saveSettings(trip.id, { currency: settings2.currency, budgetAmount: intent.amount ?? 0 });
             return { kind: "expense", label: "Budget set", tripId: trip.id };
           }
           if (intent.planned) {
@@ -8917,7 +9099,9 @@
     drop: '<path d="M12 4.5s5.5 5.8 5.5 9.6a5.5 5.5 0 0 1-11 0c0-3.8 5.5-9.6 5.5-9.6z"/>',
     pill: '<rect x="4" y="9" width="16" height="7" rx="3.5" transform="rotate(-35 12 12.5)"/><path d="m10.2 8.6 3.9 5.6"/>',
     passport: '<rect x="6" y="4" width="12" height="16" rx="2"/><circle cx="12" cy="11" r="2.8"/><path d="M9.5 16.5h5"/>',
-    moon: '<path d="M18.5 14.5A7 7 0 0 1 9.5 5.5a7 7 0 1 0 9 9z"/>'
+    moon: '<path d="M18.5 14.5A7 7 0 0 1 9.5 5.5a7 7 0 1 0 9 9z"/>',
+    bowl: '<path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M9 7.5c0-1 1-1.5 1-2.5M13 7.5c0-1 1-1.5 1-2.5"/>',
+    bed: '<path d="M3.5 18.5V6.5M3.5 14h17v4.5M20.5 14v-2.5a2.5 2.5 0 0 0-2.5-2.5h-7.5V14"/><circle cx="7" cy="11" r="1.6"/>'
   };
   function icon(name, className = "icon") {
     return trusted(`<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name]}</svg>`);
@@ -9939,7 +10123,9 @@
     Clothing: "shirt",
     "Personal care": "drop",
     Medicines: "pill",
-    "Books & documents": "passport"
+    "Books & documents": "passport",
+    Food: "bowl",
+    Bedding: "bed"
   };
   function queueFor(journey, mode) {
     const states = mode === "away" ? ["with-me", "packed"] : THINGS_MODES[mode].pending;
@@ -10035,9 +10221,9 @@
       render2();
     };
     const undo = async () => {
-      const last = decisions.pop();
-      if (!last) return;
-      if (last.kept && last.previous !== copy.target) await context.deps.packing.setState(last.entry.tripItem.id, last.previous).catch(() => void 0);
+      const last2 = decisions.pop();
+      if (!last2) return;
+      if (last2.kept && last2.previous !== copy.target) await context.deps.packing.setState(last2.entry.tripItem.id, last2.previous).catch(() => void 0);
       render2();
     };
     const close = () => {
@@ -10396,10 +10582,10 @@
     }
   }
   function inTurn() {
-    let last = Promise.resolve();
+    let last2 = Promise.resolve();
     return (work) => {
-      const next = last.then(work);
-      last = next.catch(() => void 0);
+      const next = last2.then(work);
+      last2 = next.catch(() => void 0);
       return next;
     };
   }
@@ -11706,6 +11892,26 @@
     }
   }
 
+  // src/presentation/grouping-choice.ts
+  var KEY3 = "ayana.grouping";
+  function groupingChoice() {
+    try {
+      return localStorage.getItem(KEY3) !== "off";
+    } catch {
+      return true;
+    }
+  }
+  function writeGroupingChoice(automatic) {
+    try {
+      localStorage.setItem(KEY3, automatic ? "on" : "off");
+    } catch {
+    }
+    configureGrouping({ automatic });
+  }
+  function applyGroupingChoice() {
+    configureGrouping({ automatic: groupingChoice() });
+  }
+
   // src/presentation/kernel.ts
   var DEFAULT_THEME_PREFERENCE = "system";
   var THEME_STORAGE_KEY = "ayana.theme";
@@ -11864,6 +12070,19 @@
                 </div>
             </section>
 
+            <section class="card" aria-labelledby="grouping-title">
+                <h2 class="card__title" id="grouping-title">Grouping things</h2>
+                <p class="card__sub">Where a new thing goes when you don't name a group. A heading you write ("Clothes: …") always wins, and you can move anything.</p>
+                <div class="shortcut-options" role="radiogroup" aria-labelledby="grouping-title">
+                    ${[{ on: true, label: "Group them for me", hint: "Into the group it fits, yours first; one it isn't sure of shows a ?", glyph: "sparkle" }, { on: false, label: "I'll group them myself", hint: "Into the group you name, or Miscellaneous", glyph: "edit" }].map((option) => {
+        const chosen2 = groupingChoice() === option.on;
+        return html`<button class="option ${chosen2 ? "is-on" : ""}" type="button" role="radio" aria-checked="${chosen2 ? "true" : "false"}" data-act="grouping" data-on="${option.on ? "yes" : "no"}">
+                            ${icon(option.glyph)}<span><strong>${option.label}</strong><small>${option.hint}</small></span>
+                        </button>`;
+      })}
+                </div>
+            </section>
+
             <section class="card">
                 <h2 class="card__title">Money</h2>
                 <form class="form form--inline" data-currency-form>
@@ -11947,6 +12166,11 @@
             writeReaderChoice(action.dataset.engine === "lattice" ? "lattice" : "rules");
             this.paint();
             return;
+          case "grouping":
+            haptic(4);
+            writeGroupingChoice(action.dataset.on === "yes");
+            this.paint();
+            return;
           case "shortcut":
             haptic(4);
             writeShortcut(action.dataset.choice);
@@ -12009,7 +12233,7 @@
         html`Tap the guess to call it something else (a to-do instead of a plan), or the journey's name to send it to another journey.`,
         html`The <strong>+</strong> opens the bar; while it's open it turns into <strong>×</strong>, which clears what you wrote and closes it.`,
         html`It knows people too: <em>met Ana at the café</em> is someone met; <em>meet Ravi friday 5pm</em> is someone to meet, a plan with them in it. <em>hope to…</em> is an intention for the journey; <em>… daily</em> is a habit.`,
-        html`A whole line becomes a group: a heading, a colon or dash, then things with commas.`,
+        html`A whole line becomes a group: a heading, a colon or dash, then things with commas. Paste a whole list from your notes and each line keeps its own group. Things you don't put under a heading go where they fit, your own groups first; the hint shows where, with a <strong>?</strong> where it isn't sure. Switch it off in Settings to group everything yourself.`,
         html`Write times and days loosely: <em>dinner at 8</em>, <em>lunch at noon</em>, <em>in 2 days</em>, <em>the 12th</em>, <em>next week</em>, <em>spent 450 on taxi yesterday</em>. A small slip like <em>fridya</em> is fine. When a line could mean two things, like <em>dinner 8</em> (eight o'clock or eight spent) or <em>next friday</em> said early in the week (this Friday or the one after), the other reading waits under the guess, one tap away.`,
         html`Ask it, too: <em>how much did I spend on food</em>, <em>what's tomorrow</em>, <em>what's left to pack</em>, <em>what do I still owe</em>, <em>who am I meeting</em>. The answer shows in the bar and nothing is saved; Enter opens the part it came from. Add <em>in Goa</em> to ask about another journey. <em>open</em>, <em>go to</em> or <em>show</em> takes you somewhere: <em>open Goa</em>, <em>open money</em>, <em>go to settings</em>. Only a line that begins like a question or a jump is one; anything else is kept, and the kinds beneath turn any line, a question too, into a note, a plan or anything else.`,
         html`It makes more than lines on a journey: <em>new journey Goa 12-18 oct</em> starts a journey; <em>passport Z1234567 expires 2031</em> keeps a document; <em>did yoga</em> or <em>stretched</em> ticks a habit you keep; <em>visited the fort</em> remembers a place; <em>budget 20k</em> sets the budget; <em>…, remind me 30 min before</em> puts a reminder on a plan. Each needs its words; otherwise a line means what it always did, and the new kind is offered beneath it.`,
@@ -14051,6 +14275,8 @@
       this.habits = /* @__PURE__ */ new Map();
       /** The journey's records by name, read each time the bar opens, and their index for the reader. */
       this.kept = /* @__PURE__ */ new Map();
+      /** Your things with their groups: the examples new things are grouped by. */
+      this.examples = [];
       this.snapshotTimer = 0;
       this.mounting = false;
       /** Journeys opened from Home during this visit: their cards arrive one after another only the first time. */
@@ -14076,6 +14302,7 @@
           this.paintHint();
         }
       };
+      applyGroupingChoice();
     }
     mount() {
       const root = document.querySelector("#app");
@@ -14089,7 +14316,7 @@
                     <a class="dock__btn" href="#/" data-nav="home" aria-label="Home">${icon("home")}</a>
                     <form class="capture" data-capture autocomplete="off">
                         <button class="capture__plus" type="button" data-act="plus" aria-label="Add something">${icon("plus")}</button>
-                        <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add or ask anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note; or a question, or where to go" enterkeyhint="done" data-capture-input>
+                        <input class="capture__input" name="capture" maxlength="4000" placeholder="Add anything…" aria-label="Add or ask anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note; or a question, or where to go" enterkeyhint="done" data-capture-input>
                         <button class="capture__go" type="submit" aria-label="Add">${icon("arrow")}</button>
                     </form>
                     <a class="dock__btn dock__bag" href="#/things" data-nav="shortcut" data-bag aria-label="Your things">
@@ -14386,10 +14613,15 @@
       void loadMeaning().then((meaning) => {
         if (!meaning || this.meaning) return;
         this.meaning = meaning;
+        configureGrouping({ meaning });
         const current = this.activeTarget();
         if (current) this.recordsIndex(current.id);
         if (this.input.value.trim()) this.paintHint();
       });
+      void this.deps.library.examples().then((items) => {
+        this.examples = items;
+        if (this.input.value.trim()) this.paintHint();
+      }, () => void 0);
       if (!target) return;
       void this.deps.acts.kept(target.id).then((kept) => {
         this.kept.set(target.id, kept);
@@ -14503,16 +14735,43 @@
       this.input.blur();
       this.deps.router.go(where.hash);
     }
+    /**
+     * Where new things will go, as saving them will put them: each thing's group, a "?" on those it
+     * isn't sure of; things already kept keep their own group. Nothing when grouping is off.
+     */
+    groupsLine(intent) {
+      const drafts = intent.items ?? [{ name: intent.text, ...intent.category ? { category: intent.category } : {} }];
+      const names = drafts.map((draft) => draft.name);
+      const automatic = groupingSettings().automatic;
+      const kept = new Map(this.examples.map((item) => [item.name.toLocaleLowerCase(), item.category]));
+      const guesses = groupsFor(names, this.examples);
+      const groups = [];
+      names.forEach((name, index) => {
+        const own = kept.get(name.toLocaleLowerCase());
+        const guess = guesses[index];
+        const fallback = automatic ? drafts[index]?.category : void 0;
+        const group = own?.trim() || (guess ? `${guess.group}${guess.sure ? "" : "?"}` : fallback);
+        if (group && !groups.includes(group)) groups.push(group);
+      });
+      return groups.length ? groups.join(", ") : void 0;
+    }
     describe(intent) {
       const target = this.activeTarget();
       const zone = target?.timeZone ?? Temporal.systemTimeZone();
       switch (intent.kind) {
-        case "thing":
+        case "thing": {
+          if (intent.lists?.length) {
+            const groups = intent.lists.map((line) => line.group ?? this.groupsLine({ kind: "thing", text: "", items: line.items }) ?? "Miscellaneous");
+            const count = intent.lists.reduce((sum2, line) => sum2 + line.items.length, 0);
+            return html`<strong>${intent.lists.length} lists · ${count} things</strong><small class="capture-hint__groups">into ${[...new Set(groups.flatMap((group) => group.split(", ")))].join(", ")}</small>`;
+          }
+          const into = intent.group ? void 0 : this.groupsLine(intent);
           if (intent.items && intent.items.length > 1 || intent.group) {
             const names = (intent.items ?? []).map((item) => `${item.quantity ? `${item.quantity} ` : ""}${item.name.toLocaleLowerCase()}${item.maybe ? "?" : ""}`);
-            return html`<strong>${intent.group ?? `${names.length} things`}</strong><small>${names.join(", ")}</small>`;
+            return html`<strong>${intent.group ?? `${names.length} things`}</strong><small>${names.join(", ")}</small>${into ? html`<small class="capture-hint__groups">into ${into}</small>` : ""}`;
           }
-          return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
+          return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${into ? html`<small class="capture-hint__groups">${into}</small>` : ""}`;
+        }
         case "expense":
           if (intent.budget) return html`<strong>${new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount ?? 0)}</strong><small>for the whole journey</small>`;
           if (intent.planned) {
@@ -14657,6 +14916,18 @@
       this.input.addEventListener("input", () => {
         if (!this.input.value.trim()) this.forcedKind = void 0;
         this.paintHint();
+      });
+      this.input.addEventListener("paste", (event) => {
+        const pasted = event.clipboardData?.getData("text/plain") ?? "";
+        if (!/[\r\n]/.test(pasted)) return;
+        event.preventDefault();
+        const lines = pasted.split(/\r?\n/).map((line) => line.replace(/^\s*[-*•]\s+/, "").trim()).filter(Boolean);
+        const start = this.input.selectionStart ?? this.input.value.length;
+        const end = this.input.selectionEnd ?? start;
+        const text = lines.join("; ");
+        this.input.value = `${this.input.value.slice(0, start)}${text}${this.input.value.slice(end)}`.slice(0, this.input.maxLength > 0 ? this.input.maxLength : void 0);
+        this.input.setSelectionRange(start + text.length, start + text.length);
+        this.input.dispatchEvent(new Event("input"));
       });
       this.input.addEventListener("focus", () => {
         document.documentElement.dataset.capturing = "";

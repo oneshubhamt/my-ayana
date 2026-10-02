@@ -1,4 +1,4 @@
-import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, indexRecords, rulesEngine, settle, type Act, type Kept, type Meaning, type RecordsIndex, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type ResolvedRoute, type SettledReading } from "../application";
+import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, configureGrouping, groupingSettings, groupsFor, indexRecords, rulesEngine, settle, type Act, type Kept, type Meaning, type RecordsIndex, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type ResolvedRoute, type SettledReading } from "../application";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
 import { attachSwitcher, offerSwitcherTip } from "./switcher";
@@ -18,6 +18,7 @@ import { ThingsScreen } from "./screens/things";
 import { TripScreen } from "./screens/trip";
 import { loadMeaning } from "./meaning-loader";
 import { readerChoice } from "./reader-choice";
+import { applyGroupingChoice } from "./grouping-choice";
 import { tripHue } from "./sky";
 import { ASK_LOADING, ASK_WITHOUT_JOURNEY, answerView, goView, whereTo, type AskView } from "./views/answers";
 import { FOCUS_CHAPTER_KEY } from "./views/chapters";
@@ -56,6 +57,8 @@ export class AppShell {
     private readonly habits = new Map<string, readonly string[]>();
     /** The journey's records by name, read each time the bar opens, and their index for the reader. */
     private readonly kept = new Map<string, readonly Kept[]>();
+    /** Your things with their groups: the examples new things are grouped by. */
+    private examples: readonly { readonly name: string; readonly category?: string }[] = [];
     private indexed: { readonly key: string; readonly kept: readonly Kept[]; readonly meaning: Meaning | undefined; readonly index: RecordsIndex } | undefined;
     private meaning: Meaning | undefined;
     /** An act on something kept ("packed charger"), the records it could mean, and the one picked. */
@@ -94,7 +97,9 @@ export class AppShell {
         },
     };
 
-    constructor(private readonly deps: AppDependencies) {}
+    constructor(private readonly deps: AppDependencies) {
+        applyGroupingChoice();
+    }
 
     mount(): void {
         const root = document.querySelector<HTMLElement>("#app");
@@ -108,7 +113,7 @@ export class AppShell {
                     <a class="dock__btn" href="#/" data-nav="home" aria-label="Home">${icon("home")}</a>
                     <form class="capture" data-capture autocomplete="off">
                         <button class="capture__plus" type="button" data-act="plus" aria-label="Add something">${icon("plus")}</button>
-                        <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add or ask anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note; or a question, or where to go" enterkeyhint="done" data-capture-input>
+                        <input class="capture__input" name="capture" maxlength="4000" placeholder="Add anything…" aria-label="Add or ask anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note; or a question, or where to go" enterkeyhint="done" data-capture-input>
                         <button class="capture__go" type="submit" aria-label="Add">${icon("arrow")}</button>
                     </form>
                     <a class="dock__btn dock__bag" href="#/things" data-nav="shortcut" data-bag aria-label="Your things">
@@ -417,11 +422,17 @@ export class AppShell {
         void loadMeaning().then((meaning) => {
             if (!meaning || this.meaning) return;
             this.meaning = meaning;
+            configureGrouping({ meaning });
             // Indexed now, not on the next keystroke.
             const current = this.activeTarget();
             if (current) this.recordsIndex(current.id);
             if (this.input.value.trim()) this.paintHint();
         });
+        // Your things and their groups, so the hint shows where new things will go, as saving them will.
+        void this.deps.library.examples().then((items) => {
+            this.examples = items;
+            if (this.input.value.trim()) this.paintHint();
+        }, () => undefined);
         if (!target) return;
         void this.deps.acts.kept(target.id).then((kept) => {
             this.kept.set(target.id, kept);
@@ -539,16 +550,45 @@ export class AppShell {
         this.deps.router.go(where.hash);
     }
 
+    /**
+     * Where new things will go, as saving them will put them: each thing's group, a "?" on those it
+     * isn't sure of; things already kept keep their own group. Nothing when grouping is off.
+     */
+    private groupsLine(intent: CaptureIntent): string | undefined {
+        const drafts: readonly { readonly name: string; readonly category?: string }[] = intent.items ?? [{ name: intent.text, ...(intent.category ? { category: intent.category } : {}) }];
+        const names = drafts.map((draft) => draft.name);
+        const automatic = groupingSettings().automatic;
+        const kept = new Map(this.examples.map((item) => [item.name.toLocaleLowerCase(), item.category] as const));
+        const guesses = groupsFor(names, this.examples);
+        const groups: string[] = [];
+        names.forEach((name, index) => {
+            const own = kept.get(name.toLocaleLowerCase());
+            const guess = guesses[index];
+            const fallback = automatic ? drafts[index]?.category : undefined;
+            const group = own?.trim() || (guess ? `${guess.group}${guess.sure ? "" : "?"}` : fallback);
+            if (group && !groups.includes(group)) groups.push(group);
+        });
+        return groups.length ? groups.join(", ") : undefined;
+    }
+
     private describe(intent: CaptureIntent): SafeHtml {
         const target = this.activeTarget();
         const zone = target?.timeZone ?? Temporal.systemTimeZone();
         switch (intent.kind) {
-            case "thing":
+            case "thing": {
+                if (intent.lists?.length) {
+                    // A block of lists: how many, and the groups they will go into, each written heading as written.
+                    const groups = intent.lists.map((line) => line.group ?? this.groupsLine({ kind: "thing", text: "", items: line.items }) ?? "Miscellaneous");
+                    const count = intent.lists.reduce((sum, line) => sum + line.items.length, 0);
+                    return html`<strong>${intent.lists.length} lists · ${count} things</strong><small class="capture-hint__groups">into ${[...new Set(groups.flatMap((group) => group.split(", ")))].join(", ")}</small>`;
+                }
+                const into = intent.group ? undefined : this.groupsLine(intent);
                 if (intent.items && intent.items.length > 1 || intent.group) {
                     const names = (intent.items ?? []).map((item) => `${item.quantity ? `${item.quantity} ` : ""}${item.name.toLocaleLowerCase()}${item.maybe ? "?" : ""}`);
-                    return html`<strong>${intent.group ?? `${names.length} things`}</strong><small>${names.join(", ")}</small>`;
+                    return html`<strong>${intent.group ?? `${names.length} things`}</strong><small>${names.join(", ")}</small>${into ? html`<small class="capture-hint__groups">into ${into}</small>` : ""}`;
                 }
-                return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
+                return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${into ? html`<small class="capture-hint__groups">${into}</small>` : ""}`;
+            }
             case "expense":
                 if (intent.budget) return html`<strong>${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(intent.amount ?? 0)}</strong><small>for the whole journey</small>`;
                 if (intent.planned) {
@@ -711,6 +751,20 @@ export class AppShell {
         this.input.addEventListener("input", () => {
             if (!this.input.value.trim()) this.forcedKind = undefined;
             this.paintHint();
+        });
+        // A list pasted from notes keeps its lines: a one-line box would drop the breaks and run the lines
+        // together ("…3 shirtsToiletries"), so each break becomes "; ", which the reader reads as a new line.
+        this.input.addEventListener("paste", (event) => {
+            const pasted = event.clipboardData?.getData("text/plain") ?? "";
+            if (!/[\r\n]/.test(pasted)) return;
+            event.preventDefault();
+            const lines = pasted.split(/\r?\n/).map((line) => line.replace(/^\s*[-*•]\s+/, "").trim()).filter(Boolean);
+            const start = this.input.selectionStart ?? this.input.value.length;
+            const end = this.input.selectionEnd ?? start;
+            const text = lines.join("; ");
+            this.input.value = `${this.input.value.slice(0, start)}${text}${this.input.value.slice(end)}`.slice(0, this.input.maxLength > 0 ? this.input.maxLength : undefined);
+            this.input.setSelectionRange(start + text.length, start + text.length);
+            this.input.dispatchEvent(new Event("input"));
         });
         this.input.addEventListener("focus", () => { document.documentElement.dataset.capturing = ""; this.answered = undefined; this.acting = undefined; this.learnHabits(); this.learnRecords(); this.paintHint(); });
         this.input.addEventListener("blur", () => {

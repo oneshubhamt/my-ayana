@@ -1,5 +1,6 @@
 import { SHORTCUTS, shortcut, writeShortcut, type ShortcutChoice } from "../shortcut";
 import { READER_CHOICES, readerChoice, writeReaderChoice } from "../reader-choice";
+import { groupingChoice, writeGroupingChoice } from "../grouping-choice";
 import { READER_ENGINES, type CheckpointSummary, type SafetyStatus, type StorageStatus } from "../../application";
 import type { ThemePreference } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
@@ -85,6 +86,19 @@ export class SettingsScreen implements Screen {
                         const on = readerChoice() === option.name && ready;
                         return html`<button class="option ${on ? "is-on" : ""}" type="button" role="radio" aria-checked="${on ? "true" : "false"}" data-act="reader" data-engine="${option.name}" ${ready ? "" : "disabled"}>
                             ${icon(option.name === "rules" ? "edit" : "sparkle")}<span><strong>${option.label}</strong><small>${ready ? option.hint : "Being built"}</small></span>
+                        </button>`;
+                    })}
+                </div>
+            </section>
+
+            <section class="card" aria-labelledby="grouping-title">
+                <h2 class="card__title" id="grouping-title">Grouping things</h2>
+                <p class="card__sub">Where a new thing goes when you don't name a group. A heading you write ("Clothes: …") always wins, and you can move anything.</p>
+                <div class="shortcut-options" role="radiogroup" aria-labelledby="grouping-title">
+                    ${[{ on: true, label: "Group them for me", hint: "Into the group it fits, yours first; one it isn't sure of shows a ?", glyph: "sparkle" as const }, { on: false, label: "I'll group them myself", hint: "Into the group you name, or Miscellaneous", glyph: "edit" as const }].map((option) => {
+                        const chosen = groupingChoice() === option.on;
+                        return html`<button class="option ${chosen ? "is-on" : ""}" type="button" role="radio" aria-checked="${chosen ? "true" : "false"}" data-act="grouping" data-on="${option.on ? "yes" : "no"}">
+                            ${icon(option.glyph)}<span><strong>${option.label}</strong><small>${option.hint}</small></span>
                         </button>`;
                     })}
                 </div>
@@ -178,6 +192,11 @@ export class SettingsScreen implements Screen {
                 case "reader":
                     haptic(4);
                     writeReaderChoice(action.dataset.engine === "lattice" ? "lattice" : "rules");
+                    this.paint();
+                    return;
+                case "grouping":
+                    haptic(4);
+                    writeGroupingChoice(action.dataset.on === "yes");
                     this.paint();
                     return;
                 case "shortcut":

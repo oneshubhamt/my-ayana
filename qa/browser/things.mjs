@@ -176,3 +176,37 @@ describe("a journey's things", () => {
     await page.waitFor(`document.querySelector(".card__sub")?.textContent.includes("1 of 1 with you")`, "The list says so.");
   });
 });
+
+describe("grouping things for you", () => {
+  test("a list pasted into the + bar keeps its lines, shows where things will go, and files each part", async () => {
+    const { page } = await thingsPage();
+    // Pasted from a notes app: lines, some with a heading of their own.
+    await page.evaluate(`(() => {
+      const input = document.querySelector("[data-capture-input]");
+      input.focus();
+      const data = new DataTransfer();
+      data.setData("text/plain", "Medicines - crocin, dolo\\nbrush, cheera, soap, toothpaste\\nFoodstuff - walnut, almond, anjeer");
+      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      return true;
+    })()`);
+    assert.equal(await page.evaluate(`document.querySelector("[data-capture-input]").value`), "Medicines - crocin, dolo; brush, cheera, soap, toothpaste; Foodstuff - walnut, almond, anjeer", "each line break kept as a semicolon");
+    await page.waitFor(`document.querySelector(".capture-hint__what strong")?.textContent === "3 lists · 9 things" && document.querySelector(".capture-hint__groups")?.textContent.includes("Personal care")`, "The hint counts the lists and names where they will go.");
+    await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
+    await page.waitFor(`document.querySelector("[data-capture-input]").value === ""`, "The block is saved.");
+    const { items } = await page.stored();
+    const group = (name) => items.find((item) => item.name.toLowerCase() === name)?.category;
+    assert.deepEqual(["crocin", "cheera", "walnut"].map(group), ["Medicines", "Personal care", "Foodstuff"]);
+  });
+  test("switched off in Settings, new things wait in Miscellaneous; a heading still files them", async () => {
+    const { page, trip } = await thingsPage();
+    await page.go("#/settings", "settings");
+    await page.click('[data-act="grouping"][data-on="no"]');
+    await page.waitFor(`document.querySelector('[data-act="grouping"][data-on="no"]')?.getAttribute("aria-checked") === "true"`, "Grouping can be switched off.");
+    await page.go(`#/trip/${trip.id}/things`, "trip-section");
+    await page.say("almonds, biscuits");
+    await page.say("Snacks: chikki");
+    const { items } = await page.stored();
+    const group = (name) => items.find((item) => item.name.toLowerCase() === name)?.category;
+    assert.deepEqual(["almonds", "biscuits", "chikki"].map(group), ["Miscellaneous", "Miscellaneous", "Snacks"]);
+  });
+});

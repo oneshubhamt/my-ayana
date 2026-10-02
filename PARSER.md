@@ -377,6 +377,7 @@ Audited before phase 5, so that what follows is measured against something trust
   - `details.ts`: a kind's details from the pieces of its best reading;
   - `records.ts`: the records index; `acts.ts`: the records an act names, one or a list;
   - `meaning.ts`: the word meanings, read from `meaning.js` (built by `scripts/meaning.mjs`, loaded by `presentation/meaning-loader.ts`);
+  - `../grouping.ts` (beside the reader): the group a thing joins when none is named, and `capture.ts`'s `listBlock` for several lists at once;
   - `learn.ts`: fitting the frames' weights to labelled lines, temperature scaling, calibration (offline now; for your corrections in phase 8); `learned.ts`: the table it found, written by `qa/learn.mjs`.
 - Both engines answer the same interface (`src/application/reader/reading.ts`): `read()` gives one `LineReading`, and `settle()` decides it once records are known, for the preview and Enter alike. The rules engine (`reader/rules.ts`) is today's reader behind it. *(Built in phase 1.)*
 - *Reading the + bar* in Settings: Rules, or Lattice (experimental). *(Built in phases 1 and 3.)*
@@ -447,6 +448,20 @@ Audited before phase 5, so that what follows is measured against something trust
    | Right among guess and "or", blind held-out | 177 | **188** |
 
    On the held-out lines, the learned table reads 24 right that the hand-set one read wrong, and 4 wrong that it read right: an exact McNemar test gives p ≈ 0.0002, so the gain is not chance. The hardest lines (highest entropy) are listed by `npm run qa:reader`.
+   **Done, after phase 6: lists and groups** (`application/grouping.ts`; measured on `qa/reference/groups.json`, `npm test`). From your packing lines:
+   - **A block of lists, pasted or written as one** (lines broken by new lines, semicolons, or a full stop before a capital) is read as several lists, each with its own heading or none; it is a block only where it says so (a heading, or every part a list of two or more), and never with money, a time or a sentence in it. The + bar keeps a pasted list's line breaks as semicolons (a one-line box would drop them), and saves the block in one atomic step.
+   - **Grouping for you, without a word list**: a group is given by its things, and a new thing joins the group whose things it is nearest. Your things are the examples, under your names (your "Toiletries" stands for the starter "Personal care" when most of it would have been there); starter examples stand in until you have your own, with two new starter groups, Food and Bedding. Nearness is by spelling first (the same word, its stem, a slip), names matched as wholes both ways (*laundry bag* is not *sleeping bag*); meaning only when spelling finds nothing, and then only when very near, since at 24 dimensions it is blunt. A thing nothing places takes the group two-thirds of its line agree on. Sure (near, and clearly nearer than any other group): filed; near but not clearly: filed, and shown in the hint with a "?"; near nothing: Miscellaneous.
+   - **Measured** on 268 labelled things, 16 lines of things written together, and someone's own groups (Kitchen, Accessories, Toiletries); thresholds chosen on half the single things, checked once on the other half:
+
+   | Measure | Keyword table (before) | Grouping |
+   | --- | --- | --- |
+   | Things filed right, held out (134) | 64 | **86** |
+   | Filed wrong with confidence, held out | 2 | **0** |
+   | Things written together, filed right (67) | 36 | **56** |
+   | Your own groups followed (19) | 4 | **10** |
+
+   The word meanings add 2 of the 86: spelling, your things and the line do most of it. Words the meanings don't know (*theplas*, *razai*) wait in Miscellaneous until you file one; after that, the next is yours.
+   - **Nothing taken away**: a heading always wins; a thing you keep keeps its group; moving and renaming are as before; Settings, *Grouping things*, switches it off (new things then go where you say, or Miscellaneous). The hint and the save use the same grouping, from the same examples, so what the hint shows is where things go.
 7. **Laws, measures and budgets**: the remaining laws as tests, the held-out set, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
 8. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
 9. **Live**: both engines switchable in the app; decide.

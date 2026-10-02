@@ -2,6 +2,7 @@ export * from "./contracts";
 export * from "./foundation";
 export * from "./selectors";
 export * from "./item-knowledge";
+export * from "./grouping";
 export * from "./journey";
 export * from "./capture";
 export * from "./ask";

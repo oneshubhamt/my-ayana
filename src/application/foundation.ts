@@ -430,6 +430,8 @@ const DEFAULT_ITEM_CATEGORIES = Object.freeze([
     "Electronics",
     "Medicines",
     "Books & documents",
+    "Food",
+    "Bedding",
     "Miscellaneous"
 ]);
 export const ItemCategories: ItemCategoriesApi = Object.freeze({
