@@ -552,6 +552,7 @@ The conversation, round by round, so nothing is lost.
   - gentle movement in the land itself.
 - **Seasons barely show.** They only tint the land: no rain, no snow, nothing moving. Falling weather was ruled out as untrue (§8). You are not pushing for it, but the seasons need to read far more strongly.
 - **The screen feels static.** No insects, no drifting things. These can come later, not now.
+- **The memory stars look like ordinary stars.** The journal's stars in the sky of memories are dull and cannot be told apart from the background, so nothing says they can be tapped or that they mean something. They need their own life (a twinkle, or some other gentle sign) that says *these are yours, touch one*.
 
 ## 18. Order of work, and later
 
