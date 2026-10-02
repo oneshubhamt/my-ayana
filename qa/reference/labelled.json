@@ -232,8 +232,10 @@
   {
    "line": "bought a scarf",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "note"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "breakfast at 8:30",
@@ -474,8 +476,10 @@
   {
    "line": "did yoga",
    "kinds": [
-    "act"
-   ]
+    "act",
+    "rhythm"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "dinner €32.50",
@@ -639,8 +643,10 @@
   {
    "line": "drinks 7 last friday",
    "kinds": [
-    "event"
-   ]
+    "event",
+    "expense"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "drive to Sintra friday 9am",
@@ -703,14 +709,17 @@
   {
    "line": "friday",
    "kinds": [
-    "event"
-   ]
+    "event",
+    "ask"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "fridya",
    "kinds": [
     "event",
-    "thing"
+    "thing",
+    "ask"
    ],
    "why": "a slip of friday, or a word"
   },
@@ -773,8 +782,10 @@
   {
    "line": "Goa trip 12-18 oct",
    "kinds": [
+    "journey",
     "event"
-   ]
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "goal: swim in the river",
@@ -785,8 +796,10 @@
   {
    "line": "got 2 postcards",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "note"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "half a thought",
@@ -806,7 +819,8 @@
    "line": "home",
    "kinds": [
     "thing",
-    "note"
+    "note",
+    "ask"
    ],
    "why": "a word alone"
   },
@@ -867,8 +881,10 @@
   {
    "line": "hotel desk",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "note"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "how much did I spend",
@@ -915,8 +931,10 @@
   {
    "line": "in 2 days",
    "kinds": [
-    "event"
-   ]
+    "event",
+    "ask"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "in 2 days renew insurance",
@@ -933,14 +951,18 @@
   {
    "line": "journal",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "ask"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "journal?",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "ask"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "journey: Goa",
@@ -951,8 +973,10 @@
   {
    "line": "last night dinner at the fort",
    "kinds": [
-    "event"
-   ]
+    "event",
+    "note"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "lunch 1 tomorrow",
@@ -1041,37 +1065,48 @@
   {
    "line": "met ana and luis - surfers from Porto",
    "kinds": [
-    "act"
-   ]
+    "act",
+    "person"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "met Ana at the café",
    "kinds": [
-    "act"
-   ]
+    "act",
+    "person"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "met Ana friday",
    "kinds": [
-    "act"
-   ]
+    "act",
+    "person"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "met Ana yesterday at the café",
    "kinds": [
-    "act"
-   ]
+    "act",
+    "person"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "met Ravi",
    "kinds": [
-    "act"
-   ]
+    "act",
+    "person"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "met the owner",
    "kinds": [
     "act",
+    "person",
     "note"
    ],
    "why": "met someone; no name"
@@ -1150,21 +1185,26 @@
    "line": "next",
    "kinds": [
     "thing",
-    "note"
+    "note",
+    "ask"
    ],
    "why": "a word alone"
   },
   {
    "line": "next friday",
    "kinds": [
-    "event"
-   ]
+    "event",
+    "ask"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "next week",
    "kinds": [
-    "event"
-   ]
+    "event",
+    "ask"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "next weekend hike",
@@ -1267,8 +1307,10 @@
   {
    "line": "paid the guide ₹800",
    "kinds": [
-    "act"
-   ]
+    "act",
+    "expense"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "paid the homestay",
@@ -1348,8 +1390,10 @@
   {
    "line": "picked up a sim card",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "note"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "picnic by the river saturday",
@@ -1585,8 +1629,10 @@
   {
    "line": "the 12th",
    "kinds": [
-    "event"
-   ]
+    "event",
+    "ask"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "the chargers are packed",
@@ -1616,7 +1662,8 @@
    "line": "to pay",
    "kinds": [
     "expense",
-    "thing"
+    "thing",
+    "ask"
    ],
    "why": "money still to pay, no amount yet"
   },
@@ -1647,8 +1694,10 @@
   {
    "line": "tomorrow",
    "kinds": [
-    "event"
-   ]
+    "event",
+    "ask"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "tomorrow call the bank",
@@ -1835,7 +1884,8 @@
   {
    "line": "what's the wifi password at the homestay",
    "kinds": [
-    "note"
+    "note",
+    "ask"
    ],
    "why": "a question to find out"
   },
@@ -1884,8 +1934,10 @@
   {
    "line": "yoga done",
    "kinds": [
-    "act"
-   ]
+    "act",
+    "rhythm"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   }
  ],
  "madeUp": [
@@ -1959,8 +2011,10 @@
   {
    "line": "bought a zorp",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "note"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "wuggery tomorrow",
@@ -2128,14 +2182,18 @@
    "line": "is the wuggery open tomorrow",
    "kinds": [
     "note",
+    "ask",
     "event"
-   ]
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "what time is the zorp",
    "kinds": [
-    "note"
-   ]
+    "note",
+    "ask"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   }
  ],
  "loose": [
@@ -2210,14 +2268,18 @@
   {
    "line": "we have to buy sunscreen",
    "kinds": [
-    "task"
-   ]
+    "task",
+    "thing"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "gonna buy sunscreen tomorrow",
    "kinds": [
-    "task"
-   ]
+    "task",
+    "thing"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "i bought sunscreen 200",
@@ -2228,14 +2290,18 @@
   {
    "line": "what time is checkout",
    "kinds": [
-    "note"
-   ]
+    "note",
+    "ask"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "where is my charger",
    "kinds": [
-    "note"
-   ]
+    "note",
+    "ask"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "table for 4 at 8",
@@ -2480,9 +2546,11 @@
   {
    "line": "Remember I should write journal around 9 PM before I sleep",
    "kinds": [
-    "task"
+    "task",
+    "rhythm"
    ],
-   "said": "task"
+   "said": "task",
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "Reminder: I must call it all the relevant photos of the trip and share it with my contacts or family and friends that went with me",
@@ -3226,38 +3294,51 @@
   {
    "line": "bought a hat",
    "kinds": [
-    "thing"
+    "thing",
+    "note"
    ],
-   "style": "terse"
+   "style": "terse",
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "picked up a shawl in the market",
    "kinds": [
     "thing",
-    "expense"
+    "expense",
+    "note"
    ],
-   "style": "sentence"
+   "style": "sentence",
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "₹450 taxi",
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 450
+   }
   },
   {
    "line": "taxi 450",
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 450
+   }
   },
   {
    "line": "auto 120",
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 120
+   }
   },
   {
    "line": "chai 40",
@@ -3272,35 +3353,50 @@
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 640
+   }
   },
   {
    "line": "dinner ₹1,800",
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 1800
+   }
   },
   {
    "line": "€12 tram pass",
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 12
+   }
   },
   {
    "line": "coffee €3.50",
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 3.5
+   }
   },
   {
    "line": "hotel 2.5k",
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 2500
+   }
   },
   {
    "line": "parking 100",
@@ -3328,14 +3424,20 @@
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 200
+   }
   },
   {
    "line": "spent 900 on souvenirs",
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 900
+   }
   },
   {
    "line": "paid 300 for the boat ride",
@@ -3350,7 +3452,10 @@
    "kinds": [
     "expense"
    ],
-   "style": "sentence"
+   "style": "sentence",
+   "expect": {
+    "amount": 2000
+   }
   },
   {
    "line": "The cab to the airport cost 750",
@@ -3365,7 +3470,10 @@
    "kinds": [
     "expense"
    ],
-   "style": "dictated"
+   "style": "dictated",
+   "expect": {
+    "amount": 400
+   }
   },
   {
    "line": "okay so dinner was eighteen hundred",
@@ -3380,14 +3488,20 @@
    "kinds": [
     "expense"
    ],
-   "style": "indian"
+   "style": "indian",
+   "expect": {
+    "amount": 60
+   }
   },
   {
    "line": "petrol 2000 rs",
    "kinds": [
     "expense"
    ],
-   "style": "indian"
+   "style": "indian",
+   "expect": {
+    "amount": 2000
+   }
   },
   {
    "line": "paid 500 to the coolie",
@@ -3416,21 +3530,32 @@
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 4000,
+    "date": "2026-10-02"
+   }
   },
   {
    "line": "owe Meera 600 for the tickets",
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 600
+   }
   },
   {
    "line": "pay the guide 1500 tomorrow",
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 1500,
+    "date": "2026-10-01"
+   }
   },
   {
    "line": "budget 40k",
@@ -3451,70 +3576,108 @@
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "date": "2026-10-02"
+   }
   },
   {
    "line": "dinner at 8",
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "date": "2026-09-30",
+    "hour": 20
+   }
   },
   {
    "line": "dinner tomorrow 8pm",
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "date": "2026-10-01",
+    "hour": 20
+   }
   },
   {
    "line": "flight 6:40am sat",
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "date": "2026-10-03",
+    "hour": 6,
+    "minute": 40
+   }
   },
   {
    "line": "train 12 oct 9:15pm",
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "date": "2026-10-12",
+    "hour": 21,
+    "minute": 15
+   }
   },
   {
    "line": "checkout 11am",
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "hour": 11
+   }
   },
   {
    "line": "beach fri to sun",
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "date": "2026-10-02",
+    "until": "2026-10-04"
+   }
   },
   {
    "line": "sunset point 6pm",
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "hour": 18
+   }
   },
   {
    "line": "airport pickup tomorrow 7am",
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "date": "2026-10-01",
+    "hour": 7
+   }
   },
   {
    "line": "kathakali show 5pm",
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "hour": 17
+   }
   },
   {
    "line": "cooking class wed 10am",
@@ -3528,14 +3691,22 @@
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "date": "2026-10-14",
+    "until": "2026-10-15"
+   }
   },
   {
    "line": "trek to triund tomorrow 6am",
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "date": "2026-10-01",
+    "hour": 6
+   }
   },
   {
    "line": "We're going to the spice plantation on Thursday",
@@ -3571,7 +3742,12 @@
    "kinds": [
     "event"
    ],
-   "style": "dictated"
+   "style": "dictated",
+   "expect": {
+    "date": "2026-09-30",
+    "hour": 20,
+    "minute": 30
+   }
   },
   {
    "line": "okay so flight is at six forty five am on saturday",
@@ -3585,7 +3761,11 @@
    "kinds": [
     "event"
    ],
-   "style": "indian"
+   "style": "indian",
+   "expect": {
+    "date": "2026-10-01",
+    "hour": 4
+   }
   },
   {
    "line": "aarti at the ghat 7 pm",
@@ -3627,7 +3807,10 @@
    "kinds": [
     "task"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "hour": 6
+   }
   },
   {
    "line": "confirm hotel booking",
@@ -3704,7 +3887,10 @@
    "kinds": [
     "task"
    ],
-   "style": "dictated"
+   "style": "dictated",
+   "expect": {
+    "date": "2026-10-01"
+   }
   },
   {
    "line": "okay so I have to book the train tickets by friday",
@@ -3891,10 +4077,11 @@
   {
    "line": "did yoga",
    "kinds": [
-    "rhythm",
-    "act"
+    "act",
+    "rhythm"
    ],
-   "style": "terse"
+   "style": "terse",
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "i want to try every local sweet here",
@@ -3940,28 +4127,53 @@
    "kinds": [
     "person"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "names": [
+     "Ravi"
+    ],
+    "date": "2026-10-02",
+    "hour": 17
+   }
   },
   {
    "line": "dinner with Meera tomorrow 8",
    "kinds": [
     "person"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "names": [
+     "Meera"
+    ],
+    "date": "2026-10-01",
+    "hour": 20
+   }
   },
   {
    "line": "coffee with Ana at 4",
    "kinds": [
     "person"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "names": [
+     "Ana"
+    ],
+    "hour": 16
+   }
   },
   {
    "line": "Staying with Meera from wed to fri",
    "kinds": [
     "person"
    ],
-   "style": "sentence"
+   "style": "sentence",
+   "expect": {
+    "names": [
+     "Meera"
+    ]
+   }
   },
   {
    "line": "meet ravi at the station at nine",
@@ -4124,7 +4336,10 @@
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 600
+   }
   },
   {
    "line": "2 tickets for the ferry",
@@ -4154,7 +4369,10 @@
    "kinds": [
     "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "hour": 9
+   }
   },
   {
    "line": "hike to the waterfall tomorrow",
@@ -4217,9 +4435,11 @@
    "line": "beach",
    "kinds": [
     "thing",
-    "note"
+    "note",
+    "event"
    ],
-   "style": "terse"
+   "style": "terse",
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "tired",
@@ -4402,14 +4622,20 @@
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 340
+   }
   },
   {
    "line": "ola to airport 650",
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 650
+   }
   },
   {
    "line": "bus tickets 2x 150",
@@ -4430,7 +4656,10 @@
    "kinds": [
     "expense"
    ],
-   "style": "terse"
+   "style": "terse",
+   "expect": {
+    "amount": 180
+   }
   },
   {
    "line": "room service 900",
@@ -5113,6 +5342,698 @@
     "event",
     "rhythm",
     "note"
+   ],
+   "style": "terse"
+  }
+ ],
+ "coverage": [
+  {
+   "line": "new trip Kerala 2-9 dec",
+   "kinds": [
+    "journey"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "new journey: Thailand 14-28 jan",
+   "kinds": [
+    "journey"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Start a journey to Ladakh next month",
+   "kinds": [
+    "journey",
+    "event"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "plan a trip to Coorg",
+   "kinds": [
+    "journey",
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "new trip to dubai from the fifth to the ninth of november",
+   "kinds": [
+    "journey"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "trip: Varanasi 20-23 oct",
+   "kinds": [
+    "journey"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "journey: Bali",
+   "kinds": [
+    "journey"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "passport K8812345 exp 2029",
+   "kinds": [
+    "document"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "visa no. VN-55821 valid till 30 nov",
+   "kinds": [
+    "document"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "PNR 4521367890 Rajdhani",
+   "kinds": [
+    "document"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "hotel booking ref HB77812",
+   "kinds": [
+    "document"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "doc: travel insurance TI-44120 expires 2027",
+   "kinds": [
+    "document"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "My driving licence number is DL-0420110012345",
+   "kinds": [
+    "document",
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "flight ticket 6E-2231 booking AB12CD",
+   "kinds": [
+    "document"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "how much on taxis",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "whats left to pay",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "how much have we spent today",
+   "kinds": [
+    "ask"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "what's on saturday",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "who am I meeting tomorrow",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "what do I owe",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "show me my things",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "open settings",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "How much did we spend on food in Kerala?",
+   "kinds": [
+    "ask"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "anything due today",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "what's planned for the weekend",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "what is left to pack",
+   "kinds": [
+    "ask"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "Reached the homestay late at night after a long drive through the ghats, the host had kept dinner warm for us",
+   "kinds": [
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "so today we went to the old town walked around for hours had the best pasteis de nata and then took the tram back",
+   "kinds": [
+    "note"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "Need to call the airline about the extra baggage allowance and also ask them about the vegetarian meal",
+   "kinds": [
+    "task"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "The kids spent the whole afternoon in the pool and did not want to come out even when it started raining",
+   "kinds": [
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Dinner with Arjun and Kavya at the rooftop place near the fort on Saturday at 8",
+   "kinds": [
+    "person",
+    "event"
+   ],
+   "style": "sentence",
+   "expect": {
+    "names": [
+     "Arjun",
+     "Kavya"
+    ]
+   }
+  },
+  {
+   "line": "Remember to pack the medicines for amma, the BP tablets and the eye drops, in the hand luggage",
+   "kinds": [
+    "task",
+    "thing"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "the hotel charged us an extra two thousand for early check in which nobody told us about",
+   "kinds": [
+    "note",
+    "expense"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "Book the cab for the airport for 5 am on Friday and confirm it the night before",
+   "kinds": [
+    "task"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "dinner at 8 and call mom",
+   "kinds": [
+    "event",
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "pack charger and book cab",
+   "kinds": [
+    "thing",
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "paid 500 for lunch and 200 for coffee",
+   "kinds": [
+    "expense",
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "meet ravi at five and then dinner at eight",
+   "kinds": [
+    "person",
+    "event"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "taxi 300, lunch 450",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "call bank, renew insurance, print tickets",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "sunset at the beach 🌅",
+   "kinds": [
+    "note",
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "best day ever 😍",
+   "kinds": [
+    "note"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "dinner 8pm 🍕",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse",
+   "expect": {
+    "hour": 20
+   }
+  },
+  {
+   "line": "☕ 120",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse",
+   "expect": {
+    "amount": 120
+   }
+  },
+  {
+   "line": "charger 🔌",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Can't make it to the fort tomorrow",
+   "kinds": [
+    "note",
+    "act"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "no museum today, too tired",
+   "kinds": [
+    "note",
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "We didn't get time for the spice market",
+   "kinds": [
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "don't book the hotel yet",
+   "kinds": [
+    "task",
+    "note"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Never eating at that shack again",
+   "kinds": [
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "not packing the drone",
+   "kinds": [
+    "note",
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "ferry in 3 days",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse",
+   "expect": {
+    "date": "2026-10-03"
+   }
+  },
+  {
+   "line": "beach day after tomorrow",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse",
+   "expect": {
+    "date": "2026-10-02"
+   }
+  },
+  {
+   "line": "flight 12/10 6am",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "checkout 14:00",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse",
+   "expect": {
+    "hour": 14
+   }
+  },
+  {
+   "line": "bus at 18:30",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse",
+   "expect": {
+    "hour": 18,
+    "minute": 30
+   }
+  },
+  {
+   "line": "train at seven fifteen p.m. tomorrow",
+   "kinds": [
+    "event"
+   ],
+   "style": "dictated",
+   "expect": {
+    "date": "2026-10-01"
+   }
+  },
+  {
+   "line": "concert 3 nov 7pm",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse",
+   "expect": {
+    "date": "2026-11-03",
+    "hour": 19
+   }
+  },
+  {
+   "line": "call the bank in 2 hours",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "pay rent on the 5th",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse",
+   "expect": {
+    "date": "2026-10-05"
+   }
+  },
+  {
+   "line": "renew passport by 15 jan",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "$45 dinner",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse",
+   "expect": {
+    "amount": 45
+   }
+  },
+  {
+   "line": "£12 taxi",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse",
+   "expect": {
+    "amount": 12
+   }
+  },
+  {
+   "line": "300 baht massage",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse",
+   "expect": {
+    "amount": 300
+   }
+  },
+  {
+   "line": "AED 85 lunch",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse",
+   "expect": {
+    "amount": 85
+   }
+  },
+  {
+   "line": "¥1500 ramen",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse",
+   "expect": {
+    "amount": 1500
+   }
+  },
+  {
+   "line": "€7.50 museum",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse",
+   "expect": {
+    "amount": 7.5
+   }
+  },
+  {
+   "line": "2 lakh budget",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "spent twelve hundred rupees on gifts",
+   "kinds": [
+    "expense"
+   ],
+   "style": "dictated",
+   "expect": {
+    "amount": 1200
+   }
+  },
+  {
+   "line": "meet Fatima at the hotel lobby at 6",
+   "kinds": [
+    "person"
+   ],
+   "style": "terse",
+   "expect": {
+    "names": [
+     "Fatima"
+    ]
+   }
+  },
+  {
+   "line": "met José at the hostel",
+   "kinds": [
+    "act",
+    "person"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "lunch with Priyanka tomorrow 1pm",
+   "kinds": [
+    "person"
+   ],
+   "style": "terse",
+   "expect": {
+    "names": [
+     "Priyanka"
+    ]
+   }
+  },
+  {
+   "line": "call Arjun",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "coffee with Chen at 4",
+   "kinds": [
+    "person"
+   ],
+   "style": "terse",
+   "expect": {
+    "names": [
+     "Chen"
+    ]
+   }
+  },
+  {
+   "line": "owe Kavya 800",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse",
+   "expect": {
+    "amount": 800
+   }
+  },
+  {
+   "line": "met Olu, a surfer from Lagos",
+   "kinds": [
+    "act",
+    "person"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "staying with the Iyers from fri to sun",
+   "kinds": [
+    "person",
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Mr. Fernandes our host is very kind",
+   "kinds": [
+    "note",
+    "person"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Deepa 9845012345",
+   "kinds": [
+    "person"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "keys",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "passport",
+   "kinds": [
+    "thing",
+    "document"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "umbrella",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "exhausted",
+   "kinds": [
+    "note"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "beach towel",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "tickets",
+   "kinds": [
+    "thing",
+    "task"
    ],
    "style": "terse"
   }

@@ -5,7 +5,7 @@
  * (add --wrong to list the lattice engine's misreadings, set by set).
  */
 import { Application } from "./support/app.mjs";
-import { labelledSets, measure, readKinds, variantsOf } from "./support/readings.mjs";
+import { labelledSets, measure, measureDetails, readKinds, TUNED, variantsOf } from "./support/readings.mjs";
 
 const { rulesEngine, latticeEngine } = Application;
 const engines = [rulesEngine, latticeEngine];
@@ -21,7 +21,13 @@ for (const [name, set] of Object.entries(sets)) {
   console.log(row([name, set.length, `${r.right} ${pct(r.right, r.lines)}`, `${l.right} ${pct(l.right, l.lines)}`, `${r.among}`, `${l.among}`, `${r.missed}/${l.missed} of ${r.ambiguous}`, `${r.noise}/${l.noise} of ${r.clear}`], [10, 6, 12, 12, 12, 12, 12, 12]));
 }
 
-const tuned = [sets.reference, sets.madeUp, sets.loose, sets.yours, sets.scenarios].flat();
+const tuned = TUNED.flatMap((name) => sets[name]);
+console.log("\nDetails (amount, day, time, last day, names) on the lines that say what they must be: rules · lattice\n");
+{
+  const [r, l] = engines.map((engine) => measureDetails(engine, tuned));
+  console.log(row(["details", r.lines, `${r.right} ${pct(r.right, r.lines)}`, `${l.right} ${pct(l.right, l.lines)}`], [10, 6, 12, 12]));
+  if (showWrong) for (const { line, expect, found } of l.wrong) console.log(`  ${line}  want ${JSON.stringify(expect)}  got ${JSON.stringify(found)}`);
+}
 const groups = (key) => {
   const by = new Map();
   for (const entry of [...tuned, ...sets.heldOut]) {

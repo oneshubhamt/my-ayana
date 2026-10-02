@@ -3874,6 +3874,8 @@
     "name.met": 0.5,
     /** A lower-case word after "met", "meet" or "with", as dictation writes names. */
     "name.loose": 1.6,
+    /** A document's reference by its shape: "Z1234567". */
+    "reference": 0.3,
     /** A phone number or an email address. */
     "contact": 0.1,
     /** One of the app's own words (see the vocabulary). */
@@ -3883,6 +3885,10 @@
     // Frames: the shape of each kind of line, and what its pieces cost within it.
     /** Something to pack: the reading every short line falls back to. */
     "frame.thing": 0.5,
+    /** A word after an instruction's verb, a hope, "met" or a cadence: what it is about, expected, so cheaper than a word anywhere. */
+    "object": 0.6,
+    /** One of the app's documents with its reference: "passport Z1234567". */
+    "frame.document": 0.3,
     /** "pack", "don't forget my": the app's word for things to pack. */
     "thing.pack": 0.1,
     /** A word in a line written as a list: lists are things. */
@@ -3912,6 +3918,10 @@
     "frame.event": 0.6,
     /** A verb of going or doing in a plan: "drive to Sintra friday", "visit the fort tomorrow". */
     "event.going": 0.2,
+    /** A verb in the past in a plan ("skipped the gym today"): what happened is no plan. */
+    "event.told": 1,
+    /** "is", "was" in a plan ("the road is unhinged at 2am"): plans rarely say what something is. */
+    "event.copula": 0.6,
     /** A line in the negative ("I won't be able to visit the museum on the 14th"): no plan. */
     "event.negated": 3,
     /** A to-do: begins with a verb, or "need to", "remember to", "remind me to". */
@@ -3921,6 +3931,8 @@
     "task.going": 0.8,
     /** A clock time in a to-do: plans have times more often than to-dos do. */
     "task.clock": 0.4,
+    /** A verb in the past in a to-do ("I wrote diary today"): what happened is no to-do. */
+    "task.told": 1,
     /** A line in the negative ("I couldn't write my answers today"): no to-do. */
     "task.negated": 3,
     "task.buy": 0.5,
@@ -4058,6 +4070,7 @@
     const day = moment2 && !owed ? dayGone2(moment2, context) : void 0;
     const planned = owed || Boolean(moment2 && !day);
     const value = amount?.value.kind === "amount" ? amount.value.amount : void 0;
+    if (path.pieces.some((piece2) => cueRole(piece2) === "budget") && value !== void 0) return { kind: "expense", budget: true, text: "Budget", amount: value };
     if (planned) return { kind: "expense", planned: true, text: title, ...value !== void 0 ? { amount: value } : {}, ...moment2?.date ? { when: moment2.date } : {} };
     const category = spendingCategoryOf(title);
     return { kind: "expense", text: title, ...value !== void 0 ? { amount: value } : {}, ...category ? { category } : {}, ...day ? { when: day } : {} };
@@ -4119,6 +4132,8 @@
         return person(text, path, lattice, context);
       case "thing":
         return thing(text, path, lattice, context);
+      case "document":
+        return captureAs(text, "document", context);
       default:
         return captureAs(text, kind, context);
     }
@@ -4134,7 +4149,7 @@
     ["conjunction", ["and", "or", "but", "then", "also", "plus", "because", "if", "while", "&"]],
     ["negation", ["not", "no", "never", "nothing", "couldn't", "couldnt", "can't", "cant", "won't", "wont", "didn't", "didnt", "don't", "dont", "wasn't", "isn't", "shouldn't", "unable"]],
     ["degree", ["very", "too", "really", "quite", "super", "extremely", "pretty", "totally", "absolutely"]],
-    ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "so", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now"]]
+    ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "so", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now", "lol", "haha", "ngl", "omg", "tbh", "btw", "imo", "fyi", "pls", "plss"]]
   ];
   var BY_GRAMMAR = /* @__PURE__ */ new Map();
   for (const [role, words2] of GRAMMAR) for (const word of words2) BY_GRAMMAR.set(word, [...BY_GRAMMAR.get(word) ?? [], role]);
@@ -4153,7 +4168,9 @@
     ["noting", ["note", "make a note", "make note", "note that", "note down", "quick note", "noted", "journal"]],
     ["planning", ["plan", "plans to", "plan to", "planning to", "plan is to", "the plan is"]],
     ["before", ["before i go", "before we go", "before i leave", "before we leave", "before leaving", "before the trip", "before the journey", "before we start", "before go", "before leave", "before trip"]],
-    ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my"]],
+    ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my", "carry", "bring my", "take my", "need to carry", "need to pack"]],
+    // The kinds of document the app keeps, by name: they make a document only with a reference ("passport Z1234567").
+    ["document", ["passport", "visa", "ticket", "boarding pass", "pnr", "booking", "reservation", "voucher", "insurance", "permit", "licence", "license", "policy", "aadhaar", "pan card", "id card"]],
     ["buy", ["buy", "get", "borrow"]],
     ["bought", ["bought", "got", "picked up"]],
     ["pay", ["pay", "owe"]],
@@ -4182,11 +4199,20 @@
   var asks = (piece2) => piece2.value.kind === "word" && piece2.value.asks === true;
   var plain = (piece2) => is(piece2, "word") ? asks(piece2) ? [...piece2.features, "question.first"] : piece2.features : is(piece2, "mark") ? listMark(piece2) ? ["mark.list"] : ["mark"] : void 0;
   var beforeLead = (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "mark") || piece2.value.kind === "word" && Boolean(piece2.value.grammar?.length) && Boolean(piece2.value.grammar?.every((role) => role === "filler" || role === "subject" || role === "helper" || role === "conjunction" || role === "negation"));
+  var told = (piece2) => form(piece2, "past") && piece2.value.kind === "word" && !piece2.value.cue;
+  var copula = (piece2) => piece2.value.kind === "word" && /^(?:is|are|was|were)$/.test(piece2.value.word);
+  function stepFeatures(frame2, piece2, led) {
+    const features = frame2.use(piece2);
+    if (!features) return void 0;
+    if (!led && frame2.lead && !frame2.lead(piece2) && !beforeLead(piece2)) return [...features, "lead.late"];
+    if (led && frame2.lead && frame2.object && !frame2.lead(piece2) && features[0] === "word") return [frame2.object, ...features.slice(1)];
+    return features;
+  }
   var dated = (piece2) => is(piece2, "when") && !(piece2.value.kind === "when" && piece2.value.bare && !piece2.value.meal) || is(piece2, "span");
   var content = (piece2) => piece2.value.kind === "word" && !piece2.value.grammar?.length && !piece2.value.form?.includes("base") || is(piece2, "name") || is(piece2, "quantity");
   var meetsSomeone = (piece2) => cue(piece2, "met", "meet") || piece2.value.kind === "word" && piece2.value.word === "with" || is(piece2, "contact");
   var negated = (piece2) => grammar(piece2, "negation") && piece2.value.kind === "word" && !/^(?:not|no|don'?t)$/.test(piece2.value.word);
-  var expenseUse = (piece2) => is(piece2, "amount") ? piece2.features : cue(piece2, "spent") ? ["expense.spent"] : cue(piece2, "pay") ? ["expense.pay"] : cue(piece2, "bought") ? ["expense.bought"] : form(piece2, "past") ? ["expense.past"] : piece2.value.kind === "when" && piece2.value.ahead ? [...piece2.features, "expense.ahead"] : piece2.value.kind === "when" && piece2.value.hour !== void 0 && !piece2.value.date ? [...piece2.features, "expense.clock"] : dated(piece2) ? piece2.features : plain(piece2);
+  var expenseUse = (piece2) => is(piece2, "amount") ? piece2.features : cue(piece2, "spent", "budget") ? ["expense.spent"] : cue(piece2, "pay") ? ["expense.pay"] : cue(piece2, "bought") ? ["expense.bought"] : form(piece2, "past") ? ["expense.past"] : piece2.value.kind === "when" && piece2.value.ahead ? [...piece2.features, "expense.ahead"] : piece2.value.kind === "when" && piece2.value.hour !== void 0 && !piece2.value.date ? [...piece2.features, "expense.clock"] : dated(piece2) ? piece2.features : plain(piece2);
   var FRAMES = [
     {
       name: "thing",
@@ -4204,16 +4230,17 @@
       name: "event",
       kind: "event",
       base: "frame.event",
-      use: (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "quantity") ? piece2.features : cue(piece2, "meet", "planning") ? piece2.features : piece2.value.kind === "word" && piece2.value.goes ? ["event.going"] : negated(piece2) ? [...plain(piece2) ?? [], "event.negated"] : plain(piece2),
+      use: (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "quantity") ? piece2.features : cue(piece2, "meet", "planning") ? piece2.features : piece2.value.kind === "word" && piece2.value.goes ? ["event.going"] : negated(piece2) ? [...plain(piece2) ?? [], "event.negated"] : told(piece2) ? [...plain(piece2) ?? [], "event.told"] : copula(piece2) ? [...plain(piece2) ?? [], "event.copula"] : plain(piece2),
       needs: [dated]
     },
     {
       name: "task",
       kind: "task",
       base: "frame.task",
-      use: (piece2) => cue(piece2, "task", "remind") ? ["task.lead"] : cue(piece2, "buy") ? ["task.buy"] : form(piece2, "base") ? piece2.value.kind === "word" && piece2.value.goes ? ["task.lead", "task.going", ...piece2.features.filter((feature) => feature === "slip")] : ["task.lead", ...piece2.features.filter((feature) => feature === "slip")] : negated(piece2) ? [...plain(piece2) ?? [], "task.negated"] : is(piece2, "span") ? [...piece2.features, "task.span"] : piece2.value.kind === "when" && piece2.value.hour !== void 0 && !piece2.value.bare ? [...piece2.features, "task.clock"] : dated(piece2) ? piece2.features : plain(piece2),
+      use: (piece2) => cue(piece2, "task", "remind") ? ["task.lead"] : cue(piece2, "buy") ? ["task.buy"] : form(piece2, "base") ? piece2.value.kind === "word" && piece2.value.goes ? ["task.lead", "task.going", ...piece2.features.filter((feature) => feature === "slip")] : ["task.lead", ...piece2.features.filter((feature) => feature === "slip")] : negated(piece2) ? [...plain(piece2) ?? [], "task.negated"] : told(piece2) ? [...plain(piece2) ?? [], "task.told"] : is(piece2, "span") ? [...piece2.features, "task.span"] : piece2.value.kind === "when" && piece2.value.hour !== void 0 && !piece2.value.bare ? [...piece2.features, "task.clock"] : dated(piece2) ? piece2.features : plain(piece2),
       lead: (piece2) => cue(piece2, "task", "remind", "buy") || form(piece2, "base"),
-      needs: [content]
+      needs: [content],
+      object: "object"
     },
     {
       // "before I go: renew insurance", or "buy gifts for Priya's children before I leave".
@@ -4233,43 +4260,58 @@
       needs: [(piece2) => is(piece2, "name"), meetsSomeone]
     },
     {
+      // "met Arjun, who runs the spice shop by the temple": after "met", the rest is about them.
+      name: "met",
+      kind: "person",
+      base: "frame.person",
+      use: (piece2) => cue(piece2, "met") || is(piece2, "name") || is(piece2, "contact") || dated(piece2) ? piece2.features : plain(piece2),
+      lead: (piece2) => cue(piece2, "met"),
+      needs: [(piece2) => is(piece2, "name")],
+      object: "object"
+    },
+    {
       name: "hope",
       kind: "rhythm",
       base: "frame.hope",
       use: (piece2) => cue(piece2, "hope") ? piece2.features : plain(piece2),
-      lead: (piece2) => cue(piece2, "hope")
+      lead: (piece2) => cue(piece2, "hope"),
+      object: "object"
     },
     {
+      // A cadence is decisive: "I want to do my paath every morning on this yatra" is a habit, however long.
       name: "habit",
       kind: "rhythm",
       base: "frame.habit",
-      use: (piece2) => cue(piece2, "cadence") ? piece2.features : plain(piece2),
+      use: (piece2) => cue(piece2, "cadence") ? piece2.features : piece2.value.kind === "word" && piece2.features[0] === "word" ? ["object", ...piece2.features.slice(1)] : plain(piece2),
       needs: [(piece2) => cue(piece2, "cadence")]
+    },
+    {
+      // "passport Z1234567 exp 2031": one of the app's document words and a reference.
+      name: "document",
+      kind: "document",
+      base: "frame.document",
+      use: (piece2) => cue(piece2, "document") || is(piece2, "reference") || dated(piece2) ? piece2.features : plain(piece2),
+      needs: [(piece2) => cue(piece2, "document"), (piece2) => is(piece2, "reference")]
     }
   ];
 
   // src/application/reader/rank.ts
   var STATES = 8;
   var LEAD = 4;
-  var LATE = costOf(["lead.late"]);
   var ALL_NEEDS = (frame2) => (1 << (frame2.needs?.length ?? 0)) - 1;
   function steps(lattice, frame2) {
     const n = lattice.tokens.length;
     const moves = Array.from({ length: (n + 1) * STATES }, () => []);
     for (let point = 0; point < n; point += 1) {
       for (const piece2 of lattice.from[point] ?? []) {
-        const features = frame2.use(piece2);
-        if (!features) continue;
-        const cost = costOf(features);
+        if (!frame2.use(piece2)) continue;
         const met = (frame2.needs ?? []).reduce((bits, need, index) => need(piece2) ? bits | 1 << index : bits, 0);
+        const before = costOf(stepFeatures(frame2, piece2, false) ?? []);
+        const after = costOf(stepFeatures(frame2, piece2, true) ?? []);
         for (let state = 0; state < STATES; state += 1) {
-          let next = state | met;
-          let extra = 0;
-          if (!(state & LEAD)) {
-            if (frame2.lead?.(piece2)) next |= LEAD;
-            else if (!beforeLead(piece2)) extra = LATE;
-          }
-          moves[point * STATES + state]?.push({ next: piece2.to * STATES + next, piece: piece2, cost: cost + extra });
+          const led = Boolean(state & LEAD);
+          const next = state | met | (!led && frame2.lead?.(piece2) ? LEAD : 0);
+          moves[point * STATES + state]?.push({ next: piece2.to * STATES + next, piece: piece2, cost: led ? after : before });
         }
       }
     }
@@ -4622,7 +4664,7 @@
       const differ = [...typed].flatMap((char, index) => char === word[index] ? [] : [index]);
       const [first = 0, second = 0] = differ;
       const swapped = differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first];
-      return swapped || differ.length === 1 && typed.length >= 6;
+      return swapped;
     }
     const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
     for (let index = 0; index < short.length; index += 1) {
@@ -4641,9 +4683,11 @@
   }
 
   // src/application/reader/scan.ts
-  var TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—]|\s-\s|[✓✔@#₹$€£¥]/gu;
-  var MARK = /^(?:[,;:?!()–—]|\s-\s)$/;
-  var AMOUNT2 = /^(?:(₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(₹|rs\.?|inr|usd|eur|gbp|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)?$/i;
+  var TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—/=]|\s-\s|[✓✔@#₹$€£¥]|\p{Extended_Pictographic}/gu;
+  var MARK = /^(?:[,;:?!()–—/=]|\s-\s|\p{Extended_Pictographic})$/u;
+  var FEELING = /^(?:[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}\u{1F970}-\u{1F97A}\u{2639}\u{263A}\u{2764}\u{1F44D}\u{1F44E}\u{1F4AA}])$/u;
+  var CURRENCIES = String.raw`₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|vnd|lkr|npr|myr|idr|rupees?|dollars?|bucks|euros?|pounds?|quid|dirhams?|baht|dong|yen|ringgit`;
+  var AMOUNT2 = new RegExp(String.raw`^(?:(${CURRENCIES})\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k|lakhs?|lacs?)?\s*(${CURRENCIES.replace(String.raw`\$|`, "").replace("€|", "").replace("£|", "").replace("¥|", "")})?$`, "i");
   var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
   var PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
   var LONGEST_WHEN = 5;
@@ -4793,20 +4837,48 @@
     if (!Number.isInteger(value)) return [];
     return value < 10 ? ["amount.small"] : value < 100 ? ["amount.tens"] : value >= 1e6 ? ["amount.huge"] : [];
   }
+  function calendarDate(day, month, today) {
+    if (month < 1 || month > 12 || day < 1) return void 0;
+    let year = Number(today.slice(0, 4));
+    const check = (y) => new Date(Date.UTC(y, month - 1, day)).getUTCDate() === day;
+    if (!check(year)) return void 0;
+    const date = (y) => `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    if (date(year) < Temporal.addDays(today, -30)) year += 1;
+    return check(year) ? date(year) : void 0;
+  }
   function writtenAsList(tokens) {
     const parts = [0];
     let depth = 0;
     let separators = 0;
-    for (const token2 of tokens) {
+    let starts = true;
+    for (const [index, token2] of tokens.entries()) {
       if (token2.text === "(") depth += 1;
       else if (token2.text === ")") depth = Math.max(0, depth - 1);
-      else if (depth === 0 && token2.mark && /^(?:,|;|:|\s-\s|–|—)$/.test(token2.text)) {
+      else if (depth === 0 && (token2.mark && /^(?:,|;|:|\s-\s|–|—)$/.test(token2.text) || separators > 0 && /^(?:and|&)$/.test(token2.lower))) {
         parts.push(0);
         separators += 1;
-      } else if (depth === 0 && !token2.mark) parts[parts.length - 1] = (parts[parts.length - 1] ?? 0) + 1;
+        starts = true;
+        continue;
+      } else if (depth === 0 && !token2.mark) {
+        parts[parts.length - 1] = (parts[parts.length - 1] ?? 0) + 1;
+        if (starts && formsOf(token2.lower).includes("base")) return false;
+        if (/^\d{2,}$/.test(token2.text) && !tokens[index + 1]?.lower.match(/^[a-z]/)) return false;
+        starts = false;
+      }
       if (/^[₹$€£¥]|\d[:.]\d\d|\d\s*[ap]m$/i.test(token2.text)) return false;
     }
-    return separators > 0 && parts.filter((count) => count > 0).length >= 2 && parts.every((count) => count <= 5);
+    return separators > 0 && parts.filter((count) => count > 0).length >= 2 && parts.every((count) => count <= 6);
+  }
+  function onlyNames(tokens) {
+    const content2 = tokens.filter((token2) => !token2.mark);
+    if (content2.length < 2 || content2.length > 12) return false;
+    return content2.every((token2) => {
+      const roles2 = grammarOf(token2.lower);
+      if (roles2.some((role) => role === "subject" || role === "helper" || role === "question" || role === "negation")) return false;
+      if (formsOf(token2.lower).length || rolesOf(token2.lower).length || /\d/.test(token2.text) || verbSlipOf(token2.lower)) return false;
+      if (WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower || NUMBER_WORDS[token2.lower] !== void 0 || AM_PM.test(token2.lower)) return false;
+      return !/^(?:sunrise|sunset|dawn|dusk|tmrw|tomorow|tommorow)$/.test(token2.lower);
+    }) && !/^(?:the|my|our|your|his|her|their)$/.test(content2[1]?.lower ?? "");
   }
   function scan(text, context) {
     const tokens = tokenize(text);
@@ -4830,13 +4902,13 @@
       for (let to = Math.min(n, from2 + LONGEST_CUE); to > from2; to -= 1) {
         if (!clean2(from2, to)) continue;
         const roles2 = rolesOf(words2(from2, to).map((each) => each.lower).join(" "));
-        if (roles2.some((role) => role !== "meal")) return true;
+        if (roles2.some((role) => role !== "meal" && role !== "document")) return true;
       }
       return false;
     });
     const firstWord = tokens.findIndex((token2) => !token2.mark && !grammarOf(token2.lower).every((role) => role === "filler") || !token2.mark && !grammarOf(token2.lower).length);
     const packing = firstWord >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(firstWord, firstWord + length).map((token2) => token2.lower).join(" ")).includes("pack"));
-    const listed = writtenAsList(tokens) || packing;
+    const listed = writtenAsList(tokens) || packing || onlyNames(tokens);
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     const meetsSomeone2 = (at) => rolesOf(word(at)).some((role) => role === "met" || role === "meet") || word(at) === "with";
     for (let from2 = 0; from2 < n; from2 += 1) {
@@ -4844,6 +4916,7 @@
       if (!token2) continue;
       if (token2.mark) {
         pieces.push(piece(from2, from2 + 1, { kind: "mark", mark: token2.text }, ["mark"]));
+        if (FEELING.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "shape", shape: "clause" }, ["shape"]));
         continue;
       }
       const strong = strongCue[from2] ?? false;
@@ -4874,20 +4947,20 @@
       ]));
       for (let to = from2 + 1; mayStartWhen(token2) && to <= Math.min(n, from2 + LONGEST_WHEN); to += 1) {
         if (!clean2(from2, to)) break;
-        if (/^(?:per|a|an|each)$/.test(word(from2 - 1)) && /^(?:night|day|morning|evening|week)s?$/.test(token2.lower)) break;
+        if ((/^(?:per|a|an|each)$/.test(word(from2 - 1)) || tokens[from2 - 1]?.text === "/") && /^(?:night|day|morning|evening|week|person|head)s?$/.test(token2.lower)) break;
         const said = span(from2, to);
         const when2 = whenIn(said, context);
         if (!when2 || when2.rest || when2.date === void 0 && when2.hour === void 0) continue;
         const features = [when2.date && when2.hour !== void 0 ? "when.day-time" : when2.date ? when2.dayFrom === "weekday" ? "when.weekday" : "when.day" : "when.time"];
         const loose = when2.hour !== void 0 && !PRECISE_TIME.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
         if (loose) features.push("time.loose");
-        const clock2 = /(?:\b(?:at|around|by)\s+|@\s*|^)([1-9]|1[0-2])(?:[:.]\d\d)?(?:\s*o'?clock)?$/i.exec(said.replace(/^.*?(?=(?:\b(?:at|around|by)\s+|@)\s*\d|\d{1,2}[:.]\d\d$)/i, ""));
+        const clock3 = /(?:\b(?:at|around|by)\s+|@\s*|^)([1-9]|1[0-2])(?:[:.]\d\d)?(?:\s*o'?clock)?$/i.exec(said.replace(/^.*?(?=(?:\b(?:at|around|by)\s+|@)\s*\d|\d{1,2}[:.]\d\d$)/i, ""));
         const unsaid = when2.hour !== void 0 && !/\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d\s*[ap]\.?m\b|\b0\d[:.]/i.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
         if (fixSlips(said).toLowerCase() !== said.toLowerCase()) features.push("slip");
         const next2 = tokens[to];
         if (to === from2 + 1 && SHORT_DAY.test(token2.lower) && next2 && !next2.mark && !isNumber(to) && !mayStartWhen(next2) && !grammarOf(next2.lower).length) features.push("when.short");
         const { rest: _rest, ...value } = when2;
-        const hour2 = unsaid && clock2?.[1] ? onTheClock(Number(clock2[1]), text) : value.hour;
+        const hour2 = unsaid && clock3?.[1] ? onTheClock(Number(clock3[1]), text) : value.hour;
         pieces.push(piece(from2, to, { kind: "when", ...value, ...hour2 !== void 0 ? { hour: hour2 } : {}, ...value.date && value.date < today ? { past: true } : {}, ...value.date && value.date > today && value.dayFrom !== "weekday" ? { ahead: true } : {} }, features));
       }
       for (let to = from2 + 2; mayStartWhen(token2) && to <= Math.min(n, from2 + LONGEST_SPAN); to += 1) {
@@ -4899,11 +4972,11 @@
         if (!clean2(from2, to)) break;
         const amount = AMOUNT2.exec(span(from2, to));
         if (!amount?.[2]) continue;
-        const value = Number(amount[2].replace(/,/g, "")) * (amount[3] ? 1e3 : 1);
+        const value = Number(amount[2].replace(/,/g, "")) * (!amount[3] ? 1 : /^l/i.test(amount[3]) ? 1e5 : 1e3);
         const currency = Boolean(amount[1] || amount[4]);
         if (!(value > 0)) continue;
         if (!currency && (UNIT.test(tokens[to]?.lower ?? "") || CLOCK_WORD.test(tokens[from2 - 1]?.lower ?? ""))) continue;
-        const priced = !currency && (word(from2 - 1) === "for" || from2 === 0 && /^(?:for|on)$/.test(word(to)));
+        const priced = !currency && (word(from2 - 1) === "for" || tokens[from2 - 1]?.text === "=" || tokens[to]?.text === "/" || from2 === 0 && /^(?:for|on)$/.test(word(to)));
         const leadingCount = !currency && !priced && from2 === 0 && to < n && !tokens[to]?.mark;
         const features = currency ? ["amount"] : priced ? ["amount.priced", ...amountSize(value)] : ["amount.bare", ...amountSize(value), ...leadingCount ? ["amount.first"] : []];
         if (amount[3]) features.push("amount.thousands");
@@ -4949,6 +5022,18 @@
         pieces.push(piece(from2, from2 + 2, { kind: "when", hour: onTheClock(hour, text), minute: 0, bare: true, meal: true }, ["time.meal"]));
       }
       if (CONTACT.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "contact" }, ["contact"]));
+      if (/^(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]{4,}$/i.test(token2.text) || /^\d{2}\/\d{4}$/.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "reference" }, ["reference"]));
+      if (/^\d{5}$/.test(token2.text) && /^\d{5}$/.test(tokens[from2 + 1]?.text ?? "")) pieces.push(piece(from2, from2 + 2, { kind: "contact" }, ["contact"]));
+      const numeric = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(token2.text);
+      if (numeric) {
+        const asDay = calendarDate(Number(numeric[1]), Number(numeric[2]), today);
+        const asMonth = calendarDate(Number(numeric[2]), Number(numeric[1]), today);
+        const date = asDay ?? asMonth;
+        if (date) pieces.push(piece(from2, from2 + 1, { kind: "when", date, dayFrom: "named", ...asDay && asMonth && asMonth !== asDay ? { otherDate: asMonth } : {}, ...date > today ? { ahead: true } : {} }, ["when.day"]));
+      }
+      const clock2 = /^([01]\d|2[0-3])([0-5]\d)$/.exec(token2.text);
+      if (clock2 && (token2.text.startsWith("0") || /^(?:at|by|@)$/.test(word(from2 - 1)))) pieces.push(piece(from2, from2 + 1, { kind: "when", hour: Number(clock2[1]), minute: Number(clock2[2]) }, ["when.time"]));
+      if (token2.lower === "to" && word(from2 + 1) === "be" && formsOf(word(from2 + 2)).includes("past")) pieces.push(piece(from2, from2 + 3, { kind: "cue", phrase: `to be ${word(from2 + 2)}`, role: "task" }, ["cue"]));
       const sun = SUN_HOURS[token2.lower];
       if (sun !== void 0) pieces.push(piece(from2, from2 + 1, { kind: "when", hour: sun, minute: 0 }, ["when.time", "time.loose"]));
       for (let to = Math.min(n, from2 + LONGEST_CUE); to > from2; to -= 1) {
@@ -4993,11 +5078,13 @@
   }
 
   // src/application/reader/engine.ts
+  var FULL = { whats: "what's", whos: "who's", wheres: "where's", hows: "how's", dont: "don't", cant: "can't", wont: "won't", im: "i'm", ive: "i've", didnt: "didn't", havent: "haven't" };
+  var CONTRACTIONS = new RegExp(String.raw`\b(?:${Object.keys(FULL).join("|")})\b`, "gi");
   function withoutFillers(text) {
     const words2 = text.trimStart().split(/(\s+)/);
     let at = 0;
     while (at < words2.length && (/^\s*$/.test(words2[at] ?? "") || grammarOf((words2[at] ?? "").toLowerCase().replace(/[,.]$/, "")).every((role) => role === "filler") && grammarOf((words2[at] ?? "").toLowerCase().replace(/[,.]$/, "")).length > 0)) at += 1;
-    const rest = words2.slice(at).join("");
+    const rest = words2.slice(at).join("").replace(CONTRACTIONS, (said) => FULL[said.toLowerCase()] ?? said);
     return rest.trim() ? rest : text;
   }
   var MARKED = /^\s*(make a note|make note|note down|note that|quick note|note|reminder)\b[\s,.:;-]+(\S.*)$/i;

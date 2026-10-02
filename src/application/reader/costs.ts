@@ -78,6 +78,8 @@ export const WEIGHTS = {
     "name.met": 0.5,
     /** A lower-case word after "met", "meet" or "with", as dictation writes names. */
     "name.loose": 1.6,
+    /** A document's reference by its shape: "Z1234567". */
+    "reference": 0.3,
     /** A phone number or an email address. */
     "contact": 0.1,
     /** One of the app's own words (see the vocabulary). */
@@ -88,6 +90,10 @@ export const WEIGHTS = {
     // Frames: the shape of each kind of line, and what its pieces cost within it.
     /** Something to pack: the reading every short line falls back to. */
     "frame.thing": 0.5,
+    /** A word after an instruction's verb, a hope, "met" or a cadence: what it is about, expected, so cheaper than a word anywhere. */
+    "object": 0.6,
+    /** One of the app's documents with its reference: "passport Z1234567". */
+    "frame.document": 0.3,
     /** "pack", "don't forget my": the app's word for things to pack. */
     "thing.pack": 0.1,
     /** A word in a line written as a list: lists are things. */
@@ -117,6 +123,10 @@ export const WEIGHTS = {
     "frame.event": 0.6,
     /** A verb of going or doing in a plan: "drive to Sintra friday", "visit the fort tomorrow". */
     "event.going": 0.2,
+    /** A verb in the past in a plan ("skipped the gym today"): what happened is no plan. */
+    "event.told": 1,
+    /** "is", "was" in a plan ("the road is unhinged at 2am"): plans rarely say what something is. */
+    "event.copula": 0.6,
     /** A line in the negative ("I won't be able to visit the museum on the 14th"): no plan. */
     "event.negated": 3,
     /** A to-do: begins with a verb, or "need to", "remember to", "remind me to". */
@@ -126,6 +136,8 @@ export const WEIGHTS = {
     "task.going": 0.8,
     /** A clock time in a to-do: plans have times more often than to-dos do. */
     "task.clock": 0.4,
+    /** A verb in the past in a to-do ("I wrote diary today"): what happened is no to-do. */
+    "task.told": 1,
     /** A line in the negative ("I couldn't write my answers today"): no to-do. */
     "task.negated": 3,
     "task.buy": 0.5,

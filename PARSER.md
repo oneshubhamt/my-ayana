@@ -284,8 +284,12 @@ Your words are matched to your records (things, spending, payments, plans, to-do
   | `loose` | 44 | loose and dictated lines: fragments, fillers, numbers as words |
   | `yours` | 61 | lines written by the person this app is for, with what each refers to (`links`) and what the app can't yet do with it (`gaps`) |
   | `scenarios` | 289 | lines from trips (Goa by train, Lisbon, a work trip, Kerala with family, a trek), before, during and after, in five styles: terse, sentence, dictated, Indian English, typos |
+  | `coverage` | 85 | forms the audit found thin: journeys, documents, questions, long lines, two clauses, emoji, negatives, relative and numeric dates, foreign currencies, many names |
+  | `dev` | 96 | half of the persona lines (below): written blind, then read and learned from |
   | `records` | 40 | lines that act on or name a fixed set of records (`records.json`), with the records they mean, for phase 5 |
-  | `heldOut` | 141 | written blind by a separate agent that never saw the reader, across seven scenarios; **measured, never tuned on** |
+  | `heldOut` | 237 | written blind by two separate agents that never saw the reader: seven trip scenarios (`heldout.json`, 141) and the other half of nine personas' lines (`heldout-personas.json`, 96: a retired teacher on pilgrimage, a backpacker in Thailand, a sales manager dictating in Dubai, a mother of two, a British couple, a Tamil engineer trekking, a US road-trip photographer, a first-time visitor from Japan, a group-trip organiser); **measured, never tuned on** |
+
+  Lines that say what their details must be (`expect`: amount, day, time, last day, names) measure **details right** as well as kinds.
 
 - **Generated variants**: every tuned line rewritten in ways that keep its meaning (and so its label): capitals, a full stop, fillers, numbers in words, dictation, a made-up word, **terse** (no articles or "I"), **sparse** (no articles, pronouns or "is"), one slip, two slips. The measure is how many of the lines read right stay right.
 - **The report**: `npm run qa:reader` prints every measure by set, by kind, by style and by rewriting, for both engines, and `--wrong` lists the misreadings (never the held-out set's).
@@ -298,6 +302,22 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 - **What the tests hold**: on every set the lattice engine is never worse than the rules engine (kinds right; right among the guess and the "or"; "or"s missed), clearly better on made-up words and loose lines; "or"s on clear lines stay under 5% of the tuned sets; and every rewriting keeps at least 85% of the lines read right, with at least as many variants read right as the rules engine.
 - **Shadow comparison**: both engines read every phrase, and every disagreement is listed for review. It is a report, not a target: a disagreement is fine when the lattice is the one that's right.
 - **The decision**: the lattice engine becomes the default only if it is **decisively** better: never worse on any measure, clearly better on the ones that matter, and better to use, judged by living with both through the Settings switch, not by the numbers alone. Otherwise the rules engine stays, and the lattice stays an experiment.
+
+### How good the test set is: the audit
+
+Audited before phase 5, so that what follows is measured against something trustworthy.
+
+- **Size and spread.** 1,193 lines (1,148 distinct). By best kind: spending 16%, plans 16%, things 14%, to-dos 13%, notes 9%, acts 9%, questions 7%, people 6%, rhythm 6%, journeys 2%, documents 2%. Lengths from one word (39) to eleven or more (87); 1,500 distinct words; 365 distinct capitalised names and places; styles terse, sentence, dictated, Indian English, typos, British, non-native.
+- **Label reliability.** A second agent labelled every line without seeing the first labels. Agreement on the best kind is 89%, Cohen's kappa 0.87 ("almost perfect" on the usual scale). The 42 lines where the two were incompatible were settled by reasoning, mostly by accepting both readings (a bare "friday" may be a plan or a question).
+- **The honest number, and how sure it is.** On the blind lines the lattice engine reads **69%** of kinds right (95% interval 63–75%), the rules engine 56% (50–62%). On the same lines the difference is significant (an exact McNemar test). The tuned sets read 89–100%: the gap is how much the reader still leans on lines it was shaped by.
+- **What the audit changed.**
+  - It found the tuned lines too close to one writer's voice: a fresh blind writer with nine personas scored the lattice at 57%. Half those lines became a development set; learning from them by general rules lifted the blind test from 66% to 69% without its lines ever being read.
+  - It added `coverage` for the forms that were thin, details to measure, and consistent labels for duplicates.
+- **Its limits.**
+  - Apart from the 61 lines of your own, every line is written by a model, so it is a stand-in for real use: both blind writers agree with each other more than people would (kappa 0.99 on the first held-out set). Real lines, kept when you correct the bar with learning switched on, are the data that would make the set truly representative.
+  - Some forms are still few: two clauses in one line (9), numeric dates (5), emoji (6).
+  - Lines that act on records are 40; phase 5 grows them.
+  - Details are labelled on 63 lines.
 
 ### Where it lives
 
@@ -387,6 +407,8 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 | scenarios | 76% | 93% |
 | records (kind only) | 78% | 95% |
 | **held out, blind** | **62%** | **73%** |
+
+*After the audit* (see *How good the test set is*): the held-out set is 237 lines from two blind writers, rules 56%, lattice 69%; your lines 89%; scenarios 94%; coverage 94%; development 73%; details 98% against 94%.
 
 - **Why the held-out set matters most.** It is the only set nobody tuned on, so 73% is the honest number; the gap to the tuned sets (93–100%) is the overfitting still to close, by principle, not by fitting those lines.
 - **"Or"s on clear lines** are 2.5% of the tuned sets but 14% of the held-out set: the costs are not yet calibrated. Phase 6 fits the temperature to data (calibration), which is exactly what this measures. For now the temperature is 0.6 and the "or" is offered at 0.9 bits, or whenever the bar says it isn't sure.

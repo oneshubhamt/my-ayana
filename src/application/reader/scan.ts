@@ -50,6 +50,8 @@ export type PieceValue =
     | { readonly kind: "name"; readonly name: string; readonly known: boolean }
     /** How to reach someone: a phone number or an email address, by its shape. */
     | { readonly kind: "contact" }
+    /** A document's reference or expiry, by its shape: letters and digits mixed. */
+    | { readonly kind: "reference" }
     /** The shape of a sentence ("we loved", "the sunset was") or of a question ("what time", "is the"). */
     | { readonly kind: "shape"; readonly shape: "clause" | "question" };
 
@@ -71,9 +73,12 @@ export interface Lattice {
     readonly from: readonly (readonly Piece[])[];
 }
 
-const TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—]|\s-\s|[✓✔@#₹$€£¥]/gu;
-const MARK = /^(?:[,;:?!()–—]|\s-\s)$/;
-const AMOUNT = /^(?:(₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(₹|rs\.?|inr|usd|eur|gbp|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)?$/i;
+const TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—/=]|\s-\s|[✓✔@#₹$€£¥]|\p{Extended_Pictographic}/gu;
+const MARK = /^(?:[,;:?!()–—/=]|\s-\s|\p{Extended_Pictographic})$/u;
+/** Faces and gestures: an emoji that tells a feeling, as a sentence would. */
+const FEELING = /^(?:[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}\u{1F970}-\u{1F97A}\u{2639}\u{263A}\u{2764}\u{1F44D}\u{1F44E}\u{1F4AA}])$/u;
+const CURRENCIES = String.raw`₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|vnd|lkr|npr|myr|idr|rupees?|dollars?|bucks|euros?|pounds?|quid|dirhams?|baht|dong|yen|ringgit`;
+const AMOUNT = new RegExp(String.raw`^(?:(${CURRENCIES})\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k|lakhs?|lacs?)?\s*(${CURRENCIES.replace(String.raw`\$|`, "").replace("€|", "").replace("£|", "").replace("¥|", "")})?$`, "i");
 const COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
 /** A time said with am, pm, noon or minutes is precise; anything else was read loosely. */
 const PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
@@ -147,6 +152,17 @@ function amountSize(value: number): Feature[] {
     return value < 10 ? ["amount.small"] : value < 100 ? ["amount.tens"] : value >= 1_000_000 ? ["amount.huge"] : [];
 }
 
+/** The next time a day and month come round (within a month gone, it is this year's); undefined if no such day. */
+function calendarDate(day: number, month: number, today: string): string | undefined {
+    if (month < 1 || month > 12 || day < 1) return undefined;
+    let year = Number(today.slice(0, 4));
+    const check = (y: number) => new Date(Date.UTC(y, month - 1, day)).getUTCDate() === day;
+    if (!check(year)) return undefined;
+    const date = (y: number) => `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    if (date(year) < Temporal.addDays(today, -30)) year += 1;
+    return check(year) ? date(year) : undefined;
+}
+
 /**
  * Whether the line is written as a list: separated by commas, semicolons, spaced dashes or a
  * heading's colon, each part short (the words in brackets aside), with no money or clock time.
@@ -155,14 +171,39 @@ function writtenAsList(tokens: readonly Token[]): boolean {
     const parts: number[] = [0];
     let depth = 0;
     let separators = 0;
-    for (const token of tokens) {
+    let starts = true;
+    for (const [index, token] of tokens.entries()) {
         if (token.text === "(") depth += 1;
         else if (token.text === ")") depth = Math.max(0, depth - 1);
-        else if (depth === 0 && token.mark && /^(?:,|;|:|\s-\s|–|—)$/.test(token.text)) { parts.push(0); separators += 1; }
-        else if (depth === 0 && !token.mark) parts[parts.length - 1] = (parts[parts.length - 1] ?? 0) + 1;
+        // "a, b and c": the last "and" of a list with commas parts it too.
+        else if (depth === 0 && ((token.mark && /^(?:,|;|:|\s-\s|–|—)$/.test(token.text)) || (separators > 0 && /^(?:and|&)$/.test(token.lower)))) { parts.push(0); separators += 1; starts = true; continue; }
+        else if (depth === 0 && !token.mark) {
+            parts[parts.length - 1] = (parts[parts.length - 1] ?? 0) + 1;
+            // A part that starts with a verb is a to-do ("call bank, renew insurance"); one that ends in a sum is spending ("taxi 300, lunch 450").
+            if (starts && formsOf(token.lower).includes("base")) return false;
+            if (/^\d{2,}$/.test(token.text) && !tokens[index + 1]?.lower.match(/^[a-z]/)) return false;
+            starts = false;
+        }
         if (/^[₹$€£¥]|\d[:.]\d\d|\d\s*[ap]m$/i.test(token.text)) return false;
     }
-    return separators > 0 && parts.filter((count) => count > 0).length >= 2 && parts.every((count) => count <= 5);
+    return separators > 0 && parts.filter((count) => count > 0).length >= 2 && parts.every((count) => count <= 6);
+}
+
+/**
+ * A line of noun phrases only: no verb, no subject, no helper, no question, no negation, no day or
+ * time ("Trainers for the fort walks and my good sandals"). Such a line names things.
+ */
+function onlyNames(tokens: readonly Token[]): boolean {
+    const content = tokens.filter((token) => !token.mark);
+    if (content.length < 2 || content.length > 12) return false;
+    return content.every((token) => {
+        const roles = grammarOf(token.lower);
+        if (roles.some((role) => role === "subject" || role === "helper" || role === "question" || role === "negation")) return false;
+        if (formsOf(token.lower).length || rolesOf(token.lower).length || /\d/.test(token.text) || verbSlipOf(token.lower)) return false;
+        // A day or a time, written whole, short, or with a slip ("fri", "firday", "tomorow"), or a number in words, is no name of a thing.
+        if (WHEN_START.has(token.lower) || fixSlips(token.lower) !== token.lower || NUMBER_WORDS[token.lower] !== undefined || AM_PM.test(token.lower)) return false;
+        return !/^(?:sunrise|sunset|dawn|dusk|tmrw|tomorow|tommorow)$/.test(token.lower);
+    }) && !/^(?:the|my|our|your|his|her|their)$/.test(content[1]?.lower ?? "");
 }
 
 /** Builds the lattice of a line: every way each run of its words could be read. */
@@ -191,14 +232,14 @@ export function scan(text: string, context: ReaderContext): Lattice {
         for (let to = Math.min(n, from + LONGEST_CUE); to > from; to -= 1) {
             if (!clean(from, to)) continue;
             const roles = rolesOf(words(from, to).map((each) => each.lower).join(" "));
-            if (roles.some((role) => role !== "meal")) return true;
+            if (roles.some((role) => role !== "meal" && role !== "document")) return true;
         }
         return false;
     });
     // A list, or a line that says what follows is to pack ("pack my sunglasses and the beach towel"): its words are things.
     const firstWord = tokens.findIndex((token) => !token.mark && !grammarOf(token.lower).every((role) => role === "filler") || (!token.mark && !grammarOf(token.lower).length));
     const packing = firstWord >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(firstWord, firstWord + length).map((token) => token.lower).join(" ")).includes("pack"));
-    const listed = writtenAsList(tokens) || packing;
+    const listed = writtenAsList(tokens) || packing || onlyNames(tokens);
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     const meetsSomeone = (at: number) => rolesOf(word(at)).some((role) => role === "met" || role === "meet") || word(at) === "with";
 
@@ -208,6 +249,7 @@ export function scan(text: string, context: ReaderContext): Lattice {
         // Every token can always be read as itself, so every line has at least one reading.
         if (token.mark) {
             pieces.push(piece(from, from + 1, { kind: "mark", mark: token.text }, ["mark"]));
+            if (FEELING.test(token.text)) pieces.push(piece(from, from + 1, { kind: "shape", shape: "clause" }, ["shape"]));
             continue;
         }
         const strong = strongCue[from] ?? false;
@@ -242,7 +284,7 @@ export function scan(text: string, context: ReaderContext): Lattice {
         for (let to = from + 1; mayStartWhen(token) && to <= Math.min(n, from + LONGEST_WHEN); to += 1) {
             if (!clean(from, to)) break;
             // "3000 per night", "₹500 a day": a rate, not a day or a time.
-            if (/^(?:per|a|an|each)$/.test(word(from - 1)) && /^(?:night|day|morning|evening|week)s?$/.test(token.lower)) break;
+            if ((/^(?:per|a|an|each)$/.test(word(from - 1)) || tokens[from - 1]?.text === "/") && /^(?:night|day|morning|evening|week|person|head)s?$/.test(token.lower)) break;
             const said = span(from, to);
             const when = whenIn(said, context);
             if (!when || when.rest || (when.date === undefined && when.hour === undefined)) continue;
@@ -271,13 +313,13 @@ export function scan(text: string, context: ReaderContext): Lattice {
             if (!clean(from, to)) break;
             const amount = AMOUNT.exec(span(from, to));
             if (!amount?.[2]) continue;
-            const value = Number(amount[2].replace(/,/g, "")) * (amount[3] ? 1000 : 1);
+            const value = Number(amount[2].replace(/,/g, "")) * (!amount[3] ? 1 : /^l/i.test(amount[3]) ? 100000 : 1000);
             const currency = Boolean(amount[1] || amount[4]);
             if (!(value > 0)) continue;
             // "3 hours", "8 people": a number before a unit is a count of it, not money; "at 8" is a time.
             if (!currency && (UNIT.test(tokens[to]?.lower ?? "") || CLOCK_WORD.test(tokens[from - 1]?.lower ?? ""))) continue;
             // "for 400", "500 for the museum", "300 on lunch": a price.
-            const priced = !currency && (word(from - 1) === "for" || (from === 0 && /^(?:for|on)$/.test(word(to))));
+            const priced = !currency && (word(from - 1) === "for" || tokens[from - 1]?.text === "=" || tokens[to]?.text === "/" || (from === 0 && /^(?:for|on)$/.test(word(to))));
             // A bare number first, before a word, is likelier a count: "10 diapers".
             const leadingCount = !currency && !priced && from === 0 && to < n && !tokens[to]?.mark;
             const features: Feature[] = currency ? ["amount"] : priced ? ["amount.priced", ...amountSize(value)] : ["amount.bare", ...amountSize(value), ...(leadingCount ? ["amount.first" as const] : [])];
@@ -332,6 +374,23 @@ export function scan(text: string, context: ReaderContext): Lattice {
         }
 
         if (CONTACT.test(token.text)) pieces.push(piece(from, from + 1, { kind: "contact" }, ["contact"]));
+        // A reference: letters and digits mixed, five or more ("Z1234567", "HB-55120", "AB12C9"), or an expiry month ("03/2028").
+        if (/^(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]{4,}$/i.test(token.text) || /^\d{2}\/\d{4}$/.test(token.text)) pieces.push(piece(from, from + 1, { kind: "reference" }, ["reference"]));
+        // A phone number written in two halves, as Indian numbers often are: "98200 45123".
+        if (/^\d{5}$/.test(token.text) && /^\d{5}$/.test(tokens[from + 1]?.text ?? "")) pieces.push(piece(from, from + 2, { kind: "contact" }, ["contact"]));
+        // A date in numbers: "12/11" is the 12th of November as most of the world writes it, or the 11th of December as the US does.
+        const numeric = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(token.text);
+        if (numeric) {
+            const asDay = calendarDate(Number(numeric[1]), Number(numeric[2]), today);
+            const asMonth = calendarDate(Number(numeric[2]), Number(numeric[1]), today);
+            const date = asDay ?? asMonth;
+            if (date) pieces.push(piece(from, from + 1, { kind: "when", date, dayFrom: "named", ...(asDay && asMonth && asMonth !== asDay ? { otherDate: asMonth } : {}), ...(date > today ? { ahead: true } : {}) }, ["when.day"]));
+        }
+        // A 24-hour time with no colon, as it is written in schedules: "0700", "0615"; or after "at": "at 1800".
+        const clock = /^([01]\d|2[0-3])([0-5]\d)$/.exec(token.text);
+        if (clock && (token.text.startsWith("0") || /^(?:at|by|@)$/.test(word(from - 1)))) pieces.push(piece(from, from + 1, { kind: "when", hour: Number(clock[1]), minute: Number(clock[2]) }, ["when.time"]));
+        // "to be booked", "to be paid": an obligation said in the passive is a to-do.
+        if (token.lower === "to" && word(from + 1) === "be" && formsOf(word(from + 2)).includes("past")) pieces.push(piece(from, from + 3, { kind: "cue", phrase: `to be ${word(from + 2)}`, role: "task" }, ["cue"]));
         const sun = SUN_HOURS[token.lower];
         if (sun !== undefined) pieces.push(piece(from, from + 1, { kind: "when", hour: sun, minute: 0 }, ["when.time", "time.loose"]));
 

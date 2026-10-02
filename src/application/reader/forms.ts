@@ -72,9 +72,9 @@ export function formsOf(word: string): readonly WordForm[] {
 
 /**
  * One typing slip apart, the first letter kept, and only slips that can't turn one real word into
- * another: two letters swapped; a doubled letter typed once or thrice ("bok", "calll"); a wrong
- * letter in a long word. A letter added or dropped anywhere else would make "charger" a slip of
- * "charge" and "sim" of "swim".
+ * another: two letters swapped, or a doubled letter typed once or thrice ("bok", "calll"). A letter
+ * added, dropped or changed anywhere else would make "charger" a slip of "charge", "sim" of "swim"
+ * and "massage" of "message".
  */
 function oneSlip(typed: string, word: string): boolean {
     if (typed === word || typed[0] !== word[0] || Math.abs(typed.length - word.length) > 1) return false;
@@ -82,7 +82,7 @@ function oneSlip(typed: string, word: string): boolean {
         const differ = [...typed].flatMap((char, index) => (char === word[index] ? [] : [index]));
         const [first = 0, second = 0] = differ;
         const swapped = differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first];
-        return swapped || (differ.length === 1 && typed.length >= 6);
+        return swapped;
     }
     const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
     for (let index = 0; index < short.length; index += 1) {

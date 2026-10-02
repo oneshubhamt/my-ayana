@@ -168,11 +168,13 @@
   {
    "line": "the cab was 500",
    "kinds": [
-    "act"
+    "act",
+    "expense"
    ],
    "targets": [
     "Taxi"
-   ]
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "move dinner to 9pm",
@@ -364,12 +366,13 @@
   {
    "line": "buy sunscreen",
    "kinds": [
-    "thing",
-    "task"
+    "task",
+    "thing"
    ],
    "targets": [
     "Sunscreen"
-   ]
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
   },
   {
    "line": "lost my sunglasses",

@@ -35,7 +35,7 @@ const GRAMMAR: ReadonlyArray<readonly [role: GrammarRole, words: readonly string
     ["conjunction", ["and", "or", "but", "then", "also", "plus", "because", "if", "while", "&"]],
     ["negation", ["not", "no", "never", "nothing", "couldn't", "couldnt", "can't", "cant", "won't", "wont", "didn't", "didnt", "don't", "dont", "wasn't", "isn't", "shouldn't", "unable"]],
     ["degree", ["very", "too", "really", "quite", "super", "extremely", "pretty", "totally", "absolutely"]],
-    ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "so", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now"]],
+    ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "so", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now", "lol", "haha", "ngl", "omg", "tbh", "btw", "imo", "fyi", "pls", "plss"]],
 ];
 
 const BY_GRAMMAR = new Map<string, GrammarRole[]>();
@@ -50,7 +50,7 @@ export function grammarOf(word: string): readonly GrammarRole[] {
 export type CueRole =
     | "prefix" | "ask" | "go" | "act" | "meet" | "met" | "hope" | "cadence" | "before"
     /** The app's words for its kinds, said in a sentence rather than as a prefix: "make a note", "reminder", "plan". */
-    | "noting" | "planning" | "contact"
+    | "noting" | "planning" | "contact" | "document"
     | "pack" | "buy" | "bought" | "pay" | "spent" | "task" | "journey" | "visit" | "budget" | "remind"
     /** Meals: times of day, like "morning", so "dinner 8" is likelier eight o'clock. */
     | "meal";
@@ -67,7 +67,9 @@ export const CUES: ReadonlyArray<readonly [role: CueRole, phrases: readonly stri
     ["noting", ["note", "make a note", "make note", "note that", "note down", "quick note", "noted", "journal"]],
     ["planning", ["plan", "plans to", "plan to", "planning to", "plan is to", "the plan is"]],
     ["before", ["before i go", "before we go", "before i leave", "before we leave", "before leaving", "before the trip", "before the journey", "before we start", "before go", "before leave", "before trip"]],
-    ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my"]],
+    ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my", "carry", "bring my", "take my", "need to carry", "need to pack"]],
+    // The kinds of document the app keeps, by name: they make a document only with a reference ("passport Z1234567").
+    ["document", ["passport", "visa", "ticket", "boarding pass", "pnr", "booking", "reservation", "voucher", "insurance", "permit", "licence", "license", "policy", "aadhaar", "pan card", "id card"]],
     ["buy", ["buy", "get", "borrow"]],
     ["bought", ["bought", "got", "picked up"]],
     ["pay", ["pay", "owe"]],

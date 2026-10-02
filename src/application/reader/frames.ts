@@ -22,6 +22,8 @@ export interface Frame {
     readonly use: (piece: Piece) => readonly Feature[] | undefined;
     readonly lead?: (piece: Piece) => boolean;
     readonly needs?: readonly ((piece: Piece) => boolean)[];
+    /** After its lead, a plain word is what the lead acts on, and costs this instead: a long to-do stays a to-do. */
+    readonly object?: Feature;
 }
 
 const cue = (piece: Piece, ...roles: readonly CueRole[]) => piece.value.kind === "cue" && roles.includes(piece.value.role);
@@ -49,6 +51,24 @@ export const beforeLead = (piece: Piece): boolean =>
     is(piece, "when") || is(piece, "span") || is(piece, "mark")
     || (piece.value.kind === "word" && Boolean(piece.value.grammar?.length) && Boolean(piece.value.grammar?.every((role) => role === "filler" || role === "subject" || role === "helper" || role === "conjunction" || role === "negation")));
 
+/** A verb in the past ("skipped", "wrote") that is none of the app's words: what happened is no plan or to-do. */
+const told = (piece: Piece) => form(piece, "past") && piece.value.kind === "word" && !piece.value.cue;
+/** "is", "was": a plan or a to-do rarely says what something is. */
+const copula = (piece: Piece) => piece.value.kind === "word" && /^(?:is|are|was|were)$/.test(piece.value.word);
+
+/**
+ * What a step through the lattice costs a frame, from where it stands: before its lead (content
+ * costs `lead.late`), after it (a plain word costs the frame's `object`). Undefined if the frame
+ * can't read the piece. The ranking and its brute-force test both use this.
+ */
+export function stepFeatures(frame: Frame, piece: Piece, led: boolean): readonly Feature[] | undefined {
+    const features = frame.use(piece);
+    if (!features) return undefined;
+    if (!led && frame.lead && !frame.lead(piece) && !beforeLead(piece)) return [...features, "lead.late"];
+    if (led && frame.lead && frame.object && !frame.lead(piece) && features[0] === "word") return [frame.object, ...features.slice(1)];
+    return features;
+}
+
 const dated = (piece: Piece) => (is(piece, "when") && !(piece.value.kind === "when" && piece.value.bare && !piece.value.meal)) || is(piece, "span");
 /** Something an instruction acts on: a word that is neither a verb nor a little word, a name, a count. */
 const content = (piece: Piece) => (piece.value.kind === "word" && !piece.value.grammar?.length && !piece.value.form?.includes("base")) || is(piece, "name") || is(piece, "quantity");
@@ -59,7 +79,7 @@ const meetsSomeone = (piece: Piece) => cue(piece, "met", "meet") || (piece.value
  */
 const negated = (piece: Piece) => grammar(piece, "negation") && piece.value.kind === "word" && !/^(?:not|no|don'?t)$/.test(piece.value.word);
 const expenseUse = (piece: Piece): readonly Feature[] | undefined => is(piece, "amount") ? piece.features
-    : cue(piece, "spent") ? ["expense.spent"]
+    : cue(piece, "spent", "budget") ? ["expense.spent"]
     : cue(piece, "pay") ? ["expense.pay"]
     : cue(piece, "bought") ? ["expense.bought"]
     : form(piece, "past") ? ["expense.past"]
@@ -99,6 +119,8 @@ export const FRAMES: readonly Frame[] = [
             : cue(piece, "meet", "planning") ? piece.features
             : piece.value.kind === "word" && piece.value.goes ? ["event.going"]
             : negated(piece) ? [...(plain(piece) ?? []), "event.negated"]
+            : told(piece) ? [...(plain(piece) ?? []), "event.told"]
+            : copula(piece) ? [...(plain(piece) ?? []), "event.copula"]
             : plain(piece),
         needs: [dated],
     },
@@ -108,6 +130,7 @@ export const FRAMES: readonly Frame[] = [
             : cue(piece, "buy") ? ["task.buy"]
             : form(piece, "base") ? (piece.value.kind === "word" && piece.value.goes ? ["task.lead", "task.going", ...piece.features.filter((feature) => feature === "slip")] : ["task.lead", ...piece.features.filter((feature) => feature === "slip")])
             : negated(piece) ? [...(plain(piece) ?? []), "task.negated"]
+            : told(piece) ? [...(plain(piece) ?? []), "task.told"]
             : is(piece, "span") ? [...piece.features, "task.span"]
             // A clock time is a plan's more than a to-do's ("surf lesson 9am"); "call mom at 6" still has its verb.
             : piece.value.kind === "when" && piece.value.hour !== undefined && !piece.value.bare ? [...piece.features, "task.clock"]
@@ -115,6 +138,7 @@ export const FRAMES: readonly Frame[] = [
             : plain(piece),
         lead: (piece) => cue(piece, "task", "remind", "buy") || form(piece, "base"),
         needs: [content],
+        object: "object",
     },
     {
         // "before I go: renew insurance", or "buy gifts for Priya's children before I leave".
@@ -135,13 +159,29 @@ export const FRAMES: readonly Frame[] = [
         needs: [(piece) => is(piece, "name"), meetsSomeone],
     },
     {
+        // "met Arjun, who runs the spice shop by the temple": after "met", the rest is about them.
+        name: "met", kind: "person", base: "frame.person",
+        use: (piece) => cue(piece, "met") || is(piece, "name") || is(piece, "contact") || dated(piece) ? piece.features : plain(piece),
+        lead: (piece) => cue(piece, "met"),
+        needs: [(piece) => is(piece, "name")],
+        object: "object",
+    },
+    {
         name: "hope", kind: "rhythm", base: "frame.hope",
         use: (piece) => cue(piece, "hope") ? piece.features : plain(piece),
         lead: (piece) => cue(piece, "hope"),
+        object: "object",
     },
     {
+        // A cadence is decisive: "I want to do my paath every morning on this yatra" is a habit, however long.
         name: "habit", kind: "rhythm", base: "frame.habit",
-        use: (piece) => cue(piece, "cadence") ? piece.features : plain(piece),
+        use: (piece) => cue(piece, "cadence") ? piece.features : piece.value.kind === "word" && piece.features[0] === "word" ? ["object", ...piece.features.slice(1)] : plain(piece),
         needs: [(piece) => cue(piece, "cadence")],
+    },
+    {
+        // "passport Z1234567 exp 2031": one of the app's document words and a reference.
+        name: "document", kind: "document", base: "frame.document",
+        use: (piece) => cue(piece, "document") || is(piece, "reference") || dated(piece) ? piece.features : plain(piece),
+        needs: [(piece) => cue(piece, "document"), (piece) => is(piece, "reference")],
     },
 ];

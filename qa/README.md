@@ -39,7 +39,7 @@
 - Something only a **browser** shows (layout, a gesture, the page's own storage): a scenario in `browser/`, starting from a seed (`seed.mjs`) rather than clicking its way there. Check what is stored with `page.stored()` where it matters.
 - A change to **how Ayana looks**: the reference screenshots will say so; accept it deliberately.
 - A change to **how a line is read**: `reference/phrases.json` will say so, phrase by phrase; accept it deliberately with `AYANA_UPDATE_REFERENCES=1 npm test` and read the diff. A new phrase worth keeping goes in the file with only its words.
-- `reference/labelled.json` holds the kinds each line may rightly be read as, decided by reasoning rather than copied from either engine; `reference/records.json` lines that name a fixed set of records; `reference/heldout.json` lines written blind, which are measured and never tuned on (don't read them to fix a misreading). Change a label only with a reason, and never to make a reader pass. `npm run qa:reader` prints how both engines read them all, by set, kind, style and rewriting.
+- `reference/labelled.json` holds the kinds each line may rightly be read as, decided by reasoning rather than copied from either engine; `reference/records.json` lines that name a fixed set of records; `reference/heldout.json` and `reference/heldout-personas.json` lines written blind (half the persona lines, at odd places, are a development set that may be read; the rest are measured and never tuned on: don't read them to fix a misreading). Change a label only with a reason, and never to make a reader pass. `npm run qa:reader` prints how both engines read them all, by set, kind, style and rewriting.
 
 ## Commands
 

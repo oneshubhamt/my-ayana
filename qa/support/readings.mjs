@@ -9,13 +9,21 @@ import { readFileSync } from "node:fs";
 import { Application } from "./app.mjs";
 
 const load = (name) => JSON.parse(readFileSync(new URL(`../reference/${name}`, import.meta.url), "utf8"));
+const loadIfThere = (name) => { try { return load(name); } catch { return []; } };
+
+/** The sets readers are tuned against; the held-out set is not one of them. */
+export const TUNED = ["reference", "madeUp", "loose", "yours", "scenarios", "coverage", "dev"];
 
 /** Every labelled set, by name. The held-out set is only measured, never tuned on. */
 export function labelledSets() {
-  const { reference, madeUp, loose, yours, scenarios } = load("labelled.json");
+  const { reference, madeUp, loose, yours, scenarios, coverage } = load("labelled.json");
   const records = load("records.json").lines;
-  const heldOut = load("heldout.json");
-  return { reference, madeUp, loose, yours, scenarios, records, heldOut };
+  // The persona lines were written blind; half (odd places) is a development set that may be read and learned from,
+  // half (even places) stays blind with the first held-out set.
+  const personas = loadIfThere("heldout-personas.json");
+  const dev = personas.filter((_, index) => index % 2 === 1);
+  const heldOut = [...load("heldout.json"), ...personas.filter((_, index) => index % 2 === 0)];
+  return { reference, madeUp, loose, yours, scenarios, coverage, dev, records, heldOut };
 }
 
 /** Wednesday 30 September 2026 in Lisbon, a journey in view, two people known. */
@@ -52,6 +60,33 @@ export function measure(engine, set, context = LABELLED_CONTEXT) {
     if (right || (or && kinds.includes(or))) result.among += 1;
     if (kinds.length > 1) { result.ambiguous += 1; if (!or) result.missed += 1; }
     else { result.clear += 1; if (or) result.noise += 1; }
+  }
+  return result;
+}
+
+/**
+ * Details, on the lines that say what they must be (`expect`): the amount, the day, the hour and
+ * minute, the last day, the names. A line's details are right only if its kind is right and every
+ * expected detail matches.
+ */
+export function measureDetails(engine, set, context = LABELLED_CONTEXT) {
+  const result = { lines: 0, right: 0, wrong: [] };
+  for (const { line, kinds, expect } of set) {
+    if (!expect) continue;
+    result.lines += 1;
+    const reading = engine.read(line, context);
+    const intent = reading.as === "keep" ? reading.intent : reading.as === "act" ? reading.otherwise : undefined;
+    const found = intent && kinds.includes(intent.kind) ? {
+      amount: intent.amount,
+      date: intent.when?.slice(0, 10),
+      hour: intent.hasTime !== false && intent.when?.length > 10 ? Number(intent.when.slice(11, 13)) : undefined,
+      minute: intent.hasTime !== false && intent.when?.length > 10 ? Number(intent.when.slice(14, 16)) : undefined,
+      until: intent.until,
+      names: intent.names,
+    } : undefined;
+    const ok = found && Object.entries(expect).every(([key, value]) => JSON.stringify(found[key]) === JSON.stringify(value));
+    if (ok) result.right += 1;
+    else result.wrong.push({ line, expect, found });
   }
   return result;
 }

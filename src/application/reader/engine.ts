@@ -20,12 +20,16 @@ import { scan, type Lattice } from "./scan";
  * pieces of that kind's best reading (`details.ts`), so they always agree with what was decided.
  */
 
-/** The line without the words that carry nothing at its start: "um okay", "so", "please". */
+/** Contractions typed without their apostrophe, as quick typing and dictation often write them. */
+const FULL: Readonly<Record<string, string>> = { whats: "what's", whos: "who's", wheres: "where's", hows: "how's", dont: "don't", cant: "can't", wont: "won't", im: "i'm", ive: "i've", didnt: "didn't", havent: "haven't" };
+const CONTRACTIONS = new RegExp(String.raw`\b(?:${Object.keys(FULL).join("|")})\b`, "gi");
+
+/** The line without the words that carry nothing at its start ("um okay", "so", "please"), its contractions whole. */
 function withoutFillers(text: string): string {
     const words = text.trimStart().split(/(\s+)/);
     let at = 0;
     while (at < words.length && (/^\s*$/.test(words[at] ?? "") || grammarOf((words[at] ?? "").toLowerCase().replace(/[,.]$/, "")).every((role) => role === "filler") && grammarOf((words[at] ?? "").toLowerCase().replace(/[,.]$/, "")).length > 0)) at += 1;
-    const rest = words.slice(at).join("");
+    const rest = words.slice(at).join("").replace(CONTRACTIONS, (said) => FULL[said.toLowerCase()] ?? said);
     return rest.trim() ? rest : text;
 }
 

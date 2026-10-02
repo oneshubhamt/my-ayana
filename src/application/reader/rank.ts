@@ -1,6 +1,6 @@
 import type { CaptureKind } from "../capture";
 import { costOf, DECISION } from "./costs";
-import { beforeLead, type Frame } from "./frames";
+import { stepFeatures, type Frame } from "./frames";
 import type { Lattice, Piece } from "./scan";
 
 /**
@@ -14,7 +14,6 @@ import type { Lattice, Piece } from "./scan";
 /** A frame's walk keeps marks: whether its lead piece has come, and which of its (at most two) needed pieces have. */
 const STATES = 8;
 const LEAD = 4;
-const LATE = costOf(["lead.late"]);
 const ALL_NEEDS = (frame: Frame) => (1 << (frame.needs?.length ?? 0)) - 1;
 
 interface Step {
@@ -29,19 +28,15 @@ function steps(lattice: Lattice, frame: Frame): Step[][] {
     const moves: Step[][] = Array.from({ length: (n + 1) * STATES }, () => []);
     for (let point = 0; point < n; point += 1) {
         for (const piece of lattice.from[point] ?? []) {
-            const features = frame.use(piece);
-            if (!features) continue;
-            const cost = costOf(features);
+            if (!frame.use(piece)) continue;
             const met = (frame.needs ?? []).reduce((bits, need, index) => (need(piece) ? bits | (1 << index) : bits), 0);
+            // What the piece costs before the lead and after it (see stepFeatures).
+            const before = costOf(stepFeatures(frame, piece, false) ?? []);
+            const after = costOf(stepFeatures(frame, piece, true) ?? []);
             for (let state = 0; state < STATES; state += 1) {
-                // Before its lead, days, times, punctuation and words without content are free; any other piece costs more.
-                let next = state | met;
-                let extra = 0;
-                if (!(state & LEAD)) {
-                    if (frame.lead?.(piece)) next |= LEAD;
-                    else if (!beforeLead(piece)) extra = LATE;
-                }
-                moves[point * STATES + state]?.push({ next: piece.to * STATES + next, piece, cost: cost + extra });
+                const led = Boolean(state & LEAD);
+                const next = state | met | (!led && frame.lead?.(piece) ? LEAD : 0);
+                moves[point * STATES + state]?.push({ next: piece.to * STATES + next, piece, cost: led ? after : before });
             }
         }
     }

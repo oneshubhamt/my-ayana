@@ -134,6 +134,8 @@ function expense(text: string, path: FramePath, lattice: Lattice, context: Captu
     const day = moment && !owed ? dayGone(moment, context) : undefined;
     const planned = owed || Boolean(moment && !day);
     const value = amount?.value.kind === "amount" ? amount.value.amount : undefined;
+    // "budget 50k", "2 lakh budget": the journey's budget.
+    if (path.pieces.some((piece) => cueRole(piece) === "budget") && value !== undefined) return { kind: "expense", budget: true, text: "Budget", amount: value };
     if (planned) return { kind: "expense", planned: true, text: title, ...(value !== undefined ? { amount: value } : {}), ...(moment?.date ? { when: moment.date } : {}) };
     const category = spendingCategoryOf(title);
     return { kind: "expense", text: title, ...(value !== undefined ? { amount: value } : {}), ...(category ? { category } : {}), ...(day ? { when: day } : {}) };
@@ -192,6 +194,7 @@ export function detailsOf(text: string, kind: CaptureKind, path: FramePath | und
         case "expense": return expense(text, path, lattice, context);
         case "person": return person(text, path, lattice, context);
         case "thing": return thing(text, path, lattice, context);
+        case "document": return captureAs(text, "document", context);
         default: return captureAs(text, kind, context);
     }
 }

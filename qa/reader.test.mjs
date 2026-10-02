@@ -6,8 +6,8 @@ import test, { describe } from "node:test";
 
 import { Application } from "./support/app.mjs";
 import { forAll } from "./support/property.mjs";
-import { labelledSets, measure, readKinds, variantsOf } from "./support/readings.mjs";
-const { scan, tokenize, WEIGHTS, FRAMES, beforeLead, cheapest, totalWeight, chances, spread, uncertainty, latticeEngine, rulesEngine, latticeView, DECISION, formsOf, grammarOf } = Application;
+import { labelledSets, measure, measureDetails, readKinds, TUNED, variantsOf } from "./support/readings.mjs";
+const { scan, tokenize, WEIGHTS, FRAMES, stepFeatures, cheapest, totalWeight, chances, spread, uncertainty, latticeEngine, rulesEngine, latticeView, DECISION, formsOf, grammarOf } = Application;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC), as in capture.test.
 const context = { now: new Date("2026-09-30T09:00:00Z"), timeZone: "Europe/Lisbon", journeys: [], inJourney: true, names: ["Ravi", "Meera"] };
@@ -148,8 +148,8 @@ describe("stage 1: what every lattice keeps", () => {
 // Stage 2 and 3: frames over the lattice, the cheapest reading of each, and how sure the reader is.
 describe("stages 2 and 3: the passes are exact", () => {
   // Every path a frame accepts, by brute force: walk every piece from every point, keeping the
-  // frame's marks (its lead, its needs), exactly as the automaton defines them. Content before the
-  // lead costs lead.late on top.
+  // frame's marks (its lead, its needs), exactly as the automaton defines them, each step costing
+  // what stepFeatures says from where the walk stands.
   function everyPath(lattice, frame) {
     const n = lattice.tokens.length;
     const paths = [];
@@ -159,23 +159,18 @@ describe("stages 2 and 3: the passes are exact", () => {
         return;
       }
       for (const piece of lattice.from[point]) {
-        const features = frame.use(piece);
+        const features = stepFeatures(frame, piece, lead);
         if (!features) continue;
-        let nextLead = lead;
-        let late = 0;
-        if (!lead) {
-          if (frame.lead?.(piece)) nextLead = true;
-          else if (!beforeLead(piece)) late = WEIGHTS["lead.late"];
-        }
+        const nextLead = lead || Boolean(frame.lead?.(piece));
         const nextMet = (frame.needs ?? []).reduce((bits, need, index) => (need(piece) ? bits | (1 << index) : bits), met);
-        walk(piece.to, nextLead, nextMet, cost + late + features.reduce((sum, feature) => sum + WEIGHTS[feature], 0));
+        walk(piece.to, nextLead, nextMet, cost + features.reduce((sum, feature) => sum + WEIGHTS[feature], 0));
       }
     };
     walk(0, !frame.lead, 0, 0);
     return paths;
   }
   const logSumExp = (values) => { const top = Math.max(...values); return top + Math.log(values.reduce((sum, value) => sum + Math.exp(value - top), 0)); };
-  const lines = ["dinner 8", "please call mom", "so I need to call mom", "we loved the fort", "zorp 450", "₹450 taxi yesterday", "meet Ravi friday 5pm", "buy sunscreen tomorrow", "stretch daily", "pay rent by the 2nd", "dinner with Ravi 8", "Toiletries: toothbrush, paste", "hope to see the sunrise", "call home weekly", "3 t-shirts, socks x4", "museum 2 tomorrow"];
+  const lines = ["dinner 8", "please call mom", "so I need to call mom", "need to call the airline about the extra bag", "met Arjun who runs the spice shop", "we loved the fort", "zorp 450", "₹450 taxi yesterday", "meet Ravi friday 5pm", "buy sunscreen tomorrow", "stretch daily", "pay rent by the 2nd", "dinner with Ravi 8", "Toiletries: toothbrush, paste", "hope to see the sunrise", "call home weekly", "3 t-shirts, socks x4", "museum 2 tomorrow"];
   test("the Viterbi pass finds each frame's cheapest reading, and the forward pass totals them all", () => {
     for (const line of lines) {
       const lattice = scan(line, context);
@@ -188,9 +183,9 @@ describe("stages 2 and 3: the passes are exact", () => {
         assert.ok(Math.abs(totalWeight(lattice, frame, 0.5) - logSumExp(paths.map((cost) => -cost / 0.5))) < 1e-9, `${line} · ${frame.name}: the forward total at another temperature`);
         let led = !frame.lead;
         const recost = best.pieces.reduce((sum, piece) => {
-          const late = !led && !frame.lead(piece) && !beforeLead(piece) ? WEIGHTS["lead.late"] : 0;
-          if (!led && frame.lead(piece)) led = true;
-          return sum + late + frame.use(piece).reduce((total, feature) => total + WEIGHTS[feature], 0);
+          const features = stepFeatures(frame, piece, led);
+          if (frame.lead?.(piece)) led = true;
+          return sum + features.reduce((total, feature) => total + WEIGHTS[feature], 0);
         }, WEIGHTS[frame.base]);
         assert.ok(Math.abs(recost - best.cost) < 1e-9, `${line} · ${frame.name}: the path it returns costs what it says`);
       }
@@ -302,14 +297,17 @@ describe("the lattice engine", () => {
       assert.ok(lattice.missed <= rules.missed, `${name}: an "or" missed on an ambiguous line, ${lattice.missed} against ${rules.missed}`);
     }
     // An "or" on a clear line is noise: rare, over all the sets it was tuned on.
-    const tuned = measure(latticeEngine, [sets.reference, sets.madeUp, sets.loose, sets.yours, sets.scenarios].flat());
+    const tuned = measure(latticeEngine, TUNED.flatMap((name) => sets[name]));
     assert.ok(tuned.noise <= 0.05 * tuned.clear, `an "or" offered on a clear line, ${tuned.noise} of ${tuned.clear}`);
+    // Details too, where a line says what they must be: the amount, the day, the time, the names.
+    const details = (engine) => measureDetails(engine, TUNED.flatMap((name) => sets[name])).right;
+    assert.ok(details(latticeEngine) >= details(rulesEngine), `details right, ${details(latticeEngine)} against ${details(rulesEngine)}`);
     assert.ok(measure(latticeEngine, sets.madeUp).right - measure(rulesEngine, sets.madeUp).right >= 5, "made-up words");
     assert.ok(measure(latticeEngine, sets.loose).right - measure(rulesEngine, sets.loose).right >= 10, "loose lines");
   });
   test("rewritten lines keep their reading: case, punctuation, fillers, spoken numbers, dictation, made-up words, terse and sparse writing, slips", () => {
     const sets = labelledSets();
-    const tuned = [sets.reference, sets.madeUp, sets.loose, sets.yours, sets.scenarios].flat();
+    const tuned = TUNED.flatMap((name) => sets[name]);
     const right = (engine, line, kinds) => { const read = readKinds(engine, line); return kinds.includes(read.guess) || (read.guess === "act" && kinds.includes(read.otherwise)); };
     for (const [name, variants] of Object.entries(variantsOf([tuned]))) {
       const lattice = variants.filter(({ line, kinds }) => right(latticeEngine, line, kinds)).length;
