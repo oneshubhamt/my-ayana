@@ -234,6 +234,9 @@ function writtenAsList(tokens: readonly Token[]): boolean {
             // A part that starts with a verb is a to-do ("call bank, renew insurance"); one that ends in a sum is spending ("taxi 300, lunch 450").
             if (starts && formsOf(token.lower).includes("base")) return false;
             if (/^\d{2,}$/.test(token.text) && !tokens[index + 1]?.lower.match(/^[a-z]/)) return false;
+            // So is one led by the app's words for money, or holding a sum no count of things reaches ("Spend 4000 on travel, especially taxis").
+            if (starts && rolesOf(token.lower).some((role) => role === "spent" || role === "pay" || role === "bought" || role === "budget")) return false;
+            if (/^\d{3,}$/.test(token.text.replace(/,/g, ""))) return false;
             starts = false;
         }
         if (/^[₹$€£¥]|\d[:.]\d\d|\d\s*[ap]m$/i.test(token.text)) return false;

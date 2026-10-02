@@ -5114,77 +5114,75 @@
   // src/application/reader/learned.ts
   var LEARNED = {
     weights: {
-      "frame.thing": 1.5,
+      "frame.thing": 1.56,
       // 0.5 by hand
-      "object": 0.75,
+      "object": 0.71,
       // 0.6 by hand
-      "frame.document": 0.23,
+      "frame.document": 0.22,
       // 0.3 by hand
       "thing.pack": 0,
       // 0.1 by hand
-      "thing.listed": 0.8,
+      "thing.listed": 0.75,
       // 0.5 by hand
-      "thing.known": 0.95,
+      "thing.known": 0.9,
       // 0.2 by hand
-      "thing.judged": 2.42,
+      "thing.judged": 2.45,
       // 3 by hand
-      "note.judged": 0.8,
+      "note.judged": 0.87,
       // 0.1 by hand
-      "plan.judged": 0.76,
+      "plan.judged": 0.57,
       // 1 by hand
-      "thing.buy": 0.52,
+      "thing.buy": 0.53,
       // 0.6 by hand
-      "thing.bought": 0.09,
+      "thing.bought": 0.1,
       // 0.2 by hand
-      "thing.function": 0,
+      "thing.function": 0.01,
       // 0.5 by hand
-      "thing.clause": 0.23,
+      "thing.clause": 0.18,
       // 1 by hand
-      "thing.verb": 1.48,
+      "thing.verb": 1.34,
       // 1.5 by hand
-      "frame.note": 2.98,
+      "frame.note": 2.89,
       // 3.5 by hand
-      "note.word": 0.79,
+      "note.word": 0.78,
       // 0.6 by hand
-      "note.number": 1.15,
+      "note.number": 1.14,
       // 0.5 by hand
-      "note.marked": 0.82,
+      "note.marked": 1.08,
       // 0.1 by hand
-      "note.shape": 0.5,
+      "note.shape": 0.54,
       // 0.2 by hand
-      "question.first": 2.96,
+      "question.first": 2.94,
       // 2.5 by hand
       "frame.event": 0.89,
       // 0.6 by hand
       "event.going": 0,
       // 0.2 by hand
-      "event.told": 2.13,
+      "event.told": 1.95,
       // 1 by hand
-      "event.copula": 0.47,
+      "event.copula": 0.73,
       // 0.6 by hand
-      "event.negated": 3.68,
+      "event.negated": 3.83,
       // 3 by hand
-      "frame.task": 0.74,
+      "frame.task": 0.76,
       // 0.3 by hand
       "task.lead": 0,
       // 0.2 by hand
-      "task.going": 1.22,
+      "task.going": 1.27,
       // 0.8 by hand
-      "task.clock": 0.56,
+      "task.clock": 0.61,
       // 0.4 by hand
-      "task.told": 1.27,
+      "task.told": 1.28,
       // 1 by hand
-      "task.negated": 3.65,
+      "task.negated": 3.67,
       // 3 by hand
-      "task.buy": 0.65,
+      "task.buy": 0.59,
       // 0.5 by hand
-      "task.span": 2.03,
-      // 2 by hand
-      "lead.late": 0.5,
+      "lead.late": 0.42,
       // 1.2 by hand
-      "frame.before": 0.06,
+      "frame.before": 0,
       // 0.2 by hand
-      "frame.expense": 0.52,
+      "frame.expense": 0.34,
       // 0.3 by hand
       "frame.pay": 0,
       // 0.3 by hand
@@ -5192,23 +5190,21 @@
       // 0.2 by hand
       "expense.spent": 0,
       // 0.2 by hand
-      "expense.ahead": 0.63,
+      "expense.ahead": 0.51,
       // 0.5 by hand
-      "expense.clock": 1.22,
+      "expense.clock": 1.26,
       // 0.8 by hand
-      "expense.bought": 0.51,
+      "expense.bought": 0.46,
       // 0.3 by hand
       "expense.past": 0,
       // 0.4 by hand
-      "frame.person": 0,
+      "frame.person": 0.08,
       // 0.3 by hand
-      "person.number": 1.99,
-      // 2 by hand
       "person.hour": 0.56,
       // 0.6 by hand
-      "mark.list": 0.53,
+      "mark.list": 0.68,
       // 0.6 by hand
-      "frame.hope": 0.2
+      "frame.hope": 0.21
       // 0.3 by hand
     }
   };
@@ -6848,6 +6844,8 @@
         parts2[parts2.length - 1] = (parts2[parts2.length - 1] ?? 0) + 1;
         if (starts && formsOf(token2.lower).includes("base")) return false;
         if (/^\d{2,}$/.test(token2.text) && !tokens[index + 1]?.lower.match(/^[a-z]/)) return false;
+        if (starts && rolesOf(token2.lower).some((role) => role === "spent" || role === "pay" || role === "bought" || role === "budget")) return false;
+        if (/^\d{3,}$/.test(token2.text.replace(/,/g, ""))) return false;
         starts = false;
       }
       if (/^[₹$€£¥]|\d[:.]\d\d|\d\s*[ap]m$/i.test(token2.text)) return false;

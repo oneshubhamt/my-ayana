@@ -37,17 +37,19 @@ export interface Example {
     readonly moves: readonly Moves[];
     /** The kinds it may rightly be, among those the model reads. */
     readonly kinds: readonly CaptureKind[];
+    /** How much it counts, so the lines learned from stand for how people really write (1 if not said). */
+    readonly weight?: number;
 }
 
 const MODEL_KINDS = new Set<CaptureKind>(FRAMES.map((frame) => frame.kind));
 
 /** A labelled line as an example, or undefined if none of its right kinds is one the model reads. */
-export function exampleOf(text: string, kinds: readonly string[], context: ReaderContext): Example | undefined {
+export function exampleOf(text: string, kinds: readonly string[], context: ReaderContext, weight?: number): Example | undefined {
     const right = kinds.filter((kind): kind is CaptureKind => MODEL_KINDS.has(kind as CaptureKind));
     if (!right.length) return undefined;
     const lattice = scan(text, context);
     if (!lattice.tokens.length) return undefined;
-    return { text, lattice, moves: FRAMES.map((frame) => movesOf(lattice, frame)), kinds: right };
+    return { text, lattice, moves: FRAMES.map((frame) => movesOf(lattice, frame)), kinds: right, ...(weight !== undefined ? { weight } : {}) };
 }
 
 /** The model's view of an example under a table: each kind's probability and its best reading's features. */
@@ -82,13 +84,14 @@ export function fitness(examples: readonly Example[], weights: Weights, options:
         const kinds = predict(example, weights, temperature);
         const right = kinds.filter((each) => example.kinds.includes(each.kind));
         if (!right.length) continue;
-        counted += 1;
+        const share = example.weight ?? 1;
+        counted += share;
         // −log Σ_right p, and its gradient ∂/∂w = (Σ_right q·n − Σ_all p·n) / T: n a reading's count of
         // each feature, q its probability among the right kinds alone.
         const mass = Math.max(right.reduce((sum, each) => sum + each.probability, 0), 1e-300);
-        surprise -= Math.log(mass);
-        for (const each of right) for (const feature of each.best.features) gradient[feature] += each.probability / mass / temperature;
-        for (const each of kinds) for (const feature of each.best.features) gradient[feature] -= each.probability / temperature;
+        surprise -= share * Math.log(mass);
+        for (const each of right) for (const feature of each.best.features) gradient[feature] += (share * each.probability) / mass / temperature;
+        for (const each of kinds) for (const feature of each.best.features) gradient[feature] -= (share * each.probability) / temperature;
     }
     const lines = Math.max(counted, 1);
     let penalty = 0;

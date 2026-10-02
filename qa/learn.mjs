@@ -30,7 +30,10 @@ const kept = recordsFixture();
 const habits = kept.filter((record) => record.kind === "habit").map((record) => record.name);
 const plain = [LABELLED_CONTEXT, { ...LABELLED_CONTEXT, meaning }];
 const withRecords = [{ ...LABELLED_CONTEXT, habits, records: indexRecords(kept) }, { ...LABELLED_CONTEXT, habits, records: indexRecords(kept, meaning), meaning }];
-const lines = [...TUNED.flatMap((name) => sets[name]).map((entry) => ({ ...entry, contexts: plain })), ...sets.records.map((entry) => ({ ...entry, contexts: withRecords }))];
+// What each set stands for in real use: your lines twice (the app is first for you), runs of things a
+// quarter (people rarely write them), every other line once.
+const SHARE = { yours: 2, dumps: 0.25 };
+const lines = [...TUNED.flatMap((name) => sets[name].map((entry) => ({ ...entry, set: name, contexts: plain }))), ...sets.records.map((entry) => ({ ...entry, set: "records", contexts: withRecords }))];
 // The same shuffle every run, so the folds are the same.
 let seed = 20261002;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -38,8 +41,8 @@ const order = lines.map((line, index) => ({ line, index, key: random() })).sort(
 const foldOf = new Map(order.map(({ index }, place) => [index, place % FOLDS]));
 
 const examplesOf = (indices) => indices.flatMap((index) => lines[index].contexts.flatMap((context) => {
-  const { line, kinds } = lines[index];
-  return readByModel(line, context) ? [exampleOf(line, kinds, context)].filter(Boolean) : [];
+  const { line, kinds, set } = lines[index];
+  return readByModel(line, context) ? [exampleOf(line, kinds, context, SHARE[set] ?? 1)].filter(Boolean) : [];
 }));
 const all = lines.map((_, index) => index);
 const inFold = (fold) => all.filter((index) => foldOf.get(index) === fold);
@@ -71,6 +74,10 @@ console.log(`\n${lines.length} labelled lines, ${FOLDS} folds, each line read be
 let hand = { right: 0, among: 0, missed: 0, noise: 0, lines: 0 };
 for (let fold = 0; fold < FOLDS; fold += 1) hand = add(hand, measure(inFold(fold), HAND_SET, undefined));
 console.log(`hand-set table          ${show(hand)}`);
+// The table shipped now (learned before): a new one must beat it, not only the hand-set one.
+let shipped = { right: 0, among: 0, missed: 0, noise: 0, lines: 0 };
+for (let fold = 0; fold < FOLDS; fold += 1) shipped = add(shipped, measure(inFold(fold), Application.WEIGHTS, undefined));
+console.log(`shipped table (in-sample) ${show(shipped)}`);
 
 const results = [];
 const tables = new Map();
