@@ -638,6 +638,23 @@ The conversation, round by round, so nothing is lost.
     - paused out of view and in reduced motion.
   - Only if a measured effect still fails its budget is it cut, and then only with your agreement.
 
+**Round 11: life through the year, cities, and the next step (noted).**
+- **Verified and liked:** Hampi in October shows fireflies at night and butterflies by day. The rest of round 9 is approved.
+- **Life wherever it is true, through the year.** Not something moving on every screen at every moment, but wherever a place and season reasonably have life, show it. No butterflies in a desert. To plan as a calendar of life by climate and season, each item only where it is true:
+  - **Deserts:** wind lifting sand off the dune crests, a hawk circling, dust in the light, clear night skies.
+  - **Cold and snow:** spindrift off ridges, chimney smoke from a town's houses, crows over snow.
+  - **Seas and coasts:** gulls, sails, swell, foam.
+  - **Mountains:** an eagle circling, mist in the valleys.
+  - **Tropical places:** swaying palms, butterflies, fireflies.
+  - **Temperate summers:** swallows, drifting seeds.
+  - **Dry places:** kites wheeling in the heat.
+  - **Warm dusks:** bats.
+  - **Cities:** lights, traffic, aircraft lights crossing the night.
+  - **Everywhere at night:** shooting stars.
+- **Cities are the one part left to rework,** in their building placement and in how the buildings look. Their character must come automatically from facts about the place (its size, the sea, the climate, the hills), which is why place names and map data matter.
+- **A journey whose name is not a place** (*Mum's 60th*) must not look plain. Since it is not a real place, its land need not be real: an imagined land, chosen from the journey's seed, beautiful rather than neutral.
+- **Next:** after the cities, reconcile everything and wire the hero into the live app.
+
 ## 18. Order of work, and later
 
 1. **Prototype page** (done: [`prototypes/hero.html`](prototypes/hero.html)), outside the app, to settle the look before touching the app:
