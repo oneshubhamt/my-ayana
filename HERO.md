@@ -541,6 +541,18 @@ The conversation, round by round, so nothing is lost.
 - **The traveller marks today;** the arc has no separate tick for today beside it.
 - **The memory moon is taken at its highest on the last night,** between sunset and sunrise; if it was not up, there is none.
 
+**Round 7: your notes on the prototype (open; nothing decided or built yet).**
+- **Working well, keep:** the opening, the shooting star, and how the sun and moon move.
+- **The arc and the sun look alike.** Both trace an arc, so neither is distinct, and the picture can confuse. To rethink, keeping the arc as the Ayana.
+- **Clouds jump.** They vanish and reappear somewhere else instead of drifting continuously from one side to the other. Cause found in the prototype: every redraw (each minute, each slider move) re-seeds their places and restarts their drift. They must drift continuously across redraws.
+- **Shooting stars: more of them, not realism.** More frequent than in nature, but not so frequent they become silly. Large showers shown whenever they happen, to keep the sky surprising. The rate is to be agreed (§7). In the prototype they fall only when it is dark at the chosen place, so a daytime visit shows none.
+- **The land is dull, and needs to be far better.** Plains and hills differ only in how much they undulate, and the city is weak. Wanted:
+  - land that is more dynamic and interesting, and specific to the place, drawing on the place names and map data (§14);
+  - a richer set of land templates;
+  - gentle movement in the land itself.
+- **Seasons barely show.** They only tint the land: no rain, no snow, nothing moving. Falling weather was ruled out as untrue (§8). You are not pushing for it, but the seasons need to read far more strongly.
+- **The screen feels static.** No insects, no drifting things. These can come later, not now.
+
 ## 18. Order of work, and later
 
 1. **Prototype page** (done: [`prototypes/hero.html`](prototypes/hero.html)), outside the app, to settle the look before touching the app:
