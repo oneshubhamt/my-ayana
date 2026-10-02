@@ -3528,10 +3528,10 @@
     const meets = (word) => {
       const known = remembered3.get(word);
       if (known) return known;
-      const found = /* @__PURE__ */ new Map();
+      const found2 = /* @__PURE__ */ new Map();
       const offer = (other, level, cost) => {
-        const best = found.get(other);
-        if (!best || cost < best.cost) found.set(other, { level, cost });
+        const best = found2.get(other);
+        if (!best || cost < best.cost) found2.set(other, { level, cost });
       };
       if (documents.has(word)) offer(word, "exact", MATCH_COSTS.exact);
       for (const { word: other, distance } of tree.within(word, slipsAllowed(word))) if (distance > 0) offer(other, "spelling", MATCH_COSTS.spelling * distance);
@@ -3540,7 +3540,7 @@
         for (const other of bySound.get(key3) ?? []) offer(other, "sound", MATCH_COSTS.sound);
         for (const other of bySkeleton.get(skeleton(key3)) ?? []) offer(other, "sound", MATCH_COSTS.sound);
       }
-      const asked = found.size ? [] : meant(word);
+      const asked = found2.size ? [] : meant(word);
       if (meaning && asked.length) {
         for (const [other, forms] of meaningful) {
           if (other === word) continue;
@@ -3550,52 +3550,62 @@
         }
       }
       if (remembered3.size > 2e3) remembered3.clear();
-      remembered3.set(word, found);
-      return found;
+      remembered3.set(word, found2);
+      return found2;
     };
+    const found = /* @__PURE__ */ new Map();
     return {
       kept,
       knows: (word) => documents.has(stem(word)),
       resembles: (word) => [...meets(stem(word.toLowerCase())).values()].some(({ level }) => level !== "meaning"),
       find(words2, kinds) {
-        for (const word of words2.flatMap((each) => each.toLowerCase().split(/[^\p{L}\p{N}]+/u))) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
-        const asked = [...new Set(words2.flatMap((word) => contentWords(word)))];
-        if (!asked.length) return [];
-        const reach = asked.map((word) => [...meets(word).keys()].flatMap((other) => postings.get(other) ?? []));
-        const narrowest = reach.reduce((a, b) => b.length < a.length ? b : a);
-        const hits = [];
-        for (const at of new Set(narrowest)) {
-          const entry = names[at];
-          if (!entry) continue;
-          const { record, words: named } = entry;
-          if (kinds && !kinds.includes(record.kind)) continue;
-          let cost = 0;
-          let worst = 0;
-          const covered = /* @__PURE__ */ new Set();
-          let every = true;
-          for (const word of asked) {
-            const ways = meets(word);
-            let best;
-            for (const other of named) {
-              const way = ways.get(other);
-              if (way && (!best || way.cost < best.cost)) best = { other, ...way };
-            }
-            if (!best) {
-              every = false;
-              break;
-            }
-            cost += best.cost;
-            worst = Math.max(worst, LEVELS.indexOf(best.level));
-            covered.add(best.other);
-          }
-          if (!every) continue;
-          const total = named.reduce((sum2, word) => sum2 + weight(word), 0);
-          const coverage = named.filter((word) => covered.has(word)).reduce((sum2, word) => sum2 + weight(word), 0) / total;
-          hits.push({ record, level: LEVELS[worst] ?? "exact", coverage, cost: cost + (1 - coverage) * MATCH_COSTS.uncovered });
-        }
-        return hits.sort((a, b) => a.cost - b.cost || b.coverage - a.coverage || a.record.name.localeCompare(b.record.name));
+        const key3 = `${kinds?.join(",") ?? ""}|${words2.join(" ").toLowerCase()}`;
+        const known = found.get(key3);
+        if (known) return known;
+        const hits = search(words2, kinds);
+        if (found.size > 2e3) found.clear();
+        found.set(key3, hits);
+        return hits;
       }
     };
+    function search(words2, kinds) {
+      for (const word of words2.flatMap((each) => each.toLowerCase().split(/[^\p{L}\p{N}]+/u))) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
+      const asked = [...new Set(words2.flatMap((word) => contentWords(word)))];
+      if (!asked.length) return [];
+      const reach = asked.map((word) => [...meets(word).keys()].flatMap((other) => postings.get(other) ?? []));
+      const narrowest = reach.reduce((a, b) => b.length < a.length ? b : a);
+      const hits = [];
+      for (const at of new Set(narrowest)) {
+        const entry = names[at];
+        if (!entry) continue;
+        const { record, words: named } = entry;
+        if (kinds && !kinds.includes(record.kind)) continue;
+        let cost = 0;
+        let worst = 0;
+        const covered = /* @__PURE__ */ new Set();
+        let every = true;
+        for (const word of asked) {
+          const ways = meets(word);
+          let best;
+          for (const other of named) {
+            const way = ways.get(other);
+            if (way && (!best || way.cost < best.cost)) best = { other, ...way };
+          }
+          if (!best) {
+            every = false;
+            break;
+          }
+          cost += best.cost;
+          worst = Math.max(worst, LEVELS.indexOf(best.level));
+          covered.add(best.other);
+        }
+        if (!every) continue;
+        const total = named.reduce((sum2, word) => sum2 + weight(word), 0);
+        const coverage = named.filter((word) => covered.has(word)).reduce((sum2, word) => sum2 + weight(word), 0) / total;
+        hits.push({ record, level: LEVELS[worst] ?? "exact", coverage, cost: cost + (1 - coverage) * MATCH_COSTS.uncovered });
+      }
+      return hits.sort((a, b) => a.cost - b.cost || b.coverage - a.coverage || a.record.name.localeCompare(b.record.name));
+    }
   }
   function hitChances(hits, temperature) {
     if (!hits.length) return [];
@@ -3893,8 +3903,8 @@
   }
   function onTheClock(hour, words2) {
     if (hour > 12) return hour;
-    if (/\b(?:morning|breakfast|brunch)\b/i.test(words2)) return hour;
-    if (/\b(?:afternoon|evening|tonight|night|dinner|supper|drinks)\b/i.test(words2)) return hour === 12 ? 12 : hour + 12;
+    if (/\b(?:morning|breakfast|brunch|wake|wakes|waking|woke|alarm|sunrise|dawn)\b/i.test(words2)) return hour;
+    if (/\b(?:afternoon|evening|tonight|night|dinner|supper|drinks|sunset|dusk)\b/i.test(words2)) return hour === 12 ? 12 : hour + 12;
     if (/\blunch\b/i.test(words2)) return hour >= 11 ? hour : hour + 12;
     return hour >= 7 ? hour : hour + 12;
   }
@@ -6367,6 +6377,7 @@
   }
   function momentOf(pieces, context) {
     let moment2;
+    let hourFromDay = false;
     for (const piece2 of pieces) {
       const value = piece2.value;
       if (value.kind === "span") moment2 = { ...moment2, minute: moment2?.minute ?? 0, date: moment2?.date ?? value.date, until: value.until };
@@ -6377,14 +6388,28 @@
         if (value.dayFrom) moment2.dayFrom = value.dayFrom;
         if (value.otherDate) moment2.otherDate = value.otherDate;
       }
-      if (value.hour !== void 0 && moment2.hour === void 0) {
+      if (value.hour !== void 0 && (moment2.hour === void 0 || hourFromDay && !value.date)) {
         moment2.hour = value.hour;
         moment2.minute = value.minute ?? 0;
+        hourFromDay = Boolean(value.date);
       }
     }
     if (!moment2) return void 0;
     if (!moment2.date && moment2.hour !== void 0) moment2.date = nextClock(moment2.hour, moment2.minute, context);
     return moment2.date ? moment2 : void 0;
+  }
+  function otherHalf(intent, text, context) {
+    if (!intent.when || intent.hasTime === false || intent.alternative || intent.when.length < 16) return intent;
+    const hour = Number(intent.when.slice(11, 13));
+    const said = hour % 12;
+    if (said < 5 || said > 7) return intent;
+    if (/\b(?:am|pm|a\.m|p\.m|o'?clock|noon|midnight)\b|\d\s*[ap]\.?m\b|\b(?:1[3-9]|2[0-3]|0\d)[:.]?\d\d\b/i.test(text)) return intent;
+    if (onTheClock(said, text) !== (said >= 7 ? said : said + 12)) return intent;
+    const other = (hour + 12) % 24;
+    const date = intent.when.slice(0, 10);
+    const minute = Number(intent.when.slice(14, 16));
+    const day = nextClock(hour, minute, context) === date ? nextClock(other, minute, context) : date;
+    return { ...intent, alternative: { ...intent, when: `${day}T${String(other).padStart(2, "0")}${intent.when.slice(13)}` } };
   }
   function onOtherDay2(intent, moment2) {
     if (!moment2?.otherDate || !moment2.date || !intent.when) return intent;
@@ -6510,7 +6535,8 @@
       });
       return changed ? { ...read, text: items2.map((item) => item.name).join(", "), items: items2 } : void 0;
     }
-    const pieces = path.pieces.filter((piece2) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !["pack", "buy", "bought"].includes(cueRole(piece2) ?? ""));
+    const first = path.pieces.findIndex((piece2) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !["pack", "buy", "bought"].includes(cueRole(piece2) ?? ""));
+    const pieces = path.pieces.filter((piece2, at) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !(at < first && ["pack", "buy", "bought"].includes(cueRole(piece2) ?? "")));
     const words2 = wordsOf2(lattice, pieces).split(/\s+/).filter((word) => /[\p{L}\d]/u.test(word));
     const parts2 = cut(words2);
     if (!parts2) return void 0;
@@ -6523,7 +6549,7 @@
     switch (kind) {
       case "event":
       case "task":
-        return eventOrTask(kind, text, path, lattice, context);
+        return otherHalf(eventOrTask(kind, text, path, lattice, context), text, context);
       case "expense":
         return expense(text, path, lattice, context);
       case "person":
@@ -6538,6 +6564,7 @@
   }
 
   // src/application/reader/spacing.ts
+  var STARTER_WORDS = new Set(STARTER_GROUPS.flatMap(([, examples]) => examples.filter((example) => /^[a-z]+$/.test(example))));
   var UNITS = /^(?:am|pm|kms?|kgs?|gms?|mah|ml|ltrs?|gb|mb|tb|st|nd|rd|th|x)$/i;
   var TIME = /^(?:today|tonight|tomorrow|yesterday|morning|afternoon|evening|night|noon|midnight|weekend|week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|june|july|august|september|october|november|december|days?|nights?|hours?|minutes?|weeks?)$/;
   var SHORT_TIME = /^(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mins?|hrs?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand)$/;
@@ -6553,6 +6580,7 @@
         const rank = meaning?.rank(word);
         if (rank !== void 0) return 1 + 3 * Math.log(1 + rank) / Math.log(20001);
         if (formsOf(word).includes("base")) return 1.5;
+        if (STARTER_WORDS.has(word)) return 2;
         return void 0;
       }
     };
@@ -6611,6 +6639,7 @@
   }
 
   // src/application/reader/scan.ts
+  var STARTER_ITEMS2 = itemKnowledge();
   var TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—/=]|\s-\s|[✓✔@#₹$€£¥]|\p{Extended_Pictographic}/gu;
   var MARK = /^(?:[,;:?!()–—/=]|\s-\s|\p{Extended_Pictographic})$/u;
   var FEELING = /^(?:[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}\u{1F970}-\u{1F97A}\u{2639}\u{263A}\u{2764}\u{1F44D}\u{1F44E}\u{1F4AA}])$/u;
@@ -6834,9 +6863,10 @@
       const named = next && !grammarOf(next.lower).length && !/^\d/.test(next.text);
       if (roles2.some((role) => role === "subject" || role === "helper" || role === "question" || role === "negation")) return false;
       if ((/^\d{1,2}$/.test(token2.text) || NUMBER_WORDS2[token2.lower] !== void 0) && named) return true;
-      if (rolesOf(token2.lower).some((role) => role !== "document" && role !== "meal")) return false;
+      if (rolesOf(token2.lower).some((role) => role !== "document" && role !== "meal" && !(role === "pack" && at > 0 && named))) return false;
       const forms = formsOf(token2.lower).filter((form2) => form2 !== "gerund");
-      if (forms.length && !(at > 0 && forms.every((form2) => form2 === "base")) && !(named && forms.every((form2) => form2 === "past"))) return false;
+      const naming = at === 0 && next !== void 0 && STARTER_ITEMS2.knows([token2.lower, next.lower]);
+      if (forms.length && !naming && !(at > 0 && forms.every((form2) => form2 === "base")) && !(named && forms.every((form2) => form2 === "past"))) return false;
       if (/^x\d{1,3}$/i.test(token2.text) && at > 0) return true;
       if (/\d/.test(token2.text) || at === 0 && verbSlipOf(token2.lower)) return false;
       if (roles2.length) return true;
@@ -7001,9 +7031,11 @@
         }
         if (spoken) {
           if (!UNIT.test(word(end)) && !CLOCK_WORD.test(word(from2 - 1))) pieces.push(piece(from2, end, { kind: "amount", amount: number, currency: false }, word(from2 - 1) === "for" ? ["amount.priced", ...amountSize(number)] : ["amount.bare", ...amountSize(number)]));
-          const minutes = { fifteen: 15, thirty: 30, "forty five": 45, "forty-five": 45 }[`${word(end)}${word(end) === "forty" ? ` ${word(end + 1)}` : ""}`];
-          if (end === from2 + 1 && number <= 12 && minutes !== void 0 && /^(?:at|around|by|@)$/.test(word(from2 - 1))) {
-            pieces.push(piece(from2 - 1, end + (word(end) === "forty" ? 2 : 1), { kind: "when", hour: onTheClock(number, text), minute: minutes }, ["when.time", "time.loose"]));
+          const hourSaid = NUMBER_WORDS2[token2.lower];
+          const minutes = { fifteen: 15, thirty: 30, "forty five": 45, "forty-five": 45 }[`${word(from2 + 1)}${word(from2 + 1) === "forty" ? ` ${word(from2 + 2)}` : ""}`];
+          if (hourSaid !== void 0 && hourSaid >= 1 && hourSaid <= 12 && minutes !== void 0 && (/^(?:at|around|by|@)$/.test(word(from2 - 1)) || isDayWord(from2 - 1) || isDayWord(from2 + (word(from2 + 1) === "forty" ? 3 : 2)))) {
+            const clockFrom = /^(?:at|around|by|@)$/.test(word(from2 - 1)) ? from2 - 1 : from2;
+            pieces.push(piece(clockFrom, from2 + (word(from2 + 1) === "forty" ? 3 : 2), { kind: "when", hour: onTheClock(hourSaid, text), minute: minutes }, ["when.time", "time.loose"]));
           }
           if (end === from2 + 1 && number <= 12) {
             if (AM_PM.test(word(end))) {

@@ -1,6 +1,10 @@
 import { daysIn, fixSlips, onTheClock, whenIn } from "../capture";
 import { Temporal } from "../foundation";
 import { costOf, type Feature } from "./costs";
+import { itemKnowledge } from "./items";
+
+/** The starter groups' things, by name: what a run of names may begin with. */
+const STARTER_ITEMS = itemKnowledge();
 import { formsOf, goes, verbSlipOf, type WordForm } from "./forms";
 import { brokenWord, lexiconOf, parts, type Lexicon } from "./spacing";
 import type { ReaderContext } from "./reading";
@@ -252,12 +256,15 @@ function onlyNames(tokens: readonly Token[]): boolean {
         // A count before a thing ("3 shirts", "three towels") counts it.
         if ((/^\d{1,2}$/.test(token.text) || NUMBER_WORDS[token.lower] !== undefined) && named) return true;
         // The app's own nouns (a passport, a lunch box) name things; its verbs don't.
-        if (rolesOf(token.lower).some((role) => role !== "document" && role !== "meal")) return false;
+        // A packing word inside a run, before a thing, names one ("carry bag", "travel pack").
+        if (rolesOf(token.lower).some((role) => role !== "document" && role !== "meal" && !(role === "pack" && at > 0 && named))) return false;
         // An -ing word names an activity as readily as it does one ("parking", "sightseeing"): it doesn't make a sentence.
         // Nor does a verb's form after the first word ("luggage lock", "extension board"), or before a thing it
         // describes ("roasted chana", "dried mango"): there it is a noun or a describing word.
         const forms = formsOf(token.lower).filter((form) => form !== "gerund");
-        if (forms.length && !(at > 0 && forms.every((form) => form === "base")) && !(named && forms.every((form) => form === "past"))) return false;
+        // First, a verb's form names a thing when it begins a thing's name the reader knows ("travel pillow", "watch strap").
+        const naming = at === 0 && next !== undefined && STARTER_ITEMS.knows([token.lower, next.lower]);
+        if (forms.length && !naming && !(at > 0 && forms.every((form) => form === "base")) && !(named && forms.every((form) => form === "past"))) return false;
         // "socks x4": a count after the thing.
         if (/^x\d{1,3}$/i.test(token.text) && at > 0) return true;
         if (/\d/.test(token.text) || (at === 0 && verbSlipOf(token.lower))) return false;
@@ -467,10 +474,12 @@ export function scan(text: string, context: ReaderContext): Lattice {
             if (spoken) {
                 // A number in words can be money too: "taxi four hundred".
                 if (!UNIT.test(word(end)) && !CLOCK_WORD.test(word(from - 1))) pieces.push(piece(from, end, { kind: "amount", amount: number, currency: false }, word(from - 1) === "for" ? ["amount.priced", ...amountSize(number)] : ["amount.bare", ...amountSize(number)]));
-                // "eight thirty", "at eight fifteen": an hour and its minutes.
-                const minutes = { fifteen: 15, thirty: 30, "forty five": 45, "forty-five": 45 }[`${word(end)}${word(end) === "forty" ? ` ${word(end + 1)}` : ""}`];
-                if (end === from + 1 && number <= 12 && minutes !== undefined && /^(?:at|around|by|@)$/.test(word(from - 1))) {
-                    pieces.push(piece(from - 1, end + (word(end) === "forty" ? 2 : 1), { kind: "when", hour: onTheClock(number, text), minute: minutes }, ["when.time", "time.loose"]));
+                // "eight thirty", "at eight fifteen": an hour and its minutes, whatever the words add up to as a number (38).
+                const hourSaid = NUMBER_WORDS[token.lower];
+                const minutes = { fifteen: 15, thirty: 30, "forty five": 45, "forty-five": 45 }[`${word(from + 1)}${word(from + 1) === "forty" ? ` ${word(from + 2)}` : ""}`];
+                if (hourSaid !== undefined && hourSaid >= 1 && hourSaid <= 12 && minutes !== undefined && (/^(?:at|around|by|@)$/.test(word(from - 1)) || isDayWord(from - 1) || isDayWord(from + (word(from + 1) === "forty" ? 3 : 2)))) {
+                    const clockFrom = /^(?:at|around|by|@)$/.test(word(from - 1)) ? from - 1 : from;
+                    pieces.push(piece(clockFrom, from + (word(from + 1) === "forty" ? 3 : 2), { kind: "when", hour: onTheClock(hourSaid, text), minute: minutes }, ["when.time", "time.loose"]));
                 }
                 // "at eight", "eight pm".
                 if (end === from + 1 && number <= 12) {

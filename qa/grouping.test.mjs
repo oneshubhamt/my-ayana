@@ -77,9 +77,13 @@ describe("runs of things written without commas", () => {
       found += dump.items.filter((item) => got.includes(norm(item.item))).length;
       of += dump.items.length;
     }
-    // 289 of 471 when written (61%); comma-less dumps are the weak part (see PARSER.md).
-    assert.ok(found >= 0.55 * of, `${found} of ${of} things found`);
-    for (const dump of sets.dumps.filter((each) => each.style !== "dictated")) assert.equal(latticeEngine.read(dump.line, { ...LABELLED_CONTEXT, meaning }).intent.kind, "thing", dump.line);
+    // 307 of 471 when written (65%); comma-less dumps are the weak part (see PARSER.md).
+    assert.ok(found >= 0.6 * of, `${found} of ${of} things found`);
+    const things = (dumps) => dumps.filter((dump) => latticeEngine.read(dump.line, { ...LABELLED_CONTEXT, meaning }).intent.kind === "thing").length;
+    const written = sets.dumps.filter((each) => each.style !== "synthetic");
+    assert.equal(things(written), written.length, "every dump of ours reads as things");
+    const synthetic = sets.dumps.filter((each) => each.style === "synthetic");
+    assert.ok(things(synthetic) >= 0.95 * synthetic.length, `${things(synthetic)} of ${synthetic.length} made-up dumps read as things`);
   });
   test("a clause before a list belongs to it: 'I need to pack …', 'we need …'", () => {
     const read = (line) => latticeEngine.read(line, { ...LABELLED_CONTEXT, meaning }).intent;

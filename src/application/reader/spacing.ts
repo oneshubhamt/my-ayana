@@ -2,6 +2,10 @@ import type { Meaning } from "./meaning";
 import { formsOf } from "./forms";
 import type { RecordsIndex } from "./records";
 import { grammarOf, rolesOf } from "./vocabulary";
+import { STARTER_GROUPS } from "../starter-groups";
+
+/** The single words among the starter groups' things. */
+const STARTER_WORDS = new Set(STARTER_GROUPS.flatMap(([, examples]) => examples.filter((example) => /^[a-z]+$/.test(example))));
 
 /**
  * Where the spaces go is part of what the reader weighs, not something it trusts (PARSER.md,
@@ -49,6 +53,8 @@ export function lexiconOf(meaning?: Meaning, records?: RecordsIndex): Lexicon {
             const rank = meaning?.rank(word);
             if (rank !== undefined) return 1 + (3 * Math.log(1 + rank)) / Math.log(20001);
             if (formsOf(word).includes("base")) return 1.5;
+            // The starter groups' things are words the reader knows: "backpack" is no "back pack".
+            if (STARTER_WORDS.has(word)) return 2;
             return undefined;
         },
     };

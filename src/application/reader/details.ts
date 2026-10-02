@@ -1,4 +1,4 @@
-import { captureAs, personIn, sentence, SPENDING, spendingCategoryOf, tidy, type CaptureContext, type CaptureIntent, type CaptureKind } from "../capture";
+import { captureAs, onTheClock, personIn, sentence, SPENDING, spendingCategoryOf, tidy, type CaptureContext, type CaptureIntent, type CaptureKind } from "../capture";
 import { contentWords } from "./records";
 import type { Meaning } from "./meaning";
 import { Temporal } from "../foundation";
@@ -83,6 +83,8 @@ interface Moment {
 /** The day and time a reading's pieces name, put together: "museum 2 tomorrow" is 2 and tomorrow. */
 function momentOf(pieces: readonly Piece[], context: CaptureContext): Moment | undefined {
     let moment: { date?: string; hour?: number; minute: number; until?: string; dayFrom?: "weekday" | "named"; otherDate?: string } | undefined;
+    // An hour that came with a day ("tonight" is 8 pm when no time is said) gives way to a clock time said beside it.
+    let hourFromDay = false;
     for (const piece of pieces) {
         const value = piece.value;
         if (value.kind === "span") moment = { ...moment, minute: moment?.minute ?? 0, date: moment?.date ?? value.date, until: value.until };
@@ -93,11 +95,36 @@ function momentOf(pieces: readonly Piece[], context: CaptureContext): Moment | u
             if (value.dayFrom) moment.dayFrom = value.dayFrom;
             if (value.otherDate) moment.otherDate = value.otherDate;
         }
-        if (value.hour !== undefined && moment.hour === undefined) { moment.hour = value.hour; moment.minute = value.minute ?? 0; }
+        if (value.hour !== undefined && (moment.hour === undefined || (hourFromDay && !value.date))) {
+            moment.hour = value.hour;
+            moment.minute = value.minute ?? 0;
+            hourFromDay = Boolean(value.date);
+        }
     }
     if (!moment) return undefined;
     if (!moment.date && moment.hour !== undefined) moment.date = nextClock(moment.hour, moment.minute, context);
     return moment.date ? moment : undefined;
+}
+
+/**
+ * The same reading at the other half of the day, where nothing in the line says which: "flight at 6"
+ * may be six in the morning or the evening. The default reads seven to twelve as the morning and one
+ * to six as the afternoon; at its border, five to seven, either is as likely, so the other is offered.
+ */
+function otherHalf(intent: CaptureIntent, text: string, context: CaptureContext): CaptureIntent {
+    if (!intent.when || intent.hasTime === false || intent.alternative || intent.when.length < 16) return intent;
+    const hour = Number(intent.when.slice(11, 13));
+    const said = hour % 12;
+    if (said < 5 || said > 7) return intent;
+    // Said outright (an am or pm, a 24-hour clock, a part of the day), or decided by the line's words: nothing to offer.
+    if (/\b(?:am|pm|a\.m|p\.m|o'?clock|noon|midnight)\b|\d\s*[ap]\.?m\b|\b(?:1[3-9]|2[0-3]|0\d)[:.]?\d\d\b/i.test(text)) return intent;
+    if (onTheClock(said, text) !== (said >= 7 ? said : said + 12)) return intent;
+    const other = (hour + 12) % 24;
+    const date = intent.when.slice(0, 10);
+    const minute = Number(intent.when.slice(14, 16));
+    // No day named (the day is just the next time that hour comes): the other half's own next time. A day named: that day.
+    const day = nextClock(hour, minute, context) === date ? nextClock(other, minute, context) : date;
+    return { ...intent, alternative: { ...intent, when: `${day}T${String(other).padStart(2, "0")}${intent.when.slice(13)}` } };
 }
 
 /** The same reading on the other day the words could mean: "next friday" said early in the week. */
@@ -253,7 +280,9 @@ function runOfThings(read: CaptureIntent, path: FramePath, lattice: Lattice, con
         return changed ? { ...read, text: items.map((item) => item.name).join(", "), items } : undefined;
     }
     // No commas: the words of the reading, past the clause that introduces them ("I need to pack …").
-    const pieces = path.pieces.filter((piece) => !empty(piece) && !(piece.value.kind === "word" && piece.value.opens) && !["pack", "buy", "bought"].includes(cueRole(piece) ?? ""));
+    // The app's word for packing or buying is the cue only before the first thing; after it, it is part of a name ("carry bag").
+    const first = path.pieces.findIndex((piece) => !empty(piece) && !(piece.value.kind === "word" && piece.value.opens) && !["pack", "buy", "bought"].includes(cueRole(piece) ?? ""));
+    const pieces = path.pieces.filter((piece, at) => !empty(piece) && !(piece.value.kind === "word" && piece.value.opens) && !(at < first && ["pack", "buy", "bought"].includes(cueRole(piece) ?? "")));
     const words = wordsOf(lattice, pieces).split(/\s+/).filter((word) => /[\p{L}\d]/u.test(word));
     const parts = cut(words);
     if (!parts) return undefined;
@@ -267,7 +296,7 @@ export function detailsOf(text: string, kind: CaptureKind, path: FramePath | und
     if (!path) return captureAs(text, kind, context);
     switch (kind) {
         case "event":
-        case "task": return eventOrTask(kind, text, path, lattice, context);
+        case "task": return otherHalf(eventOrTask(kind, text, path, lattice, context), text, context);
         case "expense": return expense(text, path, lattice, context);
         case "person": return person(text, path, lattice, context);
         case "thing": return thing(text, path, lattice, context);

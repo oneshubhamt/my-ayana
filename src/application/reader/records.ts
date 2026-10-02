@@ -206,48 +206,59 @@ export function indexRecords(kept: readonly Kept[], meaning?: Meaning): RecordsI
         return found;
     };
 
+    const found = new Map<string, RecordHit[]>();
     return {
         kept,
         knows: (word) => documents.has(stem(word)),
         resembles: (word) => [...meets(stem(word.toLowerCase())).values()].some(({ level }) => level !== "meaning"),
         find(words, kinds) {
-            // Each word as written is remembered too, so its meaning can be looked up whole.
-            for (const word of words.flatMap((each) => each.toLowerCase().split(/[^\p{L}\p{N}]+/u))) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
-            const asked = [...new Set(words.flatMap((word) => contentWords(word)))];
-            if (!asked.length) return [];
-            // Only names reachable by the word with the fewest ways to match need looking at.
-            const reach = asked.map((word) => [...meets(word).keys()].flatMap((other) => postings.get(other) ?? []));
-            const narrowest = reach.reduce((a, b) => (b.length < a.length ? b : a));
-            const hits: RecordHit[] = [];
-            for (const at of new Set(narrowest)) {
-                const entry = names[at];
-                if (!entry) continue;
-                const { record, words: named } = entry;
-                if (kinds && !kinds.includes(record.kind)) continue;
-                let cost = 0;
-                let worst = 0;
-                const covered = new Set<string>();
-                let every = true;
-                for (const word of asked) {
-                    const ways = meets(word);
-                    let best: { other: string; level: MatchLevel; cost: number } | undefined;
-                    for (const other of named) {
-                        const way = ways.get(other);
-                        if (way && (!best || way.cost < best.cost)) best = { other, ...way };
-                    }
-                    if (!best) { every = false; break; }
-                    cost += best.cost;
-                    worst = Math.max(worst, LEVELS.indexOf(best.level));
-                    covered.add(best.other);
-                }
-                if (!every) continue;
-                const total = named.reduce((sum, word) => sum + weight(word), 0);
-                const coverage = named.filter((word) => covered.has(word)).reduce((sum, word) => sum + weight(word), 0) / total;
-                hits.push({ record, level: LEVELS[worst] ?? "exact", coverage, cost: cost + (1 - coverage) * MATCH_COSTS.uncovered });
-            }
-            return hits.sort((a, b) => a.cost - b.cost || b.coverage - a.coverage || a.record.name.localeCompare(b.record.name));
+            // Typing reads the same words again at every keystroke: what they name is remembered (the index doesn't change).
+            const key = `${kinds?.join(",") ?? ""}|${words.join(" ").toLowerCase()}`;
+            const known = found.get(key);
+            if (known) return known;
+            const hits = search(words, kinds);
+            if (found.size > 2000) found.clear();
+            found.set(key, hits);
+            return hits;
         },
     };
+    function search(words: readonly string[], kinds: readonly KeptKind[] | undefined): RecordHit[] {
+        // Each word as written is remembered too, so its meaning can be looked up whole.
+        for (const word of words.flatMap((each) => each.toLowerCase().split(/[^\p{L}\p{N}]+/u))) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
+        const asked = [...new Set(words.flatMap((word) => contentWords(word)))];
+        if (!asked.length) return [];
+        // Only names reachable by the word with the fewest ways to match need looking at.
+        const reach = asked.map((word) => [...meets(word).keys()].flatMap((other) => postings.get(other) ?? []));
+        const narrowest = reach.reduce((a, b) => (b.length < a.length ? b : a));
+        const hits: RecordHit[] = [];
+        for (const at of new Set(narrowest)) {
+            const entry = names[at];
+            if (!entry) continue;
+            const { record, words: named } = entry;
+            if (kinds && !kinds.includes(record.kind)) continue;
+            let cost = 0;
+            let worst = 0;
+            const covered = new Set<string>();
+            let every = true;
+            for (const word of asked) {
+                const ways = meets(word);
+                let best: { other: string; level: MatchLevel; cost: number } | undefined;
+                for (const other of named) {
+                    const way = ways.get(other);
+                    if (way && (!best || way.cost < best.cost)) best = { other, ...way };
+                }
+                if (!best) { every = false; break; }
+                cost += best.cost;
+                worst = Math.max(worst, LEVELS.indexOf(best.level));
+                covered.add(best.other);
+            }
+            if (!every) continue;
+            const total = named.reduce((sum, word) => sum + weight(word), 0);
+            const coverage = named.filter((word) => covered.has(word)).reduce((sum, word) => sum + weight(word), 0) / total;
+            hits.push({ record, level: LEVELS[worst] ?? "exact", coverage, cost: cost + (1 - coverage) * MATCH_COSTS.uncovered });
+        }
+        return hits.sort((a, b) => a.cost - b.cost || b.coverage - a.coverage || a.record.name.localeCompare(b.record.name));
+    }
 }
 
 /** The probabilities of the records a line could mean, from their costs: e^(−cost / temperature) over their sum. */

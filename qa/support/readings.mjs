@@ -13,7 +13,7 @@ const load = (name) => JSON.parse(readFileSync(new URL(`../reference/${name}`, i
 const loadIfThere = (name) => { try { return load(name); } catch { return []; } };
 
 /** The sets readers are tuned against; the held-out set is not one of them. */
-export const TUNED = ["reference", "madeUp", "loose", "yours", "scenarios", "coverage", "dev"];
+export const TUNED = ["reference", "madeUp", "loose", "yours", "scenarios", "coverage", "dev", "dumps"];
 
 /** Every labelled set, by name. The held-out set is only measured, never tuned on. */
 export function labelledSets() {
@@ -24,7 +24,9 @@ export function labelledSets() {
   const personas = loadIfThere("heldout-personas.json");
   const dev = personas.filter((_, index) => index % 2 === 1);
   const heldOut = [...load("heldout.json"), ...personas.filter((_, index) => index % 2 === 0)];
-  return { reference, madeUp, loose, yours, scenarios, coverage, dev, records, heldOut };
+  // Runs of things in one line, as typed or dictated (groups.json, ours): every one a list of things.
+  const dumps = load("groups.json").dumps.map(({ line, style }) => ({ line, kinds: ["thing"], style: `dump: ${style}` }));
+  return { reference, madeUp, loose, yours, scenarios, coverage, dev, dumps, records, heldOut };
 }
 
 /** Wednesday 30 September 2026 in Lisbon, a journey in view, two people known. */

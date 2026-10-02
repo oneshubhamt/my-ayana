@@ -234,8 +234,9 @@ export function fixSlips(text: string): string {
 /** "at 8" names no half of the day; the words around it usually do. */
 export function onTheClock(hour: number, words: string): number {
     if (hour > 12) return hour;
-    if (/\b(?:morning|breakfast|brunch)\b/i.test(words)) return hour;
-    if (/\b(?:afternoon|evening|tonight|night|dinner|supper|drinks)\b/i.test(words)) return hour === 12 ? 12 : hour + 12;
+    // Words for a part of the day: the morning's (breakfast, waking, sunrise) and the evening's (dinner, sunset).
+    if (/\b(?:morning|breakfast|brunch|wake|wakes|waking|woke|alarm|sunrise|dawn)\b/i.test(words)) return hour;
+    if (/\b(?:afternoon|evening|tonight|night|dinner|supper|drinks|sunset|dusk)\b/i.test(words)) return hour === 12 ? 12 : hour + 12;
     if (/\blunch\b/i.test(words)) return hour >= 11 ? hour : hour + 12;
     // Seven to noon reads as the morning; one to six as the afternoon.
     return hour >= 7 ? hour : hour + 12;

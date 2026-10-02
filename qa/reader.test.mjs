@@ -303,6 +303,18 @@ describe("the lattice engine", () => {
     assert.deepEqual(kept("kayaking with Ravi tomorrow 7am"), { kind: "person", expected: true, text: "Ravi", names: ["Ravi"], planTitle: "Kayaking with Ravi", when: "2026-10-01T07:00", hasTime: true });
     assert.equal(kept("jazz festival fri - sun").until, "2026-10-04", "a span written with a dash keeps its last day");
   });
+  test("a time said in words keeps its minutes, and the half of the day comes from the line or is offered", () => {
+    const when = (text) => read(text).intent;
+    assert.equal(when("dinner at eight thirty tonight").when, "2026-09-30T20:30", "eight thirty, not tonight's eight o'clock");
+    assert.equal(when("meet at seven forty five tomorrow").when, "2026-10-01T07:45");
+    assert.equal(when("dinner tonight 9").when, "2026-09-30T21:00", "a time beside a day word wins over the day word's hour");
+    assert.equal(when("wake up at 6").when, "2026-10-01T06:00", "waking is the morning's");
+    assert.equal(when("sunset at 6").when, "2026-09-30T18:00", "and sunset the evening's");
+    // At six or seven with nothing to say which half, the other is offered.
+    assert.deepEqual([when("flight at 6").when, when("flight at 6").alternative?.when], ["2026-09-30T18:00", "2026-10-01T06:00"]);
+    assert.equal(when("flight at 6pm").alternative, undefined, "said outright: nothing to offer");
+    assert.equal(when("train at 9").alternative, undefined, "nine is the morning's by the clock's own reading");
+  });
   test("tolerance: punctuation, case, little words, fillers and spoken numbers change nothing", () => {
     const kindOf = (text) => { const reading = read(text); return reading.as === "keep" ? reading.intent.kind : reading.as; };
     const same = [
