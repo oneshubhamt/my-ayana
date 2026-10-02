@@ -27,7 +27,7 @@ import { openItemSheet } from "../views/item-sheet";
 import { openLibrarySheet } from "../views/library-sheet";
 import { openMoneySheet } from "../views/money-sheet";
 import { openEventSheet, openPayableSheet, openPrepSheet, openTaskSheet } from "../views/plan-sheets";
-import { compartments, openPage, scrollToGroup, spread, suitcase, token } from "../views/spread";
+import { compartments, guesses, openGuesses, openPage, openSort, scrollToGroup, spread, suitcase, token } from "../views/spread";
 import { sectionFrame } from "./section";
 import { FOCUS_CHAPTER_KEY, FOCUS_GROUP_KEY, CHAPTERS, chapterHead, chapterIndex, chapterOrder, companyCard, daysCard, defaultDay, journalCard, moneyCard, rhythmCard, ribbonDays, type Chapter } from "../views/chapters";
 import { openSweep } from "../views/sweep";
@@ -539,8 +539,11 @@ export class TripScreen implements Screen {
     private thingsActions(journey: JourneyModel): SafeHtml {
         const packedCount = journey.packing.summary.counts.packed;
         const setOff = journey.things.mode === "pack" && packedCount > 0 && (journey.phase === "before" || journey.phase === "away");
+        const { guessed, unsorted } = guesses(journey);
         return html`<div class="things__actions">
             ${this.checkPill(journey)}
+            ${guessed.length ? html`<button class="btn btn--soft btn--small" type="button" data-act="check-guesses">Check ${plural(guessed.length, "guess", "guesses")}</button>` : ""}
+            ${unsorted.length ? html`<button class="btn btn--soft btn--small" type="button" data-act="sort-unsorted">Sort ${unsorted.length} unsorted</button>` : ""}
             ${setOff ? html`<button class="btn btn--primary btn--small" type="button" data-act="set-off">${icon("leave", "icon icon--sm")} Set off with ${plural(packedCount, "thing")}</button>` : ""}
         </div>`;
     }
@@ -736,6 +739,12 @@ export class TripScreen implements Screen {
                     return;
                 case "page":
                     openPage(this.context, journey, () => this.refresh());
+                    return;
+                case "check-guesses":
+                    openGuesses(this.context, journey, () => this.refresh());
+                    return;
+                case "sort-unsorted":
+                    await openSort(this.context, journey, () => this.refresh());
                     return;
                 case "to-group":
                     haptic(4);

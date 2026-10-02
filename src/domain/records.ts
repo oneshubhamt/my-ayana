@@ -100,6 +100,8 @@ export interface Item extends TimestampedRecord {
   readonly essential?: boolean;
   /** Quantity used when the item is added to a trip. */
   readonly defaultQuantity?: number;
+  /** Its group was guessed and not yet confirmed (shown with a "?"), or none fitted: until you move or confirm it. */
+  readonly guessed?: boolean;
 }
 
 export interface TripItem extends TimestampedRecord {

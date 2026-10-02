@@ -197,6 +197,25 @@ describe("grouping things for you", () => {
     const group = (name) => items.find((item) => item.name.toLowerCase() === name)?.category;
     assert.deepEqual(["crocin", "brush", "almonds"].map(group), ["Medicines", "Toiletries", "Food & snacks"]);
   });
+  test("an unsure group shows a faint ?, Check guesses lets you change it, and the unsorted can be sorted", async () => {
+    const { page } = await thingsPage();
+    await page.say("brush, flurbo, soap");
+    await page.say("zorbax");
+    await page.waitFor(`[...document.querySelectorAll(".token")].some((token) => /flurbo/i.test(token.textContent) && token.querySelector(".token__guess"))`, "flurbo, placed by its neighbours, shows a ?");
+    assert.equal(await page.evaluate(`[...document.querySelectorAll(".token")].filter((token) => token.querySelector(".token__guess")).map((token) => token.querySelector(".token__name").textContent.toLowerCase()).join()`), "flurbo", "only the unsure one");
+    await page.waitFor(`document.querySelector('[data-act="check-guesses"]')?.textContent.trim() === "Check 1 guess" && document.querySelector('[data-act="sort-unsorted"]')?.textContent.trim() === "Sort 1 unsorted"`, "Both offers appear, counted.");
+    await page.click('[data-act="check-guesses"]');
+    await page.sheetOpen("The guesses open.");
+    await page.evaluate(`(() => { const select = document.querySelector('dialog[open] select'); select.value = "Kitchen"; return true; })()`);
+    await page.evaluate(`document.querySelector("dialog[open] form").requestSubmit() ?? true`);
+    await page.until(async () => (await page.stored()).items.find((item) => item.name.toLowerCase() === "flurbo")?.category === "Kitchen", "The changed group is saved.");
+    const flurbo = (await page.stored()).items.find((item) => item.name.toLowerCase() === "flurbo");
+    assert.equal(flurbo.guessed, undefined, "and is yours now");
+    await page.waitFor(`!document.querySelector('[data-act="check-guesses"]')`, "Nothing left to check.");
+    // Nothing fits zorbax yet: the offer says so and changes nothing.
+    await page.click('[data-act="sort-unsorted"]');
+    await page.waitFor(`document.querySelector(".toast")?.textContent.includes("Nothing fits a group yet")`, "It says nothing fits yet.");
+  });
   test("switched off in Settings, new things wait in Miscellaneous; a heading still files them", async () => {
     const { page, trip } = await thingsPage();
     await page.go("#/settings", "settings");

@@ -132,6 +132,46 @@ describe("filing things", () => {
   });
 });
 
+describe("guesses you can check, and unsorted things you can sort", () => {
+  const journey = async () => {
+    const app = freshApp();
+    const trip = await app.trips.create({ name: "Goa", kind: "short", startDate: "2026-10-01", endDate: "2026-10-03" });
+    const item = async (name) => (await app.library.examples()).find((each) => each.name.toLowerCase() === name);
+    return { app, trip, item };
+  };
+  test("a sure group is no guess; an unsure one, or none, is marked until you move or confirm it", async () => {
+    const { app, trip, item } = await journey();
+    await app.packing.addDrafts(trip.id, [{ name: "almonds" }, { name: "brush" }, { name: "flurbo" }, { name: "soap" }]);
+    assert.equal((await item("almonds")).guessed, undefined, "almonds: sure");
+    assert.deepEqual([(await item("flurbo")).category, (await item("flurbo")).guessed], ["Toiletries", true], "flurbo: its neighbours' group, asked");
+    await app.packing.addDrafts(trip.id, [{ name: "zorbax" }]);
+    assert.deepEqual([(await item("zorbax")).category, (await item("zorbax")).guessed], ["Miscellaneous", true], "nothing fits: unsorted");
+    await app.packing.addDrafts(trip.id, [{ name: "quibble" }], "Gifts");
+    assert.equal((await item("quibble")).guessed, undefined, "a group you name is no guess");
+    await app.library.update((await item("flurbo")).id, { name: "flurbo", category: "Kitchen" });
+    assert.deepEqual([(await item("flurbo")).category, (await item("flurbo")).guessed], ["Kitchen", undefined], "moved by you: yours");
+  });
+  test("checking confirms the guesses; sorting proposes groups for the unsorted, applies the ones chosen, and undoes", async () => {
+    const { app, trip, item } = await journey();
+    await app.packing.addDrafts(trip.id, [{ name: "brush" }, { name: "flurbo" }, { name: "soap" }]);
+    assert.equal(await app.library.confirmGroups([(await item("flurbo")).id]), 1);
+    assert.equal((await item("flurbo")).guessed, undefined);
+    await app.packing.addDrafts(trip.id, [{ name: "zorbax" }]);
+    assert.deepEqual(await app.library.sortProposals(), [], "nothing fits yet");
+    // You file a thing like it; now the unsorted one fits there too.
+    await app.packing.addDrafts(trip.id, [{ name: "zorbax cream" }], "Skin");
+    const proposals = await app.library.sortProposals();
+    assert.deepEqual(proposals.map(({ name, group }) => [name, group]), [["zorbax", "Skin"]]);
+    const before = await app.library.applyGroups(proposals.map(({ itemId, group }) => ({ itemId, group })));
+    assert.deepEqual([(await item("zorbax")).category, (await item("zorbax")).guessed], ["Skin", undefined]);
+    await app.library.restoreItems(before);
+    assert.deepEqual([(await item("zorbax")).category, (await item("zorbax")).guessed], ["Miscellaneous", true], "undone exactly");
+    // A thing you put in Miscellaneous yourself is never proposed.
+    await app.library.update((await item("zorbax")).id, { name: "zorbax", category: "Miscellaneous" });
+    assert.deepEqual(await app.library.sortProposals(), []);
+  });
+});
+
 describe("the + bar is one line", () => {
   test("no block of lists: semicolons part things as commas do, and each line means what it says", () => {
     assert.equal(parseCapture("brush; soap; paste", LABELLED_CONTEXT).items.length, 3);

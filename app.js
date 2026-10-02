@@ -1249,7 +1249,7 @@
     [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note", "completedAt"] },
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
-    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity"] },
+    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity", "guessed"] },
     [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe", "toGet", "position"] },
     [STORES.people]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: ["phone", "email", "otherContact", "socialLink", "notes"] },
     [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote", "fromPlanId"] },
@@ -1340,7 +1340,7 @@
     if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt"].includes(field)) return isInstant(value);
     if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
     if (field === "timeZone") return isTimeZone(value);
-    if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "maybe", "toGet", "allDay"].includes(field)) return typeof value === "boolean";
+    if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "guessed", "maybe", "toGet", "allDay"].includes(field)) return typeof value === "boolean";
     if (field === "budgetAmount") return isNonNegativeNumber(value);
     if (field === "amount") return isPositiveNumber(value);
     if (field === "position") return Number.isInteger(value) && Number(value) >= 0 && Number(value) < 1e5;
@@ -3699,13 +3699,13 @@
       return guess;
     };
     const groupLine = (names) => {
-      const guesses = names.map(groupFor);
-      return guesses.map((guess, index) => {
+      const guesses2 = names.map(groupFor);
+      return guesses2.map((guess, index) => {
         if (guess) return guess;
         const votes = /* @__PURE__ */ new Map();
         let weight = 0;
         for (let offset = -NEIGHBOURS; offset <= NEIGHBOURS; offset += 1) {
-          const other = offset ? guesses[index + offset] : void 0;
+          const other = offset ? guesses2[index + offset] : void 0;
           if (!other) continue;
           const each = 1 / Math.abs(offset);
           weight += each;
@@ -3713,7 +3713,7 @@
         }
         const [top] = [...votes.entries()].sort((x, y) => y[1] - x[1]);
         if (top && weight >= 1.5 && top[1] >= LINE_SHARE * weight) return { group: top[0], sure: false, by: "line" };
-        const others = guesses.filter((other, at) => at !== index && other);
+        const others = guesses2.filter((other, at) => at !== index && other);
         const count = /* @__PURE__ */ new Map();
         for (const other of others) if (other) count.set(other.group, (count.get(other.group) ?? 0) + 1);
         const [most] = [...count.entries()].sort((x, y) => y[1] - x[1]);
@@ -7706,11 +7706,13 @@
       const name = this.validateName(input.name);
       const quantity = this.validateQuantity(input.quantity);
       const library = await this.itemRepository.list();
-      const category = ItemCategories.normalize(input.category?.trim() || groupsFor([name], library)[0]?.group, (message) => new PackingValidationError(message));
+      const guess = input.category?.trim() ? void 0 : groupsFor([name], library)[0];
+      const category = ItemCategories.normalize(input.category?.trim() || guess?.group, (message) => new PackingValidationError(message));
+      const unsure = !input.category?.trim() && groupingSettings().automatic && !guess?.sure;
       const itemIndex = Reusable.indexByName(library, (candidate) => candidate.name);
       const resolved = await Reusable.resolveByName(name, itemIndex, () => {
         const timestamp = Records.now();
-        return { id: Records.createId("item"), name, category, createdAt: timestamp, updatedAt: timestamp };
+        return { id: Records.createId("item"), name, category, createdAt: timestamp, updatedAt: timestamp, ...unsure ? { guessed: true } : {} };
       }, (item2) => this.itemRepository.save(item2));
       const item = resolved.record;
       const tripItems = await this.tripItemRepository.listForTrip(tripId);
@@ -7815,8 +7817,10 @@
           const at = times[index] ?? Records.now();
           let item = itemsByKey.get(Text.key(name));
           if (!item) {
-            const category = ItemCategories.normalize(groupName ?? guessed[index]?.group ?? (groupingSettings().automatic ? draft.category : void 0), fail);
-            item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
+            const guess = guessed[index];
+            const category = ItemCategories.normalize(groupName ?? guess?.group ?? (groupingSettings().automatic ? draft.category : void 0), fail);
+            const unsure = !groupName && !draft.category && groupingSettings().automatic && !guess?.sure;
+            item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...unsure ? { guessed: true } : {} };
             itemsByKey.set(Text.key(name), item);
             itemWrites.set(item.id, item);
           } else if (groupName && Text.key(ItemCategories.value(item)) !== Text.key(groupName)) {
@@ -7913,7 +7917,7 @@
         if (line.group?.trim()) continue;
         groupsFor(line.items.map((draft) => draft.name), items).forEach((guess, index) => {
           const draft = line.items[index];
-          if (guess && draft) guessed.set(Text.key(draft.name), guess.group);
+          if (guess && draft) guessed.set(Text.key(draft.name), guess);
         });
       }
       for (const line of lines) {
@@ -7938,8 +7942,10 @@
         let item = itemsByKey.get(Text.key(name));
         let regrouped = false;
         if (!item) {
-          const category = ItemCategories.normalize(group ?? guessed.get(Text.key(name)) ?? (groupingSettings().automatic ? draft.category : void 0), fail);
-          item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
+          const guess = guessed.get(Text.key(name));
+          const category = ItemCategories.normalize(group ?? guess?.group ?? (groupingSettings().automatic ? draft.category : void 0), fail);
+          const unsure = !group && !draft.category && groupingSettings().automatic && !guess?.sure;
+          item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...unsure ? { guessed: true } : {} };
           itemsByKey.set(Text.key(name), item);
           itemWrites.set(item.id, item);
         } else if (group && Text.key(ItemCategories.value(item)) !== Text.key(group)) {
@@ -8051,9 +8057,51 @@
     async update(id, input) {
       const existing = await Records.require(this.items.get(id), "Item not found.");
       const normalized = await this.normalize({ essential: existing.essential ?? false, defaultQuantity: existing.defaultQuantity, ...input }, id);
-      const item = Records.patch(existing, { ...normalized, updatedAt: Records.now() });
+      const item = Records.patch(existing, { ...normalized, guessed: void 0, updatedAt: Records.now() });
       await this.items.save(item);
       return item;
+    }
+    /** Your groups for these things are right as they stand: their guesses become yours. */
+    async confirmGroups(ids) {
+      const wanted = new Set(ids);
+      const timestamp = Records.now();
+      const confirmed = (await this.items.list()).filter((item) => wanted.has(item.id) && item.guessed).map((item) => Records.patch(item, { guessed: void 0, updatedAt: timestamp }));
+      await this.tripItems.saveBatch(confirmed, []);
+      return confirmed.length;
+    }
+    /**
+     * Sort my unsorted things: for things the app left in Miscellaneous (never one you put there),
+     * the group each now fits, by the things you have grouped since. Nothing is changed.
+     */
+    async sortProposals(ids) {
+      const items = await this.items.list();
+      const within = ids ? new Set(ids) : void 0;
+      const unsorted = items.filter((item) => item.guessed && ItemCategories.value(item) === "Miscellaneous" && (!within || within.has(item.id)));
+      return unsorted.flatMap((item) => {
+        const guess = groupsFor([item.name], items.filter((other) => other.id !== item.id))[0];
+        return guess ? [{ itemId: item.id, name: item.name, group: guess.group }] : [];
+      });
+    }
+    /** Moves things into groups in one step, as the person chose; returns how they were, for Undo. */
+    async applyGroups(moves) {
+      const fail = (message) => new ResourceValidationError(message);
+      const items = await this.items.list();
+      const byId = new Map(items.map((item) => [item.id, item]));
+      const timestamp = Records.now();
+      const before = [];
+      const after = [];
+      for (const { itemId, group } of moves) {
+        const item = byId.get(itemId);
+        if (!item) continue;
+        before.push(item);
+        after.push(Records.patch(item, { category: matchCategory(ItemCategories.normalize(group, fail), items), guessed: void 0, updatedAt: timestamp }));
+      }
+      await this.tripItems.saveBatch(after, []);
+      return before;
+    }
+    /** Puts things back exactly as they were (for Undo). */
+    async restoreItems(items) {
+      await this.tripItems.saveBatch(items, []);
     }
     async setEssential(id, essential) {
       const existing = await Records.require(this.items.get(id), "Item not found.");
@@ -13277,7 +13325,7 @@
         html`Tap the guess to call it something else (a to-do instead of a plan), or the journey's name to send it to another journey.`,
         html`The <strong>+</strong> opens the bar; while it's open it turns into <strong>×</strong>, which clears what you wrote and closes it.`,
         html`It knows people too: <em>met Ana at the café</em> is someone met; <em>meet Ravi friday 5pm</em> is someone to meet, a plan with them in it. <em>hope to…</em> is an intention for the journey; <em>… daily</em> is a habit.`,
-        html`A whole line becomes a group: a heading, a colon or dash, then things with commas. Paste a whole list from your notes and each line keeps its own group. Things you don't put under a heading go where they fit, your own groups first; the hint shows where, with a <strong>?</strong> where it isn't sure. Switch it off in Settings to group everything yourself.`,
+        html`A whole line becomes a group: a heading, a colon or dash, then things with commas. Or just dump things in a line, commas or not: each goes where it fits, your own groups first. The hint shows where, with a <strong>?</strong> where it isn't sure; <strong>Check guesses</strong> and <strong>Sort unsorted</strong> on the list tidy up later. Switch it off in Settings to group everything yourself.`,
         html`Write times and days loosely: <em>dinner at 8</em>, <em>lunch at noon</em>, <em>in 2 days</em>, <em>the 12th</em>, <em>next week</em>, <em>spent 450 on taxi yesterday</em>. A small slip like <em>fridya</em> is fine. When a line could mean two things, like <em>dinner 8</em> (eight o'clock or eight spent) or <em>next friday</em> said early in the week (this Friday or the one after), the other reading waits under the guess, one tap away.`,
         html`Ask it, too: <em>how much did I spend on food</em>, <em>what's tomorrow</em>, <em>what's left to pack</em>, <em>what do I still owe</em>, <em>who am I meeting</em>. The answer shows in the bar and nothing is saved; Enter opens the part it came from. Add <em>in Goa</em> to ask about another journey. <em>open</em>, <em>go to</em> or <em>show</em> takes you somewhere: <em>open Goa</em>, <em>open money</em>, <em>go to settings</em>. Only a line that begins like a question or a jump is one; anything else is kept, and the kinds beneath turn any line, a question too, into a note, a plan or anything else.`,
         html`It makes more than lines on a journey: <em>new journey Goa 12-18 oct</em> starts a journey; <em>passport Z1234567 expires 2031</em> keeps a document; <em>did yoga</em> or <em>stretched</em> ticks a habit you keep; <em>visited the fort</em> remembers a place; <em>budget 20k</em> sets the budget; <em>…, remind me 30 min before</em> puts a reminder on a plan. Each needs its words; otherwise a line means what it always did, and the new kind is offered beneath it.`,
@@ -14198,8 +14246,10 @@
     const { item, tripItem } = entry;
     const maybe = Boolean(tripItem.maybe);
     const toGet = Boolean(tripItem.toGet) && !done;
+    const guess = Boolean(item.guessed) && item.category.trim() !== "" && item.category !== "Miscellaneous";
     const label2 = [
       item.name,
+      guess ? "group guessed" : "",
       tripItem.quantity > 1 ? `${tripItem.quantity}` : "",
       maybe ? "not decided yet" : "",
       toGet ? "still to get" : "",
@@ -14212,7 +14262,93 @@
         <span class="token__name">${item.name}</span>
         ${tripItem.quantity > 1 ? html`<span class="token__qty" aria-hidden="true">×${tripItem.quantity}</span>` : ""}
         ${tripItem.location ? html`<span class="token__at" aria-hidden="true">${icon("pin", "icon icon--token")}</span>` : ""}
+        ${guess ? html`<span class="token__guess" aria-hidden="true">?</span>` : ""}
     </button>`;
+  }
+  function guesses(journey) {
+    const entries = journey.packing.entries.filter((entry) => entry.item.guessed);
+    return {
+      guessed: entries.filter((entry) => entry.item.category.trim() && entry.item.category !== "Miscellaneous"),
+      unsorted: entries.filter((entry) => !entry.item.category.trim() || entry.item.category === "Miscellaneous")
+    };
+  }
+  function openGuesses(context, journey, onDone) {
+    const { guessed } = guesses(journey);
+    const groups = ItemCategories.list(journey.packing.entries.map((entry) => entry.item)).filter((group) => group !== "Miscellaneous");
+    openSheet({
+      title: "Check the guesses",
+      body: html`<form class="form guess-form">
+            <p class="card__sub">Grouped for you, not surely. Change any that are wrong; the rest stay as they are.</p>
+            <div class="guess-list">${guessed.map((entry) => html`<label class="guess-row"><span class="guess-row__name">${entry.item.name}</span>
+                <select name="${entry.item.id}" aria-label="Group for ${entry.item.name}">${[.../* @__PURE__ */ new Set([entry.item.category, ...groups, "Miscellaneous"])].map((group) => html`<option value="${group}" ${group === entry.item.category ? "selected" : ""}>${group}</option>`)}</select>
+            </label>`)}</div>
+            <div class="sheet__actions"><button class="btn btn--primary" type="submit">Done</button></div>
+        </form>`,
+      async onSubmit(form2) {
+        const moves = guessed.flatMap((entry) => {
+          const group = formValue(form2, entry.item.id);
+          return group && group !== entry.item.category ? [{ itemId: entry.item.id, group }] : [];
+        });
+        const moved = new Set(moves.map((move) => move.itemId));
+        try {
+          const before = await context.deps.library.applyGroups(moves);
+          await context.deps.library.confirmGroups(guessed.filter((entry) => !moved.has(entry.item.id)).map((entry) => entry.item.id));
+          context.changed();
+          await onDone();
+          haptic([6, 30, 10]);
+          toast(moves.length ? `${plural2(moves.length, "thing")} moved, the rest kept` : "All kept as they are", moves.length ? {
+            label: "Undo",
+            run: async () => {
+              await context.deps.library.restoreItems(before);
+              context.changed();
+              await onDone();
+            }
+          } : void 0, "good");
+          return true;
+        } catch (error) {
+          toast(errorMessage(error), void 0, "bad");
+          return false;
+        }
+      }
+    });
+  }
+  async function openSort(context, journey, onDone) {
+    const { unsorted } = guesses(journey);
+    const proposals = await context.deps.library.sortProposals(unsorted.map((entry) => entry.item.id));
+    if (!proposals.length) {
+      toast("Nothing fits a group yet. Move one by hand and the rest learn from it.");
+      return;
+    }
+    openSheet({
+      title: "Sort unsorted things",
+      body: html`<form class="form guess-form">
+            <p class="card__sub">${plural2(proposals.length, "thing")} now fit${proposals.length === 1 ? "s" : ""} a group. Untick any you'd rather leave.</p>
+            <div class="guess-list">${proposals.map((proposal) => html`<label class="guess-row guess-row--tick"><input type="checkbox" name="move" value="${proposal.itemId}" checked>
+                <span class="guess-row__name">${proposal.name}</span><span class="guess-row__to">${icon("arrow", "icon icon--xs")} ${proposal.group}</span>
+            </label>`)}</div>
+            <div class="sheet__actions"><button class="btn btn--primary" type="submit">Sort</button></div>
+        </form>`,
+      async onSubmit(form2) {
+        const chosen = new Set([...form2.querySelectorAll('input[name="move"]:checked')].map((input) => input.value));
+        const moves = proposals.filter((proposal) => chosen.has(proposal.itemId)).map(({ itemId, group }) => ({ itemId, group }));
+        if (!moves.length) return true;
+        try {
+          const before = await context.deps.library.applyGroups(moves);
+          context.changed();
+          await onDone();
+          haptic([6, 30, 10]);
+          toast(`${plural2(moves.length, "thing")} sorted`, { label: "Undo", run: async () => {
+            await context.deps.library.restoreItems(before);
+            context.changed();
+            await onDone();
+          } }, "good");
+          return true;
+        } catch (error) {
+          toast(errorMessage(error), void 0, "bad");
+          return false;
+        }
+      }
+    });
   }
   function suitcase(things) {
     const parts2 = things.groups.filter((group) => group.total > 0);
@@ -14807,8 +14943,11 @@
     thingsActions(journey) {
       const packedCount = journey.packing.summary.counts.packed;
       const setOff = journey.things.mode === "pack" && packedCount > 0 && (journey.phase === "before" || journey.phase === "away");
+      const { guessed, unsorted } = guesses(journey);
       return html`<div class="things__actions">
             ${this.checkPill(journey)}
+            ${guessed.length ? html`<button class="btn btn--soft btn--small" type="button" data-act="check-guesses">Check ${plural2(guessed.length, "guess", "guesses")}</button>` : ""}
+            ${unsorted.length ? html`<button class="btn btn--soft btn--small" type="button" data-act="sort-unsorted">Sort ${unsorted.length} unsorted</button>` : ""}
             ${setOff ? html`<button class="btn btn--primary btn--small" type="button" data-act="set-off">${icon("leave", "icon icon--sm")} Set off with ${plural2(packedCount, "thing")}</button>` : ""}
         </div>`;
     }
@@ -14997,6 +15136,12 @@
             return;
           case "page":
             openPage(this.context, journey, () => this.refresh());
+            return;
+          case "check-guesses":
+            openGuesses(this.context, journey, () => this.refresh());
+            return;
+          case "sort-unsorted":
+            await openSort(this.context, journey, () => this.refresh());
             return;
           case "to-group":
             haptic(4);
@@ -15792,11 +15937,11 @@
       const names = drafts.map((draft) => draft.name);
       const automatic = groupingSettings().automatic;
       const kept = new Map(this.examples.map((item) => [item.name.toLocaleLowerCase(), item.category]));
-      const guesses = groupsFor(names, this.examples);
+      const guesses2 = groupsFor(names, this.examples);
       const groups = [];
       names.forEach((name, index) => {
         const own = kept.get(name.toLocaleLowerCase());
-        const guess = guesses[index];
+        const guess = guesses2[index];
         const fallback = automatic ? drafts[index]?.category : void 0;
         const group = own?.trim() || (guess ? `${guess.group}${guess.sure ? "" : "?"}` : fallback);
         if (group && !groups.includes(group)) groups.push(group);

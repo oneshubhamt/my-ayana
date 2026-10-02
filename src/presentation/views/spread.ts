@@ -1,7 +1,8 @@
 import { mouseFirst } from "../device";
-import { Routes, listText, parseList, THINGS_MODES, type JourneyModel, type ListResult, type PackingEntry, type ThingsGroup, type ThingsMode, type ThingsView } from "../../application";
+import { ItemCategories, Routes, listText, parseList, THINGS_MODES, type JourneyModel, type ListResult, type PackingEntry, type ThingsGroup, type ThingsMode, type ThingsView } from "../../application";
 import type { ScreenContext } from "../contracts";
 import { errorMessage, formValue, haptic, html, type SafeHtml } from "../dom";
+import { plural } from "../format";
 import { icon } from "../icons";
 import { openSheet, toast } from "../ui";
 
@@ -78,8 +79,11 @@ export function token(entry: PackingEntry, done: boolean, inert = false): SafeHt
     const { item, tripItem } = entry;
     const maybe = Boolean(tripItem.maybe);
     const toGet = Boolean(tripItem.toGet) && !done;
+    // Grouped for you, not surely: a faint "?" until you move or confirm it.
+    const guess = Boolean(item.guessed) && item.category.trim() !== "" && item.category !== "Miscellaneous";
     const label = [
         item.name,
+        guess ? "group guessed" : "",
         tripItem.quantity > 1 ? `${tripItem.quantity}` : "",
         maybe ? "not decided yet" : "",
         toGet ? "still to get" : "",
@@ -92,7 +96,99 @@ export function token(entry: PackingEntry, done: boolean, inert = false): SafeHt
         <span class="token__name">${item.name}</span>
         ${tripItem.quantity > 1 ? html`<span class="token__qty" aria-hidden="true">×${tripItem.quantity}</span>` : ""}
         ${tripItem.location ? html`<span class="token__at" aria-hidden="true">${icon("pin", "icon icon--token")}</span>` : ""}
+        ${guess ? html`<span class="token__guess" aria-hidden="true">?</span>` : ""}
     </button>`;
+}
+
+/** The things on this journey grouped for you but not surely, and those left unsorted (never one you placed). */
+export function guesses(journey: JourneyModel): { readonly guessed: readonly PackingEntry[]; readonly unsorted: readonly PackingEntry[] } {
+    const entries = journey.packing.entries.filter((entry) => entry.item.guessed);
+    return {
+        guessed: entries.filter((entry) => entry.item.category.trim() && entry.item.category !== "Miscellaneous"),
+        unsorted: entries.filter((entry) => !entry.item.category.trim() || entry.item.category === "Miscellaneous"),
+    };
+}
+
+/**
+ * Check the guesses: each thing grouped for you but not surely, with its group to keep or change.
+ * Done keeps them as they now stand; every one becomes yours.
+ */
+export function openGuesses(context: ScreenContext, journey: JourneyModel, onDone: () => Promise<void>): void {
+    const { guessed } = guesses(journey);
+    const groups = ItemCategories.list(journey.packing.entries.map((entry) => entry.item)).filter((group) => group !== "Miscellaneous");
+    openSheet({
+        title: "Check the guesses",
+        body: html`<form class="form guess-form">
+            <p class="card__sub">Grouped for you, not surely. Change any that are wrong; the rest stay as they are.</p>
+            <div class="guess-list">${guessed.map((entry) => html`<label class="guess-row"><span class="guess-row__name">${entry.item.name}</span>
+                <select name="${entry.item.id}" aria-label="Group for ${entry.item.name}">${[...new Set([entry.item.category, ...groups, "Miscellaneous"])].map((group) => html`<option value="${group}" ${group === entry.item.category ? "selected" : ""}>${group}</option>`)}</select>
+            </label>`)}</div>
+            <div class="sheet__actions"><button class="btn btn--primary" type="submit">Done</button></div>
+        </form>`,
+        async onSubmit(form) {
+            const moves = guessed.flatMap((entry) => {
+                const group = formValue(form, entry.item.id);
+                return group && group !== entry.item.category ? [{ itemId: entry.item.id, group }] : [];
+            });
+            const moved = new Set(moves.map((move) => move.itemId));
+            try {
+                const before = await context.deps.library.applyGroups(moves);
+                await context.deps.library.confirmGroups(guessed.filter((entry) => !moved.has(entry.item.id)).map((entry) => entry.item.id));
+                context.changed();
+                await onDone();
+                haptic([6, 30, 10]);
+                toast(moves.length ? `${plural(moves.length, "thing")} moved, the rest kept` : "All kept as they are", moves.length ? {
+                    label: "Undo",
+                    run: async () => { await context.deps.library.restoreItems(before); context.changed(); await onDone(); },
+                } : undefined, "good");
+                return true;
+            }
+            catch (error) {
+                toast(errorMessage(error), undefined, "bad");
+                return false;
+            }
+        },
+    });
+}
+
+/**
+ * Sort my unsorted things: for things left in Miscellaneous because nothing fitted (never one you
+ * put there), the group each fits now, by what you have grouped since. Each can be left out.
+ */
+export async function openSort(context: ScreenContext, journey: JourneyModel, onDone: () => Promise<void>): Promise<void> {
+    const { unsorted } = guesses(journey);
+    const proposals = await context.deps.library.sortProposals(unsorted.map((entry) => entry.item.id));
+    if (!proposals.length) {
+        toast("Nothing fits a group yet. Move one by hand and the rest learn from it.");
+        return;
+    }
+    openSheet({
+        title: "Sort unsorted things",
+        body: html`<form class="form guess-form">
+            <p class="card__sub">${plural(proposals.length, "thing")} now fit${proposals.length === 1 ? "s" : ""} a group. Untick any you'd rather leave.</p>
+            <div class="guess-list">${proposals.map((proposal) => html`<label class="guess-row guess-row--tick"><input type="checkbox" name="move" value="${proposal.itemId}" checked>
+                <span class="guess-row__name">${proposal.name}</span><span class="guess-row__to">${icon("arrow", "icon icon--xs")} ${proposal.group}</span>
+            </label>`)}</div>
+            <div class="sheet__actions"><button class="btn btn--primary" type="submit">Sort</button></div>
+        </form>`,
+        async onSubmit(form) {
+            const chosen = new Set([...form.querySelectorAll<HTMLInputElement>('input[name="move"]:checked')].map((input) => input.value));
+            const moves = proposals.filter((proposal) => chosen.has(proposal.itemId)).map(({ itemId, group }) => ({ itemId, group }));
+            if (!moves.length) return true;
+            try {
+                const before = await context.deps.library.applyGroups(moves);
+                context.changed();
+                await onDone();
+                haptic([6, 30, 10]);
+                toast(`${plural(moves.length, "thing")} sorted`, { label: "Undo", run: async () => { await context.deps.library.restoreItems(before); context.changed(); await onDone(); } }, "good");
+                return true;
+            }
+            catch (error) {
+                toast(errorMessage(error), undefined, "bad");
+                return false;
+            }
+        },
+    });
 }
 
 /** The suitcase: one slim bar, a compartment per group, each filling as it's packed. */

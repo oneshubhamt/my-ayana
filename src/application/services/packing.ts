@@ -69,11 +69,13 @@ export class PackingService {
         const name = this.validateName(input.name);
         const quantity = this.validateQuantity(input.quantity);
         const library = await this.itemRepository.list();
-        const category = ItemCategories.normalize(input.category?.trim() || groupsFor([name], library)[0]?.group, (message) => new PackingValidationError(message));
+        const guess = input.category?.trim() ? undefined : groupsFor([name], library)[0];
+        const category = ItemCategories.normalize(input.category?.trim() || guess?.group, (message) => new PackingValidationError(message));
+        const unsure = !input.category?.trim() && groupingSettings().automatic && !guess?.sure;
         const itemIndex = Reusable.indexByName(library, (candidate) => candidate.name);
         const resolved = await Reusable.resolveByName<Item>(name, itemIndex, () => {
             const timestamp = Records.now();
-            return { id: Records.createId<ItemId>("item"), name, category, createdAt: timestamp, updatedAt: timestamp };
+            return { id: Records.createId<ItemId>("item"), name, category, createdAt: timestamp, updatedAt: timestamp, ...(unsure ? { guessed: true } : {}) };
         }, (item) => this.itemRepository.save(item));
         const item = resolved.record;
         const tripItems = await this.tripItemRepository.listForTrip(tripId);
@@ -187,8 +189,11 @@ export class PackingService {
                 const at = times[index] ?? Records.now();
                 let item = itemsByKey.get(Text.key(name));
                 if (!item) {
-                    const category = ItemCategories.normalize(groupName ?? guessed[index]?.group ?? (groupingSettings().automatic ? draft.category : undefined), fail);
-                    item = { id: Records.createId<ItemId>("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
+                    const guess = guessed[index];
+                    const category = ItemCategories.normalize(groupName ?? guess?.group ?? (groupingSettings().automatic ? draft.category : undefined), fail);
+                    // Grouped for you, but not surely (or nothing fitted): marked, until you move or confirm it.
+                    const unsure = !groupName && !draft.category && groupingSettings().automatic && !guess?.sure;
+                    item = { id: Records.createId<ItemId>("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...(unsure ? { guessed: true } : {}) };
                     itemsByKey.set(Text.key(name), item);
                     itemWrites.set(item.id, item);
                 }
@@ -283,12 +288,12 @@ export class PackingService {
         // The same thing written twice adds up, and stays where it was first written.
         const wanted = new Map<string, { draft: ListLine["items"][number]; group?: string }>();
         // A line written without a heading is grouped as a line: its things agree with each other.
-        const guessed = new Map<string, string>();
+        const guessed = new Map<string, { group: string; sure: boolean }>();
         for (const line of lines) {
             if (line.group?.trim()) continue;
             groupsFor(line.items.map((draft) => draft.name), items).forEach((guess, index) => {
                 const draft = line.items[index];
-                if (guess && draft) guessed.set(Text.key(draft.name), guess.group);
+                if (guess && draft) guessed.set(Text.key(draft.name), guess);
             });
         }
         for (const line of lines) {
@@ -315,8 +320,10 @@ export class PackingService {
             let item = itemsByKey.get(Text.key(name));
             let regrouped = false;
             if (!item) {
-                const category = ItemCategories.normalize(group ?? guessed.get(Text.key(name)) ?? (groupingSettings().automatic ? draft.category : undefined), fail);
-                item = { id: Records.createId<ItemId>("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at };
+                const guess = guessed.get(Text.key(name));
+                const category = ItemCategories.normalize(group ?? guess?.group ?? (groupingSettings().automatic ? draft.category : undefined), fail);
+                const unsure = !group && !draft.category && groupingSettings().automatic && !guess?.sure;
+                item = { id: Records.createId<ItemId>("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...(unsure ? { guessed: true } : {}) };
                 itemsByKey.set(Text.key(name), item);
                 itemWrites.set(item.id, item);
             }
@@ -424,9 +431,52 @@ export class ItemLibraryService {
     async update(id: ItemId, input: ItemInput): Promise<Item> {
         const existing = await Records.require(this.items.get(id), "Item not found.");
         const normalized = await this.normalize({ essential: existing.essential ?? false, defaultQuantity: existing.defaultQuantity, ...input }, id);
-        const item = Records.patch(existing, { ...normalized, updatedAt: Records.now() });
+        // Moved or renamed by you: its group is yours now, no longer a guess.
+        const item = Records.patch(existing, { ...normalized, guessed: undefined, updatedAt: Records.now() });
         await this.items.save(item);
         return item;
+    }
+    /** Your groups for these things are right as they stand: their guesses become yours. */
+    async confirmGroups(ids: readonly ItemId[]): Promise<number> {
+        const wanted = new Set(ids);
+        const timestamp = Records.now();
+        const confirmed = (await this.items.list()).filter((item) => wanted.has(item.id) && item.guessed).map((item) => Records.patch(item, { guessed: undefined, updatedAt: timestamp }));
+        await this.tripItems.saveBatch(confirmed, []);
+        return confirmed.length;
+    }
+    /**
+     * Sort my unsorted things: for things the app left in Miscellaneous (never one you put there),
+     * the group each now fits, by the things you have grouped since. Nothing is changed.
+     */
+    async sortProposals(ids?: readonly ItemId[]): Promise<{ readonly itemId: ItemId; readonly name: string; readonly group: string }[]> {
+        const items = await this.items.list();
+        const within = ids ? new Set(ids) : undefined;
+        const unsorted = items.filter((item) => item.guessed && ItemCategories.value(item) === "Miscellaneous" && (!within || within.has(item.id)));
+        return unsorted.flatMap((item) => {
+            const guess = groupsFor([item.name], items.filter((other) => other.id !== item.id))[0];
+            return guess ? [{ itemId: item.id, name: item.name, group: guess.group }] : [];
+        });
+    }
+    /** Moves things into groups in one step, as the person chose; returns how they were, for Undo. */
+    async applyGroups(moves: readonly { readonly itemId: ItemId; readonly group: string }[]): Promise<readonly Item[]> {
+        const fail = (message: string) => new ResourceValidationError(message);
+        const items = await this.items.list();
+        const byId = new Map(items.map((item) => [item.id, item]));
+        const timestamp = Records.now();
+        const before: Item[] = [];
+        const after: Item[] = [];
+        for (const { itemId, group } of moves) {
+            const item = byId.get(itemId);
+            if (!item) continue;
+            before.push(item);
+            after.push(Records.patch(item, { category: matchCategory(ItemCategories.normalize(group, fail), items), guessed: undefined, updatedAt: timestamp }));
+        }
+        await this.tripItems.saveBatch(after, []);
+        return before;
+    }
+    /** Puts things back exactly as they were (for Undo). */
+    async restoreItems(items: readonly Item[]): Promise<void> {
+        await this.tripItems.saveBatch(items, []);
     }
     async setEssential(id: ItemId, essential: boolean): Promise<Item> {
         const existing = await Records.require(this.items.get(id), "Item not found.");

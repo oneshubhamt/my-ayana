@@ -865,6 +865,9 @@ body.is-dragging { -webkit-user-select: none; user-select: none; cursor: grabbin
 .icon--token { width: 13px; height: 13px; stroke-width: 2.4; }
 .token__qty { font-size: .78rem; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .token__at { display: grid; color: var(--ink-3); }
+/* Grouped for you, not surely: a faint question until it's moved or confirmed. */
+.token__guess { font-size: .72rem; font-weight: 600; color: var(--ink-3); opacity: .8; margin-left: -1px; }
+.token.is-done .token__guess { color: inherit; opacity: .6; }
 .token.is-done { background: var(--accent); color: var(--on-accent); box-shadow: none; }
 .token.is-done .token__mark { width: 13px; margin-right: 0; }
 .token.is-done .token__qty, .token.is-done .token__at { color: inherit; opacity: .75; }
@@ -894,6 +897,16 @@ body.is-dragging { -webkit-user-select: none; user-select: none; cursor: grabbin
 .page-form__legend span { padding: 1px 7px; border-radius: 6px; background: var(--paper-deep); color: var(--ink-2); font-weight: 600; white-space: nowrap; }
 .page-form__changes { flex: 1 1 140px; color: var(--ink-2); font-size: .88rem; }
 .sheet--page.is-removing .page-form__changes { color: var(--warn); }
+
+/* Check the guesses, sort the unsorted: one row a thing, its group beside it. */
+.guess-form { display: grid; gap: 14px; }
+.guess-list { display: grid; gap: 2px; max-height: 55vh; overflow-y: auto; }
+.guess-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 2px; border-bottom: 1px solid var(--line); }
+.guess-row:last-child { border-bottom: 0; }
+.guess-row__name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 550; }
+.guess-row select { flex: 0 1 46%; min-height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); padding: 0 8px; font: inherit; font-size: .9rem; }
+.guess-row__to { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: .9rem; white-space: nowrap; }
+.guess-row--tick input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 
 .things__all-done { display: flex; align-items: center; gap: 8px; color: var(--good); font-weight: 600; }
 

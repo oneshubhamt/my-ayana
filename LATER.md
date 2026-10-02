@@ -24,6 +24,7 @@ Ideas to come back to, kept here so they aren't lost. None of this has been audi
 ## The + bar's reader
 
 - **The journey's phase as a prior.** Small, visible cost shifts by where a journey stands: things to pack are likelier before leaving, spending and plans while away, the journal once home.
+- **Runs of things without commas, and dictated lists**, are the weakest part of reading things: on blind dumps the + bar finds 61% of the things (the cut alone 79%; lines with commas 88%). The likeliest gains: learn the cut's few costs from the corrections people make (moving or renaming a piece), as the reader's cost table is learned; and read more of dictation's openings by their grammar.
 - **If the app ever grows slow, then and only then.** Today a keystroke is read in 0.4 ms at the median and 4.3 ms at the 95th percentile with 10,000 records (about 30 months of heavy use), inside a phone's frame, and a test holds it there (`qa/perf/reader.mjs`). Should a budget ever fail as the app grows, the options, roughly in order of cost: build the records index in idle time (`requestIdleCallback`) rather than when the bar opens; read in a web worker, so the page never waits on the reader; keep the index across sessions; and, much later if ever, the reader rewritten in Rust and compiled to WebAssembly. None of this is to be considered until a measurement asks for it.
 
 ## What the + bar's test lines show the app can't do yet
