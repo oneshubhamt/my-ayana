@@ -554,6 +554,25 @@ The conversation, round by round, so nothing is lost.
 - **The screen feels static.** No insects, no drifting things. These can come later, not now.
 - **The memory stars look like ordinary stars.** The journal's stars in the sky of memories are dull and cannot be told apart from the background, so nothing says they can be tapped or that they mean something. They need their own life (a twinkle, or some other gentle sign) that says *these are yours, touch one*.
 
+**Round 8: the arc becomes the sun's real course (direction chosen; details open, not built).** Chosen from three ways to stop the arc and the sun looking alike. The arc is no longer a symbol drawn beside the sun: it *is* the sun's course across the sky today, there. That is literally an *ayana*, so the name and the picture finally say the same thing.
+- **The arc is today's true course of the sun,** from sunrise to sunset, in the projection of §6. Its shape is the season: high and long in summer, low and short in winter. The sun always rides exactly on it, so there is only ever one arc.
+- **The sun comes up properly.** The opening draws the arc by the sun travelling it, from sunrise to where the sun is now, so the course appears as the sun makes it. Travelled: glowing in the journey's hue. Ahead: faint and dotted.
+- **The arc's feet are sunrise and sunset**, with their times in small type, replacing the journey's dates there.
+- **At night the arc belongs to the moon.** The rule: the arc is the course of whichever light rules the sky now.
+  - **Night with the moon up:** the arc is the moon's course tonight, rise to set, and the moon rides on it.
+  - **Before the moon rises:** its coming course shows faint and dotted, with its rising time at its foot.
+  - **The moon won't rise before dawn:** there is no arc, only stars.
+  - **Twilight:** the sun's arc fades as the sky darkens and the moon's grows in, and the reverse at dawn.
+  - **The moon by day:** drawn at its true place, pale, without a course (the sun's arc rules).
+- **Polar days and nights:** the midnight sun's course runs edge to edge all day. In polar night, the moon's course alone.
+- **The sky of memories:** the arc is the course of the moon on the last night there, with that moon on it and the journal's constellation above.
+- **The traveller dot goes; the sun (or moon) is the traveller now.** Open: how the journey's days show. Options:
+  - the eyebrow alone (*Day 3 of 6*);
+  - a quiet row of day beads along the horizon line, today lit, each one opening its day;
+  - the beads only in the slim bar.
+- **Open: the journey's dates** now that the feet carry sunrise and sunset. Options: a small line under the title again, or only in Days.
+- **Rules kept:** the two-clocks rule still holds. The arc shows only today's sky, never journey progress, so the sun's place and the journey's never contradict.
+
 ## 18. Order of work, and later
 
 1. **Prototype page** (done: [`prototypes/hero.html`](prototypes/hero.html)), outside the app, to settle the look before touching the app:
