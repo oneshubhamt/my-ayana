@@ -1,7 +1,7 @@
 import { daysIn, fixSlips, onTheClock, whenIn } from "../capture";
 import { Temporal } from "../foundation";
 import { costOf, type Feature } from "./costs";
-import { formsOf, goes, type WordForm } from "./forms";
+import { formsOf, goes, verbSlipOf, type WordForm } from "./forms";
 import type { ReaderContext } from "./reading";
 import { grammarOf, LONGEST_CUE, rolesOf, type CueRole, type GrammarRole } from "./vocabulary";
 
@@ -48,6 +48,8 @@ export type PieceValue =
     | { readonly kind: "duration" }
     | { readonly kind: "cue"; readonly phrase: string; readonly role: CueRole }
     | { readonly kind: "name"; readonly name: string; readonly known: boolean }
+    /** How to reach someone: a phone number or an email address, by its shape. */
+    | { readonly kind: "contact" }
     /** The shape of a sentence ("we loved", "the sunset was") or of a question ("what time", "is the"). */
     | { readonly kind: "shape"; readonly shape: "clause" | "question" };
 
@@ -69,7 +71,7 @@ export interface Lattice {
     readonly from: readonly (readonly Piece[])[];
 }
 
-const TOKEN = /[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—]|\s-\s|[✓✔@#₹$€£¥]/gu;
+const TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—]|\s-\s|[✓✔@#₹$€£¥]/gu;
 const MARK = /^(?:[,;:?!()–—]|\s-\s)$/;
 const AMOUNT = /^(?:(₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(₹|rs\.?|inr|usd|eur|gbp|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)?$/i;
 const COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
@@ -100,6 +102,10 @@ const NUMBER_WORDS: Readonly<Record<string, number>> = {
 };
 const SCALES: Readonly<Record<string, number>> = { hundred: 100, thousand: 1000, lakh: 100000, lakhs: 100000 };
 const AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;
+/** A phone number (ten digits or more, perhaps with a country code) or an email address. */
+const CONTACT = /^(?:\+?\d{10,13}|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
+/** Times of day said by the sun: "fort at sunrise". */
+const SUN_HOURS: Readonly<Record<string, number>> = { sunrise: 6, dawn: 6, sunset: 18, dusk: 18 };
 
 export function tokenize(text: string): Token[] {
     return [...text.matchAll(TOKEN)].map((match) => {
@@ -137,7 +143,8 @@ function spokenNumber(tokens: readonly Token[], from: number): { value: number; 
 function amountSize(value: number): Feature[] {
     // A sum with cents ("3.50") is written as money is, whatever its size.
     if (!Number.isInteger(value)) return [];
-    return value < 10 ? ["amount.small"] : value < 100 ? ["amount.tens"] : [];
+    // A bare number of seven digits or more is likelier a phone number or a reference than a sum.
+    return value < 10 ? ["amount.small"] : value < 100 ? ["amount.tens"] : value >= 1_000_000 ? ["amount.huge"] : [];
 }
 
 /**
@@ -188,7 +195,10 @@ export function scan(text: string, context: ReaderContext): Lattice {
         }
         return false;
     });
-    const listed = writtenAsList(tokens);
+    // A list, or a line that says what follows is to pack ("pack my sunglasses and the beach towel"): its words are things.
+    const firstWord = tokens.findIndex((token) => !token.mark && !grammarOf(token.lower).every((role) => role === "filler") || (!token.mark && !grammarOf(token.lower).length));
+    const packing = firstWord >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(firstWord, firstWord + length).map((token) => token.lower).join(" ")).includes("pack"));
+    const listed = writtenAsList(tokens) || packing;
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     const meetsSomeone = (at: number) => rolesOf(word(at)).some((role) => role === "met" || role === "meet") || word(at) === "with";
 
@@ -202,7 +212,12 @@ export function scan(text: string, context: ReaderContext): Lattice {
         }
         const strong = strongCue[from] ?? false;
         const grammar = grammarOf(token.lower);
-        const form = formsOf(token.lower);
+        // A word's form: by its ending; or, where an instruction's verb stands (first, or after "need to")
+        // and before "the", "my", "a", a verb ("water the plants"); or a slip of a verb ("bok cab").
+        const leading = tokens.slice(0, from).every((each) => grammarOf(each.lower).every((role) => role === "filler" || role === "subject")) || rolesOf(word(from - 1)).includes("task") || rolesOf(`${word(from - 2)} ${word(from - 1)}`).includes("task");
+        const slipOf = leading ? verbSlipOf(token.lower) : undefined;
+        const placed = leading && !grammar.length && !rolesOf(token.lower).length && /^[a-z]+$/.test(token.lower) && /^(?:the|my|our|your|his|her|their|them|him)$/.test(word(from + 1));
+        const form: readonly WordForm[] = formsOf(token.lower).length ? formsOf(token.lower) : slipOf || placed ? ["base"] : [];
         const filler = grammar.length > 0 && grammar.every((role) => role === "filler");
         const asks = from === 0 && (grammar.includes("question") || (grammar.includes("helper") && grammarOf(word(1)).some((role) => role === "subject" || role === "determiner")));
         pieces.push(piece(from, from + 1, {
@@ -210,7 +225,7 @@ export function scan(text: string, context: ReaderContext): Lattice {
             ...(strong ? { cue: true } : {}),
             ...(grammar.length ? { grammar } : {}),
             ...(form.length ? { form } : {}),
-            ...(form.includes("base") && goes(token.lower) ? { goes: true } : {}),
+            ...(form.includes("base") && goes(slipOf ?? token.lower) ? { goes: true } : {}),
             ...(asks ? { asks: true } : {}),
             ...(listed ? { listed: true } : {}),
         }, filler ? ["filler"] : [
@@ -220,6 +235,7 @@ export function scan(text: string, context: ReaderContext): Lattice {
             ...(/^[₹$€£¥]/.test(token.text) || (/\d/.test(token.text) && AMOUNT.exec(token.text)?.[4]) ? ["word.money" as const] : /\d/.test(token.text) ? ["word.number" as const] : []),
             // So is a day: "taxi 8 yesterday" read with "yesterday" as a plain word.
             ...(DAY_WORD.test(token.lower) ? ["word.day" as const] : []),
+            ...(slipOf ? ["slip" as const] : []),
         ]));
 
         // A day, a time, or both, read by the same reader the rules engine trusts.
@@ -260,8 +276,11 @@ export function scan(text: string, context: ReaderContext): Lattice {
             if (!(value > 0)) continue;
             // "3 hours", "8 people": a number before a unit is a count of it, not money; "at 8" is a time.
             if (!currency && (UNIT.test(tokens[to]?.lower ?? "") || CLOCK_WORD.test(tokens[from - 1]?.lower ?? ""))) continue;
-            const priced = !currency && word(from - 1) === "for";
-            const features: Feature[] = currency ? ["amount"] : priced ? ["amount.priced", ...amountSize(value)] : ["amount.bare", ...amountSize(value)];
+            // "for 400", "500 for the museum", "300 on lunch": a price.
+            const priced = !currency && (word(from - 1) === "for" || (from === 0 && /^(?:for|on)$/.test(word(to))));
+            // A bare number first, before a word, is likelier a count: "10 diapers".
+            const leadingCount = !currency && !priced && from === 0 && to < n && !tokens[to]?.mark;
+            const features: Feature[] = currency ? ["amount"] : priced ? ["amount.priced", ...amountSize(value)] : ["amount.bare", ...amountSize(value), ...(leadingCount ? ["amount.first" as const] : [])];
             if (amount[3]) features.push("amount.thousands");
             pieces.push(piece(from, to, { kind: "amount", amount: value, currency }, features));
         }
@@ -283,6 +302,11 @@ export function scan(text: string, context: ReaderContext): Lattice {
             if (spoken) {
                 // A number in words can be money too: "taxi four hundred".
                 if (!UNIT.test(word(end)) && !CLOCK_WORD.test(word(from - 1))) pieces.push(piece(from, end, { kind: "amount", amount: number, currency: false }, word(from - 1) === "for" ? ["amount.priced", ...amountSize(number)] : ["amount.bare", ...amountSize(number)]));
+                // "eight thirty", "at eight fifteen": an hour and its minutes.
+                const minutes = { fifteen: 15, thirty: 30, "forty five": 45, "forty-five": 45 }[`${word(end)}${word(end) === "forty" ? ` ${word(end + 1)}` : ""}`];
+                if (end === from + 1 && number <= 12 && minutes !== undefined && /^(?:at|around|by|@)$/.test(word(from - 1))) {
+                    pieces.push(piece(from - 1, end + (word(end) === "forty" ? 2 : 1), { kind: "when", hour: onTheClock(number, text), minute: minutes }, ["when.time", "time.loose"]));
+                }
                 // "at eight", "eight pm".
                 if (end === from + 1 && number <= 12) {
                     if (AM_PM.test(word(end))) {
@@ -307,6 +331,10 @@ export function scan(text: string, context: ReaderContext): Lattice {
             pieces.push(piece(from, from + 2, { kind: "when", hour: onTheClock(hour, text), minute: 0, bare: true, meal: true }, ["time.meal"]));
         }
 
+        if (CONTACT.test(token.text)) pieces.push(piece(from, from + 1, { kind: "contact" }, ["contact"]));
+        const sun = SUN_HOURS[token.lower];
+        if (sun !== undefined) pieces.push(piece(from, from + 1, { kind: "when", hour: sun, minute: 0 }, ["when.time", "time.loose"]));
+
         // The app's words, longest first, each with every role it plays.
         for (let to = Math.min(n, from + LONGEST_CUE); to > from; to -= 1) {
             if (!clean(from, to)) continue;
@@ -325,11 +353,16 @@ export function scan(text: string, context: ReaderContext): Lattice {
             }
         }
         const nameLike = !knownName && !rolesOf(token.lower).length && !grammar.length && !/\d/.test(token.text);
+        // In a line written all in capitals, a capital says nothing: names are found by position, as in dictation.
+        const caseless = /\p{Lu}/u.test(text) && text === text.toUpperCase();
+        const shown = caseless ? token.lower : token.text;
         // A capitalised word after a name and "and" or a comma is likely another: "Meera and Ravi".
         const another = /^(?:and|&|,)$/.test(tokens[from - 1]?.lower ?? "") && /^\p{Lu}/u.test(tokens[from - 2]?.text ?? "");
-        if (nameLike && from > 0 && /^\p{Lu}\p{Ll}+$/u.test(token.text)) pieces.push(piece(from, from + 1, { kind: "name", name: token.text, known: false }, meetsSomeone(from - 1) || another ? ["name.met"] : ["name.capitalised"]));
-        else if (nameLike && from > 0 && /^\p{Ll}+$/u.test(token.text) && meetsSomeone(from - 1) && !form.length) {
-            pieces.push(piece(from, from + 1, { kind: "name", name: token.text.charAt(0).toLocaleUpperCase() + token.text.slice(1), known: false }, ["name.loose"]));
+        // At the start of a line a capital is only the start of the line, unless a phone number or an email follows: "Lara hotel staff 9317751398".
+        const reached = tokens.slice(from + 1).some((each) => CONTACT.test(each.text));
+        if (nameLike && (from > 0 || reached) && (/^\p{Lu}\p{Ll}+$/u.test(token.text) || (caseless && reached && /^\p{L}+$/u.test(token.text)))) pieces.push(piece(from, from + 1, { kind: "name", name: caseless ? shown.charAt(0).toLocaleUpperCase() + shown.slice(1) : token.text, known: false }, meetsSomeone(from - 1) || another ? ["name.met"] : ["name.capitalised"]));
+        else if (nameLike && from > 0 && /^\p{Ll}+$/u.test(shown) && meetsSomeone(from - 1) && !form.length) {
+            pieces.push(piece(from, from + 1, { kind: "name", name: shown.charAt(0).toLocaleUpperCase() + shown.slice(1), known: false }, ["name.loose"]));
         }
 
         // The shape of a sentence: someone, then a verb ("we loved", "I was"), or a thing, then a
@@ -337,6 +370,12 @@ export function scan(text: string, context: ReaderContext): Lattice {
         const subject = grammar.includes("subject");
         const verbAt = (at: number) => grammarOf(word(at)).includes("helper") || formsOf(word(at)).length > 0;
         if (subject && verbAt(from + 1)) pieces.push(piece(from, from + 2, { kind: "shape", shape: "clause" }, ["shape"]));
+        // A bare noun then "is", "was", or a past verb: "wifi is weak", "kids loved the ride", "today was exhausting".
+        if (!grammar.length && /^\p{L}+$/u.test(token.text) && !rolesOf(token.lower).length && (/^(?:is|are|was|were)$/.test(word(from + 1)) || (formsOf(word(from + 1)).includes("past") && !rolesOf(word(from + 1)).length))) {
+            pieces.push(piece(from, from + 2, { kind: "shape", shape: "clause" }, ["shape"]));
+        }
+        // A feeling: "very hot", "too much crowd", "really good".
+        if (grammar.includes("degree") && word(from + 1)) pieces.push(piece(from, from + 2, { kind: "shape", shape: "clause" }, ["shape"]));
         if (grammar.includes("determiner") && word(from + 1) && !grammarOf(word(from + 1)).length && grammarOf(word(from + 2)).includes("helper")) {
             pieces.push(piece(from, from + 3, { kind: "shape", shape: "clause" }, ["shape"]));
         }

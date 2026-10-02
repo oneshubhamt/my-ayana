@@ -275,17 +275,27 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 
 ### Proving it's better
 
-- **The labelled lines**, each with the reading it *should* give, decided by reasoning, not copied from either engine:
-  - the 301 phrases in `qa/reference/phrases.json`; where the rules engine reads one wrongly, its label says what is right;
-  - **made-up words**: the same phrases with their world words replaced;
-  - **loose and dictated lines**: fragments, Indian English, fillers, no punctuation, numbers as words, slips;
-  - a **held-out** set written without looking at the reader, used only to measure, never to tune.
+- **The labelled lines** (`qa/reference/`), each with the kinds it may rightly be read as (best first; more than one means genuinely ambiguous), decided by reasoning, not copied from either engine:
+
+  | Set | Lines | What it is |
+  | --- | --- | --- |
+  | `reference` | 301 | the phrases in `phrases.json`, every label reviewed by reasoning |
+  | `madeUp` | 40 | lines whose world words are made up |
+  | `loose` | 44 | loose and dictated lines: fragments, fillers, numbers as words |
+  | `yours` | 61 | lines written by the person this app is for, with what each refers to (`links`) and what the app can't yet do with it (`gaps`) |
+  | `scenarios` | 289 | lines from trips (Goa by train, Lisbon, a work trip, Kerala with family, a trek), before, during and after, in five styles: terse, sentence, dictated, Indian English, typos |
+  | `records` | 40 | lines that act on or name a fixed set of records (`records.json`), with the records they mean, for phase 5 |
+  | `heldOut` | 141 | written blind by a separate agent that never saw the reader, across seven scenarios; **measured, never tuned on** |
+
+- **Generated variants**: every tuned line rewritten in ways that keep its meaning (and so its label): capitals, a full stop, fillers, numbers in words, dictation, a made-up word, **terse** (no articles or "I"), **sparse** (no articles, pronouns or "is"), one slip, two slips. The measure is how many of the lines read right stay right.
+- **The report**: `npm run qa:reader` prints every measure by set, by kind, by style and by rewriting, for both engines, and `--wrong` lists the misreadings (never the held-out set's).
 - **Measures**:
   - exact readings right;
   - kinds right;
   - the right reading among the guess and the "or";
   - an "or" offered when a line is genuinely ambiguous, and *not* offered when it isn't;
   - time per keystroke.
+- **What the tests hold**: on every set the lattice engine is never worse than the rules engine (kinds right; right among the guess and the "or"; "or"s missed), clearly better on made-up words and loose lines; "or"s on clear lines stay under 5% of the tuned sets; and every rewriting keeps at least 85% of the lines read right, with at least as many variants read right as the rules engine.
 - **Shadow comparison**: both engines read every phrase, and every disagreement is listed for review. It is a report, not a target: a disagreement is fine when the lattice is the one that's right.
 - **The decision**: the lattice engine becomes the default only if it is **decisively** better: never worse on any measure, clearly better on the ones that matter, and better to use, judged by living with both through the Settings switch, not by the numbers alone. Otherwise the rules engine stays, and the lattice stays an experiment.
 
@@ -335,9 +345,9 @@ Your words are matched to your records (things, spending, payments, plans, to-do
    | Made-up words (40) | 30 | **40** | 2 of 7 / 0 of 33 |
    | Loose and dictated lines (44) | 25 | **44** | 1 of 5 / 0 of 39 |
 
-   It reads the same kind as the rules engine on 283 of the 301 phrases, and the whole reading on 276. It offers an "or" on 18 phrases and says it isn't sure on 11. About 0.55 ms a line (the rules engine: 0.1 ms). The made-up-word and tolerance laws are tests, as is "never worse than the rules engine on any set, and better by a margin on made-up words and loose lines". Decisions are in *Built so far*.
+   It reads the same kind as the rules engine on 283 of the 301 phrases, and the whole reading on 276. It offered an "or" on 18 phrases and said it wasn't sure on 11 (before the test sets below retuned the decision). About 0.55 ms a line (the rules engine: 0.1 ms). The made-up-word and tolerance laws are tests, as is "never worse than the rules engine on any set, and better by a margin on made-up words and loose lines". Decisions are in *Built so far*.
 
-5. **The records index**: exact, spelling, sound and meaning; Record and Name pieces; entropy for one record or a list; acts through the lattice; word meanings for unseen words' details.
+5. **The records index**: exact, spelling, sound and meaning; Record and Name pieces; entropy for one record or a list; acts through the lattice; word meanings for unseen words' details, and for words that judge (*nice*, *unreal*, *tiring*), which make a line a note. **Links**: the Record and Name pieces on the winning reading that aren't its subject are what the line refers to (*call Sujan once I reach Hyderabad*: a to-do, linking Sujan and Hyderabad; *toothpaste ₹350*: spending, linking the thing). Measured on the `records` set.
 6. **Learning and calibration**: the shipped table fitted to the labelled lines with cross-validation; temperature scaling; the hardest-lines report.
 7. **Laws, measures and budgets**: the remaining laws as tests, the held-out set, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
 8. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
@@ -349,7 +359,7 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 - **For now the model decides the kind and the rules engine's builders fill in the details.** Once the kind is chosen, its title, day and category come from the builders the rules engine uses to read a line as a given kind. That kept the phase 3 comparison about what the model decides, but it also carries the rules engine's word lists along. Phase 4 moves the details onto the lattice's own pieces.
 - **The app's words are strong.** Reading past one of the app's own words ("met", "hope to", "buy") as a plain word costs more (`cue.ignored`), because people mean them. *Amended:* this holds for grammar and the app's words only. World words in the cue table (documents, meals, belongings, spending words) are hints, and phase 4 takes them out of what decides the kind.
 - **Sentences are notes.** Little words ("the", "at", "from") cost a thing to pack a little more (`thing.function`), and numbers cost a note a little more (`note.number`): things are named, sentences are noted. This is structural and stays; phase 4 makes it fuller (a subject and a verb make a sentence).
-- **The temperature is set by hand for now** (0.7), so the "or" appears about as often as genuine coin tosses; phase 6 fits it to data.
+- **The temperature is set by hand for now** (0.7 in phase 3, 0.6 since the test sets: see below), so the "or" appears about as often as genuine coin tosses; phase 6 fits it to data.
 - **Expectations are costs, not walls** *(amended after phase 3)*. A frame's lead (the to-do's verb, the meeting's *meet*) used to have to come first, after any days or times. So *please call mom* and *I need to call mom* could never be to-dos. Words before the lead are now allowed at a cost (`lead.late`).
 - **What the made-up-word probe found** *(after phase 3)*: both engines misread *zorp 450*, *buy blicket*, *rented a scooter 500*, *bought a hat for 400*, *we loved the fort* and loose lines such as *what time is checkout*. Phase 4 reads them all by structure.
 
@@ -365,6 +375,36 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 - **dinner 8 is now eight o'clock, with no money offered.** The meal is a time of day; eight as a sum is small. The rules engine offered both. *coffee 4* is the honest toss now (four coffees, or four spent), and *go hiking tomorrow* asks "Plan?". Phase 6 fits the costs to data and may change this.
 - **An act's fallback changed in places.** When nothing kept matches *remove kite* or *make socks 4*, the line is kept as a to-do rather than a thing.
 - **A caveat on the labels.** The made-up and loose lines were written during this phase, partly after seeing readings, so they show the principles hold but are not a blind test. The held-out set (phase 7) is written before the reader sees it, and is used only to measure.
+
+**The test sets, after phase 4** (see *Proving it's better*):
+
+| Set | Rules | Lattice |
+| --- | --- | --- |
+| reference | 98% | 99% |
+| made-up words | 75% | 100% |
+| loose | 57% | 100% |
+| yours | 54% | 84% |
+| scenarios | 76% | 93% |
+| records (kind only) | 78% | 95% |
+| **held out, blind** | **62%** | **73%** |
+
+- **Why the held-out set matters most.** It is the only set nobody tuned on, so 73% is the honest number; the gap to the tuned sets (93–100%) is the overfitting still to close, by principle, not by fitting those lines.
+- **"Or"s on clear lines** are 2.5% of the tuned sets but 14% of the held-out set: the costs are not yet calibrated. Phase 6 fits the temperature to data (calibration), which is exactly what this measures. For now the temperature is 0.6 and the "or" is offered at 0.9 bits, or whenever the bar says it isn't sure.
+- **What the new sets taught**, each fixed by a general rule:
+  - the app's own words for a kind said in a sentence: *make a note, …*, *note that …*, *Reminder: …*, *plan to …*;
+  - a phone number or an email after a name is a person;
+  - a line in the negative (*I couldn't…*, *I won't be able to…*) is no plan or to-do;
+  - fillers before a question are dropped before the question is read;
+  - a verb typed with a slip (*bok cab*, *calll the bank*), but only slips that can't turn one word into another (*charger* is not a slip of *charge*);
+  - a word before *the* or *my* first in a line is a verb (*give the keys to…*), unless it is one of the app's words;
+  - after *pack*, the words are things, little words included;
+  - a clock time is a plan's more than a to-do's; verbs of going make plans, errands make to-dos;
+  - a bare number first is likelier a count (*10 diapers*); a long one is a phone number, not money;
+  - names in a line written all in capitals are found by position;
+  - sentences become notes with fewer words (the note frame costs 3.5 to start, 0.6 a word).
+- **What they show the app can't do yet** (in `gaps` on your lines, and in [LATER.md](LATER.md)): a person's phone or email; cadences like *every alternate day*; a budget for a day or for one kind of spending, and a limit (*can't spend more than 80k today*); a habit missed today; a plan cancelled or put off when said in the negative (*I won't be able to…*, *deferring…*); a to-do due on arriving somewhere; a thing lost or found; lines in Hindi written in Latin letters.
+- **Links between records** (your observation that plans, people, places, things, money and the journal refer to each other) come with phase 5: once records are pieces in the lattice, a line's links are simply the records it names besides its subject.
+- **Goals and habits** are told apart by cadence: a cadence (*every day*, *every alternate day*, *twice a week*) makes a habit; a one-off aim (*climb Mount Everest*, *visit all the heritage sites*) is a goal, which the bar reads as a to-do or an intention, both offered.
 
 ### Later
 

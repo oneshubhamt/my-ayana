@@ -54,8 +54,12 @@ export const WEIGHTS = {
     "amount.bare": 1.2,
     /** A bare sum under ten: few things cost that little, so likelier a count or an hour. */
     "amount.small": 1.1,
+    /** A bare number of seven digits or more read as money: likelier a phone number or a reference. */
+    "amount.huge": 2,
     /** A bare sum under a hundred. */
     "amount.tens": 0.3,
+    /** A bare number first in the line, before a word: likelier a count ("10 diapers"). */
+    "amount.first": 0.5,
     /** A number after "for": "bought a hat for 400" is a price. */
     "amount.priced": 0.3,
     /** A count of things: "3", "two". */
@@ -74,6 +78,8 @@ export const WEIGHTS = {
     "name.met": 0.5,
     /** A lower-case word after "met", "meet" or "with", as dictation writes names. */
     "name.loose": 1.6,
+    /** A phone number or an email address. */
+    "contact": 0.1,
     /** One of the app's own words (see the vocabulary). */
     "cue": 0.3,
     /** The shape of a sentence or a question, read as one piece. */
@@ -95,23 +101,33 @@ export const WEIGHTS = {
     /** A subject, a helper verb, a question word or a "not" in a thing to pack: things have none. */
     "thing.clause": 1,
     /** A verb form in a thing to pack: "rented", "loved". */
-    "thing.verb": 1,
+    "thing.verb": 1.5,
     /** A note: dear to start, cheap per word, so long lines and sentences are notes. */
-    "frame.note": 4.6,
-    "note.word": 0.5,
+    "frame.note": 3.5,
+    "note.word": 0.6,
     /** A number in a note: counts belong to lists of things more than to sentences. */
     "note.number": 0.5,
+    /** "Make a note", "note": the app's word for a note, said in the line. */
+    "note.marked": 0.1,
     /** A sentence's or a question's shape, inside a note. */
     "note.shape": 0.2,
     /** A question asked first ("what time is checkout") read as anything but a note. */
     "question.first": 2.5,
     /** A plan: needs a day, a time or several days. */
     "frame.event": 0.6,
+    /** A verb of going or doing in a plan: "drive to Sintra friday", "visit the fort tomorrow". */
+    "event.going": 0.2,
+    /** A line in the negative ("I won't be able to visit the museum on the 14th"): no plan. */
+    "event.negated": 3,
     /** A to-do: begins with a verb, or "need to", "remember to", "remind me to". */
     "frame.task": 0.3,
     "task.lead": 0.2,
-    /** A verb of going or doing leading a to-do ("drive to Sintra friday 9am"): with a day, likelier a plan. */
-    "task.going": 1.2,
+    /** A verb of going or doing leading a to-do ("drive to Sintra friday 9am"): likelier a plan when there is a day. */
+    "task.going": 0.8,
+    /** A clock time in a to-do: plans have times more often than to-dos do. */
+    "task.clock": 0.4,
+    /** A line in the negative ("I couldn't write my answers today"): no to-do. */
+    "task.negated": 3,
     "task.buy": 0.5,
     /** Several days in a to-do: something lasting days is a plan. */
     "task.span": 2,
@@ -154,9 +170,9 @@ export const WEIGHTS = {
  */
 export const DECISION = {
     /** Set by hand so the "or" comes about as often as genuine coin tosses do; phase 6 fits it to data (temperature scaling). */
-    temperature: 0.7,
-    /** Offer the "or" when the guess and the runner-up hold at least this many bits between them (0.8: about 76 to 24). */
-    orBits: 0.8,
+    temperature: 0.6,
+    /** Offer the "or" when the guess and the runner-up hold at least this many bits between them (0.9: about 68 to 32). */
+    orBits: 0.9,
     /** Ask rather than state the kind ("Plan?") when the top three readings hold this many bits or more (0.97: a two-way toss closer than 58 to 42). */
     unsureBits: 0.97,
 } as const;

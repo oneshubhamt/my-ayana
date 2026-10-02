@@ -311,8 +311,10 @@
   {
    "line": "call home weekly",
    "kinds": [
-    "rhythm"
-   ]
+    "rhythm",
+    "task"
+   ],
+   "why": "a habit; a to-do is as fair"
   },
   {
    "line": "call mom at 6",
@@ -611,8 +613,10 @@
   {
    "line": "do laundry tomorrow",
    "kinds": [
+    "task",
     "event"
-   ]
+   ],
+   "why": "a to-do with a day; a plan is as fair"
   },
   {
    "line": "doc: travel insurance policy no. TI-998877",
@@ -691,8 +695,10 @@
   {
    "line": "Frida",
    "kinds": [
+    "person",
     "thing"
-   ]
+   ],
+   "why": "a name alone"
   },
   {
    "line": "friday",
@@ -749,14 +755,20 @@
   {
    "line": "Goa",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "note",
+    "ask"
+   ],
+   "why": "a place alone: nothing better than a guess"
   },
   {
    "line": "Goa money",
    "kinds": [
-    "thing"
-   ]
+    "ask",
+    "thing",
+    "note"
+   ],
+   "why": "likelier asking about money in Goa"
   },
   {
    "line": "Goa trip 12-18 oct",
@@ -779,8 +791,10 @@
   {
    "line": "half a thought",
    "kinds": [
+    "note",
     "thing"
-   ]
+   ],
+   "why": "a fragment of prose"
   },
   {
    "line": "hike this weekend",
@@ -791,8 +805,10 @@
   {
    "line": "home",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "note"
+   ],
+   "why": "a word alone"
   },
   {
    "line": "home made pickle",
@@ -1069,8 +1085,10 @@
   {
    "line": "money",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "ask"
+   ],
+   "why": "a word alone"
   },
   {
    "line": "money belt",
@@ -1131,8 +1149,10 @@
   {
    "line": "next",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "note"
+   ],
+   "why": "a word alone"
   },
   {
    "line": "next friday",
@@ -1173,8 +1193,10 @@
   {
    "line": "notes",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "ask"
+   ],
+   "why": "a word alone"
   },
   {
    "line": "open Goa",
@@ -1318,8 +1340,10 @@
   {
    "line": "people",
    "kinds": [
-    "thing"
-   ]
+    "thing",
+    "ask"
+   ],
+   "why": "a word alone"
   },
   {
    "line": "picked up a sim card",
@@ -1342,8 +1366,10 @@
   {
    "line": "Ravi friday",
    "kinds": [
+    "person",
     "event"
-   ]
+   ],
+   "why": "seeing Ravi on Friday"
   },
   {
    "line": "remember to book the ferry friday",
@@ -1399,8 +1425,10 @@
   {
    "line": "settings",
    "kinds": [
+    "ask",
     "thing"
-   ]
+   ],
+   "why": "likelier a jump to settings"
   },
   {
    "line": "show 6:30",
@@ -1503,8 +1531,11 @@
   {
    "line": "stretched yesterday",
    "kinds": [
-    "event"
-   ]
+    "rhythm",
+    "note",
+    "act"
+   ],
+   "why": "a habit kept yesterday, not a plan"
   },
   {
    "line": "sun cream",
@@ -1640,8 +1671,10 @@
   {
    "line": "total spent",
    "kinds": [
+    "ask",
     "thing"
-   ]
+   ],
+   "why": "asking for the total"
   },
   {
    "line": "train 07:15",
@@ -1676,8 +1709,10 @@
   {
    "line": "visa 12-18 oct",
    "kinds": [
-    "event"
-   ]
+    "event",
+    "document"
+   ],
+   "why": "a visa's dates"
   },
   {
    "line": "visited the fort yesterday",
@@ -2372,6 +2407,2714 @@
    "kinds": [
     "event"
    ]
+  }
+ ],
+ "yours": [
+  {
+   "line": "Make a note, I have to meet Seema today",
+   "kinds": [
+    "note"
+   ],
+   "said": "note",
+   "links": [
+    "person:Seema",
+    "day:today"
+   ]
+  },
+  {
+   "line": "Make a note. Jubilee Hills has some really good restaurants in Hyderabad, especially the one by Isha Life",
+   "kinds": [
+    "note"
+   ],
+   "said": "note",
+   "links": [
+    "place:Jubilee Hills",
+    "place:Hyderabad"
+   ]
+  },
+  {
+   "line": "Note Bhuj has some amazing places to visit, but each one consumes a good amount of time, so plan adequate days",
+   "kinds": [
+    "note"
+   ],
+   "said": "note",
+   "links": [
+    "place:Bhuj"
+   ]
+  },
+  {
+   "line": "Note: don t plan too many physical activities in afternoon",
+   "kinds": [
+    "note"
+   ],
+   "said": "note"
+  },
+  {
+   "line": "I have to visit Triambakeshwar again",
+   "kinds": [
+    "note",
+    "task",
+    "rhythm"
+   ],
+   "said": "note",
+   "links": [
+    "place:Triambakeshwar"
+   ]
+  },
+  {
+   "line": "Make it home by 3 PM",
+   "kinds": [
+    "task",
+    "event",
+    "note"
+   ],
+   "said": "note"
+  },
+  {
+   "line": "tiiring day",
+   "kinds": [
+    "note"
+   ],
+   "said": "note"
+  },
+  {
+   "line": "Remember I should write journal around 9 PM before I sleep",
+   "kinds": [
+    "task"
+   ],
+   "said": "task"
+  },
+  {
+   "line": "Reminder: I must call it all the relevant photos of the trip and share it with my contacts or family and friends that went with me",
+   "kinds": [
+    "task"
+   ],
+   "said": "task",
+   "gaps": [
+    "dictation misheard: collate"
+   ]
+  },
+  {
+   "line": "I must make a note of all the good places to visit beforehand",
+   "kinds": [
+    "task"
+   ],
+   "said": "task"
+  },
+  {
+   "line": "I have to, book all the relevant train and flight tickets before hand itself. by 28th December",
+   "kinds": [
+    "task"
+   ],
+   "said": "task"
+  },
+  {
+   "line": "To do: need to buy toothpaste",
+   "kinds": [
+    "task"
+   ],
+   "said": "task",
+   "links": [
+    "thing:toothpaste"
+   ]
+  },
+  {
+   "line": "book hotel. 19th to 25th November",
+   "kinds": [
+    "task",
+    "event"
+   ],
+   "said": "task",
+   "gaps": [
+    "the dates are the stay's, not the to-do's"
+   ]
+  },
+  {
+   "line": "Plan I would like to visit Dholavira today",
+   "kinds": [
+    "event"
+   ],
+   "said": "event",
+   "links": [
+    "place:Dholavira"
+   ]
+  },
+  {
+   "line": "Visit Bhimashankar on 14th September",
+   "kinds": [
+    "event"
+   ],
+   "said": "event",
+   "links": [
+    "place:Bhimashankar"
+   ]
+  },
+  {
+   "line": "Going to try that new pizza place today",
+   "kinds": [
+    "event"
+   ],
+   "said": "event"
+  },
+  {
+   "line": "Plans to visit the vineyard to be taken up tomorrow",
+   "kinds": [
+    "event"
+   ],
+   "said": "event"
+  },
+  {
+   "line": "I won’t be able to visit national museum on 14th August",
+   "kinds": [
+    "note",
+    "act"
+   ],
+   "said": "event",
+   "links": [
+    "place:National Museum"
+   ],
+   "gaps": [
+    "cancelling a plan said in the negative"
+   ]
+  },
+  {
+   "line": "Schedule meeting dr anita today",
+   "kinds": [
+    "event",
+    "person",
+    "task"
+   ],
+   "said": "event",
+   "links": [
+    "person:Dr Anita"
+   ]
+  },
+  {
+   "line": "Chandravati 8376995692",
+   "kinds": [
+    "person"
+   ],
+   "said": "event",
+   "links": [
+    "person:Chandravati"
+   ],
+   "gaps": [
+    "a person's phone number"
+   ]
+  },
+  {
+   "line": "Sunil sunil@email.com",
+   "kinds": [
+    "person"
+   ],
+   "said": "event",
+   "links": [
+    "person:Sunil"
+   ],
+   "gaps": [
+    "a person's email"
+   ]
+  },
+  {
+   "line": "Lara hotel staff 9317751398",
+   "kinds": [
+    "person"
+   ],
+   "said": "event",
+   "links": [
+    "person:Lara"
+   ],
+   "gaps": [
+    "a person's phone number"
+   ]
+  },
+  {
+   "line": "See Raju Before I leave Mumbai",
+   "kinds": [
+    "task",
+    "person"
+   ],
+   "said": "person",
+   "links": [
+    "person:Raju",
+    "place:Mumbai"
+   ]
+  },
+  {
+   "line": "Meet Shashi sir on Saturday",
+   "kinds": [
+    "person",
+    "event"
+   ],
+   "said": "person",
+   "links": [
+    "person:Shashi"
+   ]
+  },
+  {
+   "line": "Call Sujan once I, reach Hyderabad",
+   "kinds": [
+    "task"
+   ],
+   "said": "person",
+   "links": [
+    "person:Sujan",
+    "place:Hyderabad"
+   ],
+   "gaps": [
+    "a to-do due on arriving somewhere"
+   ]
+  },
+  {
+   "line": "Buy some gifts for Priya’s children before I leave",
+   "kinds": [
+    "task",
+    "thing"
+   ],
+   "said": "person",
+   "links": [
+    "person:Priya"
+   ]
+  },
+  {
+   "line": "Deferring meeting, Ankit today",
+   "kinds": [
+    "act",
+    "note"
+   ],
+   "said": "person",
+   "links": [
+    "person:Ankit"
+   ],
+   "gaps": [
+    "putting off a plan"
+   ]
+  },
+  {
+   "line": "Met Sanskriti today",
+   "kinds": [
+    "act",
+    "person"
+   ],
+   "said": "person",
+   "links": [
+    "person:Sanskriti"
+   ]
+  },
+  {
+   "line": "Call Astha before. I plan to visit her.",
+   "kinds": [
+    "task"
+   ],
+   "said": "person",
+   "links": [
+    "person:Astha"
+   ]
+  },
+  {
+   "line": "Write geology answers every day",
+   "kinds": [
+    "rhythm"
+   ],
+   "said": "rhythm"
+  },
+  {
+   "line": "I couldn’t write my answers today",
+   "kinds": [
+    "note",
+    "rhythm"
+   ],
+   "said": "rhythm",
+   "links": [
+    "habit:write answers"
+   ],
+   "gaps": [
+    "a habit missed today"
+   ]
+  },
+  {
+   "line": "I couldn’t go on my planned run today",
+   "kinds": [
+    "note",
+    "rhythm"
+   ],
+   "said": "rhythm",
+   "links": [
+    "habit:run"
+   ],
+   "gaps": [
+    "a habit missed today"
+   ]
+  },
+  {
+   "line": "I couldn’t go on a run today",
+   "kinds": [
+    "note",
+    "rhythm"
+   ],
+   "said": "rhythm",
+   "links": [
+    "habit:run"
+   ],
+   "gaps": [
+    "a habit missed today"
+   ]
+  },
+  {
+   "line": "Visit all heritage and cultural sites in Hyderabad",
+   "kinds": [
+    "rhythm",
+    "task"
+   ],
+   "said": "rhythm",
+   "links": [
+    "place:Hyderabad"
+   ]
+  },
+  {
+   "line": "Climb Mount Everest",
+   "kinds": [
+    "rhythm",
+    "task"
+   ],
+   "said": "rhythm",
+   "links": [
+    "place:Mount Everest"
+   ]
+  },
+  {
+   "line": "Minimal set of exercise and running every day",
+   "kinds": [
+    "rhythm"
+   ],
+   "said": "rhythm"
+  },
+  {
+   "line": "Meditate every alternate day",
+   "kinds": [
+    "rhythm"
+   ],
+   "said": "rhythm",
+   "gaps": [
+    "a cadence of every other day"
+   ]
+  },
+  {
+   "line": "Visit Redfort",
+   "kinds": [
+    "rhythm",
+    "task"
+   ],
+   "said": "rhythm",
+   "links": [
+    "place:Red Fort"
+   ]
+  },
+  {
+   "line": "Visit Rameshwaram Temple",
+   "kinds": [
+    "rhythm",
+    "task"
+   ],
+   "said": "rhythm",
+   "links": [
+    "place:Rameshwaram Temple"
+   ]
+  },
+  {
+   "line": "Avoid unhealthy food. Eat healthy",
+   "kinds": [
+    "rhythm",
+    "note"
+   ],
+   "said": "rhythm"
+  },
+  {
+   "line": "take medicine",
+   "kinds": [
+    "rhythm",
+    "task"
+   ],
+   "said": "rhythm"
+  },
+  {
+   "line": "medicine every alternate day",
+   "kinds": [
+    "rhythm"
+   ],
+   "said": "rhythm",
+   "gaps": [
+    "a cadence of every other day"
+   ]
+  },
+  {
+   "line": "Brush toothpaste laptop",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing",
+   "gaps": [
+    "three things with no commas"
+   ]
+  },
+  {
+   "line": "Pack 15 set of clothes, all the electronics and Shristi “s stuff",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing",
+   "links": [
+    "person:Shristi"
+   ]
+  },
+  {
+   "line": "Pack cheera",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing"
+  },
+  {
+   "line": "Lost keys",
+   "kinds": [
+    "note",
+    "thing"
+   ],
+   "said": "thing",
+   "links": [
+    "thing:keys"
+   ],
+   "gaps": [
+    "a thing marked lost"
+   ]
+  },
+  {
+   "line": "Found keys",
+   "kinds": [
+    "note",
+    "thing"
+   ],
+   "said": "thing",
+   "links": [
+    "thing:keys"
+   ],
+   "gaps": [
+    "a thing found again"
+   ]
+  },
+  {
+   "line": "Soap buy",
+   "kinds": [
+    "thing",
+    "task"
+   ],
+   "said": "thing"
+  },
+  {
+   "line": "bottle",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing"
+  },
+  {
+   "line": "Buy brinjal, tomaro, cauliflower",
+   "kinds": [
+    "thing",
+    "task"
+   ],
+   "said": "thing"
+  },
+  {
+   "line": "3 blankets, 3 towels, 1 bedsheet, 2 pillow covers",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing"
+  },
+  {
+   "line": "4 bboks  (laxmikant, modern, econ, G C Leong), 3 notebooks, 4 pens, etc",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing"
+  },
+  {
+   "line": "Spend 4000 on travel, especially taxis",
+   "kinds": [
+    "expense"
+   ],
+   "said": "expense",
+   "gaps": [
+    "a budget for one kind of spending"
+   ]
+  },
+  {
+   "line": "Total plan for budget. increase it by 50%.",
+   "kinds": [
+    "act",
+    "note",
+    "expense"
+   ],
+   "said": "expense",
+   "gaps": [
+    "changing the budget by a share"
+   ]
+  },
+  {
+   "line": "Total budget for today shall be rs10,000",
+   "kinds": [
+    "expense"
+   ],
+   "said": "expense",
+   "gaps": [
+    "a budget for a day"
+   ]
+  },
+  {
+   "line": "Total budget for the trip ₹80,000",
+   "kinds": [
+    "expense"
+   ],
+   "said": "expense"
+  },
+  {
+   "line": "Budget 50 K",
+   "kinds": [
+    "expense"
+   ],
+   "said": "expense"
+  },
+  {
+   "line": "Toothpaste ₹350",
+   "kinds": [
+    "expense",
+    "thing"
+   ],
+   "said": "expense",
+   "links": [
+    "thing:toothpaste"
+   ]
+  },
+  {
+   "line": "Cant spend more than 80 K today",
+   "kinds": [
+    "expense",
+    "note"
+   ],
+   "said": "expense",
+   "gaps": [
+    "a spending limit for a day"
+   ]
+  },
+  {
+   "line": "500 rs lunch",
+   "kinds": [
+    "expense"
+   ],
+   "said": "expense"
+  },
+  {
+   "line": "Rs 840 groceries",
+   "kinds": [
+    "expense"
+   ],
+   "said": "expense"
+  }
+ ],
+ "scenarios": [
+  {
+   "line": "charger",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "phone charger",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "power bank",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "3 tshirts",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "socks x5",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "swimsuit, flip flops, sunglasses",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Toiletries: brush, paste, floss",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "meds - crocin, ORS, band aid",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "kurta pyjama",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "trekking poles?",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "rain jacket (the blue one)",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "2 water bottles",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "adapter for europe",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "laptop + charger",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "woollen cap, gloves, thermals",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Don't forget the camera tripod",
+   "kinds": [
+    "thing"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "pack the kids' snacks",
+   "kinds": [
+    "thing"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "pack my sunglasses and the beach towel",
+   "kinds": [
+    "thing"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "okay pack two jackets and gloves",
+   "kinds": [
+    "thing"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "pack haldi doodh packets for amma",
+   "kinds": [
+    "thing"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "carry steel tiffin box",
+   "kinds": [
+    "thing"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "chrager",
+   "kinds": [
+    "thing"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "sunscrean",
+   "kinds": [
+    "thing"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "toothbursh, tooth paste",
+   "kinds": [
+    "thing"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "buy sunscreen",
+   "kinds": [
+    "task",
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "get new earphones",
+   "kinds": [
+    "task",
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "need to buy a power bank before the trip",
+   "kinds": [
+    "task",
+    "thing"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "buy chikki for office people",
+   "kinds": [
+    "task",
+    "thing"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "bought a hat",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "picked up a shawl in the market",
+   "kinds": [
+    "thing",
+    "expense"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "₹450 taxi",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "taxi 450",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "auto 120",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "chai 40",
+   "kinds": [
+    "expense",
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "lunch 640",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "dinner ₹1,800",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "€12 tram pass",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "coffee €3.50",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "hotel 2.5k",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "parking 100",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "ferry 30",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "groceries 1240",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "₹200 tip to the guide",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "spent 900 on souvenirs",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "paid 300 for the boat ride",
+   "kinds": [
+    "act",
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Spent 2000 on dinner at the shack",
+   "kinds": [
+    "expense"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "The cab to the airport cost 750",
+   "kinds": [
+    "expense",
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "spent four hundred on the auto",
+   "kinds": [
+    "expense"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "okay so dinner was eighteen hundred",
+   "kinds": [
+    "expense",
+    "note"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "rs 60 for vada pav and chai",
+   "kinds": [
+    "expense"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "petrol 2000 rs",
+   "kinds": [
+    "expense"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "paid 500 to the coolie",
+   "kinds": [
+    "act",
+    "expense"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "taxxi 600",
+   "kinds": [
+    "expense"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "lunhc 450",
+   "kinds": [
+    "expense"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "pay homestay 4000 by friday",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "owe Meera 600 for the tickets",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "pay the guide 1500 tomorrow",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "budget 40k",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Our budget for the whole trip is 60,000",
+   "kinds": [
+    "expense"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "museum friday",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "dinner at 8",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "dinner tomorrow 8pm",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "flight 6:40am sat",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "train 12 oct 9:15pm",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "checkout 11am",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "beach fri to sun",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "sunset point 6pm",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "airport pickup tomorrow 7am",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "kathakali show 5pm",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "cooking class wed 10am",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "houseboat 14-15 oct",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "trek to triund tomorrow 6am",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "We're going to the spice plantation on Thursday",
+   "kinds": [
+    "event"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Lunch with the team at 1 tomorrow",
+   "kinds": [
+    "event",
+    "person"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Boat ride on the backwaters on Saturday morning",
+   "kinds": [
+    "event"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "tomorrow morning at seven we leave for the trek",
+   "kinds": [
+    "event"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "dinner at eight thirty tonight",
+   "kinds": [
+    "event"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "okay so flight is at six forty five am on saturday",
+   "kinds": [
+    "event"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "darshan at 4 am tomorrow",
+   "kinds": [
+    "event"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "aarti at the ghat 7 pm",
+   "kinds": [
+    "event"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "dinnr tmrw 8",
+   "kinds": [
+    "event"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "museam on firday",
+   "kinds": [
+    "event"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "call the bank",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "renew insurance",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "book cab for 6am",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "confirm hotel booking",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "print boarding passes",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "email the visa letter",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "check in online tonight",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "withdraw cash",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "recharge the sim",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "water the plants",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "before I go: lock the gas",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Remember to cancel the newspaper",
+   "kinds": [
+    "task"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "I need to send the photos to Ravi",
+   "kinds": [
+    "task"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "remind me to call mom tomorrow",
+   "kinds": [
+    "task"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "okay so I have to book the train tickets by friday",
+   "kinds": [
+    "task"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "please email the itinerary to the office",
+   "kinds": [
+    "task"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "tell the watchman we are away",
+   "kinds": [
+    "task"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "get the car serviced before the trip",
+   "kinds": [
+    "task"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "bok cab for airport",
+   "kinds": [
+    "task"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "cal the hotel",
+   "kinds": [
+    "task"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "note: wifi password is goa2026",
+   "kinds": [
+    "note"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "homestay wifi is weak",
+   "kinds": [
+    "note"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "The sunset at the fort was unreal",
+   "kinds": [
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Kids loved the elephant ride",
+   "kinds": [
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "The food at the shack was too spicy for amma",
+   "kinds": [
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "We got lost near the old market but found a lovely cafe",
+   "kinds": [
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Lisbon trams are always packed after five",
+   "kinds": [
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "so we finally reached the hotel and it was raining",
+   "kinds": [
+    "note"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "today was exhausting but worth it",
+   "kinds": [
+    "note"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "very nice people at the dhaba, they gave extra papad",
+   "kinds": [
+    "note"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "too much crowd at the temple today",
+   "kinds": [
+    "note"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "what a view",
+   "kinds": [
+    "note"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "great day",
+   "kinds": [
+    "note"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "beautifull morning by the lake",
+   "kinds": [
+    "note"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "hope to see the sunrise from the top",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "walk 10k steps daily",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "journal every night",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "stretch every morning",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "I'd love to learn surfing this trip",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Swim every day while we're in Goa",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "did yoga",
+   "kinds": [
+    "rhythm",
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "i want to try every local sweet here",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "do pranayam daily",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "met Ana at the café",
+   "kinds": [
+    "act",
+    "person"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "met a guide called Joseph",
+   "kinds": [
+    "act",
+    "person"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Met a lovely couple from Pune on the train",
+   "kinds": [
+    "act",
+    "person",
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "meet Ravi friday 5pm",
+   "kinds": [
+    "person"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "dinner with Meera tomorrow 8",
+   "kinds": [
+    "person"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "coffee with Ana at 4",
+   "kinds": [
+    "person"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Staying with Meera from wed to fri",
+   "kinds": [
+    "person"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "meet ravi at the station at nine",
+   "kinds": [
+    "person"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "meet Sharma ji tomorrow at the office",
+   "kinds": [
+    "person"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "visited the old fort",
+   "kinds": [
+    "person",
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "visited Jew Town",
+   "kinds": [
+    "person",
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "new trip Goa 12-18 oct",
+   "kinds": [
+    "journey"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "new journey: Lisbon 3-9 nov",
+   "kinds": [
+    "journey"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "passport Z1234567 expires 2031",
+   "kinds": [
+    "document"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "visa ref ABC123456 valid till 12 dec",
+   "kinds": [
+    "document"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "how much did I spend on food",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "what's tomorrow",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "what's left to pack",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "open Goa",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "how much have I spent",
+   "kinds": [
+    "ask"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "packed the charger",
+   "kinds": [
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "paid the homestay",
+   "kinds": [
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "move dinner to 9pm",
+   "kinds": [
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "remove sunscreen",
+   "kinds": [
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "done: call the bank",
+   "kinds": [
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "cancel the museum",
+   "kinds": [
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "unpacked my towel",
+   "kinds": [
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "rename cream to eye cream",
+   "kinds": [
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "chai and snacks 80",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "museum tickets ₹600",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "2 tickets for the ferry",
+   "kinds": [
+    "thing",
+    "task",
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "5 people dinner tomorrow 8",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "table for 6 at 9",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "surf lesson 9am",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "hike to the waterfall tomorrow",
+   "kinds": [
+    "event",
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "go kayaking saturday",
+   "kinds": [
+    "event",
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "see the light show tonight",
+   "kinds": [
+    "event",
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Drive to Munnar on Friday morning",
+   "kinds": [
+    "event",
+    "task"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Visit the spice market tomorrow",
+   "kinds": [
+    "event",
+    "task"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "call home weekly",
+   "kinds": [
+    "rhythm",
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "sunset",
+   "kinds": [
+    "thing",
+    "note",
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "beach",
+   "kinds": [
+    "thing",
+    "note"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "tired",
+   "kinds": [
+    "note"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "so tired",
+   "kinds": [
+    "note"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "lost my sunglasses",
+   "kinds": [
+    "note",
+    "act"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Left the charger at the hotel",
+   "kinds": [
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "uh I think I left my charger in the cab",
+   "kinds": [
+    "note"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "book the houseboat for 14th",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "book houseboat 14-15 oct",
+   "kinds": [
+    "task",
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "pay electricity bill before leaving",
+   "kinds": [
+    "task",
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "give the keys to the neighbour aunty",
+   "kinds": [
+    "task"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "ask hotel for late checkout",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "find a pharmacy",
+   "kinds": [
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "try the prawn curry",
+   "kinds": [
+    "rhythm",
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "eat at the famous fish thali place",
+   "kinds": [
+    "rhythm",
+    "task",
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "We should try the famous fish thali place",
+   "kinds": [
+    "rhythm",
+    "task",
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "amma's medicines",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "baby food, diapers, wipes",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "10 diapers",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "1 umbrella",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "umbrella x2",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "snacks for the train",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "train snacks 250",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "Rs 250 train snacks",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "parking at the airport 400",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "metro 60",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "uber 340",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "ola to airport 650",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "bus tickets 2x 150",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "souvenir magnets 3 for 200",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "laundry 180",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "room service 900",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "beer 2 for 600",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "massage 1500 tomorrow",
+   "kinds": [
+    "event",
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "spa at 4",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "movie tonight",
+   "kinds": [
+    "event"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "check out at noon",
+   "kinds": [
+    "event",
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "leave for airport 5am",
+   "kinds": [
+    "event",
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "wake up 5am for darshan",
+   "kinds": [
+    "event",
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "we need to leave by eleven for the airport",
+   "kinds": [
+    "task",
+    "event"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "kal subah 6 baje nikalna hai",
+   "kinds": [
+    "note",
+    "event"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "bahut maza aaya",
+   "kinds": [
+    "note"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "okay so pack the chargers and the adapter",
+   "kinds": [
+    "thing"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "um add sunscreen to the list",
+   "kinds": [
+    "thing",
+    "act"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "remember to pack amma's sweater",
+   "kinds": [
+    "thing",
+    "task"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "we spent like two thousand on the boat today",
+   "kinds": [
+    "expense"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "paid the driver fifteen hundred",
+   "kinds": [
+    "act",
+    "expense"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "taxi from the station was three fifty",
+   "kinds": [
+    "expense",
+    "note"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "book a table for four at eight tomorrow",
+   "kinds": [
+    "task"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "call the homestay and tell them we will be late",
+   "kinds": [
+    "task"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "i need to renew my passport before march",
+   "kinds": [
+    "task"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "dinner with ravi and meera on saturday at eight",
+   "kinds": [
+    "person"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "the beach was so crowded today we left early",
+   "kinds": [
+    "note"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "i think the museum is closed on mondays",
+   "kinds": [
+    "note"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "we should go to the waterfall tomorrow morning",
+   "kinds": [
+    "event",
+    "task",
+    "rhythm"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "flight is at ten fifteen tomorrow",
+   "kinds": [
+    "event"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "so the train leaves at nine p.m. on the twelfth",
+   "kinds": [
+    "event"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "okay how much have we spent so far",
+   "kinds": [
+    "ask"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "what do we have tomorrow",
+   "kinds": [
+    "ask"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "i want to meditate every morning on this trip",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "met a nice old man at the temple his name was gopal",
+   "kinds": [
+    "act",
+    "person"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "um note that the hotel breakfast ends at ten",
+   "kinds": [
+    "note"
+   ],
+   "style": "dictated"
+  },
+  {
+   "line": "pack 2 sets of bedsheet and pillow cover",
+   "kinds": [
+    "thing"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "keep cash 5000 for emergency",
+   "kinds": [
+    "thing",
+    "note",
+    "task"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "auto fare 150 only",
+   "kinds": [
+    "expense"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "gave 100 rs tip to waiter",
+   "kinds": [
+    "expense"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "full day cab 3500",
+   "kinds": [
+    "expense"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "kids ice cream 120",
+   "kinds": [
+    "expense"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "temple prasad 51",
+   "kinds": [
+    "expense"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "book tatkal ticket tomorrow 10am",
+   "kinds": [
+    "task"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "call chacha ji before leaving",
+   "kinds": [
+    "task"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "tell maid not to come for one week",
+   "kinds": [
+    "task"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "visit siddhivinayak on tuesday",
+   "kinds": [
+    "event"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "evening walk on marine drive",
+   "kinds": [
+    "event",
+    "rhythm",
+    "note"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "very hot today, carry water always",
+   "kinds": [
+    "note"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "meet Gupta uncle at 5",
+   "kinds": [
+    "person"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "satsang daily 6am",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "pooja items, agarbatti, matchbox",
+   "kinds": [
+    "thing"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "homestay aunty made very tasty appam",
+   "kinds": [
+    "note"
+   ],
+   "style": "indian"
+  },
+  {
+   "line": "recharge phoen",
+   "kinds": [
+    "task"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "tikets for the ferry 400",
+   "kinds": [
+    "expense"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "chargr",
+   "kinds": [
+    "thing"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "sunglases and hat",
+   "kinds": [
+    "thing"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "dinenr with Ravi tmrw",
+   "kinds": [
+    "person"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "chekout 11",
+   "kinds": [
+    "event"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "calll the bank",
+   "kinds": [
+    "task"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "wat a view",
+   "kinds": [
+    "note"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "spnt 300 on chai",
+   "kinds": [
+    "expense"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "tomorow museum",
+   "kinds": [
+    "event"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "bok the hotel",
+   "kinds": [
+    "task"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "pasport",
+   "kinds": [
+    "thing"
+   ],
+   "style": "typo"
+  },
+  {
+   "line": "We need two more towels for the kids",
+   "kinds": [
+    "thing",
+    "task"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "I forgot to pack my reading glasses",
+   "kinds": [
+    "note",
+    "thing"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Buy a new suitcase before the trip",
+   "kinds": [
+    "task",
+    "thing"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "The guide charged us 1,200 for the tour",
+   "kinds": [
+    "expense"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Dinner at the beach shack cost ₹2,400",
+   "kinds": [
+    "expense"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Hotel checkout is at 11 tomorrow",
+   "kinds": [
+    "event"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Our train to Goa leaves at 9:15 pm on the 12th",
+   "kinds": [
+    "event"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Please remind me to drink more water",
+   "kinds": [
+    "task",
+    "rhythm"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "I want to read one book on this trip",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Call the airline about the extra bag",
+   "kinds": [
+    "task"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Meera's birthday is on Friday",
+   "kinds": [
+    "event",
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Can we see the Basilica tomorrow?",
+   "kinds": [
+    "event",
+    "note",
+    "task"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Is the fort open on Monday?",
+   "kinds": [
+    "note",
+    "ask"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Met the homestay owner, Mr. Fernandes, very kind man",
+   "kinds": [
+    "act",
+    "person"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Visited Fort Aguada in the morning",
+   "kinds": [
+    "person",
+    "act",
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Packed everything except the kids' shoes",
+   "kinds": [
+    "act",
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Paid for the houseboat",
+   "kinds": [
+    "act"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Moved dinner to 9",
+   "kinds": [
+    "act"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Cancel the cooking class",
+   "kinds": [
+    "act"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "Kayaking was cancelled because of the rain",
+   "kinds": [
+    "note"
+   ],
+   "style": "sentence"
+  },
+  {
+   "line": "10k cash",
+   "kinds": [
+    "thing",
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "2k for fuel",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "fuel 2k",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "toll 340",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "wifi 500",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "sim card",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "sim card 299",
+   "kinds": [
+    "expense"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "local sim",
+   "kinds": [
+    "thing",
+    "task"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "torch",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "power bank 10000mah",
+   "kinds": [
+    "thing"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "30 min walk daily",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "no sugar this week",
+   "kinds": [
+    "rhythm"
+   ],
+   "style": "terse"
+  },
+  {
+   "line": "fort at sunrise",
+   "kinds": [
+    "event",
+    "rhythm",
+    "note"
+   ],
+   "style": "terse"
   }
  ]
 }

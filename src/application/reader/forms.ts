@@ -31,7 +31,7 @@ const IRREGULAR_PAST = new Set([
 /** Words ending in -ed or -ing that are not verb forms. */
 const NOT_VERB_FORMS = new Set([
     "bed", "red", "shed", "wed", "fed", "led", "hundred", "naked", "wicked", "sacred", "beloved", "kindred", "rugged", "jagged",
-    "thing", "things", "ring", "king", "spring", "string", "sing", "bring", "swing", "wing", "sting", "sling", "morning", "evening",
+    "thing", "things", "king", "spring", "string", "sing", "bring", "swing", "wing", "sting", "sling", "morning", "evening",
     "ceiling", "during", "nothing", "something", "anything", "everything", "wedding", "building", "pudding", "ping", "darling",
     "sibling", "duckling", "dumpling", "dumplings", "awning", "lightning", "icing", "stuffing", "filling", "earring", "earrings",
     "clothing", "bedding", "lodging", "parking", "booking", "bookings", "meeting", "sightseeing", "shopping", "tailoring",
@@ -47,12 +47,12 @@ const ERRAND_VERBS = new Set([
     "call", "email", "mail", "book", "confirm", "cancel", "renew", "print", "send", "return", "collect", "submit", "apply",
     "message", "text", "whatsapp", "order", "reserve", "exchange", "withdraw", "recharge", "download", "upload", "fill", "sign",
     "schedule", "ask", "tell", "find", "change", "update", "backup", "lock", "check", "pick", "drop", "wash", "clean", "charge",
-    "fix", "repair", "write", "phone", "ring", "contact", "arrange", "organise", "organize", "prepare", "sort", "transfer",
-    "convert", "register", "enrol", "enroll", "hire", "rent", "borrow", "lend", "share", "post", "ship", "pickup", "verify",
-    "photocopy", "scan", "save", "store", "keep", "remove", "replace", "install", "set", "turn", "switch", "water", "feed",
-    "make", "do", "research", "compare", "decide", "choose", "test", "open", "close", "finish", "complete", "review", "list",
-    "remind", "inform", "notify", "invite", "thank", "tip", "top", "reply", "respond", "follow", "chase", "settle", "split",
-    "refund", "claim", "report", "file", "learn", "read", "cook",
+    "fix", "repair", "write", "ring", "contact", "arrange", "organise", "organize", "prepare", "sort", "transfer",
+    "convert", "register", "enrol", "enroll", "hire", "rent", "borrow", "lend", "share", "pickup", "verify",
+    "photocopy", "save", "keep", "remove", "replace", "install", "feed",
+    "make", "do", "research", "compare", "decide", "choose", "open", "close", "finish", "complete", "review", "list",
+    "remind", "inform", "notify", "invite", "thank", "reply", "respond", "follow", "chase", "settle", "split",
+    "refund", "claim", "learn", "read", "cook",
 ]);
 const GOING_VERBS = new Set([
     "go", "drive", "ride", "fly", "walk", "visit", "see", "explore", "hike", "swim", "try", "watch", "eat", "drink", "travel",
@@ -68,6 +68,35 @@ export function formsOf(word: string): readonly WordForm[] {
     if (word.length >= 5 && /ing$/.test(word)) forms.push("gerund");
     if (ERRAND_VERBS.has(word) || GOING_VERBS.has(word)) forms.push("base");
     return forms;
+}
+
+/**
+ * One typing slip apart, the first letter kept, and only slips that can't turn one real word into
+ * another: two letters swapped; a doubled letter typed once or thrice ("bok", "calll"); a wrong
+ * letter in a long word. A letter added or dropped anywhere else would make "charger" a slip of
+ * "charge" and "sim" of "swim".
+ */
+function oneSlip(typed: string, word: string): boolean {
+    if (typed === word || typed[0] !== word[0] || Math.abs(typed.length - word.length) > 1) return false;
+    if (typed.length === word.length) {
+        const differ = [...typed].flatMap((char, index) => (char === word[index] ? [] : [index]));
+        const [first = 0, second = 0] = differ;
+        const swapped = differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first];
+        return swapped || (differ.length === 1 && typed.length >= 6);
+    }
+    const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
+    for (let index = 0; index < short.length; index += 1) {
+        if (short[index] !== long[index]) return short.slice(index) === long.slice(index + 1) && (long[index] === long[index - 1] || long[index] === long[index + 1]);
+    }
+    return long[long.length - 1] === long[long.length - 2];
+}
+
+const VERBS = [...ERRAND_VERBS, ...GOING_VERBS];
+/** The verb a word is a slip of, if exactly one: "bok" is book, "calll" call. */
+export function verbSlipOf(word: string): string | undefined {
+    if (word.length < 3 || grammarOf(word).length || formsOf(word).length || !/^[a-z]+$/.test(word)) return undefined;
+    const near = VERBS.filter((verb) => verb.length >= 4 && oneSlip(word, verb));
+    return near.length === 1 ? near[0] : undefined;
 }
 
 /** Whether a base-form verb is going or doing ("drive", "see"), which with a day or a time is likelier a plan than a to-do. */

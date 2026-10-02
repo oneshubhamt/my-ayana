@@ -25,3 +25,17 @@ Ideas to come back to, kept here so they aren't lost. None of this has been audi
 
 - **The journey's phase as a prior.** Small, visible cost shifts by where a journey stands: things to pack are likelier before leaving, spending and plans while away, the journal once home.
 
+## What the + bar's test lines show the app can't do yet
+
+From the lines in `qa/reference/labelled.json` (their `gaps`). The reader can only read what the app can keep:
+
+- **People's contact details**: a phone number or email kept with a person ("Chandravati 8376995692", "Sunil sunil@email.com").
+- **Habit cadences** beyond daily and weekly: every alternate day, twice a week, weekends.
+- **A habit missed**: "I couldn't go on my run today" marks the day missed, not only done.
+- **Budgets with a scope**: for a day ("total budget for today 10,000"), for one kind of spending ("spend 4000 on travel"), a limit ("can't spend more than 80k today"), and changing the budget by a share ("increase it by 50%").
+- **Plans said in the negative**: "I won't be able to visit the museum on the 14th" cancels or offers to cancel; "deferring the meeting with Ankit" puts it off.
+- **To-dos due on arrival** somewhere, not at a time: "call Sujan once I reach Hyderabad".
+- **Things lost and found**: "lost keys", "found keys".
+- **Links between records**, shown where they are kept: a plan with its people and place, a journal line with the people, places, goals and habits it mentions, a thing with what it cost.
+- **Lines in Hindi written in Latin letters** ("kal subah 6 baje nikalna hai").
+

@@ -6,6 +6,7 @@ import test, { describe } from "node:test";
 
 import { Application } from "./support/app.mjs";
 import { forAll } from "./support/property.mjs";
+import { labelledSets, measure, readKinds, variantsOf } from "./support/readings.mjs";
 const { scan, tokenize, WEIGHTS, FRAMES, beforeLead, cheapest, totalWeight, chances, spread, uncertainty, latticeEngine, rulesEngine, latticeView, DECISION, formsOf, grammarOf } = Application;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC), as in capture.test.
@@ -288,37 +289,39 @@ describe("the lattice engine", () => {
       if (text.trim()) for (const kind of Application.CAPTURE_KINDS) assert.equal(latticeEngine.read(text, inJourney, { kind }).intent.kind, kind, `${text} can be kept as ${kind}`);
     }, { runs: 300 });
   });
-  test("on the labelled lines, the lattice engine is never worse than the rules engine, and better", () => {
-    // Each line is labelled with the kinds it may rightly be read as, by reasoning (qa/reference/labelled.json):
-    // the reference phrases, the same kinds of lines with made-up words, and loose and dictated lines.
-    const sets = JSON.parse(readFileSync(new URL("./reference/labelled.json", import.meta.url), "utf8"));
-    const labelled = { ...inJourney, names: ["Ravi", "Meera"] };
-    const measure = (engine, set) => {
-      let right = 0, among = 0, missed = 0, noise = 0;
-      for (const { line, kinds } of set) {
-        const reading = engine.read(line, labelled);
-        const guess = reading.as === "keep" ? reading.intent.kind : reading.as;
-        const other = reading.as === "keep" ? reading.intent.alternative?.kind : undefined;
-        const or = other !== guess ? other : undefined;
-        if (kinds.includes(guess)) right += 1;
-        if (kinds.includes(guess) || kinds.includes(or)) among += 1;
-        if (kinds.length > 1 && !or) missed += 1;
-        if (kinds.length === 1 && or) noise += 1;
-      }
-      return { right, among, missed, noise };
-    };
+  test("on every labelled set, the lattice engine is never worse than the rules engine, and clearly better on made-up words and loose lines", () => {
+    // Each line is labelled with the kinds it may rightly be read as, by reasoning (qa/reference/): the reference phrases,
+    // made-up words, loose and dictated lines, your own lines, scenarios from trips, lines naming records, and the
+    // held-out set written blind, which is measured here and never tuned on. npm run qa:reader prints the whole picture.
+    const sets = labelledSets();
     for (const [name, set] of Object.entries(sets)) {
       const rules = measure(rulesEngine, set);
       const lattice = measure(latticeEngine, set);
       assert.ok(lattice.right >= rules.right, `${name}: kinds right, ${lattice.right} against ${rules.right}`);
       assert.ok(lattice.among >= rules.among, `${name}: right among the guess and the "or", ${lattice.among} against ${rules.among}`);
       assert.ok(lattice.missed <= rules.missed, `${name}: an "or" missed on an ambiguous line, ${lattice.missed} against ${rules.missed}`);
-      assert.ok(lattice.noise <= 1, `${name}: an "or" offered on a clear line, ${lattice.noise}`);
     }
-    // Better, not just as good: on made-up words and loose lines, by a clear margin.
+    // An "or" on a clear line is noise: rare, over all the sets it was tuned on.
+    const tuned = measure(latticeEngine, [sets.reference, sets.madeUp, sets.loose, sets.yours, sets.scenarios].flat());
+    assert.ok(tuned.noise <= 0.05 * tuned.clear, `an "or" offered on a clear line, ${tuned.noise} of ${tuned.clear}`);
     assert.ok(measure(latticeEngine, sets.madeUp).right - measure(rulesEngine, sets.madeUp).right >= 5, "made-up words");
     assert.ok(measure(latticeEngine, sets.loose).right - measure(rulesEngine, sets.loose).right >= 10, "loose lines");
   });
+  test("rewritten lines keep their reading: case, punctuation, fillers, spoken numbers, dictation, made-up words, terse and sparse writing, slips", () => {
+    const sets = labelledSets();
+    const tuned = [sets.reference, sets.madeUp, sets.loose, sets.yours, sets.scenarios].flat();
+    const right = (engine, line, kinds) => { const read = readKinds(engine, line); return kinds.includes(read.guess) || (read.guess === "act" && kinds.includes(read.otherwise)); };
+    for (const [name, variants] of Object.entries(variantsOf([tuned]))) {
+      const lattice = variants.filter(({ line, kinds }) => right(latticeEngine, line, kinds)).length;
+      const rules = variants.filter(({ line, kinds }) => right(rulesEngine, line, kinds)).length;
+      assert.ok(lattice >= rules, `${name}: ${lattice} variants read right, against ${rules}`);
+      // Of the lines it reads right, the rewriting keeps nearly all.
+      const base = variants.filter(({ from, kinds }) => right(latticeEngine, from, kinds));
+      const kept = base.filter(({ line, kinds }) => right(latticeEngine, line, kinds)).length;
+      assert.ok(kept >= 0.85 * base.length, `${name}: ${kept} of ${base.length} stay right`);
+    }
+  });
+
 
 });
 

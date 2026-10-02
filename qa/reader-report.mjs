@@ -1,0 +1,71 @@
+/**
+ * How well each engine reads the + bar, on every labelled set: kinds right, right among the guess
+ * and the "or", "or"s missed and offered for nothing; by kind and by style; and how often a reading
+ * survives each rewriting that keeps a line's meaning. Run after a build: npm run qa:reader
+ * (add --wrong to list the lattice engine's misreadings, set by set).
+ */
+import { Application } from "./support/app.mjs";
+import { labelledSets, measure, readKinds, variantsOf } from "./support/readings.mjs";
+
+const { rulesEngine, latticeEngine } = Application;
+const engines = [rulesEngine, latticeEngine];
+const sets = labelledSets();
+const showWrong = process.argv.includes("--wrong");
+const pct = (part, whole) => (whole ? `${Math.round((100 * part) / whole)}%` : "–");
+const row = (cells, widths) => cells.map((cell, index) => String(cell).padEnd(widths[index] ?? 10)).join("  ");
+
+console.log("\nBy set: kinds right · right among guess and \"or\" · \"or\" missed on ambiguous lines · \"or\" offered on clear lines\n");
+console.log(row(["set", "lines", "rules", "lattice", "rules +or", "lattice +or", "missed r/l", "noise r/l"], [10, 6, 12, 12, 12, 12, 12, 12]));
+for (const [name, set] of Object.entries(sets)) {
+  const [r, l] = engines.map((engine) => measure(engine, set));
+  console.log(row([name, set.length, `${r.right} ${pct(r.right, r.lines)}`, `${l.right} ${pct(l.right, l.lines)}`, `${r.among}`, `${l.among}`, `${r.missed}/${l.missed} of ${r.ambiguous}`, `${r.noise}/${l.noise} of ${r.clear}`], [10, 6, 12, 12, 12, 12, 12, 12]));
+}
+
+const tuned = [sets.reference, sets.madeUp, sets.loose, sets.yours, sets.scenarios].flat();
+const groups = (key) => {
+  const by = new Map();
+  for (const entry of [...tuned, ...sets.heldOut]) {
+    const value = key(entry);
+    if (value) by.set(value, [...(by.get(value) ?? []), entry]);
+  }
+  return [...by.entries()].sort((a, b) => b[1].length - a[1].length);
+};
+console.log("\nBy kind (the best kind of each line, every set): kinds right, rules · lattice\n");
+for (const [kind, entries] of groups((entry) => entry.kinds[0])) {
+  const [r, l] = engines.map((engine) => measure(engine, entries));
+  console.log(row([kind, entries.length, pct(r.right, r.lines), pct(l.right, l.lines)], [10, 6, 8, 8]));
+}
+console.log("\nBy style (scenarios and the held-out set): kinds right, rules · lattice\n");
+for (const [style, entries] of groups((entry) => entry.style)) {
+  const [r, l] = engines.map((engine) => measure(engine, entries));
+  console.log(row([style, entries.length, pct(r.right, r.lines), pct(l.right, l.lines)], [10, 6, 8, 8]));
+}
+
+console.log("\nGenerated variants of the tuned sets: of the lines each engine reads right, how many stay right after each rewriting, rules · lattice\n");
+for (const [name, variants] of Object.entries(variantsOf([tuned]))) {
+  const kept = engines.map((engine) => {
+    const right = variants.filter(({ from, kinds }) => kinds.includes(readKinds(engine, from).guess));
+    return `${pct(right.filter(({ line, kinds }) => kinds.includes(readKinds(engine, line).guess)).length, right.length)} of ${right.length}`;
+  });
+  console.log(row([name, variants.length, ...kept], [18, 6, 14, 14]));
+}
+
+console.log("\nThe same, on your own lines only\n");
+for (const [name, variants] of Object.entries(variantsOf([sets.yours]))) {
+  const kept = engines.map((engine) => {
+    const right = variants.filter(({ from, kinds }) => kinds.includes(readKinds(engine, from).guess));
+    return `${pct(right.filter(({ line, kinds }) => kinds.includes(readKinds(engine, line).guess)).length, right.length)} of ${right.length}`;
+  });
+  console.log(row([name, variants.length, ...kept], [18, 6, 14, 14]));
+}
+
+if (showWrong) {
+  for (const [name, set] of Object.entries(sets)) {
+    if (name === "heldOut") continue;
+    const { wrong } = measure(latticeEngine, set);
+    if (!wrong.length) continue;
+    console.log(`\nLattice misreadings, ${name}:`);
+    for (const { line, guess, or, kinds } of wrong) console.log(`  ${line}  →  ${guess}${or ? ` | ${or}` : ""}   (may be ${kinds.join(", ")})`);
+  }
+}
+console.log("");

@@ -3,6 +3,7 @@ import { parseAsk } from "../ask";
 import { captureAs, parseCapture, type CaptureIntent } from "../capture";
 import { DECISION } from "./costs";
 import { detailsOf } from "./details";
+import { grammarOf } from "./vocabulary";
 import { FRAMES } from "./frames";
 import { chances, spread, uncertainty, type KindChance } from "./rank";
 import type { LineReading, ReadOptions, ReaderContext, ReaderEngine } from "./reading";
@@ -18,6 +19,17 @@ import { scan, type Lattice } from "./scan";
  * Once the kind is chosen, its details (the title, the day, the amount, the names) come from the
  * pieces of that kind's best reading (`details.ts`), so they always agree with what was decided.
  */
+
+/** The line without the words that carry nothing at its start: "um okay", "so", "please". */
+function withoutFillers(text: string): string {
+    const words = text.trimStart().split(/(\s+)/);
+    let at = 0;
+    while (at < words.length && (/^\s*$/.test(words[at] ?? "") || grammarOf((words[at] ?? "").toLowerCase().replace(/[,.]$/, "")).every((role) => role === "filler") && grammarOf((words[at] ?? "").toLowerCase().replace(/[,.]$/, "")).length > 0)) at += 1;
+    const rest = words.slice(at).join("");
+    return rest.trim() ? rest : text;
+}
+
+const MARKED = /^\s*(make a note|make note|note down|note that|quick note|note|reminder)\b[\s,.:;-]+(\S.*)$/i;
 
 const PREFIXED = /^\s*(?:note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person|journey|trip|document|doc)\s*[:\-]\s*\S/i;
 
@@ -56,13 +68,18 @@ export const latticeEngine: ReaderEngine = {
         if (!text.trim()) return { as: "nothing" };
         if (options.chosen) return { as: "keep", intent: options.chosen };
         if (options.kind) return { as: "keep", intent: captureAs(text, options.kind, context) };
-        const rules = parseCapture(text, context);
+        // The hard precedence reads the line without the fillers dictation puts first: "okay so how much have we spent".
+        const said = withoutFillers(text);
+        const rules = parseCapture(said, context);
         if (!rules) return { as: "nothing" };
-        if (PREFIXED.test(text)) return { as: "keep", intent: rules };
-        const ask = parseAsk(text, context);
+        if (PREFIXED.test(said)) return { as: "keep", intent: rules };
+        // "Make a note, …", "note that …", "Reminder: …": the app's own word for a kind, first, is as plain as a prefix.
+        const marked = MARKED.exec(said);
+        if (marked?.[1] && marked[2]) return { as: "keep", intent: captureAs(marked[2], /^remind/i.test(marked[1]) ? "task" : "note", context) };
+        const ask = parseAsk(said, context);
         if (ask) return { as: "ask", ask };
         const keep = ownWords(rules) ? rules : modelReading(text, context, rules);
-        const act = context.inJourney ? parseAct(text, context) : undefined;
+        const act = context.inJourney ? parseAct(said, context) : undefined;
         if (act) return { as: "act", act, otherwise: keep };
         return { as: "keep", intent: keep, ...(keep.unsure ? { unsure: true } : {}) };
     },
@@ -75,9 +92,11 @@ function modelReading(text: string, context: ReaderContext, rules: CaptureIntent
     const guess = render(text, first, lattice, context);
     // A new kind the line may be (a document with its number, a journey over days) is offered when nothing closer is.
     const newKind = rules?.alternative && (rules.alternative.kind === "document" || rules.alternative.kind === "journey") ? rules.alternative : undefined;
-    // The "or" is a choice between two: offered when the guess and the runner-up, between them, hold enough uncertainty.
-    const offered = second && uncertainty([first.probability, second.probability], 2) >= DECISION.orBits ? render(text, second, lattice, context) : !guess.alternative ? newKind : undefined;
+    // The "or" is a choice between two: offered when the guess and the runner-up, between them, hold enough
+    // uncertainty, and always when the bar is unsure enough to ask ("Plan?"), so asking always comes with the other answer.
+    const unsure = bits >= DECISION.unsureBits;
+    const offered = second && (unsure || uncertainty([first.probability, second.probability], 2) >= DECISION.orBits) ? render(text, second, lattice, context) : !guess.alternative ? newKind : undefined;
     const { alternative: _, ...plain } = offered ?? {};
     const intent: CaptureIntent = offered ? { ...guess, alternative: plain as CaptureIntent } : guess;
-    return bits >= DECISION.unsureBits ? { ...intent, unsure: true } : intent;
+    return unsure ? { ...intent, unsure: true } : intent;
 }

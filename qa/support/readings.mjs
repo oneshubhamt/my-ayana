@@ -1,0 +1,154 @@
+/**
+ * Measuring the + bar's readers on labelled lines (qa/reference/): each line carries the kinds it
+ * may rightly be read as, best first; more than one means it is genuinely ambiguous. Shared by
+ * reader.test.mjs (which holds the lattice engine to the rules engine, set by set) and
+ * reader-report.mjs (which prints the whole picture).
+ */
+import { readFileSync } from "node:fs";
+
+import { Application } from "./app.mjs";
+
+const load = (name) => JSON.parse(readFileSync(new URL(`../reference/${name}`, import.meta.url), "utf8"));
+
+/** Every labelled set, by name. The held-out set is only measured, never tuned on. */
+export function labelledSets() {
+  const { reference, madeUp, loose, yours, scenarios } = load("labelled.json");
+  const records = load("records.json").lines;
+  const heldOut = load("heldout.json");
+  return { reference, madeUp, loose, yours, scenarios, records, heldOut };
+}
+
+/** Wednesday 30 September 2026 in Lisbon, a journey in view, two people known. */
+export const LABELLED_CONTEXT = {
+  now: new Date("2026-09-30T09:00:00Z"),
+  timeZone: "Europe/Lisbon",
+  journeys: [{ id: "goa", name: "Goa" }, { id: "hampi", name: "Hampi with Meera" }],
+  inJourney: true,
+  names: ["Ravi", "Meera"],
+};
+
+/** The guess and the "or" (another kind only), as kinds; a question or an act is its own kind. */
+export function readKinds(engine, line, context = LABELLED_CONTEXT) {
+  const reading = engine.read(line, context);
+  // An act with nothing kept to act on is kept as its fallback: either is a right reading.
+  if (reading.as === "act") return { guess: "act", ...(reading.otherwise ? { otherwise: reading.otherwise.kind } : {}) };
+  if (reading.as !== "keep") return { guess: reading.as };
+  const other = reading.intent.alternative?.kind;
+  return { guess: reading.intent.kind, ...(other && other !== reading.intent.kind ? { or: other } : {}), ...(reading.intent.unsure ? { unsure: true } : {}) };
+}
+
+/**
+ * The measures, over a set: kinds right (the guess is one the line may be); right among the guess
+ * and the "or"; an "or" missed on an ambiguous line; an "or" offered on a clear one.
+ */
+export function measure(engine, set, context = LABELLED_CONTEXT) {
+  // A reading is right when its guess is a kind the line may be (or an act whose fallback is).
+  const result = { lines: set.length, right: 0, among: 0, ambiguous: 0, missed: 0, clear: 0, noise: 0, wrong: [] };
+  for (const { line, kinds } of set) {
+    const { guess, or, otherwise } = readKinds(engine, line, context);
+    const right = kinds.includes(guess) || (guess === "act" && kinds.includes(otherwise));
+    if (right) result.right += 1;
+    else result.wrong.push({ line, guess, or, kinds });
+    if (right || (or && kinds.includes(or))) result.among += 1;
+    if (kinds.length > 1) { result.ambiguous += 1; if (!or) result.missed += 1; }
+    else { result.clear += 1; if (or) result.noise += 1; }
+  }
+  return result;
+}
+
+// ------------------------------------------------------------------------------- generated variants
+
+const SMALL = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+/** A whole number in words, as dictation writes it: 450 is "four hundred fifty". */
+export function inWords(value) {
+  if (value < 20) return SMALL[value];
+  if (value < 100) return `${TENS[Math.floor(value / 10)]}${value % 10 ? ` ${SMALL[value % 10]}` : ""}`;
+  if (value < 1000) return `${SMALL[Math.floor(value / 100)]} hundred${value % 100 ? ` ${inWords(value % 100)}` : ""}`;
+  return `${inWords(Math.floor(value / 1000))} thousand${value % 1000 ? ` ${inWords(value % 1000)}` : ""}`;
+}
+
+const MADE_UP = ["blicket", "zorp", "wug", "dax", "fep", "toma"];
+/** Words that carry the reading, which a made-up word or a slip must leave alone. */
+const KEEP = /^(?:today|tonight|tomorrow|tmrw|yesterday|morning|evening|night|noon|weekend|week|daily|weekly|every|before|after|budget|note|todo|done|did|packed|paid|spent|pay|owe|buy|get|met|meet|meeting|hope|hoping|love|remind|remember|need|have|must|call|book|open|show|what|whats|how|much|who|where|when|which|cancel|move|remove|rename|unpacked|visited|trip|journey|passport|visa|document|doc|ticket|tickets|insurance|staying|dinner|lunch|breakfast|brunch|supper|drinks|with|hours?|days?|nights?|people|sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tue|wed|thu|fri|sat|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)$/i;
+const { grammarOf, formsOf } = Application;
+/** A word for something in the world: long enough, lower case, none of the grammar, the app's words or a verb form. */
+const worldWord = (word) => /^[a-z]{4,}$/.test(word) && !KEEP.test(word) && !grammarOf(word).length && !formsOf(word).length;
+
+/**
+ * The ways a line can be rewritten that leave what it means alone, each a function from a line to
+ * its variant (or undefined when it doesn't apply). The variant keeps the line's label.
+ */
+export const VARIANTS = {
+  "case": (line) => (line === line.toUpperCase() ? undefined : line.toUpperCase()),
+  "full stop": (line) => (/[.?!]$/.test(line) ? undefined : `${line}.`),
+  "filler": (line) => `um okay ${line}`,
+  "numbers in words": (line) => {
+    // Only a plain whole number standing alone: not a time ("8pm", "8:30"), money with a sign, or a count like "x4".
+    let changed = false;
+    const out = line.replace(/(^|\s)(\d{1,4})(?=\s|$)/g, (_, space, digits) => { changed = true; return `${space}${inWords(Number(digits))}`; });
+    return changed ? out : undefined;
+  },
+  "dictated": (line) => {
+    const out = line.toLowerCase().replace(/[.,;:!?]+(?=\s|$)/g, "").replace(/(\d)\s?pm\b/g, "$1 p.m.").replace(/(\d)\s?am\b/g, "$1 a.m.").replace(/\s+/g, " ").trim();
+    return out === line ? undefined : out;
+  },
+  "made-up word": (line) => {
+    const words = line.split(/(\s+|[,:;()])/);
+    const at = words.findLastIndex((word) => worldWord(word));
+    if (at < 0) return undefined;
+    const made = MADE_UP[words[at].length % MADE_UP.length];
+    return [...words.slice(0, at), made, ...words.slice(at + 1)].join("");
+  },
+  "terse": (line) => {
+    // As people type in a hurry: no articles or possessives, no "I" or "we" first, no fillers.
+    const out = line.split(/\s+/).filter((word, index) => {
+      const bare = word.toLowerCase().replace(/[,.!?]$/, "");
+      const roles = grammarOf(bare);
+      if (roles.includes("determiner") && /^(?:a|an|the|my|our|your|some|this|that)$/.test(bare)) return false;
+      if (roles.length && roles.every((role) => role === "filler")) return false;
+      return !(index === 0 && /^(?:i|we)$/.test(bare));
+    }).join(" ");
+    return out && out !== line ? out : undefined;
+  },
+  "sparse": (line) => {
+    // Terser still, as notes are jotted: no articles, possessives, pronouns, "is" or "was", or fillers.
+    // Question words, prepositions, negation and the app's words stay: without them a line no longer says what it did.
+    const out = line.split(/\s+/).filter((word) => {
+      const bare = word.toLowerCase().replace(/[,.!?]$/, "");
+      const roles = grammarOf(bare);
+      if (roles.includes("determiner") && /^(?:a|an|the|my|our|your|his|her|their|some|this|that)$/.test(bare)) return false;
+      if (/^(?:i|we|they|he|she|is|are|was|were|am)$/.test(bare)) return false;
+      return !(roles.length && roles.every((role) => role === "filler"));
+    }).join(" ");
+    return out && out !== line ? out : undefined;
+  },
+  "two slips": (line) => {
+    // Two long world words each with two letters swapped: "charger and adapter" → "chrager and adpater".
+    const words = line.split(/(\s+|[,:;()])/);
+    const at = words.flatMap((word, index) => (worldWord(word) && word.length >= 6 ? [index] : [])).slice(0, 2);
+    if (at.length < 2) return undefined;
+    return words.map((word, index) => (at.includes(index) ? `${word.slice(0, 2)}${word[3]}${word[2]}${word.slice(4)}` : word)).join("");
+  },
+  "slip": (line) => {
+    // Two letters swapped in the middle of a long world word: "charger" → "chrager".
+    const words = line.split(/(\s+|[,:;()])/);
+    const at = words.findIndex((word) => worldWord(word) && word.length >= 6);
+    if (at < 0) return undefined;
+    const word = words[at];
+    const slipped = `${word.slice(0, 2)}${word[3]}${word[2]}${word.slice(4)}`;
+    return [...words.slice(0, at), slipped, ...words.slice(at + 1)].join("");
+  },
+};
+
+/** Every variant of every line in the sets, by the rewriting that made it, each with the line's label. */
+export function variantsOf(sets) {
+  const byVariant = {};
+  for (const [name, rewrite] of Object.entries(VARIANTS)) {
+    byVariant[name] = sets.flatMap((set) => set.flatMap(({ line, kinds }) => {
+      const variant = rewrite(line);
+      return variant && variant !== line ? [{ line: variant, kinds, from: line }] : [];
+    }));
+  }
+  return byVariant;
+}

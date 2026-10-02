@@ -3850,8 +3850,12 @@
     "amount.bare": 1.2,
     /** A bare sum under ten: few things cost that little, so likelier a count or an hour. */
     "amount.small": 1.1,
+    /** A bare number of seven digits or more read as money: likelier a phone number or a reference. */
+    "amount.huge": 2,
     /** A bare sum under a hundred. */
     "amount.tens": 0.3,
+    /** A bare number first in the line, before a word: likelier a count ("10 diapers"). */
+    "amount.first": 0.5,
     /** A number after "for": "bought a hat for 400" is a price. */
     "amount.priced": 0.3,
     /** A count of things: "3", "two". */
@@ -3870,6 +3874,8 @@
     "name.met": 0.5,
     /** A lower-case word after "met", "meet" or "with", as dictation writes names. */
     "name.loose": 1.6,
+    /** A phone number or an email address. */
+    "contact": 0.1,
     /** One of the app's own words (see the vocabulary). */
     "cue": 0.3,
     /** The shape of a sentence or a question, read as one piece. */
@@ -3890,23 +3896,33 @@
     /** A subject, a helper verb, a question word or a "not" in a thing to pack: things have none. */
     "thing.clause": 1,
     /** A verb form in a thing to pack: "rented", "loved". */
-    "thing.verb": 1,
+    "thing.verb": 1.5,
     /** A note: dear to start, cheap per word, so long lines and sentences are notes. */
-    "frame.note": 4.6,
-    "note.word": 0.5,
+    "frame.note": 3.5,
+    "note.word": 0.6,
     /** A number in a note: counts belong to lists of things more than to sentences. */
     "note.number": 0.5,
+    /** "Make a note", "note": the app's word for a note, said in the line. */
+    "note.marked": 0.1,
     /** A sentence's or a question's shape, inside a note. */
     "note.shape": 0.2,
     /** A question asked first ("what time is checkout") read as anything but a note. */
     "question.first": 2.5,
     /** A plan: needs a day, a time or several days. */
     "frame.event": 0.6,
+    /** A verb of going or doing in a plan: "drive to Sintra friday", "visit the fort tomorrow". */
+    "event.going": 0.2,
+    /** A line in the negative ("I won't be able to visit the museum on the 14th"): no plan. */
+    "event.negated": 3,
     /** A to-do: begins with a verb, or "need to", "remember to", "remind me to". */
     "frame.task": 0.3,
     "task.lead": 0.2,
-    /** A verb of going or doing leading a to-do ("drive to Sintra friday 9am"): with a day, likelier a plan. */
-    "task.going": 1.2,
+    /** A verb of going or doing leading a to-do ("drive to Sintra friday 9am"): likelier a plan when there is a day. */
+    "task.going": 0.8,
+    /** A clock time in a to-do: plans have times more often than to-dos do. */
+    "task.clock": 0.4,
+    /** A line in the negative ("I couldn't write my answers today"): no to-do. */
+    "task.negated": 3,
     "task.buy": 0.5,
     /** Several days in a to-do: something lasting days is a plan. */
     "task.span": 2,
@@ -3943,9 +3959,9 @@
   };
   var DECISION = {
     /** Set by hand so the "or" comes about as often as genuine coin tosses do; phase 6 fits it to data (temperature scaling). */
-    temperature: 0.7,
-    /** Offer the "or" when the guess and the runner-up hold at least this many bits between them (0.8: about 76 to 24). */
-    orBits: 0.8,
+    temperature: 0.6,
+    /** Offer the "or" when the guess and the runner-up hold at least this many bits between them (0.9: about 68 to 32). */
+    orBits: 0.9,
     /** Ask rather than state the kind ("Plan?") when the top three readings hold this many bits or more (0.97: a two-way toss closer than 58 to 42). */
     unsureBits: 0.97
   };
@@ -4108,6 +4124,55 @@
     }
   }
 
+  // src/application/reader/vocabulary.ts
+  var GRAMMAR = [
+    ["subject", ["i", "we", "you", "he", "she", "they", "it", "i'm", "im", "we're", "you're", "they're", "it's", "i've", "we've", "i'd", "we'd", "i'll", "we'll", "there"]],
+    ["determiner", ["a", "an", "the", "my", "our", "your", "his", "her", "their", "its", "some", "this", "that", "these", "those", "any", "all", "every", "each", "another", "more", "few", "much", "many"]],
+    ["preposition", ["at", "in", "on", "for", "with", "from", "to", "by", "near", "of", "about", "into", "onto", "over", "under", "after", "before", "around", "till", "until", "via", "per", "without", "through", "across", "inside", "outside", "off", "up", "out"]],
+    ["helper", ["am", "is", "are", "was", "were", "be", "been", "being", "has", "have", "had", "will", "would", "shall", "should", "can", "could", "may", "might", "must", "do", "does", "did", "gonna", "wanna", "gotta", "going", "got", "need", "want", "isn't", "wasn't", "aren't", "weren't", "won't", "can't", "couldn't", "shouldn't", "didn't", "don't", "doesn't"]],
+    ["question", ["what", "when", "where", "who", "why", "how", "which", "whose", "what's", "whats", "where's", "wheres", "who's", "whos", "when's", "how's"]],
+    ["conjunction", ["and", "or", "but", "then", "also", "plus", "because", "if", "while", "&"]],
+    ["negation", ["not", "no", "never", "nothing", "couldn't", "couldnt", "can't", "cant", "won't", "wont", "didn't", "didnt", "don't", "dont", "wasn't", "isn't", "shouldn't", "unable"]],
+    ["degree", ["very", "too", "really", "quite", "super", "extremely", "pretty", "totally", "absolutely"]],
+    ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "so", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now"]]
+  ];
+  var BY_GRAMMAR = /* @__PURE__ */ new Map();
+  for (const [role, words2] of GRAMMAR) for (const word of words2) BY_GRAMMAR.set(word, [...BY_GRAMMAR.get(word) ?? [], role]);
+  function grammarOf(word) {
+    return BY_GRAMMAR.get(word) ?? [];
+  }
+  var CUES = [
+    ["prefix", ["note", "task", "todo", "pack", "thing", "plan", "event", "spent", "expense", "goal", "intention", "habit", "person", "journey", "trip", "document", "doc"]],
+    ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
+    ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
+    ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],
+    ["meet", ["meet", "meeting", "staying with", "stay with"]],
+    ["met", ["met", "ran into", "bumped into", "made friends with"]],
+    ["hope", ["hope to", "hoping to", "hope of", "wish to", "would love to", "i'd love to", "really want to", "dream of", "i hope to", "i'm hoping to", "i am hoping to", "we hope to", "we're hoping to", "i wish to", "i'd like to", "i want to", "we want to", "want to", "i wanna"]],
+    ["cadence", ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night", "every afternoon", "weekly", "every week", "once a week", "twice a week", "thrice a week", "every weekend", "twice a day", "every alternate day", "every other day", "alternate days", "on alternate days"]],
+    ["noting", ["note", "make a note", "make note", "note that", "note down", "quick note", "noted", "journal"]],
+    ["planning", ["plan", "plans to", "plan to", "planning to", "plan is to", "the plan is"]],
+    ["before", ["before i go", "before we go", "before i leave", "before we leave", "before leaving", "before the trip", "before the journey", "before we start", "before go", "before leave", "before trip"]],
+    ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my"]],
+    ["buy", ["buy", "get", "borrow"]],
+    ["bought", ["bought", "got", "picked up"]],
+    ["pay", ["pay", "owe"]],
+    ["spent", ["spent", "paid", "spend"]],
+    // The phrases that make a line a to-do whatever verb follows; the verbs themselves are read by their form.
+    ["task", ["remember to", "remember", "reminder", "don't forget to", "dont forget to", "need to", "have to", "has to", "must", "gotta", "got to", "should", "todo", "to do", "remind me to"]],
+    ["journey", ["new journey", "new trip", "start a journey", "plan a trip"]],
+    ["visit", ["visited", "been to", "went to see"]],
+    ["budget", ["budget"]],
+    ["remind", ["remind me"]],
+    ["meal", ["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"]]
+  ];
+  var LONGEST_CUE = Math.max(...CUES.flatMap(([, phrases]) => phrases.map((phrase) => phrase.split(" ").length)));
+  var BY_PHRASE = /* @__PURE__ */ new Map();
+  for (const [role, phrases] of CUES) for (const phrase of phrases) BY_PHRASE.set(phrase, [...BY_PHRASE.get(phrase) ?? [], role]);
+  function rolesOf(phrase) {
+    return BY_PHRASE.get(phrase) ?? [];
+  }
+
   // src/application/reader/frames.ts
   var cue = (piece2, ...roles2) => piece2.value.kind === "cue" && roles2.includes(piece2.value.role);
   var is = (piece2, kind) => piece2.value.kind === kind;
@@ -4119,42 +4184,44 @@
   var beforeLead = (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "mark") || piece2.value.kind === "word" && Boolean(piece2.value.grammar?.length) && Boolean(piece2.value.grammar?.every((role) => role === "filler" || role === "subject" || role === "helper" || role === "conjunction" || role === "negation"));
   var dated = (piece2) => is(piece2, "when") && !(piece2.value.kind === "when" && piece2.value.bare && !piece2.value.meal) || is(piece2, "span");
   var content = (piece2) => piece2.value.kind === "word" && !piece2.value.grammar?.length && !piece2.value.form?.includes("base") || is(piece2, "name") || is(piece2, "quantity");
-  var meetsSomeone = (piece2) => cue(piece2, "met", "meet") || piece2.value.kind === "word" && piece2.value.word === "with";
+  var meetsSomeone = (piece2) => cue(piece2, "met", "meet") || piece2.value.kind === "word" && piece2.value.word === "with" || is(piece2, "contact");
+  var negated = (piece2) => grammar(piece2, "negation") && piece2.value.kind === "word" && !/^(?:not|no|don'?t)$/.test(piece2.value.word);
   var expenseUse = (piece2) => is(piece2, "amount") ? piece2.features : cue(piece2, "spent") ? ["expense.spent"] : cue(piece2, "pay") ? ["expense.pay"] : cue(piece2, "bought") ? ["expense.bought"] : form(piece2, "past") ? ["expense.past"] : piece2.value.kind === "when" && piece2.value.ahead ? [...piece2.features, "expense.ahead"] : piece2.value.kind === "when" && piece2.value.hour !== void 0 && !piece2.value.date ? [...piece2.features, "expense.clock"] : dated(piece2) ? piece2.features : plain(piece2);
   var FRAMES = [
     {
       name: "thing",
       kind: "thing",
       base: "frame.thing",
-      use: (piece2) => is(piece2, "quantity") ? piece2.features : cue(piece2, "pack") ? ["thing.pack"] : cue(piece2, "buy") ? ["thing.buy"] : cue(piece2, "bought") ? ["thing.bought"] : is(piece2, "mark") ? ["mark"] : grammar(piece2, "subject", "helper", "question", "negation") ? [...plain(piece2) ?? [], "thing.clause"] : grammar(piece2, "determiner", "preposition", "conjunction") && !(piece2.value.kind === "word" && piece2.value.word === "of") ? [...plain(piece2) ?? [], "thing.function"] : form(piece2, "past") ? [...plain(piece2) ?? [], "thing.verb"] : piece2.value.kind === "word" && piece2.value.listed ? ["thing.listed"] : plain(piece2)
+      use: (piece2) => is(piece2, "quantity") ? piece2.features : cue(piece2, "pack") ? ["thing.pack"] : cue(piece2, "buy") ? ["thing.buy"] : cue(piece2, "bought") ? ["thing.bought"] : is(piece2, "mark") ? ["mark"] : grammar(piece2, "subject", "helper", "question", "negation") ? [...plain(piece2) ?? [], "thing.clause"] : grammar(piece2, "determiner", "preposition", "conjunction") && !(piece2.value.kind === "word" && (piece2.value.word === "of" || piece2.value.listed)) ? [...plain(piece2) ?? [], "thing.function"] : form(piece2, "past") ? [...plain(piece2) ?? [], "thing.verb"] : piece2.value.kind === "word" && piece2.value.listed ? ["thing.listed"] : plain(piece2)
     },
     {
       name: "note",
       kind: "note",
       base: "frame.note",
-      use: (piece2) => piece2.value.kind === "word" ? piece2.value.grammar?.includes("filler") && piece2.value.grammar.length === 1 ? ["filler"] : /\d/.test(piece2.value.word) ? ["note.word", "note.number"] : ["note.word"] : is(piece2, "shape") ? ["note.shape"] : is(piece2, "mark") ? ["mark"] : void 0
+      use: (piece2) => piece2.value.kind === "word" ? piece2.value.grammar?.includes("filler") && piece2.value.grammar.length === 1 ? ["filler"] : /\d/.test(piece2.value.word) ? ["note.word", "note.number"] : ["note.word"] : is(piece2, "shape") ? ["note.shape"] : cue(piece2, "noting") ? ["note.marked"] : is(piece2, "mark") ? ["mark"] : void 0
     },
     {
       name: "event",
       kind: "event",
       base: "frame.event",
-      use: (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "quantity") ? piece2.features : cue(piece2, "meet") ? piece2.features : plain(piece2),
+      use: (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "quantity") ? piece2.features : cue(piece2, "meet", "planning") ? piece2.features : piece2.value.kind === "word" && piece2.value.goes ? ["event.going"] : negated(piece2) ? [...plain(piece2) ?? [], "event.negated"] : plain(piece2),
       needs: [dated]
     },
     {
       name: "task",
       kind: "task",
       base: "frame.task",
-      use: (piece2) => cue(piece2, "task", "remind") ? ["task.lead"] : cue(piece2, "buy") ? ["task.buy"] : form(piece2, "base") ? piece2.value.kind === "word" && piece2.value.goes ? ["task.lead", "task.going"] : ["task.lead"] : is(piece2, "span") ? [...piece2.features, "task.span"] : dated(piece2) ? piece2.features : plain(piece2),
+      use: (piece2) => cue(piece2, "task", "remind") ? ["task.lead"] : cue(piece2, "buy") ? ["task.buy"] : form(piece2, "base") ? piece2.value.kind === "word" && piece2.value.goes ? ["task.lead", "task.going", ...piece2.features.filter((feature) => feature === "slip")] : ["task.lead", ...piece2.features.filter((feature) => feature === "slip")] : negated(piece2) ? [...plain(piece2) ?? [], "task.negated"] : is(piece2, "span") ? [...piece2.features, "task.span"] : piece2.value.kind === "when" && piece2.value.hour !== void 0 && !piece2.value.bare ? [...piece2.features, "task.clock"] : dated(piece2) ? piece2.features : plain(piece2),
       lead: (piece2) => cue(piece2, "task", "remind", "buy") || form(piece2, "base"),
       needs: [content]
     },
     {
+      // "before I go: renew insurance", or "buy gifts for Priya's children before I leave".
       name: "before",
       kind: "task",
       base: "frame.before",
       use: (piece2) => cue(piece2, "before") || dated(piece2) ? piece2.features : plain(piece2),
-      lead: (piece2) => cue(piece2, "before")
+      needs: [(piece2) => cue(piece2, "before")]
     },
     { name: "expense", kind: "expense", base: "frame.expense", use: expenseUse, needs: [(piece2) => is(piece2, "amount")] },
     { name: "pay", kind: "expense", base: "frame.pay", use: expenseUse, lead: (piece2) => cue(piece2, "pay") },
@@ -4162,7 +4229,7 @@
       name: "person",
       kind: "person",
       base: "frame.person",
-      use: (piece2) => cue(piece2, "met", "meet") || is(piece2, "name") || dated(piece2) ? piece2.features : piece2.value.kind === "word" && piece2.value.word === "with" ? ["cue"] : piece2.value.kind === "when" && piece2.value.bare ? ["person.hour"] : piece2.value.kind === "word" && /\d/.test(piece2.value.word) ? [...piece2.features, "person.number"] : plain(piece2),
+      use: (piece2) => cue(piece2, "met", "meet") || is(piece2, "name") || is(piece2, "contact") || dated(piece2) ? piece2.features : piece2.value.kind === "word" && piece2.value.word === "with" ? ["cue"] : piece2.value.kind === "when" && piece2.value.bare ? ["person.hour"] : piece2.value.kind === "word" && /\d/.test(piece2.value.word) ? [...piece2.features, "person.number"] : plain(piece2),
       needs: [(piece2) => is(piece2, "name"), meetsSomeone]
     },
     {
@@ -4259,52 +4326,6 @@
     const sum2 = head.reduce((total, p) => total + p, 0);
     if (head.length < 2 || sum2 <= 0) return 0;
     return head.reduce((total, p) => p > 0 ? total - p / sum2 * Math.log2(p / sum2) : total, 0);
-  }
-
-  // src/application/reader/vocabulary.ts
-  var GRAMMAR = [
-    ["subject", ["i", "we", "you", "he", "she", "they", "it", "i'm", "im", "we're", "you're", "they're", "it's", "i've", "we've", "i'd", "we'd", "i'll", "we'll", "there"]],
-    ["determiner", ["a", "an", "the", "my", "our", "your", "his", "her", "their", "its", "some", "this", "that", "these", "those", "any", "all", "every", "each", "another", "more", "few", "much", "many"]],
-    ["preposition", ["at", "in", "on", "for", "with", "from", "to", "by", "near", "of", "about", "into", "onto", "over", "under", "after", "before", "around", "till", "until", "via", "per", "without", "through", "across", "inside", "outside", "off", "up", "out"]],
-    ["helper", ["am", "is", "are", "was", "were", "be", "been", "being", "has", "have", "had", "will", "would", "shall", "should", "can", "could", "may", "might", "must", "do", "does", "did", "gonna", "wanna", "gotta", "going", "got", "need", "want", "isn't", "wasn't", "aren't", "weren't", "won't", "can't", "couldn't", "shouldn't", "didn't", "don't", "doesn't"]],
-    ["question", ["what", "when", "where", "who", "why", "how", "which", "whose", "what's", "whats", "where's", "wheres", "who's", "whos", "when's", "how's"]],
-    ["conjunction", ["and", "or", "but", "then", "also", "plus", "because", "so", "if", "while", "&"]],
-    ["negation", ["not", "no", "never", "nothing"]],
-    ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now"]]
-  ];
-  var BY_GRAMMAR = /* @__PURE__ */ new Map();
-  for (const [role, words2] of GRAMMAR) for (const word of words2) BY_GRAMMAR.set(word, [...BY_GRAMMAR.get(word) ?? [], role]);
-  function grammarOf(word) {
-    return BY_GRAMMAR.get(word) ?? [];
-  }
-  var CUES = [
-    ["prefix", ["note", "task", "todo", "pack", "thing", "plan", "event", "spent", "expense", "goal", "intention", "habit", "person", "journey", "trip", "document", "doc"]],
-    ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
-    ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
-    ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],
-    ["meet", ["meet", "meeting", "staying with", "stay with"]],
-    ["met", ["met", "ran into", "bumped into", "made friends with"]],
-    ["hope", ["hope to", "hoping to", "hope of", "wish to", "would love to", "i'd love to", "really want to", "dream of", "i hope to", "i'm hoping to", "i am hoping to", "we hope to", "we're hoping to", "i wish to", "i'd like to"]],
-    ["cadence", ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night", "weekly", "every week", "once a week"]],
-    ["before", ["before i go", "before we go", "before i leave", "before we leave"]],
-    ["pack", ["pack", "don't forget my", "dont forget my"]],
-    ["buy", ["buy", "get", "borrow"]],
-    ["bought", ["bought", "got", "picked up"]],
-    ["pay", ["pay", "owe"]],
-    ["spent", ["spent", "paid"]],
-    // The phrases that make a line a to-do whatever verb follows; the verbs themselves are read by their form.
-    ["task", ["remember to", "don't forget to", "dont forget to", "need to", "have to", "has to", "must", "gotta", "got to", "should", "todo", "to do", "remind me to"]],
-    ["journey", ["new journey", "new trip", "start a journey", "plan a trip"]],
-    ["visit", ["visited", "been to", "went to see"]],
-    ["budget", ["budget"]],
-    ["remind", ["remind me"]],
-    ["meal", ["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"]]
-  ];
-  var LONGEST_CUE = Math.max(...CUES.flatMap(([, phrases]) => phrases.map((phrase) => phrase.split(" ").length)));
-  var BY_PHRASE = /* @__PURE__ */ new Map();
-  for (const [role, phrases] of CUES) for (const phrase of phrases) BY_PHRASE.set(phrase, [...BY_PHRASE.get(phrase) ?? [], role]);
-  function rolesOf(phrase) {
-    return BY_PHRASE.get(phrase) ?? [];
   }
 
   // src/application/reader/forms.ts
@@ -4407,7 +4428,6 @@
     "jagged",
     "thing",
     "things",
-    "ring",
     "king",
     "spring",
     "string",
@@ -4495,7 +4515,6 @@
     "fix",
     "repair",
     "write",
-    "phone",
     "ring",
     "contact",
     "arrange",
@@ -4513,22 +4532,14 @@
     "borrow",
     "lend",
     "share",
-    "post",
-    "ship",
     "pickup",
     "verify",
     "photocopy",
-    "scan",
     "save",
-    "store",
     "keep",
     "remove",
     "replace",
     "install",
-    "set",
-    "turn",
-    "switch",
-    "water",
     "feed",
     "make",
     "do",
@@ -4536,7 +4547,6 @@
     "compare",
     "decide",
     "choose",
-    "test",
     "open",
     "close",
     "finish",
@@ -4548,8 +4558,6 @@
     "notify",
     "invite",
     "thank",
-    "tip",
-    "top",
     "reply",
     "respond",
     "follow",
@@ -4558,8 +4566,6 @@
     "split",
     "refund",
     "claim",
-    "report",
-    "file",
     "learn",
     "read",
     "cook"
@@ -4610,12 +4616,32 @@
     if (ERRAND_VERBS.has(word) || GOING_VERBS.has(word)) forms.push("base");
     return forms;
   }
+  function oneSlip(typed, word) {
+    if (typed === word || typed[0] !== word[0] || Math.abs(typed.length - word.length) > 1) return false;
+    if (typed.length === word.length) {
+      const differ = [...typed].flatMap((char, index) => char === word[index] ? [] : [index]);
+      const [first = 0, second = 0] = differ;
+      const swapped = differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first];
+      return swapped || differ.length === 1 && typed.length >= 6;
+    }
+    const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
+    for (let index = 0; index < short.length; index += 1) {
+      if (short[index] !== long[index]) return short.slice(index) === long.slice(index + 1) && (long[index] === long[index - 1] || long[index] === long[index + 1]);
+    }
+    return long[long.length - 1] === long[long.length - 2];
+  }
+  var VERBS2 = [...ERRAND_VERBS, ...GOING_VERBS];
+  function verbSlipOf(word) {
+    if (word.length < 3 || grammarOf(word).length || formsOf(word).length || !/^[a-z]+$/.test(word)) return void 0;
+    const near = VERBS2.filter((verb) => verb.length >= 4 && oneSlip(word, verb));
+    return near.length === 1 ? near[0] : void 0;
+  }
   function goes(word) {
     return GOING_VERBS.has(word);
   }
 
   // src/application/reader/scan.ts
-  var TOKEN = /[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—]|\s-\s|[✓✔@#₹$€£¥]/gu;
+  var TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—]|\s-\s|[✓✔@#₹$€£¥]/gu;
   var MARK = /^(?:[,;:?!()–—]|\s-\s)$/;
   var AMOUNT2 = /^(?:(₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(₹|rs\.?|inr|usd|eur|gbp|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)?$/i;
   var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
@@ -4729,6 +4755,8 @@
   };
   var SCALES = { hundred: 100, thousand: 1e3, lakh: 1e5, lakhs: 1e5 };
   var AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;
+  var CONTACT = /^(?:\+?\d{10,13}|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
+  var SUN_HOURS = { sunrise: 6, dawn: 6, sunset: 18, dusk: 18 };
   function tokenize(text) {
     return [...text.matchAll(TOKEN)].map((match) => {
       const raw = match[0];
@@ -4763,7 +4791,7 @@
   }
   function amountSize(value) {
     if (!Number.isInteger(value)) return [];
-    return value < 10 ? ["amount.small"] : value < 100 ? ["amount.tens"] : [];
+    return value < 10 ? ["amount.small"] : value < 100 ? ["amount.tens"] : value >= 1e6 ? ["amount.huge"] : [];
   }
   function writtenAsList(tokens) {
     const parts = [0];
@@ -4806,7 +4834,9 @@
       }
       return false;
     });
-    const listed = writtenAsList(tokens);
+    const firstWord = tokens.findIndex((token2) => !token2.mark && !grammarOf(token2.lower).every((role) => role === "filler") || !token2.mark && !grammarOf(token2.lower).length);
+    const packing = firstWord >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(firstWord, firstWord + length).map((token2) => token2.lower).join(" ")).includes("pack"));
+    const listed = writtenAsList(tokens) || packing;
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     const meetsSomeone2 = (at) => rolesOf(word(at)).some((role) => role === "met" || role === "meet") || word(at) === "with";
     for (let from2 = 0; from2 < n; from2 += 1) {
@@ -4818,7 +4848,10 @@
       }
       const strong = strongCue[from2] ?? false;
       const grammar2 = grammarOf(token2.lower);
-      const form2 = formsOf(token2.lower);
+      const leading = tokens.slice(0, from2).every((each) => grammarOf(each.lower).every((role) => role === "filler" || role === "subject")) || rolesOf(word(from2 - 1)).includes("task") || rolesOf(`${word(from2 - 2)} ${word(from2 - 1)}`).includes("task");
+      const slipOf = leading ? verbSlipOf(token2.lower) : void 0;
+      const placed = leading && !grammar2.length && !rolesOf(token2.lower).length && /^[a-z]+$/.test(token2.lower) && /^(?:the|my|our|your|his|her|their|them|him)$/.test(word(from2 + 1));
+      const form2 = formsOf(token2.lower).length ? formsOf(token2.lower) : slipOf || placed ? ["base"] : [];
       const filler = grammar2.length > 0 && grammar2.every((role) => role === "filler");
       const asks2 = from2 === 0 && (grammar2.includes("question") || grammar2.includes("helper") && grammarOf(word(1)).some((role) => role === "subject" || role === "determiner"));
       pieces.push(piece(from2, from2 + 1, {
@@ -4827,7 +4860,7 @@
         ...strong ? { cue: true } : {},
         ...grammar2.length ? { grammar: grammar2 } : {},
         ...form2.length ? { form: form2 } : {},
-        ...form2.includes("base") && goes(token2.lower) ? { goes: true } : {},
+        ...form2.includes("base") && goes(slipOf ?? token2.lower) ? { goes: true } : {},
         ...asks2 ? { asks: true } : {},
         ...listed ? { listed: true } : {}
       }, filler ? ["filler"] : [
@@ -4836,7 +4869,8 @@
         // A number read as a plain word is a number left unexplained; money so read, more so.
         .../^[₹$€£¥]/.test(token2.text) || /\d/.test(token2.text) && AMOUNT2.exec(token2.text)?.[4] ? ["word.money"] : /\d/.test(token2.text) ? ["word.number"] : [],
         // So is a day: "taxi 8 yesterday" read with "yesterday" as a plain word.
-        ...DAY_WORD.test(token2.lower) ? ["word.day"] : []
+        ...DAY_WORD.test(token2.lower) ? ["word.day"] : [],
+        ...slipOf ? ["slip"] : []
       ]));
       for (let to = from2 + 1; mayStartWhen(token2) && to <= Math.min(n, from2 + LONGEST_WHEN); to += 1) {
         if (!clean2(from2, to)) break;
@@ -4869,8 +4903,9 @@
         const currency = Boolean(amount[1] || amount[4]);
         if (!(value > 0)) continue;
         if (!currency && (UNIT.test(tokens[to]?.lower ?? "") || CLOCK_WORD.test(tokens[from2 - 1]?.lower ?? ""))) continue;
-        const priced = !currency && word(from2 - 1) === "for";
-        const features = currency ? ["amount"] : priced ? ["amount.priced", ...amountSize(value)] : ["amount.bare", ...amountSize(value)];
+        const priced = !currency && (word(from2 - 1) === "for" || from2 === 0 && /^(?:for|on)$/.test(word(to)));
+        const leadingCount = !currency && !priced && from2 === 0 && to < n && !tokens[to]?.mark;
+        const features = currency ? ["amount"] : priced ? ["amount.priced", ...amountSize(value)] : ["amount.bare", ...amountSize(value), ...leadingCount ? ["amount.first"] : []];
         if (amount[3]) features.push("amount.thousands");
         pieces.push(piece(from2, to, { kind: "amount", amount: value, currency }, features));
       }
@@ -4890,6 +4925,10 @@
         }
         if (spoken) {
           if (!UNIT.test(word(end)) && !CLOCK_WORD.test(word(from2 - 1))) pieces.push(piece(from2, end, { kind: "amount", amount: number, currency: false }, word(from2 - 1) === "for" ? ["amount.priced", ...amountSize(number)] : ["amount.bare", ...amountSize(number)]));
+          const minutes = { fifteen: 15, thirty: 30, "forty five": 45, "forty-five": 45 }[`${word(end)}${word(end) === "forty" ? ` ${word(end + 1)}` : ""}`];
+          if (end === from2 + 1 && number <= 12 && minutes !== void 0 && /^(?:at|around|by|@)$/.test(word(from2 - 1))) {
+            pieces.push(piece(from2 - 1, end + (word(end) === "forty" ? 2 : 1), { kind: "when", hour: onTheClock(number, text), minute: minutes }, ["when.time", "time.loose"]));
+          }
           if (end === from2 + 1 && number <= 12) {
             if (AM_PM.test(word(end))) {
               const pm = /^p/.test(word(end));
@@ -4909,6 +4948,9 @@
       if (rolesOf(token2.lower).includes("meal") && hour >= 1 && hour <= 12 && !UNIT.test(word(from2 + 2))) {
         pieces.push(piece(from2, from2 + 2, { kind: "when", hour: onTheClock(hour, text), minute: 0, bare: true, meal: true }, ["time.meal"]));
       }
+      if (CONTACT.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "contact" }, ["contact"]));
+      const sun = SUN_HOURS[token2.lower];
+      if (sun !== void 0) pieces.push(piece(from2, from2 + 1, { kind: "when", hour: sun, minute: 0 }, ["when.time", "time.loose"]));
       for (let to = Math.min(n, from2 + LONGEST_CUE); to > from2; to -= 1) {
         if (!clean2(from2, to)) continue;
         const phrase = words2(from2, to).map((each) => each.lower).join(" ");
@@ -4923,14 +4965,21 @@
         }
       }
       const nameLike = !knownName && !rolesOf(token2.lower).length && !grammar2.length && !/\d/.test(token2.text);
+      const caseless = /\p{Lu}/u.test(text) && text === text.toUpperCase();
+      const shown = caseless ? token2.lower : token2.text;
       const another = /^(?:and|&|,)$/.test(tokens[from2 - 1]?.lower ?? "") && /^\p{Lu}/u.test(tokens[from2 - 2]?.text ?? "");
-      if (nameLike && from2 > 0 && /^\p{Lu}\p{Ll}+$/u.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "name", name: token2.text, known: false }, meetsSomeone2(from2 - 1) || another ? ["name.met"] : ["name.capitalised"]));
-      else if (nameLike && from2 > 0 && /^\p{Ll}+$/u.test(token2.text) && meetsSomeone2(from2 - 1) && !form2.length) {
-        pieces.push(piece(from2, from2 + 1, { kind: "name", name: token2.text.charAt(0).toLocaleUpperCase() + token2.text.slice(1), known: false }, ["name.loose"]));
+      const reached = tokens.slice(from2 + 1).some((each) => CONTACT.test(each.text));
+      if (nameLike && (from2 > 0 || reached) && (/^\p{Lu}\p{Ll}+$/u.test(token2.text) || caseless && reached && /^\p{L}+$/u.test(token2.text))) pieces.push(piece(from2, from2 + 1, { kind: "name", name: caseless ? shown.charAt(0).toLocaleUpperCase() + shown.slice(1) : token2.text, known: false }, meetsSomeone2(from2 - 1) || another ? ["name.met"] : ["name.capitalised"]));
+      else if (nameLike && from2 > 0 && /^\p{Ll}+$/u.test(shown) && meetsSomeone2(from2 - 1) && !form2.length) {
+        pieces.push(piece(from2, from2 + 1, { kind: "name", name: shown.charAt(0).toLocaleUpperCase() + shown.slice(1), known: false }, ["name.loose"]));
       }
       const subject = grammar2.includes("subject");
       const verbAt = (at) => grammarOf(word(at)).includes("helper") || formsOf(word(at)).length > 0;
       if (subject && verbAt(from2 + 1)) pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
+      if (!grammar2.length && /^\p{L}+$/u.test(token2.text) && !rolesOf(token2.lower).length && (/^(?:is|are|was|were)$/.test(word(from2 + 1)) || formsOf(word(from2 + 1)).includes("past") && !rolesOf(word(from2 + 1)).length)) {
+        pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
+      }
+      if (grammar2.includes("degree") && word(from2 + 1)) pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
       if (grammar2.includes("determiner") && word(from2 + 1) && !grammarOf(word(from2 + 1)).length && grammarOf(word(from2 + 2)).includes("helper")) {
         pieces.push(piece(from2, from2 + 3, { kind: "shape", shape: "clause" }, ["shape"]));
       }
@@ -4944,6 +4993,14 @@
   }
 
   // src/application/reader/engine.ts
+  function withoutFillers(text) {
+    const words2 = text.trimStart().split(/(\s+)/);
+    let at = 0;
+    while (at < words2.length && (/^\s*$/.test(words2[at] ?? "") || grammarOf((words2[at] ?? "").toLowerCase().replace(/[,.]$/, "")).every((role) => role === "filler") && grammarOf((words2[at] ?? "").toLowerCase().replace(/[,.]$/, "")).length > 0)) at += 1;
+    const rest = words2.slice(at).join("");
+    return rest.trim() ? rest : text;
+  }
+  var MARKED = /^\s*(make a note|make note|note down|note that|quick note|note|reminder)\b[\s,.:;-]+(\S.*)$/i;
   var PREFIXED = /^\s*(?:note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person|journey|trip|document|doc)\s*[:\-]\s*\S/i;
   function view(text, context) {
     const lattice = scan(text, context);
@@ -4965,13 +5022,16 @@
       if (!text.trim()) return { as: "nothing" };
       if (options.chosen) return { as: "keep", intent: options.chosen };
       if (options.kind) return { as: "keep", intent: captureAs(text, options.kind, context) };
-      const rules = parseCapture(text, context);
+      const said = withoutFillers(text);
+      const rules = parseCapture(said, context);
       if (!rules) return { as: "nothing" };
-      if (PREFIXED.test(text)) return { as: "keep", intent: rules };
-      const ask = parseAsk(text, context);
+      if (PREFIXED.test(said)) return { as: "keep", intent: rules };
+      const marked = MARKED.exec(said);
+      if (marked?.[1] && marked[2]) return { as: "keep", intent: captureAs(marked[2], /^remind/i.test(marked[1]) ? "task" : "note", context) };
+      const ask = parseAsk(said, context);
       if (ask) return { as: "ask", ask };
       const keep = ownWords(rules) ? rules : modelReading(text, context, rules);
-      const act = context.inJourney ? parseAct(text, context) : void 0;
+      const act = context.inJourney ? parseAct(said, context) : void 0;
       if (act) return { as: "act", act, otherwise: keep };
       return { as: "keep", intent: keep, ...keep.unsure ? { unsure: true } : {} };
     }
@@ -4982,10 +5042,11 @@
     if (!first) return rules ?? { kind: "note", text };
     const guess = render(text, first, lattice, context);
     const newKind = rules?.alternative && (rules.alternative.kind === "document" || rules.alternative.kind === "journey") ? rules.alternative : void 0;
-    const offered = second && uncertainty([first.probability, second.probability], 2) >= DECISION.orBits ? render(text, second, lattice, context) : !guess.alternative ? newKind : void 0;
+    const unsure = bits >= DECISION.unsureBits;
+    const offered = second && (unsure || uncertainty([first.probability, second.probability], 2) >= DECISION.orBits) ? render(text, second, lattice, context) : !guess.alternative ? newKind : void 0;
     const { alternative: _, ...plain2 } = offered ?? {};
     const intent = offered ? { ...guess, alternative: plain2 } : guess;
-    return bits >= DECISION.unsureBits ? { ...intent, unsure: true } : intent;
+    return unsure ? { ...intent, unsure: true } : intent;
   }
 
   // src/application/reader/rules.ts
