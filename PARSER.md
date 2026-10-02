@@ -641,14 +641,21 @@ Every mathematical family below remains in the programme. Their status differs: 
 | **Sheaf theory** | Put possible meanings on local regions of an utterance and require compatible meanings on overlaps to glue | Better compositional disambiguation; explicit global sections; useful incompatibility certificates | Ω1 foundation |
 | **Category theory / operads** | Define semantic types and legal composition of meanings and Ayana operations | Fewer structurally impossible readings; reusable composition that generalises beyond memorised phrases | Ω0–Ω2 foundation |
 | **Higher categories** | Represent meaningful transformations between different compositions or derivations | A real case where derivational equivalence matters to understanding, explanation or learning | Deferred experiment |
+| **Nonlinear / algebraic tensor semantics** | Represent multi-way semantic interactions with higher-order tensors while allowing composition through polynomial maps, algebraic constraints, tensor algebras, tensor networks or nonlinear tensor manifolds rather than only vector addition and scalar multiplication | Better understanding of joint relations such as action × record × person × date, with factorisation that remains computationally practical | Ω6 experiment |
 | **Algebraic geometry** | Encode finite semantic compatibility as polynomial constraints and study families of solutions | Structural decomposition or consequences that finite enumeration cannot provide as clearly or efficiently | Ω6 experiment |
 | **Gröbner bases / elimination theory** | Eliminate hidden semantic variables and derive consequences common to all consistent interpretations | Infer a useful fact without committing to a complete parse | Ω6 experiment |
 | **Tropical geometry / min-plus algebra** | Project richer constraints into efficient piecewise-linear/min-cost inference | Preserve rich-reader answers at practical per-keystroke speed | Ω4 bridge to Practical Dijkstra |
-| **Information geometry** | Treat distributions over meanings intrinsically, especially when learning from corrections | Better-calibrated or more stable adaptation than ordinary parameter updates | Ω7 experiment |
+| **Algebraic statistics / higher-order moments** | Use polynomial statistical models and tensor moments to expose latent semantic structure and interactions invisible to first- and second-order summaries | Better latent-structure recovery, disambiguation or learning than covariance/softmax-style baselines | Ω7 experiment |
+| **Bayesian structured inference** | Maintain probability distributions over coherent semantic sections or structures rather than only local scores | Better calibrated uncertainty and principled integration of context, priors and corrections | Ω7 experiment |
+| **Energy-based structured inference** | Score whole semantic configurations without requiring every dependency to factor into a simple normalized model | Better modelling of global compatibility where ordinary locally-normalized models are too restrictive | Ω7 experiment |
+| **Information geometry** | Treat distributions over meanings intrinsically, including Fisher geometry and natural-gradient-style updates | Better-calibrated or more stable adaptation than ordinary parameter updates | Ω7 experiment |
+| **Conformal prediction** | Produce statistically controlled sets of plausible meanings or actions instead of treating a softmax probability as a guarantee | Better decision-to-ask behaviour with empirically valid coverage under stated assumptions | Ω7 experiment |
+| **Hierarchical / nonparametric Bayes** | Let latent semantic structure and correction patterns grow without fixing every category or component count in advance | Better adaptation to a person's language without brittle hard-coded latent structure | Ω7 experiment |
 | **Differential geometry** | Measure local sensitivity of interpretations to small changes of wording/context | A stability signal that predicts parser fragility better than entropy or margins | Ω7 experiment |
-| **Optimal transport / Wasserstein geometry** | Match utterance structure to records or semantic structures by transporting semantic mass | Better record resolution or semantic similarity on hard cases than current cosine/index methods | Ω7 experiment |
+| **Optimal transport / Wasserstein geometry** | Match utterance structure to records or semantic structures by transporting semantic mass; compare distributions rather than only individual vectors | Better record resolution or semantic similarity on hard cases than current cosine/index methods | Ω7 experiment |
 | **Hyperbolic geometry** | Represent hierarchical concepts and record/type neighbourhoods | Better hierarchical generalisation or record retrieval at comparable size/latency | Ω7 experiment |
 | **Persistent homology / TDA** | Track which interpretations persist across meaning-preserving perturbations | Confidence/robustness that better predicts correctness and survives realistic input noise | Ω5 experiment |
+| **Topological statistics** | Put statistical evidence over persistent semantic structures rather than treating persistence as a purely deterministic score | Better uncertainty estimates under realistic perturbations than entropy or persistence alone | Ω5/Ω7 experiment |
 | **Homotopy / type theory** | Represent explicit equivalences between parses or semantic derivations | Principled deduplication or proof-relevant equivalence that improves NLP behaviour | Deferred experiment |
 | **Spectral geometry** | Use graph Laplacians/eigenstructure over contextual record graphs | Better context-sensitive semantic neighbourhoods than simpler graph/index methods | Ω7 experiment |
 
@@ -658,13 +665,13 @@ A candidate that fails its measured benefit is removed from the production desig
 
 For an utterance, Ω will choose a finite cover of token regions. A region may be one token, a useful span, or a larger overlap such as “dinner with Ravi”. Each region carries a set of possible **local sections**: typed semantic terms supported by evidence in that region.
 
-If V is contained in U, a restriction map
+If \(V\) is contained in \(U\), a restriction map
 
-[
-ho_{U,V}: F(U)ightarrow F(V)
-]
+\[
+\rho_{U,V}: F(U)\rightarrow F(V)
+\]
 
-says what the meaning on U entails when viewed only on V.
+says what the meaning on \(U\) entails when viewed only on \(V\).
 
 Local sections are compatible when their restrictions agree on overlaps. A **global section** is a coherent interpretation of the whole covered utterance.
 
@@ -676,39 +683,152 @@ Category theory supplies the backbone for *what may compose*.
 
 Ayana already has a small executable semantic universe: things, people, places, plans, tasks, expenses, payables, documents, dates, amounts and actions. Ω represents these as semantic sorts, with typed morphisms such as:
 
-[
-	extsf{Plan}otimes	extsf{Person}ightarrow	extsf{Plan}
-]
+\[
+\mathsf{Plan}\otimes\mathsf{Person}\rightarrow\mathsf{Plan}
+\]
 
-[
-	extsf{Plan}otimes	extsf{Date}ightarrow	extsf{Plan}
-]
+\[
+\mathsf{Plan}\otimes\mathsf{Date}\rightarrow\mathsf{Plan}
+\]
 
-[
-	extsf{Expense}otimes	extsf{Amount}ightarrow	extsf{Expense}
-]
+\[
+\mathsf{Expense}\otimes\mathsf{Amount}\rightarrow\mathsf{Expense}
+\]
 
-[
-	extsf{Plan}otimes	extsf{Date}ightarrow	extsf{Action}.
-]
+\[
+\mathsf{Plan}\otimes\mathsf{Date}\rightarrow\mathsf{Action}.
+\]
 
 The point is not notation. The parser should construct a typed semantic diagram instead of selecting a flat label. Ω0 establishes this small domain algebra. Ω2 will make composition itself first-class and test associativity/equivalence laws where they are genuinely intended.
 
 Operadic language may become useful where several typed semantic inputs combine into one operation with order/attachment structure. It earns use only if it makes those compositions cleaner or more general than ordinary typed functions.
 
+### Nonlinear and algebraic tensor semantics
+
+Ordinary tensor contraction is multilinear. Ω must not call a construction nonlinear merely because it uses a tensor.
+
+The research question is more ambitious: **can tensors serve as coordinates or carriers for semantic objects whose actual composition is richer than ordinary vector addition, scalar multiplication or a single multilinear contraction?**
+
+Candidate constructions include:
+
+- higher-order semantic tensors whose axes represent different semantic roles;
+- tensor algebras where composition retains ordered products and interactions;
+- polynomial maps between tensor spaces;
+- algebraic constraints that restrict tensors to semantically meaningful varieties;
+- tensor networks and low-rank factorisations that make otherwise enormous interaction tensors tractable;
+- nonlinear manifolds of structured or low-rank tensors;
+- categorical or operadic composition in which tensors realise typed morphisms but do not define the composition law by themselves.
+
+A motivating object is not a sentence vector but a multi-way relation such as
+
+\[
+T(\text{action},\text{record},\text{person},\text{date}),
+\]
+
+where “move dinner with Ravi to Friday” is understood through the **joint interaction** among the action, the existing plan, the person and the destination date. Those factors should not be assumed independent or merely additive.
+
+A possible architecture is:
+
+\[
+\text{semantic tensors}
+\xrightarrow{\text{polynomial / algebraic composition}}
+\text{higher-order semantic object}.
+\]
+
+This is deliberately different from
+
+\[
+v_{\text{sentence}}=v_1+v_2+\cdots+v_n.
+\]
+
+The practical constraint is severe: an explicit dense tensor grows exponentially with arity and vocabulary. Therefore any production experiment must investigate factorisation, sparsity, tensor networks, low-rank structure, or a similarly principled compression. A tensor construction that improves semantics but explodes latency or memory has not earned production use.
+
+The experiment must answer at least one of these questions positively:
+
+1. Does it recover a useful multi-way semantic dependency that the finite sheaf/categorical model or ordinary vectors miss?
+2. Does it improve disambiguation, details or record resolution on a controlled benchmark?
+3. Does it provide a reusable representation for algebraic elimination or statistical higher-order moments?
+4. Can its useful behaviour be factorised enough to satisfy the production gate?
+
+The tensor programme belongs **between category theory and algebraic geometry** conceptually: category theory says which semantic compositions are legal; tensors can carry multi-way relational information; algebraic geometry can constrain the space of admissible tensor states.
+
 ### Algebraic and tropical semantics
 
 Finite semantic alternatives can later be represented by Boolean polynomial constraints such as
 
-[
+\[
 x_i^2-x_i=0
-]
+\]
 
 with exclusivity or compatibility equations. The solution set represents globally permissible semantic assignments.
 
 Ω6 will ask a concrete question before adopting general algebraic machinery: can elimination derive useful consequences shared by every solution without enumerating complete parses?
 
+The tensor programme and the algebraic programme may meet here. Polynomial equations can constrain tensor entries, rank, factorisation or compatibility; conversely, tensor decompositions and higher-order moments can expose latent algebraic structure. Neither direction is assumed useful until measured.
+
 Tropical structure is closer to production today. Practical Dijkstra already uses min-plus costs. Ω4 will define, where possible, an explicit projection from the richer semantic constraint system to a min-plus optimisation problem. If that projection preserves the answers we care about, the old reader's practical machinery becomes a computational shadow of the richer semantics rather than something thrown away.
+
+### Advanced statistical inference
+
+Practical Dijkstra already uses strong but comparatively conventional statistical machinery: weighted structured inference, likelihood fitting, regularisation, temperature calibration and entropy/margin-style uncertainty. Ω should preserve these as baselines, not as the ceiling.
+
+The statistical programme asks whether richer semantic objects support **better inference, uncertainty and adaptation**.
+
+#### Algebraic statistics and higher-order moments
+
+Second-order statistics such as covariance cannot represent every higher-order dependency. Tensor moments and polynomial statistical models may expose latent semantic interactions that only appear jointly.
+
+A useful experiment would compare ordinary feature/embedding statistics with third- or higher-order moments on a tightly controlled task such as action–record–date disambiguation. The higher-order method survives only if it discovers structure that materially improves held-out behaviour.
+
+#### Bayesian structured inference
+
+Instead of a single score for each candidate, Ω may place a posterior distribution over coherent global sections or semantic structures:
+
+\[
+p(s\mid x,\mathcal C)
+\]
+
+for utterance \(x\), context \(\mathcal C\) and coherent semantic section \(s\).
+
+This could integrate context, prior record knowledge and correction history while representing uncertainty over complete interpretations. Approximate inference is acceptable only when its approximation error and computational cost are measurable.
+
+#### Energy-based structured models
+
+Some useful compatibility relations may be easy to express as an energy
+
+\[
+E(x,s)
+\]
+
+even when a fully normalized probability model is awkward. Energy-based experiments may therefore model whole semantic configurations without forcing every dependency into a simple local factorisation.
+
+They must still provide calibrated decision behaviour before affecting whether Ayana states a reading, offers “or”, or asks.
+
+#### Information-geometric inference
+
+If Ω learns distributions rather than only scalar weights, parameter updates may be studied on the statistical manifold itself. Fisher geometry, natural gradients or related intrinsic updates are interesting only if they produce more stable learning, better calibration or faster adaptation from corrections.
+
+#### Conformal prediction
+
+Conformal methods are interesting because the product decision is naturally set-valued: Ayana may state one meaning, show an alternative, or ask.
+
+Rather than interpreting a softmax number as a guarantee, a conformal experiment can build a prediction set of meanings or actions with an empirical coverage target under explicit assumptions. Its value would be a better-calibrated boundary between confident execution and asking the person.
+
+#### Hierarchical and nonparametric Bayesian methods
+
+A person's language and records evolve. A hierarchical or nonparametric model could share statistical strength across common language while allowing person-specific patterns or latent semantic clusters to emerge without fixing their number prematurely.
+
+The experiment must remain local-first and bounded. An elegant infinite model that cannot be approximated compactly on-device is not a production candidate.
+
+#### Topological statistics
+
+Ω5 studies persistence of meanings under perturbation. Ω7 may combine that persistence with probability: for example, estimate whether a semantic component is both long-lived under perturbation and statistically well supported.
+
+This must beat simpler combinations such as “posterior × persistence score” before a more sophisticated topological-statistical model is justified.
+
+#### Optimal-transport statistics
+
+Where Ω compares distributions over semantic features, records or sections, Wasserstein geometry may be a more faithful discrepancy than cosine or pointwise distance. This should be tested especially on partial or reordered matches where mass must move between related semantic roles.
 
 ### Topological stability
 
@@ -720,11 +840,31 @@ A robust meaning should survive a broad neighbourhood of ordinary perturbations.
 
 ### Geometries for later experiments
 
-Information, differential, Wasserstein, hyperbolic and spectral geometry remain explicit research directions, not forgotten ideas.
+Information, differential, Wasserstein, hyperbolic and spectral geometry remain explicit research directions, not forgotten ideas. Tensor manifolds and statistical manifolds now provide additional concrete objects on which these geometries may act.
 
 They are intentionally delayed because Ω first needs meaningful semantic objects on which geometry can act. Geometry applied too early would measure artifacts of the representation rather than language.
 
 The order is therefore: **semantics first, geometry second**.
+
+### The combined research architecture
+
+The ambitious form of Ω is now:
+
+\[
+\text{sheaf structure}
++
+\text{categorical composition}
++
+\text{nonlinear tensor algebra}
++
+\text{algebraic constraints}
++
+\text{advanced statistical inference},
+\]
+
+with tropical/min-plus methods providing efficient projections where that projection can be defined honestly.
+
+This is a research architecture, not a requirement that every term appear in the production parser. The production reader may use only a strict subset. The criterion is always the same: **does the construction materially improve natural-language understanding, robustness, uncertainty, adaptation or computational efficiency?**
 
 ## Part 5.3: Engineering and architecture
 
@@ -877,17 +1017,47 @@ Build perturbation neighbourhoods from the existing metamorphic rewrite machiner
 
 Required demonstration: persistence predicts correctness/fragility or improves the decision to ask/show an alternative better than present entropy/margin signals.
 
-### Ω6 — algebraic semantics and elimination
+### Ω6 — algebraic and nonlinear tensor semantics
 
-Encode a bounded semantic problem algebraically. Test decomposition and elimination on cases where the complete parse is ambiguous.
+Encode a bounded semantic problem algebraically and test tensor representations of genuinely multi-way semantic relations.
 
-Required demonstration: infer a useful necessary consequence shared by all valid interpretations, or obtain another measurable capability not reasonably delivered by the finite solver.
+Experiments may include:
 
-### Ω7 — geometry and context experiments
+- Boolean or polynomial compatibility systems;
+- elimination and decomposition;
+- higher-order semantic tensors;
+- tensor networks or low-rank factorisations;
+- polynomial maps or algebraic constraints over tensor coordinates;
+- interaction with the categorical semantic algebra.
 
-Run focused, independent experiments for information geometry, differential sensitivity, optimal transport, hyperbolic hierarchy and spectral context. Higher-category and homotopy/type-theoretic experiments may enter here only with a concrete problem.
+Required demonstration: at least one of the following must beat a simpler baseline—derive a useful necessary consequence without full commitment; recover a multi-way relation ordinary representations miss; improve disambiguation/details/record resolution; or preserve such a gain with a factorisation small enough to remain a credible production candidate.
 
-Each experiment gets its own baseline and deletion criterion. Nothing becomes a dependency merely because another Ω experiment uses it.
+### Ω7 — advanced statistical inference, geometry and context
+
+Run focused, independent experiments over the semantic objects established earlier.
+
+Candidate statistical experiments:
+
+- algebraic statistics and higher-order moments;
+- Bayesian structured inference over global sections;
+- energy-based structured models;
+- information-geometric / natural-gradient learning;
+- conformal prediction sets for state / alternative / ask decisions;
+- hierarchical or nonparametric Bayesian adaptation;
+- topological statistics over persistent meanings;
+- optimal-transport statistics over semantic distributions.
+
+Candidate geometric/context experiments:
+
+- differential sensitivity;
+- Wasserstein geometry;
+- hyperbolic hierarchy;
+- spectral context;
+- tensor-manifold geometry where Ω6 provides a meaningful tensor object.
+
+Higher-category and homotopy/type-theoretic experiments may enter here only with a concrete problem.
+
+Each experiment gets its own simpler baseline, held-out metric, computational budget and deletion criterion. No experiment becomes a dependency merely because another Ω experiment uses it. The blind Ω8 set remains untouched.
 
 ### Ω8 — blind comparison and production decision
 
@@ -925,4 +1095,16 @@ The existing tests already provide strong experimental discipline: labelled and 
 - no production reader behaviour has changed.
 
 Every later phase must add its own implementation record below this one or amend the relevant section above before it is considered complete.
+
+### Programme amendment after Ω0: tensors and advanced statistics
+
+After Ω0, the research programme was expanded without changing runtime code.
+
+The amendment records two additional directions:
+
+1. **Nonlinear / algebraic tensor semantics.** Tensors are treated as possible carriers of multi-way semantic information, not as an excuse to reduce language to linear vector arithmetic. The programme explicitly distinguishes multilinear tensor contraction from genuinely richer composition through polynomial maps, algebraic constraints, tensor algebras, tensor networks, nonlinear tensor manifolds and categorical/operadic structure.
+2. **Advanced statistical inference.** Practical Dijkstra's structured likelihood, calibration and entropy remain baselines. Ω may experiment with algebraic statistics, higher-order moments, Bayesian structured inference, energy-based models, conformal prediction, hierarchical/nonparametric Bayes, topological statistics and optimal-transport statistics.
+
+Both directions inherit the same production rule as every other Ω construction: they survive only when they create a measurable NLP capability or quality gain that justifies their complexity and resource cost.
+
 
