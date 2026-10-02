@@ -115,7 +115,8 @@ export function termSort(term: OmegaTerm): OmegaSort {
 }
 
 export function wellTyped(term: OmegaTerm): boolean {
-    if (term.kind !== "apply") return typeof term.value !== "number" || Number.isFinite(term.value);
+    if (term.kind === "atom") return typeof term.value !== "number" || Number.isFinite(term.value);
+    if (term.kind === "reference") return term.id.trim().length > 0 && term.name.trim().length > 0;
     const signature = OMEGA_SIGNATURES[term.operator];
     return term.args.length === signature.inputs.length
         && term.args.every((argument, index) => wellTyped(argument) && termSort(argument) === signature.inputs[index]);

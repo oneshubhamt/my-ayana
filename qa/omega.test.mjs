@@ -26,6 +26,7 @@ describe("Omega zero: formal semantics", () => {
 
     assert.equal(wellTyped(onFriday), true);
     assert.equal(termSort(onFriday), "plan");
+    assert.equal(wellTyped({ kind: "reference", sort: "person", id: "", name: "Ravi" }), false);
     assert.throws(() => apply("plan.withPerson", dinner, friday), TypeError);
   });
 
