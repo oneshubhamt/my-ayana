@@ -552,6 +552,11 @@ The conversation, round by round, so nothing is lost.
   - gentle movement in the land itself.
 - **Seasons barely show.** They only tint the land: no rain, no snow, nothing moving. Falling weather was ruled out as untrue (§8). You are not pushing for it, but the seasons need to read far more strongly.
 - **The screen feels static.** No insects, no drifting things. These can come later, not now.
+- **The hero must fold, not vanish.** In the prototype the hero scrolls away and a separate bar fades in at the top of the screen. Wanted instead:
+  - **It stays.** The hero card itself stays at the top as you scroll, and shortens in height until it is a slim strip.
+  - **It keeps its shape.** It remains its own card, the same rounded shape, width and gutters as the other panes on the screen, never a different-looking bar.
+  - **The strip keeps the live sky.** It holds the sky's colour of the moment, a small true sun or moon at its real place across the strip, the title, and the day.
+  - **The motion is continuous.** As it shortens, the land moves slower than the words, the arc and land fold away, and the words settle into one line. Scrolling back up unfolds it the same way.
 - **The memory stars look like ordinary stars.** The journal's stars in the sky of memories are dull and cannot be told apart from the background, so nothing says they can be tapped or that they mean something. They need their own life (a twinkle, or some other gentle sign) that says *these are yours, touch one*.
 
 **Round 8: the arc becomes the sun's real course (direction chosen; details open, not built).** Chosen from three ways to stop the arc and the sun looking alike. The arc is no longer a symbol drawn beside the sun: it *is* the sun's course across the sky today, there. That is literally an *ayana*, so the name and the picture finally say the same thing.
