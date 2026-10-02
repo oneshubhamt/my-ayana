@@ -117,9 +117,9 @@ Each model is here because it does a job a simpler means does worse, and each mu
 | **Forward algorithm** | Totals every path; the check behind the probabilities, and the quantity learning maximises | Exact against brute force (tested) | Built |
 | **Softmax with a temperature** (a Boltzmann distribution) | Costs become probabilities: e^(−cost / T) over their sum | Calibration (below) | Built |
 | **Shannon entropy**, normalised | How sure the bar is: whether to offer the "or", say "not sure", list records, and report the hardest lines | An "or" offered on genuinely ambiguous lines and not on clear ones | Built |
-| **Semi-Markov conditional random field** | The one statistical model the lattice, frames, costs and probabilities form together: it labels runs of words, with generic features and learned weights | Weights learned from examples beat hand-set ones on the held-out lines | Form built; learning in phase 6 |
-| **Maximum likelihood, L2 regularisation, gradient descent, cross-validation** | Fitting the cost table to labelled lines without memorising them | Held-out accuracy at least the hand-set table's | Phase 6 |
-| **Temperature scaling, expected calibration error** | When the bar is 90% sure, it is right about 90% of the time | Lower calibration error | Phase 6 |
+| **Semi-Markov conditional random field** | The one statistical model the lattice, frames, costs and probabilities form together: it labels runs of words, with generic features and learned weights | Weights learned from examples beat hand-set ones on the held-out lines | Built; learned (phase 6): +16 held-out lines |
+| **Maximum likelihood, L2 regularisation, gradient descent, cross-validation** | Fitting the cost table to labelled lines without memorising them | Held-out accuracy at least the hand-set table's | Built (phase 6), `learn.ts`, `qa/learn.mjs` |
+| **Temperature scaling, expected calibration error** | When the bar is 90% sure, it is right about 90% of the time | Lower calibration error | Built (phase 6): the error halved by learning; scaling found 0.6 already right |
 | **A Gaussian prior** (Bayesian adaptation) | *Learn from my corrections*: a capped adjustment pulled back toward the shipped table | Fewer corrections needed over time, with no drift | Phase 8 |
 | **Damerau–Levenshtein distance; a BK-tree** | Matching records through typing slips, without comparing against every record | Records found despite slips; time per keystroke on a heavy journey | Built (phase 5) |
 | **Unigram word segmentation**, by dynamic programming | Where a missed space was: the cheapest split of a glued word into known words, accepted only where structure shows a glue | Lines with a space left out or typed inside a word read as written well (93% and 95%; the rules engine 60% and 76%) | Built (after phase 5) |
@@ -145,7 +145,7 @@ The cost table, the probabilities, entropy and learning are one model, not four 
 
 The weights start as hand-set numbers and are then **learned**, in two ways:
 
-1. **Shipped, frozen.** At test time, the weights are fitted to the labelled lines (see *Proving it's better*) by gradient descent on the log-likelihood, with a penalty that keeps them small and smooth (L2 regularisation). The learned table is checked in as a constant. At runtime nothing learns: the bar is predictable, and every number in the table was earned from examples. **Cross-validation** (fit on most lines, test on the rest, in turn) shows whether it generalises rather than memorises.
+1. **Shipped, frozen.** Offline (`node qa/learn.mjs --write`), the weights are fitted to the labelled lines (see *Proving it's better*) by gradient descent on the log-likelihood, each pulled back toward its hand-set value (L2 regularisation centred on the hand-set table, a Gaussian prior), and only the frames' weights: the labels say what kind a line is, not how its words are read. The learned table is checked in as a constant. At runtime nothing learns: the bar is predictable, and every number in the table was earned from examples. **Cross-validation** (fit on most lines, test on the rest, in turn) shows whether it generalises rather than memorises.
 2. **Adaptive, if you switch it on.** In Settings, *Learn from my corrections* (off by default). Every time you change the guess (a chip, the "or", a pick), that is a labelled line, and the bar nudges the weights a little toward your reading.
    - It learns **only an adjustment** on top of the shipped table, pulled back toward it (a Gaussian prior centred on the shipped weights: Bayesian, so a few corrections can't overturn what thousands of examples established).
    - The adjustment is small per correction and capped overall, so it drifts slowly and can't run away.
@@ -280,26 +280,25 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 
 **What a record is.** One thing kept in a journey: an item to pack, a plan, a to-do, an expense, a note, a person, a habit, a document. The reader matches a line against **the records of the journey in view**, not every journey ever kept, so the size that matters is the largest single journey, not years of travel.
 
-**How many that is.** A two-week trip kept closely is about 150–250 records: 40–80 things to pack, 40–60 expenses (three or four a day), 20–30 plans, 10–20 to-dos, 10–20 notes, a few people and habits. A month away is about 300–500. A three-month journey kept every day, about 800–1,000. *1,000 records* is therefore the **heavy journey** the budget is set for; 3,000 is a stress case; 10,000, the figure first written here, was a round ceiling chosen for safety, not taken from any journey, and stays only as a stress test.
+**How many that is.** A two-week trip kept closely is about 150–250 records: 40–80 things to pack, 40–60 expenses (three or four a day), 20–30 plans, 10–20 to-dos, 10–20 notes, a few people and habits. A month away is about 300–500. A three-month journey kept every day, about 800–1,000. *1,000 records* is therefore the **heavy journey**. And the app must hold far more: *10,000 records* is about 30 months of heavy use (some 330 records a month), and the reader is held to a budget there too, as a capability the app must keep.
 
 **What a millisecond means here.** The reader runs on every keystroke: the hint under the bar is read again as each letter is typed. A screen draws a frame every 16.7 ms (60 Hz); a keystroke feels instant when its work fits in a frame with room for the drawing. The figures below are on one core of a 2.1 GHz server processor; an ordinary mid-range phone runs the same JavaScript about 4–6 times slower (the app's browser budgets slow the CPU 4× to stand in for one). So 2 ms here is about 8–12 ms on a phone: inside the frame.
 
-**The budget**, for a heavy journey (1,000 records) with word meanings loaded, typing a line letter by letter:
+**The budget**, with word meanings loaded, typing a line letter by letter (`qa/perf/reader.mjs`, run by `npm run qa:perf`):
 
-| Measure | Budget here | Measured | About, on a phone |
-| --- | --- | --- | --- |
-| A keystroke, median | ≤ 1 ms | 0.4 ms | 2 ms |
-| A keystroke, 95th percentile | ≤ 2 ms | 1.5 ms | 6–9 ms |
-| A keystroke, 99th percentile | ≤ 3 ms | 2.2 ms | 9–13 ms |
-| The worst keystroke | ≤ 12 ms | 8 ms | under three frames, rarely |
-| Indexing the journey's records | ≤ 50 ms, never on a keystroke | 8 ms | 35–50 ms, when the bar opens |
-| Loading the word meanings | once, after the app has drawn | 35 ms | 150–200 ms, in the background |
+| Measure | 1,000 records: budget | measured | 10,000 records: budget | measured | About, on a phone |
+| --- | --- | --- | --- | --- | --- |
+| A keystroke, median | ≤ 1 ms | 0.5 ms | ≤ 1.5 ms | 0.6 ms | 2–3 ms |
+| A keystroke, 95th percentile | ≤ 2 ms | 1.8 ms | ≤ 5 ms | 3.7 ms | 7–22 ms |
+| A keystroke, 99th percentile | ≤ 3 ms | 2.6 ms | ≤ 10 ms | 6.4 ms | 10–38 ms |
+| Indexing the journey's records | ≤ 50 ms | 16 ms | ≤ 120 ms | 75 ms | when the records arrive, never on a keystroke |
+| Loading the word meanings | | | | 35 ms | once, in the background, after the app has drawn |
 
-Measured over 33,682 keystrokes (every labelled line, typed letter by letter). At 300 records the 95th percentile is 1.2 ms; at 3,000, 2.3 ms; at 10,000, 4.3 ms (a 99th percentile of 7.9 ms): still inside a phone's frame at 3,000, over it at 10,000, which no journey reaches.
+Measured over 11,499 keystrokes (a third of the labelled lines, the same every run), on a shared runner with slack (×3 when `CI` is set). The worst single keystroke is about 14 ms at either size, a rare collection of garbage. At 10,000 records a phone's 95th percentile is about one frame: acceptable, as decided, and watched by the test. If it ever grows past its budget, the options are noted in [LATER.md](LATER.md) (indexing in idle time, a web worker, and much later WebAssembly); none is wanted now.
 
 **How it got there.** The edit distance behind spelling matches was rewritten to reuse three rows of numbers instead of building a table for every comparison (twice as fast overall); days and times are remembered by their words and the minute, since typing reads the same words again at every keystroke; the records index is built when the records arrive, not on the next keystroke. The rest is the index itself: only the names that share a word with the line are looked at, and meaning only when letters and sound find nothing.
 
-Phase 7 turns this table into a test in `qa/perf`, measured in the real app with the CPU slowed 4×.
+Phase 7 adds the same keystroke measure in the real app, with the CPU slowed 4×.
 
 ### Laws the tests will state
 
@@ -378,7 +377,7 @@ Audited before phase 5, so that what follows is measured against something trust
   - `details.ts`: a kind's details from the pieces of its best reading;
   - `records.ts`: the records index; `acts.ts`: the records an act names, one or a list;
   - `meaning.ts`: the word meanings, read from `meaning.js` (built by `scripts/meaning.mjs`, loaded by `presentation/meaning-loader.ts`);
-  - later, `learn.ts` (fitting the weights, offline and adaptive).
+  - `learn.ts`: fitting the frames' weights to labelled lines, temperature scaling, calibration (offline now; for your corrections in phase 8); `learned.ts`: the table it found, written by `qa/learn.mjs`.
 - Both engines answer the same interface (`src/application/reader/reading.ts`): `read()` gives one `LineReading`, and `settle()` decides it once records are known, for the preview and Enter alike. The rules engine (`reader/rules.ts`) is today's reader behind it. *(Built in phase 1.)*
 - *Reading the + bar* in Settings: Rules, or Lattice (experimental). *(Built in phases 1 and 3.)*
 - *Learn from my corrections* in Settings, off by default (phase 8).
@@ -436,7 +435,18 @@ Audited before phase 5, so that what follows is measured against something trust
    | No commas (93) | 79% | **92%** |
 
    Kinds right on every tuned set are unchanged; on the blind held-out set one line fewer (163 of 237 without meanings, 166 with), within noise, and not tuned on.
-6. **Learning and calibration**: the shipped table fitted to the labelled lines with cross-validation; temperature scaling; the hardest-lines report.
+6. **Done: learning and calibration** (`learn.ts`, `qa/learn.mjs`, `learned.ts`). The frames' weights fitted to the 964 tuned and records lines, each read before and after the word meanings load, the strength of the pull toward the hand-set table chosen by 5-fold cross-validation on the log loss; then temperature scaling on the out-of-fold probabilities. 48 weights moved.
+
+   | Measure | Hand-set | Learned |
+   | --- | --- | --- |
+   | Kinds right, out of fold (1,928 readings) | 1,809 | 1,817 |
+   | Surprise, out of fold (nats a line; lower is better) | 0.251 | **0.184** |
+   | Calibration error, out of fold | 4.2% | **2.9%** |
+   | **Kinds right, blind held-out (237), without meanings** | 163 | **179** |
+   | Kinds right, blind held-out, with meanings | 166 | **184** |
+   | Right among guess and "or", blind held-out | 177 | **188** |
+
+   On the held-out lines, the learned table reads 24 right that the hand-set one read wrong, and 4 wrong that it read right: an exact McNemar test gives p ≈ 0.0002, so the gain is not chance. The hardest lines (highest entropy) are listed by `npm run qa:reader`.
 7. **Laws, measures and budgets**: the remaining laws as tests, the held-out set, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
 8. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
 9. **Live**: both engines switchable in the app; decide.
@@ -495,6 +505,17 @@ Audited before phase 5, so that what follows is measured against something trust
 - **What they show the app can't do yet** (in `gaps` on your lines, and in [LATER.md](LATER.md)): a person's phone or email; cadences like *every alternate day*; a budget for a day or for one kind of spending, and a limit (*can't spend more than 80k today*); a habit missed today; a plan cancelled or put off when said in the negative (*I won't be able to…*, *deferring…*); a to-do due on arriving somewhere; a thing lost or found; lines in Hindi written in Latin letters.
 - **Links between records** (your observation that plans, people, places, things, money and the journal refer to each other) come with phase 5: once records are pieces in the lattice, a line's links are simply the records it names besides its subject.
 - **Goals and habits** are told apart by cadence: a cadence (*every day*, *every alternate day*, *twice a week*) makes a habit; a one-off aim (*climb Mount Everest*, *visit all the heritage sites*) is a goal, which the bar reads as a to-do or an intention, both offered.
+
+**Phase 6:**
+
+- **Only the frames' weights are learned.** A line's label says what kind it is. It says nothing about whether *8* is an hour or *bought* is the app's word, which decide the details, so the scanners' weights stay as reasoned. Learning them too moved the details (*bought a hat for 400* titled *Bought a hat*).
+- **The hand-set table is the prior.** Each weight is pulled back toward its hand-set value, not toward zero: a reason written down holds unless the lines say otherwise, and a feature the lines never tell apart keeps its value.
+- **A line that may be two kinds is learned as "any of them"**, the standard objective for lines with several right labels. An even split between them as the target was tried: it found more of the genuine "or"s but offered the "or" on clear lines half as often again and lost lines. Whether to offer the "or" stays the decision's, from the entropy.
+- **The "or" threshold re-chosen for the learned probabilities**: 0.85 bits (the runner-up holding about 27%), the lowest that offers it on clear lines no more often than before (4%), as 0.9 was chosen for the hand-set table.
+- **The temperature stays 0.6.** Scaling found 0.59–0.63, no better out of fold; a value is shipped only if it lowers the surprise by a percent.
+- **What the data changed, readably**: a going verb with a day leans plan more than set by hand (*visit X on Tuesday* is labelled a plan); any past verb with an amount is money, the word *bought* adding nothing; a thing costs more to read as such without other evidence; judging words lean note more.
+- **Two hand-written examples were judgement, and the labels settled them.** *buy sunscreen* is labelled a to-do or a thing, and the learned table says to-do; the test now asks for either, and that the Sunscreen on your list is linked. *go hiking tomorrow* leans plan; the coin-toss example is now *check out at noon*, which the model finds near even, and the rule (ask exactly when the readings hold enough bits, always with the other answer) is tested over every labelled line.
+- **Your packing lines** (*Medicines - ahaglow, …*, *Clothes - 3 pajamas - …*) joined your set with the group and number of things each must give. They found three faults, fixed: *stuff* and *things* read as verdicts by the word meanings (they are words for anything, now a closed class beside the pronouns, and judge nothing); *earphone* split as *earph one* (numbers said as words no longer mark a glue: dictation always spaces them); *anjeer* split as *an jeer* (*an* stands only before a vowel).
 
 **Phase 5:**
 

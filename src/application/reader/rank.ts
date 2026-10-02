@@ -1,5 +1,5 @@
 import type { CaptureKind } from "../capture";
-import { costOf, DECISION } from "./costs";
+import { costOf, DECISION, WEIGHTS, type Feature, type Weights } from "./costs";
 import { stepFeatures, type Frame } from "./frames";
 import type { Lattice, Piece } from "./scan";
 
@@ -19,24 +19,30 @@ const ALL_NEEDS = (frame: Frame) => (1 << (frame.needs?.length ?? 0)) - 1;
 interface Step {
     readonly next: number;
     readonly piece: Piece;
-    readonly cost: number;
+    /** What reading the piece here says about the line: the features its cost is the sum of. */
+    readonly features: readonly Feature[];
 }
 
-/** The moves a frame allows from each point and state: the automaton laid over the lattice. */
-function steps(lattice: Lattice, frame: Frame): Step[][] {
+/**
+ * The moves a frame allows from each point and state: the automaton laid over the lattice. They
+ * carry features, not costs, so the same moves can be weighed by any table (`walk`).
+ */
+export type Moves = readonly (readonly Step[])[];
+
+export function movesOf(lattice: Lattice, frame: Frame): Moves {
     const n = lattice.tokens.length;
     const moves: Step[][] = Array.from({ length: (n + 1) * STATES }, () => []);
     for (let point = 0; point < n; point += 1) {
         for (const piece of lattice.from[point] ?? []) {
             if (!frame.use(piece)) continue;
             const met = (frame.needs ?? []).reduce((bits, need, index) => (need(piece) ? bits | (1 << index) : bits), 0);
-            // What the piece costs before the lead and after it (see stepFeatures).
-            const before = costOf(stepFeatures(frame, piece, false) ?? []);
-            const after = costOf(stepFeatures(frame, piece, true) ?? []);
+            // What the piece says before the lead and after it (see stepFeatures).
+            const before = stepFeatures(frame, piece, false) ?? [];
+            const after = stepFeatures(frame, piece, true) ?? [];
             for (let state = 0; state < STATES; state += 1) {
                 const led = Boolean(state & LEAD);
                 const next = state | met | (!led && frame.lead?.(piece) ? LEAD : 0);
-                moves[point * STATES + state]?.push({ next: piece.to * STATES + next, piece, cost: led ? after : before });
+                moves[point * STATES + state]?.push({ next: piece.to * STATES + next, piece, features: led ? after : before });
             }
         }
     }
@@ -50,12 +56,26 @@ export interface FramePath {
     readonly frame: Frame;
     readonly cost: number;
     readonly pieces: readonly Piece[];
+    /** Every feature along the reading, the frame's own first: its cost is their weights' sum. */
+    readonly features: readonly Feature[];
 }
 
 /** The Viterbi pass: a frame's cheapest reading of the line, or none if the frame can't read it. */
-export function cheapest(lattice: Lattice, frame: Frame): FramePath | undefined {
+export function cheapest(lattice: Lattice, frame: Frame, weights: Weights = WEIGHTS): FramePath | undefined {
     if (!lattice.tokens.length) return undefined;
-    const moves = steps(lattice, frame);
+    return walk(movesOf(lattice, frame), lattice, frame, weights);
+}
+
+/** The Viterbi pass over moves already laid out, weighed by a table. */
+export function walk(moves: Moves, lattice: Lattice, frame: Frame, weights: Weights = WEIGHTS): FramePath | undefined {
+    if (!lattice.tokens.length) return undefined;
+    // The eight states at a point share each piece's features, so each is weighed once.
+    const weighed = new Map<readonly Feature[], number>();
+    const weigh = (features: readonly Feature[]) => {
+        let cost = weighed.get(features);
+        if (cost === undefined) weighed.set(features, (cost = costOf(features, weights)));
+        return cost;
+    };
     const best = new Array<number>(moves.length).fill(Infinity);
     const back = new Array<Step | undefined>(moves.length).fill(undefined);
     const from = new Array<number>(moves.length).fill(-1);
@@ -65,31 +85,35 @@ export function cheapest(lattice: Lattice, frame: Frame): FramePath | undefined 
         const here = best[at] ?? Infinity;
         if (here === Infinity) continue;
         for (const step of moves[at] ?? []) {
-            const cost = here + step.cost;
+            const cost = here + weigh(step.features);
             if (cost < (best[step.next] ?? Infinity)) { best[step.next] = cost; back[step.next] = step; from[step.next] = at; }
         }
     }
     const end = accepting(lattice, frame);
     if ((best[end] ?? Infinity) === Infinity) return undefined;
     const pieces: Piece[] = [];
-    for (let at = end; at !== startOf(frame) && back[at]; at = from[at] ?? -1) pieces.unshift((back[at] as Step).piece);
-    return { frame, cost: (best[end] ?? 0) + costOf([frame.base]), pieces };
+    const features: Feature[] = [];
+    for (let at = end; at !== startOf(frame) && back[at]; at = from[at] ?? -1) {
+        pieces.unshift((back[at] as Step).piece);
+        features.unshift(...(back[at] as Step).features);
+    }
+    return { frame, cost: (best[end] ?? 0) + costOf([frame.base], weights), pieces, features: [frame.base, ...features] };
 }
 
 const logAdd = (a: number, b: number) => a === -Infinity ? b : b === -Infinity ? a : Math.max(a, b) + Math.log1p(Math.exp(-Math.abs(a - b)));
 
 /** The forward pass: log of the total probability weight of every reading a frame accepts. */
-export function totalWeight(lattice: Lattice, frame: Frame, temperature: number = DECISION.temperature): number {
+export function totalWeight(lattice: Lattice, frame: Frame, temperature: number = DECISION.temperature, weights: Weights = WEIGHTS): number {
     if (!lattice.tokens.length) return -Infinity;
-    const moves = steps(lattice, frame);
+    const moves = movesOf(lattice, frame);
     const weight = new Array<number>(moves.length).fill(-Infinity);
     weight[startOf(frame)] = 0;
     for (let at = 0; at < moves.length; at += 1) {
         const here = weight[at] ?? -Infinity;
         if (here === -Infinity) continue;
-        for (const step of moves[at] ?? []) weight[step.next] = logAdd(weight[step.next] ?? -Infinity, here - step.cost / temperature);
+        for (const step of moves[at] ?? []) weight[step.next] = logAdd(weight[step.next] ?? -Infinity, here - costOf(step.features, weights) / temperature);
     }
-    return (weight[accepting(lattice, frame)] ?? -Infinity) - costOf([frame.base]) / temperature;
+    return (weight[accepting(lattice, frame)] ?? -Infinity) - costOf([frame.base], weights) / temperature;
 }
 
 export interface KindChance {
@@ -109,12 +133,17 @@ export interface KindChance {
  * equivalent spellings would look likelier than they are. Scoring each kind by its best reading
  * counts each once. The forward total (`totalWeight`) stays, to show the difference.
  */
-export function chances(lattice: Lattice, frames: readonly Frame[], temperature: number = DECISION.temperature): KindChance[] {
+export function chances(lattice: Lattice, frames: readonly Frame[], temperature: number = DECISION.temperature, weights: Weights = WEIGHTS): KindChance[] {
+    return chancesOf(frames.map((frame) => cheapest(lattice, frame, weights)), temperature);
+}
+
+/** The same, from each frame's cheapest reading already found. */
+export function chancesOf(paths: readonly (FramePath | undefined)[], temperature: number = DECISION.temperature): KindChance[] {
     const byKind = new Map<CaptureKind, FramePath>();
-    for (const frame of frames) {
-        const best = cheapest(lattice, frame);
-        const current = byKind.get(frame.kind);
-        if (best && (!current || best.cost < current.cost)) byKind.set(frame.kind, best);
+    for (const best of paths) {
+        if (!best) continue;
+        const current = byKind.get(best.frame.kind);
+        if (!current || best.cost < current.cost) byKind.set(best.frame.kind, best);
     }
     const scores = [...byKind.entries()].map(([kind, best]) => ({ kind, best, score: -best.cost / temperature }));
     const total = scores.reduce((sum, entry) => logAdd(sum, entry.score), -Infinity);

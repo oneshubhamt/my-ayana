@@ -87,8 +87,8 @@ describe("keeping your data", () => {
     await page.click('[data-act="reader"][data-engine="lattice"]');
     await page.waitFor(`document.querySelector('[data-act="reader"][data-engine="lattice"]')?.getAttribute("aria-checked") === "true"`, "The lattice engine can be chosen.");
     await page.go(`#/trip/${trip.id}`, "trip");
-    await page.type("go hiking tomorrow");
-    await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Plan?" && document.querySelector(".capture-hint__or")?.dataset.kind === "task"`, "Not sure, it asks: a plan, or a to-do.");
+    await page.type("check out at noon");
+    await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "To do?" && document.querySelector(".capture-hint__or")?.dataset.kind === "event"`, "Not sure, it asks: a to-do, or a plan.");
     await page.type("₹450 taxi");
     await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Spend" && !document.querySelector(".capture-hint__or")`, "Sure, it states it, with nothing else offered.");
   });

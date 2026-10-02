@@ -7,7 +7,7 @@ import test, { describe } from "node:test";
 import { Application } from "./support/app.mjs";
 import { forAll } from "./support/property.mjs";
 import { LABELLED_CONTEXT, labelledSets, loadMeaningTable, measure, measureDetails, measureTargets, readKinds, recordsFixture, TUNED, variantsOf } from "./support/readings.mjs";
-const { scan, tokenize, WEIGHTS, FRAMES, stepFeatures, cheapest, totalWeight, chances, spread, uncertainty, latticeEngine, rulesEngine, latticeView, DECISION, formsOf, grammarOf } = Application;
+const { scan, tokenize, WEIGHTS, FRAMES, stepFeatures, cheapest, totalWeight, chances, spread, uncertainty, latticeEngine, rulesEngine, latticeView, readByModel, DECISION, formsOf, grammarOf } = Application;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC), as in capture.test.
 const context = { now: new Date("2026-09-30T09:00:00Z"), timeZone: "Europe/Lisbon", journeys: [], inJourney: true, names: ["Ravi", "Meera"] };
@@ -274,9 +274,21 @@ describe("the lattice engine", () => {
     assert.equal(read("new journey Goa 12-18 oct").intent.kind, "journey");
   });
   test("entropy decides: a coin toss offers the other reading and asks; a clear line states itself", () => {
-    const toss = read("go hiking tomorrow");
-    assert.deepEqual([toss.intent.kind, toss.intent.alternative?.kind, toss.intent.unsure], ["event", "task", true]);
-    assert.ok(latticeView("go hiking tomorrow", inJourney).bits >= DECISION.unsureBits);
+    // "check out at noon": a to-do or a plan, and the model finds it near even.
+    const toss = read("check out at noon");
+    assert.deepEqual([toss.intent.kind, toss.intent.alternative?.kind, toss.intent.unsure], ["task", "event", true]);
+    assert.ok(latticeView("check out at noon", inJourney).bits >= DECISION.unsureBits);
+    // And as a law, on every labelled line the model reads: it asks exactly when its readings hold enough
+    // bits to be a coin toss, and asking always comes with the other answer.
+    for (const { line } of TUNED.flatMap((name) => labelledSets()[name])) {
+      const reading = latticeEngine.read(line, inJourney);
+      if (reading.as !== "keep" || !readByModel(line, inJourney)) continue;
+      const unsure = latticeView(line, inJourney).bits >= DECISION.unsureBits;
+      assert.equal(Boolean(reading.intent.unsure), unsure, line);
+      if (unsure) assert.ok(reading.intent.alternative, `${line}: unsure, with the other answer`);
+    }
+    // Either reading is right for "go hiking tomorrow".
+    assert.ok(["event", "task"].includes(read("go hiking tomorrow").intent.kind));
     const clear = read("₹450 taxi");
     assert.deepEqual([clear.intent.kind, clear.intent.alternative, clear.intent.unsure], ["expense", undefined, undefined]);
     assert.ok(latticeView("₹450 taxi", inJourney).bits < DECISION.orBits);
@@ -441,7 +453,9 @@ describe("the records index", () => {
     assert.deepEqual(read("called the bank").act, { verb: "done", target: "call the bank" });
     assert.equal(read("packed the passport").as, "keep", "nothing of yours matches: the line reads as it always did");
     assert.deepEqual(read("Meera loved the museum").intent.links.map((link) => link.name).sort(), ["Meera", "Museum"]);
-    assert.deepEqual(read("buy sunscreen").intent.kind, "thing", "sunscreen is on your list: that thing, still to get");
+    const sunscreen = read("buy sunscreen").intent;
+    assert.ok(["task", "thing"].includes(sunscreen.kind), "a to-do or a thing to get, as labelled");
+    assert.deepEqual(sunscreen.links?.map((link) => link.id), ["thing:Sunscreen"], "and the Sunscreen on your list, linked");
     const measured = measureTargets(latticeEngine, labelledSets().records, context);
     const rules = measureTargets(rulesEngine, labelledSets().records, { ...context, records: index });
     assert.ok(measured.right >= 36 && measured.right > rules.right, `records named right: ${measured.right} of ${measured.lines}, against ${rules.right}`);
@@ -487,5 +501,39 @@ describe("word meanings", () => {
       const rules = measure(rulesEngine, set, context);
       assert.ok(lattice.right >= rules.right, `${name}: ${lattice.right} against ${rules.right}`);
     }
+  });
+});
+
+// Phase 6: the cost table learned from the labelled lines, and how well the bar's confidence is calibrated.
+describe("learning and calibration", () => {
+  const { exampleOf, fitness, fit, calibration, learnable, HAND_SET, WEIGHTS } = Application;
+  const sets = labelledSets();
+  const examples = TUNED.flatMap((name) => sets[name])
+    .filter(({ line }) => readByModel(line, LABELLED_CONTEXT))
+    .map(({ line, kinds }) => exampleOf(line, kinds, LABELLED_CONTEXT))
+    .filter(Boolean);
+  test("the gradient is the likelihood's: checked against finite differences", () => {
+    const sample = examples.filter((_, index) => index % 9 === 0);
+    const { gradient } = fitness(sample, HAND_SET, { strength: 0.01 });
+    const step = 1e-4;
+    for (const feature of ["frame.thing", "frame.task", "event.going", "note.word", "object"]) {
+      const up = fitness(sample, { ...HAND_SET, [feature]: HAND_SET[feature] + step }, { strength: 0.01 }).loss;
+      const down = fitness(sample, { ...HAND_SET, [feature]: HAND_SET[feature] - step }, { strength: 0.01 }).loss;
+      // The best readings can change at a kink, so allow a little; away from one, they agree closely.
+      assert.ok(Math.abs((up - down) / (2 * step) - gradient[feature]) < 0.02, `${feature}: ${(up - down) / (2 * step)} against ${gradient[feature]}`);
+    }
+  });
+  test("fitting lowers the loss, keeps every cost a cost, and leaves how words are read as reasoned", () => {
+    const sample = examples.filter((_, index) => index % 3 === 0);
+    const learned = fit(sample, { strength: 0.001, rounds: 40 });
+    assert.ok(fitness(sample, learned).surprise < fitness(sample, HAND_SET).surprise);
+    for (const [feature, value] of Object.entries(learned)) {
+      assert.ok(value >= 0, `${feature} is a cost`);
+      if (!learnable(feature)) assert.equal(value, HAND_SET[feature], `${feature} is the scanners', not the labels'`);
+    }
+  });
+  test("the shipped table: only frames' weights learned, and its confidence nearer how often it is right", () => {
+    for (const feature of Object.keys(WEIGHTS)) if (!learnable(feature)) assert.equal(WEIGHTS[feature], HAND_SET[feature], feature);
+    assert.ok(calibration(examples, WEIGHTS).error < calibration(examples, HAND_SET).error, "calibration error lower than the hand-set table's");
   });
 });

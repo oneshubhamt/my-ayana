@@ -14,7 +14,8 @@ export * from "./spacing";
 export * from "./scan";
 export * from "./frames";
 export * from "./rank";
-export { latticeEngine, view as latticeView, type LatticeView } from "./engine";
+export { latticeEngine, readByModel, view as latticeView, type LatticeView } from "./engine";
 
 /** The engines that can read the + bar, by name. */
 export const READER_ENGINES: Readonly<Partial<Record<ReaderEngineName, ReaderEngine>>> = { rules: rulesEngine, lattice: latticeEngine };
+export * from "./learn";

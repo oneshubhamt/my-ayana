@@ -310,6 +310,8 @@ export function scan(text: string, context: ReaderContext): Lattice {
     const judgesHere = (at: number) => {
         // A capital inside a line is a name ("Delicate Arch"), which describes nothing.
         if (at > 0 && /^\p{Lu}/u.test(tokens[at]?.text ?? "") && !caselessLine) return false;
+        // Grammar judges nothing: "eye stuff" is no verdict, however often "great stuff" is said.
+        if (grammarOf(word(at)).length) return false;
         const strength = context.meaning?.judges(word(at));
         if (!strength) return false;
         if (strength === "strong") return true;

@@ -2,6 +2,7 @@ import type { Act } from "../act";
 import type { Ask, AskContext } from "../ask";
 import type { CaptureIntent, CaptureKind } from "../capture";
 import type { ActCandidate } from "../services/act";
+import type { Weights } from "./costs";
 import type { Meaning } from "./meaning";
 import type { RecordsIndex } from "./records";
 
@@ -27,6 +28,10 @@ export interface ReaderContext extends AskContext {
     readonly records?: RecordsIndex;
     /** Word meanings, once loaded. */
     readonly meaning?: Meaning;
+    /** A cost table in place of the shipped one: while learning, and with *Learn from my corrections*. */
+    readonly weights?: Weights;
+    /** A temperature in place of the shipped one, while calibrating. */
+    readonly temperature?: number;
 }
 
 export interface ReadOptions {

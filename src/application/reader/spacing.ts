@@ -28,10 +28,14 @@ export interface Lexicon {
 
 /** What may follow a number in the same word: a time, a size, an ordinal, a unit. */
 const UNITS = /^(?:am|pm|kms?|kgs?|gms?|mah|ml|ltrs?|gb|mb|tb|st|nd|rd|th|x)$/i;
-/** Words of time, closed classes all: days, parts of days, months, and numbers said as words. */
-const TIME = /^(?:today|tonight|tomorrow|yesterday|morning|afternoon|evening|night|noon|midnight|weekend|week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|june|july|august|september|october|november|december|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|days?|nights?|hours?|minutes?|weeks?)$/;
-/** Their short forms: words, but too like the start or end of other words ("mar" of "marbles") to mark a glue. */
-const SHORT_TIME = /^(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mins?|hrs?)$/;
+/** Words of time, closed classes all: days, parts of days, months. */
+const TIME = /^(?:today|tonight|tomorrow|yesterday|morning|afternoon|evening|night|noon|midnight|weekend|week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|june|july|august|september|october|november|december|days?|nights?|hours?|minutes?|weeks?)$/;
+/**
+ * Words, but no mark of a glue: short forms too like the start or end of other words ("mar" of
+ * "marbles"), and numbers said as words, which are as often the end of another ("earphone",
+ * "someone") and which dictation, the only writer of them, always spaces.
+ */
+const SHORT_TIME = /^(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mins?|hrs?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand)$/;
 
 export function lexiconOf(meaning?: Meaning, records?: RecordsIndex): Lexicon {
     return {
@@ -50,14 +54,16 @@ export function lexiconOf(meaning?: Meaning, records?: RecordsIndex): Lexicon {
     };
 }
 
-/** A word that is structure, not content: a day or a time, one of the app's words, grammar other than a particle. */
-const structural = (part: string) => TIME.test(part) || rolesOf(part).length > 0 || grammarOf(part).some((role) => role !== "preposition" && role !== "filler");
+/** A word that is structure, not content: a day or a time, one of the app's words, grammar other than a particle or a word for anything ("foodstuff"). */
+const structural = (part: string) => TIME.test(part) || rolesOf(part).length > 0 || grammarOf(part).some((role) => role !== "preposition" && role !== "filler" && role !== "general");
 
 /**
  * What a glued word may part into: words of three letters or more, or a short word of grammar
  * ("to", "at", "my"). Never a lone letter or a filler: "adapter" is not "adapt" and "er".
  */
 const partable = (part: string) => part.length >= 3 ? true : part.length === 2 && grammarOf(part).length > 0 && !grammarOf(part).includes("filler");
+/** "an" stands only before a vowel: "anjeer" is no "an jeer". */
+const agrees = (parts: readonly string[]) => parts.every((part, index) => part !== "an" || /^[aeiouh]/.test(parts[index + 1] ?? "a"));
 
 /**
  * The cheapest way to write a glued word as known words, or undefined when there is none or the
@@ -87,7 +93,7 @@ export function segment(word: string, lexicon: Lexicon): string[] | undefined {
     // ("whatstomorrow", "thecharger"), or a word of your own records ("phonecharger"). And one part has some
     // length: "forget" is no "for get", "together" no "to get her".
     const justified = parts.some((part) => structural(part) || lexicon.yours(part)) && parts.some((part) => part.length >= 4);
-    if ((best[word.length]?.cost ?? Infinity) < Infinity && parts.length >= 2 && justified) return parts;
+    if ((best[word.length]?.cost ?? Infinity) < Infinity && parts.length >= 2 && justified && agrees(parts)) return parts;
     // Structure glued to a word nobody listed, at either end: "removekite", "packedtoothbrush", "riverfriday",
     // "stretchdaily". Of grammar, only what stands before a noun ("thecharger", "mycharger"), and a
     // particle only before a time ("atnoon", "tofriday"): "ishaan" is no "is haan", "toothbursh" no "too thbursh". The word nobody listed has
@@ -97,7 +103,7 @@ export function segment(word: string, lexicon: Lexicon): string[] | undefined {
     for (let cut = word.length - 4; cut >= 2; cut -= 1) {
         const head = word.slice(0, cut);
         const tail = word.slice(cut);
-        if (partable(head) && (rolesOf(head).length || TIME.test(head) || grammarOf(head).includes("determiner") || (grammarOf(head).includes("preposition") && TIME.test(tail)))) return [head, tail];
+        if (partable(head) && (rolesOf(head).length || TIME.test(head) || (grammarOf(head).includes("determiner") && agrees([head, tail])) || (grammarOf(head).includes("preposition") && TIME.test(tail)))) return [head, tail];
     }
     for (let cut = 4; cut <= word.length - 3; cut += 1) {
         const head = word.slice(0, cut);

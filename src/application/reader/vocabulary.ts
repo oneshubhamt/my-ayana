@@ -24,7 +24,9 @@ export type GrammarRole =
     /** Words that strengthen the next: "very", "too", "really". */
     | "degree"
     /** Words that carry nothing for the reading: "um", "okay so", "please", "just". */
-    | "filler";
+    | "filler"
+    /** Words that stand for anything at all, as pronouns stand for nouns: "stuff", "things", "something". */
+    | "general";
 
 const GRAMMAR: ReadonlyArray<readonly [role: GrammarRole, words: readonly string[]]> = [
     ["subject", ["i", "we", "you", "he", "she", "they", "it", "i'm", "im", "we're", "you're", "they're", "it's", "i've", "we've", "i'd", "we'd", "i'll", "we'll", "there"]],
@@ -34,6 +36,7 @@ const GRAMMAR: ReadonlyArray<readonly [role: GrammarRole, words: readonly string
     ["question", ["what", "when", "where", "who", "why", "how", "which", "whose", "what's", "whats", "where's", "wheres", "who's", "whos", "when's", "how's"]],
     ["conjunction", ["and", "or", "but", "then", "also", "plus", "because", "if", "while", "&"]],
     ["negation", ["not", "no", "never", "nothing", "couldn't", "couldnt", "can't", "cant", "won't", "wont", "didn't", "didnt", "don't", "dont", "wasn't", "isn't", "shouldn't", "unable"]],
+    ["general", ["stuff", "thing", "things", "something", "anything", "everything", "item", "items"]],
     ["degree", ["very", "too", "really", "quite", "super", "extremely", "pretty", "totally", "absolutely"]],
     ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "so", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now", "lol", "haha", "ngl", "omg", "tbh", "btw", "imo", "fyi", "pls", "plss"]],
 ];

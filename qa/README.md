@@ -28,6 +28,8 @@
 | `browser/motion.mjs` | Motion that explains: a tick springs (and only a tick), moves settle with a slight overshoot, a journey's cards arrive the first time it is entered from Home and within the page transition; none of it with reduced motion |
 | `browser/looks.mjs` | Reference screenshots of the scenes that carry Ayana's character |
 | `perf/budgets.mjs` | Performance with the CPU slowed 4× |
+| `perf/reader.mjs` | The + bar's reader, a keystroke at a time, with 1,000 and 10,000 records |
+| `learn.mjs` | Not a test: fits the reader's cost table to the labelled lines (5-fold cross-validated) and calibrates it; `--write` ships it to `src/application/reader/learned.ts` |
 | `coverage.mjs` | Coverage of the rules, per source file, with a ratchet floor |
 | `support/` | `app.mjs` (the app over in-memory IndexedDB), `indexeddb.mjs`, `property.mjs` (laws), `browser.mjs` (driving Chromium), `seed.mjs` (journeys to start from) |
 

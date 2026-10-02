@@ -3088,6 +3088,86 @@
     "expense"
    ],
    "said": "expense"
+  },
+  {
+   "line": "Medicines - ahaglow, clindamycine-adaplene, eye stuff",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing",
+   "expect": {
+    "group": "Medicines",
+    "items": 3
+   }
+  },
+  {
+   "line": "Copper, normal bottle, glass",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing",
+   "expect": {
+    "items": 3
+   }
+  },
+  {
+   "line": "Mobile-charger, earphone, laptop-charger, harddisk, trimmer-charger?",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing",
+   "expect": {
+    "items": 5
+   }
+  },
+  {
+   "line": "Books",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing"
+  },
+  {
+   "line": "Clothes - 3 pajamas - 3 shirts , 4 shirts, 4 pants , 3 ug, 5 socks, belt",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing",
+   "expect": {
+    "group": "Clothes",
+    "items": 7
+   }
+  },
+  {
+   "line": "Brush, cheera, soap, toothpaste, shampoo",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing",
+   "expect": {
+    "items": 5
+   }
+  },
+  {
+   "line": "Id, atm, other cards, cash, keys",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing",
+   "expect": {
+    "items": 5
+   }
+  },
+  {
+   "line": "Foodstuff - walnut, almond, anjeer, chohara, flax - beet, 2 gingers, fruits",
+   "kinds": [
+    "thing"
+   ],
+   "said": "thing",
+   "expect": {
+    "group": "Foodstuff",
+    "items": 8
+   }
   }
  ],
  "scenarios": [

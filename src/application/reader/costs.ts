@@ -2,10 +2,13 @@
  * The one table: every feature a piece can carry, and its weight. A piece's cost is the sum of
  * its features' weights; a reading's cost is the sum along its path. Lower is likelier.
  *
- * These weights are set by hand for now. Phase 6 learns them from the labelled lines (see
- * PARSER.md, "Proving it's better") and ships the learned table in their place.
+ * The table below is set by hand: each weight a reason, written down. It is the prior learning
+ * starts from and is pulled back toward (learn.ts); the app reads with `WEIGHTS`, the hand-set
+ * table with the learned values (`learned.ts`, written by `node qa/learn.mjs --write`) in place.
  */
-export const WEIGHTS = {
+import { LEARNED } from "./learned";
+
+export const HAND_SET = {
     /** Any word, read as itself: the fallback every line can always be read with. */
     "word": 1,
     /** A word that carries nothing ("um", "okay", "please"): nearly free, and the same in every frame, so it never sways the kind. */
@@ -201,18 +204,30 @@ export const WEIGHTS = {
  * whether the bar says it isn't sure.
  */
 export const DECISION = {
-    /** Set by hand so the "or" comes about as often as genuine coin tosses do; phase 6 fits it to data (temperature scaling). */
-    temperature: 0.6,
-    /** Offer the "or" when the guess and the runner-up hold at least this many bits between them (0.9: about 68 to 32). */
-    orBits: 0.9,
+    /** Fitted to the labelled lines (temperature scaling, in learned.ts), so the bar's confidence matches how often it is right; 0.6 by hand before. */
+    temperature: LEARNED.temperature ?? 0.6,
+    /**
+     * Offer the "or" when the guess and the runner-up hold at least this many bits between them (0.85: about
+     * 73 to 27). Chosen with the learned table as 0.9 was with the hand-set one: the lowest that offers it
+     * on clear lines no more often (4% of them, across the tuned sets).
+     */
+    orBits: 0.85,
     /** Name one record when the matches hold fewer bits than this; else list them to pick from. */
     pickBits: 0.8,
     /** Ask rather than state the kind ("Plan?") when the top three readings hold this many bits or more (0.97: a two-way toss closer than 58 to 42). */
     unsureBits: 0.97,
 } as const;
 
-export type Feature = keyof typeof WEIGHTS;
+export type Feature = keyof typeof HAND_SET;
 
-export function costOf(features: readonly Feature[]): number {
-    return features.reduce((sum, feature) => sum + WEIGHTS[feature], 0);
+/** A table of weights, one a feature: the shipped one, or one being learned. */
+export type Weights = Readonly<Record<Feature, number>>;
+
+/** The table the app reads with: the hand-set one, with what learning found in place. */
+export const WEIGHTS: Weights = { ...HAND_SET, ...LEARNED.weights };
+
+export function costOf(features: readonly Feature[], weights: Weights = WEIGHTS): number {
+    let sum = 0;
+    for (const feature of features) sum += weights[feature];
+    return sum;
 }

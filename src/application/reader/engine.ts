@@ -50,7 +50,7 @@ export interface LatticeView {
 
 export function view(text: string, context: ReaderContext): LatticeView {
     const lattice = scan(text, context);
-    const kinds = chances(lattice, FRAMES);
+    const kinds = chances(lattice, FRAMES, context.temperature ?? DECISION.temperature, context.weights);
     const probabilities = kinds.map((kind) => kind.probability);
     return { lattice, kinds, spread: spread(probabilities), bits: uncertainty(probabilities) };
 }
@@ -67,24 +67,45 @@ function ownWords(intent: CaptureIntent | undefined): boolean {
     return Boolean(intent && (intent.kind === "journey" || intent.kind === "document" || intent.checkIn || intent.visited || intent.budget || intent.remind));
 }
 
+/** What the hard precedence decides before the model reads anything, or what the model is to read. */
+type Precedence = { readonly decided: LineReading } | { readonly rules: CaptureIntent; readonly parted: string };
+
+function precedence(text: string, context: ReaderContext): Precedence {
+    // The hard precedence reads the line without the fillers dictation puts first: "okay so how much have we spent".
+    const said = withoutFillers(text);
+    const rules = parseCapture(said, context);
+    if (!rules) return { decided: { as: "nothing" } };
+    if (PREFIXED.test(said)) return { decided: { as: "keep", intent: rules } };
+    // "Make a note, …", "note that …", "Reminder: …": the app's own word for a kind, first, is as plain as a prefix.
+    const marked = MARKED.exec(said);
+    if (marked?.[1] && marked[2]) return { decided: { as: "keep", intent: captureAs(marked[2], /^remind/i.test(marked[1]) ? "task" : "note", context) } };
+    // Questions and acts read the words as the lattice parts them: "whatstomorrow", "packedcharger".
+    const parted = respaced(said, context);
+    const ask = parseAsk(parted, context);
+    if (ask) return { decided: { as: "ask", ask } };
+    return { rules, parted };
+}
+
+/**
+ * Whether the model decides a line's kind: no prefix, question or new kind in its own words takes
+ * it first. (An act still lets the model decide what the line is if it names nothing kept.) The
+ * lines learning and calibration learn from.
+ */
+export function readByModel(text: string, context: ReaderContext): boolean {
+    if (!text.trim()) return false;
+    const first = precedence(text, context);
+    return "rules" in first && !ownWords(first.rules);
+}
+
 export const latticeEngine: ReaderEngine = {
     name: "lattice",
     read(text: string, context: ReaderContext, options: ReadOptions = {}): LineReading {
         if (!text.trim()) return { as: "nothing" };
         if (options.chosen) return { as: "keep", intent: options.chosen };
         if (options.kind) return { as: "keep", intent: captureAs(text, options.kind, context) };
-        // The hard precedence reads the line without the fillers dictation puts first: "okay so how much have we spent".
-        const said = withoutFillers(text);
-        const rules = parseCapture(said, context);
-        if (!rules) return { as: "nothing" };
-        if (PREFIXED.test(said)) return { as: "keep", intent: rules };
-        // "Make a note, …", "note that …", "Reminder: …": the app's own word for a kind, first, is as plain as a prefix.
-        const marked = MARKED.exec(said);
-        if (marked?.[1] && marked[2]) return { as: "keep", intent: captureAs(marked[2], /^remind/i.test(marked[1]) ? "task" : "note", context) };
-        // Questions and acts read the words as the lattice parts them: "whatstomorrow", "packedcharger".
-        const parted = respaced(said, context);
-        const ask = parseAsk(parted, context);
-        if (ask) return { as: "ask", ask };
+        const first = precedence(text, context);
+        if ("decided" in first) return first.decided;
+        const { rules, parted } = first;
         const keep = ownWords(rules) ? rules : modelReading(text, context, rules);
         const act = context.inJourney ? parseAct(parted, context) : undefined;
         const index = context.inJourney ? context.records : undefined;

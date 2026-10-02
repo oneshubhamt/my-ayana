@@ -67,7 +67,7 @@ export function measure(engine, set, context = LABELLED_CONTEXT) {
 
 /**
  * Details, on the lines that say what they must be (`expect`): the amount, the day, the hour and
- * minute, the last day, the names. A line's details are right only if its kind is right and every
+ * minute, the last day, the names, a list's group and its number of things. A line's details are right only if its kind is right and every
  * expected detail matches.
  */
 export function measureDetails(engine, set, context = LABELLED_CONTEXT) {
@@ -84,6 +84,9 @@ export function measureDetails(engine, set, context = LABELLED_CONTEXT) {
       minute: intent.hasTime !== false && intent.when?.length > 10 ? Number(intent.when.slice(14, 16)) : undefined,
       until: intent.until,
       names: intent.names,
+      // A written list: the group it was written under, and how many things it holds.
+      group: intent.group,
+      items: intent.items?.length,
     } : undefined;
     const ok = found && Object.entries(expect).every(([key, value]) => JSON.stringify(found[key]) === JSON.stringify(value));
     if (ok) result.right += 1;

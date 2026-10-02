@@ -3800,8 +3800,110 @@
     }
   }
 
+  // src/application/reader/learned.ts
+  var LEARNED = {
+    weights: {
+      "frame.thing": 1.5,
+      // 0.5 by hand
+      "object": 0.75,
+      // 0.6 by hand
+      "frame.document": 0.23,
+      // 0.3 by hand
+      "thing.pack": 0,
+      // 0.1 by hand
+      "thing.listed": 0.8,
+      // 0.5 by hand
+      "thing.known": 0.95,
+      // 0.2 by hand
+      "thing.judged": 2.42,
+      // 3 by hand
+      "note.judged": 0.8,
+      // 0.1 by hand
+      "plan.judged": 0.76,
+      // 1 by hand
+      "thing.buy": 0.52,
+      // 0.6 by hand
+      "thing.bought": 0.09,
+      // 0.2 by hand
+      "thing.function": 0,
+      // 0.5 by hand
+      "thing.clause": 0.23,
+      // 1 by hand
+      "thing.verb": 1.48,
+      // 1.5 by hand
+      "frame.note": 2.98,
+      // 3.5 by hand
+      "note.word": 0.79,
+      // 0.6 by hand
+      "note.number": 1.15,
+      // 0.5 by hand
+      "note.marked": 0.82,
+      // 0.1 by hand
+      "note.shape": 0.5,
+      // 0.2 by hand
+      "question.first": 2.96,
+      // 2.5 by hand
+      "frame.event": 0.89,
+      // 0.6 by hand
+      "event.going": 0,
+      // 0.2 by hand
+      "event.told": 2.13,
+      // 1 by hand
+      "event.copula": 0.47,
+      // 0.6 by hand
+      "event.negated": 3.68,
+      // 3 by hand
+      "frame.task": 0.74,
+      // 0.3 by hand
+      "task.lead": 0,
+      // 0.2 by hand
+      "task.going": 1.22,
+      // 0.8 by hand
+      "task.clock": 0.56,
+      // 0.4 by hand
+      "task.told": 1.27,
+      // 1 by hand
+      "task.negated": 3.65,
+      // 3 by hand
+      "task.buy": 0.65,
+      // 0.5 by hand
+      "task.span": 2.03,
+      // 2 by hand
+      "lead.late": 0.5,
+      // 1.2 by hand
+      "frame.before": 0.06,
+      // 0.2 by hand
+      "frame.expense": 0.52,
+      // 0.3 by hand
+      "frame.pay": 0,
+      // 0.3 by hand
+      "expense.pay": 0,
+      // 0.2 by hand
+      "expense.spent": 0,
+      // 0.2 by hand
+      "expense.ahead": 0.63,
+      // 0.5 by hand
+      "expense.clock": 1.22,
+      // 0.8 by hand
+      "expense.bought": 0.51,
+      // 0.3 by hand
+      "expense.past": 0,
+      // 0.4 by hand
+      "frame.person": 0,
+      // 0.3 by hand
+      "person.number": 1.99,
+      // 2 by hand
+      "person.hour": 0.56,
+      // 0.6 by hand
+      "mark.list": 0.53,
+      // 0.6 by hand
+      "frame.hope": 0.2
+      // 0.3 by hand
+    }
+  };
+
   // src/application/reader/costs.ts
-  var WEIGHTS = {
+  var HAND_SET = {
     /** Any word, read as itself: the fallback every line can always be read with. */
     "word": 1,
     /** A word that carries nothing ("um", "okay", "please"): nearly free, and the same in every frame, so it never sways the kind. */
@@ -3990,17 +4092,24 @@
     "frame.habit": 0
   };
   var DECISION = {
-    /** Set by hand so the "or" comes about as often as genuine coin tosses do; phase 6 fits it to data (temperature scaling). */
-    temperature: 0.6,
-    /** Offer the "or" when the guess and the runner-up hold at least this many bits between them (0.9: about 68 to 32). */
-    orBits: 0.9,
+    /** Fitted to the labelled lines (temperature scaling, in learned.ts), so the bar's confidence matches how often it is right; 0.6 by hand before. */
+    temperature: LEARNED.temperature ?? 0.6,
+    /**
+     * Offer the "or" when the guess and the runner-up hold at least this many bits between them (0.85: about
+     * 73 to 27). Chosen with the learned table as 0.9 was with the hand-set one: the lowest that offers it
+     * on clear lines no more often (4% of them, across the tuned sets).
+     */
+    orBits: 0.85,
     /** Name one record when the matches hold fewer bits than this; else list them to pick from. */
     pickBits: 0.8,
     /** Ask rather than state the kind ("Plan?") when the top three readings hold this many bits or more (0.97: a two-way toss closer than 58 to 42). */
     unsureBits: 0.97
   };
-  function costOf(features) {
-    return features.reduce((sum2, feature) => sum2 + WEIGHTS[feature], 0);
+  var WEIGHTS = { ...HAND_SET, ...LEARNED.weights };
+  function costOf(features, weights = WEIGHTS) {
+    let sum2 = 0;
+    for (const feature of features) sum2 += weights[feature];
+    return sum2;
   }
 
   // src/application/services/act.ts
@@ -4290,6 +4399,7 @@
     ["question", ["what", "when", "where", "who", "why", "how", "which", "whose", "what's", "whats", "where's", "wheres", "who's", "whos", "when's", "how's"]],
     ["conjunction", ["and", "or", "but", "then", "also", "plus", "because", "if", "while", "&"]],
     ["negation", ["not", "no", "never", "nothing", "couldn't", "couldnt", "can't", "cant", "won't", "wont", "didn't", "didnt", "don't", "dont", "wasn't", "isn't", "shouldn't", "unable"]],
+    ["general", ["stuff", "thing", "things", "something", "anything", "everything", "item", "items"]],
     ["degree", ["very", "too", "really", "quite", "super", "extremely", "pretty", "totally", "absolutely"]],
     ["filler", ["um", "umm", "uh", "uhh", "er", "erm", "hmm", "okay", "ok", "okk", "so", "please", "pls", "plz", "kindly", "just", "actually", "basically", "like", "well", "oh", "hey", "hi", "yeah", "yes", "alright", "right", "fine", "now", "lol", "haha", "ngl", "omg", "tbh", "btw", "imo", "fyi", "pls", "plss"]]
   ];
@@ -4768,19 +4878,19 @@
   var STATES = 8;
   var LEAD = 4;
   var ALL_NEEDS = (frame2) => (1 << (frame2.needs?.length ?? 0)) - 1;
-  function steps(lattice, frame2) {
+  function movesOf(lattice, frame2) {
     const n = lattice.tokens.length;
     const moves = Array.from({ length: (n + 1) * STATES }, () => []);
     for (let point = 0; point < n; point += 1) {
       for (const piece2 of lattice.from[point] ?? []) {
         if (!frame2.use(piece2)) continue;
         const met = (frame2.needs ?? []).reduce((bits, need, index) => need(piece2) ? bits | 1 << index : bits, 0);
-        const before = costOf(stepFeatures(frame2, piece2, false) ?? []);
-        const after = costOf(stepFeatures(frame2, piece2, true) ?? []);
+        const before = stepFeatures(frame2, piece2, false) ?? [];
+        const after = stepFeatures(frame2, piece2, true) ?? [];
         for (let state = 0; state < STATES; state += 1) {
           const led = Boolean(state & LEAD);
           const next = state | met | (!led && frame2.lead?.(piece2) ? LEAD : 0);
-          moves[point * STATES + state]?.push({ next: piece2.to * STATES + next, piece: piece2, cost: led ? after : before });
+          moves[point * STATES + state]?.push({ next: piece2.to * STATES + next, piece: piece2, features: led ? after : before });
         }
       }
     }
@@ -4788,9 +4898,18 @@
   }
   var startOf = (frame2) => frame2.lead ? 0 : LEAD;
   var accepting = (lattice, frame2) => lattice.tokens.length * STATES + LEAD + ALL_NEEDS(frame2);
-  function cheapest(lattice, frame2) {
+  function cheapest(lattice, frame2, weights = WEIGHTS) {
     if (!lattice.tokens.length) return void 0;
-    const moves = steps(lattice, frame2);
+    return walk(movesOf(lattice, frame2), lattice, frame2, weights);
+  }
+  function walk(moves, lattice, frame2, weights = WEIGHTS) {
+    if (!lattice.tokens.length) return void 0;
+    const weighed = /* @__PURE__ */ new Map();
+    const weigh = (features2) => {
+      let cost = weighed.get(features2);
+      if (cost === void 0) weighed.set(features2, cost = costOf(features2, weights));
+      return cost;
+    };
     const best = new Array(moves.length).fill(Infinity);
     const back = new Array(moves.length).fill(void 0);
     const from = new Array(moves.length).fill(-1);
@@ -4799,7 +4918,7 @@
       const here = best[at] ?? Infinity;
       if (here === Infinity) continue;
       for (const step of moves[at] ?? []) {
-        const cost = here + step.cost;
+        const cost = here + weigh(step.features);
         if (cost < (best[step.next] ?? Infinity)) {
           best[step.next] = cost;
           back[step.next] = step;
@@ -4810,16 +4929,23 @@
     const end = accepting(lattice, frame2);
     if ((best[end] ?? Infinity) === Infinity) return void 0;
     const pieces = [];
-    for (let at = end; at !== startOf(frame2) && back[at]; at = from[at] ?? -1) pieces.unshift(back[at].piece);
-    return { frame: frame2, cost: (best[end] ?? 0) + costOf([frame2.base]), pieces };
+    const features = [];
+    for (let at = end; at !== startOf(frame2) && back[at]; at = from[at] ?? -1) {
+      pieces.unshift(back[at].piece);
+      features.unshift(...back[at].features);
+    }
+    return { frame: frame2, cost: (best[end] ?? 0) + costOf([frame2.base], weights), pieces, features: [frame2.base, ...features] };
   }
   var logAdd = (a, b) => a === -Infinity ? b : b === -Infinity ? a : Math.max(a, b) + Math.log1p(Math.exp(-Math.abs(a - b)));
-  function chances(lattice, frames, temperature = DECISION.temperature) {
+  function chances(lattice, frames, temperature = DECISION.temperature, weights = WEIGHTS) {
+    return chancesOf(frames.map((frame2) => cheapest(lattice, frame2, weights)), temperature);
+  }
+  function chancesOf(paths, temperature = DECISION.temperature) {
     const byKind = /* @__PURE__ */ new Map();
-    for (const frame2 of frames) {
-      const best = cheapest(lattice, frame2);
-      const current = byKind.get(frame2.kind);
-      if (best && (!current || best.cost < current.cost)) byKind.set(frame2.kind, best);
+    for (const best of paths) {
+      if (!best) continue;
+      const current = byKind.get(best.frame.kind);
+      if (!current || best.cost < current.cost) byKind.set(best.frame.kind, best);
     }
     const scores = [...byKind.entries()].map(([kind, best]) => ({ kind, best, score: -best.cost / temperature }));
     const total = scores.reduce((sum2, entry) => logAdd(sum2, entry.score), -Infinity);
@@ -5067,6 +5193,7 @@
   var roles = (piece2) => piece2.value.kind === "word" ? piece2.value.grammar ?? [] : [];
   var empty = (piece2) => roles(piece2).length > 0 && roles(piece2).every((role) => role === "filler");
   var cueRole = (piece2) => piece2.value.kind === "cue" ? piece2.value.role : void 0;
+  var says = (piece2, roles2) => roles2.includes(cueRole(piece2)) || piece2.value.kind === "word" && rolesOf(piece2.value.word).some((role) => roles2.includes(role));
   function wordsOf(lattice, pieces) {
     let text = "";
     let last;
@@ -5149,7 +5276,7 @@
   function expense(text, path, lattice, context) {
     const amount = path.pieces.find((piece2) => piece2.value.kind === "amount");
     const moment2 = momentOf(path.pieces, context);
-    const words2 = path.pieces.filter((piece2) => !isDay(piece2) && piece2 !== amount && !["spent", "pay", "bought"].includes(cueRole(piece2) ?? "") && !empty(piece2));
+    const words2 = path.pieces.filter((piece2) => !isDay(piece2) && piece2 !== amount && !says(piece2, ["spent", "pay", "bought"]) && !empty(piece2));
     const title = titled(wordsOf(lattice, words2).replace(/^(?:on|for|the|a|an|some)\s+/i, "").replace(/^(?:the|a|an|some)\s+/i, "")) || sentence(text);
     const owed = path.frame.name === "pay" || path.pieces.some((piece2) => cueRole(piece2) === "pay");
     const day = moment2 && !owed ? dayGone2(moment2, context) : void 0;
@@ -5235,8 +5362,8 @@
 
   // src/application/reader/spacing.ts
   var UNITS = /^(?:am|pm|kms?|kgs?|gms?|mah|ml|ltrs?|gb|mb|tb|st|nd|rd|th|x)$/i;
-  var TIME = /^(?:today|tonight|tomorrow|yesterday|morning|afternoon|evening|night|noon|midnight|weekend|week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|june|july|august|september|october|november|december|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|days?|nights?|hours?|minutes?|weeks?)$/;
-  var SHORT_TIME = /^(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mins?|hrs?)$/;
+  var TIME = /^(?:today|tonight|tomorrow|yesterday|morning|afternoon|evening|night|noon|midnight|weekend|week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|june|july|august|september|october|november|december|days?|nights?|hours?|minutes?|weeks?)$/;
+  var SHORT_TIME = /^(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mins?|hrs?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand)$/;
   function lexiconOf(meaning, records2) {
     return {
       broad: Boolean(meaning),
@@ -5253,8 +5380,9 @@
       }
     };
   }
-  var structural = (part) => TIME.test(part) || rolesOf(part).length > 0 || grammarOf(part).some((role) => role !== "preposition" && role !== "filler");
+  var structural = (part) => TIME.test(part) || rolesOf(part).length > 0 || grammarOf(part).some((role) => role !== "preposition" && role !== "filler" && role !== "general");
   var partable = (part) => part.length >= 3 ? true : part.length === 2 && grammarOf(part).length > 0 && !grammarOf(part).includes("filler");
+  var agrees = (parts2) => parts2.every((part, index) => part !== "an" || /^[aeiouh]/.test(parts2[index + 1] ?? "a"));
   function segment(word, lexicon) {
     if (word.length < 5 || !/^[a-z]+$/.test(word) || lexicon.cost(word) !== void 0 || lexicon.resembles(word)) return void 0;
     if (formsOf(word).some((form2) => form2 === "past" || form2 === "gerund")) return void 0;
@@ -5272,11 +5400,11 @@
     const parts2 = [];
     for (let end = word.length; end > 0; end = best[end]?.from ?? 0) parts2.unshift(word.slice(best[end]?.from ?? 0, end));
     const justified = parts2.some((part) => structural(part) || lexicon.yours(part)) && parts2.some((part) => part.length >= 4);
-    if ((best[word.length]?.cost ?? Infinity) < Infinity && parts2.length >= 2 && justified) return parts2;
+    if ((best[word.length]?.cost ?? Infinity) < Infinity && parts2.length >= 2 && justified && agrees(parts2)) return parts2;
     for (let cut = word.length - 4; cut >= 2; cut -= 1) {
       const head = word.slice(0, cut);
       const tail = word.slice(cut);
-      if (partable(head) && (rolesOf(head).length || TIME.test(head) || grammarOf(head).includes("determiner") || grammarOf(head).includes("preposition") && TIME.test(tail))) return [head, tail];
+      if (partable(head) && (rolesOf(head).length || TIME.test(head) || grammarOf(head).includes("determiner") && agrees([head, tail]) || grammarOf(head).includes("preposition") && TIME.test(tail))) return [head, tail];
     }
     for (let cut = 4; cut <= word.length - 3; cut += 1) {
       const head = word.slice(0, cut);
@@ -5567,6 +5695,7 @@
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     const judgesHere = (at) => {
       if (at > 0 && /^\p{Lu}/u.test(tokens[at]?.text ?? "") && !caselessLine) return false;
+      if (grammarOf(word(at)).length) return false;
       const strength = context.meaning?.judges(word(at));
       if (!strength) return false;
       if (strength === "strong") return true;
@@ -5788,7 +5917,7 @@
   var PREFIXED = /^\s*(?:note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person|journey|trip|document|doc)\s*[:\-]\s*\S/i;
   function view(text, context) {
     const lattice = scan(text, context);
-    const kinds = chances(lattice, FRAMES);
+    const kinds = chances(lattice, FRAMES, context.temperature ?? DECISION.temperature, context.weights);
     const probabilities = kinds.map((kind) => kind.probability);
     return { lattice, kinds, spread: spread(probabilities), bits: uncertainty(probabilities) };
   }
@@ -5800,21 +5929,27 @@
   function ownWords(intent) {
     return Boolean(intent && (intent.kind === "journey" || intent.kind === "document" || intent.checkIn || intent.visited || intent.budget || intent.remind));
   }
+  function precedence(text, context) {
+    const said = withoutFillers(text);
+    const rules = parseCapture(said, context);
+    if (!rules) return { decided: { as: "nothing" } };
+    if (PREFIXED.test(said)) return { decided: { as: "keep", intent: rules } };
+    const marked = MARKED.exec(said);
+    if (marked?.[1] && marked[2]) return { decided: { as: "keep", intent: captureAs(marked[2], /^remind/i.test(marked[1]) ? "task" : "note", context) } };
+    const parted = respaced(said, context);
+    const ask = parseAsk(parted, context);
+    if (ask) return { decided: { as: "ask", ask } };
+    return { rules, parted };
+  }
   var latticeEngine = {
     name: "lattice",
     read(text, context, options = {}) {
       if (!text.trim()) return { as: "nothing" };
       if (options.chosen) return { as: "keep", intent: options.chosen };
       if (options.kind) return { as: "keep", intent: captureAs(text, options.kind, context) };
-      const said = withoutFillers(text);
-      const rules = parseCapture(said, context);
-      if (!rules) return { as: "nothing" };
-      if (PREFIXED.test(said)) return { as: "keep", intent: rules };
-      const marked = MARKED.exec(said);
-      if (marked?.[1] && marked[2]) return { as: "keep", intent: captureAs(marked[2], /^remind/i.test(marked[1]) ? "task" : "note", context) };
-      const parted = respaced(said, context);
-      const ask = parseAsk(parted, context);
-      if (ask) return { as: "ask", ask };
+      const first = precedence(text, context);
+      if ("decided" in first) return first.decided;
+      const { rules, parted } = first;
       const keep = ownWords(rules) ? rules : modelReading(text, context, rules);
       const act = context.inJourney ? parseAct(parted, context) : void 0;
       const index = context.inJourney ? context.records : void 0;
@@ -5980,6 +6115,10 @@
       }
     };
   }
+
+  // src/application/reader/learn.ts
+  var MODEL_KINDS = new Set(FRAMES.map((frame2) => frame2.kind));
+  var FEATURES = Object.keys(HAND_SET);
 
   // src/application/reader/index.ts
   var READER_ENGINES = { rules: rulesEngine, lattice: latticeEngine };

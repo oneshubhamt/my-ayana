@@ -4,6 +4,7 @@ import type { Meaning } from "./meaning";
 import { Temporal } from "../foundation";
 import type { FramePath } from "./rank";
 import type { Lattice, Piece } from "./scan";
+import { rolesOf, type CueRole } from "./vocabulary";
 
 /**
  * Once the model has chosen a kind, its details come from the pieces of that kind's best reading:
@@ -22,6 +23,11 @@ const roles = (piece: Piece) => (piece.value.kind === "word" ? piece.value.gramm
 /** A word with no content of its own: "um", "please", "okay". */
 const empty = (piece: Piece) => roles(piece).length > 0 && roles(piece).every((role) => role === "filler");
 const cueRole = (piece: Piece) => (piece.value.kind === "cue" ? piece.value.role : undefined);
+/**
+ * Whether a piece is one of the app's words in one of these roles, read as the app's word or as a
+ * plain one: a title shouldn't depend on which of two equal readings of "bought" won by a hair.
+ */
+const says = (piece: Piece, roles: readonly CueRole[]) => roles.includes(cueRole(piece) as CueRole) || (piece.value.kind === "word" && rolesOf(piece.value.word).some((role) => roles.includes(role)));
 
 /**
  * The words of the pieces kept, as written, joined as they stood in the line; a word written with a
@@ -139,7 +145,7 @@ function eventOrTask(kind: "event" | "task", text: string, path: FramePath, latt
 function expense(text: string, path: FramePath, lattice: Lattice, context: CaptureContext): CaptureIntent {
     const amount = path.pieces.find((piece) => piece.value.kind === "amount");
     const moment = momentOf(path.pieces, context);
-    const words = path.pieces.filter((piece) => !isDay(piece) && piece !== amount && !["spent", "pay", "bought"].includes(cueRole(piece) ?? "") && !empty(piece));
+    const words = path.pieces.filter((piece) => !isDay(piece) && piece !== amount && !says(piece, ["spent", "pay", "bought"]) && !empty(piece));
     const title = titled(wordsOf(lattice, words).replace(/^(?:on|for|the|a|an|some)\s+/i, "").replace(/^(?:the|a|an|some)\s+/i, "")) || sentence(text);
     // "pay", "owe": money still to pay, on the day named, not the last one gone.
     const owed = path.frame.name === "pay" || path.pieces.some((piece) => cueRole(piece) === "pay");

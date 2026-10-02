@@ -84,6 +84,18 @@ for (const [name, set] of Object.entries(sets)) {
   console.log(row([name, set.length, `${a.right}`, `${b.right}`], [10, 6, 8, 8]));
 }
 
+// The hardest lines: those the model is least sure of (the most bits among its top readings), where the next
+// scanner, frame or cost is most worth adding.
+console.log("\nThe hardest lines the model reads (tuned sets, most uncertain first): bits · guess | or · may be\n");
+{
+  const scored = tuned
+    .filter(({ line }) => Application.readByModel(line, LABELLED_CONTEXT))
+    .map(({ line, kinds }) => ({ line, kinds, bits: Application.latticeView(line, LABELLED_CONTEXT).bits, read: readKinds(latticeEngine, line) }))
+    .sort((a, b) => b.bits - a.bits)
+    .slice(0, 15);
+  for (const { line, kinds, bits, read } of scored) console.log(`  ${bits.toFixed(2)}  ${read.guess}${read.or ? ` | ${read.or}` : ""}  ${kinds.includes(read.guess) ? " " : "✗"}  ${line}   (may be ${kinds.join(", ")})`);
+}
+
 if (showWrong) {
   for (const [name, set] of Object.entries(sets)) {
     if (name === "heldOut") continue;
