@@ -60,7 +60,7 @@ export function packing() {
     await app.library.addStarterItems();
     const trip = await app.trips.create({ name: "Lisbon", kind: "short", startDate: day(3), endDate: day(8), timeZone: zone });
     await app.packing.addEssentials(trip.id);
-    for (const line of ["Bedding - 3 blankets, 2 towels, pillow cover?", "buy sunscreen", "dinner at the tasca 8pm on " + day(3), "call the bank"]) await say(app, trip.id, line, now);
+    for (const line of ["Bedding - 3 blankets, 2 towels, pillow cover?", "Toiletries: buy sunscreen", "dinner at the tasca 8pm on " + day(3), "call the bank"]) await say(app, trip.id, line, now);
     return { trip };
   });
 }

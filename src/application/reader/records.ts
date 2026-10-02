@@ -51,6 +51,8 @@ export interface RecordsIndex {
 
 /** What each kind of match costs a word, and what leaving a whole name uncovered costs. */
 export const MATCH_COSTS = { exact: 0, spelling: 0.6, sound: 0.8, meaning: 1.2, uncovered: 1 } as const;
+/** The fewest letters of a word cut short that can name a record's word. */
+const SHORTEST_START = 4;
 /** How near two words' meanings must be (cosine) to match by meaning. */
 export const MEANING_NEAR = 0.6;
 
@@ -161,6 +163,16 @@ export function indexRecords(kept: readonly Kept[], meaning?: Meaning): RecordsI
     names.forEach(({ words }, at) => { for (const word of words) postings.set(word, [...(postings.get(word) ?? []), at]); });
     const tree = new BkTree();
     for (const word of vocabulary) tree.add(word);
+    // The words in order, so the words a word cut short begins ("charg" begins "charger") are found by halving.
+    const sorted = [...vocabulary].sort();
+    const beginning = (start: string) => {
+        let low = 0;
+        let high = sorted.length;
+        while (low < high) { const mid = (low + high) >> 1; if ((sorted[mid] ?? "") < start) low = mid + 1; else high = mid; }
+        const words: string[] = [];
+        for (let at = low; at < sorted.length && sorted[at]?.startsWith(start); at += 1) words.push(sorted[at] ?? "");
+        return words;
+    };
     for (const word of vocabulary) {
         const forms = meant(word);
         if (forms.length) meaningful.push([word, forms]);
@@ -186,6 +198,8 @@ export function indexRecords(kept: readonly Kept[], meaning?: Meaning): RecordsI
         };
         if (documents.has(word)) offer(word, "exact", MATCH_COSTS.exact);
         for (const { word: other, distance } of tree.within(word, slipsAllowed(word))) if (distance > 0) offer(other, "spelling", MATCH_COSTS.spelling * distance);
+        // A word cut short, as a line looks while it is still being typed: "packed charg".
+        if (word.length >= SHORTEST_START) for (const other of beginning(word)) if (other !== word) offer(other, "spelling", MATCH_COSTS.spelling);
         if (word.length >= 3) {
             const key = soundKey(word);
             for (const other of bySound.get(key) ?? []) offer(other, "sound", MATCH_COSTS.sound);

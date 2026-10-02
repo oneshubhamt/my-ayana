@@ -1,7 +1,10 @@
 import type { InboxRepository, ItemRepository, TripItemRepository } from "../../data";
 import type { ISODate, Item, Trip, TripId, TripItem, TripItemId } from "../../domain";
 import type { Ask } from "../ask";
-import { captureAs, parseCapture, spendingCategoryOf, type CaptureIntent, type CaptureKind } from "../capture";
+import { spendingCategoryOf } from "../language/money";
+import type { CaptureIntent, CaptureKind } from "../reading/intent";
+import { captureAs } from "../reading/kinds";
+import { readIntent } from "../reader/engine";
 import { Temporal } from "../foundation";
 import { selectFocusTrip, selectJourney, toggledState, type ExpectedPerson, type JourneyModel, type ThingsMode, type TimelineEntry } from "../journey";
 import type { TripSnapshotLoader } from "../snapshots";
@@ -197,7 +200,7 @@ export class CaptureService {
         const habits = trip ? (await this.goalsHabits.catalog(trip.id)).habits.map((habit) => habit.title) : [];
         const context = { now, timeZone: trip?.timeZone ?? Temporal.systemTimeZone(), ...(trip ? { habits } : { noJourney: true }) };
         if (!text.trim()) return undefined;
-        return kind ? captureAs(text, kind, context) : parseCapture(text, context);
+        return kind ? captureAs(text, kind, context) : readIntent(text, context);
     }
 
     async save(intent: CaptureIntent, tripId: TripId | undefined, original: string, now: Date = new Date()): Promise<CaptureOutcome> {

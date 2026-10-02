@@ -7,7 +7,8 @@
  * the record is the other half (`ActService`): one match is the guess, with what it will
  * change; several are offered to pick from; none, and the line reads exactly as before.
  */
-import { whenIn, type CaptureContext } from "./capture";
+import { whenIn } from "./language/time";
+import type { CaptureContext } from "./reading/intent";
 
 export type ActVerb = "pack" | "unpack" | "remove" | "rename" | "quantity" | "move" | "amount" | "done" | "cancel" | "met" | "paid";
 

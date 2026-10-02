@@ -83,22 +83,24 @@ describe("keeping your data", () => {
     const page = await pages.open();
     const { data, trip } = await away();
     await page.seed(data, "#/settings", "settings");
-    await page.waitFor(`document.querySelector('[data-act="reader"][data-engine="rules"]')?.getAttribute("aria-checked") === "true"`, "Rules reads the bar at first.");
-    await page.click('[data-act="reader"][data-engine="lattice"]');
-    await page.waitFor(`document.querySelector('[data-act="reader"][data-engine="lattice"]')?.getAttribute("aria-checked") === "true"`, "The lattice engine can be chosen.");
+    await page.waitFor(`document.querySelector('[data-act="reader"][data-engine="lattice"]')?.getAttribute("aria-checked") === "true"`, "The lattice reads the bar at first.");
     await page.go(`#/trip/${trip.id}`, "trip");
-    await page.type("check out at noon");
-    await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "To do?" && document.querySelector(".capture-hint__or")?.dataset.kind === "event"`, "Not sure, it asks: a to-do, or a plan.");
+    await page.type("hike to the waterfall tomorrow");
+    await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Plan?" && document.querySelector(".capture-hint__or")?.dataset.kind === "task"`, "Not sure, it asks: a plan, or a to-do.");
     await page.type("₹450 taxi");
     await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Spend" && !document.querySelector(".capture-hint__or")`, "Sure, it states it, with nothing else offered.");
+    await page.go("#/settings", "settings");
+    await page.click('[data-act="reader"][data-engine="rules"]');
+    await page.waitFor(`document.querySelector('[data-act="reader"][data-engine="rules"]')?.getAttribute("aria-checked") === "true"`, "The first reader can still be chosen while it is retired.");
+    await page.go(`#/trip/${trip.id}`, "trip");
+    await page.type("hike to the waterfall tomorrow");
+    await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Plan" && !document.querySelector(".capture-hint__or")`, "It reads with its rules: a plan, stated.");
   });
 
-  test("with the lattice engine, acts find your records by spelling and by meaning", async () => {
+  test("acts find your records by spelling and by meaning", async () => {
     const page = await pages.open();
     const { data, trip } = await away();
-    await page.seed(data, "#/settings", "settings");
-    await page.click('[data-act="reader"][data-engine="lattice"]');
-    await page.go(`#/trip/${trip.id}`, "trip");
+    await page.seed(data, `#/trip/${trip.id}`, "trip");
     await page.type("packed phone chargr");
     await page.waitFor(`document.querySelector(".capture-hint")?.textContent.includes("Phone charger")`, "A slip still finds the phone charger, with what packing it changes.");
     await page.type("the cab was 500");

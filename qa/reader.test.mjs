@@ -272,12 +272,26 @@ describe("the lattice engine", () => {
     assert.equal(read("what's tomorrow").as, "ask");
     assert.equal(read("packed charger").as, "act");
     assert.equal(read("new journey Goa 12-18 oct").intent.kind, "journey");
+    assert.deepEqual(read("passport no Z1234567 expires 2031").intent, { kind: "document", text: "Passport", documentKind: "passport", reference: "Z1234567", expires: "2031" });
+    assert.equal(read("budget 20k").intent.budget, true);
+  });
+  test("a reminder is read off the line before it: a plan with a time is reminded, anything else keeps its words", () => {
+    assert.deepEqual(read("dinner 8pm tomorrow, remind me 30 min before").intent, { kind: "event", text: "Dinner", when: "2026-10-01T20:00", hasTime: true, remind: 30 });
+    assert.equal(read("meet Ravi friday 5pm remind me an hour before").intent.remind, 60);
+    assert.deepEqual(read("call mom remind me").intent, { kind: "task", text: "Call mom" }, "nothing to remind before, and the words are no part of the to-do");
+  });
+  test("a new kind the line may be is offered beside the guess: a stay with no journey in view, a document's number", () => {
+    const away = { ...inJourney, inJourney: false, noJourney: true };
+    const stay = latticeEngine.read("staying at the homestay for 3 nights from friday", away).intent;
+    assert.deepEqual([stay.kind, stay.text, stay.when, stay.until, stay.alternative?.kind], ["event", "Staying at the homestay", "2026-10-02T12:00", "2026-10-05", "journey"]);
+    assert.equal(latticeEngine.read("goa trip 12-18 oct", away).intent.alternative?.kind, "journey");
+    assert.equal(read("goa trip 12-18 oct").intent.alternative, undefined, "with a journey in view, a stay is a plan in it");
   });
   test("entropy decides: a coin toss offers the other reading and asks; a clear line states itself", () => {
-    // "check out at noon": a to-do or a plan, and the model finds it near even.
-    const toss = read("check out at noon");
-    assert.deepEqual([toss.intent.kind, toss.intent.alternative?.kind, toss.intent.unsure], ["task", "event", true]);
-    assert.ok(latticeView("check out at noon", inJourney).bits >= DECISION.unsureBits);
+    // "hike to the waterfall tomorrow": a plan or a to-do, and the model finds it near even.
+    const toss = read("hike to the waterfall tomorrow");
+    assert.deepEqual([toss.intent.kind, toss.intent.alternative?.kind, toss.intent.unsure], ["event", "task", true]);
+    assert.ok(latticeView("hike to the waterfall tomorrow", inJourney).bits >= DECISION.unsureBits);
     // And as a law, on every labelled line the model reads: it asks exactly when its readings hold enough
     // bits to be a coin toss, and asking always comes with the other answer.
     for (const { line } of TUNED.flatMap((name) => labelledSets()[name])) {
@@ -302,6 +316,7 @@ describe("the lattice engine", () => {
     assert.deepEqual(kept("pay homestay ₹3200 by friday"), { kind: "expense", planned: true, text: "Homestay", amount: 3200, when: "2026-10-02" }, "pay: money still to pay, on the day named");
     assert.deepEqual(kept("kayaking with Ravi tomorrow 7am"), { kind: "person", expected: true, text: "Ravi", names: ["Ravi"], planTitle: "Kayaking with Ravi", when: "2026-10-01T07:00", hasTime: true });
     assert.equal(kept("jazz festival fri - sun").until, "2026-10-04", "a span written with a dash keeps its last day");
+    assert.deepEqual(kept("check out at noon"), { kind: "task", text: "Check out", when: "2026-09-30T12:00", hasTime: true }, "a particle finishes its verb: the to-do is whole, and noon is its time");
   });
   test("a time said in words keeps its minutes, and the half of the day comes from the line or is offered", () => {
     const when = (text) => read(text).intent;
@@ -413,6 +428,8 @@ describe("the records index", () => {
     assert.deepEqual([sound.record.name, sound.level], ["Lakshmi", "sound"]);
     assert.deepEqual(names(index.find(["Mira"], ["person"])), ["Meera"]);
     assert.deepEqual(names(index.find(["Shubham"], ["person"])), ["Subham"]);
+    assert.deepEqual(names(index.find(["sunscr"])), ["Sunscreen"], "a word cut short, as a line looks while it is typed");
+    assert.deepEqual(index.find(["sun"]), [], "but not one too short to say which");
     assert.deepEqual(index.find(["shades"]), [], "without meanings, shades are nothing of yours");
     const [meaningful] = meant.find(["shades"]);
     assert.deepEqual([meaningful.record.name, meaningful.level], ["Sunglasses", "meaning"]);

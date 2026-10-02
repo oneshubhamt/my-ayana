@@ -88,3 +88,16 @@ test("the app still opens straight from index.html", () => {
   assert.ok(html.includes('<script src="app.js" defer></script>'), "index.html loads the local bundle");
   assert.ok(!/https?:\/\//.test(html.replace(/<!--[\s\S]*?-->/g, "")), "index.html loads nothing from the network");
 });
+
+test("the first reader is isolated: only its registries name it, so removing it is removing its folder", () => {
+  const registries = new Set(["src/application/index.ts", "src/application/reader/index.ts"]);
+  for (const { file, text } of sources) {
+    if (file.startsWith("src/application/rules/") || registries.has(file)) continue;
+    for (const specifier of importsOf(text)) {
+      if (!specifier.startsWith(".")) continue;
+      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier));
+      assert.ok(!resolved.startsWith("src/application/rules"), `${file} imports the first reader (${specifier})`);
+    }
+    assert.ok(!/\b(?:parseCapture|rulesEngine)\b/.test(text), `${file} names the first reader`);
+  }
+});

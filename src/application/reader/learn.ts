@@ -1,4 +1,4 @@
-import type { CaptureKind } from "../capture";
+import type { CaptureKind } from "../reading/intent";
 import { DECISION, HAND_SET, type Feature, type Weights } from "./costs";
 import { FRAMES } from "./frames";
 import { chancesOf, movesOf, walk, type Moves } from "./rank";

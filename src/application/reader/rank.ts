@@ -1,4 +1,4 @@
-import type { CaptureKind } from "../capture";
+import type { CaptureKind } from "../reading/intent";
 import { costOf, DECISION, WEIGHTS, type Feature, type Weights } from "./costs";
 import { stepFeatures, type Frame } from "./frames";
 import type { Lattice, Piece } from "./scan";

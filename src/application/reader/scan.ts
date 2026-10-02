@@ -1,4 +1,4 @@
-import { daysIn, fixSlips, onTheClock, whenIn } from "../capture";
+import { daysIn, fixSlips, onTheClock, whenIn } from "../language/time";
 import { Temporal } from "../foundation";
 import { costOf, type Feature } from "./costs";
 import { itemKnowledge } from "./items";
@@ -123,6 +123,8 @@ const WHEN_START = new Set([
     "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sun", "mon", "tue", "tues", "wed", "weds", "thu", "thur", "thurs", "fri", "sat",
     "jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun", "june", "jul", "july", "aug", "august", "sep", "sept", "september", "oct", "october", "nov", "november", "dec", "december",
 ]);
+/** Words that, right after a verb, finish it rather than begin a phrase: "check out", "pick up", "drop off". */
+const PARTICLE = /^(?:up|out|off|down|back|away)$/;
 const mayStartWhen = (token: Token) => /\d/.test(token.text) || WHEN_START.has(token.lower) || fixSlips(token.lower) !== token.lower;
 const LONGEST_SPAN = 6;
 /** What a match by each way costs a name or a record piece, on top of its own. */
@@ -355,6 +357,8 @@ export function scan(text: string, context: ReaderContext): Lattice {
     };
     const meetsSomeone = (at: number) => rolesOf(word(at)).some((role) => role === "met" || role === "meet") || word(at) === "with";
 
+    // Each word's verb form, as read below: a particle after a verb is part of it ("check out", "pick up").
+    const formAt: (readonly WordForm[])[] = [];
     for (let from = 0; from < n; from += 1) {
         const token = tokens[from];
         if (!token) continue;
@@ -365,13 +369,15 @@ export function scan(text: string, context: ReaderContext): Lattice {
             continue;
         }
         const strong = strongCue[from] ?? false;
-        const grammar = grammarOf(token.lower);
+        const particle = PARTICLE.test(token.lower) && Boolean(formAt[from - 1]?.includes("base")) && !tokens[from - 1]?.mark;
+        const grammar = particle ? [] : grammarOf(token.lower);
         // A word's form: by its ending; or, where an instruction's verb stands (first, or after "need to")
         // and before "the", "my", "a", a verb ("water the plants"); or a slip of a verb ("bok cab").
         const leading = tokens.slice(0, from).every((each) => grammarOf(each.lower).every((role) => role === "filler" || role === "subject")) || rolesOf(word(from - 1)).includes("task") || rolesOf(`${word(from - 2)} ${word(from - 1)}`).includes("task");
         const slipOf = leading ? verbSlipOf(token.lower) : undefined;
         const placed = leading && !grammar.length && !rolesOf(token.lower).length && /^[a-z]+$/.test(token.lower) && /^(?:the|my|our|your|his|her|their|them|him)$/.test(word(from + 1));
         const form: readonly WordForm[] = formsOf(token.lower).length ? formsOf(token.lower) : slipOf || placed ? ["base"] : [];
+        formAt[from] = form;
         const filler = grammar.length > 0 && grammar.every((role) => role === "filler");
         const asks = from === 0 && (grammar.includes("question") || (grammar.includes("helper") && grammarOf(word(1)).some((role) => role === "subject" || role === "determiner")));
         pieces.push(piece(from, from + 1, {
@@ -434,8 +440,8 @@ export function scan(text: string, context: ReaderContext): Lattice {
             const hour = unsaid && spoken !== undefined && spoken >= 1 && spoken <= 12 ? onTheClock(spoken, text) : value.hour;
             pieces.push(piece(from, to, { kind: "when", ...value, ...(hour !== undefined ? { hour } : {}), ...(value.date && value.date < today ? { past: true } : {}), ...(value.date && value.date > today && value.dayFrom !== "weekday" ? { ahead: true } : {}) }, features));
         }
-        // Several days, which may be written with a dash between them: "fri - sun".
-        for (let to = from + 2; mayStartWhen(token) && to <= Math.min(n, from + LONGEST_SPAN); to += 1) {
+        // Several days, which may be written with a dash between them: "fri - sun"; or a stay and its first day: "for 3 nights from friday".
+        for (let to = from + 2; (mayStartWhen(token) || token.lower === "for") && to <= Math.min(n, from + LONGEST_SPAN); to += 1) {
             if (words(from, to).some((each) => each.mark && !/^(?:\s-\s|–|—|-)$/.test(each.text))) break;
             const said = span(from, to);
             const days = rememberedIn("days", said, context, () => daysIn(said, context));

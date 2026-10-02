@@ -1,4 +1,4 @@
-import type { CaptureKind } from "../capture";
+import type { CaptureKind } from "../reading/intent";
 import type { Feature } from "./costs";
 import type { WordForm } from "./forms";
 import type { Piece } from "./scan";

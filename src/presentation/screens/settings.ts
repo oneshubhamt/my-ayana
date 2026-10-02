@@ -79,7 +79,7 @@ export class SettingsScreen implements Screen {
 
             <section class="card" aria-labelledby="reader-title">
                 <h2 class="card__title" id="reader-title">Reading the + bar</h2>
-                <p class="card__sub">Which engine understands what you write. The lattice engine is new and being built; try it, and switch back any time.</p>
+                <p class="card__sub">Which engine understands what you write. The first, rule-based reader stays for a while, and will be retired.</p>
                 <div class="shortcut-options" role="radiogroup" aria-labelledby="reader-title">
                     ${READER_CHOICES.map((option) => {
                         const ready = Boolean(READER_ENGINES[option.name]);

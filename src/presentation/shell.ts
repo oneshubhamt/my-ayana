@@ -1,4 +1,4 @@
-import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, configureGrouping, groupingSettings, groupsFor, indexRecords, rulesEngine, settle, type Act, type Kept, type Meaning, type RecordsIndex, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type ResolvedRoute, type SettledReading } from "../application";
+import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, configureGrouping, groupingSettings, groupsFor, indexRecords, latticeEngine, settle, type Act, type Kept, type Meaning, type RecordsIndex, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type ResolvedRoute, type SettledReading } from "../application";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
 import { attachSwitcher, offerSwitcherTip } from "./switcher";
@@ -460,7 +460,7 @@ export class AppShell {
     /** The line in the bar, read once by the engine chosen in Settings: the screen only shows what it says. */
     private reading(): LineReading {
         const text = this.input.value;
-        const engine = READER_ENGINES[readerChoice()] ?? rulesEngine;
+        const engine = READER_ENGINES[readerChoice()] ?? latticeEngine;
         const chosen = this.chosenReading?.text === text ? this.chosenReading.intent : undefined;
         return engine.read(text, { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(this.activeTarget()) }, {
             ...(this.forcedKind ? { kind: this.forcedKind } : {}),

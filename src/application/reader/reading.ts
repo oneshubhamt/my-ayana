@@ -1,6 +1,6 @@
 import type { Act } from "../act";
 import type { Ask, AskContext } from "../ask";
-import type { CaptureIntent, CaptureKind } from "../capture";
+import type { CaptureIntent, CaptureKind } from "../reading/intent";
 import type { ActCandidate } from "../services/act";
 import type { Weights } from "./costs";
 import type { Meaning } from "./meaning";

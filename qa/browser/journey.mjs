@@ -40,12 +40,12 @@ describe("the + bar", () => {
 
   test("a line that could mean two things offers the other, one tap away", async () => {
     const { page } = await journeyPage();
-    await page.type("dinner 8");
-    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "event" && document.querySelector(".capture-hint__or")?.dataset.kind === "expense"`, "“dinner 8” reads as a plan at eight, with eight spent offered beside it.");
+    await page.type("Visit the spice market tomorrow");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "event" && document.querySelector(".capture-hint__or")?.dataset.kind === "task"`, "A visit tomorrow reads as a plan, with a to-do offered beside it.");
     await page.click(".capture-hint__or");
-    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "expense" && !document.querySelector(".capture-hint__or")`, "One tap takes the other reading.");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "task" && !document.querySelector(".capture-hint__or")`, "One tap takes the other reading.");
     await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
-    await page.until(async () => (await page.stored()).expenses.some((expense) => expense.amount === 8 && expense.note === "Dinner"), "It is saved as money spent.");
+    await page.until(async () => (await page.stored()).workItems.some((item) => item.kind === "task" && item.title === "Visit the spice market"), "It is saved as a to-do.");
   });
 
   test("a question is answered in the bar, and Enter goes where the answer lives, saving nothing", async () => {
@@ -122,7 +122,7 @@ describe("the + bar", () => {
     const { page } = await journeyPage();
     await page.type("remove kite");
     await new Promise((resolve) => setTimeout(resolve, 300));
-    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "thing"`, "“remove kite” with no kite is read as before.");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "task"`, "“remove kite” with no kite is a to-do, as the line reads without one.");
   });
 
   test("what is saved lands where it belongs, on the journey's own clock", async () => {

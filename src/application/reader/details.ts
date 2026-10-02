@@ -1,4 +1,8 @@
-import { captureAs, onTheClock, personIn, sentence, SPENDING, spendingCategoryOf, tidy, type CaptureContext, type CaptureIntent, type CaptureKind } from "../capture";
+import { SPENDING, spendingCategoryOf } from "../language/money";
+import { sentence, tidy } from "../language/text";
+import { onTheClock } from "../language/time";
+import type { CaptureContext, CaptureIntent, CaptureKind } from "../reading/intent";
+import { captureAs, personIn } from "../reading/kinds";
 import { contentWords } from "./records";
 import type { Meaning } from "./meaning";
 import { Temporal } from "../foundation";

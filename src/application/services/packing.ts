@@ -1,7 +1,7 @@
 import { DATA_LIMITS } from "../../data";
 import type { ItemRepository, TripItemRepository } from "../../data";
 import type { ISOInstant, Item, ItemId, TripId, TripItem, TripItemId, TripItemState } from "../../domain";
-import type { ListLine } from "../capture";
+import type { ListLine } from "../things/lines";
 import { ItemCategories, Records, Reusable, Text } from "../foundation";
 import { groupingSettings, groupsFor } from "../grouping";
 import { STARTER_ITEMS } from "../item-knowledge";

@@ -2,9 +2,9 @@ import {
   Routes,
   THINGS_MODES,
   captureAs,
-  parseCapture,
   parseHabit,
   parseThingsLine,
+  readIntent,
   splitDetail,
   toggleThing,
   type JourneyModel,
@@ -349,7 +349,7 @@ export class TripScreen implements Screen {
                 }
                 case "company": {
                     // "meet Ravi friday 5pm" is someone to meet, a plan with them in it; anything else, someone met.
-                    const intent = parseCapture(text, { now: new Date(), timeZone: journey.trip.timeZone });
+                    const intent = readIntent(text, { now: new Date(), timeZone: journey.trip.timeZone });
                     if (intent?.kind === "person") {
                         const outcome = await deps.capture.save(intent, tripId, text);
                         toast(outcome.label, undefined, "good");
