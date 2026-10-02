@@ -607,6 +607,37 @@ The conversation, round by round, so nothing is lost.
   - A one-time hint, *Tap a star to read that day*, steps aside after the first tap, and a tapped star brightens.
 - **The hero folds** into a slim card of the same shape as you scroll. The card holds the live sky's colour, the sun or moon at its true place across the strip, the title and the day.
 
+**Round 10: decisions on the second prototype (decided; not built yet).**
+- **The arc: B, made more restrained.** The low bow's position and the way it fills as the journey goes are kept. It becomes:
+  - thinner than B now, but a little thicker than C's thread;
+  - quieter, less prominent.
+  - The day beads stay.
+  - The sun moves freely in the sky above it, so the sun's course is not drawn as the arc (A is not taken, and C's lanterns are not taken).
+- **Falling rain and snow: dropped.** They are untrue, and graphically too costly for what they give.
+- **Seasons, insects and drifting things stay** as described in round 9, with no changes:
+  - **Monsoon:** lush greens, low clouds, fireflies on humid nights, butterflies by day.
+  - **Spring:** blossom and petals.
+  - **Autumn:** russet trees and falling leaves.
+  - **Winter:** bare branches and sparkle on snow.
+  - **Heat:** shimmer and dust.
+  - **Birds** at dawn and dusk.
+  - **Restraint:** fireflies and the like are never many or too frequent, but they are there. All of them must be visible enough to be noticed: in review, the birds were seen, the butterflies, petals, fireflies and falling leaves were not.
+- **Landscapes:** now good. Keep them.
+- **Memory stars:** good as they are.
+- **Cities still do not work.**
+  - Mumbai looks broken: near towers stand behind the title and hurt it; the shore reads as a green hill with towers in a corner; the far skyline floats on the water.
+  - **Cities must be automatic, for any city in the world, never designed per city.** The look comes from facts the data gives: the city's size (from the place list's population), sea or not, climate, and the hills behind. Its shapes come from the journey's seed. To be reworked.
+- **Cost is a real concern.** The second prototype visibly strains a desktop computer.
+  - The rule: graphics are not degraded now, but the hero must run smoothly on ordinary modern phones.
+  - Before building, it is measured on a phone-class CPU (the existing 4× slowed budget).
+  - It is designed to be cheap by construction:
+    - one hero, not dozens;
+    - the still land and sky drawn once and kept, only what moves redrawn;
+    - far fewer separately animated elements;
+    - no SVG filters;
+    - paused out of view and in reduced motion.
+  - Only if a measured effect still fails its budget is it cut, and then only with your agreement.
+
 ## 18. Order of work, and later
 
 1. **Prototype page** (done: [`prototypes/hero.html`](prototypes/hero.html)), outside the app, to settle the look before touching the app:
