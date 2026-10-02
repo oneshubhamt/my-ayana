@@ -653,6 +653,22 @@ The conversation, round by round, so nothing is lost.
   - **Everywhere at night:** shooting stars.
 - **Cities are the one part left to rework,** in their building placement and in how the buildings look. Their character must come automatically from facts about the place (its size, the sea, the climate, the hills), which is why place names and map data matter.
 - **A journey whose name is not a place** (*Mum's 60th*) must not look plain. Since it is not a real place, its land need not be real: an imagined land, chosen from the journey's seed, beautiful rather than neutral.
+- **Cities, the plan (not built):** automatic for any city, from facts alone.
+  - **Facts used:** size from population (town, city, large city, megacity); the sea; climate, which decides materials and roofs; hills behind.
+  - **Composition:** the words always sit on a calm, plain foreground. On the coast that is a waterfront wall, with lamps at night, looking across the water at the city. Inland it is a quiet silhouette of near rooftops with street trees.
+  - **The city:** stands in the middle band as one coherent skyline. It rises to its tallest where the city's centre falls and tapers to low-rise at the edges, in two overlapping depths.
+  - **Buildings:** glass towers reflecting the sky in large cities; setbacks, crowns, water tanks or pitched roofs by climate.
+  - **Anchoring:** haze where the buildings meet the ground or water, and reflections on the water, so nothing floats.
+  - **At night:** lit floors rather than scattered dots.
+  - **A known limit:** data cannot know local height rules. Kyoto, a large city kept low by law, would show towers, so large cities' towers stay modest.
+- **Long journeys (open; to design):** a month or three, or an extended stay.
+  - **The arc's beads:** one per day up to about two weeks; one per week for longer journeys; one per month for stays of months. Today's bead is lit, the fill along the bow stays continuous, and the eyebrow keeps the exact day (*Day 34 of 92*). Tapping a bead opens that week or month.
+  - **The constellation:** one star per entry while there are few (up to about fifteen). Beyond that:
+    - one star per week (or per month for very long stays), brighter where more was written, joined in order;
+    - the final reflection always its own star;
+    - single entries as a faint dust of points along the journey;
+    - tapping a star opens that week's entries.
+  - **The aim:** the sky never becomes cluttered, however long the journey.
 - **Next:** after the cities, reconcile everything and wire the hero into the live app.
 
 ## 18. Order of work, and later
