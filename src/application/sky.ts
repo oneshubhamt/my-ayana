@@ -8,14 +8,15 @@ import {
     type ActiveShower, type MoonPosition, type SkyPosition, type SkyStage, type Tithi,
 } from "./astronomy";
 import { Temporal } from "./foundation";
+import { fallsOn, imaginedLand, seasonAt, type LandFacts, type Season } from "./land";
 import type { JourneyPhase } from "./journey";
 import { ZONE_ALIASES, ZONE_TABLE } from "./zone-cities";
 
 export interface SkyPlace {
     readonly latitude: number;
     readonly longitude: number;
-    /** Where the position came from. Until location exists (HERO.md §5), only the time zone's city. */
-    readonly source: "zone";
+    /** Where the position came from (HERO.md §5). Until location exists, the time zone's city. */
+    readonly source: "zone" | "phone" | "last" | "name";
     /** Times from a zone's city are close, not exact, and are shown with ≈. */
     readonly approximate: boolean;
     /** The city's name, for "6:12 AM in Kyoto". */
@@ -42,6 +43,12 @@ export interface JourneySky {
     readonly moonset?: number;
     readonly tithi: Tithi;
     readonly shower?: ActiveShower;
+    /** The land beneath: from Ayana's world once it exists; until then, imagined (HERO.md §10). */
+    readonly land: LandFacts;
+    /** The season there now, if the place has one (HERO.md §8). */
+    readonly season?: Season;
+    /** Whether the season's rain or snow falls today. */
+    readonly falling?: "rain" | "snow";
     /** For a finished journey: the moon at its highest on the last night there, if it was up. */
     readonly lastNight?: { readonly at: number; readonly moon: MoonPosition };
 }
@@ -112,8 +119,14 @@ export function lastNightMoon(place: Pick<SkyPlace, "latitude" | "longitude" | "
 }
 
 /** The sky over a journey at an instant. */
-export function selectSky(trip: Pick<Trip, "timeZone" | "endDate">, now: Date, phase: JourneyPhase): JourneySky {
-    const place = skyPlace(trip);
+export function selectSky(
+    trip: Pick<Trip, "id" | "timeZone" | "endDate">,
+    now: Date,
+    phase: JourneyPhase,
+    /** A known position and its land, once there is one (the phone, the journey's name, Ayana's world). */
+    known: { readonly place?: SkyPlace; readonly land?: LandFacts } = {},
+): JourneySky {
+    const place = known.place ?? skyPlace(trip);
     const { latitude: lat, longitude: lon } = place;
     const at = now.getTime();
     const today = Temporal.dateInTimeZone(now, place.timeZone);
@@ -127,6 +140,9 @@ export function selectSky(trip: Pick<Trip, "timeZone" | "endDate">, now: Date, p
     const polar = sunrise === undefined && sunset === undefined ? ((noonAltitude ?? sun.altitude) > 0 ? "day" : "night") : undefined;
     const shower = showerAt(at);
     const lastNight = phase === "after" ? lastNightMoon(place, trip.endDate) : undefined;
+    const land = known.land ?? imaginedLand(trip.id);
+    const season = seasonAt(land, lat, Number(today.slice(5, 7)));
+    const falling = fallsOn(land, lat, lon, today);
     return {
         place, at, sun, moon,
         stage: skyStage(sun.altitude),
@@ -140,6 +156,9 @@ export function selectSky(trip: Pick<Trip, "timeZone" | "endDate">, now: Date, p
         ...(moonset !== undefined ? { moonset } : {}),
         tithi: tithiAt(at),
         ...(shower ? { shower } : {}),
+        land,
+        ...(season ? { season } : {}),
+        ...(falling ? { falling } : {}),
         ...(lastNight ? { lastNight } : {}),
     };
 }

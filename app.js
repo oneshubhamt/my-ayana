@@ -1,5 +1,11 @@
 "use strict";
 (() => {
+  var __defProp = Object.defineProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+
   // src/data/connected.ts
   var JsonBackupCodec = class {
     encode(value) {
@@ -1840,15 +1846,15 @@
     }, formatter2 = function(locale, options) {
       return formatters(`${locale ?? ""}|${JSON.stringify(options)}`, () => new Intl.DateTimeFormat(locale, options));
     }, systemTimeZone2 = function() {
-      const now = Date.now();
-      if (systemZone && now - systemZone.at < 6e4) return systemZone.zone;
+      const now2 = Date.now();
+      if (systemZone && now2 - systemZone.at < 6e4) return systemZone.zone;
       let zone;
       try {
         zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
       } catch {
         zone = "UTC";
       }
-      systemZone = { zone, at: now };
+      systemZone = { zone, at: now2 };
       return zone;
     }, isValidTimeZone2 = function(value) {
       if (!value || typeof value !== "string") return false;
@@ -2097,14 +2103,14 @@
       }
     };
   }
-  function selectMoneySummary(snapshot, now, timeZone = Temporal.systemTimeZone()) {
+  function selectMoneySummary(snapshot, now2, timeZone = Temporal.systemTimeZone()) {
     if (snapshot.moneyCatalog)
       return snapshot.moneyCatalog;
     const settings = snapshot.moneySettings ?? {
       tripId: snapshot.tripId,
       currency: snapshot.defaultCurrency || "INR",
-      createdAt: now.toISOString(),
-      updatedAt: now.toISOString()
+      createdAt: now2.toISOString(),
+      updatedAt: now2.toISOString()
     };
     const categoryById = indexById(snapshot.expenseCategories);
     const expenseById = indexById(snapshot.expenses);
@@ -2145,7 +2151,7 @@
       return { category, budgetCount, expenseCount, payableCount, referenceCount: budgetCount + expenseCount + payableCount };
     }).sort((a, b) => byText(a.category.name, b.category.name));
     const actual = sum(snapshot.expenses.map((expense2) => expense2.amount));
-    const today = Temporal.dateInTimeZone(now, timeZone);
+    const today = Temporal.dateInTimeZone(now2, timeZone);
     const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
     return {
       tripId: snapshot.tripId,
@@ -2167,9 +2173,9 @@
       }
     };
   }
-  function selectItinerary(snapshot, now, trip) {
+  function selectItinerary(snapshot, now2, trip) {
     const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const money2 = selectMoneySummary(snapshot, now, timeZone);
+    const money2 = selectMoneySummary(snapshot, now2, timeZone);
     const peopleById = indexById(snapshot.people);
     const documentsById = indexById(snapshot.documents);
     const expensesById = new Map(money2.expenses.map((entry) => [entry.expense.id, entry]));
@@ -2181,7 +2187,7 @@
       documents: event.documentIds.map((id) => documentsById.get(id)).filter(present),
       expenses: (event.expenseIds ?? []).map((id) => expensesById.get(id)).filter(present)
     }));
-    const nowIso = now.toISOString();
+    const nowIso = now2.toISOString();
     const upcoming = events.filter((event) => !event.completed && event.startsAt >= nowIso);
     const next = upcoming[0];
     return {
@@ -2239,10 +2245,10 @@
     const minutes = event.reminderMinutesBefore ?? 0;
     return { startMs, triggerMs: startMs - minutes * 6e4, visibleUntilMs: minutes === 0 ? startMs + 15 * 6e4 : startMs };
   }
-  function reminderIsActive(event, now) {
+  function reminderIsActive(event, now2) {
     if (event.completed || event.reminderMinutesBefore === void 0) return false;
     const window2 = reminderWindow(event);
-    return now.getTime() >= window2.triggerMs && now.getTime() <= window2.visibleUntilMs;
+    return now2.getTime() >= window2.triggerMs && now2.getTime() <= window2.visibleUntilMs;
   }
   function inHabitPeriod(checkInDate, referenceDate, cadence) {
     if (cadence === "daily" || cadence === "flexible")
@@ -2260,15 +2266,15 @@
     }));
   }
   function selectTripStatus(snapshot, trip, reference = /* @__PURE__ */ new Date()) {
-    const now = reference instanceof Date ? reference : Temporal.isoDateAtNoon(reference);
+    const now2 = reference instanceof Date ? reference : Temporal.isoDateAtNoon(reference);
     const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const today = Temporal.dateInTimeZone(now, timeZone);
+    const today = Temporal.dateInTimeZone(now2, timeZone);
     const temporal = Temporal.classifyTrip(trip, today);
     const phase = temporal === "upcoming" ? "departure" : temporal === "past" ? "closure" : today === trip.endDate ? "return" : "active";
     const preparation = selectPreparation(snapshot);
     const tasks = selectTasks(snapshot);
     const packing = selectPacking(snapshot);
-    const money2 = selectMoneySummary(snapshot, now, timeZone);
+    const money2 = selectMoneySummary(snapshot, now2, timeZone);
     const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
     const packingOutstandingByPhase = {
       departure: packing.entries.filter(inStates("need", "ready")).length,
@@ -2292,7 +2298,7 @@
       closure: payables.filter((payable) => !payable.paid).length
     };
     const habitsOutstanding = phase === "active" ? habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, true).filter((habit) => habit.due && !habit.satisfied).length : 0;
-    const remindersOutstanding = phase === "active" ? snapshot.itineraryEvents.filter((event) => reminderIsActive(event, now)).length : 0;
+    const remindersOutstanding = phase === "active" ? snapshot.itineraryEvents.filter((event) => reminderIsActive(event, now2)).length : 0;
     const overBudget = phase === "active" && money2.summary.remaining !== void 0 && money2.summary.remaining < 0;
     const packingOutstanding = packingOutstandingByPhase[phase];
     const tasksOutstanding = tasksOutstandingByPhase[phase];
@@ -2344,32 +2350,32 @@
       ...money2.summary.remaining !== void 0 ? { remainingBudget: money2.summary.remaining } : {}
     };
   }
-  function selectTravel(snapshot, trip, now) {
+  function selectTravel(snapshot, trip, now2) {
     const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const today = Temporal.dateInTimeZone(now, timeZone);
+    const today = Temporal.dateInTimeZone(now2, timeZone);
     const preparation = selectPreparation(snapshot);
     const tasks = selectTasks(snapshot);
     const packing = selectPacking(snapshot);
-    const itinerary = selectItinerary(snapshot, now, trip);
+    const itinerary = selectItinerary(snapshot, now2, trip);
     const goalsHabits = selectGoalsHabits(snapshot);
-    const money2 = selectMoneySummary(snapshot, now, timeZone);
-    const tripStatus = selectTripStatus(snapshot, trip, now);
+    const money2 = selectMoneySummary(snapshot, now2, timeZone);
+    const tripStatus = selectTripStatus(snapshot, trip, now2);
     const importantNotes = selectImportantNotes(snapshot.journalEntries, today);
     const status = Temporal.classifyTrip(trip, today);
     const active = status === "active";
     const eventDate = (entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
     const todayEvents = itinerary.entries.filter((entry) => eventDate(entry) === today);
-    const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && new Date(entry.event.startsAt).getTime() >= now.getTime());
+    const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && new Date(entry.event.startsAt).getTime() >= now2.getTime());
     const upcomingEvents = upcoming.filter((entry) => eventDate(entry) !== today).slice(0, 4);
     const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active);
     const packingAttention = packing.entries.filter(inStates("need", "ready", "packed"));
     const withMe = packing.entries.filter(inStates("with-me"));
-    const activeReminders = itinerary.entries.filter((entry) => reminderIsActive(entry.event, now)).map((entry) => {
+    const activeReminders = itinerary.entries.filter((entry) => reminderIsActive(entry.event, now2)).map((entry) => {
       const window2 = reminderWindow(entry.event);
       return {
         entry,
         triggerAt: new Date(window2.triggerMs).toISOString(),
-        minutesUntilStart: Math.max(0, Math.ceil((window2.startMs - now.getTime()) / 6e4))
+        minutesUntilStart: Math.max(0, Math.ceil((window2.startMs - now2.getTime()) / 6e4))
       };
     }).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
     const duePayables = money2.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= today);
@@ -2575,6 +2581,27 @@
   }
 
   // src/application/astronomy.ts
+  var astronomy_exports = {};
+  __export(astronomy_exports, {
+    SHOWERS: () => SHOWERS,
+    SUN_HORIZON: () => SUN_HORIZON,
+    englishPhase: () => englishPhase,
+    moonAt: () => moonAt,
+    moonEvents: () => moonEvents,
+    moonUp: () => moonUp,
+    norm180: () => norm180,
+    norm360: () => norm360,
+    radiantAt: () => radiantAt,
+    refraction: () => refraction,
+    showerAt: () => showerAt,
+    skyStage: () => skyStage,
+    solarNoon: () => solarNoon,
+    sunAt: () => sunAt,
+    sunEvents: () => sunEvents,
+    tithiAt: () => tithiAt,
+    tithiName: () => tithiName,
+    whenElongation: () => whenElongation
+  });
   var D2R = Math.PI / 180;
   var R2D = 180 / Math.PI;
   var sin = (d) => Math.sin(d * D2R);
@@ -2724,6 +2751,9 @@
       azimuth: norm360(atan2(sin(H), cos(H) * sin(lat) - tan(dec) * cos(lat)) + 180)
     };
   }
+  function refraction(altitude) {
+    return altitude < -1.5 ? 0 : 1.02 / Math.tan((altitude + 10.3 / (altitude + 5.11)) * D2R) / 60;
+  }
   function sunAt(ms, lat, lon) {
     const jdUT = julian(ms);
     const s = sunEcliptic(jdUT + DELTA_T / 86400);
@@ -2790,6 +2820,9 @@
       return m.geocentricAltitude - moonHorizon(m.parallax);
     }, t0, t1);
   }
+  function moonUp(moon) {
+    return moon.geocentricAltitude > moonHorizon(moon.parallax);
+  }
   function solarNoon(t0, t1, lat, lon) {
     return crossings((t) => sunAt(t, lat, lon).hourAngle, t0, t1).find((c) => c.rising)?.at;
   }
@@ -2804,6 +2837,14 @@
     const index = Math.floor(elongationAt(ms) / 12), target = (index + 1) * 12;
     const end = crossings((t) => norm180(elongationAt(t) - target), ms, ms + 30 * HOUR, HOUR).find((c) => c.rising);
     return { index, name: tithiName(index), ...end ? { ends: end.at } : {} };
+  }
+  function whenElongation(degrees, from) {
+    return crossings((t) => norm180(elongationAt(t) - degrees), from, from + 31 * DAY, 6 * HOUR).find((c) => c.rising)?.at;
+  }
+  function englishPhase(moon) {
+    const e = moon.elongation;
+    const name = e < 6 || e > 354 ? "New moon" : Math.abs(e - 180) < 6 ? "Full moon" : Math.abs(e - 90) < 6 ? "First quarter" : Math.abs(e - 270) < 6 ? "Last quarter" : `${moon.waxing ? "Waxing" : "Waning"} ${moon.lit < 0.5 ? "crescent" : "gibbous"}`;
+    return { name, percent: Math.round(moon.lit * 100) };
   }
   var SHOWERS = [
     { name: "Quadrantids", peak: [1, 3], width: 2, ra: 230, dec: 49, zhr: 110 },
@@ -2828,6 +2869,9 @@
     }
     return best;
   }
+  function radiantAt(shower, ms, lat, lon) {
+    return horizontal(shower.ra, shower.dec, lat, lon, julian(ms));
+  }
   function skyStage(sunAltitude) {
     if (sunAltitude >= 6) return "day";
     if (sunAltitude >= -0.83) return "golden";
@@ -2835,6 +2879,65 @@
     if (sunAltitude >= -12) return "nautical";
     if (sunAltitude >= -18) return "astronomical";
     return "night";
+  }
+
+  // src/application/land.ts
+  var IMAGINED = [
+    { name: "green hills", form: "hills", high: false, climate: "Cfb", dress: "green", sea: false, boulders: false, terraces: false },
+    { name: "meadow", form: "plains", high: false, climate: "Cfb", dress: "green", sea: false, boulders: false, terraces: false },
+    { name: "alpine", form: "mountains", high: true, climate: "Dfc", dress: "cold", sea: false, boulders: false, terraces: false },
+    { name: "palm coast", form: "plains", high: false, climate: "Am", dress: "tropical", sea: true, boulders: false, terraces: false },
+    { name: "tea terraces", form: "hills", high: false, climate: "Cwb", dress: "tropical", sea: false, boulders: false, terraces: true },
+    { name: "boulder hills", form: "hills", high: false, climate: "BSh", dress: "dry", sea: false, boulders: true, terraces: false }
+  ];
+  function seedOf(text) {
+    let hash = 2166136261;
+    for (let index = 0; index < text.length; index += 1) {
+      hash ^= text.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+  }
+  function imaginedLand(journeySeed) {
+    const { name, ...facts } = IMAGINED[seedOf(`${journeySeed}·imagined`) % IMAGINED.length];
+    return { ...facts, neutral: false, imagined: name };
+  }
+  var range = (from, to) => {
+    const months = [];
+    for (let m = from; ; m = m % 12 + 1) {
+      months.push(m);
+      if (m === to) break;
+    }
+    return months;
+  };
+  function seasonsOf(climate, high, latitude) {
+    const far = Math.abs(latitude) >= 50;
+    const spring = far ? range(4, 5) : range(3, 5), autumn = far ? range(9, 10) : range(9, 11);
+    const group = climate[0] ?? "C", second = climate[1] ?? "", hot = climate.endsWith("h");
+    if (climate === "Af") return {};
+    if (group === "A") return { wet: range(6, 9), hot: range(3, 5) };
+    if (group === "B") return hot ? { hot: range(5, 8) } : high ? { snow: range(11, 3) } : { hot: range(6, 7) };
+    if (group === "C" && second === "s") return { ...high ? { snow: range(12, 2) } : {}, hot: range(6, 8), autumn, spring };
+    if (group === "C" && second === "w") return { ...high ? { snow: range(12, 2) } : {}, wet: range(7, 9), autumn: range(10, 11), spring: range(3, 4) };
+    if (group === "C") return { ...high ? { snow: range(12, 2) } : {}, autumn, spring };
+    if (group === "D") return { snow: range(12, 3), ...second === "w" ? { wet: range(7, 8) } : {}, autumn: range(9, 10), spring: range(4, 5) };
+    return { snow: range(10, 5) };
+  }
+  function seasonAt(facts, latitude, month) {
+    const local = latitude < 0 ? (month + 5) % 12 + 1 : month;
+    const seasons = seasonsOf(facts.climate, facts.high, latitude);
+    return ["snow", "wet", "hot", "autumn", "spring"].find((season) => seasons[season]?.includes(local));
+  }
+  function fallsOn(facts, latitude, longitude, date) {
+    const month = Number(date.slice(5, 7));
+    const season = seasonAt(facts, latitude, month);
+    if (season !== "wet" && season !== "snow") return void 0;
+    const local = latitude < 0 ? (month + 5) % 12 + 1 : month;
+    const months = seasonsOf(facts.climate, facts.high, latitude)[season] ?? [];
+    const edge = months[0] === local || months[months.length - 1] === local;
+    const chance = edge ? 0.55 : 0.85;
+    const roll = seedOf(`${date}·${Math.round(latitude)}·${Math.round(longitude)}`) / 4294967296;
+    return roll < chance ? season === "wet" ? "rain" : "snow" : void 0;
   }
 
   // src/application/zone-cities.ts
@@ -2895,11 +2998,11 @@
     }
     return best && best.moon.altitude > 2 ? best : void 0;
   }
-  function selectSky(trip, now, phase) {
-    const place = skyPlace(trip);
+  function selectSky(trip, now2, phase, known = {}) {
+    const place = known.place ?? skyPlace(trip);
     const { latitude: lat, longitude: lon } = place;
-    const at = now.getTime();
-    const today = Temporal.dateInTimeZone(now, place.timeZone);
+    const at = now2.getTime();
+    const today = Temporal.dateInTimeZone(now2, place.timeZone);
     const start = startOfLocalDay(today, place.timeZone), end = startOfLocalDay(Temporal.addDays(today, 1), place.timeZone);
     const sun = sunAt(at, lat, lon), moon = moonAt(at, lat, lon);
     const sunToday = sunEvents(start, end, lat, lon), moonToday = moonEvents(start, end, lat, lon);
@@ -2910,6 +3013,9 @@
     const polar = sunrise === void 0 && sunset === void 0 ? (noonAltitude ?? sun.altitude) > 0 ? "day" : "night" : void 0;
     const shower = showerAt(at);
     const lastNight = phase === "after" ? lastNightMoon(place, trip.endDate) : void 0;
+    const land = known.land ?? imaginedLand(trip.id);
+    const season = seasonAt(land, lat, Number(today.slice(5, 7)));
+    const falling = fallsOn(land, lat, lon, today);
     return {
       place,
       at,
@@ -2926,6 +3032,9 @@
       ...moonset !== void 0 ? { moonset } : {},
       tithi: tithiAt(at),
       ...shower ? { shower } : {},
+      land,
+      ...season ? { season } : {},
+      ...falling ? { falling } : {},
       ...lastNight ? { lastNight } : {}
     };
   }
@@ -3099,9 +3208,9 @@
     if (state === rule.target) return rule.undo;
     return void 0;
   }
-  function selectTimeline(snapshot, trip, now, phase) {
+  function selectTimeline(snapshot, trip, now2, phase) {
     const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const today = Temporal.dateInTimeZone(now, timeZone);
+    const today = Temporal.dateInTimeZone(now2, timeZone);
     const byDate = /* @__PURE__ */ new Map();
     const overdue = [];
     const anytime = [];
@@ -3194,19 +3303,19 @@
     }
     return items.filter((item) => !onTrip.has(item.id)).map((item) => ({ item, reason: item.essential ? "essential" : "frequent", trips: tripsPerItem.get(item.id)?.size ?? 0 })).filter((suggestion) => suggestion.reason === "essential" || suggestion.trips > 0).sort((a, b) => Number(b.reason === "essential") - Number(a.reason === "essential") || b.trips - a.trips || a.item.name.localeCompare(b.item.name)).slice(0, limit);
   }
-  function selectJourney(snapshot, trip, now, context) {
+  function selectJourney(snapshot, trip, now2, context) {
     const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const today = Temporal.dateInTimeZone(now, timeZone);
+    const today = Temporal.dateInTimeZone(now2, timeZone);
     const temporal = Temporal.classifyTrip(trip, today);
     const phase = journeyPhase(trip, today);
     const packing = selectPacking(snapshot);
-    const timeline = selectTimeline(snapshot, trip, now, phase);
-    const nowIso = now.toISOString();
+    const timeline = selectTimeline(snapshot, trip, now2, phase);
+    const nowIso = now2.toISOString();
     const open = (entry) => !entry.done && entry.at !== void 0 && (entry.kind !== "event" || entry.allDay || (entry.at ?? "") >= nowIso);
     const nextGroup = timeline.find((group) => group.entries.some(open));
     const nextEntries = nextGroup?.entries.filter(open) ?? [];
     const next = nextEntries.find((entry) => !entry.allDay) ?? nextEntries[0];
-    const clock2 = Temporal.zonedParts(now, timeZone);
+    const clock2 = Temporal.zonedParts(now2, timeZone);
     const habits = habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active");
     return {
       trip,
@@ -3219,22 +3328,22 @@
       ...temporal === "past" ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {},
       localHour: clock2.hour,
       localMinute: clock2.minute,
-      sky: selectSky(trip, now, phase),
+      sky: selectSky(trip, now2, phase),
       packing,
       suggestedMode: suggestedMode(phase, packing.summary.counts),
       things: selectThings(packing, context.mode ?? suggestedMode(phase, packing.summary.counts)),
       timeline,
       ...next ? { next } : {},
       ...phase === "return" ? { leaving: selectLeaving(snapshot, packing) } : {},
-      money: selectMoneySummary(snapshot, now, timeZone),
+      money: selectMoneySummary(snapshot, now2, timeZone),
       notes: [...snapshot.journalEntries].filter((entry) => entry.type !== "final-reflection").sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 5),
       pinned: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
       reminders: snapshot.itineraryEvents.filter((event) => {
         if (event.completed || event.reminderMinutesBefore === void 0) return false;
         const window2 = reminderWindow(event);
-        return now.getTime() >= window2.triggerMs && now.getTime() <= window2.visibleUntilMs;
+        return now2.getTime() >= window2.triggerMs && now2.getTime() <= window2.visibleUntilMs;
       }).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((event) => ({ kind: "event", id: event.id, title: event.title, done: false, at: event.startsAt, timeZone: Temporal.resolveEventTimeZone(event, trip), ...event.location ? { location: event.location } : {} })),
-      status: selectTripStatus(snapshot, trip, now),
+      status: selectTripStatus(snapshot, trip, now2),
       suggestions: selectSuggestions(snapshot.items, context.allTripItems, trip.id),
       habits,
       glance: selectGlance(snapshot, trip, today, habits),
@@ -3248,8 +3357,8 @@
       }
     };
   }
-  function selectFocusTrip(trips, now, unsettled) {
-    const today = (trip) => Temporal.dateInTimeZone(now, trip.timeZone ?? Temporal.systemTimeZone());
+  function selectFocusTrip(trips, now2, unsettled) {
+    const today = (trip) => Temporal.dateInTimeZone(now2, trip.timeZone ?? Temporal.systemTimeZone());
     const status = (trip) => Temporal.classifyTrip(trip, today(trip));
     const active = trips.filter((trip) => status(trip) === "active").sort((a, b) => a.endDate.localeCompare(b.endDate));
     if (active[0]) return active[0];
@@ -4294,10 +4403,10 @@
     };
     const inMonth = RANGE_IN_MONTH.exec(body);
     const monthFirst = inMonth ? null : MONTH_RANGE.exec(body);
-    const range = inMonth || monthFirst ? null : DAY_RANGE.exec(body);
+    const range2 = inMonth || monthFirst ? null : DAY_RANGE.exec(body);
     if (inMonth?.[1] && inMonth[2] && inMonth[3]) replace(inMonth, `${inMonth[1]} ${inMonth[3]}`, `${inMonth[2]} ${inMonth[3]}`);
     else if (monthFirst?.[1] && monthFirst[2] && monthFirst[3]) replace(monthFirst, `${monthFirst[2]} ${monthFirst[1]}`, `${monthFirst[3]} ${monthFirst[1]}`);
-    else if (range?.[1] && range[2]) replace(range, range[1], range[2]);
+    else if (range2?.[1] && range2[2]) replace(range2, range2[1], range2[2]);
     else {
       const stay = FOR_NIGHTS.exec(body);
       if (stay?.[1] && stay[2]) {
@@ -8235,8 +8344,8 @@
       const existing = await this.requireGoal(id);
       if (existing.completed === completed)
         return existing;
-      const now = Records.now();
-      const goal = Records.patch(existing, { completed, completedAt: completed ? now : void 0, updatedAt: now });
+      const now2 = Records.now();
+      const goal = Records.patch(existing, { completed, completedAt: completed ? now2 : void 0, updatedAt: now2 });
       await this.goals.save(goal);
       return goal;
     }
@@ -8927,9 +9036,9 @@
       this.habitCheckIns = habitCheckIns;
       this.snapshotLoader = snapshotLoader;
     }
-    async catalog(trip, now = /* @__PURE__ */ new Date()) {
+    async catalog(trip, now2 = /* @__PURE__ */ new Date()) {
       const snapshot = await this.snapshotLoader.load(trip.id, "travel");
-      return TripSelectors.selectTravel(snapshot, trip, now);
+      return TripSelectors.selectTravel(snapshot, trip, now2);
     }
     async setHabitSatisfied(habitId, tripId, date, satisfied) {
       const habit = await this.goalsHabits.habit(habitId);
@@ -9436,7 +9545,7 @@
       this.itineraryRepository = itineraryRepository;
       this.tripRepository = tripRepository;
     }
-    async catalog(tripId, now = /* @__PURE__ */ new Date()) {
+    async catalog(tripId, now2 = /* @__PURE__ */ new Date()) {
       const [moneySettings, expenseCategories, categoryBudgets, expenses, payables, defaultCurrency, trip] = await Promise.all([
         this.settingsRepository.get(tripId),
         this.categoryRepository.list(),
@@ -9454,7 +9563,7 @@
         expenses,
         payables,
         defaultCurrency
-      }, now, trip?.timeZone ?? Temporal.systemTimeZone());
+      }, now2, trip?.timeZone ?? Temporal.systemTimeZone());
     }
     async saveSettings(tripId, input) {
       const [existing, categoryBudgets, expenses, payables] = await Promise.all([
@@ -10049,15 +10158,15 @@
       this.themePreference = themePreference;
       this.changes = changes;
     }
-    async capture(now = /* @__PURE__ */ new Date()) {
+    async capture(now2 = /* @__PURE__ */ new Date()) {
       const mark = this.changes?.();
       if (mark !== void 0 && mark === this.capturedAt)
         return "unchanged";
-      const result = await this.captureNow(now);
+      const result = await this.captureNow(now2);
       this.capturedAt = mark;
       return result;
     }
-    async captureNow(now) {
+    async captureNow(now2) {
       const envelope = await this.backups.exportBackup(this.themePreference());
       const recordCount = countRecords(envelope);
       if (recordCount === 0)
@@ -10066,11 +10175,11 @@
       const latest = await this.checkpoints.latest();
       if (latest?.payload.fingerprint === print)
         return "unchanged";
-      if (latest && now.getTime() - Date.parse(latest.createdAt) < CHECKPOINT_MERGE_MS)
+      if (latest && now2.getTime() - Date.parse(latest.createdAt) < CHECKPOINT_MERGE_MS)
         await this.checkpoints.delete(latest.id);
       await this.checkpoints.save({
         id: Records.createId("checkpoint"),
-        createdAt: now.toISOString(),
+        createdAt: now2.toISOString(),
         payload: { fingerprint: print, recordCount, tripCount: envelope.data.trips.length, envelope }
       });
       await this.prune();
@@ -10080,22 +10189,22 @@
       return (await this.checkpoints.list()).map(summarize2);
     }
     /** Restores a snapshot. The current state is captured first, so a restore can itself be undone. */
-    async restore(id, now = /* @__PURE__ */ new Date()) {
+    async restore(id, now2 = /* @__PURE__ */ new Date()) {
       const checkpoint = await Records.require(this.checkpoints.get(id), "That snapshot is no longer available.");
-      await this.capture(now);
+      await this.capture(now2);
       return this.backups.restoreBackup(this.backups.encodeBackup(checkpoint.payload.envelope));
     }
-    async markExported(now = /* @__PURE__ */ new Date()) {
-      await this.settings.setLastExportedAt(now.toISOString());
+    async markExported(now2 = /* @__PURE__ */ new Date()) {
+      await this.settings.setLastExportedAt(now2.toISOString());
     }
-    async status(now = /* @__PURE__ */ new Date()) {
+    async status(now2 = /* @__PURE__ */ new Date()) {
       const [latest, lastExportedAt, summary] = await Promise.all([
         this.checkpoints.latest(),
         this.settings.getLastExportedAt(),
         this.backups.summary()
       ]);
       const recordCount = summary.recordCount;
-      const daysSinceExport = lastExportedAt === void 0 ? void 0 : Math.floor((now.getTime() - Date.parse(lastExportedAt)) / DAY_MS);
+      const daysSinceExport = lastExportedAt === void 0 ? void 0 : Math.floor((now2.getTime() - Date.parse(lastExportedAt)) / DAY_MS);
       const changedSinceExport = lastExportedAt === void 0 || latest !== void 0 && latest.createdAt > lastExportedAt;
       return {
         recordCount,
@@ -10132,13 +10241,13 @@
       this.tripItems = tripItems;
       this.inbox = inbox;
     }
-    async journey(tripId, now = /* @__PURE__ */ new Date(), mode) {
+    async journey(tripId, now2 = /* @__PURE__ */ new Date(), mode) {
       const trip = await this.trips.get(tripId);
       if (!trip) return void 0;
       const [snapshot, allTripItems] = await Promise.all([this.loader.load(trip.id, "journey"), this.tripItems.list()]);
-      return selectJourney(snapshot, trip, now, { allTripItems, ...mode ? { mode } : {} });
+      return selectJourney(snapshot, trip, now2, { allTripItems, ...mode ? { mode } : {} });
     }
-    async home(now = /* @__PURE__ */ new Date()) {
+    async home(now2 = /* @__PURE__ */ new Date()) {
       const [catalog, allTripItems, items, inboxItems] = await Promise.all([
         this.trips.catalog("all"),
         this.tripItems.list(),
@@ -10146,15 +10255,15 @@
         this.inbox.list()
       ]);
       const unsettled = new Set(allTripItems.filter((entry) => UNSETTLED_STATES.has(entry.state)).map((entry) => entry.tripId));
-      const focusTrip = selectFocusTrip(catalog.items, now, unsettled);
+      const focusTrip = selectFocusTrip(catalog.items, now2, unsettled);
       const itemCounts = countBy(allTripItems, (entry) => entry.tripId);
-      const focus = focusTrip ? await this.journeyFor(focusTrip, now, allTripItems) : void 0;
+      const focus = focusTrip ? await this.journeyFor(focusTrip, now2, allTripItems) : void 0;
       const others = catalog.items.filter((trip) => trip.id !== focusTrip?.id);
       const shelf = await Promise.all(others.map(async (trip) => {
-        const status = this.trips.classify(trip, now);
+        const status = this.trips.classify(trip, now2);
         const base = { trip, status, itemCount: itemCounts.get(trip.id) ?? 0 };
         if (status !== "active") return base;
-        const journey = await this.journeyFor(trip, now, allTripItems);
+        const journey = await this.journeyFor(trip, now2, allTripItems);
         return { ...base, now: { dayCount: journey.dayCount, ...journey.dayNumber ? { dayNumber: journey.dayNumber } : {}, ...journey.next ? { next: journey.next } : {} } };
       }));
       return {
@@ -10165,8 +10274,8 @@
       };
     }
     /** Answers a question from the + bar about one journey. Nothing is changed. */
-    async answer(ask, tripId, now = /* @__PURE__ */ new Date()) {
-      const journey = await this.journey(tripId, now);
+    async answer(ask, tripId, now2 = /* @__PURE__ */ new Date()) {
+      const journey = await this.journey(tripId, now2);
       return journey ? answerFrom(journey, ask) : void 0;
     }
     /** Trips with belongings that can seed another trip, most recent first. */
@@ -10175,9 +10284,9 @@
       const counts = countBy(allTripItems, (entry) => entry.tripId);
       return catalog.items.filter((trip) => trip.id !== tripId && (counts.get(trip.id) ?? 0) > 0).sort((a, b) => b.startDate.localeCompare(a.startDate)).slice(0, 4).map((trip) => ({ trip, status: this.trips.classify(trip), itemCount: counts.get(trip.id) ?? 0 }));
     }
-    async journeyFor(trip, now, allTripItems) {
+    async journeyFor(trip, now2, allTripItems) {
       const snapshot = await this.loader.load(trip.id, "journey");
-      return selectJourney(snapshot, trip, now, { allTripItems });
+      return selectJourney(snapshot, trip, now2, { allTripItems });
     }
   };
   function answerFrom(journey, ask) {
@@ -10251,18 +10360,18 @@
       this.documents = documents;
       this.travel = travel;
     }
-    async understand(text, tripId, kind, now = /* @__PURE__ */ new Date()) {
+    async understand(text, tripId, kind, now2 = /* @__PURE__ */ new Date()) {
       const trip = tripId ? await this.trips.get(tripId) : void 0;
       const habits = trip ? (await this.goalsHabits.catalog(trip.id)).habits.map((habit) => habit.title) : [];
-      const context = { now, timeZone: trip?.timeZone ?? Temporal.systemTimeZone(), ...trip ? { habits } : { noJourney: true } };
+      const context = { now: now2, timeZone: trip?.timeZone ?? Temporal.systemTimeZone(), ...trip ? { habits } : { noJourney: true } };
       if (!text.trim()) return void 0;
       return kind ? captureAs(text, kind, context) : readIntent(text, context);
     }
-    async save(intent, tripId, original, now = /* @__PURE__ */ new Date()) {
+    async save(intent, tripId, original, now2 = /* @__PURE__ */ new Date()) {
       const trip = tripId ? await this.trips.get(tripId) : void 0;
       if (intent.kind === "journey") {
         const timeZone = Temporal.systemTimeZone();
-        const startDate = intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, timeZone);
+        const startDate = intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now2, timeZone);
         const endDate = intent.until ?? startDate;
         const created = await this.trips.create({
           name: intent.text,
@@ -10321,7 +10430,7 @@
         }
         case "expense":
           if (intent.budget) {
-            const { settings } = await this.money.catalog(trip.id, now);
+            const { settings } = await this.money.catalog(trip.id, now2);
             await this.money.saveSettings(trip.id, { currency: settings.currency, budgetAmount: intent.amount ?? 0 });
             return { kind: "expense", label: "Budget set", tripId: trip.id };
           }
@@ -10336,14 +10445,14 @@
           await this.money.createExpense(trip.id, {
             amount: intent.amount ?? 0,
             note: intent.text,
-            occurredOn: intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, trip.timeZone),
+            occurredOn: intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now2, trip.timeZone),
             ...intent.category ? { categoryName: intent.category } : {}
           });
           return { kind: "expense", label: `Spent · ${intent.text}`, tripId: trip.id };
         case "event":
           await this.itinerary.create(trip.id, {
             title: intent.text,
-            startsAtLocal: intent.when ?? defaultWhen(trip, now),
+            startsAtLocal: intent.when ?? defaultWhen(trip, now2),
             allDay: !intent.hasTime,
             ...intent.until ? { endDate: intent.until } : {},
             ...intent.remind && intent.hasTime ? { reminderMinutesBefore: intent.remind } : {}
@@ -10363,7 +10472,7 @@
           if (intent.checkIn) {
             const { habits } = await this.goalsHabits.catalog(trip.id);
             const habit = habits.find((entry) => entry.title === intent.text) ?? await this.goalsHabits.createHabit(trip.id, { title: intent.text, cadence: "flexible" });
-            await this.travel.setHabitSatisfied(habit.id, trip.id, intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, trip.timeZone), true);
+            await this.travel.setHabitSatisfied(habit.id, trip.id, intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now2, trip.timeZone), true);
             return { kind: "rhythm", label: `Kept · ${habit.title}`, tripId: trip.id };
           }
           if (intent.cadence && intent.cadence !== "flexible") {
@@ -10395,7 +10504,7 @@
           const personIds = await this.people.idsFor(names);
           await this.itinerary.create(trip.id, {
             title: intent.planTitle ?? `Meet ${names.join(" and ")}`,
-            startsAtLocal: intent.when ?? `${defaultWhen(trip, now).slice(0, 10)}T00:00`,
+            startsAtLocal: intent.when ?? `${defaultWhen(trip, now2).slice(0, 10)}T00:00`,
             allDay: !intent.hasTime,
             ...intent.until ? { endDate: intent.until } : {},
             personIds,
@@ -10408,8 +10517,8 @@
       }
     }
   };
-  function defaultWhen(trip, now) {
-    const today = Temporal.dateInTimeZone(now, trip.timeZone);
+  function defaultWhen(trip, now2) {
+    const today = Temporal.dateInTimeZone(now2, trip.timeZone);
     const date = today < trip.startDate ? trip.startDate : today;
     return `${date}T12:00`;
   }
@@ -10453,19 +10562,19 @@
      * The records an act could mean, best matches only; none when nothing of yours fits. With
      * `targets` (record ids a reader has already chosen, likeliest first), exactly those, in that order.
      */
-    async candidates(act, tripId, now = /* @__PURE__ */ new Date(), targets) {
-      const journey = await this.journeys.journey(tripId, now);
+    async candidates(act, tripId, now2 = /* @__PURE__ */ new Date(), targets) {
+      const journey = await this.journeys.journey(tripId, now2);
       const found = journey ? candidatesIn(journey, act, targets) : [];
       return targets ? found.sort((a, b) => targets.indexOf(a.id) - targets.indexOf(b.id)) : found;
     }
     /** The journey's records by name, for the reader's records index. */
-    async kept(tripId, now = /* @__PURE__ */ new Date()) {
-      const journey = await this.journeys.journey(tripId, now);
+    async kept(tripId, now2 = /* @__PURE__ */ new Date()) {
+      const journey = await this.journeys.journey(tripId, now2);
       return journey ? keptIn(journey) : [];
     }
-    async apply(candidate, tripId, now = /* @__PURE__ */ new Date()) {
+    async apply(candidate, tripId, now2 = /* @__PURE__ */ new Date()) {
       const { change, name } = candidate;
-      const journey = await this.journeys.journey(tripId, now);
+      const journey = await this.journeys.journey(tripId, now2);
       if (!journey) throw new Error("Journey not found.");
       switch (candidate.record) {
         case "thing": {
@@ -10943,8 +11052,8 @@
     const start = /* @__PURE__ */ new Map();
     elements.forEach((element, index) => {
       const key3 = element.dataset.key;
-      const now = after[index];
-      if (!key3 || !now) return;
+      const now2 = after[index];
+      if (!key3 || !now2) return;
       const parent = element.parentElement?.closest("[data-key]");
       const carried = (parent && root.contains(parent) ? start.get(parent) : void 0) ?? STILL;
       const previous = before.get(key3);
@@ -10952,13 +11061,13 @@
       if (entering) delete element.dataset.entering;
       if (!previous) {
         start.set(element, carried);
-        if (entering && !offscreen(now)) element.animate([{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: MOTION.enter, easing: MOTION.spring });
+        if (entering && !offscreen(now2)) element.animate([{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: MOTION.enter, easing: MOTION.spring });
         return;
       }
-      const x = previous.left - now.left;
-      const y = previous.top - now.top;
+      const x = previous.left - now2.left;
+      const y = previous.top - now2.top;
       const own = { x: x - carried.x, y: y - carried.y };
-      if (Math.abs(own.x) < 1 && Math.abs(own.y) < 1 || offscreen(previous) && offscreen(now)) {
+      if (Math.abs(own.x) < 1 && Math.abs(own.y) < 1 || offscreen(previous) && offscreen(now2)) {
         start.set(element, carried);
         return;
       }
@@ -11021,6 +11130,1074 @@
     return error instanceof Error && error.message ? error.message : "Something went wrong. Please try again.";
   }
 
+  // src/presentation/hero/colour.ts
+  var hex = (value) => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
+  var mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  var smooth = (a, b, x) => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  var clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  var f1 = (n) => (Math.round(n * 10) / 10).toString();
+  var WHITE = [255, 255, 255];
+  var BLACK = [0, 0, 0];
+  function lum(c) {
+    const f = (v) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+  }
+  function contrast(a, b) {
+    const x = lum(a) + 0.05, y = lum(b) + 0.05;
+    return x > y ? x / y : y / x;
+  }
+  function hsl(h, s, l) {
+    const sat = s / 100, light = l / 100;
+    const k = (n) => (n + h / 30) % 12, a = sat * Math.min(light, 1 - light);
+    return [0, 8, 4].map((n) => 255 * (light - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
+  }
+  var grade;
+  function graded(with_, draw2) {
+    const before = grade;
+    grade = with_;
+    try {
+      return draw2();
+    } finally {
+      grade = before;
+    }
+  }
+  function rgb(c, alpha = 1) {
+    const g = grade ? grade(c) : c;
+    const parts2 = g.map((v) => Math.round(Math.max(0, Math.min(255, v)))).join(" ");
+    return `rgb(${parts2}${alpha < 1 ? ` / ${Math.max(0, alpha).toFixed(3)}` : ""})`;
+  }
+  function makeGrade(memory, sunAltitude) {
+    const sat = memory ? 0.26 : 0.03 + 0.06 * smooth(20, 60, sunAltitude);
+    const shadow = hex(memory ? "#5e4632" : sunAltitude < -6 ? "#2c2440" : "#6a4836");
+    const light = hex(memory ? "#f1dcb8" : "#fbf2e4");
+    const sepia = hex("#c4a079");
+    return (c) => {
+      const l = lum(c), g = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+      let o = [c[0] + (g - c[0]) * sat, c[1] + (g - c[1]) * sat, c[2] + (g - c[2]) * sat];
+      o = mix(o, shadow, 0.08 * (1 - l) ** 2);
+      o = mix(o, light, 0.05 * l * l);
+      if (memory) {
+        o = mix(o, sepia, 0.06);
+        o = [10 + o[0] * 0.95, 10 + o[1] * 0.95, 10 + o[2] * 0.95];
+      }
+      return o;
+    };
+  }
+  var SKY = [
+    [-90, "#050918", "#0a1330", "#141b40"],
+    [-18, "#050918", "#0a1330", "#141b40"],
+    [-12, "#08102b", "#131e47", "#252b59"],
+    [-6, "#16204a", "#33366a", "#8a5878"],
+    [-3, "#24356e", "#5a5c92", "#d98a72"],
+    [0, "#355691", "#8c8bb0", "#f2a877"],
+    [3, "#4f7fb5", "#adb5c8", "#f5c495"],
+    [8, "#68a0cf", "#c2d6e1", "#f2d9b8"],
+    [20, "#76b0da", "#c4e1ec", "#eee9dc"],
+    [45, "#68a8d8", "#bcdff0", "#e9efe8"],
+    [90, "#5fa2d6", "#b8ddf0", "#e6efe9"]
+  ].map(([a, t, m, h]) => [a, hex(t), hex(m), hex(h)]);
+  function skyColours(altitude) {
+    let i = SKY.findIndex((s) => s[0] >= altitude);
+    if (i <= 0) i = i === 0 ? 1 : SKY.length - 1;
+    const a = SKY[i - 1], b = SKY[i], t = clamp((altitude - a[0]) / (b[0] - a[0]), 0, 1);
+    return { top: mix(a[1], b[1], t), mid: mix(a[2], b[2], t), hor: mix(a[3], b[3], t) };
+  }
+  var MEMORY_SKY = { top: hex("#141322"), mid: hex("#2a2234"), hor: hex("#553c3c") };
+
+  // src/presentation/hero/bodies.ts
+  var vecPA = (p, q) => {
+    const t = (p - q) * Math.PI / 180;
+    return { x: -Math.sin(t), y: -Math.cos(t) };
+  };
+  var MARIA = [
+    [-0.27, 0.43, 0.27, 0.22, -20],
+    [0.16, 0.38, 0.16, 0.15, 0],
+    [0.33, 0.13, 0.2, 0.15, 20],
+    [0.68, 0.3, 0.1, 0.08, 0],
+    [0.58, -0.17, 0.13, 0.15, 10],
+    [0.39, -0.27, 0.08, 0.08, 0],
+    [-0.56, 0.06, 0.24, 0.38, 10],
+    [-0.15, -0.35, 0.16, 0.12, 0],
+    [-0.46, -0.38, 0.09, 0.09, 0],
+    [0, 0.73, 0.4, 0.06, 0],
+    [-0.08, 0.05, 0.08, 0.06, 0]
+  ];
+  function moonDisc(id, R, lit, litDir, north, west, look = {}) {
+    const k = clamp(lit, 0, 1);
+    const rot = Math.atan2(litDir.y, litDir.x) * 180 / Math.PI;
+    const rx = Math.abs(1 - 2 * k) * R, sweep = k < 0.5 ? 0 : 1;
+    const litPath = k < 2e-3 ? "" : k > 0.998 ? `M0 ${-R} A${R} ${R} 0 1 1 0 ${R} A${R} ${R} 0 1 1 0 ${-R}Z` : `M0 ${-R} A${R} ${R} 0 0 1 0 ${R} A${f1(rx)} ${R} 0 0 ${sweep} 0 ${-R}Z`;
+    const low = look.low ?? 0, day = !!look.day;
+    const litCol = day ? WHITE : mix(hex("#f3f0e6"), hex("#f1c58d"), low * 0.65);
+    const darkCol = look.darkColour ?? hex("#1c233b");
+    const earth = !day && k < 0.45 ? (1 - k / 0.45) ** 2 * 0.55 : 0;
+    const darkAlpha = look.darkAlpha ?? 1;
+    const m = `matrix(${(R * west.x).toFixed(2)} ${(R * west.y).toFixed(2)} ${(R * north.x).toFixed(2)} ${(R * north.y).toFixed(2)} 0 0)`;
+    return `<defs><radialGradient id="${id}l"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${day ? 0.08 : 0.2}"/></radialGradient><radialGradient id="${id}e"><stop offset="0" stop-color="#5a6688" stop-opacity="${earth.toFixed(3)}"/><stop offset="1" stop-color="#5a6688" stop-opacity="${(earth * 0.6).toFixed(3)}"/></radialGradient><clipPath id="${id}c"><path d="${litPath}" transform="rotate(${f1(rot)})"/></clipPath></defs>` + (day || darkAlpha < 0.02 ? "" : `<g opacity="${darkAlpha.toFixed(2)}"><circle r="${R}" fill="${rgb(darkCol)}"/><circle r="${R}" fill="url(#${id}e)"/></g>`) + (litPath ? `<g clip-path="url(#${id}c)" opacity="${day ? 0.82 : 1}"><circle r="${R}" fill="${rgb(litCol)}"/><g transform="${m}" fill="#8b8d97" fill-opacity="${day ? 0.22 : 0.3}">${MARIA.map(([x, y, a, b, r]) => `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" transform="rotate(${r} ${x} ${y})"/>`).join("")}<circle cx="-0.12" cy="-0.72" r="0.035" fill="#fff" fill-opacity=".5"/></g><circle r="${R}" fill="url(#${id}l)"/></g>` : "");
+  }
+  function drawBodies(scene) {
+    const { sky, memory, id, colours } = scene, sunAlt = sky.sun.altitude;
+    const out = [`<g clip-path="url(#${id("clip")})">`];
+    const moon = scene.moon;
+    if (scene.moonVisible && moon && scene.moonPos) {
+      const day = !memory && sunAlt > -2;
+      const halo = day ? "" : `<defs><radialGradient id="${id("mh")}"><stop offset=".3" stop-color="#e8ecff" stop-opacity="${(0.16 * moon.lit).toFixed(3)}"/><stop offset="1" stop-color="#e8ecff" stop-opacity="0"/></radialGradient></defs><circle r="${f1(scene.moonR * 3.2)}" fill="url(#${id("mh")})"/>`;
+      const disc = moonDisc(id("m"), scene.moonR, moon.lit, vecPA(moon.brightLimb, moon.parallactic), vecPA(0, moon.parallactic), vecPA(270, moon.parallactic), {
+        day,
+        low: smooth(14, 0, moon.altitude),
+        darkColour: mix(colours.top, hex("#2a3150"), 0.6),
+        darkAlpha: memory ? 1 : smooth(-4, -11, sunAlt)
+      });
+      out.push(`<g class="sk-moon" transform="translate(${f1(scene.moonPos.x)} ${f1(scene.moonPos.y)})" opacity="${memory ? 0.9 : day ? 0.62 : 1}">${halo}${disc}</g>`);
+    }
+    out.push(`</g>`);
+    return out.join("");
+  }
+  function drawSun(scene) {
+    if (!scene.sunVisible) return "";
+    const { s, sky, still, yH, sunR, sunPos } = scene, sunAlt = sky.sun.altitude;
+    const low = smooth(12, 0, sunAlt), core = mix(hex("#fff6dc"), hex("#ffb066"), low), bloom = mix(hex("#fff4d0"), hex("#ffa060"), low);
+    const R = 95 * s, id = scene.id("sc");
+    const glow = `radial-gradient(closest-side, ${rgb(bloom, 0.85)} 0%, ${rgb(bloom, 0.55)} 12%, ${rgb(bloom, 0.18)} 40%, ${rgb(bloom, 0)} 100%)`;
+    const disc = `<svg class="hero__sun-core" viewBox="${f1(-sunR * 1.9)} ${f1(-sunR * 1.9)} ${f1(sunR * 3.8)} ${f1(sunR * 3.8)}" style="left:${f1(sunPos.x - sunR * 1.9)}px;top:${f1(sunPos.y - sunR * 1.9)}px;width:${f1(sunR * 3.8)}px;height:${f1(sunR * 3.8)}px" aria-hidden="true"><defs><radialGradient id="${id}"><stop offset="0" stop-color="#fffef8"/><stop offset=".7" stop-color="${rgb(core)}"/><stop offset="1" stop-color="${rgb(core)}" stop-opacity=".85"/></radialGradient></defs><circle r="${f1(sunR * 1.9)}" fill="${rgb(bloom)}" fill-opacity=".35"/><ellipse rx="${f1(sunR)}" ry="${f1(sunR * (sunAlt < 2 ? 0.9 : 1))}" fill="url(#${id})"/></svg>`;
+    return `<div class="hero__sun" style="height:${yH}px"><div class="hero__bloom${still ? "" : " sk-breathe"}" style="left:${f1(sunPos.x - R)}px;top:${f1(sunPos.y - R)}px;width:${f1(2 * R)}px;height:${f1(2 * R)}px;background:${glow}"></div>${disc}</div>`;
+  }
+
+  // src/presentation/hero/bow.ts
+  function markerUnit(days) {
+    return days <= 14 ? 1 : days <= 120 ? 7 : 30;
+  }
+  var shortDate = (date) => Temporal.formatter("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(/* @__PURE__ */ new Date(`${date}T12:00:00Z`));
+  function drawBow(scene) {
+    const { W, yH, s, skyBright, skyInk, hueC, memory, journey, compact } = scene;
+    const x0 = -W * 0.04, x1 = W * 1.04;
+    const peak = (yH - 16 * s) * 0.26, cy = yH - 2 * peak, y0 = yH - 1;
+    const atT = (t) => ({ x: (1 - t) ** 2 * x0 + 2 * (1 - t) * t * (W / 2) + t * t * x1, y: (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y0 });
+    const t0 = 0.08, t1 = 0.92, jt = (p2) => t0 + (t1 - t0) * p2;
+    const d = `M${f1(x0)} ${y0} Q${f1(W / 2)} ${f1(cy)} ${f1(x1)} ${y0}`;
+    const p = scene.progress, tp = atT(jt(p));
+    const line = rgb(skyBright ? hueC(42, 58) : hueC(72, 70)), ink = rgb(skyInk), q = 0.78;
+    const dash = (to) => `0 ${f1(jt(0) * 1e3)} ${f1((jt(to) - jt(0)) * 1e3)} 3000`;
+    const whole = `0 ${f1(t0 * 1e3)} ${f1((t1 - t0) * 1e3)} 3000`;
+    const out = [`<g class="sk-bow" opacity="${memory ? 0.6 : 1}">`];
+    out.push(`<path d="${d}" fill="none" stroke="${ink}" stroke-opacity=".06" stroke-width="${f1(4.5 * s)}" pathLength="1000" stroke-dasharray="${whole}" stroke-linecap="round"/>`);
+    out.push(`<path d="${d}" fill="none" stroke="${ink}" stroke-opacity=".28" stroke-width="${f1(0.9 * s)}" pathLength="1000" stroke-dasharray="${whole}"/>`);
+    if (p > 0) {
+      out.push(`<path class="sk-bow-glow" d="${d}" fill="none" stroke="${line}" stroke-opacity="${(0.22 * q * q).toFixed(2)}" stroke-width="${f1(4.5 * s)}" stroke-linecap="round" pathLength="1000" stroke-dasharray="${dash(p)}"/>`);
+      out.push(`<path class="sk-bow-done" d="${d}" fill="none" stroke="${line}" stroke-opacity="${(0.95 * q).toFixed(2)}" stroke-width="${f1(1.6 * s)}" stroke-linecap="round" pathLength="1000" stroke-dasharray="${dash(p)}"/>`);
+    }
+    if (!compact) {
+      const days = journey.dayCount, unit = markerUnit(days), units = Math.ceil(days / unit);
+      const nowUnit = journey.phase === "before" ? -1 : journey.phase === "after" ? units : Math.floor(((journey.dayNumber ?? days) - 1) / unit);
+      const r = (units > 10 ? 1.5 : 1.9) * Math.max(0.7, s) * 0.85;
+      for (let i = 0; i < units; i += 1) {
+        if (i === nowUnit) continue;
+        const mid = Math.min(days, (i + 0.5) * unit) / days, pt = atT(jt(Math.min(mid, 1)));
+        const past = i < nowUnit;
+        out.push(`<circle cx="${f1(pt.x)}" cy="${f1(pt.y)}" r="${f1(r)}" fill="${past ? line : ink}" fill-opacity="${past ? 0.85 * q : 0.3 * q}"/>`);
+      }
+      const a = atT(t0), b = atT(t1), y = f1(yH - 3.5 * s), fs = f1(11.5 * s);
+      const font = `font-family="Fraunces, Iowan Old Style, Georgia, serif" font-style="italic" font-size="${fs}"`;
+      const startGap = (p <= 1e-3 ? 15 : 9) * s, endGap = (p >= 0.999 ? 15 : 9) * s;
+      out.push(`<text x="${f1(a.x + startGap)}" y="${y}" text-anchor="start" ${font} fill="${rgb(skyInk, 0.7)}">${shortDate(journey.trip.startDate)}</text>`);
+      out.push(`<text x="${f1(b.x - endGap)}" y="${y}" text-anchor="end" ${font} fill="${rgb(skyInk, 0.7)}">${shortDate(journey.trip.endDate)}</text>`);
+    }
+    const tr = 3.6 * Math.max(0.7, s);
+    out.push(`<g class="sk-traveller" transform="translate(${f1(tp.x)} ${f1(tp.y)})" opacity="${memory ? 0.7 : 1}"><circle r="${f1(tr * 2.4)}" fill="${line}" fill-opacity=".16"/><circle r="${f1(tr)}" fill="${line}" stroke="${skyBright ? "#ffffff" : "#0b1024"}" stroke-width="${f1(1.2 * s)}"/></g>`);
+    out.push(`</g>`);
+    return { svg: out.join(""), at: (progress) => atT(jt(progress)), lineColour: line };
+  }
+
+  // src/presentation/sky.ts
+  function skyFor(hour) {
+    if (hour < 5 || hour >= 21) return "night";
+    if (hour < 7) return "dawn";
+    if (hour < 10) return "morning";
+    if (hour < 16) return "day";
+    if (hour < 19) return "golden";
+    return "dusk";
+  }
+  var HUES = [168, 18, 206, 284, 38, 142, 348, 228, 8, 190, 262, 96];
+  function tripHue(seed) {
+    let hash = 2166136261;
+    for (let index = 0; index < seed.length; index += 1) {
+      hash ^= seed.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return HUES[(hash >>> 0) % HUES.length] ?? 168;
+  }
+  function journeyProgress(dayNumber, dayCount, phase, hour) {
+    if (phase === "before") return 0;
+    if (phase === "after") return 1;
+    const withinDay = Math.min(1, Math.max(0, hour / 24));
+    const elapsed = ((dayNumber ?? 1) - 1 + withinDay) / Math.max(1, dayCount);
+    return Math.min(0.97, Math.max(0.03, elapsed));
+  }
+
+  // src/presentation/hero/scene.ts
+  var DESIGN_WIDTH = 354;
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = a + 1831565813 >>> 0;
+      let t = a;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  var seeded = (scene, what) => rng(seedOf(`${scene.seed}·${what}`));
+  function clockDelay(duration, offset = 0) {
+    const t = Date.now() / 1e3 + offset;
+    return (-((t % duration + duration) % duration)).toFixed(2);
+  }
+  function buildScene(journey, options) {
+    const sky = journey.sky;
+    const W = options.width, H = options.height;
+    const s = Math.min(W / DESIGN_WIDTH, (options.skyHeight ? options.skyHeight / 0.6 : H) / 300);
+    const memory = journey.phase === "after";
+    const yH = options.skyHeight ?? Math.round(H * 0.6), top = 16 * s;
+    const dir = sky.place.latitude >= 0 ? 1 : -1;
+    const X = (hourAngle) => W / 2 + dir * (astronomy_exports.norm180(hourAngle) / 180) * (W / 2);
+    const Y = (altitude) => yH - altitude / 90 * (yH - top);
+    const lift = (apparent, r) => {
+      const t = clamp((apparent + 0.27) / 6.27, 0, 1);
+      return yH + r - 2 * r * (1 - (1 - t) ** 2) - Math.max(apparent, 0) / 90 * (yH - top - r);
+    };
+    const bodyY = (altitude, r) => lift(altitude + astronomy_exports.refraction(altitude), r);
+    const visible = (altitude) => altitude + astronomy_exports.refraction(altitude) > -0.27;
+    const sunAlt = sky.sun.altitude;
+    const colours = memory ? MEMORY_SKY : skyColours(sunAlt);
+    const skyBright = lum(colours.mid) > 0.33;
+    const hue = tripHue(journey.trip.id);
+    const sunR = Math.max(4, 10 * s), moonR = Math.max(6, 13 * s);
+    const moon = memory ? sky.lastNight?.moon : sky.moon;
+    const prefix = `h${(seedOf(`${journey.trip.id}${options.compact ? "c" : "f"}`) % 1679616).toString(36)}`;
+    return {
+      journey,
+      sky,
+      facts: sky.land,
+      season: sky.season,
+      month: Number(journey.today.slice(5, 7)),
+      seed: journey.trip.id,
+      W,
+      H,
+      yH,
+      top,
+      s,
+      X,
+      Y,
+      bodyY,
+      visible,
+      sunR,
+      moonR,
+      sunPos: { x: X(sky.sun.hourAngle), y: bodyY(sunAlt, sunR) },
+      sunVisible: !memory && visible(sunAlt),
+      moon,
+      moonPos: moon ? { x: X(moon.hourAngle), y: bodyY(moon.altitude, moonR) } : void 0,
+      moonVisible: !!moon && visible(moon.altitude),
+      moonUp: !memory && sky.moon.altitude > 0 && sunAlt < -4 ? 1 : 0,
+      memory,
+      colours,
+      skyBright,
+      skyInk: skyBright ? hex("#16293a") : hex("#eef1ff"),
+      L: memory ? 0 : smooth(-9, 10, sunAlt),
+      hue,
+      hueC: (l, sat = 65) => hsl(hue, sat, l),
+      progress: journeyProgress(journey.dayNumber, journey.dayCount, journey.phase, journey.localHour + journey.localMinute / 60),
+      still: !!options.still,
+      compact: !!options.compact,
+      dark: !!options.dark,
+      tempo: 1.7,
+      id: (name) => `${prefix}${name}`
+    };
+  }
+  function ridge(rand, kind, n) {
+    const spec = { plains: [[0.8, 0.6], [2.1, 0.3], [5, 0.1]], hills: [[1.1, 0.55], [2.6, 0.3], [5.5, 0.15]], mountains: [[1.4, 0.5], [3.1, 0.3], [6.8, 0.2]], dunes: [[1.9, 0.6], [3.7, 0.28], [7.1, 0.12]] }[kind];
+    const comps = spec.map(([f = 1, a = 0]) => ({ f: f * (0.8 + rand() * 0.5), a, ph: rand() * Math.PI * 2 }));
+    const v = [];
+    for (let i = 0; i <= n; i += 1) {
+      const x = i / n;
+      let sum2 = 0;
+      for (const c of comps) {
+        const t = 2 * Math.PI * c.f * x + c.ph;
+        sum2 += kind === "mountains" ? c.a * Math.pow(1 - Math.abs(Math.sin(t / 2)), 1.7) : kind === "dunes" ? c.a * Math.pow((Math.sin(t) + 1) / 2, 2.2) * (1 + 0.3 * Math.sin(t + 0.8)) : c.a * Math.sin(t);
+      }
+      v.push(sum2);
+    }
+    const lo = Math.min(...v), hi = Math.max(...v);
+    return v.map((x) => (x - lo) / (hi - lo || 1));
+  }
+  function smoothPath(pts) {
+    const first = pts[0];
+    if (!first) return "";
+    let d = `M${f1(first[0])} ${f1(first[1])}`;
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const p0 = pts[i - 1] ?? pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] ?? p2;
+      d += ` C${f1(p1[0] + (p2[0] - p0[0]) / 6)} ${f1(p1[1] + (p2[1] - p0[1]) / 6)} ${f1(p2[0] - (p3[0] - p1[0]) / 6)} ${f1(p2[1] - (p3[1] - p1[1]) / 6)} ${f1(p2[0])} ${f1(p2[1])}`;
+    }
+    return d;
+  }
+  var linePath = (pts) => `M${pts.map((p) => `${f1(p[0])} ${f1(p[1])}`).join(" L")}`;
+  function heightAt(pts, x) {
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const a = pts[i], b = pts[i + 1];
+      if (b[0] >= x) {
+        const t = (x - a[0]) / (b[0] - a[0] || 1);
+        return a[1] + (b[1] - a[1]) * t;
+      }
+    }
+    return pts[pts.length - 1]?.[1] ?? 0;
+  }
+  function footGlow(id, x, y, reach, colour, alpha, W) {
+    return `<defs><radialGradient id="${id}" cx="${f1(x)}" cy="${f1(y)}" r="${f1(reach * 0.45)}" gradientUnits="userSpaceOnUse" gradientTransform="translate(${f1(x)} ${f1(y)}) scale(1 .55) translate(${f1(-x)} ${f1(-y)})"><stop offset="0" stop-color="${colour}" stop-opacity="${alpha.toFixed(3)}"/><stop offset="1" stop-color="${colour}" stop-opacity="0"/></radialGradient></defs><rect width="${f1(W)}" height="${f1(y)}" fill="url(#${id})"/>`;
+  }
+
+  // src/presentation/hero/land.ts
+  var DRESS = {
+    desert: ["#e6c38e", "#d6a466", "#b07a45"],
+    dry: ["#ccb48c", "#b08b5c", "#80603b"],
+    green: ["#8fa996", "#5f8466", "#3a5a40"],
+    tropical: ["#7ea88b", "#3f7a52", "#24502f"],
+    cold: ["#a3b4c1", "#6b8494", "#3d5260"]
+  };
+  var TINT = {
+    wet: ["#3d8a4c", [0.18, 0.38, 0.38]],
+    autumn: ["#b86a2e", [0.1, 0.3, 0.26]],
+    spring: ["#8cbc5e", [0.1, 0.28, 0.26]],
+    hot: ["#e6d2a8", [0.18, 0.2, 0.16]]
+  };
+  var AUTUMN = ["#c8702e", "#d99a35", "#a8432a", "#b88a2a", "#c25a2c"].map(hex);
+  var BLOSSOM = ["#f2c3d2", "#f7e3ea", "#eab0c4"].map(hex);
+  var CANOPY = { broad: "#3f6b45", conifer: "#2f5240", palm: "#3e6a3a", acacia: "#5f6b38" };
+  var ROLE_INDEX = { far: 0, mid: 1, near: 2 };
+  var pick = (list, r) => list[Math.floor(r() * list.length)] ?? list[0];
+  function treeKind(f) {
+    if (f.neutral) return null;
+    if (f.dress === "desert") return f.sea ? "palm" : null;
+    if (f.dress === "tropical") return f.sea ? "palm" : "broad";
+    if (f.dress === "cold") return "conifer";
+    if (f.dress === "dry") return f.high ? null : "acacia";
+    if (f.form === "mountains") return "conifer";
+    return "broad";
+  }
+  function drawLand(scene) {
+    const { W, H, yH, s, still, L, colours: sky, hueC, sky: theSky, id, memory, season, facts: f } = scene;
+    const sunAlt = theSky.sun.altitude;
+    const snow = season === "snow";
+    const dress = DRESS[f.dress] ?? DRESS.green;
+    const dunes = f.dress === "desert" && f.form !== "mountains" && !f.built;
+    const farKind = f.neutral ? "plains" : dunes ? "dunes" : f.form;
+    const amp = { plains: 6, hills: 24, mountains: 44, dunes: 16 }[farKind] * s;
+    const hueRgb = hueC(45, 35);
+    const rand = seeded(scene, "journey");
+    const warm = memory ? 0 : sunAlt > -2 ? Math.exp(-(((sunAlt - 3) / 7) ** 2)) * 0.3 : 0;
+    const moonLift = scene.moonUp * 0.1 * theSky.moon.lit;
+    const lightX = scene.sunVisible || !memory && sunAlt > -3 ? scene.sunPos.x : scene.moonVisible && !memory && scene.moonPos ? scene.moonPos.x : W / 2;
+    const lightStrength = memory ? 0 : scene.sunVisible ? smooth(-2, 20, sunAlt) * 0.9 + 0.1 : scene.moonUp ? 0.25 * theSky.moon.lit : 0;
+    let n_ = 0;
+    const uid = (name) => id(`${name}${n_++}`);
+    const lit = (base, ri) => {
+      let col = mix(base, hueRgb, 0.06);
+      const night2 = mix(hex("#0a0f22"), col, 0.16 + moonLift);
+      col = mix(night2, col, L);
+      if (warm > 0) col = mix(col, hex("#e8955a"), warm * [1, 0.8, 0.55][ri]);
+      col = mix(col, sky.hor, [0.6, 0.3, 0.05][ri] * (0.5 + 0.5 * L));
+      if (memory) col = mix(col, [70, 76, 100], 0.25);
+      return col;
+    };
+    const tinted = (ri) => {
+      let col = hex(dress[ri]);
+      const tint = season ? TINT[season] : void 0;
+      if (tint) col = mix(col, hex(tint[0]), tint[1][ri] * (season === "wet" ? f.dress === "desert" ? 0.5 : f.dress === "dry" ? 1.7 : 1 : 1));
+      if (f.terraces) col = mix(col, hex("#4f9a3e"), 0.25);
+      if (snow && ri === 2 && f.form !== "plains") col = mix(col, hex("#e9eef3"), 0.55);
+      if (snow && f.form === "plains") col = mix(col, hex("#eef2f5"), 0.7);
+      return col;
+    };
+    const colour = (role) => lit(tinted(ROLE_INDEX[role]), ROLE_INDEX[role]);
+    const out = [`<g class="sk-land">`];
+    const n = 80;
+    const rim = (topPath, role) => {
+      let rc, ra = 0;
+      if (scene.sunVisible || sunAlt > -4 && !memory) {
+        rc = hex("#ffc58a");
+        ra = smooth(30, 2, sunAlt) * 0.85;
+      } else if (scene.moonVisible && !memory) {
+        rc = hex("#dfe6ff");
+        ra = 0.35 * theSky.moon.lit;
+      }
+      if (!rc || ra < 0.03) return "";
+      const gid = uid(`rim${role}`), c = rgb(rc);
+      return `<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${f1(lightX - W * 0.5)}" y1="0" x2="${f1(lightX + W * 0.5)}" y2="0"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset=".5" stop-color="${c}" stop-opacity="${ra.toFixed(3)}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><path d="${topPath}" fill="none" stroke="url(#${gid})" stroke-width="${f1(1.4 * s)}"/>`;
+    };
+    const facets = (pts, depth, strength) => {
+      if (lightStrength < 0.05) return "";
+      const runs = [];
+      let run = null;
+      for (let i = 0; i < pts.length - 1; i += 1) {
+        const [xa, ya] = pts[i], [xb, yb] = pts[i + 1];
+        const slope = (yb - ya) / (xb - xa || 1), lee = slope > 0 !== lightX > (xa + xb) / 2 && Math.abs(slope) > 0.04;
+        if (lee) {
+          if (!run) {
+            run = { pts: [[xa, ya]], steep: 0 };
+            runs.push(run);
+          }
+          run.pts.push([xb, yb]);
+          run.steep = Math.max(run.steep, Math.abs(slope));
+        } else run = null;
+      }
+      return runs.filter((r) => r.pts.length > 1).map((r) => {
+        const lower = [...r.pts].reverse().map(([x, y]) => `${f1(x)} ${f1(y + depth)}`);
+        const a = Math.min(0.2, 0.05 + r.steep * 0.12) * strength * lightStrength;
+        return `<path d="${linePath(r.pts)} L${lower.join(" L")}Z" fill="#000" fill-opacity="${a.toFixed(3)}"/>`;
+      }).join("");
+    };
+    const ridgeLayer = (role, kind2, base, A, from = -4, to = W + 4, envelope) => {
+      const e = ridge(rand, kind2, n), pts = [];
+      for (let i = 0; i <= n; i += 1) {
+        const x = from + (to - from) * (i / n), env = envelope ? envelope(i / n) : 1;
+        pts.push([x, Math.max(yH, base + (1 - (e[i] ?? 0) * env) * A)]);
+      }
+      const topPath = kind2 === "mountains" ? linePath(pts) : smoothPath(pts);
+      const bottom = envelope ? base + A + 2 : H;
+      const col = colour(role);
+      let fill;
+      const capped = kind2 === "mountains" && role !== "near" && (snow || f.high && role === "far");
+      if (capped || snow && role !== "near") {
+        const white = mix(hex("#f3f6f9"), col, 0.2 + 0.55 * (1 - L));
+        if (capped) {
+          const sid = uid(`snow${role}`);
+          out.push(`<defs><linearGradient id="${sid}" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(base)}" x2="0" y2="${f1(base + A)}"><stop offset="0" stop-color="${rgb(white)}"/><stop offset="${snow ? 0.42 : 0.28}" stop-color="${rgb(white)}"/><stop offset="${snow ? 0.52 : 0.38}" stop-color="${rgb(col)}"/><stop offset="1" stop-color="${rgb(mix(col, BLACK, 0.1))}"/></linearGradient></defs>`);
+          fill = `url(#${sid})`;
+        } else fill = rgb(mix(col, white, 0.68));
+      } else {
+        const gid = uid(`lg${role}`);
+        out.push(`<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(base)}" x2="0" y2="${f1(Math.min(H, base + A + 60 * s))}"><stop offset="0" stop-color="${rgb(mix(col, WHITE, 0.07))}"/><stop offset="1" stop-color="${rgb(mix(col, BLACK, 0.15))}"/></linearGradient></defs>`);
+        fill = `url(#${gid})`;
+      }
+      const heat = role === "far" && season === "hot" && sunAlt > 35 && !memory;
+      out.push(`<path d="${topPath} L${f1(to)} ${f1(bottom)} L${f1(from)} ${f1(bottom)}Z" fill="${fill}"${heat ? ` filter="url(#${id("heat")})"` : ""}/>`);
+      if (kind2 !== "plains") out.push(facets(pts, A * (kind2 === "mountains" ? 1.1 : 0.9), kind2 === "dunes" ? 1.5 : kind2 === "mountains" ? 1.3 : 0.8));
+      out.push(rim(topPath, role));
+      return { pts, col, base, A, topPath, role };
+    };
+    const kind = treeKind(f);
+    const tree = (k, x, y, h, role, r) => {
+      const ri = role === "near" ? 2 : 1;
+      let canopy = lit(mix(tinted(ri), hex(CANOPY[k]), 0.55), ri);
+      const trunk = lit(mix(hex("#4a3a2a"), tinted(ri), 0.3), ri);
+      let bare = false;
+      if (k === "broad" && season === "autumn" && !memory) canopy = lit(pick(AUTUMN, r), ri);
+      if (k === "broad" && season === "spring" && r() < 0.35 && !memory) canopy = lit(pick(BLOSSOM, r), ri);
+      if (k === "broad" && snow) bare = true;
+      if (k === "broad" && season === "wet") canopy = lit(mix(hex(CANOPY.broad), hex("#2f7a3c"), 0.5), ri);
+      const sway = role === "near" && !still ? ` class="sk-sway" style="--d:${((4 + r() * 3) * scene.tempo).toFixed(1)}s;--dl:${(-r() * 6).toFixed(1)}s;--a:${((0.8 + r() * 0.9) * 0.7).toFixed(2)}deg"` : "";
+      const shade = lightX > x ? -1 : 1;
+      let g;
+      if (k === "conifer") {
+        const w = h * 0.34;
+        const snowcap = snow || f.dress === "cold" && (scene.month <= 3 || scene.month >= 11);
+        g = `<path d="M${f1(-w)} 0 L0 ${f1(-h * 0.62)} L${f1(w)} 0Z M${f1(-w * 0.75)} ${f1(-h * 0.36)} L0 ${f1(-h)} L${f1(w * 0.75)} ${f1(-h * 0.36)}Z" fill="${rgb(canopy)}"/><path d="M0 ${f1(-h)} L${f1(shade * w * 0.75)} ${f1(-h * 0.36)} L0 ${f1(-h * 0.36)}Z M0 ${f1(-h * 0.62)} L${f1(shade * w)} 0 L0 0Z" fill="#000" fill-opacity=".12"/>` + (snowcap ? `<path d="M${f1(-w * 0.35)} ${f1(-h * 0.7)} L0 ${f1(-h)} L${f1(w * 0.35)} ${f1(-h * 0.7)}Z" fill="${rgb(lit(hex("#f2f5f8"), ri))}"/>` : "");
+      } else if (k === "palm") {
+        const lean = (r() - 0.5) * h * 0.5, tx = lean, ty = -h;
+        const fronds = [-150, -115, -70, -30, 10, 45].map((a) => {
+          const rad = a * Math.PI / 180, len = h * (0.42 + r() * 0.12), ex = tx + Math.cos(rad) * len, ey = ty + Math.sin(rad) * len * 0.55 + len * 0.35;
+          return `M${f1(tx)} ${f1(ty)} Q${f1(tx + Math.cos(rad) * len * 0.6)} ${f1(ty + Math.sin(rad) * len * 0.6 - len * 0.12)} ${f1(ex)} ${f1(ey)}`;
+        }).join(" ");
+        g = `<path d="M0 0 Q${f1(lean * 0.2)} ${f1(-h * 0.5)} ${f1(tx)} ${f1(ty)}" fill="none" stroke="${rgb(trunk)}" stroke-width="${f1(1.3 * s)}" stroke-linecap="round"/><path d="${fronds}" fill="none" stroke="${rgb(canopy)}" stroke-width="${f1(1.6 * s)}" stroke-linecap="round"/>`;
+      } else if (k === "acacia") {
+        g = `<path d="M0 0 L${f1(h * 0.05)} ${f1(-h * 0.7)} M${f1(h * 0.03)} ${f1(-h * 0.45)} L${f1(-h * 0.25)} ${f1(-h * 0.72)}" stroke="${rgb(trunk)}" stroke-width="${f1(0.9 * s)}" fill="none"/><ellipse cx="0" cy="${f1(-h * 0.76)}" rx="${f1(h * 0.55)}" ry="${f1(h * 0.14)}" fill="${rgb(canopy)}"/>`;
+      } else if (bare) {
+        g = `<path d="M0 0 L0 ${f1(-h * 0.55)} L${f1(-h * 0.25)} ${f1(-h * 0.95)} M0 ${f1(-h * 0.55)} L${f1(h * 0.22)} ${f1(-h * 0.9)} M0 ${f1(-h * 0.7)} L${f1(h * 0.05)} ${f1(-h)}" stroke="${rgb(trunk)}" stroke-width="${f1(0.9 * s)}" fill="none" stroke-linecap="round"/>`;
+      } else {
+        const R = h * 0.3, c = rgb(canopy);
+        g = `<rect x="${f1(-h * 0.04)}" y="${f1(-h * 0.45)}" width="${f1(h * 0.08)}" height="${f1(h * 0.45)}" fill="${rgb(trunk)}"/><circle cx="0" cy="${f1(-h * 0.62)}" r="${f1(R)}" fill="${c}"/><circle cx="${f1(-R * 0.7)}" cy="${f1(-h * 0.5)}" r="${f1(R * 0.75)}" fill="${c}"/><circle cx="${f1(R * 0.7)}" cy="${f1(-h * 0.52)}" r="${f1(R * 0.8)}" fill="${c}"/><circle cx="${f1(shade * R * 0.45)}" cy="${f1(-h * 0.55)}" r="${f1(R * 0.8)}" fill="#000" fill-opacity=".12"/>`;
+      }
+      return `<g transform="translate(${f1(x)} ${f1(y)})"><g${sway}>${g}</g></g>`;
+    };
+    const treesAlong = (layer, density, hMin, hMax, avoidWords = false) => {
+      if (!kind || f.built === "large" || f.built === "mega") return;
+      const r = seeded(scene, `trees${layer.role}`), parts2 = [];
+      const step = (kind === "palm" ? 22 : kind === "acacia" ? 30 : 9) * s;
+      for (let x = -4; x < W + 4; x += step * (0.6 + r() * 0.8)) {
+        if (r() > density) continue;
+        const shrink = avoidWords && x < W * 0.62 ? 0.55 : 1;
+        parts2.push(tree(kind, x, heightAt(layer.pts, x) + 1.5 * s, (hMin + r() * (hMax - hMin)) * s * shrink, layer.role, r));
+      }
+      out.push(parts2.join(""));
+    };
+    const boulders = (layer, count) => {
+      const r = seeded(scene, `boulders${layer.role}`), parts2 = [];
+      const ri = layer.role === "near" ? 2 : 1;
+      const rock = rgb(lit(mix(hex("#b58a5f"), tinted(ri), 0.35), ri)), hi = rgb(lit(mix(hex("#e0bf91"), tinted(ri), 0.2), ri));
+      for (let c = 0; c < count; c += 1) {
+        const x = r() * W, y = heightAt(layer.pts, x) + 2 * s, k = 2 + Math.floor(r() * 3), sc = (layer.role === "near" ? 1.5 : 1) * s;
+        for (let i = 0; i < k; i += 1) {
+          const bx = x + (r() - 0.5) * 14 * sc, rx = (3 + r() * 5) * sc, by = y - rx * 0.4 - (i > 1 ? rx * 0.9 : 0);
+          const hx = (lightX > bx ? 1 : -1) * rx * 0.3;
+          parts2.push(`<ellipse cx="${f1(bx)}" cy="${f1(by)}" rx="${f1(rx)}" ry="${f1(rx * 0.72)}" fill="${rock}"/><ellipse cx="${f1(bx + hx)}" cy="${f1(by - rx * 0.2)}" rx="${f1(rx * 0.6)}" ry="${f1(rx * 0.4)}" fill="${hi}" fill-opacity="${(0.25 + 0.4 * lightStrength).toFixed(2)}"/>`);
+        }
+      }
+      out.push(parts2.join(""));
+    };
+    const fields = (layer) => {
+      const r = seeded(scene, "fields"), parts2 = [];
+      const crop = season === "hot" || season === "autumn" ? lit(hex("#c9a24a"), 2) : season === "spring" || season === "wet" ? lit(hex("#6faa4c"), 2) : snow ? lit(hex("#eef2f5"), 2) : lit(mix(hex("#8fae62"), tinted(2), 0.5), 2);
+      const hedge = rgb(lit(mix(hex("#35543a"), tinted(2), 0.3), 2));
+      let y = layer.base + 6 * s;
+      for (let k = 0; k < 6 && y < H; k += 1) {
+        const h = (5 + k * k * 2.2) * s, tilt = (r() - 0.5) * 6 * s;
+        const fill = k % 2 ? mix(layer.col, crop, 0.45) : mix(layer.col, WHITE, 0.05);
+        parts2.push(`<path d="M-4 ${f1(y)} Q${f1(W / 2)} ${f1(y + tilt)} ${f1(W + 4)} ${f1(y - tilt * 0.5)} L${f1(W + 4)} ${f1(y + h)} Q${f1(W / 2)} ${f1(y + h + tilt)} -4 ${f1(y + h)}Z" fill="${rgb(fill)}"/>`);
+        if (k > 0 && kind) {
+          parts2.push(`<path d="M-4 ${f1(y)} Q${f1(W / 2)} ${f1(y + tilt)} ${f1(W + 4)} ${f1(y - tilt * 0.5)}" stroke="${hedge}" stroke-width="${f1(1.1 * s + k * 0.3)}" fill="none" stroke-opacity=".7"/>`);
+          for (let x = r() * 20; x < W; x += (14 + r() * 26) * s) if (r() < 0.5) parts2.push(`<circle cx="${f1(x)}" cy="${f1(y - (1 + k * 0.6) * s)}" r="${f1((1.5 + k * 0.7) * s)}" fill="${hedge}"/>`);
+        }
+        y += h;
+      }
+      out.push(parts2.join(""));
+    };
+    const terraces = (layer) => {
+      const stroke = rgb(mix(layer.col, BLACK, 0.25)), parts2 = [];
+      for (let k = 1; k <= 9; k += 1) parts2.push(`<path d="${smoothPath(layer.pts.map(([x, y]) => [x, y + k * 3.4 * s]))}" fill="none" stroke="${stroke}" stroke-opacity=".3" stroke-width="${f1(0.9 * s)}"/>`);
+      out.push(parts2.join(""));
+    };
+    const ripples = (layer) => {
+      const r = seeded(scene, "ripples"), parts2 = [], stroke = rgb(mix(layer.col, WHITE, 0.25));
+      for (let k = 0; k < 9; k += 1) {
+        const x = r() * W, y = heightAt(layer.pts, x) + (6 + r() * 30) * s, w = (18 + r() * 30) * s;
+        parts2.push(`<path d="M${f1(x)} ${f1(y)} q${f1(w / 4)} ${f1(-2 * s)} ${f1(w / 2)} 0 t${f1(w / 2)} 0" fill="none" stroke="${stroke}" stroke-opacity=".45" stroke-width="${f1(0.8 * s)}"/>`);
+      }
+      out.push(parts2.join(""));
+    };
+    const mist = (y0) => {
+      if (memory) return;
+      const r = seeded(scene, "mist"), c = rgb(mix(sky.hor, WHITE, 0.5));
+      const parts2 = [`<defs><radialGradient id="${id("mist")}"><stop offset="0" stop-color="${c}" stop-opacity=".55"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>`];
+      for (let k = 0; k < 3; k += 1) {
+        const cx = W * (0.15 + k * 0.35 + (r() - 0.5) * 0.1), cy = y0 + r() * 10 * s, d = 35 + r() * 25, a = (r() < 0.5 ? -1 : 1) * 24 * s;
+        parts2.push(`<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="${f1(W * 0.32)}" ry="${f1(9 * s)}" fill="url(#${id("mist")})"${still ? "" : ` class="sk-mist" style="--d:${d.toFixed(0)}s;--dl:${clockDelay(60, k * 13)}s;--a:${f1(a)}px"`}/>`);
+      }
+      out.push(parts2.join(""));
+    };
+    const night = memory || sunAlt < -2;
+    const windowsOn = memory ? 0.18 : 0.32 * smooth(3, -7, sunAlt);
+    const URBAN = (f.dress === "desert" ? ["#ddc9a3", "#e6d6b8", "#cdb58c", "#d8d0c0"] : f.dress === "cold" ? ["#c9ccd0", "#b3b9c0", "#d6d2c8", "#a9b0b8"] : ["#d2c9bb", "#bdb6aa", "#dacfb9", "#aaa59c", "#cbb79c"]).map(hex);
+    const ROOFS = (f.dress === "cold" ? ["#5d6670", "#6b4a3f", "#4f5860"] : f.dress === "tropical" ? ["#8c4a3a", "#9a5a42", "#6f6a62"] : ["#4b4f57", "#8c4a3a", "#5c5148"]).map(hex);
+    const urban = (ri, r) => lit(mix(pick(URBAN, r), tinted(ri), 0.12), ri);
+    const building = (x, topY, w, base, col, style, r, opts = {}) => {
+      if (topY >= H || base <= topY) return "";
+      const shadeRight = lightX <= x + w / 2;
+      let svg = `<rect x="${f1(x)}" y="${f1(topY)}" width="${f1(w + 0.5)}" height="${f1(base - topY)}" fill="${rgb(col)}"/>`;
+      svg += `<rect x="${f1(shadeRight ? x + w * 0.78 : x)}" y="${f1(topY)}" width="${f1(w * 0.22)}" height="${f1(base - topY)}" fill="#000" fill-opacity="${(0.04 + 0.1 * lightStrength).toFixed(3)}"/>`;
+      const roofCol = opts.roof ? rgb(opts.roof) : rgb(mix(col, BLACK, 0.08));
+      if (style === "gable") svg += `<path d="M${f1(x - 0.5)} ${f1(topY)} L${f1(x + w / 2)} ${f1(topY - w * 0.45)} L${f1(x + w + 1)} ${f1(topY)}Z" fill="${roofCol}"/>`;
+      else svg += `<path d="M${f1(x + w * 0.3)} ${f1(topY)} L${f1(x + w / 2)} ${f1(topY - w * 1.4)} L${f1(x + w * 0.7)} ${f1(topY)}Z" fill="${rgb(col)}"/>`;
+      if (windowsOn > 0.01 && s > 0.45) {
+        const ws = opts.window ?? 1;
+        for (let wy = topY + 2.5 * s * ws; wy < Math.min(base - 2 * s, H - 2); wy += 3.8 * s * ws) {
+          for (let wx = x + 1.6 * s * ws; wx < x + w - 1.6 * s * ws; wx += 3.1 * s * ws) {
+            if (r() < windowsOn) svg += `<rect x="${f1(wx)}" y="${f1(wy)}" width="${f1(1.3 * s * ws)}" height="${f1(1.8 * s * ws)}" fill="${r() < 0.12 ? "#cfe4ff" : "#ffd58f"}" fill-opacity="${memory ? 0.45 : 0.9}"/>`;
+            else {
+              r();
+            }
+          }
+        }
+      }
+      return svg;
+    };
+    const houses = (layer, count, spread4) => {
+      const r = seeded(scene, "town"), x0 = W * (0.4 + r() * 0.25), parts2 = [];
+      const items = [];
+      for (let i = 0; i < count; i += 1) items.push({ x: x0 + (r() - 0.5) * W * spread4, dy: (1 + r() * 14) * s, w: (5 + r() * 5) * s, h: (3.5 + r() * 3.5) * s, tower: i === 3 });
+      items.sort((a, b) => a.dy - b.dy);
+      for (const it of items) {
+        const y = heightAt(layer.pts, it.x) + it.dy, wall = urban(1, r), roof = lit(pick(ROOFS, r), 1);
+        parts2.push(building(it.x, y - (it.tower ? it.h * 2.6 : it.h), it.tower ? it.w * 0.55 : it.w, y + 2 * s, wall, it.tower ? "spire" : "gable", r, { window: 0.6, roof }));
+      }
+      out.push(parts2.join(""));
+    };
+    const lightsAlong = (y, from, to, cars) => {
+      if (!night || s < 0.45) return;
+      const r = seeded(scene, "street"), parts2 = [];
+      parts2.push(`<path d="M${f1(from)} ${f1(y)} L${f1(to)} ${f1(y)}" stroke="#ffcf85" stroke-opacity=".14" stroke-width="${f1(4 * s)}"/>`);
+      let dots = "";
+      for (let x = from; x < to; x += (5 + r() * 4) * s) dots += `M${f1(x)} ${f1(y + (r() - 0.5) * s)}h0`;
+      parts2.push(`<path d="${dots}" stroke="#ffcf85" stroke-opacity="${memory ? 0.4 : 0.9}" stroke-width="${f1(1.8 * s)}" stroke-linecap="round"/>`);
+      if (cars && !still && !memory) {
+        for (let k = 0; k < 5; k += 1) {
+          const right = k % 2 === 0, dur = 14 + r() * 12;
+          parts2.push(`<circle cx="0" cy="${f1(y + (right ? 1 : -1) * 0.8 * s)}" r="${f1(0.9 * s)}" fill="${right ? "#fff6e6" : "#ff6b5a"}" class="sk-drift" style="--d:${dur.toFixed(1)}s;--dl:${clockDelay(dur, k * 5.3)}s;--from:${f1(right ? from - 10 : to + 10)}px;--to:${f1(right ? to + 10 : from - 10)}px"/>`);
+        }
+      }
+      out.push(parts2.join(""));
+    };
+    if (season === "hot" && sunAlt > 35 && !memory) out.push(`<defs><filter id="${id("heat")}" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".012 .18" numOctaves="1" seed="3">${still ? "" : `<animate attributeName="baseFrequency" dur="4s" values=".012 .18;.014 .22;.012 .18" repeatCount="indefinite"/>`}</feTurbulence><feDisplacementMap in="SourceGraphic" scale="${f1(3 * s)}"/></filter></defs>`);
+    const SIZE = { town: 0, city: 1, large: 2, mega: 3 }[f.built ?? "town"];
+    const dense = f.density === "dense", spread3 = f.density === "spread";
+    const tall = f.height === "tall", lowRise = f.height === "low";
+    const MAT = ({
+      tropical: ["#ece3d3", "#ddd2bf", "#d3c8b5", "#e6dac6", "#c9bfae"],
+      desert: ["#eee2c8", "#e2d0ab", "#f2e8d4", "#d8c49e"],
+      dry: ["#e6d6b8", "#d8c6a4", "#ece0c8", "#cfbd9c"],
+      green: ["#dcd6cb", "#cdc5b8", "#bfb8ad", "#d4c4ab", "#c8bba8"],
+      cold: ["#d3d6da", "#bec5cb", "#cdbfb0", "#aeb6bd", "#c9c3b8"]
+    }[f.dress] ?? ["#d6d0c4", "#c4bdb0"]).map(hex);
+    const pitchedLow = f.dress === "cold" || f.dress === "green";
+    const tanks = f.dress === "tropical" || f.dress === "dry" || f.dress === "desert";
+    const ROOF2 = (f.dress === "cold" ? ["#59636d", "#4e7366", "#6b4a3f"] : ["#4b4f57", "#8c4a3a", "#6e5a4a"]).map(hex);
+    const heightScale = [0.3, 0.5, 0.82, 1][SIZE] * (lowRise ? 0.42 : tall ? 1 : f.height === "mid" ? 0.8 : 0.9);
+    const floorsOn = memory ? 0.2 : 0.5 * smooth(3, -7, sunAlt);
+    const STEP = 3.4 * s;
+    let glassId = "";
+    const glass = () => {
+      if (glassId) return glassId;
+      glassId = id("glass");
+      let gTop = night ? hex("#1b2442") : mix(sky.mid, hex("#7f9bb6"), 0.45), gBot = night ? hex("#0c1122") : mix(sky.hor, hex("#3f5468"), 0.55);
+      if (memory) {
+        gTop = mix(gTop, [60, 66, 90], 0.4);
+        gBot = mix(gBot, [30, 34, 50], 0.4);
+      }
+      out.push(`<defs><linearGradient id="${glassId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${rgb(gTop)}"/><stop offset="1" stop-color="${rgb(gBot)}"/></linearGradient></defs>`);
+      return glassId;
+    };
+    const crownFactor = (b) => b.supertall ? 1.62 : b.landmark ? 1.13 : b.kind === "tower" || b.kind === "glass" ? 1.07 : b.kind === "low" && pitchedLow ? 1 + b.w * 0.3 / Math.max(1, b.h) : 1;
+    const drawTower = (b, ri, haze, r) => {
+      const x = b.x, w = b.w, top = b.top, base = Math.min(b.base, H + 2), h = base - top;
+      if (h <= 0 || top >= H) return "";
+      const isGlass = b.kind === "glass", lightRight = lightX > x + w / 2;
+      const col = mix(lit(b.mat, ri), sky.hor, haze), body = isGlass ? `url(#${glass()})` : rgb(col);
+      const p = [`<rect x="${f1(x)}" y="${f1(top)}" width="${f1(w + 0.4)}" height="${f1(h)}" fill="${body}"/>`];
+      if (b.supertall) {
+        for (let k = 1; k <= 3; k += 1) {
+          const inset = w * 0.13 * k, hh = h * 0.12;
+          p.push(`<rect x="${f1(x + inset)}" y="${f1(top - hh * k)}" width="${f1(w - 2 * inset)}" height="${f1(hh + 0.5)}" fill="${body}"/>`);
+        }
+        p.push(`<line x1="${f1(x + w / 2)}" y1="${f1(top - h * 0.36)}" x2="${f1(x + w / 2)}" y2="${f1(top - h * 0.6)}" stroke="${rgb(col)}" stroke-width="${f1(0.9 * s)}"/>`);
+      } else if (b.kind === "tower" || isGlass) {
+        p.push(`<rect x="${f1(x + w * 0.18)}" y="${f1(top - h * 0.06)}" width="${f1(w * 0.64)}" height="${f1(h * 0.06 + 0.5)}" fill="${body}"/>`);
+        if (b.landmark) p.push(`<line x1="${f1(x + w / 2)}" y1="${f1(top - h * 0.06)}" x2="${f1(x + w / 2)}" y2="${f1(top - h * 0.13)}" stroke="${rgb(col)}" stroke-width="${f1(0.8 * s)}"/>`);
+      } else if (b.kind === "low" && pitchedLow) {
+        p.push(`<path d="M${f1(x - 0.4)} ${f1(top)} L${f1(x + w / 2)} ${f1(top - w * 0.3)} L${f1(x + w + 0.8)} ${f1(top)}Z" fill="${rgb(mix(lit(b.roof, ri), sky.hor, haze))}"/>`);
+      } else if (tanks && r() < 0.6) {
+        p.push(`<rect x="${f1(x + w * (0.2 + r() * 0.4))}" y="${f1(top - 2.2 * s)}" width="${f1(Math.max(1.6, w * 0.2))}" height="${f1(2.2 * s)}" rx="${f1(0.5 * s)}" fill="${rgb(mix(col, BLACK, 0.18))}"/>`);
+      }
+      const inLight = night || Math.abs(x + w / 2 - lightX) < W * 0.38;
+      p.push(`<rect x="${f1(lightRight ? x : x + w * 0.76)}" y="${f1(top)}" width="${f1(w * 0.24)}" height="${f1(h)}" fill="#000" fill-opacity="${((0.05 + 0.11 * lightStrength) * (1 - haze * 0.6) * 0.6).toFixed(3)}"/>`);
+      if (isGlass && !night && inLight) p.push(`<rect x="${f1(lightRight ? x + w * 0.82 : x)}" y="${f1(top)}" width="${f1(w * 0.18)}" height="${f1(h)}" fill="#fff" fill-opacity="${(0.04 + 0.16 * lightStrength).toFixed(3)}"/>`);
+      else if (!isGlass && inLight) p.push(`<rect x="${f1(x)}" y="${f1(top)}" width="${f1(w + 0.4)}" height="${f1(0.9 * s)}" fill="#fff" fill-opacity="${(0.06 + 0.16 * lightStrength).toFixed(3)}"/>`);
+      if (s > 0.5 && h > 10 * s && floorsOn > 0.01) {
+        const rows2 = [];
+        for (let y = top + 2.6 * s; y < base - 1.5 * s && y < H; y += STEP) rows2.push(y);
+        const litRows = rows2.filter(() => r() < floorsOn * (1 - haze * 0.5));
+        if (litRows.length) p.push(`<path d="${litRows.map((y) => `M${f1(x + w * 0.12)} ${f1(y)} h${f1(w * 0.76)}`).join("")}" stroke="${isGlass && r() < 0.5 ? "#d6e6ff" : "#ffd58f"}" stroke-opacity="${memory ? 0.4 : 0.85}" stroke-width="${f1(1.5 * s)}" stroke-dasharray="${isGlass ? `${f1(2.6 * s)} ${f1(0.8 * s)}` : `${f1(1.3 * s)} ${f1(1.5 * s)}`}"/>`);
+      }
+      if ((b.landmark || b.supertall) && night) p.push(`<circle cx="${f1(x + w / 2)}" cy="${f1(top - h * (b.supertall ? 0.6 : 0.13))}" r="${f1(1.1 * s)}" fill="#ff5b4a"${still ? "" : ` class="sk-redlight" style="animation-delay:${(-r() * 1.6).toFixed(2)}s"`}/>`);
+      return p.join("");
+    };
+    const centresFor = (from, to, r) => {
+      const span = to - from, n2 = SIZE >= 3 ? 2 : SIZE === 2 ? r() < 0.5 ? 2 : 1 : 1;
+      const width = (SIZE >= 2 ? 0.16 + r() * 0.07 : 0.28) * (dense ? 1.5 : spread3 ? 0.85 : 1);
+      return Array.from({ length: n2 }, (_, i) => ({ x: from + span * (n2 === 1 ? 0.55 + r() * 0.25 : 0.42 + i * 0.36 + (r() - 0.5) * 0.06), w: span * width, h: i === 0 ? 1 : 0.72 + r() * 0.2 }));
+    };
+    const skylineRow = (o) => {
+      const r = seeded(scene, `sky${o.tag}`);
+      const env = (x2) => Math.max(0.04, ...o.centres.map((c) => c.h * Math.exp(-(((x2 - c.x) / c.w) ** 2))));
+      const list = [];
+      let x = o.from, usedTall = false;
+      while (x < o.to) {
+        const big = SIZE >= 2, w = (big ? 6 + r() * 9 : 7 + r() * 10) * s * (o.depth === "front" ? 1 : 0.85);
+        const cx = x + w / 2, e = env(cx), base = o.baseAt(cx), maxH = o.maxAt(cx), limit = base - yH - 2 * s;
+        let h = maxH * (0.08 + 0.92 * Math.pow(e, 1.3)) * (0.6 + 0.4 * r()) * (o.depth === "front" ? 0.5 : o.depth === "rear" ? 0.85 : 1);
+        if (dense && o.depth !== "front") h = Math.max(h, maxH * 0.32 * (0.7 + 0.3 * r()) * Math.min(1, e * 3));
+        const b = { x, w, base, top: 0, h: 0, mat: pick(MAT, r), roof: pick(ROOF2, r), kind: "low" };
+        if (o.depth === "back" && big && !lowRise && e > 0.75 && !usedTall && (tall || r() < 0.4)) {
+          h = maxH;
+          b.landmark = true;
+          b.supertall = tall;
+          usedTall = true;
+        }
+        const rel = h / Math.max(1, maxH);
+        b.kind = b.landmark || rel > 0.5 && !lowRise ? big && (f.dress === "desert" || r() < 0.45) ? "glass" : "tower" : rel > 0.2 ? "mid" : "low";
+        b.h = h;
+        h = clamp(h, 3 * s, limit / crownFactor(b));
+        b.top = base - h;
+        list.push(b);
+        const gap = dense ? 0.45 + r() * 0.25 : spread3 ? 0.9 + r() * 0.9 : 0.6 + r() * 0.42;
+        x += w * gap;
+      }
+      const soft = !night, ri = o.depth === "front" ? 1 : 0;
+      const haze = o.depth === "rear" ? soft ? 0.6 : 0.42 : o.depth === "back" ? soft ? 0.48 : 0.3 : soft ? 0.2 : 0.06;
+      const rr = seeded(scene, `lights${o.tag}`);
+      out.push(list.map((b) => drawTower(b, ri, haze, rr)).join(""));
+      if (spread3 && kind && o.depth === "front") {
+        const tr = seeded(scene, "citytrees"), trees = [];
+        for (let tx = o.from; tx < o.to; tx += (10 + tr() * 16) * s) if (tr() < 0.5) trees.push(tree(kind, tx, o.baseAt(tx) + 1 * s, (6 + tr() * 5) * s, "mid", tr));
+        out.push(trees.join(""));
+      }
+      return list;
+    };
+    const skyline = (from, to, baseAt, maxAt) => {
+      const centres = centresFor(from, to, seeded(scene, "cityplan"));
+      if (dense) skylineRow({ from, to, baseAt: (x) => baseAt(x) - 4 * s, maxAt, centres, depth: "rear", tag: "rear" });
+      skylineRow({ from, to, baseAt: (x) => baseAt(x) - 2 * s, maxAt, centres, depth: "back", tag: "back" });
+      skylineRow({ from, to, baseAt, maxAt, centres, depth: "front", tag: "front" });
+    };
+    const baseHaze = (pts) => {
+      const hz = night ? mix(sky.hor, hex("#f2a35e"), 0.12) : mix(sky.hor, WHITE, 0.25), gid = uid("bh");
+      out.push(`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${rgb(hz)}" stop-opacity="0"/><stop offset="1" stop-color="${rgb(hz)}" stop-opacity="${night ? 0.35 : 0.55}"/></linearGradient></defs>`);
+      out.push(`<path d="${linePath(pts.map(([x, y]) => [x, y - 12 * s]))} L${[...pts].reverse().map(([x, y]) => `${f1(x)} ${f1(y + 1)}`).join(" L")}Z" fill="url(#${gid})"/>`);
+    };
+    const coastCity = () => {
+      const from = W * (dense ? 0.22 : 0.3), to = W + 4;
+      const near01 = (x) => clamp((x - from) / (to - from), 0, 1);
+      const shoreY = (x) => yH + (36 + 18 * near01(x)) * s;
+      const maxAt = (x) => (shoreY(x) - yH - 3 * s) * heightScale;
+      const shore = [];
+      for (let i = 0; i <= 24; i += 1) {
+        const x = from + (to - from) * (i / 24);
+        shore.push([x, shoreY(x)]);
+      }
+      skyline(from, to, shoreY, maxAt);
+      baseHaze(shore);
+      out.push(`<path d="${linePath(shore)} L${[...shore].reverse().map(([x, y]) => `${f1(x)} ${f1(y + 3 * s)}`).join(" L")}Z" fill="${rgb(lit(mix(MAT[0], hex("#54524b"), 0.65), 1))}"/>`);
+      if (!night) out.push(`<path d="${linePath(shore.map(([x, y]) => [x, y + 3 * s]))} L${[...shore].reverse().map(([x, y]) => `${f1(x)} ${f1(y + 11 * s)}`).join(" L")}Z" fill="${rgb(mix(lit(MAT[1], 1), sky.hor, 0.3))}" fill-opacity=".2"/>`);
+      else {
+        const rr = seeded(scene, "reflect");
+        out.push(`<defs><linearGradient id="${id("rf")}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd58f" stop-opacity="${memory ? 0.3 : 0.6}"/><stop offset="1" stop-color="#ffd58f" stop-opacity="0"/></linearGradient></defs>`);
+        for (let i = 0; i < 16; i += 1) {
+          const x = from + rr() * (to - from), d = 1.4 + rr() * 2, dl = -rr() * 3;
+          out.push(`<rect x="${f1(x)}" y="${f1(shoreY(x) + 3 * s)}" width="${f1(1.3 * s)}" height="${f1((6 + rr() * 14) * s)}" fill="url(#${id("rf")})"${still ? "" : ` class="sk-glint" style="--d:${d.toFixed(1)}s;--dl:${dl.toFixed(1)}s"`}/>`);
+        }
+        out.push(`<path d="${linePath(shore.map(([x, y]) => [x, y + 1.5 * s]))}" fill="none" stroke="#ffd08a" stroke-opacity="${memory ? 0.35 : 0.85}" stroke-width="${f1(1.3 * s)}" stroke-dasharray="${f1(0.8 * s)} ${f1(2.4 * s)}" stroke-linecap="round"/>`);
+      }
+      const wallY = (x) => yH + (44 + 24 * smooth(0.22, 0.95, x / W)) * s;
+      const wall = [];
+      for (let i = 0; i <= 24; i += 1) {
+        const x = -4 + (W + 8) * (i / 24);
+        wall.push([x, wallY(x)]);
+      }
+      const stone = lit(mix(MAT[0], hex("#8b8478"), 0.45), 2), gid = id("wall");
+      out.push(`<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(yH + 55 * s)}" x2="0" y2="${H}"><stop offset="0" stop-color="${rgb(mix(stone, WHITE, 0.08))}"/><stop offset=".08" stop-color="${rgb(stone)}"/><stop offset="1" stop-color="${rgb(mix(stone, BLACK, 0.3))}"/></linearGradient></defs>`);
+      out.push(`<path d="${smoothPath(wall)} L${W + 4} ${H} L-4 ${H}Z" fill="url(#${gid})"/>`);
+      const rail2 = rgb(mix(stone, BLACK, 0.4));
+      out.push(`<path d="${smoothPath(wall.map(([x, y]) => [x, y - 4 * s]))}" fill="none" stroke="${rail2}" stroke-opacity=".7" stroke-width="${f1(0.8 * s)}"/>`);
+      let posts = "", lamps = "";
+      for (let x = 2; x < W; x += 7 * s) posts += `M${f1(x)} ${f1(wallY(x) - 4 * s)} V${f1(wallY(x))}`;
+      out.push(`<path d="${posts}" stroke="${rail2}" stroke-opacity=".55" stroke-width="${f1(0.6 * s)}"/>`);
+      for (let x = W * 0.12; x < W; x += 46 * s) {
+        const y = wallY(x);
+        lamps += `<line x1="${f1(x)}" y1="${f1(y)}" x2="${f1(x)}" y2="${f1(y - 15 * s)}" stroke="${rail2}" stroke-width="${f1(0.9 * s)}"/><path d="M${f1(x)} ${f1(y - 15 * s)} q${f1(2.5 * s)} 0 ${f1(3 * s)} ${f1(2 * s)}" fill="none" stroke="${rail2}" stroke-width="${f1(0.9 * s)}"/>`;
+        if (night) lamps += `<circle cx="${f1(x + 3 * s)}" cy="${f1(y - 12.6 * s)}" r="${f1(4.5 * s)}" fill="#ffd08a" fill-opacity="${memory ? 0.06 : 0.14}"/><circle cx="${f1(x + 3 * s)}" cy="${f1(y - 12.6 * s)}" r="${f1(1 * s)}" fill="#fff1cf" fill-opacity="${memory ? 0.5 : 0.95}"/>`;
+      }
+      out.push(lamps);
+      return stone;
+    };
+    const inlandCity = () => {
+      if (f.form !== "plains") {
+        const hills = ridgeLayer("far", farKind, yH, amp * 0.8);
+        treesAlong(hills, 0.5, 2, 4);
+      }
+      const base = yH + 58 * s, maxH = (base - yH - 3 * s) * heightScale;
+      skyline(-4, W + 4, () => base, () => maxH);
+      baseHaze([[-4, base], [W + 4, base]]);
+      out.push(`<rect x="-4" y="${f1(base)}" width="${W + 8}" height="${f1(16 * s)}" fill="${rgb(lit(mix(MAT[1], hex("#4a4842"), 0.6), 1))}"/>`);
+      lightsAlong(base + 3 * s, -2, W + 2, true);
+      const nr = seeded(scene, "nearroofs"), roofCol = lit(mix(MAT[1], hex("#3e3c38"), 0.55), 2);
+      let x = -4, d = `M-4 ${H}`, edge = "";
+      const tankMarks = [];
+      while (x < W + 4) {
+        const w = (16 + nr() * 26) * s, y = yH + (38 + 34 * smooth(0.3, 0.72, (x + w / 2) / W) + nr() * 7) * s;
+        const seg = pitchedLow && nr() < 0.5 ? ` L${f1(x)} ${f1(y)} L${f1(x + w / 2)} ${f1(y - w * 0.22)} L${f1(x + w)} ${f1(y)}` : ` L${f1(x)} ${f1(y)} L${f1(x + w)} ${f1(y)}`;
+        d += seg;
+        edge += (edge ? "" : `M${f1(x)} ${f1(y)}`) + seg;
+        if (tanks && nr() < 0.4) tankMarks.push(`<rect x="${f1(x + w * 0.5)}" y="${f1(y - 3 * s)}" width="${f1(3 * s)}" height="${f1(3 * s)}" rx="${f1(0.6 * s)}" fill="${rgb(mix(roofCol, BLACK, 0.15))}"/>`);
+        x += w;
+      }
+      out.push(tankMarks.join(""));
+      const tr = seeded(scene, "streettrees"), streetTree = f.dress === "cold" ? "conifer" : f.dress === "desert" ? "palm" : "broad";
+      const trees = [];
+      for (let tx2 = W * 0.4; tx2 < W + 4; tx2 += (9 + tr() * 14) * s) if (tr() < 0.55) trees.push(tree(streetTree, tx2, base + (15 + tr() * 2) * s, (8 + tr() * 6) * s, "mid", tr));
+      out.push(trees.join(""));
+      out.push(`<path d="${d} L${W + 4} ${H}Z" fill="${rgb(roofCol)}"/><path d="${edge}" fill="none" stroke="#fff" stroke-opacity="${(0.05 + 0.12 * lightStrength).toFixed(3)}" stroke-width="${f1(0.9 * s)}"/>`);
+      const tx = seeded(scene, "roofmarks");
+      let lines = "", seams = "";
+      for (let k = 0; k < 26; k += 1) {
+        const x0 = tx() * W, y0 = yH + (80 + tx() * 50) * s, w0 = (10 + tx() * 26) * s;
+        lines += `M${f1(x0)} ${f1(y0)} h${f1(w0)}`;
+        if (tx() < 0.6) seams += `M${f1(x0)} ${f1(y0)} v${f1((6 + tx() * 14) * s)}`;
+      }
+      out.push(`<defs><linearGradient id="${id("fade")}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset=".6" stop-color="#fff" stop-opacity="1"/></linearGradient><mask id="${id("fm")}"><rect width="${W}" height="${H}" fill="url(#${id("fade")})"/></mask></defs>`);
+      out.push(`<g mask="url(#${id("fm")})"><path d="${lines}" stroke="#fff" stroke-opacity="${(0.05 + 0.08 * lightStrength).toFixed(3)}" stroke-width="${f1(0.8 * s)}"/><path d="${seams}" stroke="#000" stroke-opacity=".12" stroke-width="${f1(0.8 * s)}"/></g>`);
+      if (night && s > 0.5) {
+        const wr = seeded(scene, "nearwin");
+        let wins = "";
+        for (let k = 0; k < 10; k += 1) {
+          const wx = W * (0.62 + wr() * 0.36), wy = yH + (86 + wr() * 30) * s;
+          wins += `M${f1(wx)} ${f1(wy)} h${f1((6 + wr() * 10) * s)}`;
+        }
+        out.push(`<path d="${wins}" stroke="#ffd58f" stroke-opacity="${memory ? 0.35 : 0.75}" stroke-width="${f1(1.5 * s)}" stroke-dasharray="${f1(1.3 * s)} ${f1(1.6 * s)}"/>`);
+      }
+      return roofCol;
+    };
+    let near;
+    const city = f.built && f.built !== "town";
+    if (f.sea) {
+      const seaBottom = yH + 46 * s;
+      const water = mix(sky.hor, sky.mid, 0.35), deep = mix(mix(sky.mid, hex("#0d2e40"), 0.45), hex("#06091a"), 1 - L);
+      out.push(`<defs><linearGradient id="${id("sea")}" x1="0" y1="${yH}" x2="0" y2="${f1(seaBottom)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${rgb(memory ? mix(sky.hor, [40, 45, 70], 0.3) : water)}"/><stop offset="1" stop-color="${rgb(memory ? hex("#121833") : deep)}"/></linearGradient></defs><rect x="0" y="${yH}" width="${W}" height="${f1(H - yH)}" fill="url(#${id("sea")})"/>`);
+      const sr = seeded(scene, "swell"), swell = rgb(mix(water, WHITE, 0.35));
+      for (let k = 0; k < 9; k += 1) {
+        const t = (k + 1) / 10, y = yH + 3 * s + t * t * (seaBottom - yH - 6 * s), w = (30 + t * 90) * s, x = sr() * (W - w);
+        const d = (5 + sr() * 4) * scene.tempo, dl = -sr() * 6;
+        out.push(`<path d="M${f1(x)} ${f1(y)} h${f1(w)}" stroke="${swell}" stroke-opacity="${(0.25 + 0.2 * L).toFixed(2)}" stroke-width="${f1((0.6 + t) * s)}" stroke-linecap="round"${still ? "" : ` class="sk-swell" style="--d:${d.toFixed(1)}s;--dl:${dl.toFixed(1)}s;--a:${f1((3 + t * 6) * s)}px"`}/>`);
+      }
+      const body = scene.sunVisible && sunAlt < 60 ? { x: scene.sunPos.x, col: sunAlt < 10 ? "#ffd2a0" : "#fff6e0", a: 0.9 } : scene.moonVisible && scene.moonPos && !memory && sunAlt < -4 ? { x: scene.moonPos.x, col: "#e6ecff", a: 0.55 * theSky.moon.lit + 0.15 } : null;
+      if (body && body.x > -10 && body.x < W + 10) {
+        const g = seeded(scene, `glint${Math.floor(body.x)}`);
+        for (let i = 0; i < 16; i += 1) {
+          const t = i / 16, y = yH + 2 * s + t * (seaBottom - yH - 6 * s), half = (2 + t * 13 + g() * 4) * s, dx = (g() - 0.5) * 6 * s * (1 + t);
+          const op = body.a * (0.5 + 0.5 * g()), d = (1 + g() * 1.6) * 1.5, dl = -g() * 2;
+          out.push(`<rect x="${f1(body.x + dx - half)}" y="${f1(y)}" width="${f1(half * 2)}" height="${f1(Math.max(0.8, 1.1 * s))}" rx="1" fill="${body.col}" fill-opacity="${op.toFixed(2)}"${still ? "" : ` class="sk-glint" style="--d:${d.toFixed(2)}s;--dl:${dl.toFixed(2)}s"`}/>`);
+        }
+      }
+      if (!memory && sunAlt > 2 && s > 0.6) {
+        const dur = 260, y = yH + 14 * s, sail = rgb(lit(hex("#f4efe4"), 1)), hull = rgb(lit(hex("#3a3a40"), 1));
+        out.push(`<g${still ? ` transform="translate(${f1(W * 0.3)} 0)"` : ` class="sk-drift" style="--d:${dur}s;--dl:${clockDelay(dur)}s;--from:-20px;--to:${f1(W + 20)}px"`}><path d="M0 ${f1(y)} l${f1(3 * s)} ${f1(-8 * s)} l0 ${f1(8 * s)}Z" fill="${sail}"/><path d="M${f1(-1.5 * s)} ${f1(y + 0.5 * s)} h${f1(7 * s)} l${f1(-1.2 * s)} ${f1(1.5 * s)} h${f1(-4.6 * s)}Z" fill="${hull}"/></g>`);
+      }
+      const left = rand() < 0.5;
+      if (f.form !== "plains") {
+        const hills = ridgeLayer("far", farKind, yH + 1, 26 * s, left ? W * 0.45 : -4, left ? W + 4 : W * 0.55, (t) => left ? smooth(0, 0.5, t) : 1 - smooth(0.5, 1, t));
+        if (kind === "conifer") treesAlong(hills, 0.7, 3, 6);
+      }
+      if (city) near = coastCity();
+      else {
+        const shore = ridgeLayer("near", dunes ? "dunes" : "plains", seaBottom, 14 * s);
+        out.push(`<path d="${shore.topPath}" fill="none" stroke="#ffffff" stroke-opacity="${(0.25 + 0.3 * L).toFixed(2)}" stroke-width="${f1(1.2 * s)}" stroke-dasharray="${f1(10 * s)} ${f1(6 * s)}"${still ? "" : ` class="sk-lap"`}/>`);
+        if (f.built === "town") houses(shore, 10, 0.3);
+        else treesAlong(shore, kind === "palm" ? 0.75 : 0.5, kind === "palm" ? 16 : 10, kind === "palm" ? 26 : 18, true);
+        near = shore.col;
+      }
+    } else if (city) {
+      near = inlandCity();
+    } else {
+      const far = ridgeLayer("far", farKind, yH, amp);
+      out.push(`<defs><linearGradient id="${id("hz")}" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(yH - 6 * s)}" x2="0" y2="${f1(yH + 30 * s)}"><stop offset="0" stop-color="${rgb(sky.hor)}" stop-opacity="0"/><stop offset=".35" stop-color="${rgb(sky.hor)}" stop-opacity="${(0.32 + 0.1 * L).toFixed(2)}"/><stop offset="1" stop-color="${rgb(sky.hor)}" stop-opacity="0"/></linearGradient></defs><rect x="0" y="${f1(yH - 6 * s)}" width="${W}" height="${f1(36 * s)}" fill="url(#${id("hz")})"/>`);
+      if (kind === "conifer" && f.form === "mountains") treesAlong(far, 0.45, 2, 4);
+      if ((f.form === "hills" || f.form === "mountains") && (season === "wet" || sunAlt > -6 && sunAlt < 9 || f.terraces)) mist(yH + 18 * s);
+      const mid = ridgeLayer("mid", farKind === "mountains" ? "hills" : farKind, yH + 22 * s, Math.max(10 * s, amp * 0.75));
+      if (f.terraces) terraces(mid);
+      if (f.boulders) boulders(mid, 7);
+      if (f.built === "town") houses(mid, 18, 0.36);
+      if (kind && kind !== "palm") treesAlong(mid, kind === "acacia" ? 0.25 : f.dress === "cold" || f.dress === "green" || f.dress === "tropical" ? 0.75 : 0.4, 4, 8);
+      const ground = ridgeLayer("near", dunes ? "dunes" : f.form === "plains" || f.neutral ? "plains" : "hills", yH + 60 * s, 18 * s);
+      if (f.form === "plains" && !dunes && !f.neutral) fields(ground);
+      if (f.terraces) terraces(ground);
+      if (dunes) ripples(ground);
+      if (f.boulders) boulders(ground, 4);
+      if (kind) treesAlong(ground, kind === "acacia" ? 0.25 : 0.5, 12, 20, true);
+      near = ground.col;
+    }
+    out.push(`</g>`);
+    return { svg: out.join(""), nearColour: near };
+  }
+
+  // src/presentation/hero/life.ts
+  function drawLife(scene) {
+    const { W, H, yH, s, sky, season, facts: f, memory, still } = scene;
+    if (memory || still) return `<g class="sk-life"></g>`;
+    const sunAlt = sky.sun.altitude, r = seeded(scene, "life"), html2 = [];
+    const humid = f.dress === "tropical" || season === "wet" || f.dress === "green" && season !== "snow" && season !== "autumn";
+    const wander = (amp, ampY, d) => `class="sk-wander" style="--d:${d.toFixed(1)}s;--dl:${(-r() * d).toFixed(1)}s;--x1:${f1((r() - 0.5) * amp)}px;--y1:${f1((r() - 0.5) * ampY)}px;--x2:${f1((r() - 0.5) * amp)}px;--y2:${f1((r() - 0.5) * ampY)}px;--x3:${f1((r() - 0.5) * amp)}px;--y3:${f1((r() - 0.5) * ampY)}px"`;
+    if (sunAlt < -5 && humid && !f.built) {
+      for (let i = 0; i < 9; i += 1) {
+        const x = W * (0.35 + r() * 0.6), y = yH + (8 + r() * 60) * s, d = (8 + r() * 8) * scene.tempo;
+        html2.push(`<g transform="translate(${f1(x)} ${f1(y)})"><g ${wander(30 * s, 16 * s, d)}><g class="sk-blink" style="--d:${(1.8 + r() * 2.4).toFixed(1)}s;--dl:${(-r() * 4).toFixed(1)}s"><circle r="${f1(3.2 * s)}" fill="#e8ff9a" fill-opacity=".25"/><circle r="${f1(1 * s)}" fill="#f4ffc4"/></g></g></g>`);
+      }
+    }
+    if (sunAlt > 8 && (season === "spring" || season === "wet" || f.dress === "tropical" && season !== "snow") && !f.built) {
+      for (let i = 0; i < 2; i += 1) {
+        const x = W * (0.4 + r() * 0.5), y = yH + (14 + r() * 40) * s, d = 14 + r() * 8, col = ["#f2c14e", "#f5f1e6", "#e98b5f"][Math.floor(r() * 3)] ?? "#f2c14e";
+        html2.push(`<g transform="translate(${f1(x)} ${f1(y)})"><g ${wander(70 * s, 24 * s, d)}><g class="sk-flap" style="--d:.18s"><path d="M0 0 C-3 -3 -4 -1 -3 1 C-2 2 -1 1 0 0Z M0 0 C3 -3 4 -1 3 1 C2 2 1 1 0 0Z" fill="${col}" transform="scale(${f1(1.3 * s)})"/></g></g></g>`);
+      }
+    }
+    if (sunAlt > 5 && (season === "hot" || season === "spring" || f.dress === "dry" || f.dress === "desert")) {
+      for (let i = 0; i < 9; i += 1) {
+        const x = clamp(scene.sunPos.x + (r() - 0.5) * W * 0.6, 0, W), y = yH - r() * 60 * s, d = 7 + r() * 6;
+        html2.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1((0.5 + r() * 0.7) * s)}" fill="#fff8e0" class="sk-rise" style="--d:${d.toFixed(1)}s;--dl:${(-r() * d).toFixed(1)}s;--o:${(0.35 + r() * 0.4).toFixed(2)};--x1:${f1((r() - 0.3) * 20 * s)}px;--y1:${f1(-(20 + r() * 40) * s)}px"/>`);
+      }
+    }
+    if (season === "snow" && sunAlt > 3) {
+      for (let i = 0; i < 16; i += 1) html2.push(`<circle cx="${f1(r() * W)}" cy="${f1(yH + (4 + r() * 70) * s)}" r="${f1(0.8 * s)}" fill="#fff" class="sk-tw" style="--d:${(1 + r() * 2).toFixed(1)}s;--dl:${(-r() * 3).toFixed(1)}s"/>`);
+    }
+    if (sky.falling === "rain") {
+      const rr = seeded(scene, `rain${scene.journey.today}`), night = sunAlt < -4;
+      let d = "";
+      const drops = [];
+      for (let i = 0; i < 34; i += 1) {
+        const x = rr() * (W + 40 * s) - 20 * s, len = (7 + rr() * 7) * s, dur = 1.3 + rr() * 0.7;
+        drops.push(`<path d="M${f1(x)} ${f1(-len)} l${f1(-len * 0.12)} ${f1(len)}" class="sk-fall" style="--d:${dur.toFixed(2)}s;--dl:${(-rr() * dur).toFixed(2)}s;--x1:${f1(-H * 0.12)}px;--y1:${f1(H + 2 * len)}px"/>`);
+      }
+      d = drops.join("");
+      html2.push(`<g stroke="#e6eef6" stroke-opacity="${night ? 0.22 : 0.34}" stroke-width="${f1(0.7 * s)}" stroke-linecap="round" fill="none">${d}</g>`);
+    } else if (sky.falling === "snow") {
+      const rr = seeded(scene, `snow${scene.journey.today}`);
+      const flakes = [];
+      for (let i = 0; i < 40; i += 1) {
+        const x = rr() * W, dur = 9 + rr() * 6, size = (0.7 + rr() * 0.9) * s;
+        flakes.push(`<circle cx="${f1(x)}" cy="${f1(-4 * s)}" r="${f1(size)}" class="sk-fall" style="--d:${dur.toFixed(1)}s;--dl:${(-rr() * dur).toFixed(1)}s;--x1:${f1((rr() - 0.5) * 40 * s)}px;--y1:${f1(H + 8 * s)}px"/>`);
+      }
+      html2.push(`<g fill="#fff" fill-opacity=".8">${flakes.join("")}</g>`);
+    }
+    return `<g class="sk-life">${html2.join("")}</g>`;
+  }
+  function drifts(scene) {
+    if (scene.memory || scene.still) return void 0;
+    if (scene.season === "autumn" && treeKind(scene.facts) === "broad") return "autumn";
+    if (scene.season === "spring") return "spring";
+    return void 0;
+  }
+  function birdsFly(scene) {
+    const alt = scene.sky.sun.altitude;
+    return !scene.memory && !scene.still && alt > -4 && alt < 14;
+  }
+
+  // src/presentation/hero/sky-layer.ts
+  function cityGlow(scene) {
+    const built = scene.facts.built;
+    return built ? { mega: 0.3, large: 0.26, city: 0.16, town: 0.08 }[built] : 0;
+  }
+  function drawSky(scene) {
+    const { W, H, yH, top, s, sky, colours, memory, id, journey } = scene;
+    const sunAlt = sky.sun.altitude;
+    const out = [];
+    out.push(`<defs><linearGradient id="${id("sky")}" x1="0" y1="0" x2="0" y2="${yH}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${rgb(colours.top)}"/><stop offset=".62" stop-color="${rgb(colours.mid)}"/><stop offset="1" stop-color="${rgb(colours.hor)}"/></linearGradient><clipPath id="${id("clip")}"><rect width="${W}" height="${yH}"/></clipPath></defs>`);
+    out.push(`<rect width="${W}" height="${H}" fill="url(#${id("sky")})"/>`);
+    if (!memory && sunAlt > -16 && sunAlt < 25) {
+      const g = Math.exp(-(((sunAlt - 1.5) / (sunAlt < 1.5 ? 6.5 : 9)) ** 2)) * 0.8;
+      const col = rgb(sunAlt < -3 ? hex("#e07a8c") : hex("#ffa36b"));
+      const gx = clamp(scene.sunPos.x, -W * 0.15, W * 1.15);
+      out.push(`<defs><radialGradient id="${id("tw")}" cx="${f1(gx)}" cy="${yH}" r="${f1(W * 0.75)}" gradientUnits="userSpaceOnUse" gradientTransform="translate(${f1(gx)} ${yH}) scale(1 .62) translate(${f1(-gx)} ${-yH})"><stop offset="0" stop-color="${col}" stop-opacity="${g.toFixed(3)}"/><stop offset=".45" stop-color="${col}" stop-opacity="${(g * 0.35).toFixed(3)}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient></defs><rect width="${W}" height="${yH}" fill="url(#${id("tw")})"/>`);
+    }
+    const glow = cityGlow(scene);
+    if (glow && sunAlt < -4) out.push(footGlow(id("cg"), W / 2, yH, W * 2.2, rgb(hex("#f2a35e")), glow * (memory ? 0.4 : 1) * smooth(-4, -10, sunAlt), W));
+    if (journey.phase === "before") out.push(footGlow(id("b"), 0, yH, W, rgb(scene.hueC(62)), 0.55 * clamp(1 - (journey.daysUntil ?? 30) / 30, 0, 1), W));
+    if (journey.phase === "return") out.push(footGlow(id("l"), W, yH, W, rgb(scene.hueC(62)), 0.35, W));
+    const v = memory ? 1 : smooth(4, 14, -sunAlt);
+    if (v > 0.01) {
+      const r = seeded(scene, "stars");
+      const pollution = 1 - glow * 1.8;
+      const faint = [];
+      out.push(`<g class="sk-stars" opacity="${v.toFixed(3)}">`);
+      [[70, 0.45, 0.75, 0.55], [34, 0.8, 1.1, 0.75], [12, 1.2, 1.6, 0.95]].forEach(([n, r0, r1, op], layer) => {
+        const dim = (layer === 0 ? 1 - 0.6 * sky.moon.lit * scene.moonUp : 1) * (layer < 2 ? pollution : 1);
+        for (let i = 0; i < n; i += 1) {
+          const x = r() * W, y = top * 0.4 + r() * (yH - top * 0.4 - 6 * s), size = (r0 + r() * (r1 - r0)) * Math.max(0.7, s);
+          const tint = r(), col = tint < 0.2 ? "#dfe8ff" : tint > 0.88 ? "#fff0d8" : "#fff";
+          const twinkles = r() < 0.35;
+          const d = (3 + r() * 6) * scene.tempo, dl = -r() * 8;
+          const dot = `<circle cx="${f1(x)}" cy="${f1(y)}" r="${size.toFixed(2)}" fill="${col}" fill-opacity="${(op * dim).toFixed(2)}"`;
+          if (scene.still || !twinkles) faint.push(`${dot}/>`);
+          else out.push(`${dot} class="sk-tw" style="--d:${d.toFixed(1)}s;--dl:${dl.toFixed(1)}s"/>`);
+        }
+      });
+      out.push(faint.join(""), `</g>`);
+    }
+    out.push(`<g class="sk-meteors" clip-path="url(#${id("clip")})"></g>`);
+    if (scene.moonUp && scene.moonVisible && scene.moonPos) {
+      out.push(`<defs><radialGradient id="${id("mg")}"><stop offset="0" stop-color="#c9d4ff" stop-opacity="${(0.22 * sky.moon.lit).toFixed(3)}"/><stop offset="1" stop-color="#c9d4ff" stop-opacity="0"/></radialGradient></defs><circle cx="${f1(scene.moonPos.x)}" cy="${f1(scene.moonPos.y)}" r="${f1(80 * s)}" fill="url(#${id("mg")})" clip-path="url(#${id("clip")})"/>`);
+    }
+    const cloudLayer = memory ? { defs: "", html: "" } : clouds(scene);
+    out.push(cloudLayer.defs);
+    return { svg: out.join(""), clouds: cloudLayer.html };
+  }
+  function clouds(scene) {
+    const { W, yH, top, s, sky, id, still, facts, season } = scene, sunAlt = sky.sun.altitude;
+    const r = seeded(scene, "clouds");
+    let n = facts.dress === "desert" ? 1 : facts.dress === "dry" ? 2 : 3, a = facts.dress === "desert" ? 0.32 : 0.5, low = 0;
+    if (season === "wet") {
+      n = 5;
+      a *= 1.35;
+      low = 1;
+    }
+    if (season === "hot") a *= 0.7;
+    let col, under, ua;
+    if (sunAlt > 12) {
+      col = "#ffffff";
+      under = season === "wet" ? "#9aa6b4" : "#e8eef4";
+      ua = season === "wet" ? 0.8 : 0.4;
+    } else if (sunAlt > -2) {
+      col = "#fff1e2";
+      under = "#f29d7a";
+      ua = 0.75;
+    } else if (sunAlt > -10) {
+      col = "#cf95a8";
+      under = "#7d6a9a";
+      ua = 0.5;
+      a *= 0.7;
+    } else {
+      col = scene.moonUp ? "#8e9ac2" : "#5f6a92";
+      under = col;
+      ua = 0.3;
+      a *= scene.moonUp ? 0.32 : 0.2;
+    }
+    const c = rgb(hex(col)), u = rgb(hex(under));
+    const defs = `<defs><radialGradient id="${id("cp")}"><stop offset="0" stop-color="${c}" stop-opacity="${a.toFixed(3)}"/><stop offset=".55" stop-color="${c}" stop-opacity="${(a * 0.55).toFixed(3)}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient><radialGradient id="${id("cu")}"><stop offset="0" stop-color="${u}" stop-opacity="${(a * ua).toFixed(3)}"/><stop offset="1" stop-color="${u}" stop-opacity="0"/></radialGradient></defs>`;
+    const layers = [];
+    for (let i = 0; i < n; i += 1) {
+      const w = (70 + r() * 70) * s * (1 + low * 0.4), cy = top + 14 * s + r() * (yH * (low ? 0.4 : 0.55) - top) + low * 20 * s;
+      const dur = (120 + r() * 90) * 1.4, off = r() * dur, x0 = -w, span = W + 2 * w;
+      const sx = r() * W;
+      const puffs = [];
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let k = 0; k < 5 + low; k += 1) {
+        const px = -w / 2 + (k + 0.5) * (w / (5 + low)) + (r() - 0.5) * 6 * s, py = cy + (r() - 0.5) * 6 * s - Math.sin((k + 0.5) / 5 * Math.PI) * 7 * s;
+        const rx = (16 + r() * 14) * s * (1 + low * 0.2), ry = rx * (0.55 + r() * 0.2);
+        puffs.push(`<ellipse cx="${f1(px)}" cy="${f1(py + ry * 0.35)}" rx="${f1(rx * 1.1)}" ry="${f1(ry * 0.8)}" fill="url(#${id("cu")})"/><ellipse cx="${f1(px)}" cy="${f1(py)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="url(#${id("cp")})"/>`);
+        minX = Math.min(minX, px - rx * 1.1);
+        maxX = Math.max(maxX, px + rx * 1.1);
+        minY = Math.min(minY, py - ry);
+        maxY = Math.max(maxY, py + ry * 1.15);
+      }
+      const bw = maxX - minX, bh = maxY - minY;
+      const place = `left:${f1(minX)}px;top:${f1(minY)}px;width:${f1(bw)}px;height:${f1(bh)}px`;
+      const move = still ? `transform:translateX(${f1(sx)}px)` : `--d:${dur.toFixed(0)}s;--dl:${clockDelay(dur, off)}s;--from:${f1(x0)}px;--to:${f1(x0 + span)}px`;
+      layers.push(`<svg class="hero__cloud${still ? "" : " sk-drift"}" style="${place};${move}" viewBox="${f1(minX)} ${f1(minY)} ${f1(bw)} ${f1(bh)}" aria-hidden="true">${puffs.join("")}</svg>`);
+    }
+    return { defs, html: layers.join("") };
+  }
+
+  // src/presentation/hero/draw.ts
+  var LIGHT_WORDS = "#fbf8f2";
+  var DARK_WORDS = hex("#14202b");
+  function drawHero(journey, options) {
+    const scene = buildScene(journey, options);
+    return graded(makeGrade(scene.memory, journey.sky.sun.altitude), () => {
+      const sky = drawSky(scene);
+      const bow = drawBow(scene);
+      const land = drawLand(scene);
+      const veil = scene.dark ? `<rect width="${scene.W}" height="${scene.H}" fill="#000" fill-opacity=".09"/>` : "";
+      const box = `viewBox="0 0 ${scene.W} ${scene.H}" width="${scene.W}" height="${scene.H}" aria-hidden="true" focusable="false"`;
+      const svg = `<svg class="hero__picture" ${box}>${sky.svg}</svg><div class="hero__clouds" style="height:${scene.yH}px">${sky.clouds}</div><svg class="hero__picture hero__front" ${box}>${bow.svg}${land.svg}${veil}${drawLife(scene)}${drawBodies(scene)}</svg>${drawSun(scene)}`;
+      const ground = land.nearColour;
+      const light = contrast(WHITE, ground) >= contrast(DARK_WORDS, ground);
+      const best = Math.max(contrast(WHITE, ground), contrast(DARK_WORDS, ground));
+      return {
+        scene,
+        svg,
+        ink: light ? LIGHT_WORDS : "#14202b",
+        ...best < 4.5 ? { shade: light ? "0 1px 12px rgb(0 0 0 / .5)" : "0 1px 12px rgb(255 255 255 / .55)" } : {}
+      };
+    });
+  }
+
   // src/presentation/format.ts
   var noon = (date) => Temporal.isoDateAtNoon(date);
   var numberFormats = /* @__PURE__ */ new Map();
@@ -11065,8 +12242,8 @@
     const date = new Date(2e3, 0, 1, hour, minute);
     return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit" }).format(date);
   }
-  function until(instant, now = /* @__PURE__ */ new Date()) {
-    const minutes = Math.round((new Date(instant).getTime() - now.getTime()) / 6e4);
+  function until(instant, now2 = /* @__PURE__ */ new Date()) {
+    const minutes = Math.round((new Date(instant).getTime() - now2.getTime()) / 6e4);
     if (minutes < -1) return "now";
     if (minutes < 1) return "now";
     if (minutes < 60) return `in ${minutes} min`;
@@ -11077,8 +12254,8 @@
     }
     return "";
   }
-  function ago(instant, now = /* @__PURE__ */ new Date()) {
-    const minutes = Math.round((now.getTime() - new Date(instant).getTime()) / 6e4);
+  function ago(instant, now2 = /* @__PURE__ */ new Date()) {
+    const minutes = Math.round((now2.getTime() - new Date(instant).getTime()) / 6e4);
     if (minutes < 1) return "just now";
     if (minutes < 60) return `${minutes} min ago`;
     const hours = Math.round(minutes / 60);
@@ -11090,6 +12267,245 @@
   }
   function plural2(count, one, many = `${one}s`) {
     return `${count} ${count === 1 ? one : many}`;
+  }
+
+  // src/presentation/hero/words.ts
+  function eyebrow(journey) {
+    const place = journey.sky.place.name;
+    const clock2 = localClock(journey.localHour, journey.localMinute);
+    switch (journey.phase) {
+      case "before": {
+        const when2 = journey.daysUntil === 1 ? "Tomorrow" : `In ${journey.daysUntil ?? 0} days`;
+        return place ? `${when2} · ${clock2} in ${place}` : when2;
+      }
+      case "away":
+        return `Day ${journey.dayNumber ?? 1} of ${journey.dayCount} · ${clock2} there`;
+      case "return":
+        return journey.dayCount > 1 ? "Last day · heading home" : "Today";
+      case "after":
+        return journey.daysSince === 1 ? "Back since yesterday" : `Back ${journey.daysSince ?? 0} days`;
+    }
+  }
+
+  // src/presentation/hero/live.ts
+  var models = /* @__PURE__ */ new Map();
+  var measured = {};
+  var scenes = /* @__PURE__ */ new WeakMap();
+  var timers = /* @__PURE__ */ new WeakMap();
+  function baseHeight(size) {
+    if (size === "card") return 260;
+    const wide = window.matchMedia?.("(min-width: 1100px)").matches ? 420 : window.matchMedia?.("(min-width: 760px)").matches ? 380 : 340;
+    return wide;
+  }
+  function heroSize(size) {
+    const page = window.matchMedia?.("(min-width: 1100px)").matches ? 1120 : window.matchMedia?.("(min-width: 760px)").matches ? 1040 : 620;
+    const gutter = window.matchMedia?.("(min-width: 760px)").matches ? 24 : 18;
+    const estimate = Math.round(Math.min(window.innerWidth || 390, page + 2 * gutter) - 2 * gutter);
+    return { width: measured[size] ?? estimate, height: baseHeight(size) };
+  }
+  var looks = /* @__PURE__ */ new Map();
+  function signature(journey, size, width, height) {
+    const minute = Math.floor(journey.sky.at / 6e4);
+    const parts2 = [size, journey.trip.id, width, height, minute, journey.phase, journey.dayNumber ?? "", journey.dayCount, journey.trip.startDate, journey.trip.endDate, document.documentElement.dataset.theme ?? "", reducedMotion()];
+    let hash = 2166136261;
+    for (const ch of parts2.join("|")) {
+      hash ^= ch.charCodeAt(0);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(36);
+  }
+  function freshest(journey, key3) {
+    const known = models.get(key3);
+    if (known && known.sky.at > journey.sky.at && known.phase === journey.phase && known.trip.startDate === journey.trip.startDate && known.trip.endDate === journey.trip.endDate) {
+      return { ...journey, sky: known.sky, localHour: known.localHour, localMinute: known.localMinute };
+    }
+    return journey;
+  }
+  function draws(key3, journey, size, width, height) {
+    const base = baseHeight(size);
+    const picture = drawHero(journey, { width, height, ...height > base ? { skyHeight: Math.round(base * 0.6) } : {}, compact: size === "card", dark: document.documentElement.dataset.theme === "dark", still: reducedMotion() });
+    const look = { sig: signature(journey, size, width, height), ink: picture.ink, ...picture.shade ? { shade: picture.shade } : {}, s: picture.scene.s, width, height };
+    looks.set(key3, look);
+    return { ...look, svg: picture.svg, scene: picture.scene };
+  }
+  function heroLook(journey, size) {
+    const key3 = `${size}:${journey.trip.id}`;
+    const latest = freshest(journey, key3);
+    models.set(key3, latest);
+    const { width } = heroSize(size);
+    const last = looks.get(key3);
+    const height = last && last.width === width ? last.height : baseHeight(size);
+    const sig = signature(latest, size, width, height);
+    const onPage = last?.sig === sig && document.querySelector(`.hero[data-hero="${CSS.escape(key3)}"] .hero__scene[data-sig="${sig}"]`);
+    if (onPage && last) return { ...last, journey: latest };
+    const drawn = draws(key3, latest, size, width, height);
+    return { sig: drawn.sig, ink: drawn.ink, ...drawn.shade ? { shade: drawn.shade } : {}, s: drawn.s, width, height, svg: drawn.svg, journey: latest };
+  }
+  function now(journey) {
+    const at = /* @__PURE__ */ new Date();
+    const sky = selectSky(journey.trip, at, journey.phase);
+    const clock2 = Temporal.zonedParts(at, sky.place.timeZone);
+    return { ...journey, sky, localHour: clock2.hour, localMinute: clock2.minute };
+  }
+  function draw(el, fresh) {
+    const key3 = el.dataset.hero ?? "";
+    const size = key3.startsWith("card") ? "card" : "full";
+    let journey = models.get(key3);
+    if (!journey) return;
+    if (fresh) {
+      journey = now(journey);
+      models.set(key3, journey);
+    }
+    const width = Math.round(el.clientWidth) || heroSize(size).width;
+    measured[size] = width;
+    const base = baseHeight(size);
+    const words2 = el.querySelector(".hero__words");
+    const height = Math.max(base, Math.ceil((words2?.offsetHeight ?? 0) + 18 + 8 + base * 0.6));
+    const scene = el.querySelector(".hero__scene");
+    const drawn = draws(key3, journey, size, width, height);
+    if (scene) {
+      scene.removeAttribute("data-morph-skip");
+      scene.innerHTML = drawn.svg;
+      scene.dataset.sig = drawn.sig;
+    }
+    el.style.height = `${height}px`;
+    el.dataset.w = String(width);
+    if (words2) {
+      words2.style.color = drawn.ink;
+      words2.style.textShadow = drawn.shade ?? "";
+      words2.style.setProperty("--title", `${(42 * drawn.s).toFixed(1)}px`);
+      const brow = words2.querySelector(".hero__eyebrow");
+      if (brow) brow.textContent = eyebrow(journey);
+    }
+    scenes.set(el, drawn.scene);
+    delete el.dataset.stale;
+    schedule(el);
+  }
+  function schedule(el) {
+    for (const t of timers.get(el) ?? []) clearTimeout(t);
+    const list = [];
+    timers.set(el, list);
+    const scene = scenes.get(el);
+    if (!scene || reducedMotion()) return;
+    if (birdsFly(scene)) {
+      const flock = () => {
+        birds(el);
+        list.push(window.setTimeout(flock, 22e3 + Math.random() * 16e3));
+      };
+      list.push(window.setTimeout(flock, 2500 + Math.random() * 4e3));
+    }
+    const season = drifts(scene);
+    if (season) {
+      const drop = () => {
+        drifter(el, season);
+        list.push(window.setTimeout(drop, 7e3 + Math.random() * 7e3));
+      };
+      list.push(window.setTimeout(drop, 1500));
+    }
+  }
+  var quiet = (el) => !el.isConnected || el.classList.contains("is-still") || document.hidden || reducedMotion();
+  function birds(el) {
+    const scene = scenes.get(el), life = el.querySelector(".sk-life");
+    if (!scene || !life || quiet(el)) return;
+    const { W, yH, s, skyBright } = scene, r = rng(Math.random() * 2 ** 32 >>> 0);
+    const n = 3 + Math.floor(r() * 4), y0 = yH * (0.3 + r() * 0.35), right = r() < 0.5;
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    let inner = "";
+    for (let i = 0; i < n; i += 1) inner += `<g transform="translate(${f1((i % 2 ? -1 : 1) * i * 7 * s)} ${f1(i * 4 * s * (r() * 0.6 + 0.7))})"><path class="sk-flap" style="--d:${(0.32 + r() * 0.12).toFixed(2)}s" d="M${f1(-4 * s)} 0 Q${f1(-2 * s)} ${f1(-2.4 * s)} 0 0 Q${f1(2 * s)} ${f1(-2.4 * s)} ${f1(4 * s)} 0" fill="none" stroke="${skyBright ? "#2b2f3a" : "#0d1020"}" stroke-opacity=".75" stroke-width="${f1(0.9 * s)}" stroke-linecap="round"/></g>`;
+    g.innerHTML = inner;
+    life.appendChild(g);
+    const flight = g.animate([
+      { transform: `translate(${right ? -30 : W + 30}px, ${y0}px)` },
+      { transform: `translate(${W / 2}px, ${y0 - 14 * s}px)` },
+      { transform: `translate(${right ? W + 40 : -40}px, ${y0 - 4 * s}px)` }
+    ], { duration: 16e3 + r() * 6e3, easing: "linear" });
+    flight.onfinish = () => g.remove();
+  }
+  function drifter(el, season) {
+    const scene = scenes.get(el), life = el.querySelector(".sk-life");
+    if (!scene || !life || quiet(el)) return;
+    const { W, yH, s } = scene;
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const col = season === "autumn" ? ["#c4733a", "#d99a35", "#a8432a"][Math.floor(Math.random() * 3)] : "#f6c3d4";
+    g.innerHTML = season === "autumn" ? `<path d="M0 -4 C3 -3 4 1 0 4 C-4 1 -3 -3 0 -4Z" fill="${col}" transform="scale(${f1(s)})"/>` : `<ellipse rx="${f1(2.2 * s)}" ry="${f1(1.5 * s)}" fill="${col}"/>`;
+    life.appendChild(g);
+    const y0 = yH * (0.25 + Math.random() * 0.4), fromRight = Math.random() < 0.4;
+    const xs = fromRight ? [W + 12, W * 0.7, W * 0.38, -12] : [-12, W * 0.3, W * 0.62, W + 12];
+    const fall = g.animate(xs.map((x, i) => ({ transform: `translate(${x}px, ${y0 + i * 18 * s + (i % 2 ? -8 : 6) * s}px) rotate(${i * 150}deg)` })), { duration: 9e3 + Math.random() * 3e3, easing: "ease-in-out" });
+    fall.onfinish = () => g.remove();
+  }
+  function makeGrain() {
+    try {
+      const n = 180, canvas = document.createElement("canvas");
+      canvas.width = canvas.height = n;
+      const g = canvas.getContext("2d");
+      if (!g) return;
+      const img = g.createImageData(n, n), r = rng(11);
+      for (let i = 0; i < img.data.length; i += 4) {
+        const v = r() < 0.5 ? 0 : 255;
+        img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+        img.data[i + 3] = Math.round(r() * r() * r() * 26);
+      }
+      g.putImageData(img, 0, 0);
+      document.documentElement.style.setProperty("--grain", `url(${canvas.toDataURL()})`);
+    } catch {
+    }
+  }
+  function startHeroes(stage) {
+    makeGrain();
+    const seen = /* @__PURE__ */ new WeakSet();
+    const visible = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const el = entry.target;
+        if (entry.isIntersecting && el.dataset.stale) draw(el, true);
+      }
+    }) : void 0;
+    let queued = false;
+    const scan2 = () => {
+      queued = false;
+      stage.querySelectorAll(".hero[data-hero]").forEach((el) => {
+        const width = Math.round(el.clientWidth);
+        const wrong = Math.abs(width - Number(el.dataset.w)) > 1;
+        const words2 = el.querySelector(".hero__words");
+        const crowded = !!words2 && words2.offsetHeight + 26 > el.clientHeight * 0.4 + 1;
+        const first = !seen.has(el);
+        if (first) {
+          seen.add(el);
+          visible?.observe(el);
+        }
+        if (wrong || crowded) draw(el, false);
+        else if (first) adopt(el);
+      });
+    };
+    const rescan = () => {
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(scan2);
+      }
+    };
+    new MutationObserver(rescan).observe(stage, { childList: true, subtree: true });
+    window.addEventListener("resize", rescan);
+    new MutationObserver(() => stage.querySelectorAll(".hero[data-hero]").forEach((el) => draw(el, false))).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    const tick = () => {
+      stage.querySelectorAll(".hero[data-hero]").forEach((el) => {
+        if (document.hidden || el.classList.contains("is-still")) el.dataset.stale = "1";
+        else draw(el, true);
+      });
+      window.setTimeout(tick, 6e4 - Date.now() % 6e4 + 50);
+    };
+    window.setTimeout(tick, 6e4 - Date.now() % 6e4 + 50);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) stage.querySelectorAll(".hero[data-stale]").forEach((el) => {
+        if (!el.classList.contains("is-still")) draw(el, true);
+      });
+    });
+  }
+  function adopt(el) {
+    const key3 = el.dataset.hero ?? "", journey = models.get(key3);
+    if (!journey) return;
+    const size = key3.startsWith("card") ? "card" : "full";
+    scenes.set(el, buildScene(journey, { width: Number(el.dataset.w), height: el.clientHeight || baseHeight(size), compact: size === "card", still: reducedMotion() }));
+    schedule(el);
   }
 
   // src/presentation/icons.ts
@@ -12400,9 +13816,6 @@
   function mouseFirst() {
     return MOUSE?.matches ?? false;
   }
-  function wideScreen() {
-    return TABLET?.matches ?? false;
-  }
   function spreadColumns() {
     return DESKTOP?.matches ? 4 : TABLET?.matches ? 3 : 2;
   }
@@ -12598,43 +14011,6 @@
         if (tip2.isConnected) leave();
       }, 6500);
     }, 2500);
-  }
-
-  // src/presentation/sky.ts
-  function skyFor(hour) {
-    if (hour < 5 || hour >= 21) return "night";
-    if (hour < 7) return "dawn";
-    if (hour < 10) return "morning";
-    if (hour < 16) return "day";
-    if (hour < 19) return "golden";
-    return "dusk";
-  }
-  var HUES = [168, 18, 206, 284, 38, 142, 348, 228, 8, 190, 262, 96];
-  function tripHue(seed) {
-    let hash = 2166136261;
-    for (let index = 0; index < seed.length; index += 1) {
-      hash ^= seed.charCodeAt(index);
-      hash = Math.imul(hash, 16777619);
-    }
-    return HUES[(hash >>> 0) % HUES.length] ?? 168;
-  }
-  function journeyProgress(dayNumber, dayCount, phase, hour) {
-    if (phase === "before") return 0;
-    if (phase === "after") return 1;
-    const withinDay = Math.min(1, Math.max(0, hour / 24));
-    const elapsed = ((dayNumber ?? 1) - 1 + withinDay) / Math.max(1, dayCount);
-    return Math.min(0.97, Math.max(0.03, elapsed));
-  }
-  function arcPoint(progress, width = 320) {
-    const t = Math.min(1, Math.max(0, progress));
-    const end = width - 16;
-    const middle = width / 2;
-    const x = (1 - t) * (1 - t) * 16 + 2 * (1 - t) * t * middle + t * t * end;
-    const y = (1 - t) * (1 - t) * 104 + 2 * (1 - t) * t * -28 + t * t * 104;
-    return { x, y };
-  }
-  function arcPath(width = 320) {
-    return `M16 104 Q${width / 2} -28 ${width - 16} 104`;
   }
 
   // src/presentation/screens/section.ts
@@ -12885,55 +14261,21 @@
   };
 
   // src/presentation/views/hero.ts
-  function eyebrow(journey) {
-    switch (journey.phase) {
-      case "before":
-        return journey.daysUntil === 1 ? "Tomorrow" : `In ${journey.daysUntil ?? 0} days`;
-      case "away":
-        return `Day ${journey.dayNumber ?? 1} of ${journey.dayCount} · ${localClock(journey.localHour, journey.localMinute)} there`;
-      case "return":
-        return journey.dayCount > 1 ? `Last day · heading home` : "Today";
-      case "after":
-        return journey.daysSince === 1 ? "Back since yesterday" : `Back ${journey.daysSince ?? 0} days`;
-    }
-  }
-  var STARS = trusted(Array.from({ length: 18 }, (_, index) => {
-    const x = index * 53 % 100;
-    const y = x < 62 ? 34 + index * 29 % 24 : index * 29 % 55;
-    const size = index % 3 === 0 ? 2 : 1.2;
-    return `<i style="left:${x}%;top:${y}%;width:${size}px;height:${size}px;animation-delay:${index % 6 * 0.7}s"></i>`;
-  }).join(""));
-  function horizon(journey) {
-    const progress = journeyProgress(journey.dayNumber, journey.dayCount, journey.phase, journey.localHour + journey.localMinute / 60);
-    const width = wideScreen() ? 640 : 320;
-    const point = arcPoint(progress, width);
-    const night = skyFor(journey.localHour) === "night";
-    const path = arcPath(width);
-    return html`<svg class="horizon" viewBox="0 0 ${width} 120" role="img" aria-label="${Math.round(progress * 100)}% of the way through the journey">
-        <path class="horizon__ground" d="M0 110 H${width}"/>
-        <path class="horizon__ahead" d="${path}" pathLength="100"/>
-        <path class="horizon__done" d="${path}" pathLength="100" style="stroke-dasharray:${(progress * 100).toFixed(2)} 100"/>
-        <circle class="horizon__stop" cx="16" cy="104" r="3.5"/>
-        <circle class="horizon__stop" cx="${width - 16}" cy="104" r="3.5"/>
-        <g class="horizon__you" style="transform:translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px)">
-            <circle class="horizon__glow" r="18"/>
-            <circle class="horizon__body ${night ? "is-moon" : ""}" r="8"/>
-        </g>
-    </svg>`;
-  }
   function hero(journey, options) {
-    const sky = skyFor(journey.localHour);
+    const look = heroLook(journey, options.size);
     const title = options.size === "full" ? html`<h1 class="hero__title" tabindex="-1" data-focus-target>${journey.trip.name}</h1>` : html`<h2 class="hero__title">${journey.trip.name}</h2>`;
+    const words2 = `color:${look.ink};--title:${(42 * look.s).toFixed(1)}px${look.shade ? `;text-shadow:${look.shade}` : ""}`;
+    const scene = look.svg === void 0 ? html`<div class="hero__scene" aria-hidden="true" data-sig="${look.sig}" data-morph-skip></div>` : html`<div class="hero__scene" aria-hidden="true" data-sig="${look.sig}">${trusted(look.svg)}</div>`;
     const inner = html`
-        <div class="hero__sky" aria-hidden="true">${sky === "night" ? html`<div class="stars">${STARS}</div>` : ""}</div>
-        <div class="hero__text">
-            <p class="hero__eyebrow">${eyebrow(journey)}</p>
+        ${scene}
+        <div class="hero__grain" aria-hidden="true"></div>
+        <div class="hero__words" style="${words2}">
+            <p class="hero__eyebrow">${eyebrow(look.journey)}</p>
             ${title}
-            <p class="hero__meta">${dateRange(journey.trip.startDate, journey.trip.endDate)}${journey.trip.kind === "extended" ? " · extended stay" : ""}</p>
-        </div>
-        ${horizon(journey)}`;
-    const style = `--hue:${tripHue(journey.trip.id)}`;
-    return options.href ? html`<a class="hero hero--${options.size}" data-sky="${sky}" style="${style}" href="${options.href}">${inner}</a>` : html`<section class="hero hero--${options.size}" data-sky="${sky}" style="${style}">${inner}</section>`;
+        </div>`;
+    const style = `--hue:${tripHue(journey.trip.id)};height:${look.height}px`;
+    const data = `${options.size}:${journey.trip.id}`;
+    return options.href ? html`<a class="hero hero--${options.size}" data-hero="${data}" data-w="${look.width}" style="${style}" href="${options.href}">${inner}</a>` : html`<section class="hero hero--${options.size}" data-hero="${data}" data-w="${look.width}" style="${style}">${inner}</section>`;
   }
 
   // src/presentation/views/sweep.ts
@@ -13244,7 +14586,7 @@
     paint() {
       if (!this.root || !this.model) return;
       const model = this.model;
-      const now = /* @__PURE__ */ new Date();
+      const now2 = /* @__PURE__ */ new Date();
       morph(this.root, html`
             <div class="page home">
                 <header class="masthead">
@@ -13254,15 +14596,15 @@
                         <a class="icon-btn" href="#/settings" aria-label="Settings">${icon("settings")}</a>
                     </span>
                 </header>
-                ${model.focus ? this.focus(model.focus) : this.welcome(now)}
+                ${model.focus ? this.focus(model.focus) : this.welcome(now2)}
                 ${model.focus ? "" : tip("welcome", html`New here? <a href="#/guide">See how Ayana works</a>: every part, with examples to try.`)}
                 ${model.libraryCount === 0 ? this.libraryInvite() : ""}
                 ${model.inboxCount ? html`<a class="card card--link inbox-note" href="#/inbox">${icon("inbox")}<span>${plural2(model.inboxCount, "thing")} waiting in your inbox</span>${icon("arrow", "icon icon--sm")}</a>` : ""}
                 ${this.shelf(model.shelf, Boolean(model.focus))}
             </div>`);
     }
-    welcome(now) {
-      const hour = now.getHours();
+    welcome(now2) {
+      const hour = now2.getHours();
       return html`<section class="hero hero--full hero--welcome" data-sky="${skyFor(hour)}" style="--hue:168">
             <div class="hero__sky" aria-hidden="true"></div>
             <div class="hero__text">
@@ -16139,10 +17481,10 @@
         </a>`)}
     </div>`;
   }
-  function scrollToGroup(root, name, smooth) {
+  function scrollToGroup(root, name, smooth2) {
     const target = root.querySelector(`#pouch-${slug(name)}`);
     if (!target) return;
-    target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
+    target.scrollIntoView({ behavior: smooth2 ? "smooth" : "auto", block: "center" });
     target.classList.remove("is-found");
     void target.offsetWidth;
     target.classList.add("is-found");
@@ -17085,6 +18427,7 @@
       document.addEventListener("touchstart", () => void 0, { passive: true });
       this.forKeyboardAndMouse();
       this.stillWhenHidden();
+      startHeroes(this.stage);
       this.deps.router.start((route) => {
         void this.show(route);
       });
@@ -17259,8 +18602,8 @@
         const { items } = await this.deps.trips.catalog("all");
         const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
         const begun = items.filter((trip) => trip.startDate <= today);
-        const pick = (begun.length ? begun : items).sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
-        this.recent = pick ? { id: pick.id, name: pick.name, timeZone: pick.timeZone } : null;
+        const pick2 = (begun.length ? begun : items).sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+        this.recent = pick2 ? { id: pick2.id, name: pick2.name, timeZone: pick2.timeZone } : null;
       } catch {
         this.recent = null;
       }

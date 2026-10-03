@@ -144,7 +144,7 @@ describe("where the sky comes from", () => {
 });
 
 describe("the journey's sky", () => {
-  const sky = (zone, iso, phase = "away", endDate = "2026-10-08") => Application.selectSky({ timeZone: zone, endDate }, new Date(iso), phase);
+  const sky = (zone, iso, phase = "away", endDate = "2026-10-08") => Application.selectSky({ id: "trip-sky", timeZone: zone, endDate }, new Date(iso), phase);
 
   test("polar day and polar night say so", () => {
     assert.equal(sky("Arctic/Longyearbyen", "2026-06-21T12:00:00Z").polar, "day");
@@ -168,5 +168,79 @@ describe("the journey's sky", () => {
   test("the journey's model carries its sky", () => {
     const model = Application.selectJourney(snapshot(), trip({ timeZone: "Asia/Tokyo" }), new Date("2026-10-11T16:00:00Z"), { allTripItems: [] });
     assert.equal(model.sky.place.name, "Tokyo");
+  });
+});
+
+describe("the land and its seasons", () => {
+  const L = Application;
+  const land = (climate, extra = {}) => L.landFacts({ form: "hills", high: false, climate, sea: false, ...extra });
+
+  test("the dress follows the climate type", () => {
+    assert.deepEqual(["BWh", "BSh", "Am", "Cfb", "Dfc", "ET"].map((c) => L.dressOf(c)), ["desert", "dry", "tropical", "green", "cold", "cold"]);
+  });
+
+  test("boulders only on dry hills that are not high; terraces never from facts", () => {
+    assert.equal(land("BSh").boulders, true);
+    assert.equal(land("BSh", { high: true }).boulders, false);
+    assert.equal(land("Cfb").boulders, false);
+    assert.equal(land("Cwb").terraces, false);
+  });
+
+  test("seasons by climate: a monsoon in July, snow only when cold or high, none at the equator", () => {
+    assert.equal(L.seasonAt(land("Am"), 19, 7), "wet");
+    assert.equal(L.seasonAt(land("Am"), 19, 4), "hot");
+    assert.equal(L.seasonAt(land("Af"), 1, 7), undefined);
+    assert.equal(L.seasonAt(land("Cwb", { high: true }), 31, 1), "snow");
+    assert.equal(L.seasonAt(land("Cwb"), 31, 1), undefined);
+    assert.equal(L.seasonAt(land("Cfa"), 35, 11), "autumn");
+    assert.equal(L.seasonAt(land("BWh"), 27, 6), "hot");
+  });
+
+  test("below the equator, the seasons come six months on", () => {
+    assert.equal(L.seasonAt(land("Cfa"), -34, 4), "autumn");
+    assert.equal(L.seasonAt(land("Dfc"), -50, 7), "snow");
+  });
+
+  test("rain and snow fall only in their season, on most of its days, the same for everyone", () => {
+    const days = (climate, extra, lat, month) => Array.from({ length: 28 }, (_, d) => L.fallsOn(land(climate, extra), lat, 73, `2026-${String(month).padStart(2, "0")}-${String(d + 1).padStart(2, "0")}`));
+    assert.ok(days("BWh", {}, 27, 7).every((x) => x === undefined), "never in a desert");
+    const monsoon = days("Am", {}, 19, 7).filter((x) => x === "rain").length;
+    assert.ok(monsoon >= 18 && monsoon <= 28, `${monsoon} wet days of 28 at the monsoon's height`);
+    assert.ok(days("Dfc", {}, 60, 1).every((x) => x !== "rain"), "snow, not rain, in a cold winter");
+    assert.deepEqual(days("Am", {}, 19, 7), days("Am", {}, 19, 7));
+  });
+
+  test("a journey always gets the same imagined land, and all six are used", () => {
+    assert.deepEqual(L.imaginedLand("trip-a"), L.imaginedLand("trip-a"));
+    const seen = new Set(Array.from({ length: 200 }, (_, i) => L.imaginedLand(`trip-${i}`).imagined));
+    assert.equal(seen.size, 6);
+  });
+});
+
+describe("the hero's picture", async () => {
+  const { drawHero } = await import("./support/app.mjs").then((m) => m.runtime);
+  const PHASES = ["before", "away", "return", "after"];
+  const ZONES = ["Asia/Kolkata", "Australia/Sydney", "Europe/Oslo", "Arctic/Longyearbyen", "America/Argentina/Ushuaia", "UTC"];
+
+  test("draws completely for any journey, land, hour, place and size: no gaps in the numbers", async () => {
+    await forAll((gen) => ({ i: gen.int(0, 199), hour: gen.int(0, 8759), zone: ZONES[gen.int(0, ZONES.length - 1)], phase: PHASES[gen.int(0, 3)], width: gen.int(300, 1100), card: gen.bool(), days: gen.int(1, 150) }), ({ i, hour, zone, phase, width, card, days }) => {
+      const now = new Date(Date.UTC(2026, 0, 1) + hour * HOUR);
+      const start = new Date(now.getTime() + (phase === "before" ? 5 : phase === "after" ? -days - 3 : -1) * DAY).toISOString().slice(0, 10);
+      const end = new Date(Date.parse(start) + (days - 1) * DAY).toISOString().slice(0, 10);
+      const t = trip({ id: `trip-${i}`, timeZone: zone, startDate: start, endDate: end });
+      const sky = Application.selectSky(t, now, phase);
+      const journey = { trip: t, phase, today: now.toISOString().slice(0, 10), dayCount: days, dayNumber: 2, daysUntil: 5, daysSince: 3, localHour: hour % 24, localMinute: 0, sky };
+      const picture = drawHero(journey, { width, height: card ? 260 : 340, compact: card, still: hour % 2 === 0 });
+      assert.ok(!/NaN|undefined|Infinity/.test(picture.svg), "every number is a number");
+      assert.ok(picture.svg.startsWith("<svg") && /<\/(svg|div)>$/.test(picture.svg));
+      assert.match(picture.ink, /^#/);
+    }, { runs: 60 });
+  });
+
+  test("the same moment draws the same picture", () => {
+    const t = trip({ id: "trip-same", timeZone: "Asia/Kolkata" });
+    const now = new Date("2026-10-03T12:00:00Z");
+    const journey = { trip: t, phase: "away", today: "2026-10-03", dayCount: 6, dayNumber: 2, localHour: 17, localMinute: 30, sky: Application.selectSky(t, now, "away") };
+    assert.equal(drawHero(journey, { width: 354, height: 340, still: true }).svg, drawHero(journey, { width: 354, height: 340, still: true }).svg);
   });
 });

@@ -117,7 +117,7 @@ The eyebrow and title sit bottom-left on the land, which is always calm there (�
 
 **Proportions:**
 - **The horizon line** is at 60 % of the hero's height: the sky takes the upper 60 %, the land the lower 40 %.
-- **The scene scales with its width.** It is designed at a phone card's width (354 px); every length is multiplied by width ÷ 354, so a wider card is the same picture larger.
+- **The scene scales with its size.** It is designed at a phone card's width (354 px); every length is multiplied by width ÷ 354, but never by more than height ÷ 300, so a wide desktop card is the same picture with more sky across it, not a giant sun.
 - **On a phone** the hero is 340 px tall, with no empty band: sky, bow and land fill it. It folds to a slim card of 64 px as you scroll (§12).
 - **On Home** it is the same scene as a shorter full hero, about 260 px (round 14): sky, sun or moon, bow and land, with the words on their calm corner. The bow's markers and dates are left out at that size, and the whole card opens the journey.
 - **A long title that wraps** makes the hero taller by its extra lines, so the land grows and the sky keeps its height.
@@ -552,6 +552,7 @@ This follows [ARCHITECTURE.md](ARCHITECTURE.md): pure rules inside, the browser 
 - **Rendering:**
   - All SVG: shapes and gradients, no images, and gradients rather than blur filters. The one filter is the heat shimmer, on the far land only, at midday in a hot season; it stays only if measurement allows.
   - Motion is CSS animation of transform and opacity, phased by the clock.
+  - **What moves large is its own layer.** A browser repaints a shape that moves inside an SVG on the main thread; a separate layer it moves for free. So the clouds and the sun's breathing bloom are their own layers (between the sky and the land, and above everything, as the order of §4 requires), and the shore's foam laps by brightening and settling rather than by sliding its dashes. Measured on the slowed CPU, the moving hero then costs the same as a still one, in every scene tried: day, night, a night city, rain, snow, fireflies (round 18).
   - Each minute the hero's picture is recomputed and replaced in one step; nothing else on the page is redrawn, and between minutes nothing is redrawn at all.
   - A dense city or a field of stars is a few merged shapes, not hundreds of elements.
 - **Performance:**
@@ -896,13 +897,24 @@ The conversation, round by round, so nothing is lost.
 - **The landscape override** is built with the position record in stage 5, since both are stored per journey.
 - **Still open:** the welcome card's sky (§13).
 
+**Round 18: stage 2, the hero in the app.**
+- **Built from the prototype**, piece by piece (§16), and compared with its reference screenshots place by place: the same skies, moons, lands, seasons and cities.
+- **Imagined lands until Ayana's world exists:** each journey is given one of the six, with its climate, so seasons, rain and snow are already true to it.
+- **A city's density and height** (round 14) are drawn when the facts give them: a dense city gets a third depth and mid-rise filling its gaps, a spread-out one gaps with trees, a low one no towers, a tall one always its landmark.
+- **Performance, measured on the slowed CPU:**
+  - The moving hero costs no more than a still one, once the clouds and the sun's bloom are their own layers and the foam laps by brightening (§16). Before that, its motion took most of the slowed CPU's spare time.
+  - A screen refresh (a tap) does not redraw or compare the picture when it has not changed: the tap is back to its old time.
+  - The picture's first appearance, when a page with a hero opens, adds about 30–40 ms on the slowed CPU (about a quarter of that on a real phone). Opening the journey page and Home now sits around the 160 ms page budget, at times over it. **Open: whether to accept that, or how to win it back** (to decide with you).
+- **The page's budgets are noisy on a shared machine** (the same measure ranges ±50 % run to run); the + bar's keystroke budgets miss on the unchanged stage 1 build as well.
+- **Still to do in stage 2:** the decision above, and the hero's short description for screen readers.
+
 ## 18. Order of work, and later
 
 The prototype has done its job: the look is chosen (round 14, §17). The hero is now built into the app in stages. Each stage is complete and tested on its own, and is shown in the real app before the next begins.
 
 0. **Settle.** *Done (round 17).* This page is reconciled into the final spec, and reference screenshots are taken from the prototype to build against: [`prototypes/reference/`](prototypes/reference/), 39 scenes at fixed instants (each place's land and season, noon, golden hour, dusk, a full moon, a thin crescent, the moon by day, polar day and night, below the equator, cities by day, dusk and night, before, the last day, after, long journeys, both cards, the fold, the Home card, dark mode). They are retaken with `prototypes/reference/shoot.cjs`.
 1. **Astronomy.** *Built (round 17): `src/application/astronomy.ts`, `sky.ts` and `zone-cities.ts` (from `scripts/zones.mjs`), tested in `qa/sky.test.mjs`. Rise and set agree within a minute at seven places from the equator to Tromsø, in every season, and the moon's quarters to the minute, against reference times recorded from Astronomy Engine; the USNO's own tables are still to be checked against. A journey's sky costs about 3 ms.* The prototype's sun and moon move into a pure module, tested against published tables: rise and set to the minute, phases, tithi, polar day and night, both hemispheres. The zone cities table. The journey's read model gains its `sky`. Until location exists, the sky comes from the time zone's city, marked approximate.
-2. **The hero.** Rebuilt in the app's own code as separate pieces (§16): the sky, the sun and moon, the bow, the land, cities, seasons with their rain and snow, the prototype's life, the sky of memories. Built cheap from the start: still parts drawn once, only what moves updated each minute, paused off screen, reduced motion respected. The land uses the imagined lands until real data exists, so nothing is ever wrong. The Home card at about 260 px. Performance measured with the app's slowed-CPU budgets, and the numbers reported.
+2. **The hero.** *Built (round 18), except the performance decision below: `src/presentation/hero/` (colour, scene, sky, bow, land with towns and cities, life with rain and snow, the sun and moon, the controller), drawn on the journey page and as Home's card, with imagined lands and seasons, recomputed each minute, still with reduced motion, and paused out of sight. `qa/hero-studies.mjs` draws the prototype's places with their facts given by hand, to compare with `prototypes/reference/`.* Rebuilt in the app's own code as separate pieces (§16): the sky, the sun and moon, the bow, the land, cities, seasons with their rain and snow, the prototype's life, the sky of memories. Built cheap from the start: still parts drawn once, only what moves updated each minute, paused off screen, reduced motion respected. The land uses the imagined lands until real data exists, so nothing is ever wrong. The Home card at about 260 px. Performance measured with the app's slowed-CPU budgets, and the numbers reported.
 3. **Motion and touch.** The opening, the fold into the slim card, the sun and moon cards, markers that open days and weeks, shooting stars, the rest of the calendar of life, the moon names setting, and keyboard and screen reader access in full (round 14).
 4. **Memories and long journeys.** The constellation from real journal entries, weekly and monthly grouping, the one-time hint, and the moon of the last night.
 5. **Location.** The one-time ask, each journey's latest position, Settings → Location in every state (§5), and the landscape override.

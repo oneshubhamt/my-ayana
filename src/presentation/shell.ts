@@ -1,4 +1,5 @@
 import { Routes, type ResolvedRoute } from "../application";
+import { startHeroes } from "./hero/live";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
 import { CaptureBar } from "./capture-bar";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
@@ -118,6 +119,7 @@ export class AppShell {
         document.addEventListener("touchstart", () => undefined, { passive: true });
         this.forKeyboardAndMouse();
         this.stillWhenHidden();
+        startHeroes(this.stage);
         this.deps.router.start((route) => { void this.show(route); });
         void this.deps.storage.check();
         window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), 1500);

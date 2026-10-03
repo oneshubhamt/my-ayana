@@ -1,0 +1,252 @@
+/**
+ * The hero at the browser's edge (HERO.md §12, §16): it draws for the card's real size, is recomputed
+ * every minute while on screen (every drift is phased by the clock, so nothing jumps), stops when out
+ * of sight or hidden, grows for a long title, and lets birds and the season's leaves come and go.
+ */
+import { selectSky, Temporal, type JourneyModel } from "../../application";
+import { reducedMotion } from "../dom";
+import { f1 } from "./colour";
+import { drawHero } from "./draw";
+import { birdsFly, drifts } from "./life";
+import { buildScene, rng, type Scene } from "./scene";
+import { eyebrow } from "./words";
+
+type Size = "full" | "card";
+
+const models = new Map<string, JourneyModel>();
+const measured: Partial<Record<Size, number>> = {};
+const scenes = new WeakMap<HTMLElement, Scene>();
+const timers = new WeakMap<HTMLElement, number[]>();
+
+/** The heights the hero is drawn at: a phone's card, a tablet's, a desktop's; Home's shorter card. */
+function baseHeight(size: Size): number {
+    if (size === "card") return 260;
+    const wide = window.matchMedia?.("(min-width: 1100px)").matches ? 420 : window.matchMedia?.("(min-width: 760px)").matches ? 380 : 340;
+    return wide;
+}
+
+/** The size to draw at: the card's measured width once known, else the page's width less its gutters. */
+function heroSize(size: Size): { readonly width: number; readonly height: number } {
+    const page = window.matchMedia?.("(min-width: 1100px)").matches ? 1120 : window.matchMedia?.("(min-width: 760px)").matches ? 1040 : 620;
+    const gutter = window.matchMedia?.("(min-width: 760px)").matches ? 24 : 18;
+    const estimate = Math.round(Math.min(window.innerWidth || 390, page + 2 * gutter) - 2 * gutter);
+    return { width: measured[size] ?? estimate, height: baseHeight(size) };
+}
+
+interface Look {
+    readonly sig: string;
+    readonly ink: string;
+    readonly shade?: string;
+    readonly s: number;
+    readonly width: number;
+    readonly height: number;
+}
+const looks = new Map<string, Look>();
+
+/** What the picture depends on: the same signature draws the same picture. */
+function signature(journey: JourneyModel, size: Size, width: number, height: number): string {
+    const minute = Math.floor(journey.sky.at / 60000);
+    const parts = [size, journey.trip.id, width, height, minute, journey.phase, journey.dayNumber ?? "", journey.dayCount, journey.trip.startDate, journey.trip.endDate, document.documentElement.dataset.theme ?? "", reducedMotion()];
+    let hash = 2166136261;
+    for (const ch of parts.join("|")) { hash ^= ch.charCodeAt(0); hash = Math.imul(hash, 16777619); }
+    return (hash >>> 0).toString(36);
+}
+
+/** The newest sky known for a journey: a screen may be drawn from a model a minute older than the hero's. */
+function freshest(journey: JourneyModel, key: string): JourneyModel {
+    const known = models.get(key);
+    if (known && known.sky.at > journey.sky.at && known.phase === journey.phase && known.trip.startDate === journey.trip.startDate && known.trip.endDate === journey.trip.endDate) {
+        return { ...journey, sky: known.sky, localHour: known.localHour, localMinute: known.localMinute };
+    }
+    return journey;
+}
+
+function draws(key: string, journey: JourneyModel, size: Size, width: number, height: number): Look & { readonly svg: string; readonly scene: Scene } {
+    const base = baseHeight(size);
+    const picture = drawHero(journey, { width, height, ...(height > base ? { skyHeight: Math.round(base * 0.6) } : {}), compact: size === "card", dark: document.documentElement.dataset.theme === "dark", still: reducedMotion() });
+    const look: Look = { sig: signature(journey, size, width, height), ink: picture.ink, ...(picture.shade ? { shade: picture.shade } : {}), s: picture.scene.s, width, height };
+    looks.set(key, look);
+    return { ...look, svg: picture.svg, scene: picture.scene };
+}
+
+/**
+ * The hero for a screen's template: its picture, unless the same picture is already on the page
+ * (then `svg` is undefined, and the page keeps what it has), with its words' colour and its size.
+ */
+export function heroLook(journey: JourneyModel, size: Size): Look & { readonly svg?: string; readonly journey: JourneyModel } {
+    const key = `${size}:${journey.trip.id}`;
+    const latest = freshest(journey, key);
+    models.set(key, latest);
+    const { width } = heroSize(size);
+    const last = looks.get(key);
+    const height = last && last.width === width ? last.height : baseHeight(size);
+    const sig = signature(latest, size, width, height);
+    const onPage = last?.sig === sig && document.querySelector(`.hero[data-hero="${CSS.escape(key)}"] .hero__scene[data-sig="${sig}"]`);
+    if (onPage && last) return { ...last, journey: latest };
+    const drawn = draws(key, latest, size, width, height);
+    return { sig: drawn.sig, ink: drawn.ink, ...(drawn.shade ? { shade: drawn.shade } : {}), s: drawn.s, width, height, svg: drawn.svg, journey: latest };
+}
+
+/** The journey with its sky as it is now. */
+function now(journey: JourneyModel): JourneyModel {
+    const at = new Date();
+    const sky = selectSky(journey.trip, at, journey.phase);
+    const clock = Temporal.zonedParts(at, sky.place.timeZone);
+    return { ...journey, sky, localHour: clock.hour, localMinute: clock.minute };
+}
+
+function draw(el: HTMLElement, fresh: boolean): void {
+    const key = el.dataset.hero ?? "";
+    const size: Size = key.startsWith("card") ? "card" : "full";
+    let journey = models.get(key);
+    if (!journey) return;
+    if (fresh) { journey = now(journey); models.set(key, journey); }
+    const width = Math.round(el.clientWidth) || heroSize(size).width;
+    measured[size] = width;
+    const base = baseHeight(size);
+    const words = el.querySelector<HTMLElement>(".hero__words");
+    // a long title grows the land: the hero gets taller by its extra lines, and the sky keeps its height
+    const height = Math.max(base, Math.ceil((words?.offsetHeight ?? 0) + 18 + 8 + base * 0.6));
+    const scene = el.querySelector<HTMLElement>(".hero__scene");
+    const drawn = draws(key, journey, size, width, height);
+    if (scene) {
+        scene.removeAttribute("data-morph-skip");
+        scene.innerHTML = drawn.svg;
+        scene.dataset.sig = drawn.sig;
+    }
+    el.style.height = `${height}px`;
+    el.dataset.w = String(width);
+    if (words) {
+        words.style.color = drawn.ink;
+        words.style.textShadow = drawn.shade ?? "";
+        words.style.setProperty("--title", `${(42 * drawn.s).toFixed(1)}px`);
+        const brow = words.querySelector(".hero__eyebrow");
+        if (brow) brow.textContent = eyebrow(journey);
+    }
+    scenes.set(el, drawn.scene);
+    delete el.dataset.stale;
+    schedule(el);
+}
+
+/** Birds at dawn and dusk; a leaf or a petal now and then. */
+function schedule(el: HTMLElement): void {
+    for (const t of timers.get(el) ?? []) clearTimeout(t);
+    const list: number[] = [];
+    timers.set(el, list);
+    const scene = scenes.get(el);
+    if (!scene || reducedMotion()) return;
+    if (birdsFly(scene)) {
+        const flock = () => { birds(el); list.push(window.setTimeout(flock, 22000 + Math.random() * 16000)); };
+        list.push(window.setTimeout(flock, 2500 + Math.random() * 4000));
+    }
+    const season = drifts(scene);
+    if (season) {
+        const drop = () => { drifter(el, season); list.push(window.setTimeout(drop, 7000 + Math.random() * 7000)); };
+        list.push(window.setTimeout(drop, 1500));
+    }
+}
+
+const quiet = (el: HTMLElement) => !el.isConnected || el.classList.contains("is-still") || document.hidden || reducedMotion();
+
+function birds(el: HTMLElement): void {
+    const scene = scenes.get(el), life = el.querySelector(".sk-life");
+    if (!scene || !life || quiet(el)) return;
+    const { W, yH, s, skyBright } = scene, r = rng((Math.random() * 2 ** 32) >>> 0);
+    const n = 3 + Math.floor(r() * 4), y0 = yH * (0.3 + r() * 0.35), right = r() < 0.5;
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    let inner = "";
+    for (let i = 0; i < n; i += 1) inner += `<g transform="translate(${f1((i % 2 ? -1 : 1) * i * 7 * s)} ${f1(i * 4 * s * (r() * 0.6 + 0.7))})"><path class="sk-flap" style="--d:${(0.32 + r() * 0.12).toFixed(2)}s" d="M${f1(-4 * s)} 0 Q${f1(-2 * s)} ${f1(-2.4 * s)} 0 0 Q${f1(2 * s)} ${f1(-2.4 * s)} ${f1(4 * s)} 0" fill="none" stroke="${skyBright ? "#2b2f3a" : "#0d1020"}" stroke-opacity=".75" stroke-width="${f1(0.9 * s)}" stroke-linecap="round"/></g>`;
+    g.innerHTML = inner;
+    life.appendChild(g);
+    const flight = g.animate([
+        { transform: `translate(${right ? -30 : W + 30}px, ${y0}px)` },
+        { transform: `translate(${W / 2}px, ${y0 - 14 * s}px)` },
+        { transform: `translate(${right ? W + 40 : -40}px, ${y0 - 4 * s}px)` },
+    ], { duration: 16000 + r() * 6000, easing: "linear" });
+    flight.onfinish = () => g.remove();
+}
+
+function drifter(el: HTMLElement, season: "autumn" | "spring"): void {
+    const scene = scenes.get(el), life = el.querySelector(".sk-life");
+    if (!scene || !life || quiet(el)) return;
+    const { W, yH, s } = scene;
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const col = season === "autumn" ? ["#c4733a", "#d99a35", "#a8432a"][Math.floor(Math.random() * 3)] : "#f6c3d4";
+    g.innerHTML = season === "autumn" ? `<path d="M0 -4 C3 -3 4 1 0 4 C-4 1 -3 -3 0 -4Z" fill="${col}" transform="scale(${f1(s)})"/>` : `<ellipse rx="${f1(2.2 * s)}" ry="${f1(1.5 * s)}" fill="${col}"/>`;
+    life.appendChild(g);
+    const y0 = yH * (0.25 + Math.random() * 0.4), fromRight = Math.random() < 0.4;
+    const xs = fromRight ? [W + 12, W * 0.7, W * 0.38, -12] : [-12, W * 0.3, W * 0.62, W + 12];
+    const fall = g.animate(xs.map((x, i) => ({ transform: `translate(${x}px, ${y0 + i * 18 * s + (i % 2 ? -8 : 6) * s}px) rotate(${i * 150}deg)` })), { duration: 9000 + Math.random() * 3000, easing: "ease-in-out" });
+    fall.onfinish = () => g.remove();
+}
+
+/** A transparent speckle like paper's, made once on the phone: the one texture (HERO.md §13). */
+function makeGrain(): void {
+    try {
+        const n = 180, canvas = document.createElement("canvas");
+        canvas.width = canvas.height = n;
+        const g = canvas.getContext("2d");
+        if (!g) return;
+        const img = g.createImageData(n, n), r = rng(11);
+        for (let i = 0; i < img.data.length; i += 4) {
+            const v = r() < 0.5 ? 0 : 255;
+            img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+            img.data[i + 3] = Math.round(r() * r() * r() * 26);
+        }
+        g.putImageData(img, 0, 0);
+        document.documentElement.style.setProperty("--grain", `url(${canvas.toDataURL()})`);
+    } catch {
+        // No canvas (a test page): the picture is the same without its grain.
+    }
+}
+
+/** Starts the heroes' life on a page: called once, for the stage the screens draw into. */
+export function startHeroes(stage: HTMLElement): void {
+    makeGrain();
+    const seen = new WeakSet<HTMLElement>();
+    const visible = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+            const el = entry.target as HTMLElement;
+            if (entry.isIntersecting && el.dataset.stale) draw(el, true);
+        }
+    }) : undefined;
+    let queued = false;
+    const scan = () => {
+        queued = false;
+        stage.querySelectorAll<HTMLElement>(".hero[data-hero]").forEach((el) => {
+            const width = Math.round(el.clientWidth);
+            const wrong = Math.abs(width - Number(el.dataset.w)) > 1;
+            const words = el.querySelector<HTMLElement>(".hero__words");
+            const crowded = !!words && words.offsetHeight + 26 > el.clientHeight * 0.4 + 1;
+            const first = !seen.has(el);
+            if (first) { seen.add(el); visible?.observe(el); }
+            if (wrong || crowded) draw(el, false);
+            else if (first) adopt(el);
+        });
+    };
+    const rescan = () => { if (!queued) { queued = true; requestAnimationFrame(scan); } };
+    new MutationObserver(rescan).observe(stage, { childList: true, subtree: true });
+    window.addEventListener("resize", rescan);
+    new MutationObserver(() => stage.querySelectorAll<HTMLElement>(".hero[data-hero]").forEach((el) => draw(el, false))).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    // every minute, on the minute: the sky moves on
+    const tick = () => {
+        stage.querySelectorAll<HTMLElement>(".hero[data-hero]").forEach((el) => {
+            if (document.hidden || el.classList.contains("is-still")) el.dataset.stale = "1";
+            else draw(el, true);
+        });
+        window.setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
+    };
+    window.setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) stage.querySelectorAll<HTMLElement>(".hero[data-stale]").forEach((el) => { if (!el.classList.contains("is-still")) draw(el, true); });
+    });
+}
+
+/** A hero its template drew at the right size: only its life needs starting. */
+function adopt(el: HTMLElement): void {
+    const key = el.dataset.hero ?? "", journey = models.get(key);
+    if (!journey) return;
+    const size: Size = key.startsWith("card") ? "card" : "full";
+    scenes.set(el, buildScene(journey, { width: Number(el.dataset.w), height: el.clientHeight || baseHeight(size), compact: size === "card", still: reducedMotion() }));
+    schedule(el);
+}
