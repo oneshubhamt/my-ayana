@@ -127,7 +127,7 @@ export interface Targets {
 }
 
 /** One record, or the few that share the probability: within a fifth of the likeliest, at most a short list. */
-export function chooseTargets(hits: readonly RecordHit[]): Targets {
+function chooseTargets(hits: readonly RecordHit[]): Targets {
     const top = hits.slice(0, 12);
     const [first] = top;
     if (!first) return { ids: [] };

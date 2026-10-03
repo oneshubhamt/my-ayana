@@ -1,12 +1,12 @@
 import { SPENDING, spendingCategoryOf } from "../language/money";
-import { sentence, tidy } from "../language/text";
-import { onTheClock } from "../language/time";
+import { pad, sentence, tidy } from "../language/text";
+import { dayGone, nextClock, onTheClock } from "../language/time";
 import type { CaptureContext, CaptureIntent, CaptureKind } from "./intent";
-import { captureAs, personIn } from "./kinds";
+import { captureAs, onOtherDay, personIn } from "./kinds";
 import { contentWords } from "../language/words";
 import type { RecordsIndex } from "../records/records";
 import type { Meaning } from "../language/meaning";
-import { memo, Temporal } from "../foundation";
+import { memo } from "../foundation";
 import type { FramePath } from "../lattice/rank";
 import type { Lattice, Piece } from "../lattice/scan";
 import { rolesOf, type CueRole } from "../language/vocabulary";
@@ -23,7 +23,6 @@ import { itemKnowledge, splitThings, type ItemKnowledge } from "../things/runs";
  * spending group is a soft hint, as PARSER.md allows.
  */
 
-const pad = (value: number) => String(value).padStart(2, "0");
 const isWord = (piece: Piece) => piece.value.kind === "word";
 const roles = (piece: Piece) => (piece.value.kind === "word" ? piece.value.grammar ?? [] : []);
 /** A word with no content of its own: "um", "please", "okay". */
@@ -65,14 +64,6 @@ function titled(text: string): string {
         .replace(/^(?:(?:um+|uh+|er+m?|hmm+|okay|ok|so|please|pls|plz|kindly|just|actually|well|oh|hey|and|then)\b[\s,]*)+/i, "")
         .replace(/\s+(?:at|on|by|around|for|from|in|till|until|to|of)$/i, "");
     return sentence(trimmed);
-}
-
-/** The next time a clock time comes round: today if it is still to come, else tomorrow. */
-function nextClock(hour: number, minute: number, context: CaptureContext): string {
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    const clock = Temporal.zonedParts(context.now, context.timeZone);
-    const passed = hour < clock.hour || (hour === clock.hour && minute <= clock.minute);
-    return passed ? Temporal.addDays(today, 1) : today;
 }
 
 interface Moment {
@@ -129,21 +120,6 @@ function otherHalf(intent: CaptureIntent, text: string, context: CaptureContext)
     // No day named (the day is just the next time that hour comes): the other half's own next time. A day named: that day.
     const day = nextClock(hour, minute, context) === date ? nextClock(other, minute, context) : date;
     return { ...intent, alternative: { ...intent, when: `${day}T${String(other).padStart(2, "0")}${intent.when.slice(13)}` } };
-}
-
-/** The same reading on the other day the words could mean: "next friday" said early in the week. */
-function onOtherDay(intent: CaptureIntent, moment: Moment | undefined): CaptureIntent {
-    if (!moment?.otherDate || !moment.date || !intent.when) return intent;
-    const shift = Temporal.dayDistance(moment.date, moment.otherDate);
-    return { ...intent, alternative: { ...intent, when: `${moment.otherDate}${intent.when.slice(10)}`, ...(intent.until ? { until: Temporal.addDays(intent.until, shift) } : {}) } };
-}
-
-/** The day money went: a bare weekday is the last one; a day still to come is no day gone. */
-function dayGone(moment: Moment, context: CaptureContext): string | undefined {
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    if (!moment.date) return undefined;
-    if (moment.date <= today) return moment.date;
-    return moment.dayFrom === "weekday" ? Temporal.addDays(moment.date, -7) : undefined;
 }
 
 const timed = (kind: CaptureKind, moment: Moment) => {

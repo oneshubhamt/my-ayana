@@ -3,7 +3,7 @@
  * sensibly without asking. No network, no model: a keyword table.
  */
 
-export const CATEGORY_KEYWORDS: ReadonlyArray<readonly [category: string, keywords: readonly string[]]> = [
+const CATEGORY_KEYWORDS: ReadonlyArray<readonly [category: string, keywords: readonly string[]]> = [
     ["Electronics", ["charger", "cable", "adapter", "adaptor", "phone", "laptop", "tablet", "ipad", "kindle", "headphone", "earphone", "earbuds", "airpods", "power bank", "powerbank", "camera", "battery", "batteries", "usb", "plug", "watch", "speaker", "hard drive", "sd card", "tripod", "mouse", "keyboard"]],
     ["Clothing", ["shirt", "t-shirt", "tee", "trouser", "pants", "jeans", "shorts", "dress", "skirt", "sock", "underwear", "jacket", "coat", "sweater", "hoodie", "scarf", "hat", "cap", "swimsuit", "swimwear", "belt", "gloves", "kurta", "saree", "pyjama", "pajama", "raincoat"]],
     ["Footwear", ["shoe", "sandal", "slipper", "boots", "sneakers"]],

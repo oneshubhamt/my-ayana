@@ -89,13 +89,13 @@ export function withWhen(kind: "event" | "task", text: string, context: CaptureC
     }, found);
 }
 
-/** When the words could as well mean another day, the same reading on that day is offered. */
-function onOtherDay(intent: CaptureIntent, found: FoundWhen | undefined): CaptureIntent {
-    if (!found?.otherDate || !intent.when) return intent;
-    const shift = Temporal.dayDistance(found.date, found.otherDate);
+/** When the words could as well mean another day ("next friday" early in the week), the same reading on that day is offered. */
+export function onOtherDay(intent: CaptureIntent, day: { readonly date?: string; readonly otherDate?: string } | undefined): CaptureIntent {
+    if (!day?.otherDate || !day.date || !intent.when) return intent;
+    const shift = Temporal.dayDistance(day.date, day.otherDate);
     return orElse(intent, {
         ...intent,
-        when: `${found.otherDate}${intent.when.slice(10)}`,
+        when: `${day.otherDate}${intent.when.slice(10)}`,
         ...(intent.until ? { until: Temporal.addDays(intent.until, shift) } : {}),
     });
 }

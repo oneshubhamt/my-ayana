@@ -47,7 +47,7 @@ const plain = (piece: Piece): readonly Feature[] | undefined =>
  * that carry no content ("um", "please", "so", "I", "we", "gonna"): "please call mom",
  * "so I need to call mom". Anything else before the lead costs `lead.late`.
  */
-export const beforeLead = (piece: Piece): boolean =>
+const beforeLead = (piece: Piece): boolean =>
     is(piece, "when") || is(piece, "span") || is(piece, "mark")
     || (piece.value.kind === "word" && Boolean(piece.value.grammar?.length) && Boolean(piece.value.grammar?.every((role) => role === "filler" || role === "subject" || role === "helper" || role === "conjunction" || role === "negation")));
 

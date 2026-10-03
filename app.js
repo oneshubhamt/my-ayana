@@ -1862,15 +1862,15 @@
       });
     }, dateInTimeZone2 = function(date = /* @__PURE__ */ new Date(), timeZone = systemTimeZone2()) {
       const parts2 = zonedParts2(date, timeZone);
-      const pad3 = (value) => String(value).padStart(2, "0");
-      return `${parts2.year}-${pad3(parts2.month)}-${pad3(parts2.day)}`;
+      const pad2 = (value) => String(value).padStart(2, "0");
+      return `${parts2.year}-${pad2(parts2.month)}-${pad2(parts2.day)}`;
     }, instantToTripLocal2 = function(instant, timeZone = systemTimeZone2()) {
       if (!instant) return "";
       const date = instant instanceof Date ? instant : new Date(instant);
       if (Number.isNaN(date.getTime())) return "";
       const parts2 = zonedParts2(date, timeZone);
-      const pad3 = (value) => String(value).padStart(2, "0");
-      return `${parts2.year}-${pad3(parts2.month)}-${pad3(parts2.day)}T${pad3(parts2.hour)}:${pad3(parts2.minute)}`;
+      const pad2 = (value) => String(value).padStart(2, "0");
+      return `${parts2.year}-${pad2(parts2.month)}-${pad2(parts2.day)}T${pad2(parts2.hour)}:${pad2(parts2.minute)}`;
     }, offsetMilliseconds2 = function(date, timeZone) {
       const parts2 = zonedParts2(date, timeZone);
       return Date.UTC(parts2.year, parts2.month - 1, parts2.day, parts2.hour, parts2.minute, parts2.second) - Math.floor(date.getTime() / 1e3) * 1e3;
@@ -3837,10 +3837,11 @@
     const { found, until: until2 } = findWhenAndUntil(text, context);
     return found && until2 ? { date: found.date, until: until2, rest: found.rest } : void 0;
   }
-  function dayGone(found, context) {
+  function dayGone(day, context) {
+    if (!day.date) return void 0;
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    if (found.date <= today) return found.date;
-    return found.dayFrom === "weekday" ? Temporal.addDays(found.date, -7) : void 0;
+    if (day.date <= today) return day.date;
+    return day.dayFrom === "weekday" ? Temporal.addDays(day.date, -7) : void 0;
   }
 
   // src/application/language/money.ts
@@ -4818,8 +4819,8 @@
     } };
   }
   var MEASURES = /^(?:pairs?|sets?|packets?|pieces?|pcs)$/;
-  var SPLIT_COSTS = { known: 0.5, describing: 0.5, describingThing: 0.6, unknown: 1, unknownMore: 0.5 };
-  function splitThings(words2, knowledge, COST = SPLIT_COSTS) {
+  var COST = { known: 0.5, describing: 0.5, describingThing: 0.6, unknown: 1, unknownMore: 0.5 };
+  function splitThings(words2, knowledge) {
     const stretches = [];
     let current = { words: [] };
     const close = () => {
@@ -6132,12 +6133,12 @@
       ...until2 ? { until: until2 } : {}
     }, found);
   }
-  function onOtherDay(intent, found) {
-    if (!found?.otherDate || !intent.when) return intent;
-    const shift = Temporal.dayDistance(found.date, found.otherDate);
+  function onOtherDay(intent, day) {
+    if (!day?.otherDate || !day.date || !intent.when) return intent;
+    const shift = Temporal.dayDistance(day.date, day.otherDate);
     return orElse(intent, {
       ...intent,
-      when: `${found.otherDate}${intent.when.slice(10)}`,
+      when: `${day.otherDate}${intent.when.slice(10)}`,
       ...intent.until ? { until: Temporal.addDays(intent.until, shift) } : {}
     });
   }
@@ -6626,7 +6627,6 @@
   }
 
   // src/application/reading/details.ts
-  var pad2 = (value) => String(value).padStart(2, "0");
   var isWord = (piece2) => piece2.value.kind === "word";
   var roles = (piece2) => piece2.value.kind === "word" ? piece2.value.grammar ?? [] : [];
   var empty = (piece2) => roles(piece2).length > 0 && roles(piece2).every((role) => role === "filler");
@@ -6653,12 +6653,6 @@
     const trimmed = tidy(text).replace(/^(?:(?:um+|uh+|er+m?|hmm+|okay|ok|so|please|pls|plz|kindly|just|actually|well|oh|hey|and|then)\b[\s,]*)+/i, "").replace(/\s+(?:at|on|by|around|for|from|in|till|until|to|of)$/i, "");
     return sentence(trimmed);
   }
-  function nextClock2(hour, minute, context) {
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    const clock2 = Temporal.zonedParts(context.now, context.timeZone);
-    const passed = hour < clock2.hour || hour === clock2.hour && minute <= clock2.minute;
-    return passed ? Temporal.addDays(today, 1) : today;
-  }
   function momentOf(pieces, context) {
     let moment2;
     let hourFromDay = false;
@@ -6679,7 +6673,7 @@
       }
     }
     if (!moment2) return void 0;
-    if (!moment2.date && moment2.hour !== void 0) moment2.date = nextClock2(moment2.hour, moment2.minute, context);
+    if (!moment2.date && moment2.hour !== void 0) moment2.date = nextClock(moment2.hour, moment2.minute, context);
     return moment2.date ? moment2 : void 0;
   }
   function otherHalf(intent, text, context) {
@@ -6692,23 +6686,12 @@
     const other = (hour + 12) % 24;
     const date = intent.when.slice(0, 10);
     const minute = Number(intent.when.slice(14, 16));
-    const day = nextClock2(hour, minute, context) === date ? nextClock2(other, minute, context) : date;
+    const day = nextClock(hour, minute, context) === date ? nextClock(other, minute, context) : date;
     return { ...intent, alternative: { ...intent, when: `${day}T${String(other).padStart(2, "0")}${intent.when.slice(13)}` } };
-  }
-  function onOtherDay2(intent, moment2) {
-    if (!moment2?.otherDate || !moment2.date || !intent.when) return intent;
-    const shift = Temporal.dayDistance(moment2.date, moment2.otherDate);
-    return { ...intent, alternative: { ...intent, when: `${moment2.otherDate}${intent.when.slice(10)}`, ...intent.until ? { until: Temporal.addDays(intent.until, shift) } : {} } };
-  }
-  function dayGone2(moment2, context) {
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    if (!moment2.date) return void 0;
-    if (moment2.date <= today) return moment2.date;
-    return moment2.dayFrom === "weekday" ? Temporal.addDays(moment2.date, -7) : void 0;
   }
   var timed = (kind, moment2) => {
     const hasTime = moment2.hour !== void 0;
-    const clock2 = hasTime ? `${pad2(moment2.hour ?? 0)}:${pad2(moment2.minute)}` : kind === "task" ? "00:00" : "12:00";
+    const clock2 = hasTime ? `${pad(moment2.hour ?? 0)}:${pad(moment2.minute)}` : kind === "task" ? "00:00" : "12:00";
     return { when: `${moment2.date}T${clock2}`, hasTime, ...moment2.until ? { until: moment2.until } : {} };
   };
   var isDay = (piece2) => piece2.value.kind === "when" || piece2.value.kind === "span";
@@ -6724,7 +6707,7 @@
     const moment2 = momentOf(path.pieces, context);
     const title = titled(wordsOf2(lattice, pieces.filter((piece2) => !empty(piece2)))) || sentence(text);
     const intent = { kind, text: title, ...moment2 ? timed(kind, moment2) : {}, ...before ? { beforeTrip: true } : {} };
-    return onOtherDay2(intent, moment2);
+    return onOtherDay(intent, moment2);
   }
   function expense(text, path, lattice, context) {
     const amount = path.pieces.find((piece2) => piece2.value.kind === "amount");
@@ -6732,7 +6715,7 @@
     const words2 = path.pieces.filter((piece2) => !isDay(piece2) && piece2 !== amount && !says(piece2, ["spent", "pay", "bought"]) && !empty(piece2));
     const title = titled(wordsOf2(lattice, words2).replace(/^(?:on|for|the|a|an|some)\s+/i, "").replace(/^(?:the|a|an|some)\s+/i, "")) || sentence(text);
     const owed = path.frame.name === "pay" || path.pieces.some((piece2) => cueRole(piece2) === "pay");
-    const day = moment2 && !owed ? dayGone2(moment2, context) : void 0;
+    const day = moment2 && !owed ? dayGone(moment2, context) : void 0;
     const planned = owed || Boolean(moment2 && !day);
     const value = amount?.value.kind === "amount" ? amount.value.amount : void 0;
     if (path.pieces.some((piece2) => cueRole(piece2) === "budget") && value !== void 0) return { kind: "expense", budget: true, text: "Budget", amount: value };
@@ -6763,8 +6746,8 @@
     const rest = titled(wordsOf2(lattice, at ? after.slice(1) : after)).replace(/^./, (first) => first.toLocaleLowerCase());
     const where = rest ? at || !met ? { place: rest } : { detail: rest } : {};
     if (met) {
-      const day = moment2 ? dayGone2(moment2, context) : void 0;
-      return { kind: "person", text: list.join(", "), names: list, ...where, ...moment2 && day ? { when: `${day}T${pad2(moment2.hour ?? 12)}:${pad2(moment2.minute)}`, hasTime: moment2.hour !== void 0 } : {} };
+      const day = moment2 ? dayGone(moment2, context) : void 0;
+      return { kind: "person", text: list.join(", "), names: list, ...where, ...moment2 && day ? { when: `${day}T${pad(moment2.hour ?? 12)}:${pad(moment2.minute)}`, hasTime: moment2.hour !== void 0 } : {} };
     }
     const meet = path.pieces.find((piece2) => cueRole(piece2) === "meet");
     const firstName = names[0];
@@ -6779,9 +6762,9 @@
       names: list,
       planTitle,
       ...where,
-      ...moment2 ? { when: `${moment2.date}T${moment2.hour !== void 0 ? `${pad2(moment2.hour)}:${pad2(moment2.minute)}` : "00:00"}`, hasTime: moment2.hour !== void 0, ...moment2.until ? { until: moment2.until } : {} } : {}
+      ...moment2 ? { when: `${moment2.date}T${moment2.hour !== void 0 ? `${pad(moment2.hour)}:${pad(moment2.minute)}` : "00:00"}`, hasTime: moment2.hour !== void 0, ...moment2.until ? { until: moment2.until } : {} } : {}
     };
-    return onOtherDay2(intent, moment2);
+    return onOtherDay(intent, moment2);
   }
   function thing(text, path, lattice, context) {
     const cueAt = path.pieces.findIndex((piece2) => cueRole(piece2) === "bought" || cueRole(piece2) === "buy");

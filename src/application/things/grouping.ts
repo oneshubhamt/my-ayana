@@ -44,12 +44,12 @@ export interface Grouping {
 const STARTER = STARTER_GROUPS;
 
 /** How near (0 to 1) a thing must be to a group's things to be placed there at all, and to be filed without a "?". */
-export const GROUP_NEAR = 0.65;
-export const GROUP_SURE = 0.85;
+const GROUP_NEAR = 0.65;
+const GROUP_SURE = 0.85;
 /** Meaning is blunter than spelling: placed by meaning alone, a thing must be nearer still. */
-export const GROUP_NEAR_IN_MEANING = 0.8;
+const GROUP_NEAR_IN_MEANING = 0.8;
 /** How much nearer the best group must be than the next to be sure. */
-export const GROUP_MARGIN = 0.1;
+const GROUP_MARGIN = 0.1;
 /** How much of its neighbours (the two each side) must agree to place a thing nothing else places. */
 const LINE_SHARE = 2 / 3;
 const NEIGHBOURS = 2;

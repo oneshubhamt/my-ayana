@@ -53,7 +53,7 @@ export function exampleOf(text: string, kinds: readonly string[], context: Reade
 }
 
 /** The model's view of an example under a table: each kind's probability and its best reading's features. */
-export function predict(example: Example, weights: Weights, temperature: number = DECISION.temperature) {
+function predict(example: Example, weights: Weights, temperature: number = DECISION.temperature) {
     return chancesOf(FRAMES.map((frame, index) => walk(example.moves[index] ?? [], example.lattice, frame, weights)), temperature);
 }
 
@@ -141,11 +141,31 @@ export function fit(examples: readonly Example[], options: FitOptions = {}): Wei
 }
 
 /**
- * Temperature scaling: the temperature at which the examples' right kinds are likeliest, with the
- * table fixed. A golden-section search: the likelihood has one peak in T.
+ * One cost table for every example, or each example's own: out of fold, each fold's lines are read
+ * by the table that never saw them.
  */
-export function fitTemperature(examples: readonly Example[], weights: Weights, low = 0.1, high = 3): number {
-    const surprise = (temperature: number) => fitness(examples, weights, { temperature }).surprise;
+export type Tables = Weights | ((example: Example) => Weights);
+const tableOf = (tables: Tables, example: Example): Weights => (typeof tables === "function" ? tables(example) : tables);
+
+/** How surprised the tables are by the examples' labels at a temperature: nats a line, each line by its share. */
+export function surpriseOf(examples: readonly Example[], tables: Tables, temperature: number = DECISION.temperature): number {
+    if (typeof tables !== "function") return fitness(examples, tables, { temperature }).surprise;
+    let total = 0;
+    let shares = 0;
+    for (const example of examples) {
+        const share = example.weight ?? 1;
+        total += share * fitness([example], tables(example), { temperature }).surprise;
+        shares += share;
+    }
+    return shares ? total / shares : 0;
+}
+
+/**
+ * Temperature scaling: the temperature at which the examples' right kinds are likeliest, with the
+ * tables fixed. A golden-section search: the likelihood has one peak in T.
+ */
+export function fitTemperature(examples: readonly Example[], tables: Tables, low = 0.1, high = 3): number {
+    const surprise = (temperature: number) => surpriseOf(examples, tables, temperature);
     const ratio = (Math.sqrt(5) - 1) / 2;
     let [a, b] = [low, high];
     let c = b - ratio * (b - a);
@@ -166,10 +186,10 @@ export interface Calibration {
 }
 
 /** How well the guess's probability matches how often the guess is right, in ten bands of confidence. */
-export function calibration(examples: readonly Example[], weights: Weights, temperature: number = DECISION.temperature, count = 10): Calibration {
+export function calibration(examples: readonly Example[], tables: Tables, temperature: number = DECISION.temperature, count = 10): Calibration {
     const bands = Array.from({ length: count }, (_, index) => ({ from: index / count, lines: 0, confidence: 0, right: 0 }));
     for (const example of examples) {
-        const [guess] = predict(example, weights, temperature);
+        const [guess] = predict(example, tableOf(tables, example), temperature);
         if (!guess) continue;
         const band = bands[Math.min(count - 1, Math.floor(guess.probability * count))];
         if (!band) continue;

@@ -376,9 +376,10 @@ export function daysIn(text: string, context: Clock): { readonly date: string; r
 }
 
 /** The day money was spent or someone was met: a bare weekday is the last one; a day still to come is not a past day. */
-export function dayGone(found: FoundWhen, context: Clock): string | undefined {
+export function dayGone(day: { readonly date?: string; readonly dayFrom?: "weekday" | "named" }, context: Clock): string | undefined {
+    if (!day.date) return undefined;
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    if (found.date <= today) return found.date;
-    return found.dayFrom === "weekday" ? Temporal.addDays(found.date, -7) : undefined;
+    if (day.date <= today) return day.date;
+    return day.dayFrom === "weekday" ? Temporal.addDays(day.date, -7) : undefined;
 }
 

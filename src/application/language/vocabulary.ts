@@ -60,7 +60,7 @@ export type CueRole =
     /** Meals: times of day, like "morning", so "dinner 8" is likelier eight o'clock. */
     | "meal";
 
-export const CUES: ReadonlyArray<readonly [role: CueRole, phrases: readonly string[]]> = [
+const CUES: ReadonlyArray<readonly [role: CueRole, phrases: readonly string[]]> = [
     ["prefix", ["note", "task", "todo", "pack", "thing", "plan", "event", "spent", "expense", "goal", "intention", "habit", "person", "journey", "trip", "document", "doc"]],
     ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
     ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],

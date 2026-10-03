@@ -51,11 +51,11 @@ export interface RecordsIndex {
 }
 
 /** What each kind of match costs a word, and what leaving a whole name uncovered costs. */
-export const MATCH_COSTS = { exact: 0, spelling: 0.6, sound: 0.8, meaning: 1.2, uncovered: 1 } as const;
+const MATCH_COSTS = { exact: 0, spelling: 0.6, sound: 0.8, meaning: 1.2, uncovered: 1 } as const;
 /** The fewest letters of a word cut short that can name a record's word. */
 const SHORTEST_START = 4;
 /** How near two words' meanings must be (cosine) to match by meaning. */
-export const MEANING_NEAR = 0.6;
+const MEANING_NEAR = 0.6;
 
 const LEVELS: readonly MatchLevel[] = ["exact", "spelling", "sound", "meaning"];
 

@@ -17,7 +17,7 @@ import { writeFileSync } from "node:fs";
 import { Application } from "./support/app.mjs";
 import { LABELLED_CONTEXT, labelledSets, loadMeaningTable, recordsFixture, TUNED } from "./support/readings.mjs";
 
-const { exampleOf, readByModel, fit, fitness, calibration, latticeEngine, indexRecords, HAND_SET, DECISION } = Application;
+const { exampleOf, readByModel, fit, fitness, fitTemperature, surpriseOf, calibration, latticeEngine, indexRecords, HAND_SET, DECISION } = Application;
 const FOLDS = 5;
 const STRENGTHS = [0.0003, 0.001, 0.003, 0.01, 0.03, 0.1];
 const write = process.argv.includes("--write");
@@ -102,32 +102,20 @@ const best = results.reduce((a, b) => (b.loss < a.loss ? b : a));
 console.log(`\nBest strength out of fold: ${best.strength} (surprise ${handLoss.toFixed(4)} → ${best.loss.toFixed(4)}; ${best.total.right - hand.right >= 0 ? "+" : ""}${best.total.right - hand.right} lines against the hand-set table).`);
 
 // Temperature scaling on the out-of-fold probabilities: each fold's lines under the table that never saw them.
-const pairs = exampleSets.flatMap(({ test }, fold) => test.map((example) => [example, tables.get(best.strength)[fold]]));
-const surprise = (temperature) => pairs.reduce((sum, [example, weights]) => sum + fitness([example], weights, { temperature }).surprise, 0) / pairs.length;
-let [low, high] = [0.1, 3];
-for (let step = 0; step < 40; step += 1) {
-  const a = low + (high - low) / 3;
-  const b = high - (high - low) / 3;
-  if (surprise(a) < surprise(b)) high = b; else low = a;
-}
-const temperature = Math.round(((low + high) / 2) * 100) / 100;
-const error = (t, hands) => {
-  // Calibration error pooled over the folds, each under its own table (or the hand-set one).
-  const bands = Array.from({ length: 10 }, () => ({ lines: 0, confidence: 0, right: 0 }));
-  for (const [example, weights] of pairs) {
-    const c = calibration([example], hands ? HAND_SET : weights, t);
-    c.bands.forEach((band, index) => { bands[index].lines += band.lines; bands[index].confidence += band.confidence * band.lines; bands[index].right += band.right; });
-  }
-  const total = bands.reduce((sum, band) => sum + band.lines, 0);
-  return { error: bands.reduce((sum, band) => sum + Math.abs(band.confidence - band.right), 0) / total, bands };
-};
+const heldOutTable = new Map(exampleSets.flatMap(({ test }, fold) => test.map((example) => [example, tables.get(best.strength)[fold]])));
+const heldOut = [...heldOutTable.keys()];
+const ownTable = (example) => heldOutTable.get(example);
+const surprise = (temperature) => surpriseOf(heldOut, ownTable, temperature);
+const temperature = fitTemperature(heldOut, ownTable);
+// Calibration error pooled over the folds, each under its own table (or the hand-set one).
+const error = (t, hands) => calibration(heldOut, hands ? HAND_SET : ownTable, t);
 const before = error(DECISION.temperature, true);
 const learnedAtOld = error(DECISION.temperature, false);
 const after = error(temperature, false);
 console.log(`\nTemperature: ${temperature} (was ${DECISION.temperature}). Out-of-fold surprise ${surprise(DECISION.temperature).toFixed(3)} → ${surprise(temperature).toFixed(3)} nats a line.`);
 console.log(`Expected calibration error, out of fold: hand-set ${(100 * before.error).toFixed(1)}%, learned ${(100 * learnedAtOld.error).toFixed(1)}%, learned and scaled ${(100 * after.error).toFixed(1)}%.`);
 console.log("  confidence band   lines   mean confidence   right");
-after.bands.forEach((band, index) => { if (band.lines) console.log(`  ${(index / 10).toFixed(1)}–${((index + 1) / 10).toFixed(1)}          ${String(band.lines).padStart(5)}   ${(100 * band.confidence / band.lines).toFixed(0).padStart(14)}%   ${(100 * band.right / band.lines).toFixed(0).padStart(4)}%`); });
+after.bands.forEach((band, index) => { if (band.lines) console.log(`  ${(index / 10).toFixed(1)}–${((index + 1) / 10).toFixed(1)}          ${String(band.lines).padStart(5)}   ${(100 * band.confidence).toFixed(0).padStart(14)}%   ${(100 * band.right / band.lines).toFixed(0).padStart(4)}%`); });
 let scaled = { right: 0, among: 0, missed: 0, noise: 0, lines: 0 };
 for (let fold = 0; fold < FOLDS; fold += 1) scaled = add(scaled, measure(inFold(fold), tables.get(best.strength)[fold], temperature));
 console.log(`\nlearned and scaled, out of fold: ${show(scaled)}`);

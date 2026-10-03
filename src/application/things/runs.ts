@@ -31,7 +31,7 @@ export function itemKnowledge(yours: readonly string[] = []): ItemKnowledge {
 const MEASURES = /^(?:pairs?|sets?|packets?|pieces?|pcs)$/;
 
 /** What each cut costs: a known thing, a describing word on a known thing, a word nobody knows. */
-export const SPLIT_COSTS = { known: 0.5, describing: 0.5, describingThing: 0.6, unknown: 1, unknownMore: 0.5 };
+const COST = { known: 0.5, describing: 0.5, describingThing: 0.6, unknown: 1, unknownMore: 0.5 };
 
 export interface SplitThing {
     readonly name: string;
@@ -42,7 +42,7 @@ export interface SplitThing {
  * The things in a run of words, in order; undefined when the run is one thing (nothing to split).
  * `words` are the line's words as written, the little words and fillers still in.
  */
-export function splitThings(words: readonly string[], knowledge: ItemKnowledge, COST: typeof SPLIT_COSTS = SPLIT_COSTS): SplitThing[] | undefined {
+export function splitThings(words: readonly string[], knowledge: ItemKnowledge): SplitThing[] | undefined {
     // Cut the run into stretches at the little words; a count starts a stretch and counts it.
     const stretches: { words: string[]; quantity?: number }[] = [];
     let current: { words: string[]; quantity?: number } = { words: [] };
