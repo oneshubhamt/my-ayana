@@ -1,11 +1,7 @@
 import type { Meaning } from "./meaning";
 import { formsOf } from "./forms";
-import type { RecordsIndex } from "../records/records";
-import { grammarOf, rolesOf } from "./vocabulary";
-import { STARTER_GROUPS } from "../things/starter-groups";
+import { DAY_WORDS, grammarOf, MONTHS, NUMBER_SCALES, NUMBER_WORDS, PARTS_OF_DAY, rolesOf, SHORT_MONTHS, WEEKDAYS } from "./vocabulary";
 
-/** The single words among the starter groups' things. */
-const STARTER_WORDS = new Set(STARTER_GROUPS.flatMap(([, examples]) => examples.filter((example) => /^[a-z]+$/.test(example))));
 
 /**
  * Where the spaces go is part of what the reader weighs, not something it trusts (PARSER.md,
@@ -32,36 +28,43 @@ export interface Lexicon {
 
 /** What may follow a number in the same word: a time, a size, an ordinal, a unit. */
 const UNITS = /^(?:am|pm|kms?|kgs?|gms?|mah|ml|ltrs?|gb|mb|tb|st|nd|rd|th|x)$/i;
-/** Words of time, closed classes all: days, parts of days, months. */
-const TIME = /^(?:today|tonight|tomorrow|yesterday|morning|afternoon|evening|night|noon|midnight|weekend|week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|june|july|august|september|october|november|december|days?|nights?|hours?|minutes?|weeks?)$/;
+/** Words of time, closed classes all: days, parts of days, months ("may" is a helper verb first), lengths of time. */
+const TIME = new Set([...DAY_WORDS, ...PARTS_OF_DAY, ...WEEKDAYS, ...MONTHS.filter((month) => month !== "may"), "noon", "midnight", "weekend", "week", "day", "days", "nights", "hour", "hours", "minute", "minutes", "weeks"]);
 /**
  * Words, but no mark of a glue: short forms too like the start or end of other words ("mar" of
  * "marbles"), and numbers said as words, which are as often the end of another ("earphone",
  * "someone") and which dictation, the only writer of them, always spaces.
  */
-const SHORT_TIME = /^(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mins?|hrs?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand)$/;
+const SHORT_TIME = new Set([...SHORT_MONTHS.filter((month) => month !== "may"), "min", "mins", "hr", "hrs", ...Object.keys(NUMBER_WORDS), ...Object.keys(NUMBER_SCALES)]);
 
-export function lexiconOf(meaning?: Meaning, records?: RecordsIndex): Lexicon {
+/** Words known beyond the language: your records' words, as the records index knows them. */
+export interface KnownWords {
+    knows(word: string): boolean;
+    resembles(word: string): boolean;
+}
+
+/** The lexicon: the language's words, your records' (`records`), and the starter things' single words (`starters`). */
+export function lexiconOf(meaning?: Meaning, records?: KnownWords, starters: ReadonlySet<string> = new Set()): Lexicon {
     return {
         broad: Boolean(meaning),
         yours: (word) => Boolean(records?.knows(word)),
         resembles: (word) => Boolean(records?.resembles(word)),
         cost(word) {
             if (word.length === 1) return undefined;
-            if (grammarOf(word).length || rolesOf(word).length || TIME.test(word) || SHORT_TIME.test(word)) return 1;
+            if (grammarOf(word).length || rolesOf(word).length || TIME.has(word) || SHORT_TIME.has(word)) return 1;
             if (records?.knows(word)) return 1;
             const rank = meaning?.rank(word);
             if (rank !== undefined) return 1 + (3 * Math.log(1 + rank)) / Math.log(20001);
             if (formsOf(word).includes("base")) return 1.5;
             // The starter groups' things are words the reader knows: "backpack" is no "back pack".
-            if (STARTER_WORDS.has(word)) return 2;
+            if (starters.has(word)) return 2;
             return undefined;
         },
     };
 }
 
 /** A word that is structure, not content: a day or a time, one of the app's words, grammar other than a particle or a word for anything ("foodstuff"). */
-const structural = (part: string) => TIME.test(part) || rolesOf(part).length > 0 || grammarOf(part).some((role) => role !== "preposition" && role !== "filler" && role !== "general");
+const structural = (part: string) => TIME.has(part) || rolesOf(part).length > 0 || grammarOf(part).some((role) => role !== "preposition" && role !== "filler" && role !== "general");
 
 /**
  * What a glued word may part into: words of three letters or more, or a short word of grammar
@@ -116,12 +119,12 @@ export function segment(word: string, lexicon: Lexicon): string[] | undefined {
     for (let cut = word.length - 4; cut >= 2; cut -= 1) {
         const head = word.slice(0, cut);
         const tail = word.slice(cut);
-        if (partable(head) && (rolesOf(head).length || TIME.test(head) || (grammarOf(head).includes("determiner") && agrees([head, tail]) && tail.length >= 5 && beginsAsWord(tail)) || (grammarOf(head).includes("preposition") && TIME.test(tail)))) return [head, tail];
+        if (partable(head) && (rolesOf(head).length || TIME.has(head) || (grammarOf(head).includes("determiner") && agrees([head, tail]) && tail.length >= 5 && beginsAsWord(tail)) || (grammarOf(head).includes("preposition") && TIME.has(tail)))) return [head, tail];
     }
     for (let cut = 4; cut <= word.length - 3; cut += 1) {
         const head = word.slice(0, cut);
         const tail = word.slice(cut);
-        if (TIME.test(tail) || rolesOf(tail).length) return [head, tail];
+        if (TIME.has(tail) || rolesOf(tail).length) return [head, tail];
     }
     return undefined;
 }

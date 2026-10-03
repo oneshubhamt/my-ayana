@@ -19,6 +19,7 @@ export * from "./things/runs";
 export * from "./things/grouping";
 export * from "./records/records";
 export * from "./lattice/costs";
+export * from "./lattice/tokens";
 export * from "./lattice/scan";
 export * from "./lattice/frames";
 export * from "./lattice/rank";

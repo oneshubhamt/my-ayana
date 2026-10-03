@@ -5,6 +5,8 @@
  *   articles, prepositions, helper verbs, question words, fillers.
  * - **The app's own words**: the words for its kinds and acts, finite because what the app does
  *   is finite: met, paid, packed, hope to, daily, remind me.
+ * - **Time, number and money**: the days, months and parts of a day, numbers said as words, units
+ *   of time, and currencies: closed classes too, the same for everyone.
  *
  * Words for things in the world (charger, museum, taxi) are never listed here: a line is read by
  * its structure, so a word nobody listed reads as well as one somebody did.
@@ -96,3 +98,38 @@ for (const [role, phrases] of CUES) for (const phrase of phrases) BY_PHRASE.set(
 export function rolesOf(phrase: string): readonly CueRole[] {
     return BY_PHRASE.get(phrase) ?? [];
 }
+
+// ---------------------------------------------------------------- time, number and money
+
+export const WEEKDAYS: readonly string[] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+/** Weekdays written short, which are also words ("sun cream", "sat down"): days only where a day can stand. */
+export const SHORT_WEEKDAYS: readonly string[] = [...WEEKDAYS.map((day) => day.slice(0, 3)), "tues", "weds", "thur", "thurs"];
+export const MONTHS: readonly string[] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+export const SHORT_MONTHS: readonly string[] = [...MONTHS.map((month) => month.slice(0, 3)), "sept"];
+/** Words that name a day by where it stands from today. */
+export const DAY_WORDS: readonly string[] = ["today", "tonight", "tomorrow", "tmrw", "tmr", "yesterday"];
+export const PARTS_OF_DAY: readonly string[] = ["morning", "afternoon", "evening", "night"];
+/** Lengths of time, as a pattern: "3 hours", "two days". */
+export const TIME_UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)$/;
+
+/** Numbers said as words, as dictation writes them: "dinner at eight", "two towels". */
+export const NUMBER_WORDS: Readonly<Record<string, number>> = {
+    one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+    thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+    twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+/** Words that multiply the number before them: "four hundred", "2 lakh". */
+export const NUMBER_SCALES: Readonly<Record<string, number>> = { hundred: 100, thousand: 1000, lakh: 100000, lakhs: 100000 };
+/** Counts in words, "a" and "an" among them: "an hour", "a pair of socks". */
+export const COUNTS: Readonly<Record<string, number>> = { a: 1, an: 1, ...NUMBER_WORDS };
+
+/** Currencies, by sign, code and name, as a pattern's source: the signs first, as they are written before the amount. */
+export const CURRENCY_SIGNS = String.raw`₹|\$|€|£|¥`;
+export const CURRENCY_NAMES = String.raw`rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb|vnd|lkr|npr|myr|idr|rupees?|dollars?|bucks|euros?|pounds?|quid|dirhams?|baht|dong|yen|ringgit`;
+/** Words a day or a time can begin with; a run of words starting with anything else is never read as one. */
+export const WHEN_START: ReadonlySet<string> = new Set([
+    ...DAY_WORDS, ...PARTS_OF_DAY, ...WEEKDAYS, ...SHORT_WEEKDAYS, ...MONTHS, ...SHORT_MONTHS,
+    "day", "last", "next", "this", "on", "at", "around", "by", "the", "in", "noon", "midday", "midnight", "weekend", "over", "from",
+]);
+/** The words that say which half of the day an hour is in, or that it is on the hour. */
+export const AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;

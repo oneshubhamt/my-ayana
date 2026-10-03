@@ -1,4 +1,5 @@
 import { tidy } from "./text";
+import { CURRENCY_NAMES, CURRENCY_SIGNS } from "./vocabulary";
 
 /**
  * Amounts as they are written: "₹450 taxi", "taxi 450 rs", "2k", "$12.50", and what the money was
@@ -6,9 +7,10 @@ import { tidy } from "./text";
  * 450 on a sweater" is, "3 shirts" is not.
  */
 
-const CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)`;
+const CURRENCY = String.raw`(?:${CURRENCY_SIGNS}|${CURRENCY_NAMES})`;
 const NUMBER = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
-export const CURRENCY_WORD = /[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)(?=\s|\d|$)/i;
+/** A currency anywhere in the words: a sign, or a code or name standing alone. */
+export const CURRENCY_WORD = new RegExp(String.raw`[₹$€£¥]|\b(?:${CURRENCY_NAMES})(?=\s|\d|$)`, "i");
 const MONEY_LEADING = new RegExp(String.raw`^${CURRENCY}\s*${NUMBER}\s+(.+)$`, "i");
 const MONEY_TRAILING = new RegExp(String.raw`^(.+?)\s+${CURRENCY}\s*${NUMBER}$`, "i");
 const MONEY_SUFFIX_CURRENCY = new RegExp(String.raw`^${NUMBER}\s*${CURRENCY}\s+(.+)$`, "i");

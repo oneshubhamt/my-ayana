@@ -1,6 +1,6 @@
 import { STARTER_GROUPS } from "./starter-groups";
 import { stem } from "../language/words";
-import { grammarOf } from "../language/vocabulary";
+import { COUNTS, grammarOf } from "../language/vocabulary";
 
 /**
  * Where one thing ends and the next begins, in a run of things written without commas, as quick
@@ -27,7 +27,6 @@ export function itemKnowledge(yours: readonly string[] = []): ItemKnowledge {
     return { knows: (words) => { const k = key(words); return STARTER_NAMES.has(k) || names.has(k); } };
 }
 
-const NUMBER_WORDS: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, a: 1, an: 1 };
 /** Words that measure a thing rather than name it: "2 pairs of jeans" is 2 jeans. */
 const MEASURES = /^(?:pairs?|sets?|packets?|pieces?|pcs)$/;
 
@@ -51,7 +50,7 @@ export function splitThings(words: readonly string[], knowledge: ItemKnowledge, 
     for (let at = 0; at < words.length; at += 1) {
         const written = words[at] ?? "";
         const lower = written.toLowerCase();
-        const count = /^\d{1,3}$/.test(lower) ? Number(lower) : /^x\d{1,3}$/.test(lower) ? undefined : NUMBER_WORDS[lower];
+        const count = /^\d{1,3}$/.test(lower) ? Number(lower) : /^x\d{1,3}$/.test(lower) ? undefined : COUNTS[lower];
         const roles = grammarOf(lower);
         if (count !== undefined && words[at + 1] && !grammarOf((words[at + 1] ?? "").toLowerCase()).length) {
             close();

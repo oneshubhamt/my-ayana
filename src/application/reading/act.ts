@@ -11,6 +11,7 @@ import { DECISION } from "../lattice/costs";
 import { uncertainty } from "../lattice/rank";
 import { baseOf, formsOf } from "../language/forms";
 import { whenIn } from "../language/time";
+import { CURRENCY_NAMES, CURRENCY_SIGNS } from "../language/vocabulary";
 import { contentWords, stem } from "../language/words";
 import { hitChances, type KeptKind, type MatchLevel, type RecordHit, type RecordsIndex } from "../records/records";
 import type { CaptureContext } from "./intent";
@@ -29,7 +30,7 @@ export interface Act {
     readonly when?: { readonly date?: string; readonly hour?: number; readonly minute?: number };
 }
 
-const AMOUNT = String.raw`(?:₹|rs\.?|\$|€|£|¥)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(?:₹|rs\.?|rupees|dollars|euros)?`;
+const AMOUNT = String.raw`(?:${CURRENCY_SIGNS}|${CURRENCY_NAMES})?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(?:₹|${CURRENCY_NAMES})?`;
 const VERBS: ReadonlyArray<readonly [ActVerb, RegExp]> = [
     ["pack", /^packed\s+(.+)$|^(.+?)\s+(?:is\s+|are\s+)?packed$/i],
     ["unpack", /^unpack(?:ed)?\s+(.+)$|^(.+?)\s+(?:is\s+|are\s+)?unpacked$/i],

@@ -2939,6 +2939,71 @@
   function rolesOf(phrase) {
     return BY_PHRASE.get(phrase) ?? [];
   }
+  var WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  var SHORT_WEEKDAYS = [...WEEKDAYS.map((day) => day.slice(0, 3)), "tues", "weds", "thur", "thurs"];
+  var MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+  var SHORT_MONTHS = [...MONTHS.map((month) => month.slice(0, 3)), "sept"];
+  var DAY_WORDS = ["today", "tonight", "tomorrow", "tmrw", "tmr", "yesterday"];
+  var PARTS_OF_DAY = ["morning", "afternoon", "evening", "night"];
+  var TIME_UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)$/;
+  var NUMBER_WORDS = {
+    one: 1,
+    two: 2,
+    three: 3,
+    four: 4,
+    five: 5,
+    six: 6,
+    seven: 7,
+    eight: 8,
+    nine: 9,
+    ten: 10,
+    eleven: 11,
+    twelve: 12,
+    thirteen: 13,
+    fourteen: 14,
+    fifteen: 15,
+    sixteen: 16,
+    seventeen: 17,
+    eighteen: 18,
+    nineteen: 19,
+    twenty: 20,
+    thirty: 30,
+    forty: 40,
+    fifty: 50,
+    sixty: 60,
+    seventy: 70,
+    eighty: 80,
+    ninety: 90
+  };
+  var NUMBER_SCALES = { hundred: 100, thousand: 1e3, lakh: 1e5, lakhs: 1e5 };
+  var COUNTS = { a: 1, an: 1, ...NUMBER_WORDS };
+  var CURRENCY_SIGNS = String.raw`₹|\$|€|£|¥`;
+  var CURRENCY_NAMES = String.raw`rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb|vnd|lkr|npr|myr|idr|rupees?|dollars?|bucks|euros?|pounds?|quid|dirhams?|baht|dong|yen|ringgit`;
+  var WHEN_START = /* @__PURE__ */ new Set([
+    ...DAY_WORDS,
+    ...PARTS_OF_DAY,
+    ...WEEKDAYS,
+    ...SHORT_WEEKDAYS,
+    ...MONTHS,
+    ...SHORT_MONTHS,
+    "day",
+    "last",
+    "next",
+    "this",
+    "on",
+    "at",
+    "around",
+    "by",
+    "the",
+    "in",
+    "noon",
+    "midday",
+    "midnight",
+    "weekend",
+    "over",
+    "from"
+  ]);
+  var AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;
 
   // src/application/language/forms.ts
   var IRREGULAR_PAST = /* @__PURE__ */ new Set([
@@ -3423,6 +3488,415 @@
         return first && first.score >= GROUP_NEAR && first.score - (second?.score ?? -1) >= GROUP_MARGIN ? first.group : void 0;
       }
     };
+  }
+
+  // src/application/language/spacing.ts
+  var UNITS = /^(?:am|pm|kms?|kgs?|gms?|mah|ml|ltrs?|gb|mb|tb|st|nd|rd|th|x)$/i;
+  var TIME = /* @__PURE__ */ new Set([...DAY_WORDS, ...PARTS_OF_DAY, ...WEEKDAYS, ...MONTHS.filter((month) => month !== "may"), "noon", "midnight", "weekend", "week", "day", "days", "nights", "hour", "hours", "minute", "minutes", "weeks"]);
+  var SHORT_TIME = /* @__PURE__ */ new Set([...SHORT_MONTHS.filter((month) => month !== "may"), "min", "mins", "hr", "hrs", ...Object.keys(NUMBER_WORDS), ...Object.keys(NUMBER_SCALES)]);
+  function lexiconOf(meaning, records2, starters = /* @__PURE__ */ new Set()) {
+    return {
+      broad: Boolean(meaning),
+      yours: (word) => Boolean(records2?.knows(word)),
+      resembles: (word) => Boolean(records2?.resembles(word)),
+      cost(word) {
+        if (word.length === 1) return void 0;
+        if (grammarOf(word).length || rolesOf(word).length || TIME.has(word) || SHORT_TIME.has(word)) return 1;
+        if (records2?.knows(word)) return 1;
+        const rank = meaning?.rank(word);
+        if (rank !== void 0) return 1 + 3 * Math.log(1 + rank) / Math.log(20001);
+        if (formsOf(word).includes("base")) return 1.5;
+        if (starters.has(word)) return 2;
+        return void 0;
+      }
+    };
+  }
+  var structural = (part) => TIME.has(part) || rolesOf(part).length > 0 || grammarOf(part).some((role) => role !== "preposition" && role !== "filler" && role !== "general");
+  var partable = (part) => part.length >= 3 ? true : part.length === 2 && grammarOf(part).length > 0 && !grammarOf(part).includes("filler");
+  var ONSETS = /^(?:[aeiouy]|[bcdfghjklmnpqrstvwxz][aeiouy]|bh|bl|br|ch|cl|cr|dh|dr|dw|fl|fr|gh|gl|gr|gw|jh|kh|kl|kn|kr|ph|pl|pr|ps|qu|sc|sh|sk|sl|sm|sn|sp|sq|st|sv|sw|th|tr|ts|tw|vr|wh|wr)/;
+  var beginsAsWord = (letters) => ONSETS.test(letters);
+  var agrees = (parts2) => parts2.every((part, index) => part !== "an" || /^[aeiouh]/.test(parts2[index + 1] ?? "a"));
+  function segment(word, lexicon) {
+    if (word.length < 5 || !/^[a-z]+$/.test(word) || lexicon.cost(word) !== void 0 || lexicon.resembles(word)) return void 0;
+    if (formsOf(word).some((form2) => form2 === "past" || form2 === "gerund")) return void 0;
+    const best = [{ cost: 0, from: -1 }];
+    for (let end = 1; end <= word.length; end += 1) {
+      best[end] = { cost: Infinity, from: -1 };
+      for (let start = Math.max(0, end - 20); start < end; start += 1) {
+        const before = best[start];
+        const part = word.slice(start, end);
+        const cost = partable(part) ? lexicon.cost(part) : void 0;
+        if (!before || before.cost === Infinity || cost === void 0) continue;
+        if (before.cost + cost < (best[end]?.cost ?? Infinity)) best[end] = { cost: before.cost + cost, from: start };
+      }
+    }
+    const parts2 = [];
+    for (let end = word.length; end > 0; end = best[end]?.from ?? 0) parts2.unshift(word.slice(best[end]?.from ?? 0, end));
+    const justified = parts2.some((part) => structural(part) || lexicon.yours(part)) && parts2.some((part) => part.length >= 4);
+    if ((best[word.length]?.cost ?? Infinity) < Infinity && parts2.length >= 2 && justified && agrees(parts2)) return parts2;
+    for (let cut = word.length - 4; cut >= 2; cut -= 1) {
+      const head = word.slice(0, cut);
+      const tail = word.slice(cut);
+      if (partable(head) && (rolesOf(head).length || TIME.has(head) || grammarOf(head).includes("determiner") && agrees([head, tail]) && tail.length >= 5 && beginsAsWord(tail) || grammarOf(head).includes("preposition") && TIME.has(tail))) return [head, tail];
+    }
+    for (let cut = 4; cut <= word.length - 3; cut += 1) {
+      const head = word.slice(0, cut);
+      const tail = word.slice(cut);
+      if (TIME.has(tail) || rolesOf(tail).length) return [head, tail];
+    }
+    return void 0;
+  }
+  function parts(written, lexicon) {
+    const code = written === written.toUpperCase() && /\p{Lu}/u.test(written);
+    const lettersFirst = /^(\p{L}+)(\d[\d,.:]*\p{L}*)$/u.exec(written);
+    if (lettersFirst?.[1] && lettersFirst[2] && !/^x$/i.test(lettersFirst[1]) && !code) return [...parts(lettersFirst[1], lexicon), ...parts(lettersFirst[2], lexicon)];
+    const digitsFirst = /^([₹$€£¥]?\d[\d,.:/-]*)(\p{L}{3,})$/u.exec(written);
+    if (digitsFirst?.[1] && digitsFirst[2] && !UNITS.test(digitsFirst[2]) && !code) return [digitsFirst[1], ...parts(digitsFirst[2], lexicon)];
+    return segment(written.toLowerCase(), lexicon)?.map((part, index, all) => {
+      const start = all.slice(0, index).join("").length;
+      return written.slice(start, start + part.length);
+    }) ?? [written];
+  }
+  function brokenWord(first, second, lexicon) {
+    if (!/^\p{L}+$/u.test(first) || !/^\p{L}+$/u.test(second)) return false;
+    const a = first.toLowerCase();
+    const b = second.toLowerCase();
+    return lexicon.cost(`${a}${b}`) !== void 0 && (lexicon.cost(a) === void 0 || lexicon.cost(b) === void 0);
+  }
+
+  // src/application/language/time.ts
+  var WEEKDAY_WORDS = [...WEEKDAYS, ...SHORT_WEEKDAYS].map((word) => word === "sun" ? String.raw`sun(?!\s+(?:hat|cream|block|dress|lotion|glasses|shade|cap|screen))` : word).join("|");
+  var MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
+  var TIME_12H = /\b(?:at\s+|around\s+|by\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?m\b\.?/i;
+  var TIME_24H = /\b(?:at\s+|around\s+|by\s+)?(0\d|1\d|2[0-3]|\d)[:.]([0-5]\d)\b/;
+  var NOON = /\b(?:at\s+|around\s+|by\s+)?(noon|midday|midnight)\b/i;
+  var AT_HOUR = new RegExp(String.raw`(?:\b(?:at|around|by)\s+|@\s*)(\d{1,2})(?:\s*o['’]?clock)?(?![\d:.]|\s*(?:st|nd|rd|th|%|[ap]\.?m\b))(?!\s+(?:of\s+)?${MONTH}\b)(?=\s|[,.;!?]|$)|\b(\d{1,2})\s*o['’]?clock\b`, "i");
+  var MEAL_HOUR = /\b(?:breakfast|brunch|lunch|dinner|supper|drinks)\s+(\d{1,2})(?![\d:.,]|\s*(?:st|nd|rd|th|%|x\b|people|persons|guests|pax|of\b))\b/i;
+  var TRAILING_HOUR = /(?:^|\s)(\d{1,2})\s*$/;
+  var DAY_WORDS2 = /\b(today|tonight|tomorrow|tmrw|tmr|day after tomorrow|day before yesterday|yesterday|last night)\b/i;
+  var WEEKDAY = new RegExp(String.raw`\b(?:on\s+)?(?:this\s+|next\s+|last\s+)?(${WEEKDAY_WORDS})\b`, "i");
+  var WEEK_WORDS = /\b(?:on\s+|over\s+|this\s+)?(?:the\s+)?(next\s+week(?:end)?|weekend)\b/i;
+  var DATE_DAY_MONTH = new RegExp(String.raw`\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(${MONTH})\b`, "i");
+  var DATE_MONTH_DAY = new RegExp(String.raw`\b(?:on\s+)?(${MONTH})\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b`, "i");
+  var ORDINAL_DAY = /\b(?:on|by|the|till|until)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b/i;
+  var RELATIVE = /\bin\s+(\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten)\s+(minutes?|mins?|hours?|hrs?|days?|weeks?)\b/i;
+  var PART_OF_DAY = /\b(?:in the\s+)?(morning|afternoon|evening|night)\b/i;
+  var DAY_ALIASES = {
+    tommorow: "tomorrow",
+    "2moro": "tomorrow",
+    "2morrow": "tomorrow",
+    tmw: "tomorrow",
+    tonite: "tonight",
+    "2nite": "tonight",
+    yday: "yesterday",
+    wensday: "wednesday"
+  };
+  var SLIP_WORDS = [...WEEKDAYS, "tomorrow", "tonight", "yesterday", ...MONTHS.filter((month) => month.length >= 6)];
+  var NOT_SLIPS = /* @__PURE__ */ new Set(["sundae", "sundry", "sunray", "augusta"]);
+  function oneSlipFrom(typed, word) {
+    if (typed === word) return false;
+    if (typed.length === word.length) {
+      const differ = [...typed].flatMap((char, index) => char === word[index] ? [] : [index]);
+      const [first = 0, second = 0] = differ;
+      return differ.length === 1 || differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first];
+    }
+    if (typed.length === word.length - 1 && word.length < 7) return false;
+    const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
+    if (long.length - short.length !== 1) return false;
+    for (let index = 0; index < short.length; index += 1) {
+      if (short[index] !== long[index]) return short.slice(index) === long.slice(index + 1);
+    }
+    return true;
+  }
+  function slipRank(typed, word) {
+    if (typed.length < word.length) return 1;
+    if (typed.length > word.length) return 2;
+    return [...typed].filter((char, index) => char !== word[index]).length === 2 ? 0 : 3;
+  }
+  function slipReadings(text) {
+    let second;
+    const fixed = text.replace(/[a-z0-9]+/gi, (token2, offset) => {
+      const lower = token2.toLowerCase();
+      const alias = DAY_ALIASES[lower];
+      if (alias) return alias;
+      if (lower.length < 5 || NOT_SLIPS.has(lower) || SLIP_WORDS.includes(lower)) return token2;
+      const [first, other] = SLIP_WORDS.filter((word) => oneSlipFrom(lower, word)).sort((a, b) => slipRank(lower, a) - slipRank(lower, b));
+      if (first && other && second === void 0) second = `${text.slice(0, offset)}${other}${text.slice(offset + token2.length)}`;
+      return first ?? token2;
+    });
+    return second === void 0 ? [fixed] : [fixed, fixSlips(second)];
+  }
+  function fixSlips(text) {
+    return slipReadings(text)[0];
+  }
+  function onTheClock(hour, words2) {
+    if (hour > 12) return hour;
+    if (/\b(?:morning|breakfast|brunch|wake|wakes|waking|woke|alarm|sunrise|dawn)\b/i.test(words2)) return hour;
+    if (/\b(?:afternoon|evening|tonight|night|dinner|supper|drinks|sunset|dusk)\b/i.test(words2)) return hour === 12 ? 12 : hour + 12;
+    if (/\blunch\b/i.test(words2)) return hour >= 11 ? hour : hour + 12;
+    return hour >= 7 ? hour : hour + 12;
+  }
+  function nextDayOfMonth(today, day) {
+    let year = Number(today.slice(0, 4));
+    let month = Number(today.slice(5, 7)) + (day < Number(today.slice(8, 10)) ? 1 : 0);
+    for (let tries = 0; tries < 3; tries += 1, month += 1) {
+      if (month > 12) {
+        month = 1;
+        year += 1;
+      }
+      if (new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day) return `${year}-${pad(month)}-${pad(day)}`;
+    }
+    return void 0;
+  }
+  var DAY_TOKEN = String.raw`(?:today|tonight|tomorrow|${WEEKDAY_WORDS}|\d{1,2}(?:st|nd|rd|th)?\s+${MONTH}|${MONTH}\s+\d{1,2}(?:st|nd|rd|th)?)`;
+  var DAY_RANGE = new RegExp(String.raw`\b(?:from\s+)?(?:on\s+)?(${DAY_TOKEN})\s*(?:to|till|until|through|thru|–|—|-)\s*(?:the\s+)?(${DAY_TOKEN})\b`, "i");
+  var SPAN_SEPARATOR = String.raw`\s*(?:-|–|—|to|till|until|through|thru)\s*`;
+  var RANGE_IN_MONTH = new RegExp(String.raw`\b(?:from\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?${SPAN_SEPARATOR}(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(${MONTH})\b`, "i");
+  var MONTH_RANGE = new RegExp(String.raw`\b(?:from\s+)?(${MONTH})\s+(\d{1,2})(?:st|nd|rd|th)?${SPAN_SEPARATOR}(\d{1,2})(?:st|nd|rd|th)?\b`, "i");
+  var FOR_NIGHTS = /\bfor\s+(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+(nights?|days?)\b/i;
+  function spansDays(text) {
+    const fixed = fixSlips(text);
+    return DAY_RANGE.test(fixed) || RANGE_IN_MONTH.test(fixed) || MONTH_RANGE.test(fixed);
+  }
+  function findWhenAndUntil(text, context, options = {}) {
+    const [primary, slipped] = slipReadings(text);
+    const reading = spanIn(primary, context, { ...options, words: options.words ?? text });
+    if (!reading.found || !slipped || reading.found.otherDate) return reading;
+    const other = spanIn(slipped, context, { ...options, words: options.words ?? text }).found;
+    return other && other.date !== reading.found.date ? { ...reading, found: { ...reading.found, otherDate: other.date } } : reading;
+  }
+  function spanIn(fixed, context, options) {
+    let body = fixed;
+    let lastToken;
+    let nights;
+    const replace = (match, first, last2) => {
+      body = `${body.slice(0, match.index)} ${first} ${body.slice(match.index + match[0].length)}`;
+      lastToken = last2;
+    };
+    const inMonth = RANGE_IN_MONTH.exec(body);
+    const monthFirst = inMonth ? null : MONTH_RANGE.exec(body);
+    const range = inMonth || monthFirst ? null : DAY_RANGE.exec(body);
+    if (inMonth?.[1] && inMonth[2] && inMonth[3]) replace(inMonth, `${inMonth[1]} ${inMonth[3]}`, `${inMonth[2]} ${inMonth[3]}`);
+    else if (monthFirst?.[1] && monthFirst[2] && monthFirst[3]) replace(monthFirst, `${monthFirst[2]} ${monthFirst[1]}`, `${monthFirst[3]} ${monthFirst[1]}`);
+    else if (range?.[1] && range[2]) replace(range, range[1], range[2]);
+    else {
+      const stay = FOR_NIGHTS.exec(body);
+      if (stay?.[1] && stay[2]) {
+        const count = COUNTS[stay[1].toLowerCase()] ?? Number(stay[1]);
+        nights = /night/i.test(stay[2]) ? count : count - 1;
+        body = `${body.slice(0, stay.index)} ${body.slice(stay.index + stay[0].length)}`;
+      }
+    }
+    const read = readWhen(tidy(body), context, options);
+    if (!read) return { found: read };
+    const found = nights ? { ...read, rest: tidy(read.rest.replace(/(?:^|\s+)from\s*$/i, "")) } : read;
+    let until2;
+    if (lastToken) {
+      const from = { now: new Date(Temporal.localDateTimeToInstant(`${found.date}T12:00`, context.timeZone)), timeZone: context.timeZone };
+      until2 = findWhen(lastToken, from)?.date;
+    } else if (nights && nights > 0) {
+      until2 = Temporal.addDays(found.date, nights);
+    }
+    return { found, ...until2 && until2 > found.date ? { until: until2 } : {} };
+  }
+  function findWhen(input, context, options = {}) {
+    const [text, slipped] = slipReadings(input);
+    const found = readWhen(text, context, options);
+    if (!found || !slipped || found.otherDate) return found;
+    const other = readWhen(slipped, context, options);
+    return other && other.date !== found.date ? { ...found, otherDate: other.date } : found;
+  }
+  function readWhen(text, context, options) {
+    const words2 = options.words ? fixSlips(options.words) : text;
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    const weekday2 = Temporal.isoDateAtNoon(today).getDay();
+    let rest = text;
+    let date;
+    let dayFrom;
+    let otherDate;
+    let hour;
+    let minute = 0;
+    let evening = false;
+    let loose = false;
+    const take = (pattern, keep = () => "") => {
+      const match = pattern.exec(rest);
+      if (match) rest = `${rest.slice(0, match.index)} ${keep(match)} ${rest.slice(match.index + match[0].length)}`;
+      return match;
+    };
+    const on = (day, from = "named") => {
+      date = day;
+      dayFrom = from;
+    };
+    const later = take(RELATIVE);
+    if (later?.[1] && later[2]) {
+      const count = COUNTS[later[1].toLowerCase()] ?? Number(later[1]);
+      const unit = later[2].toLowerCase();
+      if (/^(?:min|hour|hr)/.test(unit)) {
+        const instant = new Date(context.now.getTime() + count * (unit.startsWith("min") ? 6e4 : 36e5));
+        const clock2 = Temporal.zonedParts(instant, context.timeZone);
+        on(Temporal.dateInTimeZone(instant, context.timeZone));
+        hour = clock2.hour;
+        minute = clock2.minute;
+      } else on(Temporal.addDays(today, unit.startsWith("week") ? count * 7 : count));
+    }
+    if (hour === void 0) {
+      const time12 = take(TIME_12H);
+      const time24 = time12 ? null : take(TIME_24H);
+      const midday = time12 || time24 ? null : take(NOON);
+      if (time12) {
+        hour = Number(time12[1]) % 12 + (time12[3]?.toLowerCase() === "p" ? 12 : 0);
+        minute = Number(time12[2] ?? 0);
+      } else if (time24?.[1]) {
+        hour = time24[1].startsWith("0") ? Number(time24[1]) : onTheClock(Number(time24[1]), words2);
+        minute = Number(time24[2]);
+      } else if (midday?.[1]) hour = midday[1].toLowerCase() === "midnight" ? 0 : 12;
+    }
+    const dayWord = date ? null : take(DAY_WORDS2);
+    if (dayWord?.[1]) {
+      const word = dayWord[1].toLowerCase();
+      const offset = word === "day after tomorrow" ? 2 : word === "day before yesterday" ? -2 : word === "yesterday" || word === "last night" ? -1 : word.startsWith("tom") || word.startsWith("tm") ? 1 : 0;
+      on(Temporal.addDays(today, offset));
+      evening = word === "tonight" || word === "last night";
+    }
+    if (!date) {
+      const day = take(WEEKDAY);
+      if (day?.[1]) {
+        const name = day[1].toLowerCase().slice(0, 3);
+        const target = WEEKDAYS.findIndex((weekdayName) => weekdayName.startsWith(name));
+        const ahead = (target - weekday2 + 7) % 7;
+        if (/\blast\s/i.test(day[0])) on(Temporal.addDays(today, -((weekday2 - target + 7) % 7 || 7)));
+        else if (/\bnext\s/i.test(day[0])) {
+          on(Temporal.addDays(today, ahead || 7));
+          if (ahead > 0) otherDate = Temporal.addDays(today, ahead + 7);
+        } else on(Temporal.addDays(today, ahead), "weekday");
+      }
+    }
+    if (!date) {
+      const week = take(WEEK_WORDS);
+      if (week?.[1]) {
+        const word = week[1].toLowerCase().replace(/\s+/g, " ");
+        const saturday = weekday2 === 0 ? 0 : 6 - weekday2;
+        const offset = word === "next week" ? (1 - weekday2 + 7) % 7 || 7 : word === "next weekend" ? weekday2 === 0 ? 6 : weekday2 === 6 ? 7 : saturday : saturday;
+        on(Temporal.addDays(today, offset));
+        if (word === "next weekend" && weekday2 >= 1 && weekday2 <= 5) otherDate = Temporal.addDays(today, offset + 7);
+      }
+    }
+    if (!date) {
+      const dayMonth = take(DATE_DAY_MONTH);
+      const monthDay = dayMonth ? null : take(DATE_MONTH_DAY);
+      const day = Number(dayMonth?.[1] ?? monthDay?.[2]);
+      const monthName = (dayMonth?.[2] ?? monthDay?.[1] ?? "").toLowerCase().slice(0, 3);
+      const month = SHORT_MONTHS.indexOf(monthName) + 1;
+      if (month > 0 && day >= 1 && day <= 31) {
+        const year = Number(today.slice(0, 4));
+        let candidate = `${year}-${pad(month)}-${pad(day)}`;
+        if (candidate < Temporal.addDays(today, -30)) candidate = `${year + 1}-${pad(month)}-${pad(day)}`;
+        on(candidate);
+      }
+    }
+    if (!date) {
+      const ordinal = take(ORDINAL_DAY);
+      const day = ordinal ? nextDayOfMonth(today, Number(ordinal[1])) : void 0;
+      if (day) on(day);
+    }
+    if (hour === void 0) {
+      const said = take(AT_HOUR) ?? take(MEAL_HOUR, (match) => match[0].replace(/\d+$/, "")) ?? (options.trailingHour ? take(TRAILING_HOUR) : null);
+      const value = Number(said?.[1] ?? said?.[2]);
+      if (said && value >= 1 && value <= 23) {
+        hour = onTheClock(value, words2);
+        loose = true;
+      }
+    }
+    if (hour === void 0) {
+      const part = take(PART_OF_DAY);
+      if (part) hour = { morning: 9, afternoon: 14, evening: 18, night: 20 }[part[1]?.toLowerCase()] ?? void 0;
+      else if (evening) hour = 20;
+      else if (!date) return void 0;
+    } else if (loose) take(PART_OF_DAY);
+    const hasTime = hour !== void 0;
+    if (!date) {
+      date = nextClock(hour ?? 0, minute, context);
+    }
+    return { date, hour: hour ?? 12, minute, hasTime, ...dayFrom ? { dayFrom } : {}, ...otherDate ? { otherDate } : {}, rest: tidy(rest.replace(/(?:^|\s+)(?:at|on|by|around)\s*$/i, "")) };
+  }
+  function nextClock(hour, minute, context) {
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    const clock2 = Temporal.zonedParts(context.now, context.timeZone);
+    const passed = hour < clock2.hour || hour === clock2.hour && minute <= clock2.minute;
+    return passed ? Temporal.addDays(today, 1) : today;
+  }
+  function dayIn(text, context) {
+    const found = findWhen(text, context);
+    return found?.dayFrom && !found.hasTime ? { date: found.date, rest: found.rest } : void 0;
+  }
+  function whenIn(text, context) {
+    const found = findWhen(text, context);
+    if (!found) return void 0;
+    return {
+      ...found.dayFrom ? { date: found.date, dayFrom: found.dayFrom } : {},
+      ...found.hasTime ? { hour: found.hour, minute: found.minute } : {},
+      ...found.otherDate ? { otherDate: found.otherDate } : {},
+      rest: found.rest
+    };
+  }
+  function daysIn(text, context) {
+    const { found, until: until2 } = findWhenAndUntil(text, context);
+    return found && until2 ? { date: found.date, until: until2, rest: found.rest } : void 0;
+  }
+  function dayGone(found, context) {
+    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    if (found.date <= today) return found.date;
+    return found.dayFrom === "weekday" ? Temporal.addDays(found.date, -7) : void 0;
+  }
+
+  // src/application/language/money.ts
+  var CURRENCY = String.raw`(?:${CURRENCY_SIGNS}|${CURRENCY_NAMES})`;
+  var NUMBER = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
+  var CURRENCY_WORD = new RegExp(String.raw`[₹$€£¥]|\b(?:${CURRENCY_NAMES})(?=\s|\d|$)`, "i");
+  var MONEY_LEADING = new RegExp(String.raw`^${CURRENCY}\s*${NUMBER}\s+(.+)$`, "i");
+  var MONEY_TRAILING = new RegExp(String.raw`^(.+?)\s+${CURRENCY}\s*${NUMBER}$`, "i");
+  var MONEY_SUFFIX_CURRENCY = new RegExp(String.raw`^${NUMBER}\s*${CURRENCY}\s+(.+)$`, "i");
+  var MONEY_LAST_SUFFIX_CURRENCY = new RegExp(String.raw`^(.+?)\s+${NUMBER}\s*${CURRENCY}$`, "i");
+  var BARE_NUMBER_LEADING = new RegExp(String.raw`^${NUMBER}\s+(.+)$`);
+  var BARE_NUMBER_TRAILING = new RegExp(String.raw`^(.+?)\s+${NUMBER}$`);
+  var THOUSANDS = /(\d+(?:\.\d+)?)\s?k\b/gi;
+  var BEFORE_A_CLOCK = /\b(?:at|by|around|from|till|until|before|after)$|@$/i;
+  var SPENDING = [
+    ["Transport", ["taxi", "cab", "uber", "ola", "lyft", "grab", "metro", "subway", "bus", "train", "flight", "fuel", "petrol", "diesel", "gas", "parking", "toll", "auto", "rickshaw", "tuktuk", "ferry", "tram", "fare", "car"]],
+    ["Food", ["dinner", "lunch", "breakfast", "brunch", "coffee", "tea", "chai", "snack", "snacks", "restaurant", "cafe", "drinks", "beer", "wine", "groceries", "food", "meal", "dessert", "ice cream", "water"]],
+    ["Stay", ["hotel", "hostel", "airbnb", "room", "stay", "lodge", "homestay", "rent", "deposit"]],
+    ["Activities", ["museum", "entry", "tour", "show", "tickets", "ticket", "concert", "park", "guide", "spa", "class"]],
+    ["Shopping", ["souvenir", "souvenirs", "gift", "gifts", "shopping", "clothes", "market"]],
+    ["Other", ["tip", "fee", "sim", "laundry", "atm", "charges", "visa"]]
+  ];
+  function spendingCategoryOf(words2) {
+    const lower = words2.toLocaleLowerCase();
+    return SPENDING.find(([, starters]) => starters.some((word) => new RegExp(String.raw`\b${word}s?\b`).test(lower)))?.[0];
+  }
+  var parseAmount = (raw) => Number(raw.replace(/,/g, ""));
+  function findMoney(raw, bare) {
+    const text = raw.replace(THOUSANDS, (_, digits) => String(Math.round(Number(digits) * 1e3)));
+    const found = moneyIn(text, bare);
+    return found && { ...found, rest: tidy(found.rest.replace(/^(?:on|for)\s+/i, "").replace(/\s+(?:on|for|at)$/i, "")) };
+  }
+  function moneyIn(text, isMoney) {
+    const leading = MONEY_LEADING.exec(text);
+    if (leading?.[1] && leading[2]) return { amount: parseAmount(leading[1]), rest: leading[2] };
+    const suffix = MONEY_SUFFIX_CURRENCY.exec(text);
+    if (suffix?.[1] && suffix[2]) return { amount: parseAmount(suffix[1]), rest: suffix[2] };
+    const trailing = MONEY_TRAILING.exec(text);
+    if (trailing?.[1] && trailing[2]) return { amount: parseAmount(trailing[2]), rest: trailing[1] };
+    const lastSuffix = MONEY_LAST_SUFFIX_CURRENCY.exec(text);
+    if (lastSuffix?.[1] && lastSuffix[2]) return { amount: parseAmount(lastSuffix[2]), rest: lastSuffix[1] };
+    const bareLeading = BARE_NUMBER_LEADING.exec(text);
+    const bareTrailing = BARE_NUMBER_TRAILING.exec(text);
+    const bare = bareLeading?.[1] && bareLeading[2] ? { amount: parseAmount(bareLeading[1]), rest: bareLeading[2] } : bareTrailing?.[1] && bareTrailing[2] && !BEFORE_A_CLOCK.test(bareTrailing[1]) ? { amount: parseAmount(bareTrailing[2]), rest: bareTrailing[1], bareAfter: true } : void 0;
+    if (bare && isMoney(bare.rest)) return bare;
+    return void 0;
+  }
+  function anyAmount(text) {
+    const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(text);
+    return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(text.replace(match[0], "").replace(CURRENCY_WORD, "")) } : void 0;
   }
 
   // src/application/things/starter-groups.ts
@@ -4337,419 +4811,7 @@
       "offerings"
     ]]
   ];
-
-  // src/application/language/spacing.ts
   var STARTER_WORDS = new Set(STARTER_GROUPS.flatMap(([, examples]) => examples.filter((example) => /^[a-z]+$/.test(example))));
-  var UNITS = /^(?:am|pm|kms?|kgs?|gms?|mah|ml|ltrs?|gb|mb|tb|st|nd|rd|th|x)$/i;
-  var TIME = /^(?:today|tonight|tomorrow|yesterday|morning|afternoon|evening|night|noon|midnight|weekend|week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|june|july|august|september|october|november|december|days?|nights?|hours?|minutes?|weeks?)$/;
-  var SHORT_TIME = /^(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mins?|hrs?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand)$/;
-  function lexiconOf(meaning, records2) {
-    return {
-      broad: Boolean(meaning),
-      yours: (word) => Boolean(records2?.knows(word)),
-      resembles: (word) => Boolean(records2?.resembles(word)),
-      cost(word) {
-        if (word.length === 1) return void 0;
-        if (grammarOf(word).length || rolesOf(word).length || TIME.test(word) || SHORT_TIME.test(word)) return 1;
-        if (records2?.knows(word)) return 1;
-        const rank = meaning?.rank(word);
-        if (rank !== void 0) return 1 + 3 * Math.log(1 + rank) / Math.log(20001);
-        if (formsOf(word).includes("base")) return 1.5;
-        if (STARTER_WORDS.has(word)) return 2;
-        return void 0;
-      }
-    };
-  }
-  var structural = (part) => TIME.test(part) || rolesOf(part).length > 0 || grammarOf(part).some((role) => role !== "preposition" && role !== "filler" && role !== "general");
-  var partable = (part) => part.length >= 3 ? true : part.length === 2 && grammarOf(part).length > 0 && !grammarOf(part).includes("filler");
-  var ONSETS = /^(?:[aeiouy]|[bcdfghjklmnpqrstvwxz][aeiouy]|bh|bl|br|ch|cl|cr|dh|dr|dw|fl|fr|gh|gl|gr|gw|jh|kh|kl|kn|kr|ph|pl|pr|ps|qu|sc|sh|sk|sl|sm|sn|sp|sq|st|sv|sw|th|tr|ts|tw|vr|wh|wr)/;
-  var beginsAsWord = (letters) => ONSETS.test(letters);
-  var agrees = (parts2) => parts2.every((part, index) => part !== "an" || /^[aeiouh]/.test(parts2[index + 1] ?? "a"));
-  function segment(word, lexicon) {
-    if (word.length < 5 || !/^[a-z]+$/.test(word) || lexicon.cost(word) !== void 0 || lexicon.resembles(word)) return void 0;
-    if (formsOf(word).some((form2) => form2 === "past" || form2 === "gerund")) return void 0;
-    const best = [{ cost: 0, from: -1 }];
-    for (let end = 1; end <= word.length; end += 1) {
-      best[end] = { cost: Infinity, from: -1 };
-      for (let start = Math.max(0, end - 20); start < end; start += 1) {
-        const before = best[start];
-        const part = word.slice(start, end);
-        const cost = partable(part) ? lexicon.cost(part) : void 0;
-        if (!before || before.cost === Infinity || cost === void 0) continue;
-        if (before.cost + cost < (best[end]?.cost ?? Infinity)) best[end] = { cost: before.cost + cost, from: start };
-      }
-    }
-    const parts2 = [];
-    for (let end = word.length; end > 0; end = best[end]?.from ?? 0) parts2.unshift(word.slice(best[end]?.from ?? 0, end));
-    const justified = parts2.some((part) => structural(part) || lexicon.yours(part)) && parts2.some((part) => part.length >= 4);
-    if ((best[word.length]?.cost ?? Infinity) < Infinity && parts2.length >= 2 && justified && agrees(parts2)) return parts2;
-    for (let cut = word.length - 4; cut >= 2; cut -= 1) {
-      const head = word.slice(0, cut);
-      const tail = word.slice(cut);
-      if (partable(head) && (rolesOf(head).length || TIME.test(head) || grammarOf(head).includes("determiner") && agrees([head, tail]) && tail.length >= 5 && beginsAsWord(tail) || grammarOf(head).includes("preposition") && TIME.test(tail))) return [head, tail];
-    }
-    for (let cut = 4; cut <= word.length - 3; cut += 1) {
-      const head = word.slice(0, cut);
-      const tail = word.slice(cut);
-      if (TIME.test(tail) || rolesOf(tail).length) return [head, tail];
-    }
-    return void 0;
-  }
-  function parts(written, lexicon) {
-    const code = written === written.toUpperCase() && /\p{Lu}/u.test(written);
-    const lettersFirst = /^(\p{L}+)(\d[\d,.:]*\p{L}*)$/u.exec(written);
-    if (lettersFirst?.[1] && lettersFirst[2] && !/^x$/i.test(lettersFirst[1]) && !code) return [...parts(lettersFirst[1], lexicon), ...parts(lettersFirst[2], lexicon)];
-    const digitsFirst = /^([₹$€£¥]?\d[\d,.:/-]*)(\p{L}{3,})$/u.exec(written);
-    if (digitsFirst?.[1] && digitsFirst[2] && !UNITS.test(digitsFirst[2]) && !code) return [digitsFirst[1], ...parts(digitsFirst[2], lexicon)];
-    return segment(written.toLowerCase(), lexicon)?.map((part, index, all) => {
-      const start = all.slice(0, index).join("").length;
-      return written.slice(start, start + part.length);
-    }) ?? [written];
-  }
-  function brokenWord(first, second, lexicon) {
-    if (!/^\p{L}+$/u.test(first) || !/^\p{L}+$/u.test(second)) return false;
-    const a = first.toLowerCase();
-    const b = second.toLowerCase();
-    return lexicon.cost(`${a}${b}`) !== void 0 && (lexicon.cost(a) === void 0 || lexicon.cost(b) === void 0);
-  }
-
-  // src/application/language/time.ts
-  var WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-  var WEEKDAY_WORDS = [...WEEKDAYS, "tues", "weds", "thurs", "thur", ...WEEKDAYS.map((day) => day.slice(0, 3))].map((word) => word === "sun" ? String.raw`sun(?!\s+(?:hat|cream|block|dress|lotion|glasses|shade|cap|screen))` : word).join("|");
-  var MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
-  var MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-  var TIME_12H = /\b(?:at\s+|around\s+|by\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?m\b\.?/i;
-  var TIME_24H = /\b(?:at\s+|around\s+|by\s+)?(0\d|1\d|2[0-3]|\d)[:.]([0-5]\d)\b/;
-  var NOON = /\b(?:at\s+|around\s+|by\s+)?(noon|midday|midnight)\b/i;
-  var AT_HOUR = new RegExp(String.raw`(?:\b(?:at|around|by)\s+|@\s*)(\d{1,2})(?:\s*o['’]?clock)?(?![\d:.]|\s*(?:st|nd|rd|th|%|[ap]\.?m\b))(?!\s+(?:of\s+)?${MONTH}\b)(?=\s|[,.;!?]|$)|\b(\d{1,2})\s*o['’]?clock\b`, "i");
-  var MEAL_HOUR = /\b(?:breakfast|brunch|lunch|dinner|supper|drinks)\s+(\d{1,2})(?![\d:.,]|\s*(?:st|nd|rd|th|%|x\b|people|persons|guests|pax|of\b))\b/i;
-  var TRAILING_HOUR = /(?:^|\s)(\d{1,2})\s*$/;
-  var DAY_WORDS = /\b(today|tonight|tomorrow|tmrw|tmr|day after tomorrow|day before yesterday|yesterday|last night)\b/i;
-  var WEEKDAY = new RegExp(String.raw`\b(?:on\s+)?(?:this\s+|next\s+|last\s+)?(${WEEKDAY_WORDS})\b`, "i");
-  var WEEK_WORDS = /\b(?:on\s+|over\s+|this\s+)?(?:the\s+)?(next\s+week(?:end)?|weekend)\b/i;
-  var DATE_DAY_MONTH = new RegExp(String.raw`\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(${MONTH})\b`, "i");
-  var DATE_MONTH_DAY = new RegExp(String.raw`\b(?:on\s+)?(${MONTH})\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b`, "i");
-  var ORDINAL_DAY = /\b(?:on|by|the|till|until)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b/i;
-  var RELATIVE = /\bin\s+(\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten)\s+(minutes?|mins?|hours?|hrs?|days?|weeks?)\b/i;
-  var PART_OF_DAY = /\b(?:in the\s+)?(morning|afternoon|evening|night)\b/i;
-  var DAY_ALIASES = {
-    tommorow: "tomorrow",
-    "2moro": "tomorrow",
-    "2morrow": "tomorrow",
-    tmw: "tomorrow",
-    tonite: "tonight",
-    "2nite": "tonight",
-    yday: "yesterday",
-    wensday: "wednesday"
-  };
-  var SLIP_WORDS = [...WEEKDAYS, "tomorrow", "tonight", "yesterday", "january", "february", "august", "september", "october", "november", "december"];
-  var NOT_SLIPS = /* @__PURE__ */ new Set(["sundae", "sundry", "sunray", "augusta"]);
-  function oneSlipFrom(typed, word) {
-    if (typed === word) return false;
-    if (typed.length === word.length) {
-      const differ = [...typed].flatMap((char, index) => char === word[index] ? [] : [index]);
-      const [first = 0, second = 0] = differ;
-      return differ.length === 1 || differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first];
-    }
-    if (typed.length === word.length - 1 && word.length < 7) return false;
-    const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
-    if (long.length - short.length !== 1) return false;
-    for (let index = 0; index < short.length; index += 1) {
-      if (short[index] !== long[index]) return short.slice(index) === long.slice(index + 1);
-    }
-    return true;
-  }
-  function slipRank(typed, word) {
-    if (typed.length < word.length) return 1;
-    if (typed.length > word.length) return 2;
-    return [...typed].filter((char, index) => char !== word[index]).length === 2 ? 0 : 3;
-  }
-  function slipReadings(text) {
-    let second;
-    const fixed = text.replace(/[a-z0-9]+/gi, (token2, offset) => {
-      const lower = token2.toLowerCase();
-      const alias = DAY_ALIASES[lower];
-      if (alias) return alias;
-      if (lower.length < 5 || NOT_SLIPS.has(lower) || SLIP_WORDS.includes(lower)) return token2;
-      const [first, other] = SLIP_WORDS.filter((word) => oneSlipFrom(lower, word)).sort((a, b) => slipRank(lower, a) - slipRank(lower, b));
-      if (first && other && second === void 0) second = `${text.slice(0, offset)}${other}${text.slice(offset + token2.length)}`;
-      return first ?? token2;
-    });
-    return second === void 0 ? [fixed] : [fixed, fixSlips(second)];
-  }
-  function fixSlips(text) {
-    return slipReadings(text)[0];
-  }
-  function onTheClock(hour, words2) {
-    if (hour > 12) return hour;
-    if (/\b(?:morning|breakfast|brunch|wake|wakes|waking|woke|alarm|sunrise|dawn)\b/i.test(words2)) return hour;
-    if (/\b(?:afternoon|evening|tonight|night|dinner|supper|drinks|sunset|dusk)\b/i.test(words2)) return hour === 12 ? 12 : hour + 12;
-    if (/\blunch\b/i.test(words2)) return hour >= 11 ? hour : hour + 12;
-    return hour >= 7 ? hour : hour + 12;
-  }
-  function nextDayOfMonth(today, day) {
-    let year = Number(today.slice(0, 4));
-    let month = Number(today.slice(5, 7)) + (day < Number(today.slice(8, 10)) ? 1 : 0);
-    for (let tries = 0; tries < 3; tries += 1, month += 1) {
-      if (month > 12) {
-        month = 1;
-        year += 1;
-      }
-      if (new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day) return `${year}-${pad(month)}-${pad(day)}`;
-    }
-    return void 0;
-  }
-  var DAY_TOKEN = String.raw`(?:today|tonight|tomorrow|${WEEKDAY_WORDS}|\d{1,2}(?:st|nd|rd|th)?\s+${MONTH}|${MONTH}\s+\d{1,2}(?:st|nd|rd|th)?)`;
-  var DAY_RANGE = new RegExp(String.raw`\b(?:from\s+)?(?:on\s+)?(${DAY_TOKEN})\s*(?:to|till|until|through|thru|–|—|-)\s*(?:the\s+)?(${DAY_TOKEN})\b`, "i");
-  var SPAN_SEPARATOR = String.raw`\s*(?:-|–|—|to|till|until|through|thru)\s*`;
-  var RANGE_IN_MONTH = new RegExp(String.raw`\b(?:from\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?${SPAN_SEPARATOR}(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(${MONTH})\b`, "i");
-  var MONTH_RANGE = new RegExp(String.raw`\b(?:from\s+)?(${MONTH})\s+(\d{1,2})(?:st|nd|rd|th)?${SPAN_SEPARATOR}(\d{1,2})(?:st|nd|rd|th)?\b`, "i");
-  var FOR_NIGHTS = /\bfor\s+(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+(nights?|days?)\b/i;
-  var COUNTS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
-  function spansDays(text) {
-    const fixed = fixSlips(text);
-    return DAY_RANGE.test(fixed) || RANGE_IN_MONTH.test(fixed) || MONTH_RANGE.test(fixed);
-  }
-  function findWhenAndUntil(text, context, options = {}) {
-    const [primary, slipped] = slipReadings(text);
-    const reading = spanIn(primary, context, { ...options, words: options.words ?? text });
-    if (!reading.found || !slipped || reading.found.otherDate) return reading;
-    const other = spanIn(slipped, context, { ...options, words: options.words ?? text }).found;
-    return other && other.date !== reading.found.date ? { ...reading, found: { ...reading.found, otherDate: other.date } } : reading;
-  }
-  function spanIn(fixed, context, options) {
-    let body = fixed;
-    let lastToken;
-    let nights;
-    const replace = (match, first, last2) => {
-      body = `${body.slice(0, match.index)} ${first} ${body.slice(match.index + match[0].length)}`;
-      lastToken = last2;
-    };
-    const inMonth = RANGE_IN_MONTH.exec(body);
-    const monthFirst = inMonth ? null : MONTH_RANGE.exec(body);
-    const range = inMonth || monthFirst ? null : DAY_RANGE.exec(body);
-    if (inMonth?.[1] && inMonth[2] && inMonth[3]) replace(inMonth, `${inMonth[1]} ${inMonth[3]}`, `${inMonth[2]} ${inMonth[3]}`);
-    else if (monthFirst?.[1] && monthFirst[2] && monthFirst[3]) replace(monthFirst, `${monthFirst[2]} ${monthFirst[1]}`, `${monthFirst[3]} ${monthFirst[1]}`);
-    else if (range?.[1] && range[2]) replace(range, range[1], range[2]);
-    else {
-      const stay = FOR_NIGHTS.exec(body);
-      if (stay?.[1] && stay[2]) {
-        const count = COUNTS[stay[1].toLowerCase()] ?? Number(stay[1]);
-        nights = /night/i.test(stay[2]) ? count : count - 1;
-        body = `${body.slice(0, stay.index)} ${body.slice(stay.index + stay[0].length)}`;
-      }
-    }
-    const read = readWhen(tidy(body), context, options);
-    if (!read) return { found: read };
-    const found = nights ? { ...read, rest: tidy(read.rest.replace(/(?:^|\s+)from\s*$/i, "")) } : read;
-    let until2;
-    if (lastToken) {
-      const from = { now: new Date(Temporal.localDateTimeToInstant(`${found.date}T12:00`, context.timeZone)), timeZone: context.timeZone };
-      until2 = findWhen(lastToken, from)?.date;
-    } else if (nights && nights > 0) {
-      until2 = Temporal.addDays(found.date, nights);
-    }
-    return { found, ...until2 && until2 > found.date ? { until: until2 } : {} };
-  }
-  function findWhen(input, context, options = {}) {
-    const [text, slipped] = slipReadings(input);
-    const found = readWhen(text, context, options);
-    if (!found || !slipped || found.otherDate) return found;
-    const other = readWhen(slipped, context, options);
-    return other && other.date !== found.date ? { ...found, otherDate: other.date } : found;
-  }
-  function readWhen(text, context, options) {
-    const words2 = options.words ? fixSlips(options.words) : text;
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    const weekday2 = Temporal.isoDateAtNoon(today).getDay();
-    let rest = text;
-    let date;
-    let dayFrom;
-    let otherDate;
-    let hour;
-    let minute = 0;
-    let evening = false;
-    let loose = false;
-    const take = (pattern, keep = () => "") => {
-      const match = pattern.exec(rest);
-      if (match) rest = `${rest.slice(0, match.index)} ${keep(match)} ${rest.slice(match.index + match[0].length)}`;
-      return match;
-    };
-    const on = (day, from = "named") => {
-      date = day;
-      dayFrom = from;
-    };
-    const later = take(RELATIVE);
-    if (later?.[1] && later[2]) {
-      const count = COUNTS[later[1].toLowerCase()] ?? Number(later[1]);
-      const unit = later[2].toLowerCase();
-      if (/^(?:min|hour|hr)/.test(unit)) {
-        const instant = new Date(context.now.getTime() + count * (unit.startsWith("min") ? 6e4 : 36e5));
-        const clock2 = Temporal.zonedParts(instant, context.timeZone);
-        on(Temporal.dateInTimeZone(instant, context.timeZone));
-        hour = clock2.hour;
-        minute = clock2.minute;
-      } else on(Temporal.addDays(today, unit.startsWith("week") ? count * 7 : count));
-    }
-    if (hour === void 0) {
-      const time12 = take(TIME_12H);
-      const time24 = time12 ? null : take(TIME_24H);
-      const midday = time12 || time24 ? null : take(NOON);
-      if (time12) {
-        hour = Number(time12[1]) % 12 + (time12[3]?.toLowerCase() === "p" ? 12 : 0);
-        minute = Number(time12[2] ?? 0);
-      } else if (time24?.[1]) {
-        hour = time24[1].startsWith("0") ? Number(time24[1]) : onTheClock(Number(time24[1]), words2);
-        minute = Number(time24[2]);
-      } else if (midday?.[1]) hour = midday[1].toLowerCase() === "midnight" ? 0 : 12;
-    }
-    const dayWord = date ? null : take(DAY_WORDS);
-    if (dayWord?.[1]) {
-      const word = dayWord[1].toLowerCase();
-      const offset = word === "day after tomorrow" ? 2 : word === "day before yesterday" ? -2 : word === "yesterday" || word === "last night" ? -1 : word.startsWith("tom") || word.startsWith("tm") ? 1 : 0;
-      on(Temporal.addDays(today, offset));
-      evening = word === "tonight" || word === "last night";
-    }
-    if (!date) {
-      const day = take(WEEKDAY);
-      if (day?.[1]) {
-        const name = day[1].toLowerCase().slice(0, 3);
-        const target = WEEKDAYS.findIndex((weekdayName) => weekdayName.startsWith(name));
-        const ahead = (target - weekday2 + 7) % 7;
-        if (/\blast\s/i.test(day[0])) on(Temporal.addDays(today, -((weekday2 - target + 7) % 7 || 7)));
-        else if (/\bnext\s/i.test(day[0])) {
-          on(Temporal.addDays(today, ahead || 7));
-          if (ahead > 0) otherDate = Temporal.addDays(today, ahead + 7);
-        } else on(Temporal.addDays(today, ahead), "weekday");
-      }
-    }
-    if (!date) {
-      const week = take(WEEK_WORDS);
-      if (week?.[1]) {
-        const word = week[1].toLowerCase().replace(/\s+/g, " ");
-        const saturday = weekday2 === 0 ? 0 : 6 - weekday2;
-        const offset = word === "next week" ? (1 - weekday2 + 7) % 7 || 7 : word === "next weekend" ? weekday2 === 0 ? 6 : weekday2 === 6 ? 7 : saturday : saturday;
-        on(Temporal.addDays(today, offset));
-        if (word === "next weekend" && weekday2 >= 1 && weekday2 <= 5) otherDate = Temporal.addDays(today, offset + 7);
-      }
-    }
-    if (!date) {
-      const dayMonth = take(DATE_DAY_MONTH);
-      const monthDay = dayMonth ? null : take(DATE_MONTH_DAY);
-      const day = Number(dayMonth?.[1] ?? monthDay?.[2]);
-      const monthName = (dayMonth?.[2] ?? monthDay?.[1] ?? "").toLowerCase().slice(0, 3);
-      const month = MONTHS.indexOf(monthName) + 1;
-      if (month > 0 && day >= 1 && day <= 31) {
-        const year = Number(today.slice(0, 4));
-        let candidate = `${year}-${pad(month)}-${pad(day)}`;
-        if (candidate < Temporal.addDays(today, -30)) candidate = `${year + 1}-${pad(month)}-${pad(day)}`;
-        on(candidate);
-      }
-    }
-    if (!date) {
-      const ordinal = take(ORDINAL_DAY);
-      const day = ordinal ? nextDayOfMonth(today, Number(ordinal[1])) : void 0;
-      if (day) on(day);
-    }
-    if (hour === void 0) {
-      const said = take(AT_HOUR) ?? take(MEAL_HOUR, (match) => match[0].replace(/\d+$/, "")) ?? (options.trailingHour ? take(TRAILING_HOUR) : null);
-      const value = Number(said?.[1] ?? said?.[2]);
-      if (said && value >= 1 && value <= 23) {
-        hour = onTheClock(value, words2);
-        loose = true;
-      }
-    }
-    if (hour === void 0) {
-      const part = take(PART_OF_DAY);
-      if (part) hour = { morning: 9, afternoon: 14, evening: 18, night: 20 }[part[1]?.toLowerCase()] ?? void 0;
-      else if (evening) hour = 20;
-      else if (!date) return void 0;
-    } else if (loose) take(PART_OF_DAY);
-    const hasTime = hour !== void 0;
-    if (!date) {
-      date = nextClock(hour ?? 0, minute, context);
-    }
-    return { date, hour: hour ?? 12, minute, hasTime, ...dayFrom ? { dayFrom } : {}, ...otherDate ? { otherDate } : {}, rest: tidy(rest.replace(/(?:^|\s+)(?:at|on|by|around)\s*$/i, "")) };
-  }
-  function nextClock(hour, minute, context) {
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    const clock2 = Temporal.zonedParts(context.now, context.timeZone);
-    const passed = hour < clock2.hour || hour === clock2.hour && minute <= clock2.minute;
-    return passed ? Temporal.addDays(today, 1) : today;
-  }
-  function dayIn(text, context) {
-    const found = findWhen(text, context);
-    return found?.dayFrom && !found.hasTime ? { date: found.date, rest: found.rest } : void 0;
-  }
-  function whenIn(text, context) {
-    const found = findWhen(text, context);
-    if (!found) return void 0;
-    return {
-      ...found.dayFrom ? { date: found.date, dayFrom: found.dayFrom } : {},
-      ...found.hasTime ? { hour: found.hour, minute: found.minute } : {},
-      ...found.otherDate ? { otherDate: found.otherDate } : {},
-      rest: found.rest
-    };
-  }
-  function daysIn(text, context) {
-    const { found, until: until2 } = findWhenAndUntil(text, context);
-    return found && until2 ? { date: found.date, until: until2, rest: found.rest } : void 0;
-  }
-  function dayGone(found, context) {
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    if (found.date <= today) return found.date;
-    return found.dayFrom === "weekday" ? Temporal.addDays(found.date, -7) : void 0;
-  }
-
-  // src/application/language/money.ts
-  var CURRENCY = String.raw`(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)`;
-  var NUMBER = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
-  var CURRENCY_WORD = /[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb|rupees?|dollars?|bucks|euros?|dirhams?|baht|yen)(?=\s|\d|$)/i;
-  var MONEY_LEADING = new RegExp(String.raw`^${CURRENCY}\s*${NUMBER}\s+(.+)$`, "i");
-  var MONEY_TRAILING = new RegExp(String.raw`^(.+?)\s+${CURRENCY}\s*${NUMBER}$`, "i");
-  var MONEY_SUFFIX_CURRENCY = new RegExp(String.raw`^${NUMBER}\s*${CURRENCY}\s+(.+)$`, "i");
-  var MONEY_LAST_SUFFIX_CURRENCY = new RegExp(String.raw`^(.+?)\s+${NUMBER}\s*${CURRENCY}$`, "i");
-  var BARE_NUMBER_LEADING = new RegExp(String.raw`^${NUMBER}\s+(.+)$`);
-  var BARE_NUMBER_TRAILING = new RegExp(String.raw`^(.+?)\s+${NUMBER}$`);
-  var THOUSANDS = /(\d+(?:\.\d+)?)\s?k\b/gi;
-  var BEFORE_A_CLOCK = /\b(?:at|by|around|from|till|until|before|after)$|@$/i;
-  var SPENDING = [
-    ["Transport", ["taxi", "cab", "uber", "ola", "lyft", "grab", "metro", "subway", "bus", "train", "flight", "fuel", "petrol", "diesel", "gas", "parking", "toll", "auto", "rickshaw", "tuktuk", "ferry", "tram", "fare", "car"]],
-    ["Food", ["dinner", "lunch", "breakfast", "brunch", "coffee", "tea", "chai", "snack", "snacks", "restaurant", "cafe", "drinks", "beer", "wine", "groceries", "food", "meal", "dessert", "ice cream", "water"]],
-    ["Stay", ["hotel", "hostel", "airbnb", "room", "stay", "lodge", "homestay", "rent", "deposit"]],
-    ["Activities", ["museum", "entry", "tour", "show", "tickets", "ticket", "concert", "park", "guide", "spa", "class"]],
-    ["Shopping", ["souvenir", "souvenirs", "gift", "gifts", "shopping", "clothes", "market"]],
-    ["Other", ["tip", "fee", "sim", "laundry", "atm", "charges", "visa"]]
-  ];
-  function spendingCategoryOf(words2) {
-    const lower = words2.toLocaleLowerCase();
-    return SPENDING.find(([, starters]) => starters.some((word) => new RegExp(String.raw`\b${word}s?\b`).test(lower)))?.[0];
-  }
-  var parseAmount = (raw) => Number(raw.replace(/,/g, ""));
-  function findMoney(raw, bare) {
-    const text = raw.replace(THOUSANDS, (_, digits) => String(Math.round(Number(digits) * 1e3)));
-    const found = moneyIn(text, bare);
-    return found && { ...found, rest: tidy(found.rest.replace(/^(?:on|for)\s+/i, "").replace(/\s+(?:on|for|at)$/i, "")) };
-  }
-  function moneyIn(text, isMoney) {
-    const leading = MONEY_LEADING.exec(text);
-    if (leading?.[1] && leading[2]) return { amount: parseAmount(leading[1]), rest: leading[2] };
-    const suffix = MONEY_SUFFIX_CURRENCY.exec(text);
-    if (suffix?.[1] && suffix[2]) return { amount: parseAmount(suffix[1]), rest: suffix[2] };
-    const trailing = MONEY_TRAILING.exec(text);
-    if (trailing?.[1] && trailing[2]) return { amount: parseAmount(trailing[2]), rest: trailing[1] };
-    const lastSuffix = MONEY_LAST_SUFFIX_CURRENCY.exec(text);
-    if (lastSuffix?.[1] && lastSuffix[2]) return { amount: parseAmount(lastSuffix[2]), rest: lastSuffix[1] };
-    const bareLeading = BARE_NUMBER_LEADING.exec(text);
-    const bareTrailing = BARE_NUMBER_TRAILING.exec(text);
-    const bare = bareLeading?.[1] && bareLeading[2] ? { amount: parseAmount(bareLeading[1]), rest: bareLeading[2] } : bareTrailing?.[1] && bareTrailing[2] && !BEFORE_A_CLOCK.test(bareTrailing[1]) ? { amount: parseAmount(bareTrailing[2]), rest: bareTrailing[1], bareAfter: true } : void 0;
-    if (bare && isMoney(bare.rest)) return bare;
-    return void 0;
-  }
-  function anyAmount(text) {
-    const match = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(text);
-    return match?.[1] ? { amount: parseAmount(match[1]), rest: tidy(text.replace(match[0], "").replace(CURRENCY_WORD, "")) } : void 0;
-  }
 
   // src/application/things/runs.ts
   var key2 = (words2) => words2.map(stem).join(" ");
@@ -4761,7 +4823,6 @@
       return STARTER_NAMES.has(k) || names.has(k);
     } };
   }
-  var NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, a: 1, an: 1 };
   var MEASURES = /^(?:pairs?|sets?|packets?|pieces?|pcs)$/;
   var SPLIT_COSTS = { known: 0.5, describing: 0.5, describingThing: 0.6, unknown: 1, unknownMore: 0.5 };
   function splitThings(words2, knowledge, COST = SPLIT_COSTS) {
@@ -4774,7 +4835,7 @@
     for (let at = 0; at < words2.length; at += 1) {
       const written = words2[at] ?? "";
       const lower = written.toLowerCase();
-      const count = /^\d{1,3}$/.test(lower) ? Number(lower) : /^x\d{1,3}$/.test(lower) ? void 0 : NUMBER_WORDS[lower];
+      const count = /^\d{1,3}$/.test(lower) ? Number(lower) : /^x\d{1,3}$/.test(lower) ? void 0 : COUNTS[lower];
       const roles2 = grammarOf(lower);
       if (count !== void 0 && words2[at + 1] && !grammarOf((words2[at + 1] ?? "").toLowerCase()).length) {
         close();
@@ -5408,138 +5469,12 @@
     return sum2;
   }
 
-  // src/application/lattice/scan.ts
-  var STARTER_ITEMS2 = itemKnowledge();
+  // src/application/lattice/tokens.ts
   var TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—/=]|\s-\s|[✓✔@#₹$€£¥]|\p{Extended_Pictographic}/gu;
   var MARK = /^(?:[,;:?!()–—/=]|\s-\s|\p{Extended_Pictographic})$/u;
-  var FEELING = /^(?:[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}\u{1F970}-\u{1F97A}\u{2639}\u{263A}\u{2764}\u{1F44D}\u{1F44E}\u{1F4AA}])$/u;
-  var CURRENCIES = String.raw`₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥|jpy|aed|sgd|thb|vnd|lkr|npr|myr|idr|rupees?|dollars?|bucks|euros?|pounds?|quid|dirhams?|baht|dong|yen|ringgit`;
-  var AMOUNT = new RegExp(String.raw`^(?:(${CURRENCIES})\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k|lakhs?|lacs?)?\s*(${CURRENCIES.replace(String.raw`\$|`, "").replace("€|", "").replace("£|", "").replace("¥|", "")})?$`, "i");
-  var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
-  var PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
-  var LONGEST_WHEN = 5;
-  var remembered = /* @__PURE__ */ new Map();
-  function rememberedIn(kind, said, context, read) {
-    const key3 = `${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`;
-    if (remembered.has(key3)) return remembered.get(key3);
-    const value = read();
-    if (remembered.size > 1e3) remembered.clear();
-    remembered.set(key3, value);
-    return value;
+  function lexiconFor(context) {
+    return lexiconOf(context.meaning, context.records, STARTER_WORDS);
   }
-  var TIME_UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)$/;
-  var UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
-  var CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
-  var SHORT_DAY = /^(?:sun|mon|tue|wed|thu|fri|sat)$/;
-  var WHEN_START = /* @__PURE__ */ new Set([
-    "today",
-    "tonight",
-    "tomorrow",
-    "tmrw",
-    "tmr",
-    "yesterday",
-    "day",
-    "last",
-    "next",
-    "this",
-    "on",
-    "at",
-    "around",
-    "by",
-    "the",
-    "in",
-    "noon",
-    "midday",
-    "midnight",
-    "morning",
-    "afternoon",
-    "evening",
-    "night",
-    "weekend",
-    "over",
-    "from",
-    "sunday",
-    "monday",
-    "tuesday",
-    "wednesday",
-    "thursday",
-    "friday",
-    "saturday",
-    "sun",
-    "mon",
-    "tue",
-    "tues",
-    "wed",
-    "weds",
-    "thu",
-    "thur",
-    "thurs",
-    "fri",
-    "sat",
-    "jan",
-    "january",
-    "feb",
-    "february",
-    "mar",
-    "march",
-    "apr",
-    "april",
-    "may",
-    "jun",
-    "june",
-    "jul",
-    "july",
-    "aug",
-    "august",
-    "sep",
-    "sept",
-    "september",
-    "oct",
-    "october",
-    "nov",
-    "november",
-    "dec",
-    "december"
-  ]);
-  var PARTICLE = /^(?:up|out|off|down|back|away)$/;
-  var mayStartWhen = (token2) => /\d/.test(token2.text) || WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower;
-  var LONGEST_SPAN = 6;
-  var LEVEL_FEATURE = { exact: [], spelling: ["slip"], sound: ["name.sound"], meaning: ["record.meaning"] };
-  var DAY_WORD = /^(?:today|tonight|tomorrow|tmrw|tmr|yesterday|sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/;
-  var NUMBER_WORDS2 = {
-    one: 1,
-    two: 2,
-    three: 3,
-    four: 4,
-    five: 5,
-    six: 6,
-    seven: 7,
-    eight: 8,
-    nine: 9,
-    ten: 10,
-    eleven: 11,
-    twelve: 12,
-    thirteen: 13,
-    fourteen: 14,
-    fifteen: 15,
-    sixteen: 16,
-    seventeen: 17,
-    eighteen: 18,
-    nineteen: 19,
-    twenty: 20,
-    thirty: 30,
-    forty: 40,
-    fifty: 50,
-    sixty: 60,
-    seventy: 70,
-    eighty: 80,
-    ninety: 90
-  };
-  var SCALES = { hundred: 100, thousand: 1e3, lakh: 1e5, lakhs: 1e5 };
-  var AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;
-  var CONTACT = /^(?:\+?\d{10,13}|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
-  var REFERENCE = /^(?:(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]{4,}|\d{2}\/\d{4})$/i;
-  var SUN_HOURS = { sunrise: 6, dawn: 6, sunset: 18, dusk: 18 };
   function tokenize(text, lexicon) {
     const tokens = [...text.matchAll(TOKEN)].flatMap((match) => {
       const raw = match[0];
@@ -5565,43 +5500,13 @@
     }
     return merged;
   }
-  function piece(from, to, value, features) {
-    return { from, to, value, features, cost: costOf(features) };
+  function respaced(text, context) {
+    const tokens = tokenize(text, lexiconFor(context));
+    return tokens.map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text.slice(tokens[index - 1]?.end ?? 0, token2.start)) + token2.text).join("");
   }
-  function spokenNumber(tokens, from) {
-    let total = 0;
-    let current = 0;
-    let to = from;
-    while (to < tokens.length) {
-      const word = tokens[to]?.lower ?? "";
-      const unit = NUMBER_WORDS2[word];
-      const scale = SCALES[word];
-      if (unit !== void 0) current += unit;
-      else if (scale !== void 0 && (current || total)) {
-        total += (current || 1) * scale;
-        current = 0;
-      } else if (word === "and" && to > from) {
-        to += 1;
-        continue;
-      } else break;
-      to += 1;
-    }
-    const value = total + current;
-    return value > 0 && to > from && tokens[to - 1]?.lower !== "and" ? { value, to } : void 0;
-  }
-  function amountSize(value) {
-    if (!Number.isInteger(value)) return [];
-    return value < 10 ? ["amount.small"] : value < 100 ? ["amount.tens"] : value >= 1e6 ? ["amount.huge"] : [];
-  }
-  function calendarDate(day, month, today) {
-    if (month < 1 || month > 12 || day < 1) return void 0;
-    let year = Number(today.slice(0, 4));
-    const check = (y) => new Date(Date.UTC(y, month - 1, day)).getUTCDate() === day;
-    if (!check(year)) return void 0;
-    const date = (y) => `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    if (date(year) < Temporal.addDays(today, -30)) year += 1;
-    return check(year) ? date(year) : void 0;
-  }
+
+  // src/application/lattice/lists.ts
+  var STARTER_ITEMS2 = itemKnowledge();
   function writtenAsList(tokens) {
     const parts2 = [0];
     let depth = 0;
@@ -5635,7 +5540,7 @@
       const next = content2[at + 1];
       const named = next && !grammarOf(next.lower).length && !/^\d/.test(next.text);
       if (roles2.some((role) => role === "subject" || role === "helper" || role === "question" || role === "negation")) return false;
-      if ((/^\d{1,2}$/.test(token2.text) || NUMBER_WORDS2[token2.lower] !== void 0) && named) return true;
+      if ((/^\d{1,2}$/.test(token2.text) || NUMBER_WORDS[token2.lower] !== void 0) && named) return true;
       if (rolesOf(token2.lower).some((role) => role !== "document" && role !== "meal" && !(role === "pack" && at > 0 && named))) return false;
       const forms = formsOf(token2.lower).filter((form2) => form2 !== "gerund");
       const naming = at === 0 && next !== void 0 && STARTER_ITEMS2.knows([token2.lower, next.lower]);
@@ -5643,17 +5548,90 @@
       if (/^x\d{1,3}$/i.test(token2.text) && at > 0) return true;
       if (/\d/.test(token2.text) || at === 0 && verbSlipOf(token2.lower)) return false;
       if (roles2.length) return true;
-      if (WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower || NUMBER_WORDS2[token2.lower] !== void 0 || AM_PM.test(token2.lower)) return false;
+      if (WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower || NUMBER_WORDS[token2.lower] !== void 0 || AM_PM.test(token2.lower)) return false;
       return !/^(?:sunrise|sunset|dawn|dusk|tmrw|tomorow|tommorow)$/.test(token2.lower);
     }) && !/^(?:the|my|our|your|his|her|their)$/.test(content2[1]?.lower ?? "");
   }
-  function respaced(text, context) {
-    const tokens = tokenize(text, lexiconOf(context.meaning, context.records));
-    return tokens.map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text.slice(tokens[index - 1]?.end ?? 0, token2.start)) + token2.text).join("");
+  function listing(tokens) {
+    const n = tokens.length;
+    const firstWord = tokens.findIndex((token2) => !token2.mark && !grammarOf(token2.lower).every((role) => role === "filler") || !token2.mark && !grammarOf(token2.lower).length);
+    const packsAt = (from) => from >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(from, from + length).map((token2) => token2.lower).join(" ")).includes("pack"));
+    let opening = Math.max(firstWord, 0);
+    const opens = (token2) => Boolean(token2 && (token2.mark || grammarOf(token2.lower).some((role) => role === "subject" || role === "helper" || role === "filler" || role === "preposition" || role === "determiner") || /^(?:trip|journey|holiday|vacation|stay|travel)$/.test(token2.lower)));
+    while (opening < n && opening - firstWord < 6 && opens(tokens[opening])) opening += 1;
+    if (opening < n && !packsAt(opening) && !/^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "")) opening = Math.max(firstWord, 0);
+    const introduced = opening > firstWord && firstWord >= 0;
+    const packing = packsAt(firstWord) || introduced && (packsAt(opening) || (tokens[opening - 1]?.lower === "to" ? false : packsAt(opening - 1)));
+    const needing = introduced && /^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "") && opening < n && onlyNames(tokens.slice(opening));
+    const listed = writtenAsList(tokens) || packing || needing || onlyNames(tokens);
+    return { listed, ...(packing || needing) && introduced ? { opening: { from: firstWord, to: opening } } : {} };
+  }
+
+  // src/application/lattice/scan.ts
+  var FEELING = /^(?:[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}\u{1F970}-\u{1F97A}\u{2639}\u{263A}\u{2764}\u{1F44D}\u{1F44E}\u{1F4AA}])$/u;
+  var AMOUNT = new RegExp(String.raw`^(?:(${CURRENCY_SIGNS}|${CURRENCY_NAMES})\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k|lakhs?|lacs?)?\s*(₹|${CURRENCY_NAMES})?$`, "i");
+  var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
+  var PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
+  var LONGEST_WHEN = 5;
+  var remembered = /* @__PURE__ */ new Map();
+  function rememberedIn(kind, said, context, read) {
+    const key3 = `${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`;
+    if (remembered.has(key3)) return remembered.get(key3);
+    const value = read();
+    if (remembered.size > 1e3) remembered.clear();
+    remembered.set(key3, value);
+    return value;
+  }
+  var UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
+  var CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
+  var SHORT_DAY = new Set(WEEKDAYS.map((day) => day.slice(0, 3)));
+  var PARTICLE = /^(?:up|out|off|down|back|away)$/;
+  var mayStartWhen = (token2) => /\d/.test(token2.text) || WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower;
+  var LONGEST_SPAN = 6;
+  var LEVEL_FEATURE = { exact: [], spelling: ["slip"], sound: ["name.sound"], meaning: ["record.meaning"] };
+  var DAY_WORD = /* @__PURE__ */ new Set([...DAY_WORDS, ...WEEKDAYS]);
+  var CONTACT = /^(?:\+?\d{10,13}|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
+  var REFERENCE = /^(?:(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]{4,}|\d{2}\/\d{4})$/i;
+  var SUN_HOURS = { sunrise: 6, dawn: 6, sunset: 18, dusk: 18 };
+  function piece(from, to, value, features) {
+    return { from, to, value, features, cost: costOf(features) };
+  }
+  function spokenNumber(tokens, from) {
+    let total = 0;
+    let current = 0;
+    let to = from;
+    while (to < tokens.length) {
+      const word = tokens[to]?.lower ?? "";
+      const unit = NUMBER_WORDS[word];
+      const scale = NUMBER_SCALES[word];
+      if (unit !== void 0) current += unit;
+      else if (scale !== void 0 && (current || total)) {
+        total += (current || 1) * scale;
+        current = 0;
+      } else if (word === "and" && to > from) {
+        to += 1;
+        continue;
+      } else break;
+      to += 1;
+    }
+    const value = total + current;
+    return value > 0 && to > from && tokens[to - 1]?.lower !== "and" ? { value, to } : void 0;
+  }
+  function amountSize(value) {
+    if (!Number.isInteger(value)) return [];
+    return value < 10 ? ["amount.small"] : value < 100 ? ["amount.tens"] : value >= 1e6 ? ["amount.huge"] : [];
+  }
+  function calendarDate(day, month, today) {
+    if (month < 1 || month > 12 || day < 1) return void 0;
+    let year = Number(today.slice(0, 4));
+    const check = (y) => new Date(Date.UTC(y, month - 1, day)).getUTCDate() === day;
+    if (!check(year)) return void 0;
+    const date = (y) => `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    if (date(year) < Temporal.addDays(today, -30)) year += 1;
+    return check(year) ? date(year) : void 0;
   }
   function scan(text, context) {
-    const lexicon = lexiconOf(context.meaning, context.records);
-    const tokens = tokenize(text, lexicon);
+    const tokens = tokenize(text, lexiconFor(context));
     const pieces = [];
     const n = tokens.length;
     const words2 = (from2, to) => tokens.slice(from2, to);
@@ -5663,8 +5641,8 @@
       const token2 = tokens[at];
       return token2 && !token2.mark ? token2.lower : "";
     };
-    const isNumber = (at) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS2[word(at)] !== void 0;
-    const isDayWord = (at) => DAY_WORD.test(word(at));
+    const isNumber = (at) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS[word(at)] !== void 0;
+    const isDayWord = (at) => DAY_WORD.has(word(at));
     const countAfter = (at, end) => {
       if (at === 0 || tokens[at - 1]?.mark || grammarOf(word(at - 1)).length > 0) return false;
       const next = tokens[end];
@@ -5678,16 +5656,7 @@
       }
       return false;
     });
-    const firstWord = tokens.findIndex((token2) => !token2.mark && !grammarOf(token2.lower).every((role) => role === "filler") || !token2.mark && !grammarOf(token2.lower).length);
-    const packsAt = (from2) => from2 >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(from2, from2 + length).map((token2) => token2.lower).join(" ")).includes("pack"));
-    let opening = Math.max(firstWord, 0);
-    const opens = (token2) => Boolean(token2 && (token2.mark || grammarOf(token2.lower).some((role) => role === "subject" || role === "helper" || role === "filler" || role === "preposition" || role === "determiner") || /^(?:trip|journey|holiday|vacation|stay|travel)$/.test(token2.lower)));
-    while (opening < n && opening - firstWord < 6 && opens(tokens[opening])) opening += 1;
-    if (opening < n && !packsAt(opening) && !/^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "")) opening = Math.max(firstWord, 0);
-    const introduced = opening > firstWord && firstWord >= 0;
-    const packing = packsAt(firstWord) || introduced && (packsAt(opening) || (tokens[opening - 1]?.lower === "to" ? false : packsAt(opening - 1)));
-    const needing = introduced && /^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "") && opening < n && onlyNames(tokens.slice(opening));
-    const listed = writtenAsList(tokens) || packing || needing || onlyNames(tokens);
+    const { listed, opening } = listing(tokens);
     const caselessLine = /\p{Lu}/u.test(text) && text === text.toUpperCase();
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     const judgesHere = (at) => {
@@ -5729,7 +5698,7 @@
         ...asks2 ? { asks: true } : {},
         ...listed ? { listed: true } : {},
         // The clause that introduces a list ("I need to …", "we need …") belongs to the list.
-        ...(packing || needing) && introduced && from2 >= firstWord && from2 < opening ? { opens: true } : {},
+        ...opening && from2 >= opening.from && from2 < opening.to ? { opens: true } : {},
         ...judgesHere(from2) ? { judges: true } : {}
       }, filler ? ["filler"] : [
         "word",
@@ -5737,7 +5706,7 @@
         // A number read as a plain word is a number left unexplained; money so read, more so.
         .../^[₹$€£¥]/.test(token2.text) || /\d/.test(token2.text) && AMOUNT.exec(token2.text)?.[4] ? ["word.money"] : /\d/.test(token2.text) ? ["word.number"] : [],
         // So is a day: "taxi 8 yesterday" read with "yesterday" as a plain word.
-        ...DAY_WORD.test(token2.lower) ? ["word.day"] : [],
+        ...DAY_WORD.has(token2.lower) ? ["word.day"] : [],
         ...slipOf ? ["slip"] : []
       ]));
       if (!token2.glued && tokens[from2 + 1]?.glued) {
@@ -5766,7 +5735,7 @@
         const unsaid = when2.hour !== void 0 && !/\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d\s*[ap]\.?m\b|\b0\d[:.]/i.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
         if (fixSlips(said).toLowerCase() !== said.toLowerCase()) features.push("slip");
         const next2 = tokens[to];
-        if (to === from2 + 1 && SHORT_DAY.test(token2.lower) && next2 && !next2.mark && !isNumber(to) && !mayStartWhen(next2) && !grammarOf(next2.lower).length) features.push("when.short");
+        if (to === from2 + 1 && SHORT_DAY.has(token2.lower) && next2 && !next2.mark && !isNumber(to) && !mayStartWhen(next2) && !grammarOf(next2.lower).length) features.push("when.short");
         const { rest: _rest, ...value } = when2;
         const hour2 = unsaid && spoken2 !== void 0 && spoken2 >= 1 && spoken2 <= 12 ? onTheClock(spoken2, text) : value.hour;
         pieces.push(piece(from2, to, { kind: "when", ...value, ...hour2 !== void 0 ? { hour: hour2 } : {}, ...value.date && value.date < today ? { past: true } : {}, ...value.date && value.date > today && value.dayFrom !== "weekday" ? { ahead: true } : {} }, features));
@@ -5807,7 +5776,7 @@
         }
         if (spoken) {
           if (!UNIT.test(word(end)) && !CLOCK_WORD.test(word(from2 - 1))) pieces.push(piece(from2, end, { kind: "amount", amount: number, currency: false }, word(from2 - 1) === "for" ? ["amount.priced", ...amountSize(number)] : ["amount.bare", ...amountSize(number)]));
-          const hourSaid = NUMBER_WORDS2[token2.lower];
+          const hourSaid = NUMBER_WORDS[token2.lower];
           const minutes = { fifteen: 15, thirty: 30, "forty five": 45, "forty-five": 45 }[`${word(from2 + 1)}${word(from2 + 1) === "forty" ? ` ${word(from2 + 2)}` : ""}`];
           if (hourSaid !== void 0 && hourSaid >= 1 && hourSaid <= 12 && minutes !== void 0 && (/^(?:at|around|by|@)$/.test(word(from2 - 1)) || isDayWord(from2 - 1) || isDayWord(from2 + (word(from2 + 1) === "forty" ? 3 : 2)))) {
             const clockFrom = /^(?:at|around|by|@)$/.test(word(from2 - 1)) ? from2 - 1 : from2;
@@ -6383,7 +6352,7 @@
     return { kind: "person", visited: true, text: place, place, ...day ? { when: `${day}T12:00` } : {} };
   }
   var BUDGET = /^(?:(?:trip|journey|total|my|our|the)\s+)?budget(?:\s+is|\s+of)?\s*[:\-]?\s*(.+)$|^(.+?)\s+budget$/i;
-  var BUDGET_AMOUNT = /^(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:₹|rs\.?|inr|rupees|dollars|euros|usd|eur)?$/i;
+  var BUDGET_AMOUNT = new RegExp(String.raw`^(?:${CURRENCY_SIGNS}|${CURRENCY_NAMES})?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:₹|${CURRENCY_NAMES})?$`, "i");
   function asBudget(text) {
     const budget = BUDGET.exec(text);
     const amount = BUDGET_AMOUNT.exec(tidy(budget?.[1] ?? budget?.[2] ?? ""));
@@ -6562,7 +6531,7 @@
   }
 
   // src/application/reading/act.ts
-  var AMOUNT2 = String.raw`(?:₹|rs\.?|\$|€|£|¥)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(?:₹|rs\.?|rupees|dollars|euros)?`;
+  var AMOUNT2 = String.raw`(?:${CURRENCY_SIGNS}|${CURRENCY_NAMES})?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(?:₹|${CURRENCY_NAMES})?`;
   var VERBS2 = [
     ["pack", /^packed\s+(.+)$|^(.+?)\s+(?:is\s+|are\s+)?packed$/i],
     ["unpack", /^unpack(?:ed)?\s+(.+)$|^(.+?)\s+(?:is\s+|are\s+)?unpacked$/i],

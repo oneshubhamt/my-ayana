@@ -3,6 +3,7 @@ import { Temporal } from "../foundation";
 import { guessItemCategory } from "../things/knowledge";
 import { anyAmount, findMoney, parseAmount, spendingCategoryOf, type FoundMoney } from "../language/money";
 import { pad, sentence, tidy } from "../language/text";
+import { CURRENCY_NAMES, CURRENCY_SIGNS } from "../language/vocabulary";
 import { dayGone, findWhen, findWhenAndUntil, type FoundWhen, type WhenOptions } from "../language/time";
 import { parseThingsLine, thingFrom, type ThingLine } from "../things/lines";
 import type { CaptureContext, CaptureIntent, CaptureKind } from "./intent";
@@ -333,7 +334,7 @@ export function asVisit(text: string, context: CaptureContext): CaptureIntent | 
 }
 
 const BUDGET = /^(?:(?:trip|journey|total|my|our|the)\s+)?budget(?:\s+is|\s+of)?\s*[:\-]?\s*(.+)$|^(.+?)\s+budget$/i;
-const BUDGET_AMOUNT = /^(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|¥)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:₹|rs\.?|inr|rupees|dollars|euros|usd|eur)?$/i;
+const BUDGET_AMOUNT = new RegExp(String.raw`^(?:${CURRENCY_SIGNS}|${CURRENCY_NAMES})?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:₹|${CURRENCY_NAMES})?$`, "i");
 
 /** "budget 20k", "₹40,000 budget": the journey's budget, set. */
 export function asBudget(text: string): CaptureIntent | undefined {

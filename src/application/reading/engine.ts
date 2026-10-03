@@ -10,7 +10,8 @@ import { grammarOf } from "../language/vocabulary";
 import { FRAMES } from "../lattice/frames";
 import { chances, spread, uncertainty, type KindChance } from "../lattice/rank";
 import type { LineReading, ReadOptions, ReaderContext, ReaderEngine } from "./reading";
-import { respaced, scan, type Lattice } from "../lattice/scan";
+import { scan, type Lattice } from "../lattice/scan";
+import { respaced } from "../lattice/tokens";
 
 /**
  * The lattice reader. The hard precedence comes first, written once: an explicit prefix

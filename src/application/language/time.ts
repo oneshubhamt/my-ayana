@@ -1,5 +1,6 @@
 import { Temporal } from "../foundation";
 import { pad, tidy } from "./text";
+import { COUNTS, MONTHS, SHORT_MONTHS, SHORT_WEEKDAYS, WEEKDAYS } from "./vocabulary";
 
 /**
  * Days and times as they are written: "friday 9pm", "tomorrow", "the 12th", "in 2 hours",
@@ -14,13 +15,11 @@ export interface Clock {
     readonly timeZone: string;
 }
 
-const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-const WEEKDAY_WORDS = [...WEEKDAYS, "tues", "weds", "thurs", "thur", ...WEEKDAYS.map((day) => day.slice(0, 3))]
+const WEEKDAY_WORDS = [...WEEKDAYS, ...SHORT_WEEKDAYS]
     // "sun hat" and "sun cream" are things to pack, not Sunday.
     .map((word) => (word === "sun" ? String.raw`sun(?!\s+(?:hat|cream|block|dress|lotion|glasses|shade|cap|screen))` : word)).join("|");
 /** A month, whole or short, and nothing longer: "2 decks" is not the 2nd of December. */
 const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const TIME_12H = /\b(?:at\s+|around\s+|by\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?m\b\.?/i;
 const TIME_24H = /\b(?:at\s+|around\s+|by\s+)?(0\d|1\d|2[0-3]|\d)[:.]([0-5]\d)\b/;
 const NOON = /\b(?:at\s+|around\s+|by\s+)?(noon|midday|midnight)\b/i;
@@ -44,7 +43,8 @@ const DAY_ALIASES: Readonly<Record<string, string>> = {
     tommorow: "tomorrow", "2moro": "tomorrow", "2morrow": "tomorrow", tmw: "tomorrow",
     tonite: "tonight", "2nite": "tonight", yday: "yesterday", wensday: "wednesday",
 };
-const SLIP_WORDS = [...WEEKDAYS, "tomorrow", "tonight", "yesterday", "january", "february", "august", "september", "october", "november", "december"];
+/** The day and month words long enough that a slip in them is still plainly them. */
+const SLIP_WORDS = [...WEEKDAYS, "tomorrow", "tonight", "yesterday", ...MONTHS.filter((month) => month.length >= 6)];
 /** Real words one slip from a day or month. */
 const NOT_SLIPS = new Set(["sundae", "sundry", "sunray", "augusta"]);
 
@@ -146,8 +146,6 @@ const RANGE_IN_MONTH = new RegExp(String.raw`\b(?:from\s+)?(?:the\s+)?(\d{1,2})(
 /** "oct 12-18". */
 const MONTH_RANGE = new RegExp(String.raw`\b(?:from\s+)?(${MONTH})\s+(\d{1,2})(?:st|nd|rd|th)?${SPAN_SEPARATOR}(\d{1,2})(?:st|nd|rd|th)?\b`, "i");
 export const FOR_NIGHTS = /\bfor\s+(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+(nights?|days?)\b/i;
-/** Counts said in words, as days, nights and minutes are counted. */
-export const COUNTS: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 
 /** A span written with a dash or "to" between days: "fri - sun", "12-18 oct". */
 export function spansDays(text: string): boolean {
@@ -306,7 +304,7 @@ function readWhen(text: string, context: Clock, options: WhenOptions): FoundWhen
         const monthDay = dayMonth ? null : take(DATE_MONTH_DAY);
         const day = Number(dayMonth?.[1] ?? monthDay?.[2]);
         const monthName = (dayMonth?.[2] ?? monthDay?.[1] ?? "").toLowerCase().slice(0, 3);
-        const month = MONTHS.indexOf(monthName) + 1;
+        const month = SHORT_MONTHS.indexOf(monthName) + 1;
         if (month > 0 && day >= 1 && day <= 31) {
             const year = Number(today.slice(0, 4));
             let candidate = `${year}-${pad(month)}-${pad(day)}`;

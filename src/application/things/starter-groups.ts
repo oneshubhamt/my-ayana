@@ -94,3 +94,6 @@ export const STARTER_GROUPS: ReadonlyArray<readonly [group: string, examples: re
         "prasad", "puja items", "agarbatti", "diya", "coconut", "chunri", "offerings",
     ]],
 ];
+
+/** The single words among the starter groups' things: words the reader knows ("backpack" is no "back pack"). */
+export const STARTER_WORDS: ReadonlySet<string> = new Set(STARTER_GROUPS.flatMap(([, examples]) => examples.filter((example) => /^[a-z]+$/.test(example))));

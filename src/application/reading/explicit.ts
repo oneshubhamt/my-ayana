@@ -1,4 +1,4 @@
-import { COUNTS } from "../language/time";
+import { COUNTS } from "../language/vocabulary";
 import { sentence, tidy } from "../language/text";
 import type { CaptureContext, CaptureIntent, CaptureKind } from "./intent";
 import { asBudget, asCheckIn, asDocument, asJourney, asVisit, captureAs, DOCUMENT_MARKER, DOCUMENT_WORD, NEW_JOURNEY, orElse, referenceIn } from "./kinds";
