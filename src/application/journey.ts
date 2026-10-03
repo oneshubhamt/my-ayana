@@ -3,6 +3,7 @@ import type { TripSnapshot } from "./contracts";
 import { writeThing } from "./things/lines";
 import { Temporal } from "./foundation";
 import { habitStatuses, reminderWindow, selectMoneySummary, selectPacking, selectTripStatus } from "./selectors";
+import { selectSky, type JourneySky } from "./sky";
 import type { HabitStatus, MoneyCatalog, PackingCatalog, PackingEntry, TripStatusModel, TripTemporalStatus } from "./services/models";
 
 /** Where the traveller is in the journey. */
@@ -123,6 +124,8 @@ export interface JourneyModel {
     /** Wall-clock time at the destination, for the sky. */
     readonly localHour: number;
     readonly localMinute: number;
+    /** The real sky over the journey now (HERO.md §6): computed, never stored. */
+    readonly sky: JourneySky;
     readonly packing: PackingCatalog;
     /** The mode that fits the moment; `things` may show another if the traveller chose it. */
     readonly suggestedMode: ThingsMode;
@@ -486,6 +489,7 @@ export function selectJourney(
         ...(temporal === "past" ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {}),
         localHour: clock.hour,
         localMinute: clock.minute,
+        sky: selectSky(trip, now, phase),
         packing,
         suggestedMode: suggestedMode(phase, packing.summary.counts),
         things: selectThings(packing, context.mode ?? suggestedMode(phase, packing.summary.counts)),
