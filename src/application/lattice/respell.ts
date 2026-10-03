@@ -32,7 +32,7 @@ const CAPITALISED = new Set([...WEEKDAYS, ...MONTHS]);
 const MOST_READINGS = 5;
 
 /** What reading a typed word as this spelling costs, as features: its tier, and its slips or its sound, whichever is likelier. */
-export function featuresOf(spelling: Spelling, weights: Weights = WEIGHTS): Feature[] {
+function featuresOf(spelling: Spelling, weights: Weights = WEIGHTS): Feature[] {
     const base: Feature[] = ["respelled", ...(spelling.tier === "grammar" ? ["respelled.grammar" as const] : [])];
     const bySlips = spelling.slips.length ? spelling.slips.map((slip): Feature => `slip.${slip}`) : undefined;
     const bySound: Feature[] | undefined = spelling.sound ? ["slip.sound"] : undefined;
@@ -69,8 +69,11 @@ function respell(text: string, context: ReaderContext): readonly Respelling[] {
         if (names.has(word) || lexicon.yours(word) || STARTER_WORDS.has(word)) return [];
         // Days and months are written with a capital, as names are: a capitalised word near one is presumed a name ("Frida").
         const named = /^\p{Lu}/u.test(token.text) && !caseless;
+        // The line's last word may still be being typed: the start of a word is no slip of it ("remin", "tomo").
+        const typing = at === tokens.length - 1;
         return spellings(word, context.meaning)
             .filter((spelling) => !(named && CAPITALISED.has(spelling.word)))
+            .filter((spelling) => !(typing && spelling.word.startsWith(word)))
             .map((spelling) => { const features = featuresOf(spelling, weights); return { spelling, features, cost: costOf(features, weights) }; })
             .sort((a, b) => a.cost - b.cost);
     });

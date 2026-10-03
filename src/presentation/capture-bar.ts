@@ -12,6 +12,9 @@ import { actView, pickList, todayIn } from "./views/acts";
 import { KIND_WORDS } from "./kinds";
 import { toast } from "./ui";
 
+/** How long typing pauses before a new thing's group is worked out for the hint. */
+const GROUPING_PAUSE_MS = 120;
+
 const EXAMPLES = ["charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "meet Ravi friday 5pm", "stretch daily"];
 
 /** What the + bar needs from the page around it. */
@@ -45,6 +48,11 @@ export class CaptureBar {
     private readonly kept = new Map<string, readonly Kept[]>();
     /** Your things with their groups: the examples new things are grouped by. */
     private examples: readonly { readonly name: string; readonly category?: string }[] = [];
+    /** The groups lines worked out, for your things as they were, and the one last shown; and the pending one. */
+    private grouped: { examples: readonly unknown[]; lines: Map<string, string | undefined>; shown: string | undefined } = { examples: [], lines: new Map(), shown: undefined };
+    private grouping = 0;
+    /** The kind whose chip was last scrolled into view. */
+    private inView: CaptureKind | undefined;
     /** Their names, made once as they arrive, so the reader's knowledge of them is made once too. */
     private exampleNames: readonly string[] = [];
     private indexed: { readonly key: string; readonly kept: readonly Kept[]; readonly meaning: Meaning | undefined; readonly index: RecordsIndex } | undefined;
@@ -259,6 +267,23 @@ export class CaptureBar {
      */
     private groupsLine(intent: CaptureIntent): string | undefined {
         const drafts: readonly { readonly name: string; readonly category?: string }[] = intent.items ?? [{ name: intent.text, ...(intent.category ? { category: intent.category } : {}) }];
+        const key = drafts.map((draft) => `${draft.name}\u0000${draft.category ?? ""}`).join("\u0001");
+        if (this.grouped.examples !== this.examples) this.grouped = { examples: this.examples, lines: new Map(), shown: undefined };
+        const { lines } = this.grouped;
+        if (lines.has(key)) return (this.grouped.shown = lines.get(key));
+        // A name not grouped before (a word still being typed, most often) is grouped once typing pauses, off the
+        // keystroke: placing it means weighing it against every example. Until then the line shows where things last went.
+        window.clearTimeout(this.grouping);
+        this.grouping = window.setTimeout(() => {
+            if (lines.size > 500) lines.clear();
+            lines.set(key, this.groupsOf(drafts));
+            if (this.input.value.trim()) this.paintHint();
+        }, GROUPING_PAUSE_MS);
+        return this.grouped.shown;
+    }
+
+    /** Where each of these things goes, as one line of groups. */
+    private groupsOf(drafts: readonly { readonly name: string; readonly category?: string }[]): string | undefined {
         const names = drafts.map((draft) => draft.name);
         const automatic = this.deps.grouping.automatic;
         const kept = new Map(this.examples.map((item) => [item.name.toLocaleLowerCase(), item.category] as const));
@@ -404,11 +429,17 @@ export class CaptureBar {
             <div class="capture-hint__kinds" role="radiogroup" aria-label="Save as">
                 ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind ${option === intent.kind ? "is-on" : ""}" type="button" role="radio" aria-checked="${option === intent.kind ? "true" : "false"}" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
             </div>`);
-        // The row scrolls sideways; the guess is always in view.
-        const chosen = this.hint.querySelector<HTMLElement>(".chip--kind.is-on");
-        const row = chosen?.parentElement;
-        if (chosen && row && (chosen.offsetLeft < row.scrollLeft || chosen.offsetLeft + chosen.offsetWidth > row.scrollLeft + row.clientWidth)) {
-            row.scrollTo({ left: chosen.offsetLeft - 12, behavior: reducedMotion() ? "auto" : "smooth" });
+        // The row scrolls sideways; the guess is always in view. Looked at only when the guess changes, and in the next
+        // frame, when the page is laid out anyway: reading a place now would make the browser lay it out at every keystroke.
+        if (this.inView !== intent.kind) {
+            this.inView = intent.kind;
+            requestAnimationFrame(() => {
+                const chosen = this.hint.querySelector<HTMLElement>(".chip--kind.is-on");
+                const row = chosen?.parentElement;
+                if (chosen && row && (chosen.offsetLeft < row.scrollLeft || chosen.offsetLeft + chosen.offsetWidth > row.scrollLeft + row.clientWidth)) {
+                    row.scrollTo({ left: chosen.offsetLeft - 12, behavior: reducedMotion() ? "auto" : "smooth" });
+                }
+            });
         }
     }
 

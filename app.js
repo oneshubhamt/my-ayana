@@ -6247,7 +6247,8 @@
       const word = token2.lower;
       if (names.has(word) || lexicon.yours(word) || STARTER_WORDS.has(word)) return [];
       const named = /^\p{Lu}/u.test(token2.text) && !caseless;
-      return spellings(word, context.meaning).filter((spelling) => !(named && CAPITALISED.has(spelling.word))).map((spelling) => {
+      const typing = at === tokens.length - 1;
+      return spellings(word, context.meaning).filter((spelling) => !(named && CAPITALISED.has(spelling.word))).filter((spelling) => !(typing && spelling.word.startsWith(word))).map((spelling) => {
         const features = featuresOf(spelling, weights);
         return { spelling, features, cost: costOf(features, weights) };
       }).sort((a, b) => a.cost - b.cost);
@@ -10480,8 +10481,10 @@
     return new SafeHtml(markup);
   }
   function reducedMotion() {
-    return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    motionQuery ?? (motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)"));
+    return motionQuery?.matches ?? false;
   }
+  var motionQuery;
   var keyOf = (node) => node instanceof Element ? node.getAttribute("data-key") : null;
   var sameKind = (a, b) => a.nodeType === b.nodeType && (!(a instanceof Element) || b instanceof Element && a.tagName === b.tagName);
   function patchAttributes(current, next) {
@@ -10575,9 +10578,10 @@
   };
   var STILL = { x: 0, y: 0 };
   function play(root, before) {
+    const elements = [...root.querySelectorAll("[data-key]")];
+    if (!elements.length) return;
     const viewport = window.innerHeight;
     const offscreen = (rect) => rect.bottom < -80 || rect.top > viewport + 80;
-    const elements = [...root.querySelectorAll("[data-key]")];
     const after = elements.map((element) => element.getBoundingClientRect());
     const start = /* @__PURE__ */ new Map();
     elements.forEach((element, index) => {
@@ -11455,6 +11459,7 @@
   }
 
   // src/presentation/capture-bar.ts
+  var GROUPING_PAUSE_MS = 120;
   var EXAMPLES = ["charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "meet Ravi friday 5pm", "stretch daily"];
   var CaptureBar = class {
     constructor(deps, host, root) {
@@ -11465,6 +11470,9 @@
       this.kept = /* @__PURE__ */ new Map();
       /** Your things with their groups: the examples new things are grouped by. */
       this.examples = [];
+      /** The groups lines worked out, for your things as they were, and the one last shown; and the pending one. */
+      this.grouped = { examples: [], lines: /* @__PURE__ */ new Map(), shown: void 0 };
+      this.grouping = 0;
       /** Their names, made once as they arrive, so the reader's knowledge of them is made once too. */
       this.exampleNames = [];
       this.trips = [];
@@ -11660,6 +11668,20 @@
      */
     groupsLine(intent) {
       const drafts = intent.items ?? [{ name: intent.text, ...intent.category ? { category: intent.category } : {} }];
+      const key3 = drafts.map((draft) => `${draft.name}\0${draft.category ?? ""}`).join("");
+      if (this.grouped.examples !== this.examples) this.grouped = { examples: this.examples, lines: /* @__PURE__ */ new Map(), shown: void 0 };
+      const { lines } = this.grouped;
+      if (lines.has(key3)) return this.grouped.shown = lines.get(key3);
+      window.clearTimeout(this.grouping);
+      this.grouping = window.setTimeout(() => {
+        if (lines.size > 500) lines.clear();
+        lines.set(key3, this.groupsOf(drafts));
+        if (this.input.value.trim()) this.paintHint();
+      }, GROUPING_PAUSE_MS);
+      return this.grouped.shown;
+    }
+    /** Where each of these things goes, as one line of groups. */
+    groupsOf(drafts) {
       const names = drafts.map((draft) => draft.name);
       const automatic = this.deps.grouping.automatic;
       const kept = new Map(this.examples.map((item) => [item.name.toLocaleLowerCase(), item.category]));
@@ -11750,16 +11772,16 @@
         return;
       }
       if (settled.as === "act") {
-        const { candidates, chosen: chosen2, act } = settled;
+        const { candidates, chosen, act } = settled;
         const target = this.activeTarget();
-        const view2 = chosen2 ? actView(chosen2, todayIn(target?.timeZone)) : void 0;
+        const view2 = chosen ? actView(chosen, todayIn(target?.timeZone)) : void 0;
         morph(this.hint, html`
                 <div class="capture-hint__guess" data-kind="act" data-act-verb="${act.verb}">
                     <span class="capture-hint__icon">${icon(view2?.icon ?? "edit")}</span>
                     <span class="capture-hint__what">${view2 ? html`<span class="capture-hint__kind">${view2.label}</span>${view2.body}` : html`<span class="capture-hint__kind">Which one?</span><strong>${String(candidates.length)} of yours match</strong>`}</span>
                     <button class="capture-hint__to" type="button" data-act="target" aria-label="Change which journey">${icon("route", "icon icon--xs")} ${this.destination(void 0)}</button>
                 </div>
-                ${chosen2 ? "" : pickList(candidates, MOST_CANDIDATES)}
+                ${chosen ? "" : pickList(candidates, MOST_CANDIDATES)}
                 <div class="capture-hint__kinds" role="radiogroup" aria-label="Keep it instead as">
                     ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind" type="button" role="radio" aria-checked="false" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
                 </div>`);
@@ -11791,10 +11813,15 @@
             <div class="capture-hint__kinds" role="radiogroup" aria-label="Save as">
                 ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind ${option === intent.kind ? "is-on" : ""}" type="button" role="radio" aria-checked="${option === intent.kind ? "true" : "false"}" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
             </div>`);
-      const chosen = this.hint.querySelector(".chip--kind.is-on");
-      const row = chosen?.parentElement;
-      if (chosen && row && (chosen.offsetLeft < row.scrollLeft || chosen.offsetLeft + chosen.offsetWidth > row.scrollLeft + row.clientWidth)) {
-        row.scrollTo({ left: chosen.offsetLeft - 12, behavior: reducedMotion() ? "auto" : "smooth" });
+      if (this.inView !== intent.kind) {
+        this.inView = intent.kind;
+        requestAnimationFrame(() => {
+          const chosen = this.hint.querySelector(".chip--kind.is-on");
+          const row = chosen?.parentElement;
+          if (chosen && row && (chosen.offsetLeft < row.scrollLeft || chosen.offsetLeft + chosen.offsetWidth > row.scrollLeft + row.clientWidth)) {
+            row.scrollTo({ left: chosen.offsetLeft - 12, behavior: reducedMotion() ? "auto" : "smooth" });
+          }
+        });
       }
     }
     /** The + opens the bar; while it's open the + turns into ×, to clear and close. */

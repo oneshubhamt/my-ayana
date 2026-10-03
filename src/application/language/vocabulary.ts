@@ -230,7 +230,7 @@ export const COUNTS: Readonly<Record<string, number>> = { a: 1, an: 1, ...NUMBER
 /** Currencies, by sign, code and name, as a pattern's source: the signs first, as they are written before the amount. */
 export const CURRENCY_SIGNS = String.raw`₹|\$|€|£|¥`;
 /** Currencies' names said as words: "450 rupees", "twenty bucks". */
-export const CURRENCY_WORDS: readonly string[] = ["rupee", "rupees", "dollar", "dollars", "bucks", "euro", "euros", "pound", "pounds", "quid", "dirham", "dirhams", "baht", "dong", "yen", "ringgit"];
+const CURRENCY_WORDS: readonly string[] = ["rupee", "rupees", "dollar", "dollars", "bucks", "euro", "euros", "pound", "pounds", "quid", "dirham", "dirhams", "baht", "dong", "yen", "ringgit"];
 export const CURRENCY_NAMES = [String.raw`rs\.?`, "inr", "usd", "eur", "gbp", "jpy", "aed", "sgd", "thb", "vnd", "lkr", "npr", "myr", "idr", ...[...CURRENCY_WORDS].sort((a, b) => b.length - a.length)].join("|");
 /** Words a day or a time can begin with; a run of words starting with anything else is never read as one. */
 export const WHEN_START: ReadonlySet<string> = new Set([
