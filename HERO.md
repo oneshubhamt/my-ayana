@@ -120,24 +120,27 @@ Everything true about the sky depends on where the journey is. Ayana finds out b
    - Read automatically whenever Ayana is open, at low power. Wi-Fi and cell are plenty: sunrise shifts by about a minute per 15–20 km.
    - It comes from the phone itself (its GPS and the system's location service), costs nothing, and is never sent anywhere by Ayana.
 2. **Where the journey last was.** The journey remembers its latest position, so the sky stays right indoors without a fix, with location off, or after the journey ends.
-3. **The journey's name, before you get there.** Before departure the phone is at home, not at the destination, and a map's shapes alone cannot help: they do not turn a name into a place. So Ayana looks the name up in the world's places that ship with the app: the same names the map labels its towns with (§14), from GeoNames. The lookup runs on the phone; the few small shards of names it needs come from Ayana's own host the first time, and are kept (§15). No third-party service is asked. **This is an experiment first** (below): it stays only if it is worth its size.
+3. **The journey's name, before you get there.** Before departure the phone is at home, not at the destination, and a map's shapes alone cannot help: they do not turn a name into a place. So Ayana looks the name up in the world's places that ship with the app: the same names the map labels its towns with (§14), from GeoNames. The lookup runs on the phone, offline, and asks no one (§15).
    - **Any word of the name can match:** "Hampi & Badami", "Mum's 60th in Jaipur". Plans' places are also read ("coracle ride, Hampi").
    - **Confident matches only:** a match is used only when it is clear, preferring the larger place and one that agrees with the journey's time zone, if set.
    - **It gives the time zone too.**
+   - **When nothing matches** (a name that is not a place, or a corner of the wilderness the list does not know), the journey can be placed with one tap on Ayana's map (§14). It is out of the way and never required; until then the sky comes from the time zone (below) and the land is imagined (§10).
    - **It is replaced** by the phone's real position on arrival.
 4. **The journey's time zone.** Every time zone has a principal city with known coordinates, recorded in the time zone database itself. The sky is close, the moon's phase is exact anyway, and sunrise and sunset times are marked as approximate.
 
-**Why a place list at all, with the phone's real position:** the phone only knows where you are, not where you are going. The list is what makes the anticipation sky (§11) exact. It is the fallback before arrival, never the source once you are there. Without it, the sky before arrival comes from the time zone's city: still the right hour and moon, with the sun's times approximate.
+**Why a place list at all, with the phone's real position:** the phone only knows where you are, not where you are going. The list is what makes the anticipation sky (§11) and the land before the trip exact. It is the fallback before arrival, never the source once you are there.
 
-### The place-list experiment
+**Wilderness never depends on a name.** The land comes from the world's facts at the position (§10), which cover every square of land on Earth. On the trip, the phone's position is enough, however remote. The name matters only to find a place before you go.
 
-An early estimate of 1–1.5 MB for one file of names was too much to spend on names alone, so the list must earn its bytes. Two things change that: the names are the map's labels too (§14), and they are split into small shards, so a phone fetches only the few KB it needs to look a journey up (§15). The experiment measures before anything is decided:
+### The place list: how many places
 
-- **Tiers:** places of at least 15,000, 5,000 and 1,000 people, plus the named places travellers actually go to that are not towns: regions (Ladakh, Coorg, Spiti), islands (Santorini), parks, mountains, beaches and heritage sites (Hampi as a site, not only a village).
-- **Packing:** names, coordinates to about 1 km, and the time zone as an index, packed tightly, compressed, and sharded by first letters. Each tier's total size and shard size are measured, not guessed.
-- **Match quality:** a test list of real journey names (towns, regions, islands, sites, names with extra words such as "Hampi & Badami" or "Mum's 60th in Jaipur", and names in other scripts), scored for each tier.
+The list ships with the app (§15), so its size is the dial: more places find more journeys and cost more bytes. The build measures before deciding:
+
+- **Tiers:** places of at least 15,000, 5,000 and 1,000 people, plus the named places travellers actually go to that are not towns: regions (Ladakh, Coorg, Spiti), islands (Santorini), parks, mountains, lakes, beaches and heritage sites (Hampi as a site, not only a village). GeoNames records all of these.
+- **Packing:** the name, coordinates to about 1 km, the time zone as an index, a size class and, for cities, how densely and how tall they are built (§10), packed tightly and compressed. Each tier's size is measured, not guessed.
+- **Match quality:** a test list of real journey names (towns, regions, islands, sites, wilderness, names with extra words such as "Hampi & Badami" or "Mum's 60th in Jaipur", and names in other scripts), scored for each tier.
 - **Shared use:** the same list is the map's town labels (§14), *near …* in Settings, and places in the + bar. Its size counts once.
-- **Decision:** keep the smallest tier that finds the places people go. If no tier is worth its size, there is no list, and the sky before arrival comes from the time zone's city.
+- **Decision:** the largest tier that fits the world's budget (§15), with the travellers' places always in.
 
 **The time zone follows the place.**
 - **During a journey**, it is the phone's own zone; the phone keeps it right as you cross borders.
@@ -167,6 +170,7 @@ An early estimate of 1–1.5 MB for one file of names was too much to spend on n
 - **A new record per journey: its latest position** (latitude, longitude, accuracy, when). Positions cannot be computed, so they are stored. Everything else about the sky is computed from them, never stored, and backups include them.
 - **Only for a journey under way.** While you are at home before a trip, your position is not saved to it.
 - **Overlapping journeys:** if two are under way at once, the position goes to the one in focus.
+- **Later, for the map (§14):** a thinned trail of positions along a journey, under the same rules: only on the phone, only for a journey under way, and deleted by *Forget where journeys have been*.
 - **Naming:** the record's name is to be settled, because *place* and *location* already mean other things in Ayana (a place visited; where a thing is).
 
 ### Honest limits
@@ -252,12 +256,12 @@ The sun, the moon and the colour still show, from the journey's time zone city (
 
 ## 8. Seasons
 
-The season shows in the land and the light, true to the place: from its climate, the month and the hemisphere, never the calendar alone. It is **season, never weather.** Ayana does not know the weather (it works offline), so nothing falls from the sky as if it were raining or snowing right now. A rain-streaked sky on a sunny day would be a lie.
+The season shows in the land, the light and the sky, true to the place: from its climate type, the hemisphere, the latitude, the altitude and the month, never the calendar alone. **Where and when the season brings rain or snow, rain or snow falls in the hero too** (round 15, §17). It is **the season's weather, not today's forecast**: Ayana works offline and does not know the weather, and the sun and moon card says so in one quiet line (*The wet season in Mumbai*).
 
 | Season | Only where | What changes |
 |---|---|---|
-| **Wet season** (monsoon) | Climates with a wet season, in their wet months | Lusher, deeper greens; fuller, softer clouds; a cooler, softer light |
-| **Snow** | Where that month is freezing on average, or the place is high | Snow on the ground, peaks and rooftops |
+| **Wet season** (monsoon) | Climates with a wet season, in their wet months | Lusher, deeper greens; fuller, softer clouds; a cooler, softer light; a wet sheen; rain on most days |
+| **Snow** | Climates with snowy winters, in their cold months, or where the place is high | Snow on the ground, peaks and rooftops; snow falling on most days |
 | **Autumn** | Temperate climates with real seasons | Russet and gold in the land; now and then one leaf drifts across |
 | **Spring** | Temperate climates with real seasons | Fresh greens, a hint of blossom colour; now and then one petal |
 | **Hot season** | Hot climates, in their hottest months | A faint heat shimmer along the horizon at midday; bleached light |
@@ -265,8 +269,11 @@ The season shows in the land and the light, true to the place: from its climate,
 
 - **Drifting details are rare:** at most one leaf or petal on screen at a time, every half-minute or so, never in the sky of memories.
 - **Insects** (fireflies on warm humid nights, say) were considered and are left out unless the prototype makes a quiet case for them.
-- **If live weather ever arrives,** it needs the network: a separate privacy decision. Falling rain and snow can then follow the real weather.
-- **Data:** monthly climate normals per place (wet months, freezing months, hot months), baked into the land map (§10).
+- **Rain and snow on most days of their season.** Whether it falls on a given day is chosen from the date, so it is the same for everyone that day and varies like real weather. How many days follows how wet or snowy the season is: nearly every day at the height of the monsoon, fewer at its edges. The ground and sky show the season every day regardless.
+- **Fine, light and slow.** Thin streaks or soft flakes, never a storm. The sun or moon stays visible, and the words stay readable. None in the sky of memories. With reduced motion, the still frame shows the season in the land and sky.
+- **Its cost is measured.** Falling rain and snow were dropped in round 12 partly as too costly. They are a few dozen moving strokes, measured on the slowed CPU (§16), and made lighter if needed, not removed.
+- **If live weather ever arrives,** it needs the network: a separate privacy decision. The real weather would then replace the season's.
+- **Data:** no separate climate data for the seasons. They are inferred from the climate type (Köppen–Geiger), which says which seasons a place has (wet summers, dry winters, snowy winters), with the hemisphere and month saying when, latitude where the edges fall, and altitude deepening the cold. It need not be perfect: it is the season's picture, not a record. Monthly climate normals (WorldClim) are no longer needed.
 
 ## 9. The arc and the traveller
 
@@ -290,8 +297,8 @@ Each journey has its own horizon, recognisable at a glance, and **never foolish*
 | **Form**: plains, hills, mountains | The map's elevation bands: how much the ground rises and falls nearby (GMTED2010, public domain) | Long low bands; soft rounded ridges; sharper ranges |
 | **Dress**: desert, dry, green, tropical, cold | Climate (Köppen–Geiger, CC BY), a small coarse layer | Dunes and sand; sparse warm tones; green-greys; deep greens; snow only where it is really cold or high |
 | **Water**: sea | The map's coastline, within a few kilometres (Natural Earth, public domain) | A band of sea, with the sun's or moon's glitter on it at their true place |
-| **Built**: city | A large place close by (the map's places, §14), with how dense and how tall it is built (round 14, §17) | A skyline, windows lit at night; packed or spread out, tall or low, as the city really is |
-| **Seasons** | Monthly climate normals (WorldClim, CC BY), in the same coarse layer | §8 |
+| **Built**: city | A large place close by (the map's places, §14), with how dense and how tall it is built (Global Human Settlement Layer, CC BY; round 14, §17) | A skyline, windows lit at night; packed or spread out, tall or low, as the city really is |
+| **Seasons** | Inferred from the climate type, hemisphere, latitude, altitude and month | §8 |
 
 - **The facts combine, as real places do:**
   - Jaisalmer: plains and desert.
@@ -299,6 +306,7 @@ Each journey has its own horizon, recognisable at a glance, and **never foolish*
   - Shimla: green mountains.
   - Mumbai: sea and city.
   - Dubai: desert, sea and city.
+- **Everywhere, not only cities.** The facts cover every square of land on Earth, so a sojourn in the wilderness (a valley in Spiti, a desert camp, a coast with no town) gets its true land as surely as a capital. Buildings appear only where a town really is.
 - **Rivers and lakes are never drawn;** they are too easy to get wrong.
 - **When the data is unsure,** the land is neutral: gentle low ground that reads as land anywhere.
 
@@ -381,47 +389,55 @@ Every motion explains something:
 - **Borders:** countries and their states or provinces.
 - **Detail:** good at country and region scale, and enough to place a town in its valley or on its coast. It is not a street map: street detail for the whole world cannot fit on a phone (§15).
 
-**The data serves the whole app.** It is one dataset, built once by a script from open sources (Natural Earth, GMTED2010 elevation, GeoNames), with every byte doing more than one job:
+**The data serves the whole app.** It is one dataset, built once by a script from open sources (Natural Earth, GMTED2010 elevation, GeoNames, Köppen–Geiger climate, the Global Human Settlement Layer) into one file that ships with the app (§15), with every byte doing more than one job:
 
 | Layer | The map draws it | The hero uses it | The rest of Ayana uses it |
 |---|---|---|---|
 | **Places** (names and coordinates) | City and town labels | The destination before arrival (§5) | *Near Hosapete* in Settings; places in the + bar ("lunch in Hampi"); People & places on the map; geotags named |
 | **Elevation bands** | Mountains and plateaus | The land's form: plains, hills, mountains (§10) | — |
 | **Coastline and water** | Land, sea, lakes, rivers | The sea in the land (§10) | — |
-| **Climate and seasons** | (a later layer, perhaps) | The land's dress and seasons (§8, §10) | — |
+| **Climate** | (a later layer, perhaps) | The land's dress and seasons (§8, §10) | — |
+| **How cities are built** (density, height) | — | Cities as dense and tall as they are (§10) | — |
 
 So the place list is not a cost paid "just for names": it is the map's labels. The elevation bands and coastline are the map's own shapes. The hero's land facts are read from the map rather than from a separate grid, which removes a duplicate.
 
-**The map itself is its own feature**, designed in its own page after the hero. Uses already in view:
+**The map itself is its own feature**, designed in its own page after the hero. It is a keepsake, not navigation: street detail and directions belong to dedicated map apps.
 
-- **An atlas:** every journey as an arc on the world, your life of travel at a glance.
-- **A journey's map:** where you went and stayed, and, with geotagging, where notes were written and money spent.
-- **Before a journey:** where you are going, and the one place to correct a wrong guess about it with a tap on the map.
+- **A journey's map:** the line of where you went, in the journey's hue, across Ayana's own map. A journey within one region is shown close, with its towns, hills and coast; one that crosses states or countries on a wide map; one that crosses oceans on a globe that turns.
+- **An atlas:** every journey's line on one world, your life of travel at a glance.
+- **Before a journey:** where you are going, and the place to set a journey with a tap when its name is not found (§5).
+
+**Drawn by Ayana, with no map service.** The map is SVG in Ayana's style, from the same shapes the hero reads, with a small projection of its own (flat for a region, a globe for the world). There is no map library, no tiles and no service, and it works offline.
+
+**The line needs a trail.** Today a journey keeps only its latest position (§5). A line needs points along the way: a thinned trail (a point after moving a kilometre or two, or every hour or so), on the phone only. Ayana reads the position only while it is open (§5), so the line joins those moments, smoothed: the shape of the journey, not every road. Geotagged notes and spends (Later) add points.
+
+**Honest limit:** at about 1:10 million, a trip within one city shows as a small loop beside the city's name. The map never pretends to show streets.
 
 The hero work builds the dataset in the shape the map will need, so nothing is built twice.
 
 ## 15. Size
 
-The aim is an app of **2–5 MB, preferring the low end**, with bytes spent on a good map before anything else. The way to have both a detailed world and a small app: **the phone holds only the parts of the world it needs.**
+**The whole world ships with the app** (round 15, §17). Nothing is fetched region by region, no service is asked, and the hero, the name lookup and the map work offline from the first open. Ayana's world is one file, downloaded with the app from the same place as the app and kept.
 
-- **Ayana's world is cut into tiles** (regions of the globe) and the names into small shards (by their first letters). They are Ayana's own static files, served from the same place as the app. No third-party service is involved, and nothing about you is uploaded. The host does see which region's file was asked for, as it sees any file the app loads.
-- **The phone fetches a region the first time it is needed** (planning a journey, arriving, opening the map there) and keeps it for offline use from then on. You plan at home, online, so the destination's region is already on the phone before you leave.
-- **So detail is affordable:** the whole world can be rich on the host, while each phone carries only its own regions.
+**How the whole world fits:** Ayana keeps a few facts about the world, never a detailed copy of it.
+- **Facts, not pictures.** For each square of land about 10 km across, a byte or so: flat, hilly or mountainous; desert, dry, temperate, tropical, monsoon or cold; near the sea or not. Neighbouring squares are nearly always alike, so this compresses to a small fraction. A wilderness costs the same as a city.
+- **Shapes, simplified.** Coasts, borders, lakes, rivers and elevation bands at the scale of a fine atlas (about 1:10 million): enough for a beautiful map, not for streets.
+- **Names, short.** A place is its name, a position to about 1 km, a time zone index and a size class: about 15–20 bytes before compression.
 
-Estimates, to be measured in the build:
+**Budget: about 1–2 MB for Ayana's world,** and about 2–3 MB for the whole app, within the 2–5 MB agreed. Estimates, to be measured in the build:
 
 | Part | On the phone (compressed) |
 |---|---|
 | The app today: script, styles, fonts | under 1 MB |
-| Sky, astronomy, land and arc code | about 50 KB |
-| Climate and seasons, whole world, coarse (§10) | about 100–200 KB |
-| One region of the world (shapes, elevation bands, places) | about 50–200 KB each |
-| A shard of names, for looking a journey up (§5) | a few KB each |
-| **A typical phone, with a handful of regions** | **about 1.5–2.5 MB** |
+| Sky, astronomy, land, arc and map code | about 50–100 KB |
+| Land facts, whole world (form, climate, sea) | about 200–400 KB |
+| Map shapes, whole world (coasts, borders, lakes, rivers, elevation bands) | about 400–800 KB |
+| Places, by tier (§5): 15,000+ people … 1,000+ people, with travellers' places | about 250 KB … 1 MB |
+| **Ayana's world in all** | **about 1–2 MB** |
 
-- **Size budget tests** fail the build if the app, a region or a name shard grows past its budget.
-- **Climate is coarse; shapes are fine.** Climate changes smoothly, so it is kept at about 0.25–0.5°. Relief, coast and places, which change sharply, are kept finer, inside the regions.
-- **A full PWA** (manifest and service worker) is a separate piece of work for later. Until then, fetched regions are kept in the browser's own storage.
+- **The place list is the dial.** If the world runs over budget, the place list's tier comes down first, the map's detail second, and the land facts never.
+- **Size budget tests** fail the build if any part grows past its budget.
+- **Loaded once, in the background,** the first time the hero or map needs it, and kept in the browser's own storage. A full PWA (manifest and service worker) is a separate piece of work for later.
 
 ## 16. How it is built
 
@@ -443,7 +459,7 @@ This follows [ARCHITECTURE.md](ARCHITECTURE.md): pure rules inside, the browser 
   - The land's character.
 - **Records:** a new store for each journey's latest position, plus its landscape choice if it was ever changed. The schema version is bumped, and backups include it.
 - **Settings:** Location (§5) and Moon names (§6).
-- **Ayana's world** (§14, §15): built by scripts in `scripts/` from open sources into regions (shapes, elevation bands, places), name shards, the coarse climate layer and the zone cities. Fetched from Ayana's own host when first needed, then kept for offline use. Licences and credits go in the README and the guide (GeoNames, Köppen–Geiger and WorldClim require credit).
+- **Ayana's world** (§14, §15): built by scripts in `scripts/` from open sources into one file (land facts, map shapes, places with their cities' density and height, and the zone cities), shipped with the app and kept offline. Licences and credits go in the README and the guide (GeoNames, Köppen–Geiger and the Global Human Settlement Layer require credit).
 - **Views:** `hero.ts` composes separate pieces:
   - The sky: colour, light, stars, clouds, meteors, seasons.
   - The sun.
@@ -530,7 +546,7 @@ The conversation, round by round, so nothing is lost.
 - **The world map gets real detail:** elevation bands for mountains, named ranges and peaks, cities and towns with names, regional rivers, states and provinces, not just coastlines and countries (§14).
 - **One dataset, many uses:** the map's places are the place list; its elevation bands and coastline are the hero's land facts. No byte is paid for one use only (§14).
 - **The place list is an experiment**, measured by tier for size and for how well it finds real journey names, and kept only if it earns its bytes (§5).
-- **Regions, not one big file:** the world is cut into regions and the names into shards, fetched from Ayana's own host when first needed and kept offline, so a detailed map and a small app go together (§15).
+- **Regions, not one big file:** the world is cut into regions and the names into shards, fetched from Ayana's own host when first needed and kept offline, so a detailed map and a small app go together (§15). *(Superseded in round 15: one world file, shipped with the app.)*
 - **No PWA work now.** A manifest and service worker are a separate piece, much later (§15).
 
 **Round 6: the prototype** ([`prototypes/hero.html`](prototypes/hero.html), a single page that runs in any browser). It confirmed the astronomy (sunrise and sunset within a minute of published tables for London and New York; new and full moons within a minute; Tromsø's midnight sun) and proposed these, for review:
@@ -684,7 +700,7 @@ The conversation, round by round, so nothing is lost.
     - on the coast, a waterfront wall with railing and lamps, rising on the left, with the city along the shore to the right;
     - inland, near rooftops rising on the left, with the skyline, a lit street with traffic, and street trees in the season's colours to the right.
 - **An imagined land** for a journey whose name is not a place, chosen from the journey's seed among beautiful lands (green hills, meadow, alpine, a palm coast, tea terraces, boulder hills). Labelled imagined in the readout.
-- **Falling rain and snow** removed.
+- **Falling rain and snow** removed (brought back by season in round 15).
 
 **Round 13: the refined look (fourth prototype, for review).** The prototype keeps the *Current* look and adds a *Refined* one, with a switch and a side-by-side section (now, a night, the sky of memories, the Home card).
 - **The dates and the bow, corrected.** The bow stays exactly as it was. The dates move instead, never the bow: each sits beside its end of the bow, inside it, with clear room (about 9 px, more when the traveller rests at that end).
@@ -737,6 +753,35 @@ The conversation, round by round, so nothing is lost.
   - **Where the facts come from (to confirm in the world data experiment):** the Global Human Settlement Layer (European Commission, open data, CC BY 4.0) publishes, for each urban centre, its population and built-up area, which gives density, and a layer of average building height. Reduced to a small density class and height class for each place in the place list, they should cost a few bytes per city. They also answer round 11's known limit: Kyoto stays low because the data says it is low, not by keeping every city's towers modest.
   - **Without those facts,** the city follows its size alone, with modest towers, as now.
   - **Kept true regardless:** the words' corner stays calm however dense the city; and a dense city is drawn as a few merged shapes, drawn once, so more buildings cost almost nothing on a phone.
+
+**Round 15: nothing degraded, one world file, offline, and rain and snow by season.**
+- **Considered and rejected: one online map service as the hero's only source of facts.** It would have meant thinner land, simpler cities and seasons, an internet connection, and a third party seeing each destination. The hero stays as designed: true, deep, alive, with dense cities, seasons, and the land before the trip.
+- **One world file of our own, shipped with the app, offline.**
+  - The open sources are ingredients a build script reads once; the app imports none of them and calls no service:
+    - Natural Earth: coasts, land and borders;
+    - GMTED2010: elevation;
+    - GeoNames: places, population and time zones;
+    - Köppen–Geiger: climate;
+    - the Global Human Settlement Layer: how densely and how tall cities are built.
+  - The script boils them down into one file of Ayana's own: land facts, map shapes, the place list and the zone cities.
+  - The file ships with the app and is kept on the phone: no fetching by region, no shards, no service (§15).
+  - The budget is about 1–2 MB for the world, accepted.
+- **How the whole world fits:** facts, not pictures (§15). A byte or so for each square of land about 10 km across, which compresses well because neighbours are alike. Shapes are simplified to atlas scale, and names are short.
+- **Every place on Earth, not only cities.**
+  - The land facts cover every square of land, so a sojourn in the wilderness gets its true land from its position, with no name needed.
+  - The place list (towns down to the chosen size, plus regions, islands, parks, mountains, lakes, beaches and heritage sites) is needed only to find a place by name before the trip.
+  - When no name matches, the journey can be placed with a tap on the map, and is never required to be.
+- **Seasons inferred, not looked up.** The climate type, hemisphere, latitude, altitude and month are enough: the season's picture, not a record. Monthly climate normals (WorldClim) are dropped as an ingredient.
+- **Rain and snow are back, by season** (reversing round 12):
+  - Where and when the season brings them, they fall, on most days of that season.
+  - The days are chosen from the date, in proportion to how wet or snowy the season is.
+  - Fine, light and slow, never hiding the sun, the moon or the words.
+  - The card calls it the season, not a forecast.
+- **The map, as intended: an aesthetic keepsake, not navigation.**
+  - A journey's line in its hue, on Ayana's own low-detail vector map: close for a journey within one region, a wide map across states or countries, a globe across oceans.
+  - Drawn by Ayana from the same file, with its own small projection: no map library, no tiles, no service.
+  - It needs a thinned trail of positions along each journey, on the phone only.
+  - It is designed in its own page later (§14).
 - **Next: stage 0 of the plan below (§18).**
 
 ## 18. Order of work, and later
@@ -749,17 +794,17 @@ The prototype has done its job: the look is chosen (round 14, §17). The hero is
 3. **Motion and touch.** The opening, the fold into the slim card, the sun and moon card, markers that open days and weeks, the moon names setting, and keyboard and screen reader access in full (round 14).
 4. **Memories and long journeys.** The constellation from real journal entries, weekly and monthly grouping, and the moon of the last night.
 5. **Location.** The one-time ask, each journey's latest position, Settings → Location in every state, and the name lookup before arrival (§5).
-6. **Ayana's world.** The build scripts for regions, elevation bands, the place list (with each city's density and height), the climate layer and the zone cities; the size budgets; real land and real, properly dense cities.
+6. **Ayana's world.** The build scripts that turn the open sources into one world file: land facts, map shapes, the place list (with each city's density and height) and the zone cities; the size budgets; real land, real seasons with their rain and snow, and properly dense cities, everywhere on Earth.
 7. **Finish.** The readability sweep, every view in round 14's list checked, reference screenshots, performance and size budgets, and the guide, README, ARCHITECTURE, STYLE and this page describing what was built. Then **the prototype is retired**: `prototypes/` is deleted, and this page keeps the record.
 
-Stages 1 to 4 give the whole experience with imagined lands; stages 5 and 6 make the land and its cities real.
+Seasons, with their rain and snow, are built in stage 2 from the climate type, and become real for each place in stage 6. Stages 1 to 4 give the whole experience with imagined lands; stages 5 and 6 make the land and its cities real.
 
 **Later:**
-- **The world map and atlas** (§14), in their own design page, drawing the same dataset.
+- **The world map and atlas** (§14), in their own design page, drawing the same file: a journey's line, the atlas, the globe, and the trail they need.
 - **A full PWA:** manifest and service worker, a separate piece of work.
 - **Geotagging:** where a note was written, where money was spent. It builds on the same position, as its own decision.
 - **The real stars:** the actual stars over the place tonight, from a small bright-star catalogue. To explore, not promised, and only if it can live with the sky of memories.
-- **Live weather:** only with a network and an explicit privacy decision. Real rain and snow would then follow it (§8).
+- **Live weather:** only with a network and an explicit privacy decision. The real weather would then replace the season's rain and snow (§8).
 
 ## 19. Checklist
 
@@ -800,7 +845,8 @@ Verify the build against this. Each line is a promise made in this page.
 - [ ] Cities are as dense and as tall as the data says (a metropolis packed with buildings, Kyoto dense and low, a Norwegian city spread out), the words' corner stays calm however dense, and without those facts a city follows its size alone.
 - [ ] The inland city foreground reads as near rooftops on a real phone, and stays quiet under the words.
 - [ ] The land's character comes from data (form, dress, sea, city), combines, never draws rivers or lakes, and stays neutral when unsure. Its shapes are seeded by the journey, and there is an *Automatic* override in the edit sheet.
-- [ ] Seasons show in the land and light only where true (wet season, snow, autumn, spring, heat), never as falling weather; drifting details are rare.
+- [ ] Seasons show in the land, light and sky only where true (wet season, snow, autumn, spring, heat), inferred from the climate type, hemisphere, latitude, altitude and month; drifting details are rare.
+- [ ] Rain and snow fall on most days of their season, chosen from the date and in proportion to the season; fine, light and slow; never hiding the sun or moon or the words; none in the sky of memories or with reduced motion; the card calls it the season, not a forecast.
 - [ ] Dark mode keeps the true sky, slightly softened, and the edge settles into the page.
 - [ ] Contrast holds at every hour: the sweep (hours of a day and a year, many latitudes, every land and city, light and dark page, the sky of memories) passes WCAG AA for the words.
 
@@ -830,9 +876,10 @@ Verify the build against this. Each line is a promise made in this page.
 - [ ] The refined look (round 13): one focal light, the grade, the grain, deeper distance, slower motion, quiet captions, hazy cities by day, the warm sky of memories.
 - [ ] SVG and gradients only, no images; sharp at any size.
 - [ ] Performance budgets hold with the sky running on the slowed CPU.
-- [ ] The app stays within its size budget (2–5 MB, aiming low); regions and name shards stay within theirs, are fetched only when first needed, and are kept offline.
+- [ ] Ayana's world is one file that ships with the app, covers every square of land on Earth, works offline, and stays within about 1–2 MB (the app about 2–3 MB); each part stays within its budget.
+- [ ] A journey in the wilderness gets its true land from its position, with no name needed.
 - [ ] The hero's land facts are read from the same dataset the map will draw; nothing is stored twice.
-- [ ] The place list's tier was chosen by measured size and match quality, or dropped.
+- [ ] The place list's tier was chosen by measured size and match quality, with the travellers' places always in; an unmatched journey can be placed with a tap on the map.
 - [ ] Data licences and credits in the README and the guide.
 - [ ] STYLE, ARCHITECTURE, README, the guide and this page describe what was built.
 - [ ] The prototype is retired: `prototypes/` is deleted.
