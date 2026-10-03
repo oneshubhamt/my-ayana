@@ -1,8 +1,12 @@
 # The hero: the sky over a journey
 
-The design of the card that opens a journey, and why it is the way it is. It was agreed in conversation, round by round, and is **not built yet**. As each part lands, this page is updated to describe the app as it is.
+The design of the card that opens a journey, and why it is the way it is. It was agreed in conversation, round by round, and is being built in stages (§18). As each part lands, this page is updated to describe the app as it is.
 
-This page is the single record of that conversation: every detail agreed, every proposal changed or dropped (§17), and a checklist to verify the build against (§19). Nobody should need the conversation to build it. The principle sits in [STYLE.md](STYLE.md); how it is built will be in [ARCHITECTURE.md](ARCHITECTURE.md). The world's data the hero draws on, the place list and the map are designed in [PLACES.md](PLACES.md).
+**This page is the final spec** (settled in round 17, §17). §1–§16 describe the hero to build. §17 keeps the conversation round by round: every detail agreed, and every proposal changed or dropped. §18 is the order of work, and §19 the checklist to verify the build against. Nobody should need the conversation to build it.
+
+**The prototype is the reference** ([`prototypes/hero.html`](prototypes/hero.html), with screenshots at fixed instants in [`prototypes/reference/`](prototypes/reference/)). Where this page and the prototype agree, the prototype's code is what the app follows. Where a later round changed something the prototype doesn't show (round 14 onward: the Home card, dense cities, access, readable words everywhere, rain and snow by season, the world file), this page wins.
+
+The principle sits in [STYLE.md](STYLE.md); how it is built will be in [ARCHITECTURE.md](ARCHITECTURE.md). The world's data the hero draws on, the place list and the map are designed in [PLACES.md](PLACES.md).
 
 The whole of it in one line: **the sky is true; the arc is the Ayana.**
 
@@ -15,12 +19,12 @@ The whole of it in one line: **the sky is true; the arc is the Ayana.**
 5. [Knowing where](#5-knowing-where)
 6. [The real sky](#6-the-real-sky)
 7. [The living sky](#7-the-living-sky)
-8. [Seasons](#8-seasons)
-9. [The arc and the traveller](#9-the-arc-and-the-traveller)
+8. [Seasons and life](#8-seasons-and-life)
+9. [The bow and the traveller](#9-the-bow-and-the-traveller)
 10. [The land](#10-the-land)
 11. [A mood for each phase](#11-a-mood-for-each-phase)
 12. [Motion](#12-motion)
-13. [Words, dark mode, and the other cards](#13-words-dark-mode-and-the-other-cards)
+13. [Words, the look, dark mode, and the other cards](#13-words-the-look-dark-mode-and-the-other-cards)
 14. [Ayana's world and the map](#14-ayanas-world-and-the-map)
 15. [Size](#15-size)
 16. [How it is built](#16-how-it-is-built)
@@ -38,12 +42,12 @@ That only works if it is true, so these hold throughout:
 - **Automatic.** The hero asks nothing of anyone. It is computed, live, and never stored. Nobody types a place, picks a time zone or taps a button to get a sky.
 - **Explainable, not random.** Everything shown follows from a fact: the time, the place, the date, the journey. The only free choices are minor aesthetic ones (the exact line of a ridge, the shape of a cloud, where a generated star sits, when a shooting star falls). They are seeded from the journey, so a journey always looks like itself.
 - **Quiet.** Mature, grounded, never a gimmick. Too much of a good thing is ugly: each effect earns its place, and anything that pulls the eye for its own sake goes.
-- **Vector, never images.** Everything is drawn from mathematics as SVG shapes and gradients: clean, and sharp at any size.
+- **Vector, never images.** Everything is drawn from mathematics as SVG shapes and gradients: clean, and sharp at any size. The one texture is the paper grain (§13), a faint speckle generated on the phone, never an image file.
 - **Full quality on good modern phones.** We do not design down for weak, cheap phones. An effect is dropped only if measurement shows it is too slow (§16).
 
 ## 2. Where it starts: the hero today
 
-The audit that began this (code: `src/presentation/views/hero.ts`, `src/presentation/sky.ts`, `styles.css`, the hero section).
+The audit that began this (code: `src/presentation/views/hero.ts`, `src/presentation/sky.ts`, `styles.css`, the hero section). It describes the app until stage 2 (§18) replaces it.
 
 - **What it shows:**
   - An eyebrow: *Day 3 of 6 · 9:00 AM there*, or *In 12 days*, *Last day · heading home*, *Back 3 days*.
@@ -77,25 +81,28 @@ Each meaning gets its own object:
 | **The sky** | The real sky over the journey, now | Colour, light, season, sun and moon exactly as they are there |
 | **The sun** | The real sun | Light more than an object: a bloom that lights the sky around it, at its true place |
 | **The moon** | The real moon | Its true phase, orientation and place; pale by day when it is really up |
-| **The arc** | The journey: *ayana*, a course | Rises from the left foot (the first day) to the right foot (the last) |
-| **The traveller** | Where you are in the journey | A small dot in the journey's own hue, with a bright core and a soft halo |
+| **The bow** | The journey: *ayana*, a course | A quiet low bow across the sky, from the first day (left) to the last (right), filling in the journey's hue as the journey goes |
+| **The traveller** | Where you are in the journey | A small crisp dot on the bow in the journey's hue, with a soft halo |
 
-*Ayana* is Sanskrit for a course, a path, as in *uttarāyaṇa*, the sun's northward course. The old hero's sun on an arc already said this, and the arc stays at the centre of the picture as a journey drawn across the sky. (A path drawn on the ground was proposed and rejected, §17.)
+*Ayana* is Sanskrit for a course, a path, as in *uttarāyaṇa*, the sun's northward course. The bow is a journey drawn across the sky. It is never the sun's course: the sun and moon move freely above it, at their true places (round 10, §17).
 
 The traveller must never be mistaken for the sun: it is smaller, coloured in the journey's hue and crisp-edged, while the sun is a large soft bloom.
 
 ## 4. The composition
 
 **From back to front:**
-1. The sky (colour, light, stars, meteors)
-2. The clouds
-3. The arc and the traveller
-4. The land, entirely below the horizon line
-5. The sun and moon, in front of everything, behind nothing
+1. **The sky:** its colour; the twilight glow on the horizon where the sun is; a city's glow at night; the glow at the bow's feet before a journey and on its last day (§11).
+2. **Stars and shooting stars.**
+3. **The moon's glow** at night.
+4. **Clouds.**
+5. **The bow, its markers and the traveller;** in the sky of memories, the journal's constellation.
+6. **The land and its cities,** entirely below the horizon line.
+7. **Life** (birds, insects, drifting leaves) and the season's rain or snow.
+8. **The sun and the moon,** in front of everything, behind nothing.
 
-The words sit on the land.
+Over the picture lie the paper grain and the words, which sit on the land.
 
-**Nothing ever covers the sun or the moon:** not the land, a cloud, the arc, the traveller or the words.
+**Nothing ever covers the sun or the moon:** not the land, a cloud, the bow, the traveller, life, rain or the words.
 
 **The horizon line is the true horizon** (0° altitude). The land lives below it, as seen from a height: far ridges, rooftops, dunes or sea recede toward you, and none rises above the line.
 
@@ -106,9 +113,14 @@ The words sit on the land.
 - Sky things are in the sky and words are on the earth: a calmer, clearer picture.
 - Top-right was considered and rejected: left-aligned text reads awkwardly against the right edge, and it is where the afternoon sun climbs.
 
-The eyebrow, title and dates sit bottom-left on the land, so the land takes roughly the lower 40 %. A long title that wraps grows the land, never shrinks the sky below a minimum. The prototypes confirmed the proportions (§17).
+The eyebrow and title sit bottom-left on the land, which is always calm there (§10). The journey's dates sit beside the bow's ends (§9), so there is no dates line under the title.
 
-**Size.** On a phone the hero is about 340 px tall, with no empty band: sky, arc and land fill it. It folds away as you scroll (§12). Home shows the same scene as a shorter full hero, about 260 px (decided in round 14, §17): sky, sun or moon, bow and land, with the words on their calm corner. The bow's markers and dates are left out at that size, and the whole card opens the journey.
+**Proportions:**
+- **The horizon line** is at 60 % of the hero's height: the sky takes the upper 60 %, the land the lower 40 %.
+- **The scene scales with its width.** It is designed at a phone card's width (354 px); every length is multiplied by width ÷ 354, so a wider card is the same picture larger.
+- **On a phone** the hero is 340 px tall, with no empty band: sky, bow and land fill it. It folds to a slim card of 64 px as you scroll (§12).
+- **On Home** it is the same scene as a shorter full hero, about 260 px (round 14): sky, sun or moon, bow and land, with the words on their calm corner. The bow's markers and dates are left out at that size, and the whole card opens the journey.
+- **A long title that wraps** makes the hero taller by its extra lines, so the land grows and the sky keeps its height.
 
 ## 5. Knowing where
 
@@ -120,13 +132,13 @@ Everything true about the sky depends on where the journey is. Ayana finds out b
    - Read automatically whenever Ayana is open, at low power. Wi-Fi and cell are plenty: sunrise shifts by about a minute per 15–20 km.
    - It comes from the phone itself (its GPS and the system's location service), costs nothing, and is never sent anywhere by Ayana.
 2. **Where the journey last was.** The journey remembers its latest position, so the sky stays right indoors without a fix, with location off, or after the journey ends.
-3. **The journey's name, before you get there.** Before departure the phone is at home, not at the destination, and a map's shapes alone cannot help: they do not turn a name into a place. So Ayana looks the name up in the world's places that ship with the app: the same names the map labels its towns with (§14), from GeoNames. The lookup runs on the phone, offline, and asks no one ([PLACES.md §4](PLACES.md#4-the-place-list)).
+3. **The journey's name, before you get there.** Before departure the phone is at home, not at the destination, and a map's shapes alone cannot help: they do not turn a name into a place. So Ayana looks the name up in the world's places that ship with the app: the same names the map labels its towns with, from GeoNames. The lookup runs on the phone, offline, and asks no one ([PLACES.md §4](PLACES.md#4-the-place-list)).
    - **Any word of the name can match:** "Hampi & Badami", "Mum's 60th in Jaipur". Plans' places are also read ("coracle ride, Hampi").
    - **Confident matches only:** a match is used only when it is clear, preferring the larger place and one that agrees with the journey's time zone, if set.
    - **It gives the time zone too.**
    - **When nothing matches** (a name that is not a place, or a corner of the wilderness the list does not know), the journey can be placed with one tap on Ayana's map, once the map exists ([PLACES.md §6](PLACES.md#6-the-map)). It is out of the way and never required; until then the sky comes from the time zone (below) and the land is imagined (§10).
    - **It is replaced** by the phone's real position on arrival.
-4. **The journey's time zone.** Every time zone has a principal city with known coordinates, recorded in the time zone database itself. The sky is close, the moon's phase is exact anyway, and sunrise and sunset times are marked as approximate.
+4. **The journey's time zone.** Every time zone has a principal city with known coordinates, recorded in the time zone database itself (its `zone.tab`). The sky is close, the moon's phase is exact anyway, and sunrise and sunset times are marked as approximate (*≈ 6:14 AM*).
 
 **Why a place list at all, with the phone's real position:** the phone only knows where you are, not where you are going. The list is what makes the anticipation sky (§11) and the land before the trip exact. It is the fallback before arrival, never the source once you are there.
 
@@ -165,7 +177,7 @@ How many places the list holds, how it is packed and how the tier is chosen are 
 - **Only for a journey under way.** While you are at home before a trip, your position is not saved to it.
 - **Overlapping journeys:** if two are under way at once, the position goes to the one in focus.
 - **Later, for the map ([PLACES.md §7](PLACES.md#7-the-trail)):** a thinned trail of positions along a journey, under the same rules: only on the phone, only for a journey under way, and deleted by *Forget where journeys have been*.
-- **Naming:** the record's name is to be settled, because *place* and *location* already mean other things in Ayana (a place visited; where a thing is).
+- **Naming:** the record's name is to be settled in stage 5, because *place* and *location* already mean other things in Ayana (a place visited; where a thing is).
 
 ### Honest limits
 
@@ -176,29 +188,31 @@ How many places the list holds, how it is packed and how the tier is chosen are 
 
 ### Almanac accuracy
 
-Sunrise, sunset, the moon's phase and its rising are predicted with standard astronomical formulas: Jean Meeus, *Astronomical Algorithms*, and NOAA's solar calculations. They are the mathematics behind almanacs (published tables of sunrise and moon times). They are deterministic and run on the phone, with no network, no updates and nothing that expires. They stay accurate for centuries, comfortably 1900–2100 within the target below. The only thing that changes in the world is time zone rules, and the phone keeps those current.
+Sunrise, sunset, the moon's phase and its rising are predicted with standard astronomical formulas: Jean Meeus, *Astronomical Algorithms* (the moon, chapter 47; its bright limb and the parallactic angle, chapters 48 and 14), and NOAA's solar calculations. They are the mathematics behind almanacs (published tables of sunrise and moon times). They are deterministic and run on the phone, with no network, no updates and nothing that expires. They stay accurate for centuries, comfortably 1900–2100 within the target below. The only thing that changes in the world is time zone rules, and the phone keeps those current.
 
-**Accuracy target: within one minute** for sunrise, sunset, moonrise and moonset, and the phases to the minute. Times follow the convention every almanac uses: a sea-level horizon, standard refraction, the sun's top edge at the horizon. So they match published tables. Real hills and weather can shift what you see, as with any almanac.
+**Accuracy target: within one minute** for sunrise, sunset, moonrise and moonset, and the phases to the minute. Times follow the convention every almanac uses: a sea-level horizon, standard refraction, the sun's top edge at the horizon (the sun's centre at −0.833°; the moon's at 0.7275 × its parallax − 0.567°). So they match published tables. Real hills and weather can shift what you see, as with any almanac.
 
 ### Where the sun and moon are drawn
 
 Two things decide where the sun is: the **time of day** (it crosses the sky) and the **season** (how high it climbs, how long it stays up, where it rises). The picture shows both:
 
-- **Across** is the sky's own turning (the hour angle). The centre of the picture is due south (due north in the southern hemisphere), where everything is at its highest. The sun and moon move left to right at the steady speed the sky turns, and the sun reaches the centre at solar noon.
-- **Up** is height above the horizon (altitude), from the horizon line (0°) to the top (90°).
+- **Across** is the sky's own turning (the hour angle), from −180° at the left edge to +180° at the right. The centre of the picture is due south, where everything is at its highest. The sun and moon move left to right at the steady speed the sky turns, and the sun reaches the centre at solar noon.
+- **Below the equator the picture faces north,** so it is mirrored: the sun crosses from right to left, and the centre is due north (round 6). The bow still runs left to right, as a journey.
+- **Up** is height above the horizon (altitude), from the horizon line (0°) to the top of the picture, less a small margin (90°).
 - **The season shows by itself.** In summer the sun rises further left, climbs higher, stays longer and sets further right. In winter its course is short and low. No labels are needed.
 - **It never breaks:** not in the tropics, where the summer sun passes north of overhead (Hampi in June), and not in polar summer, when the sun circles all day and wraps from the right edge to the left at midnight.
 
-**Size is the one thing not to scale.** A moon at true size would be a few pixels. Size is chosen to be beautiful; place, phase and orientation are exact.
+**Size is the one thing not to scale.** A moon at true size would be a few pixels. Size is chosen to be beautiful (the sun's core 10 px, the moon 13 px, at a phone's width); place, phase and orientation are exact.
+
+**The drawn disc rests on the horizon** (round 6). A drawn sun or moon is far larger than the real one, so its top edge meets the horizon line at the published rise or set minute, it lifts clear over the next few degrees of height, and above that its course follows its true altitude, with refraction. Below the horizon it is gone.
 
 **Polar days and nights are honest:** *The sun doesn't set today*, *The sun doesn't rise today*.
 
 ### The sun
 
-- **Drawn as light:** a small bright core in a wide bloom that lights the sky around it.
-- **Near the horizon** it reddens and flattens slightly, as the air makes it do.
-- **Its top edge touches the horizon line** at the published sunrise and sunset minute.
-- **Below the horizon** it is gone, but its light is not: twilight glows on the horizon where it is.
+- **Drawn as light:** a small bright core in a wide bloom (about 95 px across at a phone's width) that lights the sky around it. The bloom breathes very slowly.
+- **Near the horizon** it reddens (below 12° its core and bloom warm toward orange) and flattens slightly (below 2°), as the air makes it do.
+- **Below the horizon** it is gone, but its light is not: twilight glows on the horizon where it is, from 25° above down to 16° below, rose in twilight and amber at sunset.
 
 ### The moon
 
@@ -206,10 +220,11 @@ Drawn as it really is, with scientific accuracy over convention, always:
 
 - **Phase, continuous.** The exact lit fraction at that moment, waxing or waning. Not a few fixed shapes: every day of the month, and every hour between, is its own. The lit edge is the true terminator: half a circle joined to half an ellipse.
 - **Orientation.** The lit side points toward the sun, tilted as seen from that latitude at that moment (the bright limb's position angle, turned by the parallactic angle). A crescent lies like a boat in Hampi and stands upright in Oslo.
-- **Surface.** Soft darkening toward the rim, and faint maria (the dark seas) placed where they are on the real moon, drawn as soft vector shapes.
+- **Surface.** Soft darkening toward the rim, and faint maria (the dark seas) placed where they are on the real moon, drawn as soft vector shapes, turned with the moon's north.
 - **Earthshine.** A barely-there glow on the dark part, strongest at a thin crescent, which is what makes crescents look real.
-- **Colour.** Silver high up; warmer and dimmer near the horizon, where its light passes through more air.
-- **By day.** When the moon is really up in daylight, it shows, pale, as it does.
+- **The dark side shows only in a dark sky** (round 6). It fades in as the sun goes from 4° to 11° below the horizon. In daylight and twilight only the lit part is drawn, as the eye sees it.
+- **Colour.** Silver high up; warmer and dimmer near the horizon (below 14°), where its light passes through more air. A soft halo at night, and a faint glow around it that grows with its phase.
+- **By day.** When the moon is really up in daylight, it shows, pale (dimmed, never invisible).
 
 **Moon names**, one at a time, never both, chosen in Settings → *Moon names*:
 
@@ -217,11 +232,12 @@ Drawn as it really is, with scientific accuracy over convention, always:
   - **The thirty, in order:** Shukla (waxing) Pratipada, Dwitiya, Tritiya, Chaturthi, Panchami, Shashthi, Saptami, Ashtami, Navami, Dashami, Ekadashi, Dwadashi, Trayodashi, Chaturdashi, Purnima; then Krishna (waning) Pratipada through Chaturdashi, and Amavasya.
   - **Shown as it is at this moment, with when it ends:** *Shukla Ekadashi · until 4:12 pm*.
   - **Truth over convention:** traditional calendars name a whole day by the tithi at sunrise, but Ayana shows the tithi actually in effect now.
-- **English:** *Waxing gibbous · 78 % lit*.
+- **English:** *Waxing gibbous · 78 % lit*. New, first quarter, full and last quarter are named within 6° of their exact angle; between them, waxing or waning crescent or gibbous.
 
 ### The colour of the sky
 
-- **Driven by the sun's real height, not the clock.** The stages are night, astronomical, nautical and civil twilight, golden hour and day, so the colour is true in every season and at every latitude. A June night in Tromsø stays light.
+- **Driven by the sun's real height, not the clock.** Three colours (top, middle, horizon) are set at fixed heights of the sun from deep night through astronomical, nautical and civil twilight, golden hour and day up to the zenith, and blended between them. So the colour is true in every season and at every latitude. A June night in Tromsø stays light.
+- **The stages, as the card names them:** daylight (sun 6° and higher), golden hour (down to −0.83°), civil twilight (to −6°), nautical twilight (to −12°), astronomical twilight (to −18°), night.
 - **It blends continuously, never jumping,** and is updated every minute, so it is never quite the same twice.
 
 ### Without a place
@@ -230,96 +246,180 @@ The sun, the moon and the colour still show, from the journey's time zone city (
 
 ## 7. The living sky
 
-**The sky is alive; everything else is still.** The hero is the one place where things move without being touched, because a real sky does.
+**The sky is alive; everything else is still.** The hero is the one place where things move without being touched, because a real sky does. Every motion is slow, and phased by the clock, so a redraw never moves anything (§12).
 
-- **Warm light.**
+- **Light.**
   - The sky, the edges of the land and the undersides of clouds warm on the side the sun is on, turning rose and gold as it sets.
   - At night, the moon lights them faintly silver.
 - **Stars.**
-  - They fade in through twilight in three depths, with a natural spread of sizes, slight differences in colour, and unhurried twinkles at different paces.
+  - About 116, in three depths (70 faint, 34 middle, 12 bright), with a natural spread of sizes and slight differences in colour (a few blue-white, a few warm).
+  - They fade in as the sun sinks from 4° to 14° below the horizon.
+  - About a third of them twinkle, slowly, each at its own pace.
+  - A bright moon thins the faintest; a city's glow thins all but the brightest.
   - For now they are generated (seeded), with no claim to be the real sky; the real star field is in *Later* (§18).
-- **Shooting stars.** They are real every clear night, a few an hour anywhere (sporadic meteors). The dozen annual showers come back every year on known dates: Quadrantids (early January), Lyrids (late April), Eta Aquariids (early May), Delta Aquariids (late July), Perseids (mid August), Orionids (late October), Leonids (mid November), Geminids (mid December) and others.
-  - No need to borrow them from elsewhere in the world. Time is compressed so they are seen, at a rate proportional to the real one: about one a minute on an ordinary night, more on a shower's nights, a little spectacle at its peak, streaking away from the shower's radiant.
-  - Each is clearly visible: a bright, quick streak under a second.
-  - Never more than one at a time (except at a peak), never in the first seconds, only when the sky there is dark, only on screen, never in the sky of memories.
-  - On a shower's nights, the sun and moon card mentions it once: *Perseids tonight*.
+- **Shooting stars.** They are real every clear night, and the annual showers come back on known dates: Quadrantids (early January), Lyrids (late April), Eta Aquariids (early May), Delta Aquariids (late July), Perseids (mid August), Orionids (late October), Leonids (mid November), Geminids (mid December).
+  - **More often than in nature, never silly** (round 7): only in a dark sky (the sun 12° or more below the horizon), the first within half a minute of the sky going dark, then about one a minute on an ordinary night, three to seven a minute on a shower's nights, and ten a minute at its peak. Gaps are random, never under a few seconds.
+  - **On a shower's nights** they streak away from the shower's radiant, at its true place, when it is up.
+  - **Each is clearly visible:** a bright, quick streak of under a second.
+  - Never more than one at a time (except at a peak), only on screen, never in the sky of memories, never with reduced motion.
+  - On a shower's nights, the moon's card mentions it once: *Perseids tonight*.
 - **Clouds.**
-  - Two or three, very soft and at low opacity, drifting over a minute or two and lit by the light of the moment. Just enough to say the sky is breathing.
-  - They never cover the sun or the moon.
-  - They are not a weather report (Ayana works offline). Their character follows the place's climate and season: a desert sky has few and thin; the wet season brings fuller, softer ones.
+  - A few, very soft and at low opacity, drifting across the whole sky over three to five minutes, lit by the light of the moment: white with soft grey undersides by day, cream and rose at golden hour, mauve in twilight, faint blue-grey at night (a little brighter when the moon is up).
+  - Their number and fullness follow the place's climate and season: one thin cloud over a desert, two over dry land, three elsewhere; the wet season brings five, lower and fuller; the hot season thins them.
+  - They pass behind the sun and moon, never over them.
+  - They are not a weather report (Ayana works offline).
+- **A city's glow.** At night a city lights its own sky from the horizon up, by its size, and dims the faint stars.
 
-## 8. Seasons
+## 8. Seasons and life
 
-The season shows in the land, the light and the sky, true to the place: from its climate type, the hemisphere, the latitude, the altitude and the month, never the calendar alone. **Where and when the season brings rain or snow, rain or snow falls in the hero too** (round 15, §17). It is **the season's weather, not today's forecast**: Ayana works offline and does not know the weather, and the sun and moon card says so in one quiet line (*The wet season in Mumbai*).
+The season shows in the land, the light and the sky, true to the place, from its climate type, the hemisphere, the latitude, the altitude and the month, never the calendar alone. **Where and when the season brings rain or snow, rain or snow falls in the hero too** (round 15, §17). It is **the season's weather, not today's forecast**: Ayana works offline and does not know the weather, and the sun card says so in one quiet line (*The wet season in Mumbai*).
 
 | Season | Only where | What changes |
 |---|---|---|
-| **Wet season** (monsoon) | Climates with a wet season, in their wet months | Lusher, deeper greens; fuller, softer clouds; a cooler, softer light; a wet sheen; rain on most days |
-| **Snow** | Climates with snowy winters, in their cold months, or where the place is high | Snow on the ground, peaks and rooftops; snow falling on most days |
-| **Autumn** | Temperate climates with real seasons | Russet and gold in the land; now and then one leaf drifts across |
-| **Spring** | Temperate climates with real seasons | Fresh greens, a hint of blossom colour; now and then one petal |
-| **Hot season** | Hot climates, in their hottest months | A faint heat shimmer along the horizon at midday; bleached light |
+| **Wet season** (monsoon) | Climates with a wet season, in their wet months | Lusher, deeper greens; fuller, lower clouds; mist in the hills; rain on most days |
+| **Snow** | Climates with snowy winters, in their cold months, or where the place is high | Snow on the ground, peaks and rooftops; bare broadleaf trees; snow sparkling in the sun; snow falling on most days |
+| **Autumn** | Temperate climates with real seasons | Russet and gold trees; now and then one leaf drifts across |
+| **Spring** | Temperate climates with real seasons | Fresh greens, blossom on some trees; now and then one petal |
+| **Hot season** | Hot climates, in their hottest months | A faint heat shimmer on the far land at midday; dust in the light; fewer, thinner clouds |
 | **Tropics without seasons** | Equatorial climates | Only wet and dry, if they have them |
 
-- **Drifting details are rare:** at most one leaf or petal on screen at a time, every half-minute or so, never in the sky of memories.
-- **Insects** (fireflies on warm humid nights, say) were considered and are left out unless the prototype makes a quiet case for them.
-- **Rain and snow on most days of their season.** Whether it falls on a given day is chosen from the date, so it is the same for everyone that day and varies like real weather. How many days follows how wet or snowy the season is: nearly every day at the height of the monsoon, fewer at its edges. The ground and sky show the season every day regardless.
-- **Fine, light and slow.** Thin streaks or soft flakes, never a storm. The sun or moon stays visible, and the words stay readable. None in the sky of memories. With reduced motion, the still frame shows the season in the land and sky.
+### Which season, from the climate type
+
+The climate type (Köppen–Geiger) says which seasons a place has; the hemisphere and the month say when; the latitude moves the edges (a later spring and an earlier autumn further from the equator); and altitude deepens the cold (snow in the cold months where the place is high). It need not be perfect: it is the season's picture, not a record.
+
+| Climate | Seasons, northern hemisphere (southern: six months on) |
+|---|---|
+| **Af** equatorial | None |
+| **Am, Aw, As** monsoon and savanna | Wet in the high-sun months (about June to September); hot in the months before it (about March to May) |
+| **BWh, BSh** hot desert and steppe | Hot in the hottest months (about May to August) |
+| **BWk, BSk** cold desert and steppe | Snow in the coldest months if high; hot in midsummer if low |
+| **Cfa, Cfb, Cfc** temperate | Spring (about March to May), autumn (about September to November); snow in winter only if high |
+| **Csa, Csb** Mediterranean | Spring, autumn, and a hot summer |
+| **Cwa, Cwb** monsoon temperate | Wet in summer (about July to September), spring, autumn; snow in winter if high |
+| **D** continental | Snow in winter (about December to March), spring, autumn; a wet summer for **Dw** |
+| **E** polar and tundra | Snow for most of the year; a short summer with no season shown |
+
+Where two could apply (a high place in a wet month), the order is snow, wet, hot, autumn, spring.
+
+### Rain and snow
+
+- **On most days of their season.** Whether it falls on a given day is chosen from the date and the place, so it is the same for everyone that day and varies like real weather. How many days follows how wet or snowy the season is: nearly every day at its height, fewer at its edges. The ground and sky show the season every day regardless.
+- **Fine, light and slow.** Thin streaks or soft flakes, a few dozen at a time, never a storm. They fall in front of the land and the sky, behind the sun, the moon and the words, which stay visible and readable.
+- **None in the sky of memories.** With reduced motion, the still frame shows the season in the land and sky, with no falling strokes.
 - **Its cost is measured.** Falling rain and snow were dropped in round 12 partly as too costly. They are a few dozen moving strokes, measured on the slowed CPU (§16), and made lighter if needed, not removed.
 - **If live weather ever arrives,** it needs the network: a separate privacy decision. The real weather would then replace the season's.
-- **Data:** no separate climate data for the seasons. They are inferred from the climate type (Köppen–Geiger), which says which seasons a place has (wet summers, dry winters, snowy winters), with the hemisphere and month saying when, latitude where the edges fall, and altitude deepening the cold. It need not be perfect: it is the season's picture, not a record. Monthly climate normals (WorldClim) are no longer needed.
 
-## 9. The arc and the traveller
+### Life
 
-- **The arc** rises from the horizon at the left edge to the horizon at the right. Its two feet carry the first and last dates in small type, which says *journey* without explanation.
-- **Travelled:** the arc glows in the journey's hue, brightest just behind the traveller, like light trailing behind.
-- **Ahead:** faint and dotted.
-- **Days:** a small tick for each; past ones filled, today's lit. A long stay shows weeks instead.
-  - Tapping a tick opens that day; tapping anywhere along the arc opens the nearest day.
-  - Hit areas are finger-sized even when ticks are small.
-- **The traveller** sits at the exact point of the journey: days through, plus how far through today it is there. Its colour comes from the journey's hue, chosen to sit well in both light and dark skies.
-- **The arc passes behind the sun and moon,** never over them.
+Wherever a place and its season reasonably have life, it shows; never where it would be untrue (no butterflies in a desert), never many, never often, but always visible enough to be noticed (rounds 10 and 11).
+
+- **Fireflies** on warm, humid nights, away from cities: a few, wandering and blinking.
+- **Butterflies** by day in spring, the wet season and the tropics, away from cities: two.
+- **Motes in the light:** dust in heat and dry air, pollen in spring, rising slowly where the sun is.
+- **Snow sparkling** in the sun.
+- **Birds** crossing at dawn and dusk (the sun between 4° below and 14° above the horizon): a small flock every half-minute or so.
+- **A falling leaf** in autumn where there are broadleaf trees, or **a petal** in spring: one at a time, every ten seconds or so.
+- **Near trees sway** a little; **the sea's swell** moves and its foam laps the shore; **mist** drifts in the valleys.
+- **The rest of the calendar of life** (round 11), each only where it is true: on deserts, wind lifting sand off the dune crests and a hawk circling; in cold and snow, spindrift off ridges, chimney smoke from a town, crows over snow; on coasts, gulls; in mountains, an eagle; in temperate summers, swallows and drifting seeds; in dry heat, kites wheeling; at warm dusks, bats; over cities at night, an aircraft's lights crossing.
+
+None of it in the sky of memories, with reduced motion, or off screen.
+
+## 9. The bow and the traveller
+
+The bow is the journey (round 10: the low bow, made restrained).
+
+- **Its shape:** a low curve across the sky, rising from the horizon just beyond the left edge to just beyond the right, its peak about a quarter of the way up the sky. Thin and quiet, never as bright as the sun or moon.
+- **The journey runs along its middle:** from the first day, a little in from the left end, to the last day, a little in from the right (8 % and 92 % of the way along the curve).
+- **The whole of it** is drawn faintly; **the travelled part** fills in the journey's hue, with a soft glow.
+- **Markers** sit along it: a bead for each day on a journey of up to two weeks, for each week up to about four months, and for each month beyond. Past ones are filled in the journey's hue; those ahead are faint. Today's (or this week's, or month's) is the traveller itself. Tapping a marker opens that day, week or month in Days; each has a finger-sized target even when the beads are small.
+- **The dates** of the first and last days sit beside the bow's ends, inside it, just above the horizon, in small italic serif: a caption, not a label (round 13). They keep clear room from the ends (about 9 px, and 15 px when the traveller rests at that end).
+- **The traveller** sits at the exact point of the journey: days through, plus how far through today it is there, kept a little in from either end while the journey is under way. It waits at the start before the journey, and rests at the end after it. It is a small crisp dot in the journey's hue, with a thin ring against the sky and a soft halo, and it is still.
+- **Its colour** comes from the journey's hue, a lighter tint on a dark sky and a deeper one on a bright sky, so it sits well in both.
+- **The bow passes behind the sun and moon,** never over them.
 
 ## 10. The land
 
-Each journey has its own horizon, recognisable at a glance, and **never foolish**: no sea at Jaisalmer, no desert in Shimla, no city in an empty valley, no river in the Thar. The rule: **show only what real data says is there; otherwise stay neutral.**
+Each journey has its own horizon, recognisable at a glance, and **never foolish**: no sea at Jaisalmer, no desert in Shimla, no city in an empty valley, no river in the Thar. The rule: **show only what real data says is there; otherwise stay neutral, or, with no place at all, imagine.**
 
-**Character from data.** From the journey's position, Ayana's world ([PLACES.md](PLACES.md#3-the-land-facts-the-5-km-world)) gives these facts, from its squares of land about 5 km across. It is built once by a script from open data, loaded only when needed, and works offline. The land reads the same layers the map draws, so nothing is stored twice.
+### The land facts
 
-| Fact | From | Shows |
+This is the list the hero reads at the journey's position. [PLACES.md](PLACES.md#3-the-land-facts-the-5-km-world) delivers it, from Ayana's world (stage 6); until then the land is imagined.
+
+| Fact | Values | From |
 |---|---|---|
-| **Form**: plains, hills, mountains | The map's elevation bands: how much the ground rises and falls nearby (GMTED2010, public domain) | Long low bands; soft rounded ridges; sharper ranges |
-| **Dress**: desert, dry, green, tropical, cold | Climate (Köppen–Geiger, CC BY), a small coarse layer | Dunes and sand; sparse warm tones; green-greys; deep greens; snow only where it is really cold or high |
-| **Water**: sea | The map's coastline, within a few kilometres (Natural Earth, public domain) | A band of sea, with the sun's or moon's glitter on it at their true place |
-| **Built**: city | A large place close by (the place list, [PLACES.md §4](PLACES.md#4-the-place-list)), with how dense and how tall it is built (Global Human Settlement Layer, CC BY; round 14, §17) | A skyline, windows lit at night; packed or spread out, tall or low, as the city really is |
-| **Seasons** | Inferred from the climate type, hemisphere, latitude, altitude and month | §8 |
+| **Form** | Plains, hills or mountains | The square's low, typical and high ground: how much it rises and falls (GMTED2010) |
+| **High** | Yes or no: the high ground nearby reaches where snow lies long (about 2,000 m in the subtropics, lower toward the poles) | The square's high ground |
+| **Climate** | The Köppen–Geiger type (*Cwb*, *BWh*, …) | Köppen–Geiger |
+| **Dress** | Desert, dry, green, tropical or cold, from the climate type | Derived: *BW* desert; *BS* dry; *A* tropical; *C* green; *D* and *E* cold; *ET* or high and cold, cold |
+| **Sea** | Yes or no: the coast within a few kilometres | Natural Earth's coastline |
+| **Built** | None, town, city, large city or megacity | The nearest place in the place list and its population (GeoNames) |
+| **How dense** | Spread out, typical or dense | People per built-up area (GHSL), for a city |
+| **How tall** | Low, mid or tall | The typical building height (GHSL), for a city |
 
-- **The facts combine, as real places do:**
-  - Jaisalmer: plains and desert.
-  - Hampi: dry boulder hills.
-  - Shimla: green mountains.
-  - Mumbai: sea and city.
-  - Dubai: desert, sea and city.
-- **Everywhere, not only cities.** The facts cover every square of land on Earth, so a sojourn in the wilderness (a valley in Spiti, a desert camp, a coast with no town) gets its true land as surely as a capital. Buildings appear only where a town really is.
+Everything else is derived from these, never stored: the season (§8), the trees, the features and the city's look below.
+
+- **Boulders** appear on dry hills that are not high, the rocky ground of places like Hampi.
+- **Tea terraces** are not in any of these facts, so they appear only in an imagined land until the land-cover ingredient arrives, much later ([PLACES.md §9](PLACES.md#9-much-later-1-km-regions-and-the-region-map)).
 - **Rivers and lakes are never drawn;** they are too easy to get wrong.
 - **When the data is unsure,** the land is neutral: gentle low ground that reads as land anywhere.
+- **Everywhere, not only cities.** The facts cover every square of land on Earth, so a sojourn in the wilderness (a valley in Spiti, a desert camp, a coast with no town) gets its true land as surely as a capital. Buildings appear only where a town really is.
 
-**Shape from the journey.** Within its character, the exact ridgelines, dune crests or skyline come from the journey's id. The same journey always has the same horizon, and two journeys to one city still differ. Far layers fade toward the sky's colour (aerial perspective) and near ones are richer. All of them carry a little of the journey's hue and the light of the moment.
+**The facts combine, as real places do:**
+- Jaisalmer: plains and desert, dunes.
+- Hampi: dry hills, boulders.
+- Shimla: green mountains, high, a town.
+- Leh: dry mountains, high, a town.
+- Mumbai: plains, tropical, sea, a dense and tall megacity.
+- Dubai: plains, desert, sea, a tall city with gaps.
+- Kyoto: green hills, a dense and low large city.
+- Oslo: cold hills, sea, a spread-out, low city.
 
-**Automatic.** Choosing is never needed. For the rare mistake, the journey's edit sheet has *Landscape: Automatic*, with the characters to choose from, out of the way.
+### The look
 
-**Before the position is known,** the land comes from the place found by name. With nothing to go on, it is neutral.
+- **Three depths** of land: far, middle and near. Far ridges fade toward the sky's colour (aerial perspective) with a haze along the horizon; near ones are richer. All carry a little of the journey's hue and the light of the moment: darker at night with a little moonlight, warm at sunrise and sunset, a rim of light along the ridges on the light's side, and faces turned away from the light shaded.
+- **Form:** long low bands on plains; soft rounded ridges in hills; sharper ranges, with faceted shade, in mountains; dunes, shaded on their lee side and rippled, in a sandy desert.
+- **Trees by climate:** palms by tropical and desert seas; broadleaf trees in green and tropical places; conifers in the cold and in green mountains; acacias on dry, low land; none in an inland desert or on high dry land. In autumn broadleaf trees turn russet and gold, in spring some blossom, in snow they are bare, in the wet season deep green.
+- **Features:** fields and hedgerows on plains, coloured by the season; boulders; terraces (imagined lands only, above); mist in hilly valleys around dawn and dusk and in the wet season; snow caps on far high mountains, and snow over everything in a snowy season.
+- **The sea:** a band of water coloured by the sky, a gentle swell, the sun's or moon's glitter on it at their true place, a passing sail by day, and foam lapping the shore. Hills, if any, rise on one side.
+- **Towns:** small houses with pitched roofs and a tower, on the slope.
+
+### Cities
+
+Automatic for any city in the world, from the facts alone, never designed per city (rounds 10–14).
+
+- **One coherent skyline** in the middle depth, tallest where the city's centres fall (one, or two for the largest) and tapering to low-rise at the edges, in two depths.
+- **Its size** sets how tall the tallest buildings are and how many centres it has.
+- **How dense** (round 14): a dense city has many more buildings with little or no sky between them, a third depth behind, a mass of mid-rise filling the gaps between towers, and its skyline running wider across the scene. A spread-out city has fewer buildings with gaps, trees and hills between them, lower and more scattered.
+- **How tall** (round 14): a tall city has towers, setbacks and one landmark (stepped, with a spire where the city is tallest, as in Dubai). A low city is a sea of roofs and a few modest blocks, with no towers, as in Kyoto.
+- **Without those two facts,** the city follows its size alone, with modest towers.
+- **Buildings:** glass towers reflecting the sky; materials by climate (pale stone in hot places, greys and brick in the cold); water tanks on flat roofs in hot climates, pitched roofs in temperate and cold ones; the face away from the light shaded, and the edge toward it catching light. By day the city is suggested more than drawn: hazy, with detail only where the light falls.
+- **At dusk and night:** lit floors as rows of windows, coming on as it darkens; a few blinking red lights on the tallest; street lights and moving cars; on the coast, trails of light on the water and a string of shore lights.
+- **Anchored:** haze where the buildings meet the ground or water and, on the coast, the city's reflection, so nothing floats.
+- **The words' corner (bottom left) is always calm, however dense the city:**
+  - **On the coast:** a waterfront wall with a railing and lamps, rising toward the left, with the city along the shore to the right.
+  - **Inland:** near rooftops rising toward the left, with the skyline, a lit street with traffic, and street trees in the season's colours to the right. The near rooftops read as rooftops at a glance (parapets catching light, seams between buildings, a few lit windows at night), and stay quiet under the words. This is judged on a real phone (round 14).
+- **Drawn cheaply:** a dense city is a few merged shapes, drawn once, so more buildings cost almost nothing.
+
+### Shape from the journey
+
+Within its character, the exact ridgelines, dune crests or skyline come from the journey's id. The same journey always has the same horizon, and two journeys to one city still differ.
+
+### An imagined land
+
+When no place is known (before stage 6, a journey whose name is not a place, or a journey with only a time zone), the land is **imagined**: beautiful rather than neutral, and never claimed as real (round 11). It is chosen from the journey's seed among six: green hills, a green meadow, alpine mountains, a palm coast, tea terraces, and dry boulder hills. Each carries a climate type for its seasons (green hills and meadow *Cfb*, alpine *Dfc* and high, palm coast *Am*, tea terraces *Cwb*, boulder hills *BSh*), with the hemisphere and latitude of the sky's position. The sun card says so: *The land is imagined*.
+
+**Automatic.** Choosing is never needed. For the rare mistake, the journey's edit sheet has *Landscape: Automatic*, with the characters to choose from, out of the way (stage 5).
 
 ## 11. A mood for each phase
 
 Understated throughout.
 
 - **Before: anticipation.**
-  - The real sky over the destination right now: *6:12 am in Kyoto*.
-  - The traveller waits at the left foot of the arc; the arc is all faint.
-  - A soft glow on the left horizon grows through the last month before departure.
+  - The real sky over the destination right now: *In 12 days · 6:12 AM in Kyoto*.
+  - The traveller waits at the start of the bow; the bow is all faint.
+  - A soft glow in the journey's hue on the left horizon grows through the last month before departure.
 - **Away.** The live sky, as it is there.
-- **The last day.** The arc almost fully lit; its right foot, home, glows a little.
+- **The last day.** The bow almost fully lit; its right end, home, glows a little.
 - **After: the sky of memories.**
 
 ### The sky of memories
@@ -331,47 +431,69 @@ Once a journey is over, you are home, and the live sky over Hampi no longer mean
 - After that, it opens from *Journeys* whenever you look back.
 
 **What it is:**
-- A still, deep blue night, muted and desaturated. No live sun, no shooting stars, no drifting.
-- The arc fully traced and softened, with the traveller resting at its end.
-- Each journal entry is a star, a touch brighter than the background ones, placed along the journey by when it was written. Hairline lines join them in order: the journey's own constellation. The final reflection, if there is one, is the brightest.
-- Slow twinkle, no labels. Tapping a star opens its entry.
+- **A warm, faded night, like an old photograph** (round 13): its blacks lifted, its colours softened toward sepia. No live sun, no shooting stars, no clouds, no life, no rain.
+- **Every star shows,** still, with a slow twinkle.
+- **The bow** fully traced and softened, with the traveller resting at its end.
+- **The journal as a constellation:** each journal entry is a star, a touch brighter than the background, warm, and pulsing slowly in the journey's light, placed above the bow at the point of the journey when it was written. Hairline lines join them in order: the journey's own constellation. The final reflection, if there is one, is the brightest.
+- **Long journeys** (round 12): one star per entry up to fifteen. Beyond that, one star per week (per month past about four months), brighter where more was written, with each entry as a faint dust of points along the way, and the final reflection always its own star.
+- **On opening,** the constellation traces itself and its stars appear in order.
+- **A one-time hint,** *Tap a star to read that day*, steps aside after the first tap. A tapped star brightens for a moment and opens its entry (or the week's or month's entries).
+- **The land** of the journey beneath, muted; a city's windows lit dimly.
 - It should feel like a quiet photograph, never an effect.
 
-**The moon in it: the moon of the last night there** (decided). The current moon would mean nothing here, and a made-up one would be false. The one true moon that belongs to the journey is the one that was over it on its last night. So the memory sky shows that moon: its phase, tilt and place in the sky as they were that night, over that place, from the journey's remembered position. Nobody needs to know which night it was. It is a quiet true detail, like the light in a photograph.
-
-**Stars and moon together.** Stars alone would make a flat, uninteresting sky. The memory sky is the background stars, the journal's constellation, the last night's moon and the journey's land beneath, all muted, all still.
+**The moon in it: the moon of the last night there** (decided). The current moon would mean nothing here, and a made-up one would be false. The one true moon that belongs to the journey is the one that was over it on its last night. So the memory sky shows that moon at its highest that night (between 5 pm and 7 am, with the sun at least 6° down), with its phase, tilt and place as they were, over that place, from the journey's remembered position. If it was not up (below 2°), there is none. Nobody needs to know which night it was; its card says *The moon on your last night there*.
 
 ## 12. Motion
 
 Every motion explains something:
 
-- **Opening** (once per visit, about 1.2 s, never in the way of a tap; neither too long nor too short):
-  - The arc draws itself up to today, and the traveller arrives.
+- **Opening** (once per visit, 1.2 s, easing out, never in the way of a tap):
+  - The bow fills up to today, and the traveller travels with it.
   - The sun or moon travels its real course from where it rose to where it is now, which shows today's path and so the season.
   - The stars settle in.
-- **Live:** recomputed every minute, and changes blend, never jump.
-- **Scrolling:**
-  - The land moves slower than the words.
-  - The hero folds into a slim bar holding the title, a tiny true sun or moon (with its real phase), and *Day 3 of 6*.
+  - In the sky of memories, the constellation traces itself.
+- **Live:** recomputed every minute (§16). Every drift is phased by the clock, so the new minute's picture continues exactly where the last one was: nothing jumps.
+- **Scrolling: the hero folds, and stays** (round 7). As the page scrolls, the hero card stays at the top and shortens until it is a slim card, 64 px tall, keeping its shape: the same rounded card, width and gutters as the other panes.
+  - As it shortens, the sky slides up, the land moves slower than the words, and the words fade.
+  - The slim card fades in over the last part of the fold: the sky's colour of the moment, a small true sun or moon (with its real phase) at its real place across the strip, the title, and the day (*Day 3 of 6*).
+  - Scrolling back up unfolds it the same way. Tapping the slim card unfolds it.
 - **Tapping:**
-  - **The sun or the moon** opens a small card:
-    - *Sunrise 6:14 · Sunset 6:21 pm*.
-    - *Shukla Ekadashi · until 4:12 pm · rises 3:02 pm*.
-    - *Perseids tonight*, on a shower's nights.
-    - Where the sky comes from, if not your real position (§5).
-    - While the card is open, today's course of the sun is drawn faintly, rise to set.
-  - **A day on the arc** opens that day.
+  - **The sun** opens a small card: *Sunrise 6:14 AM · Sunset 6:21 PM*; the solar noon and how high the sun climbs; the stage of the sky; the season, if any; where the sky comes from, if not your real position (§5). While the card is open, today's course of the sun is drawn faintly, rise to set.
+  - **The moon** opens a small card: *Shukla Ekadashi · until 4:12 PM*; *Rises 3:02 PM · Sets 3:40 AM*; *Perseids tonight*, on a shower's nights; where the sky comes from.
+  - **A marker on the bow** opens that day, week or month in Days.
   - **A memory star** opens its entry.
-- **Between screens:** the hero keeps its morph between Home and the journey page.
+  - **A card** sits on the side away from what opened it, and closes with its ×, with Escape, or with a tap elsewhere in the picture.
+- **Between screens:** the hero keeps its morph between Home and the journey page, carrying the same sky across.
 - **Out of sight:** the sky stops and costs nothing, and picks up where it was when it returns.
-- **Reduced motion:** the true still frame. Nothing drifts, streaks or falls, and the minute still updates.
+- **Reduced motion:** the true still frame. Nothing drifts, streaks, twinkles or falls, the opening is skipped, and the minute still updates.
 
-## 13. Words, dark mode, and the other cards
+## 13. Words, the look, dark mode, and the other cards
 
-- **Readable at every hour.** The words sit on the land, which is always a steady ground (§4). Their colour still follows the scene, with a soft shade only if needed. A test sweeps every hour, at many latitudes, for contrast.
-- **Dark mode keeps the truth.** At 9 am the sky is bright and blue even in dark mode, because it is. It is a little softer (slightly less bright), and the card's edge settles into the dark page instead of glaring.
+### The look
+
+The refined look (round 13, chosen in round 14):
+
+- **One focal light:** the sun or moon leads; the bow, its markers and the land are quieter; the moon by day is paler.
+- **A painterly grade:** every colour passes through it. Noon is slightly less saturated, shadows warmed, highlights softened toward paper. The sky of memories is graded like an old photograph: faded, warm, its blacks lifted.
+- **A whisper of paper grain** over the whole picture: a transparent speckle generated once on the phone, needing no blending.
+- **Deeper, softer distance:** far land fades further into the sky, with a haze along the horizon.
+- **Fewer, slower movements that still breathe:** a third of the stars twinkle; clouds, sway, swell and glints are slow; the traveller is still.
+- **Cities suggested more than drawn by day:** hazier skylines, no floor lines, detail only where the light falls.
+
+### Words
+
+- **Captions like a book's:** the eyebrow in italic serif, in sentence case (*Day 3 of 6 · 9:00 AM there*); the title large in the serif (about 42 px at a phone's width).
+- **The eyebrow says:** *Day 3 of 6 · 9:00 AM there* while away; *In 12 days · 6:12 AM in Kyoto* before (*Tomorrow* the day before); *Last day · heading home*; *Back 3 days* after (*Back since yesterday*).
+- **Readable at every hour.** The words sit on the land, which is always a steady ground (§4). Each scene picks light or dark words for the colour of the land behind them, and adds a soft shade only where contrast would fall short. The words must pass WCAG AA contrast against the ground actually behind them: a test sweeps every hour across a day and a year, at many latitudes, over every land and city, in light and dark, and in the sky of memories (round 14).
+
+### Dark mode
+
+**Dark mode keeps the truth.** At 9 am the sky is bright and blue even in dark mode, because it is. The scene is a little softer (a faint dark veil over the picture, under the sun, moon and words), and the card's edge settles into the dark page instead of glaring.
+
+### The other cards
+
 - **Home** shows the same scene as a shorter full hero (§4), never a cropped strip of sky.
-- **The welcome card** (no journeys yet, *Where to next?*) is proposed to show the true sky where you are, with no arc. To confirm.
+- **The welcome card** (no journeys yet, *Where to next?*) is proposed to show the true sky where you are, with no bow. It is still to confirm, and stays as it is until then.
 
 ## 14. Ayana's world and the map
 
@@ -384,54 +506,57 @@ Designed in [PLACES.md](PLACES.md) (moved there in round 16, §17), because the 
 - **Much later:** 1 km regions and a region map, as a refinement.
 
 **What the hero reads from it:**
-- **Form**, **dress** (climate), **sea** and **built**, at the journey's position (§10).
-- The climate type, for the seasons (§8).
-- For a city, how densely and how tall it is built (§10).
+- The land facts at the journey's position (§10): form, high, climate, sea, built, how dense and how tall.
 - The place list, for the destination before arrival (§5).
-- The zone cities, for a sky before any place is known (§5).
+- The zone cities, for a sky before any place is known (§5). Until the world file exists, these come from the time zone database's own table (`zone.tab`), turned into a small table in the app's code (stage 1).
 
 **The hero never waits for it.** Until the file is built (stage 6, §18) or loaded, the land is imagined (§10) and the sky comes from the time zone's city.
 
 ## 15. Size
 
-The budgets for Ayana's world are in [PLACES.md §5](PLACES.md#5-size): about 2 MB for the world, and about 2–3 MB for the whole app, within the 2–5 MB agreed. The hero's own code (sky, astronomy, land and arc) is about 50 KB. Size budget tests fail the build if any part grows past its budget.
+The budgets for Ayana's world are in [PLACES.md §5](PLACES.md#5-size): about 2 MB for the world, and about 2–3 MB for the whole app, within the 2–5 MB agreed. The hero's own code (sky, astronomy, land, cities, life and the bow) is about 100 KB as written, about 30 KB compressed, measured from the prototype; the zone cities about 15 KB. Size budget tests fail the build if any part grows past its budget.
 
 ## 16. How it is built
 
 This follows [ARCHITECTURE.md](ARCHITECTURE.md): pure rules inside, the browser at the edges, nothing computable stored.
 
-- **Astronomy:** a pure module in `src/application/`, with no dependencies:
-  - The sun's position, rise, set and twilights.
-  - The moon's position, phase, bright limb, parallactic angle, rise and set.
-  - The tithi and when it ends.
-  - The meteor shower calendar.
+- **Astronomy:** a pure module in `src/application/`, with no dependencies, ported from the prototype:
+  - The sun's position, rise, set and solar noon (NOAA).
+  - The moon's position, lit fraction, waxing or waning, bright limb, parallactic angle, rise and set (Meeus, chapter 47's main terms).
+  - Rise and set found by scanning in ten-minute steps and halving to well under a second.
+  - The tithi and when it ends; when the moon reaches a given angle from the sun; English phase names.
+  - The meteor shower calendar, with each radiant's place in the sky.
 - **Where:**
-  - Reading the phone's position, and the permission's state, is an adapter behind a port, so the rules never touch the browser.
+  - The zone cities: every time zone's principal city, from the time zone database, as a small table.
+  - Reading the phone's position, and the permission's state, is an adapter behind a port, so the rules never touch the browser (stage 5).
   - Choosing which position to use (§5) is a pure function, as is the name lookup.
 - **The read model:** the journey model gains a computed `sky`:
-  - The position used and how it was found.
-  - The sun, the moon and the twilight stage.
-  - The times.
-  - The season.
-  - The land's character.
-- **Records:** a new store for each journey's latest position, plus its landscape choice if it was ever changed. The schema version is bumped, and backups include it.
+  - The position used and how it was found (the phone, the journey's last position, its name, or its time zone's city), and whether its times are approximate.
+  - The sun and the moon now, the stage of the sky, and the times: sunrise, sunset, solar noon, moonrise, moonset, the tithi and when it ends, a shower if any.
+  - The season and whether rain or snow falls today.
+  - The land: its facts, or an imagined land and which.
+  - For a finished journey, the moon of its last night.
+- **Records:** a new store for each journey's latest position, plus its landscape choice if it was ever changed. The schema version is bumped, and backups include it (stage 5).
 - **Settings:** Location (§5) and Moon names (§6).
 - **Ayana's world:** built by scripts in `scripts/` from open sources into one file, shipped with the app and kept offline. Designed in [PLACES.md](PLACES.md).
-- **Views:** `hero.ts` composes separate pieces:
-  - The sky: colour, light, stars, clouds, meteors, seasons.
-  - The sun.
-  - The moon.
-  - The land.
-  - The arc and the traveller.
+- **Views:** the hero is composed of separate pieces, each a pure function from the sky's model to SVG:
+  - The colour: the sky's colours, the grade.
+  - The sky: its gradient and glows, stars, clouds.
+  - The sun and the moon.
+  - The bow, its markers and the traveller; the constellation.
+  - The land, with its trees and features; the sea; towns; cities.
+  - Life, and rain and snow.
   - The sky of memories.
-  - The slim bar.
+  - The slim card, and the sun and moon cards.
+  - What moves after drawing (the opening, shooting stars, birds, drifting leaves, the fold) is a small controller at the browser's edge.
 - **Rendering:**
-  - All SVG: shapes and gradients, no images, and gradients rather than blur filters.
-  - Animation moves and fades (transform and opacity) wherever possible.
-  - The minute's update changes only what moved; it never redraws the page.
+  - All SVG: shapes and gradients, no images, and gradients rather than blur filters. The one filter is the heat shimmer, on the far land only, at midday in a hot season; it stays only if measurement allows.
+  - Motion is CSS animation of transform and opacity, phased by the clock.
+  - Each minute the hero's picture is recomputed and replaced in one step; nothing else on the page is redrawn, and between minutes nothing is redrawn at all.
+  - A dense city or a field of stars is a few merged shapes, not hundreds of elements.
 - **Performance:**
   - Designed for good modern phones, at full quality.
-  - The existing budgets (CPU slowed 4×) stay the safety net, with the sky running. An effect is dropped only if measurement says so.
+  - The existing budgets (CPU slowed 4×) stay the safety net, with the sky running. An effect is dropped only if measurement says so, and then only with agreement (round 10).
 - **Tests**, keeping the rules:
   - **Astronomy against published tables:** several cities and dates, both hemispheres, the tropics, polar day and night, all within a minute.
   - **Properties:**
@@ -440,10 +565,10 @@ This follows [ARCHITECTURE.md](ARCHITECTURE.md): pure rules inside, the browser 
     - The tithi always advances.
     - The sky's colour never jumps between minutes.
   - **The land:** known places get the right character. Jaisalmer never has water; Mumbai has sea and city; Shimla has mountains.
-  - **Seasons:** snow only where the month freezes; a wet season only in wet climates.
+  - **Seasons:** snow only where the month is cold or the place high; a wet season only in wet climates.
   - **Location:** every permission state leads somewhere (§5).
-  - **Contrast:** checked at every hour.
-  - **Reference screenshots at fixed instants:** noon, golden hour, a full moon, a thin crescent, polar summer, before, after.
+  - **Contrast:** checked at every hour (§13).
+  - **Reference screenshots at fixed instants:** noon, golden hour, a full moon, a thin crescent, polar summer, before, after, compared with the prototype's (§18).
   - **Budgets:** performance with the sky running, and the size budget.
 
 ## 17. Decisions, and what they changed
@@ -739,6 +864,7 @@ The conversation, round by round, so nothing is lost.
   - Drawn by Ayana from the same file, with its own small projection: no map library, no tiles, no service.
   - It needs a thinned trail of positions along each journey, on the phone only.
   - It is designed in its own page later (§14).
+
 **Round 16: the world's own page, 5 km squares, and what comes much later.**
 - **[PLACES.md](PLACES.md) is created** for everything that knows *where*: Ayana's world, the place list, the map, the trail, geotags, and people and places. §14 and §15 here now only say what the hero reads and point there. Reading the phone's position stays here (§5), because the sky needs it first.
 - **5 km squares for the whole world**, not 10 km, shipped with the app. The world aims at about 2 MB.
@@ -755,16 +881,31 @@ The conversation, round by round, so nothing is lost.
 - **The map keeps** coasts, rivers, lakes, mountains, borders and named places, **never** streets, buildings, addresses or routes.
 - **Next: stage 0, starting with this page** (§18).
 
+**Round 17: stage 0, the final spec.** This page was reconciled into the spec to build, and the build began.
+- **The body (§1–§16) now says only what is decided.** Wording from earlier rounds that later rounds changed is gone from it: the bow replaces the arc with feet and ticks, the dates sit beside its ends, the traveller is still, the fold keeps the card's shape, shooting stars are more frequent than nature, and life and rain and snow are in.
+- **The prototype is the reference,** except where round 14 onward changed it; reference screenshots at fixed instants are kept in `prototypes/reference/` until the prototype is retired.
+- **The land facts are fixed** (§10): form, high, climate, dress, sea, built, how dense, how tall. PLACES.md delivers exactly these.
+  - Boulders are derived (dry hills that are not high), so Hampi keeps them from the facts.
+  - Tea terraces are in no fact, so they stay in imagined lands until land cover arrives, much later.
+  - The prototype's hand-entered month lists for each place give way to seasons inferred from the climate type (§8's table).
+- **Imagined lands carry a climate type,** so seasons, rain and snow work before the world file exists.
+- **The zone cities come from the time zone database's own table** in stage 1, so a sky never waits for the world file.
+- **The paper grain is the one texture,** generated on the phone, and the heat shimmer the one filter, kept only if measured cheap.
+- **A long title grows the hero** by its extra lines, so the sky keeps its height.
+- **The rest of round 11's calendar of life** (hawks, gulls, bats, chimney smoke and the rest) is built in stage 3, after the prototype's own set.
+- **The landscape override** is built with the position record in stage 5, since both are stored per journey.
+- **Still open:** the welcome card's sky (§13).
+
 ## 18. Order of work, and later
 
 The prototype has done its job: the look is chosen (round 14, §17). The hero is now built into the app in stages. Each stage is complete and tested on its own, and is shown in the real app before the next begins.
 
-0. **Settle.** This page is reconciled into the final spec: the refined look, the Home card, dense cities, and everything owed from round 14. Reference screenshots are taken from the prototype to build against.
-1. **Astronomy.** The prototype's sun and moon move into a pure module, tested against published tables: rise and set to the minute, phases, tithi, polar day and night, both hemispheres. The journey's read model gains its `sky`. Until location exists, the sky comes from the time zone's city, marked approximate.
-2. **The hero.** Rebuilt in the app's own code as separate pieces (§16): the sky, the sun and moon, the bow, the land, cities, life, the sky of memories. Built cheap from the start: still parts drawn once, only what moves updated each minute, paused off screen, reduced motion respected. The land uses the imagined lands until real data exists, so nothing is ever wrong. The Home card at about 260 px. Performance measured with the app's slowed-CPU budgets, and the numbers reported.
-3. **Motion and touch.** The opening, the fold into the slim card, the sun and moon card, markers that open days and weeks, the moon names setting, and keyboard and screen reader access in full (round 14).
-4. **Memories and long journeys.** The constellation from real journal entries, weekly and monthly grouping, and the moon of the last night.
-5. **Location.** The one-time ask, each journey's latest position, and Settings → Location in every state (§5).
+0. **Settle.** *Done (round 17).* This page is reconciled into the final spec, and reference screenshots are taken from the prototype to build against: [`prototypes/reference/`](prototypes/reference/), 39 scenes at fixed instants (each place's land and season, noon, golden hour, dusk, a full moon, a thin crescent, the moon by day, polar day and night, below the equator, cities by day, dusk and night, before, the last day, after, long journeys, both cards, the fold, the Home card, dark mode). They are retaken with `prototypes/reference/shoot.cjs`.
+1. **Astronomy.** The prototype's sun and moon move into a pure module, tested against published tables: rise and set to the minute, phases, tithi, polar day and night, both hemispheres. The zone cities table. The journey's read model gains its `sky`. Until location exists, the sky comes from the time zone's city, marked approximate.
+2. **The hero.** Rebuilt in the app's own code as separate pieces (§16): the sky, the sun and moon, the bow, the land, cities, seasons with their rain and snow, the prototype's life, the sky of memories. Built cheap from the start: still parts drawn once, only what moves updated each minute, paused off screen, reduced motion respected. The land uses the imagined lands until real data exists, so nothing is ever wrong. The Home card at about 260 px. Performance measured with the app's slowed-CPU budgets, and the numbers reported.
+3. **Motion and touch.** The opening, the fold into the slim card, the sun and moon cards, markers that open days and weeks, shooting stars, the rest of the calendar of life, the moon names setting, and keyboard and screen reader access in full (round 14).
+4. **Memories and long journeys.** The constellation from real journal entries, weekly and monthly grouping, the one-time hint, and the moon of the last night.
+5. **Location.** The one-time ask, each journey's latest position, Settings → Location in every state (§5), and the landscape override.
 6. **Ayana's world, first version** ([PLACES.md §10](PLACES.md#10-order-of-work)): the land facts at 5 km, the place list and the zone cities, with their size budgets. The hero then gets real land, real seasons with their rain and snow, and properly dense cities, everywhere on Earth, and finds a journey's place by its name before arrival.
 7. **Finish.** The readability sweep, every view in round 14's list checked, reference screenshots, performance and size budgets, and the guide, README, ARCHITECTURE, STYLE and this page describing what was built. Then **the prototype is retired**: `prototypes/` is deleted, and this page keeps the record.
 
@@ -784,10 +925,10 @@ Verify the build against this. Each line is a promise made in this page.
 
 **Truth**
 - [ ] The sky's colour follows the sun's real height, blends continuously, and updates every minute.
-- [ ] The sun is at its true place (hour angle across, altitude up; centre is due south, or north in the southern hemisphere).
-- [ ] The sun's top edge touches the horizon at the published sunrise and sunset minute (within one minute).
+- [ ] The sun is at its true place (hour angle across, altitude up; the centre is due south, or due north and mirrored in the southern hemisphere).
+- [ ] The drawn disc's top edge touches the horizon at the published sunrise and sunset minute (within one minute), and rests on the horizon until its true centre climbs above it.
 - [ ] The moon is at its true place, with its exact lit fraction, waxing or waning, and its true tilt for the latitude and moment.
-- [ ] The moon has its surface (rim darkening and maria), earthshine on crescents, warmer colour near the horizon, and shows pale by day when up.
+- [ ] The moon has its surface (rim darkening and maria), earthshine on crescents, its dark side only in a dark sky, warmer colour near the horizon, and shows pale by day when up.
 - [ ] Polar days and nights say so.
 - [ ] The tithi is the one in effect now, with when it ends. Moon names are a setting (Tithi by default, English), shown one at a time.
 - [ ] Without a place, the sky comes from the time zone's city, and times are marked approximate.
@@ -796,45 +937,49 @@ Verify the build against this. Each line is a promise made in this page.
 **Where**
 - [ ] The phone's position is read automatically while a journey is under way and Ayana is open, at low power, and never sent anywhere.
 - [ ] Each journey remembers its latest position; positions are saved only to a journey under way.
-- [ ] Before arrival, the place comes from the journey's name (and plans' places) via the place list (if the experiment keeps it), used only on a confident match, and gives the time zone.
+- [ ] Before arrival, the place comes from the journey's name (and plans' places) via the place list, used only on a confident match, and gives the time zone.
 - [ ] The time zone follows the place; the editor's field is only a hidden correction.
 - [ ] The first open shows Ayana's own card before the browser prompt; *Not now* doesn't use up the prompt.
 - [ ] Settings → Location handles every state: not asked, dismissed, blocked (with steps for this browser), allowed (with *updated · near …*). It has the *Use my location* switch and *Forget where journeys have been*.
-- [ ] The only reminder is one line in the sun and moon card.
+- [ ] The only reminder is one line in the sun and moon cards.
 
 **The picture**
-- [ ] Layers are, back to front: sky, clouds, arc, land, sun and moon. Nothing covers the sun or moon.
-- [ ] The land stays below the true horizon line.
-- [ ] The words sit bottom-left on the land; a long title grows the land, not into the sky.
-- [ ] About 340 px on a phone, with no empty band.
+- [ ] Layers are, back to front: sky, stars, clouds, bow, land, life and rain, sun and moon. Nothing covers the sun or moon.
+- [ ] The land stays below the true horizon line, at 60 % of the height.
+- [ ] The words sit bottom-left on the land; a long title grows the hero, not into the sky.
+- [ ] 340 px on a phone, with no empty band; the scene scales with its width.
 - [ ] Home shows a shorter full hero (about 260 px): the same scene, the words on their calm corner, no markers or dates on the bow, and the whole card opens the journey.
-- [ ] The arc has dates at its feet, a glowing travelled part, a faint dotted part ahead, and day ticks (weeks for long stays) that open their day.
-- [ ] The traveller is a small, crisp dot in the journey's hue, never mistakable for the sun, at the exact point of the journey.
+- [ ] The bow is quiet and low, with the journey from 8 % to 92 % along it, a glowing travelled part in the journey's hue, faint ahead, and markers by day, week or month that open in Days.
+- [ ] The dates sit beside the bow's ends, inside it, in italic serif, with clear room.
+- [ ] The traveller is a small, crisp, still dot in the journey's hue, never mistakable for the sun, at the exact point of the journey.
 - [ ] Warm light on the sun's side; silver moonlight at night.
-- [ ] Stars in three depths fade in through twilight.
-- [ ] Shooting stars: about one a minute on ordinary dark nights, more on shower nights, clearly visible, one at a time, never at first, never in the sky of memories. Showers are named once in the card.
-- [ ] Two or three soft clouds that follow the climate and season and never cover the sun or moon.
+- [ ] Stars in three depths fade in through twilight; a third twinkle slowly; the moon and a city thin the faint ones.
+- [ ] Shooting stars: only in a dark sky, the first within half a minute, about one a minute on ordinary nights, more on shower nights from the radiant, clearly visible, one at a time, never in the sky of memories. Showers are named once in the card.
+- [ ] Clouds follow the climate and season, drift continuously across redraws, and pass behind the sun and moon.
 - [ ] Cities are as dense and as tall as the data says (a metropolis packed with buildings, Kyoto dense and low, a Norwegian city spread out), the words' corner stays calm however dense, and without those facts a city follows its size alone.
 - [ ] The inland city foreground reads as near rooftops on a real phone, and stays quiet under the words.
-- [ ] The land's character comes from data (form, dress, sea, city), combines, never draws rivers or lakes, and stays neutral when unsure. Its shapes are seeded by the journey, and there is an *Automatic* override in the edit sheet.
-- [ ] Seasons show in the land, light and sky only where true (wet season, snow, autumn, spring, heat), inferred from the climate type, hemisphere, latitude, altitude and month; drifting details are rare.
+- [ ] The land's character comes from the facts of §10 (form, high, climate, dress, sea, built, density, height), combines, never draws rivers or lakes, and stays neutral when unsure. Its shapes are seeded by the journey, and there is an *Automatic* override in the edit sheet.
+- [ ] With no place, the land is one of the six imagined lands, and the card says so.
+- [ ] Seasons show in the land, light and sky only where true (wet season, snow, autumn, spring, heat), inferred from the climate type, hemisphere, latitude, altitude and month.
 - [ ] Rain and snow fall on most days of their season, chosen from the date and in proportion to the season; fine, light and slow; never hiding the sun or moon or the words; none in the sky of memories or with reduced motion; the card calls it the season, not a forecast.
+- [ ] Life shows only where true: fireflies, butterflies, motes, sparkle, birds at dawn and dusk, a leaf or petal now and then, and the rest of round 11's calendar; never many, always noticeable.
 - [ ] Dark mode keeps the true sky, slightly softened, and the edge settles into the page.
 - [ ] Contrast holds at every hour: the sweep (hours of a day and a year, many latitudes, every land and city, light and dark page, the sky of memories) passes WCAG AA for the words.
 
 **Phases**
-- [ ] Before: the real sky over the destination, the traveller at the left foot, a horizon glow growing through the last month.
-- [ ] Away: live. Last day: arc almost full, the home foot glowing.
-- [ ] After: the sky of memories. It is still, muted, with journal entries as stars along the journey joined in order and the final reflection brightest. Stars open their entries; the moon is the one that was over the journey on its last night, at its true phase, tilt and place.
+- [ ] Before: the real sky over the destination, the traveller at the start of the bow, a glow on the left horizon growing through the last month.
+- [ ] Away: live. Last day: the bow almost full, its home end glowing.
+- [ ] After: the sky of memories. It is still, warm and faded, with journal entries as stars along the journey joined in order and the final reflection brightest; long journeys grouped by week or month. Stars open their entries; the moon is the one that was over the journey on its last night, at its true phase, tilt and place.
 
 **Motion**
-- [ ] Opening, once per visit, about 1.2 s: the arc draws to today, the sun or moon travels its course from rise to now, the stars settle.
-- [ ] Scrolling: parallax, then a slim bar with title, tiny true sun or moon, and day.
-- [ ] Tapping the sun or moon: times, tithi, shower, where the sky comes from, and today's sun course drawn faintly.
+- [ ] Opening, once per visit, 1.2 s: the bow fills to today, the sun or moon travels its course from rise to now, the stars settle, the constellation traces itself.
+- [ ] Scrolling: the hero stays and folds into a slim card of the same shape, with the sky's colour, a tiny true sun or moon at its place, the title and the day; unfolding the same way.
+- [ ] Tapping the sun or moon: times, tithi, shower, season, where the sky comes from, and today's sun course drawn faintly.
+- [ ] Every drift is phased by the clock: nothing jumps when the minute's picture replaces the last.
 - [ ] Pauses off screen; reduced motion gives the true still frame.
 
 **Access**
-- [ ] The sun, moon, markers and stars are buttons with spoken words, opened with Enter or Space, in a sensible tab order.
+- [ ] The sun, moon, markers and stars are buttons with spoken words, opened with Enter or Space, in a sensible tab order (the sun or moon, then the markers in order, then the stars in order).
 - [ ] Opening a card moves focus into it and announces it; Escape closes it; focus returns to what opened it.
 - [ ] The hero has one short description; the drawing itself is hidden from screen readers. The slim card and the Home card are each one link with words.
 
@@ -846,7 +991,7 @@ Verify the build against this. Each line is a promise made in this page.
 
 **Built well**
 - [ ] The refined look (round 13): one focal light, the grade, the grain, deeper distance, slower motion, quiet captions, hazy cities by day, the warm sky of memories.
-- [ ] SVG and gradients only, no images; sharp at any size.
+- [ ] SVG and gradients only, no images; sharp at any size. The grain is generated; the heat shimmer is the only filter.
 - [ ] Performance budgets hold with the sky running on the slowed CPU.
 - [ ] The land's facts come from Ayana's world ([PLACES.md](PLACES.md), whose own checklist covers the file, its size and its sources).
 - [ ] A journey in the wilderness gets its true land from its position, with no name needed.

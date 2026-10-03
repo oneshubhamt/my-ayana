@@ -44,7 +44,7 @@ A build script reads the open sources once, on our side, and boils them down int
 | **Natural Earth** | Coasts, land, lakes, rivers, borders | Public domain | First |
 | **GMTED2010** | Elevation: the land's form, and the map's mountain bands | Public domain | First |
 | **GeoNames** | Places: names, positions, population, time zones; regions, islands, parks, mountains, lakes, beaches, heritage sites | CC BY (credit) | First |
-| **Köppen–Geiger** | Climate type, from which the seasons are inferred ([HERO.md §8](HERO.md#8-seasons)) | CC BY (credit) | First |
+| **Köppen–Geiger** | Climate type, from which the seasons are inferred ([HERO.md §8](HERO.md#8-seasons-and-life)) | CC BY (credit) | First |
 | **Global Human Settlement Layer** (European Commission) | How densely and how tall each city is built; later, a city's built-up outline | CC BY 4.0 (credit) | First |
 | **A land-cover map** (such as ESA WorldCover) | Forest, fields, bare ground, built-up, at fine scale | Open (credit) | Much later (§9) |
 
@@ -60,11 +60,12 @@ A build script reads the open sources once, on our side, and boils them down int
 
 ## 3. The land facts: the 5 km world
 
-**Every square of land on Earth, about 5 km across, has a few facts,** about a byte or two:
-- **Form:** flat, hilly or mountainous, with the square's low, typical and high ground. The hero's ridges take their proportions from these.
-- **Climate type:** desert, dry, temperate, tropical, monsoon, cold, and so on (Köppen–Geiger). The land's dress and its seasons come from it ([HERO.md §8](HERO.md#8-seasons), [§10](HERO.md#10-the-land)).
-- **Sea:** how near the coast is, measured at build time against the fine coastline.
-- **Built:** whether the square is town or city, and how densely it is built.
+**Every square of land on Earth, about 5 km across, has a few facts,** about a byte or two. They are exactly the list the hero reads ([HERO.md §10](HERO.md#the-land-facts), fixed in round 17):
+- **Form:** plains, hills or mountains, from the square's low, typical and high ground. The hero's ridges take their proportions from these.
+- **High:** whether the high ground nearby reaches where snow lies long.
+- **Climate type:** the Köppen–Geiger type (*Cwb*, *BWh*, …). The land's dress and its seasons are derived from it ([HERO.md §8](HERO.md#8-seasons-and-life), [§10](HERO.md#10-the-land)).
+- **Sea:** whether the coast is within a few kilometres, measured at build time against the fine coastline.
+- **Built:** whether the square is town or city, how densely it is built and how tall (GHSL). The city's size comes from the place list's population (§4).
 
 **Coarse squares still know fine things.** Each square's facts are boiled down from finer source data, about 250 m to 1 km. A square in Spiti knows that it is mountainous, with a valley floor near 3,800 m and ridges to 5,500 m, and that it is cold desert. The square is the size of the summary, not of what is known.
 
