@@ -615,6 +615,19 @@ describe("adding and removing", () => {
   });
 });
 
+describe("someone's number, said in the + bar", () => {
+  test("is kept with them: someone known is found again, anyone new is added, a detail becomes their note; no meeting is made", async () => {
+    const { app, trip } = await journey();
+    const first = await say(app, trip.id, "Lara hotel staff +91 98200 45123");
+    assert.match(first.label, /Lara/);
+    await say(app, trip.id, "Lara lara@hotel.com");
+    const people = (await app.people.catalog()).map((entry) => entry.person);
+    assert.equal(people.length, 1, "found again by name");
+    assert.deepEqual([people[0].name, people[0].phone, people[0].email, people[0].notes], ["Lara", "+91 98200 45123", "lara@hotel.com", "hotel staff"]);
+    assert.equal((await app.people.catalog())[0].encounterCount, 0, "a number is no meeting");
+  });
+});
+
 describe("learning from your corrections", () => {
   test("a correction is kept, oldest first; a line kept as guessed is none; one or all can be let go, and given back", async () => {
     const app = freshApp();

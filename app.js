@@ -10150,77 +10150,6 @@
     }
   };
 
-  // src/presentation/shortcut.ts
-  var SHORTCUTS = [
-    { choice: "things", label: "Things", icon: "bag", hint: "Pack, tick, leave nothing behind" },
-    { choice: "people", label: "People & places", icon: "pin", hint: "Who you'll meet and who you met" },
-    { choice: "journal", label: "Journal & rhythm", icon: "note", hint: "Today's words and habits" }
-  ];
-  var KEY = "ayana.shortcut";
-  var SHORTCUT_EVENT = "ayana:shortcutchange";
-  function readShortcut() {
-    try {
-      const value = localStorage.getItem(KEY);
-      return value === "people" || value === "journal" ? value : "things";
-    } catch {
-      return "things";
-    }
-  }
-  function writeShortcut(choice) {
-    try {
-      localStorage.setItem(KEY, choice);
-    } catch {
-    }
-    remembered2 = choice;
-    window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: choice }));
-  }
-  var remembered2;
-  function shortcut() {
-    remembered2 ?? (remembered2 = readShortcut());
-    return remembered2;
-  }
-  if (typeof window !== "undefined") {
-    window.addEventListener("storage", (event) => {
-      if (event.key !== KEY) return;
-      remembered2 = void 0;
-      window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: shortcut() }));
-    });
-  }
-  function marksFor(journey) {
-    const habits = journey.glance.rhythm.habits;
-    return {
-      things: { done: journey.things.done.length, total: journey.things.total },
-      ...journey.temporal === "active" && habits.length ? { habits: { done: habits.filter(({ status }) => status.satisfied).length, total: habits.length } } : {},
-      expectedToday: journey.glance.company.expected.some((person2) => person2.isToday)
-    };
-  }
-
-  // src/presentation/device.ts
-  var query = (media) => typeof window !== "undefined" ? window.matchMedia?.(media) : void 0;
-  var MOUSE = query("(hover: hover) and (pointer: fine)");
-  var TABLET = query("(min-width: 760px)");
-  var DESKTOP = query("(min-width: 1100px)");
-  function mouseFirst() {
-    return MOUSE?.matches ?? false;
-  }
-  function wideScreen() {
-    return TABLET?.matches ?? false;
-  }
-  function spreadColumns() {
-    return DESKTOP?.matches ? 4 : TABLET?.matches ? 3 : 2;
-  }
-  function whenLayoutChanges(root, repaint) {
-    const lists = [MOUSE, TABLET, DESKTOP].filter((list) => Boolean(list));
-    const listener = () => {
-      if (!root.isConnected) {
-        lists.forEach((list) => list.removeEventListener("change", listener));
-        return;
-      }
-      repaint();
-    };
-    lists.forEach((list) => list.addEventListener("change", listener));
-  }
-
   // src/presentation/dom.ts
   var SafeHtml = class {
     constructor(value) {
@@ -10431,6 +10360,77 @@
     return error instanceof Error && error.message ? error.message : "Something went wrong. Please try again.";
   }
 
+  // src/presentation/format.ts
+  var noon = (date) => Temporal.isoDateAtNoon(date);
+  var numberFormats = /* @__PURE__ */ new Map();
+  function numberFormat(options) {
+    const key3 = JSON.stringify(options);
+    let cached = numberFormats.get(key3);
+    if (!cached) {
+      cached = new Intl.NumberFormat(void 0, options);
+      numberFormats.set(key3, cached);
+    }
+    return cached;
+  }
+  function money(amount, currency) {
+    const whole = Math.abs(amount % 1) < 5e-3;
+    try {
+      return numberFormat({ style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(amount);
+    } catch {
+      return `${currency} ${amount.toFixed(whole ? 0 : 2)}`;
+    }
+  }
+  function dateRange(start, end) {
+    const format = Temporal.formatter(void 0, { day: "numeric", month: "short", year: "numeric" });
+    try {
+      const ranged = format;
+      return start === end ? format.format(noon(start)) : ranged.formatRange(noon(start), noon(end));
+    } catch {
+      return `${format.format(noon(start))} – ${format.format(noon(end))}`;
+    }
+  }
+  function dayName(date, today) {
+    const distance = Temporal.dayDistance(today, date);
+    if (distance === 0) return "Today";
+    if (distance === 1) return "Tomorrow";
+    if (distance === -1) return "Yesterday";
+    const options = distance > 0 && distance < 7 ? { weekday: "long" } : { weekday: "short", day: "numeric", month: "short" };
+    return Temporal.formatter(void 0, options).format(noon(date));
+  }
+  function clock(instant, timeZone) {
+    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(instant));
+  }
+  function localClock(hour, minute) {
+    const date = new Date(2e3, 0, 1, hour, minute);
+    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit" }).format(date);
+  }
+  function until(instant, now = /* @__PURE__ */ new Date()) {
+    const minutes = Math.round((new Date(instant).getTime() - now.getTime()) / 6e4);
+    if (minutes < -1) return "now";
+    if (minutes < 1) return "now";
+    if (minutes < 60) return `in ${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) {
+      const rest = minutes % 60;
+      return rest && hours < 4 ? `in ${hours} h ${rest} min` : `in ${hours} h`;
+    }
+    return "";
+  }
+  function ago(instant, now = /* @__PURE__ */ new Date()) {
+    const minutes = Math.round((now.getTime() - new Date(instant).getTime()) / 6e4);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} h ago`;
+    const days = Math.round(hours / 24);
+    if (days === 1) return "yesterday";
+    if (days < 7) return `${days} days ago`;
+    return Temporal.formatter(void 0, { day: "numeric", month: "short" }).format(new Date(instant));
+  }
+  function plural2(count, one, many = `${one}s`) {
+    return `${count} ${count === 1 ? one : many}`;
+  }
+
   // src/presentation/icons.ts
   var PATHS = {
     home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><path d="M10 19v-5h4v5"/>',
@@ -10476,6 +10476,543 @@
   function icon(name, className = "icon") {
     return trusted(`<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name]}</svg>`);
   }
+
+  // src/presentation/meaning-loader.ts
+  var loading;
+  function loadMeaning() {
+    loading ?? (loading = new Promise((resolve) => {
+      const ready = () => {
+        const table = globalThis.AYANA_MEANING;
+        try {
+          resolve(table ? meaningFrom(table) : void 0);
+        } catch {
+          resolve(void 0);
+        }
+      };
+      if (globalThis.AYANA_MEANING) {
+        ready();
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = "meaning.js";
+      script.async = true;
+      script.addEventListener("load", ready);
+      script.addEventListener("error", () => resolve(void 0));
+      document.head.append(script);
+    }));
+    return loading;
+  }
+
+  // src/presentation/learning-choice.ts
+  var KEY = "ayana.learning";
+  function learningChoice() {
+    try {
+      return localStorage.getItem(KEY) === "on";
+    } catch {
+      return false;
+    }
+  }
+  function writeLearningChoice(on) {
+    try {
+      localStorage.setItem(KEY, on ? "on" : "off");
+    } catch {
+    }
+  }
+
+  // src/presentation/reader-choice.ts
+  var READER_CHOICES = [
+    { name: "lattice", label: "Lattice", hint: "Reads the whole line at once, and asks when it isn't sure" },
+    { name: "rules", label: "Rules (retiring)", hint: "The first reader: ordered rules, the first that fits wins" }
+  ];
+  var KEY2 = "ayana.reader";
+  function readerChoice() {
+    try {
+      return localStorage.getItem(KEY2) === "rules" ? "rules" : "lattice";
+    } catch {
+      return "lattice";
+    }
+  }
+  function writeReaderChoice(name) {
+    try {
+      localStorage.setItem(KEY2, name);
+    } catch {
+    }
+  }
+
+  // src/presentation/views/answers.ts
+  var PART_NAMES = {
+    days: "Days",
+    company: "People & places",
+    money: "Money",
+    things: "Things",
+    rhythm: "Rhythm",
+    journal: "Journal"
+  };
+  var PART_ICONS = {
+    days: "calendar",
+    company: "pin",
+    money: "wallet",
+    things: "bag",
+    rhythm: "sparkle",
+    journal: "note"
+  };
+  var PLACES2 = {
+    home: { name: "Home", hash: Routes.home, icon: "home" },
+    journeys: { name: "All journeys", hash: Routes.journeys, icon: "suitcase" },
+    library: { name: "Your things", hash: Routes.things, icon: "bag" },
+    settings: { name: "Settings", hash: Routes.settings, icon: "settings" },
+    inbox: { name: "Inbox", hash: Routes.inbox, icon: "inbox" },
+    people: { name: "People", hash: Routes.people, icon: "pin" },
+    documents: { name: "Documents", hash: Routes.documents, icon: "passport" },
+    guide: { name: "How Ayana works", hash: Routes.guide, icon: "help" }
+  };
+  var LEFT_LABELS = {
+    pack: "Still to pack",
+    away: "Not yet with you",
+    return: "Still to pack for home",
+    home: "Still to unpack"
+  };
+  function whereTo(ask, tripId) {
+    if (ask.kind === "go") {
+      if (ask.place) return { hash: PLACES2[ask.place].hash };
+      const id = ask.tripId ?? tripId;
+      return id ? { hash: Routes.trip(id), ...ask.part ? { chapter: ask.part } : {} } : void 0;
+    }
+    if (!tripId) return void 0;
+    const chapter = ask.kind === "spent" || ask.kind === "owed" ? "money" : ask.kind === "left" ? "things" : ask.kind === "meeting" ? "company" : "days";
+    return { hash: Routes.trip(tripId), chapter };
+  }
+  function goView(ask, journeyName) {
+    if (ask.place) return { icon: PLACES2[ask.place].icon, label: "Go to", body: html`<strong>${PLACES2[ask.place].name}</strong>` };
+    const part = ask.part ? PART_NAMES[ask.part] : void 0;
+    return {
+      icon: ask.part ? PART_ICONS[ask.part] : "suitcase",
+      label: "Go to",
+      body: journeyName ? html`<strong>${journeyName}</strong>${part ? html`<small>${part}</small>` : ""}` : html`<strong>${part ?? "Journey"}</strong><small>open a journey first</small>`
+    };
+  }
+  var ASK_WITHOUT_JOURNEY = { icon: "help", label: "Ask", body: html`<strong>Open a journey to ask about it</strong>` };
+  var ASK_LOADING = { icon: "help", label: "Ask", body: html`<strong>…</strong>` };
+  var few = (titles, count = 3) => titles.slice(0, count).join(", ") + (titles.length > count ? `, +${titles.length - count}` : "");
+  function when(entry) {
+    return entry.at && !entry.allDay ? `${clock(entry.at, entry.timeZone ?? Temporal.systemTimeZone())} ${entry.title}` : entry.title;
+  }
+  function answerView(answer, today) {
+    switch (answer.kind) {
+      case "spent": {
+        const label2 = ["Spent", answer.on ? `on ${answer.on.toLocaleLowerCase()}` : "", answer.day ? `· ${dayName(answer.day, today).toLocaleLowerCase()}` : ""].filter(Boolean).join(" ");
+        if (!answer.count) return { icon: "wallet", label: label2, body: html`<strong>Nothing yet</strong>` };
+        const shape = !answer.on && answer.categories.length > 1 ? few(answer.categories.map((entry) => `${entry.name} ${money(entry.amount, answer.currency)}`), 2) : plural2(answer.count, "payment");
+        return { icon: "wallet", label: label2, body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${shape}</small>` };
+      }
+      case "day": {
+        const label2 = dayName(answer.date, today);
+        if (answer.past) return { icon: "calendar", label: label2, body: html`<strong>That day has passed</strong>` };
+        if (!answer.entries.length) return { icon: "calendar", label: label2, body: html`<strong>Nothing planned</strong>` };
+        return { icon: "calendar", label: label2, body: html`<strong>${plural2(answer.entries.length, "thing")}</strong><small>${few(answer.entries.map(when))}</small>` };
+      }
+      case "next": {
+        const entry = answer.entry;
+        if (!entry) return { icon: "clock", label: "Next", body: html`<strong>Nothing coming up</strong>` };
+        const day = entry.at ? dayName(Temporal.dateInTimeZone(new Date(entry.at), entry.timeZone ?? Temporal.systemTimeZone()), today) : "";
+        return { icon: "clock", label: "Next", body: html`<strong>${entry.title}</strong><small>${[day, entry.at && !entry.allDay ? clock(entry.at, entry.timeZone ?? Temporal.systemTimeZone()) : ""].filter(Boolean).join(" · ")}</small>` };
+      }
+      case "left": {
+        const label2 = LEFT_LABELS[answer.mode];
+        if (!answer.names.length) return { icon: "bag", label: label2, body: html`<strong>Nothing left</strong>` };
+        return { icon: "bag", label: label2, body: html`<strong>${answer.names.length} of ${answer.total}</strong><small>${few(answer.names, 4)}</small>` };
+      }
+      case "owed":
+        if (!answer.entries.length) return { icon: "wallet", label: "Still to pay", body: html`<strong>Nothing to pay</strong>` };
+        return { icon: "wallet", label: "Still to pay", body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
+      case "todo":
+        if (!answer.entries.length) return { icon: "task", label: "To do", body: html`<strong>Nothing to do</strong>` };
+        return { icon: "task", label: "To do", body: html`<strong>${plural2(answer.entries.length, "to-do")}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
+      case "meeting": {
+        const [first] = answer.people;
+        if (!first) return { icon: "pin", label: "Expecting", body: html`<strong>No one expected</strong>` };
+        const soonest = `${dayName(Temporal.dateInTimeZone(new Date(first.at), first.timeZone), today)} · ${first.plan}`;
+        return { icon: "pin", label: "Expecting", body: html`<strong>${few(answer.people.map((person2) => person2.name))}</strong><small>${soonest}</small>` };
+      }
+    }
+  }
+
+  // src/presentation/views/chapters.ts
+  var CHAPTERS = ["days", "company", "money", "things", "rhythm", "journal"];
+  function chapterOrder(journey) {
+    const lead = journey.phase === "before" || journey.phase === "return" ? "things" : journey.phase === "after" ? "journal" : void 0;
+    return lead ? [lead, ...CHAPTERS.filter((chapter) => chapter !== lead)] : [...CHAPTERS];
+  }
+  var CHAPTER_META = {
+    things: { label: "Things", icon: "bag" },
+    days: { label: "Days", icon: "calendar" },
+    money: { label: "Money", icon: "wallet" },
+    journal: { label: "Journal", icon: "note" },
+    rhythm: { label: "Rhythm", icon: "sparkle" },
+    company: { label: "People", icon: "pin" }
+  };
+  function chapterIndex(journey, order) {
+    const g = journey.glance;
+    const currency = journey.money.settings.currency;
+    const habitsKept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
+    const things = journey.things;
+    const thingsWord = { pack: "packed", away: "with you", return: "for home", home: "home" };
+    const planned = g.days.filter((day) => !day.isPast).reduce((sum2, day) => sum2 + day.count, 0);
+    const next = journey.next;
+    const detail = {
+      things: things.total ? `${things.done.length}/${things.total} ${thingsWord[things.mode]}` : "",
+      days: next?.at && !next.allDay && next.timeZone ? `next ${clock(next.at, next.timeZone)}` : planned ? `${planned} planned` : "",
+      money: g.money.spent ? `${money(g.money.spent, currency)} spent` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "",
+      journal: journey.more.journal ? plural2(journey.more.journal, "entry", "entries") : "",
+      rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length} today` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length} goals` : "",
+      company: g.company.expected.some((person2) => person2.isToday) ? "someone today" : journey.phase === "before" && g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.people.length ? `${g.company.people.length} met` : g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.places.length ? plural2(g.company.places.length, "place") : ""
+    };
+    return html`<nav class="chapters" aria-label="Parts of this journey">
+        ${order.map((chapter) => html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="${chapter}" data-key="chapter-${chapter}">
+            ${icon(CHAPTER_META[chapter].icon, "icon icon--sm")}<span>${CHAPTER_META[chapter].label}</span>${detail[chapter] ? html`<small>${detail[chapter]}</small>` : ""}
+        </button>`)}
+    </nav>`;
+  }
+  function chapterHead(chapter, title, sub, action) {
+    return html`<header class="chapter__head">
+        <span class="chapter__medal" aria-hidden="true">${icon(CHAPTER_META[chapter].icon, "icon icon--sm")}</span>
+        <div class="chapter__titles">
+            <h2 class="card__title" id="chapter-${chapter}-title">${title}</h2>
+            <p class="card__sub">${sub}</p>
+        </div>
+        ${action ?? ""}
+    </header>`;
+  }
+  var WEEKDAY2 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var weekday = (date) => WEEKDAY2[(/* @__PURE__ */ new Date(`${date}T12:00:00Z`)).getUTCDay()] ?? "";
+  function defaultDay(journey) {
+    const days = ribbonDays(journey);
+    return days.find((day) => day.isToday)?.date ?? days.find((day) => day.count > 0)?.date ?? days[0]?.date ?? journey.today;
+  }
+  function ribbonDays(journey) {
+    const ahead = journey.glance.days.filter((day) => !day.isPast);
+    const known = new Set(ahead.map((day) => day.date));
+    const extra = journey.timeline.filter((group) => group.key === "day" && group.date && !known.has(group.date)).map((group) => ({ date: group.date ?? journey.today, count: group.entries.length, spent: 0, isToday: group.date === journey.today, isPast: false }));
+    const days = [...ahead, ...extra].sort((a, b) => a.date.localeCompare(b.date));
+    return days.length ? days : journey.glance.days.slice(-1);
+  }
+  function daysCard(journey, selected) {
+    const days = ribbonDays(journey);
+    const currency = journey.money.settings.currency;
+    const dayGroup = journey.timeline.find((group) => group.key === "day" && group.date === selected);
+    const loose = (key3) => journey.timeline.find((group) => group.key === key3);
+    const next = journey.next;
+    const left = days.filter((day) => !day.isToday).length;
+    const sub = next ? html`Next · ${next.title}${next.at && !next.allDay ? html` <span class="card__sub-soft">${until(next.at) || ""}</span>` : ""}` : journey.phase === "after" ? "The journey is done" : journey.timeline.length ? "All caught up" : "Nothing planned yet";
+    return html`<section class="card chapter chapter--days" id="chapter-days" aria-labelledby="chapter-days-title">
+        ${chapterHead("days", "Days", sub, journey.phase === "away" && left ? html`<span class="chapter__aside">${plural2(left, "day")} left</span>` : void 0)}
+        ${days.length > 1 ? html`<div class="ribbon" role="tablist" aria-label="Days">
+            ${days.map((day) => html`<button class="ribbon__day ${day.date === selected ? "is-on" : ""} ${day.isToday ? "is-today" : ""}" type="button" role="tab"
+                aria-selected="${day.date === selected ? "true" : "false"}" data-act="day" data-date="${day.date}" data-key="day-${day.date}"
+                aria-label="${dayName(day.date, journey.today)}${day.count ? `, ${plural2(day.count, "thing")}` : ""}">
+                <small>${day.isToday ? "Today" : weekday(day.date)}</small>
+                <strong>${Number(day.date.slice(8))}</strong>
+                <span class="ribbon__dots" aria-hidden="true">${Array.from({ length: Math.min(day.count, 3) }, () => html`<i></i>`)}</span>
+            </button>`)}
+        </div>` : ""}
+        ${loose("overdue") ? looseEnds("Overdue", loose("overdue"), currency, true) : ""}
+        ${rail(journey, selected, dayGroup?.entries ?? [], currency)}
+        ${loose("before") ? looseEnds("Before you go", loose("before"), currency) : ""}
+        ${loose("anytime") ? looseEnds("Anytime", loose("anytime"), currency) : ""}
+    </section>`;
+  }
+  function looseEnds(label2, group, currency, urgent = false) {
+    if (!group) return html``;
+    return html`<div class="loose" data-key="loose-${group.key}">
+        <p class="loose__label ${urgent ? "is-urgent" : ""}">${label2}</p>
+        <ul class="loose__list" role="list">${group.entries.map((entry) => momentRow(entry, currency))}</ul>
+    </div>`;
+  }
+  function rail(journey, date, entries, currency) {
+    const isToday = date === journey.today;
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const nowIndex = isToday ? entries.findIndex((entry) => !entry.allDay && entry.at !== void 0 && entry.at > nowIso) : -1;
+    const rows2 = entries.map((entry) => momentRow(entry, currency, true));
+    if (isToday && entries.length) rows2.splice(nowIndex === -1 ? rows2.length : nowIndex, 0, html`<li class="rail__now" data-key="now" aria-label="Now"><span>now</span></li>`);
+    return html`<div class="rail-wrap" data-key="rail-${date}">
+        ${entries.length ? html`<ol class="rail" role="list">${rows2}</ol>` : html`<p class="rail__empty">${isToday ? "Nothing planned today." : `A free ${weekday(date)}.`} Type a plan into <strong>+</strong>, like <em>dinner 8pm</em>.</p>`}
+    </div>`;
+  }
+  function momentRow(entry, currency, onRail = false) {
+    const time = entry.kind === "payment" ? entry.amount !== void 0 ? money(entry.amount, currency) : "" : entry.span && entry.allDay ? `${entry.span.day} of ${entry.span.of}` : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
+    const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
+    return html`<li class="moment moment--${entry.kind} ${entry.done ? "is-done" : ""} ${onRail ? "moment--rail" : ""}" data-key="${entry.kind}-${entry.id}">
+        ${onRail ? html`<span class="moment__clock">${time || (entry.allDay ? "all day" : "")}</span>` : ""}
+        <button class="moment__tick" type="button" data-act="complete" data-kind="${entry.kind}" data-id="${entry.id}" data-done="${entry.done ? "1" : "0"}" aria-pressed="${entry.done ? "true" : "false"}" aria-label="${entry.done ? "Mark not done" : entry.kind === "payment" ? "Mark paid" : "Mark done"}: ${entry.title}">
+            <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>
+        </button>
+        <button class="moment__body" type="button" data-act="open-moment" data-kind="${entry.kind}" data-id="${entry.id}">
+            ${onRail ? glyph ? html`<span class="moment__time">${glyph}</span>` : "" : html`<span class="moment__time">${time || glyph}</span>`}
+            <span class="moment__title">${entry.title}</span>
+            ${entry.people?.length ? html`<span class="moment__faces" aria-label="${entry.people.map((person2) => `${person2.name}${person2.met ? "" : ", not met yet"}`).join("; ")}">${entry.people.slice(0, 4).map((person2) => faceMark(person2.name, !person2.met))}</span>` : ""}
+            ${entry.location ? html`<span class="moment__where">${icon("pin", "icon icon--xs")}${entry.location}</span>` : ""}
+        </button>
+    </li>`;
+  }
+  function moneyCard(journey) {
+    const g = journey.glance.money;
+    const currency = journey.money.settings.currency;
+    const remaining = g.budget !== void 0 ? g.budget - g.spent : void 0;
+    const sub = remaining !== void 0 ? remaining < 0 ? html`<span class="is-over">${money(-remaining, currency)} over budget</span>` : `${money(remaining, currency)} left of ${money(g.budget ?? 0, currency)}` : g.spent ? `Spent over ${plural2(journey.glance.days.filter((day) => day.spent > 0).length, "day")}` : "Log spending, or set a budget";
+    const spentCategories = g.categories.filter((category) => category.amount > 0);
+    const scale = Math.max(g.spent, g.budget ?? 0) || 1;
+    const days = journey.glance.days.length <= 21 ? journey.glance.days : journey.glance.days.filter((day) => day.spent > 0 || day.isToday);
+    const peak = Math.max(...days.map((day) => day.spent), 1);
+    return html`<section class="card chapter chapter--money ${remaining !== void 0 && remaining < 0 ? "is-over" : ""}" id="chapter-money" aria-labelledby="chapter-money-title">
+        ${chapterHead("money", "Money", sub, html`<button class="icon-btn icon-btn--sm" type="button" data-act="money" aria-label="Open money">${icon("arrow", "icon icon--sm")}</button>`)}
+        <button class="purse" type="button" data-act="money" aria-label="Open money: ${money(g.spent, currency)} spent">
+            <span class="purse__figure">${money(g.spent, currency)}<small>spent</small></span>
+            ${spentCategories.length || g.budget !== void 0 ? html`<span class="spendbar" aria-hidden="true">
+                ${spentCategories.map((category, index) => html`<i style="flex-grow:${category.amount / scale};--shift:${index * 47}"></i>`)}
+                ${remaining !== void 0 && remaining > 0 ? html`<i class="spendbar__rest" style="flex-grow:${remaining / scale}"></i>` : ""}
+            </span>` : ""}
+            ${spentCategories.length ? html`<span class="purse__legend">${spentCategories.slice(0, 3).map((category, index) => html`<span style="--shift:${index * 47}"><i></i>${category.name} <b>${money(category.amount, currency)}</b></span>`)}</span>` : ""}
+            ${g.spent > 0 && days.length > 1 ? html`<span class="spenddays" aria-hidden="true">
+                ${days.map((day) => html`<span class="spenddays__day ${day.isToday ? "is-today" : ""} ${day.isPast || day.isToday ? "" : "is-ahead"}"><i style="--h:${(day.spent / peak).toFixed(3)}"></i><small>${weekday(day.date).charAt(0)}</small></span>`)}
+            </span>` : ""}
+            ${g.toPay ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${money(g.toPay, currency)} still to pay</span>` : ""}
+        </button>
+    </section>`;
+  }
+  function journalCard(journey) {
+    const entries = [...journey.pinned, ...journey.notes.filter((note) => !journey.pinned.some((pinned) => pinned.id === note.id))].slice(0, 2);
+    const count = journey.more.journal;
+    const when2 = (instant) => dayName(Temporal.instantToTripLocal(instant, journey.trip.timeZone).slice(0, 10), journey.today);
+    const sub = count ? plural2(count, "entry", "entries") : journey.phase === "after" ? "How was it?" : "A line a day is plenty";
+    return html`<section class="card chapter chapter--journal" id="chapter-journal" aria-labelledby="chapter-journal-title">
+        ${chapterHead("journal", "Journal", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "journal")}" aria-label="Open journal">${icon("arrow", "icon icon--sm")}</a>`)}
+        ${entries.length ? html`<div class="leaf">
+            ${entries.map((entry, index) => html`<a class="leaf__entry ${index === 0 ? "is-first" : ""}" href="${Routes.tripSection(journey.trip.id, "journal")}" data-key="leaf-${entry.id}">
+                <p>${entry.content}</p><small>${entry.pinnedToToday ? html`${icon("sparkle", "icon icon--xs")} ` : ""}${when2(entry.occurredAt)}</small>
+            </a>`)}
+        </div>` : ""}
+        <form class="quick-line" data-form="journal" autocomplete="off">
+            <input name="line" maxlength="2000" placeholder="${journey.phase === "after" ? "What will you remember?" : "What stayed with you today?"}" aria-label="Write in the journal" enterkeyhint="send">
+            <button class="icon-btn icon-btn--sm" type="submit" aria-label="Keep it">${icon("arrow", "icon icon--sm")}</button>
+        </form>
+    </section>`;
+  }
+  function rhythmCard(journey) {
+    const { habits, goals } = journey.glance.rhythm;
+    const active = journey.temporal === "active";
+    const kept = habits.filter((habit) => habit.status.satisfied).length;
+    const sub = habits.length || goals.length ? [habits.length ? `${kept} of ${plural2(habits.length, "habit")} ${active ? "today" : ""}`.trim() : "", goals.length ? `${goals.filter((goal) => goal.done).length}/${goals.length} goals` : ""].filter(Boolean).join(" · ") : "A goal to reach, a habit to keep";
+    return html`<section class="card chapter chapter--rhythm" id="chapter-rhythm" aria-labelledby="chapter-rhythm-title">
+        ${chapterHead("rhythm", "Rhythm", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "rhythm")}" aria-label="Open rhythm">${icon("arrow", "icon icon--sm")}</a>`)}
+        ${habits.length ? html`<ul class="beats" role="list">${habits.map(({ status, days }) => html`<li class="beat ${status.satisfied ? "is-kept" : ""}" data-key="beat-${status.habit.id}">
+            <button class="moment__tick" type="button" data-act="habit" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" aria-pressed="${status.satisfied ? "true" : "false"}" ${active ? "" : "disabled"} aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+            <span class="beat__title">${status.habit.title}<small>${status.habit.cadence === "daily" ? "daily" : status.habit.cadence === "weekly" ? "weekly" : "when it fits"}</small></span>
+            ${days.length ? html`<span class="beat__dots" aria-label="${days.filter(Boolean).length} of ${days.length} days kept">${days.slice(-10).map((keptDay) => html`<i class="${keptDay ? "is-on" : ""}"></i>`)}</span>` : ""}
+        </li>`)}</ul>` : ""}
+        ${goals.length ? html`<ul class="loose__list" role="list">${goals.slice(0, 4).map((goal) => html`<li class="moment ${goal.done ? "is-done" : ""}" data-key="goal-${goal.id}">
+            <button class="moment__tick" type="button" data-act="complete" data-kind="goal" data-id="${goal.id}" data-done="${goal.done ? "1" : "0"}" aria-pressed="${goal.done ? "true" : "false"}" aria-label="${goal.done ? "Reopen" : "Done"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+            <a class="moment__body" href="${Routes.tripSection(journey.trip.id, "rhythm")}"><span class="moment__title">${goal.title}</span></a>
+        </li>`)}</ul>` : ""}
+        <form class="quick-line" data-form="rhythm" autocomplete="off">
+            <input name="line" maxlength="180" placeholder="${habits.length || goals.length ? "Another… (end with daily for a habit)" : "See the sunrise · stretch daily"}" aria-label="Add a goal, or a habit ending in daily or weekly" enterkeyhint="done">
+            <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
+        </form>
+    </section>`;
+  }
+  var FOCUS_CHAPTER_KEY = "ayana.focus-chapter";
+  var FOCUS_GROUP_KEY = "ayana.focus-group";
+  function homeTiles(journey) {
+    const g = journey.glance;
+    const currency = journey.money.settings.currency;
+    const things = journey.things;
+    const tile = (chapter, value, detail, visual = "", action = "") => html`
+        <article class="tile tile--${chapter}" data-key="tile-${chapter}">
+            <a class="tile__link" href="${Routes.trip(journey.trip.id)}" data-chapter="${chapter}">
+                <span class="tile__label">${icon(CHAPTER_META[chapter].icon, "icon icon--xs")} ${CHAPTER_META[chapter].label}</span>
+                <span class="tile__value">${value}</span>
+                <span class="tile__detail">${detail}</span>
+                ${visual}
+            </a>
+            ${action}
+        </article>`;
+    const sweepFor = { pack: "Pack one by one", away: "Leaving? Check", return: "Pack for home", home: "Unpack" };
+    const sweepLabel = sweepFor[things.mode];
+    const showSweep = journey.packing.entries.length > 0 && (things.mode === "away" || things.pending.length > 0);
+    const kept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
+    const latest = journey.pinned[0] ?? journey.notes[0];
+    const next = journey.next;
+    const tiles = {
+      things: tile(
+        "things",
+        journey.packing.entries.length ? `${things.done.length}/${things.total}` : "Empty",
+        journey.packing.entries.length ? things.mode === "pack" ? "packed" : things.mode === "away" ? "with you" : things.mode === "return" ? "packed for home" : "home" : "Start the list",
+        journey.packing.entries.length ? html`<span class="tile__suitcase">${things.groups.filter((group) => group.total).map((group) => html`<i style="flex-grow:${group.total};--fill:${(group.done / group.total).toFixed(3)}"></i>`)}</span>` : "",
+        showSweep && sweepLabel ? html`<button class="tile__act" type="button" data-act="sweep" data-mode="${things.mode}">${sweepLabel}</button>` : ""
+      ),
+      days: tile(
+        "days",
+        next ? html`<span class="tile__title">${next.title}</span>` : g.days.some((day) => day.count) ? "Caught up" : "Open",
+        next?.at ? `${next.allDay ? dayName(Temporal.instantToTripLocal(next.at, journey.trip.timeZone).slice(0, 10), journey.today) : `${clock(next.at, next.timeZone ?? journey.trip.timeZone)} · ${until(next.at) || "now"}`}` : journey.phase === "away" ? `${plural2(g.days.filter((day) => !day.isPast && !day.isToday).length, "day")} left` : "Nothing planned",
+        html`<span class="tile__days">${g.days.slice(0, 14).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "is-past" : ""} ${day.count ? "has" : ""}"></i>`)}</span>`
+      ),
+      money: tile(
+        "money",
+        money(g.money.spent, currency),
+        g.money.budget !== void 0 ? `${money(Math.max(0, g.money.budget - g.money.spent), currency)} left` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "spent",
+        g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "" : "is-ahead"}" style="--h:${(day.spent / Math.max(...g.days.map((each) => each.spent), 1)).toFixed(3)}"></i>`)}</span>` : ""
+      ),
+      journal: tile(
+        "journal",
+        latest ? html`<span class="tile__quote">${latest.content}</span>` : "A line",
+        latest ? plural2(journey.more.journal, "entry", "entries") : journey.phase === "after" ? "How was it?" : "What stayed with you?"
+      ),
+      rhythm: tile(
+        "rhythm",
+        g.rhythm.habits.length ? `${kept}/${g.rhythm.habits.length}` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length}` : "Rhythm",
+        g.rhythm.habits.length ? "habits today" : g.rhythm.goals.length ? "goals" : "Goals & habits",
+        g.rhythm.habits.length ? html`<span class="tile__dots">${g.rhythm.habits.map((habit) => html`<i class="${habit.status.satisfied ? "is-on" : ""}"></i>`)}</span>` : ""
+      ),
+      company: tile(
+        "company",
+        g.company.people.length || g.company.expected.length ? html`<span class="tile__faces">${[
+          ...g.company.people.map((person2) => ({ name: person2.name, expected: false })),
+          ...g.company.expected.map((person2) => ({ name: person2.name, expected: true }))
+        ].slice(0, 4).map((person2) => html`<i class="${person2.expected ? "is-expected" : ""}" style="--face:${hueOf(person2.name)}">${person2.name.charAt(0).toLocaleUpperCase()}</i>`)}</span>` : g.company.places.length ? `${g.company.places.length}` : "Nobody yet",
+        g.company.people.length || g.company.places.length || g.company.expected.length ? [g.company.people.length ? plural2(g.company.people.length, "person", "people") : "", g.company.expected.length ? `${g.company.expected.length} expected` : "", g.company.places.length ? plural2(g.company.places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet"
+      )
+    };
+    return html`<div class="tiles" aria-label="This journey">${CHAPTERS.map((chapter) => tiles[chapter])}</div>`;
+  }
+  var hueOf = (text) => [...text].reduce((sum2, char) => (sum2 * 31 + char.charCodeAt(0)) % 360, 17);
+  function faceMark(name, expected = false) {
+    return html`<i class="face-mark ${expected ? "is-expected" : ""}" style="--face:${hueOf(name)}" aria-hidden="true">${name.charAt(0).toLocaleUpperCase()}</i>`;
+  }
+  function companyCard(journey) {
+    const { people, places, expected } = journey.glance.company;
+    const sub = people.length || places.length || expected.length ? [people.length ? plural2(people.length, "person", "people") : "", expected.length ? `${expected.length} expected` : "", places.length ? plural2(places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet, where you linger";
+    const href = Routes.tripSection(journey.trip.id, "people");
+    const metFaces = people.slice(0, 8).map((person2) => html`<a class="face" href="${href}" data-key="face-${person2.id}" title="${person2.context ?? person2.name}">
+            <span class="face__avatar" style="--face:${hueOf(person2.name)}" aria-hidden="true">${person2.name.charAt(0).toLocaleUpperCase()}</span>
+            <span class="face__name">${person2.name.split(/\s+/)[0] ?? person2.name}</span>
+        </a>`);
+    const expectedFaces = expected.slice(0, 8).map((person2) => html`<a class="face" href="${href}" data-key="face-${person2.id}" title="${person2.plan}">
+            <span class="face__avatar is-expected" style="--face:${hueOf(person2.name)}" aria-hidden="true">${person2.name.charAt(0).toLocaleUpperCase()}</span>
+            <span class="face__name">${person2.name.split(/\s+/)[0] ?? person2.name}</span>
+            <span class="visually-hidden">, expected ${person2.isToday ? "today" : ""}</span>
+        </a>`);
+    const faces = journey.phase === "before" ? [...expectedFaces, ...metFaces] : [...metFaces, ...expectedFaces];
+    return html`<section class="card chapter chapter--company" id="chapter-company" aria-labelledby="chapter-company-title">
+        ${chapterHead("company", "People & places", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "people")}" aria-label="Open people and places">${icon("arrow", "icon icon--sm")}</a>`)}
+        ${faces.length ? html`<div class="faces">${faces}</div>` : ""}
+        ${places.length ? html`<div class="pins">${places.slice(0, 6).map((place) => html`<a class="pin-chip" href="${Routes.tripSection(journey.trip.id, "people")}" data-key="pin-${place.id}">${icon("pin", "icon icon--xs")}${place.name}</a>`)}</div>` : ""}
+        <form class="quick-line" data-form="company" autocomplete="off">
+            <input name="line" maxlength="300" placeholder="${journey.phase === "before" ? "Someone to meet: meet Ravi friday 5pm" : "Someone you met: Ana - guide at the fort"}" aria-label="Add someone you met, or someone to meet" enterkeyhint="done">
+            <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
+        </form>
+    </section>`;
+  }
+
+  // src/presentation/views/acts.ts
+  var RECORD_ICONS = {
+    thing: "bag",
+    expense: "wallet",
+    payable: "wallet",
+    plan: "calendar",
+    task: "task",
+    prep: "task",
+    person: "pin"
+  };
+  var RECORD_WORDS = {
+    thing: "thing",
+    expense: "spending",
+    payable: "to pay",
+    plan: "plan",
+    task: "to-do",
+    prep: "before you go",
+    person: "plan"
+  };
+  function moment(local, allDay, today) {
+    const day = dayName(local.slice(0, 10), today);
+    if (allDay) return `${day} · all day`;
+    const [hour = 0, minute = 0] = local.slice(11, 16).split(":").map(Number);
+    return `${day} · ${localClock(hour, minute)}`;
+  }
+  function label(change) {
+    switch (change.kind) {
+      case "state":
+        return STATE_WORDS[change.to].replace(/^./, (first) => first.toUpperCase());
+      case "remove":
+        return "Remove";
+      case "rename":
+        return "Rename";
+      case "quantity":
+        return "How many";
+      case "group":
+        return "Move";
+      case "amount":
+        return "Correct";
+      case "done":
+        return "Done";
+      case "when":
+        return "Move";
+      case "met":
+        return "Met";
+      case "paid":
+        return "Paid";
+    }
+  }
+  function changeWords(change, currency, today) {
+    switch (change.kind) {
+      case "state":
+        return `${STATE_WORDS[change.from]} → ${STATE_WORDS[change.to]}`;
+      case "remove":
+        return "taken off";
+      case "rename":
+        return `→ ${change.to}`;
+      case "quantity":
+        return `${change.from} → ${change.to}`;
+      case "group":
+        return `${change.from} → ${change.to}`;
+      case "amount":
+        return `${change.from !== void 0 ? `${money(change.from, currency)} → ` : ""}${money(change.to, currency)}`;
+      case "done":
+        return "ticked";
+      case "when":
+        return `${moment(change.from, false, today)} → ${moment(change.to, change.allDay, today)}`;
+      case "met":
+        return change.plan;
+      case "paid":
+        return change.amount !== void 0 ? `${money(change.amount, currency)}, recorded as spent` : "marked paid";
+    }
+  }
+  function actView(candidate, today) {
+    return {
+      icon: RECORD_ICONS[candidate.record],
+      label: label(candidate.change),
+      body: html`<strong>${candidate.name}</strong><small>${changeWords(candidate.change, candidate.currency, today)}</small>`
+    };
+  }
+  function pickList(candidates, most) {
+    const shown = candidates.slice(0, most);
+    return html`<div class="capture-hint__picks" role="group" aria-label="Which one?">
+        ${shown.map((candidate, index) => html`<button class="capture-hint__or" type="button" data-act="pick" data-index="${String(index)}"><span class="capture-hint__or-word">${label(candidate.change).toLocaleLowerCase()}</span><strong>${candidate.name}</strong><small>${RECORD_WORDS[candidate.record]}</small></button>`)}
+        ${candidates.length > most ? html`<p class="capture-hint__more">${String(candidates.length - most)} more match; add a word to say which</p>` : ""}
+    </div>`;
+  }
+  var todayIn = (timeZone) => Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), timeZone ?? Temporal.systemTimeZone());
+
+  // src/presentation/kinds.ts
+  var KIND_WORDS = {
+    thing: { label: "Pack", icon: "bag" },
+    task: { label: "To do", icon: "task" },
+    event: { label: "Plan", icon: "calendar" },
+    expense: { label: "Spend", icon: "wallet" },
+    note: { label: "Note", icon: "note" },
+    person: { label: "Person", icon: "pin" },
+    rhythm: { label: "Rhythm", icon: "sparkle" },
+    journey: { label: "Journey", icon: "suitcase" },
+    document: { label: "Document", icon: "passport" }
+  };
 
   // src/presentation/ui.ts
   var toastHost = null;
@@ -10615,6 +11152,586 @@
   }
   function emptyNote(title, body) {
     return html`<div class="empty"><p class="empty__title">${title}</p><p class="empty__body">${body}</p></div>`;
+  }
+
+  // src/presentation/capture-bar.ts
+  var EXAMPLES = ["charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "meet Ravi friday 5pm", "stretch daily"];
+  var CaptureBar = class {
+    constructor(deps, host, root) {
+      this.deps = deps;
+      this.host = host;
+      this.habits = /* @__PURE__ */ new Map();
+      /** The journey's records by name, read each time the bar opens, and their index for the reader. */
+      this.kept = /* @__PURE__ */ new Map();
+      /** Your things with their groups: the examples new things are grouped by. */
+      this.examples = [];
+      /** Their names, made once as they arrive, so the reader's knowledge of them is made once too. */
+      this.exampleNames = [];
+      this.trips = [];
+      this.form = root.querySelector("[data-capture]");
+      this.input = root.querySelector("[data-capture-input]");
+      this.hint = root.querySelector("[data-capture-hint]");
+      this.bind();
+    }
+    /** The journey now in view: what the bar keeps lines in, until another is chosen. */
+    setTarget(target) {
+      this.target = target;
+      this.chosenTarget = void 0;
+      this.paintHint();
+    }
+    focus() {
+      this.input.focus();
+    }
+    /** Words put in the bar by a screen ("add to this plan"), and what to do once they are saved. */
+    prefill(text, onSaved) {
+      this.afterCapture = onSaved;
+      this.input.value = text;
+      this.input.focus();
+      this.paintHint();
+    }
+    activeTarget() {
+      return this.chosenTarget === null ? void 0 : this.chosenTarget ?? this.target;
+    }
+    captureContext() {
+      const target = this.activeTarget();
+      const records2 = target ? this.recordsIndex(target.id) : void 0;
+      return {
+        now: /* @__PURE__ */ new Date(),
+        timeZone: target?.timeZone ?? Temporal.systemTimeZone(),
+        ...target ? { habits: this.habits.get(target.id) ?? [] } : { noJourney: true },
+        ...records2 ? { records: records2 } : {},
+        ...this.meaning ? { meaning: this.meaning } : {},
+        ...this.exampleNames.length ? { things: this.exampleNames } : {},
+        ...this.remembered && learningChoice() ? { remembered: this.remembered } : {}
+      };
+    }
+    /** The journey's records, indexed once for as long as they and the word meanings stay the same. */
+    recordsIndex(tripId) {
+      const kept = this.kept.get(tripId);
+      if (!kept) return void 0;
+      if (this.indexed?.key !== tripId || this.indexed.kept !== kept || this.indexed.meaning !== this.meaning) {
+        this.indexed = { key: tripId, kept, meaning: this.meaning, index: indexRecords(kept, this.meaning) };
+      }
+      return this.indexed.index;
+    }
+    /** The journey's records and the word meanings, for the reader, indexed as they arrive. Read again each time the bar opens. */
+    learnRecords() {
+      const target = this.activeTarget();
+      void loadMeaning().then((meaning) => {
+        if (!meaning || this.meaning) return;
+        this.meaning = meaning;
+        this.deps.grouping.configure({ meaning });
+        const current = this.activeTarget();
+        if (current) this.recordsIndex(current.id);
+        if (this.input.value.trim()) this.paintHint();
+      });
+      this.learnCorrections();
+      void this.deps.library.examples().then((items) => {
+        this.examples = items;
+        this.exampleNames = items.map((item) => item.name);
+        if (this.input.value.trim()) this.paintHint();
+      }, () => void 0);
+      if (!target) return;
+      void this.deps.acts.kept(target.id).then((kept) => {
+        this.kept.set(target.id, kept);
+        this.recordsIndex(target.id);
+        if (this.input.value.trim()) this.paintHint();
+      }, () => void 0);
+    }
+    /** The habits of the journey in view, so "did yoga" can be that habit kept. Read again each time the bar opens. */
+    learnHabits() {
+      const target = this.activeTarget();
+      if (!target) return;
+      void this.deps.goalsHabits.catalog(target.id).then((catalog) => {
+        const titles = catalog.habits.map((habit) => habit.title);
+        const before = this.habits.get(target.id) ?? [];
+        this.habits.set(target.id, titles);
+        if (titles.join("\n") !== before.join("\n") && this.input.value.trim()) this.paintHint();
+      }, () => void 0);
+    }
+    /** Your corrections, read again each time the bar opens, with *Learn from my corrections* on. */
+    learnCorrections() {
+      if (!learningChoice()) {
+        this.remembered = void 0;
+        return;
+      }
+      void this.deps.corrections.list().then((corrections) => {
+        this.remembered = rememberCorrections(corrections);
+        if (this.input.value.trim()) this.paintHint();
+      }, () => void 0);
+    }
+    /** The line in the bar, read once by the engine chosen in Settings: the screen only shows what it says. */
+    reading(text = this.input.value, chosenByYou = true) {
+      const engine = READER_ENGINES[readerChoice()] ?? latticeEngine;
+      const chosen = chosenByYou && this.chosenReading?.text === text ? this.chosenReading.intent : void 0;
+      return engine.read(text, { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(this.activeTarget()) }, {
+        ...chosenByYou && this.forcedKind ? { kind: this.forcedKind } : {},
+        ...chosen ? { chosen } : {}
+      });
+    }
+    /** The reading, settled against the records it may name; finding them starts here if it hasn't. */
+    settled(reading) {
+      if (reading.as !== "act") return settle(reading);
+      const key3 = this.actKey(reading.targets);
+      if (this.acting?.key !== key3) {
+        this.acting = { key: key3, act: reading.act };
+        void this.candidatesFor(key3, reading.act, reading.targets).then(() => {
+          if (this.acting?.key === key3) this.paintHint();
+        });
+      }
+      return settle(reading, this.acting?.candidates, this.acting?.picked);
+    }
+    /** An act's records are found once per line, journey and the records the reader chose (which arrive with the journey's records). */
+    actKey(targets) {
+      return `${this.activeTarget()?.id ?? ""}|${this.input.value}|${targets?.join(",") ?? ""}`;
+    }
+    /** The journey a question is about: the one named in it ("in Goa"), else the one in view. */
+    askedAbout(ask) {
+      const named = ask.kind === "go" ? void 0 : ask.tripId;
+      return named ? this.trips.find((trip) => trip.id === named) : this.activeTarget();
+    }
+    askView(ask) {
+      if (ask.kind === "go") return goView(ask, this.trips.find((trip) => trip.id === (ask.tripId ?? this.activeTarget()?.id))?.name);
+      const target = this.askedAbout(ask);
+      if (!target) return ASK_WITHOUT_JOURNEY;
+      const key3 = `${target.id}|${this.input.value}`;
+      if (this.answered?.key !== key3) {
+        void this.deps.journeys.answer(ask, target.id).then((answer) => {
+          this.answered = { key: key3, answer };
+          if (`${this.askedAbout(ask)?.id}|${this.input.value}` === key3) this.paintHint();
+        }, () => void 0);
+        return ASK_LOADING;
+      }
+      return this.answered.answer ? answerView(this.answered.answer, Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), target.timeZone ?? Temporal.systemTimeZone())) : ASK_WITHOUT_JOURNEY;
+    }
+    /** The records an act could mean, found once per line and journey. */
+    async candidatesFor(key3, act, targets) {
+      if (this.acting?.key === key3 && this.acting.candidates) return this.acting.candidates;
+      const target = this.activeTarget();
+      const candidates = target ? await this.deps.acts.candidates(act, target.id, void 0, targets).catch(() => []) : [];
+      if (this.acting?.key !== key3) this.acting = { key: key3, act };
+      this.acting.candidates = candidates;
+      return candidates;
+    }
+    async applyAct(candidate) {
+      const target = this.activeTarget();
+      if (!target) return;
+      try {
+        const outcome = await this.deps.acts.apply(candidate, target.id);
+        haptic([6, 30, 10]);
+        this.learnRecords();
+        this.closeCapture();
+        this.input.blur();
+        toast(outcome.label, {
+          label: "Undo",
+          run: async () => {
+            await outcome.undo();
+            this.host.changed();
+            await this.host.refresh();
+          }
+        }, "good");
+        this.host.changed();
+        await this.host.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+    /** Enter on a question or jump goes where it lives; nothing is saved. */
+    go(ask) {
+      const where = whereTo(ask, this.askedAbout(ask)?.id);
+      if (!where) {
+        this.input.focus();
+        return;
+      }
+      if (where.chapter) {
+        try {
+          sessionStorage.setItem(FOCUS_CHAPTER_KEY, where.chapter);
+        } catch {
+        }
+      }
+      haptic(4);
+      this.closeCapture();
+      this.input.blur();
+      this.deps.router.go(where.hash);
+    }
+    /**
+     * Where new things will go, as saving them will put them: each thing's group, a "?" on those it
+     * isn't sure of; things already kept keep their own group. Nothing when grouping is off.
+     */
+    groupsLine(intent) {
+      const drafts = intent.items ?? [{ name: intent.text, ...intent.category ? { category: intent.category } : {} }];
+      const names = drafts.map((draft) => draft.name);
+      const automatic = this.deps.grouping.automatic;
+      const kept = new Map(this.examples.map((item) => [item.name.toLocaleLowerCase(), item.category]));
+      const guesses2 = this.deps.grouping.groupsFor(names, this.examples);
+      const groups = [];
+      names.forEach((name, index) => {
+        const own = kept.get(name.toLocaleLowerCase());
+        const guess = guesses2[index];
+        const fallback = automatic ? drafts[index]?.category : void 0;
+        const group = own?.trim() || (guess ? `${guess.group}${guess.sure ? "" : "?"}` : fallback);
+        if (group && !groups.includes(group)) groups.push(group);
+      });
+      return groups.length ? groups.join(", ") : void 0;
+    }
+    describe(intent) {
+      const target = this.activeTarget();
+      const zone = target?.timeZone ?? Temporal.systemTimeZone();
+      switch (intent.kind) {
+        case "thing": {
+          const into = intent.group ? void 0 : this.groupsLine(intent);
+          if (intent.items && intent.items.length > 1 || intent.group) {
+            const names = (intent.items ?? []).map((item) => `${item.quantity ? `${item.quantity} ` : ""}${item.name.toLocaleLowerCase()}${item.maybe ? "?" : ""}`);
+            return html`<strong>${intent.group ?? `${names.length} things`}</strong><small>${names.join(", ")}</small>${into ? html`<small class="capture-hint__groups">into ${into}</small>` : ""}`;
+          }
+          return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${into ? html`<small class="capture-hint__groups">${into}</small>` : ""}`;
+        }
+        case "expense":
+          if (intent.budget) return html`<strong>${new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount ?? 0)}</strong><small>for the whole journey</small>`;
+          if (intent.planned) {
+            const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
+            return html`<strong>${intent.text}</strong>${intent.amount !== void 0 ? html`<small>${new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount)}</small>` : ""}${intent.when ? html`<small>by ${dayName(intent.when.slice(0, 10), today)}</small>` : ""}`;
+          }
+          return html`<strong>${intent.amount !== void 0 ? new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount) : "?"}</strong> ${intent.text}${intent.category ? html`<small>${intent.category}</small>` : ""}${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}`;
+        case "event":
+        case "task": {
+          if (!intent.when) return html`<strong>${intent.text}</strong>${intent.kind === "event" ? html`<small>add a time, e.g. “8pm”</small>` : ""}`;
+          const [date = "", time = "12:00"] = intent.when.split("T");
+          const [hour = 12, minute = 0] = time.split(":").map(Number);
+          const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
+          return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : intent.kind === "event" && !intent.until ? " · all day" : ""}</small>${intent.remind ? html`<small>reminder ${reminderWords(intent.remind)} before</small>` : ""}`;
+        }
+        case "note":
+          return html`<strong>${intent.text.length > 48 ? `${intent.text.slice(0, 48)}…` : intent.text}</strong>`;
+        case "rhythm":
+          if (intent.checkIn) return html`<strong>${intent.text}</strong><small>${dayName(intent.when ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>`;
+          return html`<strong>${intent.text}</strong>${intent.cadence && intent.cadence !== "flexible" ? html`<small>${intent.cadence}</small>` : html`<small>for this journey</small>`}`;
+        case "journey":
+          return html`<strong>${intent.text}</strong><small>${intent.when ? dateRange(intent.when, intent.until ?? intent.when) : "from today · add its days, e.g. “12-18 oct”"}</small>`;
+        case "document":
+          return html`<strong>${intent.text}</strong>${intent.reference ? html`<small>${intent.reference}</small>` : ""}${intent.expires ? html`<small>expires ${intent.expires}</small>` : ""}`;
+        case "person": {
+          if (intent.visited) return html`<strong>${intent.place ?? intent.text}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}`;
+          const names = (intent.names ?? [intent.text]).join(" and ");
+          if (intent.contactOnly) return html`<strong>${names}</strong><small>${[intent.phone, intent.email].filter(Boolean).join(" · ")}</small>${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
+          if (!intent.expected) return html`<strong>${names}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
+          const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
+          const [date = "", time = "00:00"] = (intent.when ?? "").split("T");
+          const [hour = 0, minute = 0] = time.split(":").map(Number);
+          return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.remind ? html`<small>reminder ${reminderWords(intent.remind)} before</small>` : ""}`;
+        }
+      }
+    }
+    destination(intent) {
+      if (intent?.kind === "journey") return "Journeys";
+      const target = this.activeTarget();
+      if (intent?.kind === "document" && (!target || ["passport", "insurance", "permit"].includes(intent.documentKind ?? ""))) return "Documents";
+      if (target) return target.name;
+      return intent?.kind === "thing" ? "Your things" : "Inbox";
+    }
+    paintHint() {
+      if (!this.hint) return;
+      const focused = document.activeElement === this.input;
+      this.paintPlus(focused || Boolean(this.input.value));
+      const settled = this.settled(this.reading());
+      if (settled.as === "ask") {
+        const { ask } = settled;
+        const view2 = this.askView(ask);
+        morph(this.hint, html`
+                <div class="capture-hint__guess" data-kind="ask" data-ask="${ask.kind}">
+                    <span class="capture-hint__icon">${icon(view2.icon)}</span>
+                    <span class="capture-hint__what"><span class="capture-hint__kind">${view2.label}</span>${view2.body}</span>
+                    ${ask.kind !== "go" && (ask.tripId || this.trips.length > 1) ? html`<button class="capture-hint__to" type="button" data-act="target" aria-label="Ask about another journey">${icon("route", "icon icon--xs")} ${this.askedAbout(ask)?.name ?? this.destination(void 0)}</button>` : ""}
+                </div>
+                <div class="capture-hint__kinds" role="radiogroup" aria-label="Keep it instead as">
+                    ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind" type="button" role="radio" aria-checked="false" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
+                </div>`);
+        this.hint.hidden = false;
+        return;
+      }
+      if (settled.as === "act") {
+        const { candidates, chosen: chosen2, act } = settled;
+        const target = this.activeTarget();
+        const view2 = chosen2 ? actView(chosen2, todayIn(target?.timeZone)) : void 0;
+        morph(this.hint, html`
+                <div class="capture-hint__guess" data-kind="act" data-act-verb="${act.verb}">
+                    <span class="capture-hint__icon">${icon(view2?.icon ?? "edit")}</span>
+                    <span class="capture-hint__what">${view2 ? html`<span class="capture-hint__kind">${view2.label}</span>${view2.body}` : html`<span class="capture-hint__kind">Which one?</span><strong>${String(candidates.length)} of yours match</strong>`}</span>
+                    <button class="capture-hint__to" type="button" data-act="target" aria-label="Change which journey">${icon("route", "icon icon--xs")} ${this.destination(void 0)}</button>
+                </div>
+                ${chosen2 ? "" : pickList(candidates, MOST_CANDIDATES)}
+                <div class="capture-hint__kinds" role="radiogroup" aria-label="Keep it instead as">
+                    ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind" type="button" role="radio" aria-checked="false" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
+                </div>`);
+        this.hint.hidden = false;
+        return;
+      }
+      const intent = settled.as === "keep" ? settled.intent : void 0;
+      if (!focused && !intent) {
+        this.hint.hidden = true;
+        return;
+      }
+      this.hint.hidden = false;
+      if (!intent) {
+        morph(this.hint, html`<p class="capture-hint__examples">Try ${EXAMPLES.map((example, index) => html`${index ? " · " : ""}<button type="button" class="link" data-act="example" data-text="${example}">${example}</button>`)} · <a class="link" href="#/guide" data-guide="capture">more</a></p>
+                ${this.target || this.trips.length ? html`<button class="capture-hint__to" type="button" data-act="target">${icon("route", "icon icon--xs")} ${this.destination(void 0)}</button>` : ""}`);
+        return;
+      }
+      const base = KIND_WORDS[intent.kind];
+      const named = intent.budget ? { ...base, label: "Budget" } : intent.checkIn ? { ...base, label: "Kept" } : intent.visited ? { ...base, label: "Visited" } : intent.planned ? { ...base, label: "To pay" } : intent.beforeTrip ? { ...base, label: "Before you go" } : intent.acquired ? { ...base, label: "Bought here" } : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" } : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" } : intent.kind === "person" ? { ...base, label: intent.contactOnly ? "Contact" : intent.expected ? "To meet" : "Met" } : base;
+      const kind = intent.unsure ? { ...named, label: `${named.label}?` } : named;
+      const other = this.forcedKind ? void 0 : intent.alternative;
+      morph(this.hint, html`
+            <div class="capture-hint__guess" data-kind="${intent.kind}">
+                <span class="capture-hint__icon">${icon(kind.icon)}</span>
+                <span class="capture-hint__what"><span class="capture-hint__kind">${kind.label}</span>${this.describe(intent)}</span>
+                <button class="capture-hint__to" type="button" data-act="target" aria-label="Change where this goes">${icon("route", "icon icon--xs")} ${this.destination(intent)}</button>
+            </div>
+            ${other ? html`<button class="capture-hint__or" type="button" data-act="reading" data-kind="${other.kind}"><span class="capture-hint__or-word">${other.kind === intent.kind ? "or" : `or ${KIND_WORDS[other.kind].label.toLocaleLowerCase()}`}</span>${this.describe(other)}</button>` : ""}
+            <div class="capture-hint__kinds" role="radiogroup" aria-label="Save as">
+                ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind ${option === intent.kind ? "is-on" : ""}" type="button" role="radio" aria-checked="${option === intent.kind ? "true" : "false"}" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
+            </div>`);
+      const chosen = this.hint.querySelector(".chip--kind.is-on");
+      const row = chosen?.parentElement;
+      if (chosen && row && (chosen.offsetLeft < row.scrollLeft || chosen.offsetLeft + chosen.offsetWidth > row.scrollLeft + row.clientWidth)) {
+        row.scrollTo({ left: chosen.offsetLeft - 12, behavior: reducedMotion() ? "auto" : "smooth" });
+      }
+    }
+    /** The + opens the bar; while it's open the + turns into ×, to clear and close. */
+    paintPlus(open) {
+      const plus = this.form.querySelector('[data-act="plus"]');
+      const form2 = this.form;
+      if (!plus) return;
+      form2.classList.toggle("is-open", open);
+      plus.setAttribute("aria-label", open ? "Clear and close" : "Add something");
+    }
+    closeCapture() {
+      this.acting = void 0;
+      this.input.value = "";
+      this.forcedKind = void 0;
+      this.chosenReading = void 0;
+      this.afterCapture = void 0;
+      this.chosenTarget = void 0;
+      this.input.blur();
+      delete document.documentElement.dataset.capturing;
+      this.paintHint();
+    }
+    async cycleTarget() {
+      const catalog = await this.deps.trips.catalog("all");
+      this.trips = catalog.items;
+      const options = [...this.trips, null];
+      const current = this.activeTarget();
+      const index = options.findIndex((option) => (option?.id ?? null) === (current?.id ?? null));
+      this.chosenTarget = options[(index + 1) % options.length] ?? null;
+      haptic(4);
+      this.paintHint();
+    }
+    bind() {
+      const form2 = this.form;
+      this.input.addEventListener("input", () => {
+        if (!this.input.value.trim()) this.forcedKind = void 0;
+        this.paintHint();
+      });
+      this.input.addEventListener("paste", (event) => {
+        const pasted = event.clipboardData?.getData("text/plain") ?? "";
+        if (!/[\r\n]/.test(pasted)) return;
+        event.preventDefault();
+        const lines = pasted.split(/\r?\n/).map((line) => line.replace(/^\s*[-*•]\s+/, "").trim()).filter(Boolean);
+        const start = this.input.selectionStart ?? this.input.value.length;
+        const end = this.input.selectionEnd ?? start;
+        const text = lines.join(", ");
+        this.input.value = `${this.input.value.slice(0, start)}${text}${this.input.value.slice(end)}`.slice(0, this.input.maxLength > 0 ? this.input.maxLength : void 0);
+        this.input.setSelectionRange(start + text.length, start + text.length);
+        this.input.dispatchEvent(new Event("input"));
+      });
+      this.input.addEventListener("focus", () => {
+        document.documentElement.dataset.capturing = "";
+        this.answered = void 0;
+        this.acting = void 0;
+        this.learnHabits();
+        this.learnRecords();
+        this.paintHint();
+      });
+      this.input.addEventListener("blur", () => {
+        window.setTimeout(() => {
+          if (this.hint.contains(document.activeElement) || document.activeElement === this.input) return;
+          delete document.documentElement.dataset.capturing;
+          this.paintHint();
+        }, 120);
+      });
+      this.input.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") this.closeCapture();
+      });
+      this.hint.addEventListener("pointerdown", (event) => {
+        if (closestAction(event)) event.preventDefault();
+      });
+      this.hint.addEventListener("click", (event) => {
+        const action = closestAction(event);
+        if (!action) return;
+        if (action.dataset.act === "kind") {
+          this.forcedKind = action.dataset.kind;
+          this.chosenReading = void 0;
+          haptic(4);
+          this.paintHint();
+        }
+        if (action.dataset.act === "pick" && this.acting) {
+          this.acting.picked = Number(action.dataset.index);
+          haptic(4);
+          this.paintHint();
+        }
+        if (action.dataset.act === "reading") {
+          const settled = this.settled(this.reading());
+          const other = settled.as === "keep" ? settled.intent.alternative : void 0;
+          if (other) this.chosenReading = { text: this.input.value, intent: other };
+          haptic(4);
+          this.paintHint();
+        }
+        if (action.dataset.act === "example") {
+          this.input.value = action.dataset.text ?? "";
+          this.paintHint();
+        }
+        if (action.dataset.act === "target") void this.cycleTarget();
+        this.input.focus();
+      });
+      form2.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void this.save();
+      });
+      const plus = form2.querySelector('[data-act="plus"]');
+      plus.addEventListener("pointerdown", (event) => {
+        if (form2.classList.contains("is-open")) event.preventDefault();
+      });
+      plus.addEventListener("click", () => {
+        haptic(4);
+        if (form2.classList.contains("is-open")) this.closeCapture();
+        else this.input.focus();
+      });
+      form2.addEventListener("click", (event) => {
+        if (event.target === form2) this.input.focus();
+      });
+    }
+    async save() {
+      const reading = this.reading();
+      const candidates = reading.as === "act" ? await this.candidatesFor(this.actKey(reading.targets), reading.act, reading.targets) : void 0;
+      const settled = settle(reading, candidates, this.acting?.picked);
+      if (settled.as === "ask") {
+        this.go(settled.ask);
+        return;
+      }
+      if (settled.as === "act") {
+        if (settled.chosen) await this.applyAct(settled.chosen);
+        else {
+          this.paintHint();
+          this.input.focus();
+        }
+        return;
+      }
+      const intent = settled.as === "keep" ? settled.intent : void 0;
+      if (!intent) {
+        this.input.focus();
+        return;
+      }
+      const original = this.input.value;
+      const target = this.activeTarget();
+      const own = learningChoice() && (this.forcedKind || this.chosenReading) ? settle(this.reading(original, false)) : void 0;
+      const guessed = own?.as === "keep" ? own.intent.kind : void 0;
+      try {
+        const outcome = await this.deps.capture.save(intent, target?.id, original);
+        if (guessed && guessed !== intent.kind) void this.deps.corrections.record({ text: original, kind: intent.kind, guessed }).then(() => this.learnCorrections(), () => void 0);
+        haptic([6, 30, 10]);
+        this.learnRecords();
+        if (this.input.value === original) {
+          this.input.value = "";
+          this.forcedKind = void 0;
+          this.chosenReading = void 0;
+        }
+        this.paintHint();
+        const after = this.afterCapture;
+        this.afterCapture = void 0;
+        await after?.();
+        toast(outcome.label, outcome.tripId && !this.host.onJourneyPage() ? { label: "Open", run: () => this.deps.router.go(Routes.trip(outcome.tripId ?? "")) } : void 0, "good");
+        this.host.changed();
+        await this.host.refresh();
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+  };
+  function reminderWords(minutes) {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return [hours ? `${hours} h` : "", rest ? `${rest} min` : ""].filter(Boolean).join(" ");
+  }
+
+  // src/presentation/shortcut.ts
+  var SHORTCUTS = [
+    { choice: "things", label: "Things", icon: "bag", hint: "Pack, tick, leave nothing behind" },
+    { choice: "people", label: "People & places", icon: "pin", hint: "Who you'll meet and who you met" },
+    { choice: "journal", label: "Journal & rhythm", icon: "note", hint: "Today's words and habits" }
+  ];
+  var KEY3 = "ayana.shortcut";
+  var SHORTCUT_EVENT = "ayana:shortcutchange";
+  function readShortcut() {
+    try {
+      const value = localStorage.getItem(KEY3);
+      return value === "people" || value === "journal" ? value : "things";
+    } catch {
+      return "things";
+    }
+  }
+  function writeShortcut(choice) {
+    try {
+      localStorage.setItem(KEY3, choice);
+    } catch {
+    }
+    remembered2 = choice;
+    window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: choice }));
+  }
+  var remembered2;
+  function shortcut() {
+    remembered2 ?? (remembered2 = readShortcut());
+    return remembered2;
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", (event) => {
+      if (event.key !== KEY3) return;
+      remembered2 = void 0;
+      window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: shortcut() }));
+    });
+  }
+  function marksFor(journey) {
+    const habits = journey.glance.rhythm.habits;
+    return {
+      things: { done: journey.things.done.length, total: journey.things.total },
+      ...journey.temporal === "active" && habits.length ? { habits: { done: habits.filter(({ status }) => status.satisfied).length, total: habits.length } } : {},
+      expectedToday: journey.glance.company.expected.some((person2) => person2.isToday)
+    };
+  }
+
+  // src/presentation/device.ts
+  var query = (media) => typeof window !== "undefined" ? window.matchMedia?.(media) : void 0;
+  var MOUSE = query("(hover: hover) and (pointer: fine)");
+  var TABLET = query("(min-width: 760px)");
+  var DESKTOP = query("(min-width: 1100px)");
+  function mouseFirst() {
+    return MOUSE?.matches ?? false;
+  }
+  function wideScreen() {
+    return TABLET?.matches ?? false;
+  }
+  function spreadColumns() {
+    return DESKTOP?.matches ? 4 : TABLET?.matches ? 3 : 2;
+  }
+  function whenLayoutChanges(root, repaint) {
+    const lists = [MOUSE, TABLET, DESKTOP].filter((list) => Boolean(list));
+    const listener = () => {
+      if (!root.isConnected) {
+        lists.forEach((list) => list.removeEventListener("change", listener));
+        return;
+      }
+      repaint();
+    };
+    lists.forEach((list) => list.addEventListener("change", listener));
   }
 
   // src/presentation/switcher.ts
@@ -10797,77 +11914,6 @@
         if (tip2.isConnected) leave();
       }, 6500);
     }, 2500);
-  }
-
-  // src/presentation/format.ts
-  var noon = (date) => Temporal.isoDateAtNoon(date);
-  var numberFormats = /* @__PURE__ */ new Map();
-  function numberFormat(options) {
-    const key3 = JSON.stringify(options);
-    let cached = numberFormats.get(key3);
-    if (!cached) {
-      cached = new Intl.NumberFormat(void 0, options);
-      numberFormats.set(key3, cached);
-    }
-    return cached;
-  }
-  function money(amount, currency) {
-    const whole = Math.abs(amount % 1) < 5e-3;
-    try {
-      return numberFormat({ style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(amount);
-    } catch {
-      return `${currency} ${amount.toFixed(whole ? 0 : 2)}`;
-    }
-  }
-  function dateRange(start, end) {
-    const format = Temporal.formatter(void 0, { day: "numeric", month: "short", year: "numeric" });
-    try {
-      const ranged = format;
-      return start === end ? format.format(noon(start)) : ranged.formatRange(noon(start), noon(end));
-    } catch {
-      return `${format.format(noon(start))} – ${format.format(noon(end))}`;
-    }
-  }
-  function dayName(date, today) {
-    const distance = Temporal.dayDistance(today, date);
-    if (distance === 0) return "Today";
-    if (distance === 1) return "Tomorrow";
-    if (distance === -1) return "Yesterday";
-    const options = distance > 0 && distance < 7 ? { weekday: "long" } : { weekday: "short", day: "numeric", month: "short" };
-    return Temporal.formatter(void 0, options).format(noon(date));
-  }
-  function clock(instant, timeZone) {
-    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(instant));
-  }
-  function localClock(hour, minute) {
-    const date = new Date(2e3, 0, 1, hour, minute);
-    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit" }).format(date);
-  }
-  function until(instant, now = /* @__PURE__ */ new Date()) {
-    const minutes = Math.round((new Date(instant).getTime() - now.getTime()) / 6e4);
-    if (minutes < -1) return "now";
-    if (minutes < 1) return "now";
-    if (minutes < 60) return `in ${minutes} min`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) {
-      const rest = minutes % 60;
-      return rest && hours < 4 ? `in ${hours} h ${rest} min` : `in ${hours} h`;
-    }
-    return "";
-  }
-  function ago(instant, now = /* @__PURE__ */ new Date()) {
-    const minutes = Math.round((now.getTime() - new Date(instant).getTime()) / 6e4);
-    if (minutes < 1) return "just now";
-    if (minutes < 60) return `${minutes} min ago`;
-    const hours = Math.round(minutes / 60);
-    if (hours < 24) return `${hours} h ago`;
-    const days = Math.round(hours / 24);
-    if (days === 1) return "yesterday";
-    if (days < 7) return `${days} days ago`;
-    return Temporal.formatter(void 0, { day: "numeric", month: "short" }).format(new Date(instant));
-  }
-  function plural2(count, one, many = `${one}s`) {
-    return `${count} ${count === 1 ? one : many}`;
   }
 
   // src/presentation/sky.ts
@@ -11153,281 +12199,6 @@
       });
     }
   };
-
-  // src/presentation/views/chapters.ts
-  var CHAPTERS = ["days", "company", "money", "things", "rhythm", "journal"];
-  function chapterOrder(journey) {
-    const lead = journey.phase === "before" || journey.phase === "return" ? "things" : journey.phase === "after" ? "journal" : void 0;
-    return lead ? [lead, ...CHAPTERS.filter((chapter) => chapter !== lead)] : [...CHAPTERS];
-  }
-  var CHAPTER_META = {
-    things: { label: "Things", icon: "bag" },
-    days: { label: "Days", icon: "calendar" },
-    money: { label: "Money", icon: "wallet" },
-    journal: { label: "Journal", icon: "note" },
-    rhythm: { label: "Rhythm", icon: "sparkle" },
-    company: { label: "People", icon: "pin" }
-  };
-  function chapterIndex(journey, order) {
-    const g = journey.glance;
-    const currency = journey.money.settings.currency;
-    const habitsKept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
-    const things = journey.things;
-    const thingsWord = { pack: "packed", away: "with you", return: "for home", home: "home" };
-    const planned = g.days.filter((day) => !day.isPast).reduce((sum2, day) => sum2 + day.count, 0);
-    const next = journey.next;
-    const detail = {
-      things: things.total ? `${things.done.length}/${things.total} ${thingsWord[things.mode]}` : "",
-      days: next?.at && !next.allDay && next.timeZone ? `next ${clock(next.at, next.timeZone)}` : planned ? `${planned} planned` : "",
-      money: g.money.spent ? `${money(g.money.spent, currency)} spent` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "",
-      journal: journey.more.journal ? plural2(journey.more.journal, "entry", "entries") : "",
-      rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length} today` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length} goals` : "",
-      company: g.company.expected.some((person2) => person2.isToday) ? "someone today" : journey.phase === "before" && g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.people.length ? `${g.company.people.length} met` : g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.places.length ? plural2(g.company.places.length, "place") : ""
-    };
-    return html`<nav class="chapters" aria-label="Parts of this journey">
-        ${order.map((chapter) => html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="${chapter}" data-key="chapter-${chapter}">
-            ${icon(CHAPTER_META[chapter].icon, "icon icon--sm")}<span>${CHAPTER_META[chapter].label}</span>${detail[chapter] ? html`<small>${detail[chapter]}</small>` : ""}
-        </button>`)}
-    </nav>`;
-  }
-  function chapterHead(chapter, title, sub, action) {
-    return html`<header class="chapter__head">
-        <span class="chapter__medal" aria-hidden="true">${icon(CHAPTER_META[chapter].icon, "icon icon--sm")}</span>
-        <div class="chapter__titles">
-            <h2 class="card__title" id="chapter-${chapter}-title">${title}</h2>
-            <p class="card__sub">${sub}</p>
-        </div>
-        ${action ?? ""}
-    </header>`;
-  }
-  var WEEKDAY2 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  var weekday = (date) => WEEKDAY2[(/* @__PURE__ */ new Date(`${date}T12:00:00Z`)).getUTCDay()] ?? "";
-  function defaultDay(journey) {
-    const days = ribbonDays(journey);
-    return days.find((day) => day.isToday)?.date ?? days.find((day) => day.count > 0)?.date ?? days[0]?.date ?? journey.today;
-  }
-  function ribbonDays(journey) {
-    const ahead = journey.glance.days.filter((day) => !day.isPast);
-    const known = new Set(ahead.map((day) => day.date));
-    const extra = journey.timeline.filter((group) => group.key === "day" && group.date && !known.has(group.date)).map((group) => ({ date: group.date ?? journey.today, count: group.entries.length, spent: 0, isToday: group.date === journey.today, isPast: false }));
-    const days = [...ahead, ...extra].sort((a, b) => a.date.localeCompare(b.date));
-    return days.length ? days : journey.glance.days.slice(-1);
-  }
-  function daysCard(journey, selected) {
-    const days = ribbonDays(journey);
-    const currency = journey.money.settings.currency;
-    const dayGroup = journey.timeline.find((group) => group.key === "day" && group.date === selected);
-    const loose = (key3) => journey.timeline.find((group) => group.key === key3);
-    const next = journey.next;
-    const left = days.filter((day) => !day.isToday).length;
-    const sub = next ? html`Next · ${next.title}${next.at && !next.allDay ? html` <span class="card__sub-soft">${until(next.at) || ""}</span>` : ""}` : journey.phase === "after" ? "The journey is done" : journey.timeline.length ? "All caught up" : "Nothing planned yet";
-    return html`<section class="card chapter chapter--days" id="chapter-days" aria-labelledby="chapter-days-title">
-        ${chapterHead("days", "Days", sub, journey.phase === "away" && left ? html`<span class="chapter__aside">${plural2(left, "day")} left</span>` : void 0)}
-        ${days.length > 1 ? html`<div class="ribbon" role="tablist" aria-label="Days">
-            ${days.map((day) => html`<button class="ribbon__day ${day.date === selected ? "is-on" : ""} ${day.isToday ? "is-today" : ""}" type="button" role="tab"
-                aria-selected="${day.date === selected ? "true" : "false"}" data-act="day" data-date="${day.date}" data-key="day-${day.date}"
-                aria-label="${dayName(day.date, journey.today)}${day.count ? `, ${plural2(day.count, "thing")}` : ""}">
-                <small>${day.isToday ? "Today" : weekday(day.date)}</small>
-                <strong>${Number(day.date.slice(8))}</strong>
-                <span class="ribbon__dots" aria-hidden="true">${Array.from({ length: Math.min(day.count, 3) }, () => html`<i></i>`)}</span>
-            </button>`)}
-        </div>` : ""}
-        ${loose("overdue") ? looseEnds("Overdue", loose("overdue"), currency, true) : ""}
-        ${rail(journey, selected, dayGroup?.entries ?? [], currency)}
-        ${loose("before") ? looseEnds("Before you go", loose("before"), currency) : ""}
-        ${loose("anytime") ? looseEnds("Anytime", loose("anytime"), currency) : ""}
-    </section>`;
-  }
-  function looseEnds(label2, group, currency, urgent = false) {
-    if (!group) return html``;
-    return html`<div class="loose" data-key="loose-${group.key}">
-        <p class="loose__label ${urgent ? "is-urgent" : ""}">${label2}</p>
-        <ul class="loose__list" role="list">${group.entries.map((entry) => momentRow(entry, currency))}</ul>
-    </div>`;
-  }
-  function rail(journey, date, entries, currency) {
-    const isToday = date === journey.today;
-    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-    const nowIndex = isToday ? entries.findIndex((entry) => !entry.allDay && entry.at !== void 0 && entry.at > nowIso) : -1;
-    const rows2 = entries.map((entry) => momentRow(entry, currency, true));
-    if (isToday && entries.length) rows2.splice(nowIndex === -1 ? rows2.length : nowIndex, 0, html`<li class="rail__now" data-key="now" aria-label="Now"><span>now</span></li>`);
-    return html`<div class="rail-wrap" data-key="rail-${date}">
-        ${entries.length ? html`<ol class="rail" role="list">${rows2}</ol>` : html`<p class="rail__empty">${isToday ? "Nothing planned today." : `A free ${weekday(date)}.`} Type a plan into <strong>+</strong>, like <em>dinner 8pm</em>.</p>`}
-    </div>`;
-  }
-  function momentRow(entry, currency, onRail = false) {
-    const time = entry.kind === "payment" ? entry.amount !== void 0 ? money(entry.amount, currency) : "" : entry.span && entry.allDay ? `${entry.span.day} of ${entry.span.of}` : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
-    const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
-    return html`<li class="moment moment--${entry.kind} ${entry.done ? "is-done" : ""} ${onRail ? "moment--rail" : ""}" data-key="${entry.kind}-${entry.id}">
-        ${onRail ? html`<span class="moment__clock">${time || (entry.allDay ? "all day" : "")}</span>` : ""}
-        <button class="moment__tick" type="button" data-act="complete" data-kind="${entry.kind}" data-id="${entry.id}" data-done="${entry.done ? "1" : "0"}" aria-pressed="${entry.done ? "true" : "false"}" aria-label="${entry.done ? "Mark not done" : entry.kind === "payment" ? "Mark paid" : "Mark done"}: ${entry.title}">
-            <span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>
-        </button>
-        <button class="moment__body" type="button" data-act="open-moment" data-kind="${entry.kind}" data-id="${entry.id}">
-            ${onRail ? glyph ? html`<span class="moment__time">${glyph}</span>` : "" : html`<span class="moment__time">${time || glyph}</span>`}
-            <span class="moment__title">${entry.title}</span>
-            ${entry.people?.length ? html`<span class="moment__faces" aria-label="${entry.people.map((person2) => `${person2.name}${person2.met ? "" : ", not met yet"}`).join("; ")}">${entry.people.slice(0, 4).map((person2) => faceMark(person2.name, !person2.met))}</span>` : ""}
-            ${entry.location ? html`<span class="moment__where">${icon("pin", "icon icon--xs")}${entry.location}</span>` : ""}
-        </button>
-    </li>`;
-  }
-  function moneyCard(journey) {
-    const g = journey.glance.money;
-    const currency = journey.money.settings.currency;
-    const remaining = g.budget !== void 0 ? g.budget - g.spent : void 0;
-    const sub = remaining !== void 0 ? remaining < 0 ? html`<span class="is-over">${money(-remaining, currency)} over budget</span>` : `${money(remaining, currency)} left of ${money(g.budget ?? 0, currency)}` : g.spent ? `Spent over ${plural2(journey.glance.days.filter((day) => day.spent > 0).length, "day")}` : "Log spending, or set a budget";
-    const spentCategories = g.categories.filter((category) => category.amount > 0);
-    const scale = Math.max(g.spent, g.budget ?? 0) || 1;
-    const days = journey.glance.days.length <= 21 ? journey.glance.days : journey.glance.days.filter((day) => day.spent > 0 || day.isToday);
-    const peak = Math.max(...days.map((day) => day.spent), 1);
-    return html`<section class="card chapter chapter--money ${remaining !== void 0 && remaining < 0 ? "is-over" : ""}" id="chapter-money" aria-labelledby="chapter-money-title">
-        ${chapterHead("money", "Money", sub, html`<button class="icon-btn icon-btn--sm" type="button" data-act="money" aria-label="Open money">${icon("arrow", "icon icon--sm")}</button>`)}
-        <button class="purse" type="button" data-act="money" aria-label="Open money: ${money(g.spent, currency)} spent">
-            <span class="purse__figure">${money(g.spent, currency)}<small>spent</small></span>
-            ${spentCategories.length || g.budget !== void 0 ? html`<span class="spendbar" aria-hidden="true">
-                ${spentCategories.map((category, index) => html`<i style="flex-grow:${category.amount / scale};--shift:${index * 47}"></i>`)}
-                ${remaining !== void 0 && remaining > 0 ? html`<i class="spendbar__rest" style="flex-grow:${remaining / scale}"></i>` : ""}
-            </span>` : ""}
-            ${spentCategories.length ? html`<span class="purse__legend">${spentCategories.slice(0, 3).map((category, index) => html`<span style="--shift:${index * 47}"><i></i>${category.name} <b>${money(category.amount, currency)}</b></span>`)}</span>` : ""}
-            ${g.spent > 0 && days.length > 1 ? html`<span class="spenddays" aria-hidden="true">
-                ${days.map((day) => html`<span class="spenddays__day ${day.isToday ? "is-today" : ""} ${day.isPast || day.isToday ? "" : "is-ahead"}"><i style="--h:${(day.spent / peak).toFixed(3)}"></i><small>${weekday(day.date).charAt(0)}</small></span>`)}
-            </span>` : ""}
-            ${g.toPay ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${money(g.toPay, currency)} still to pay</span>` : ""}
-        </button>
-    </section>`;
-  }
-  function journalCard(journey) {
-    const entries = [...journey.pinned, ...journey.notes.filter((note) => !journey.pinned.some((pinned) => pinned.id === note.id))].slice(0, 2);
-    const count = journey.more.journal;
-    const when2 = (instant) => dayName(Temporal.instantToTripLocal(instant, journey.trip.timeZone).slice(0, 10), journey.today);
-    const sub = count ? plural2(count, "entry", "entries") : journey.phase === "after" ? "How was it?" : "A line a day is plenty";
-    return html`<section class="card chapter chapter--journal" id="chapter-journal" aria-labelledby="chapter-journal-title">
-        ${chapterHead("journal", "Journal", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "journal")}" aria-label="Open journal">${icon("arrow", "icon icon--sm")}</a>`)}
-        ${entries.length ? html`<div class="leaf">
-            ${entries.map((entry, index) => html`<a class="leaf__entry ${index === 0 ? "is-first" : ""}" href="${Routes.tripSection(journey.trip.id, "journal")}" data-key="leaf-${entry.id}">
-                <p>${entry.content}</p><small>${entry.pinnedToToday ? html`${icon("sparkle", "icon icon--xs")} ` : ""}${when2(entry.occurredAt)}</small>
-            </a>`)}
-        </div>` : ""}
-        <form class="quick-line" data-form="journal" autocomplete="off">
-            <input name="line" maxlength="2000" placeholder="${journey.phase === "after" ? "What will you remember?" : "What stayed with you today?"}" aria-label="Write in the journal" enterkeyhint="send">
-            <button class="icon-btn icon-btn--sm" type="submit" aria-label="Keep it">${icon("arrow", "icon icon--sm")}</button>
-        </form>
-    </section>`;
-  }
-  function rhythmCard(journey) {
-    const { habits, goals } = journey.glance.rhythm;
-    const active = journey.temporal === "active";
-    const kept = habits.filter((habit) => habit.status.satisfied).length;
-    const sub = habits.length || goals.length ? [habits.length ? `${kept} of ${plural2(habits.length, "habit")} ${active ? "today" : ""}`.trim() : "", goals.length ? `${goals.filter((goal) => goal.done).length}/${goals.length} goals` : ""].filter(Boolean).join(" · ") : "A goal to reach, a habit to keep";
-    return html`<section class="card chapter chapter--rhythm" id="chapter-rhythm" aria-labelledby="chapter-rhythm-title">
-        ${chapterHead("rhythm", "Rhythm", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "rhythm")}" aria-label="Open rhythm">${icon("arrow", "icon icon--sm")}</a>`)}
-        ${habits.length ? html`<ul class="beats" role="list">${habits.map(({ status, days }) => html`<li class="beat ${status.satisfied ? "is-kept" : ""}" data-key="beat-${status.habit.id}">
-            <button class="moment__tick" type="button" data-act="habit" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" aria-pressed="${status.satisfied ? "true" : "false"}" ${active ? "" : "disabled"} aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
-            <span class="beat__title">${status.habit.title}<small>${status.habit.cadence === "daily" ? "daily" : status.habit.cadence === "weekly" ? "weekly" : "when it fits"}</small></span>
-            ${days.length ? html`<span class="beat__dots" aria-label="${days.filter(Boolean).length} of ${days.length} days kept">${days.slice(-10).map((keptDay) => html`<i class="${keptDay ? "is-on" : ""}"></i>`)}</span>` : ""}
-        </li>`)}</ul>` : ""}
-        ${goals.length ? html`<ul class="loose__list" role="list">${goals.slice(0, 4).map((goal) => html`<li class="moment ${goal.done ? "is-done" : ""}" data-key="goal-${goal.id}">
-            <button class="moment__tick" type="button" data-act="complete" data-kind="goal" data-id="${goal.id}" data-done="${goal.done ? "1" : "0"}" aria-pressed="${goal.done ? "true" : "false"}" aria-label="${goal.done ? "Reopen" : "Done"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
-            <a class="moment__body" href="${Routes.tripSection(journey.trip.id, "rhythm")}"><span class="moment__title">${goal.title}</span></a>
-        </li>`)}</ul>` : ""}
-        <form class="quick-line" data-form="rhythm" autocomplete="off">
-            <input name="line" maxlength="180" placeholder="${habits.length || goals.length ? "Another… (end with daily for a habit)" : "See the sunrise · stretch daily"}" aria-label="Add a goal, or a habit ending in daily or weekly" enterkeyhint="done">
-            <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
-        </form>
-    </section>`;
-  }
-  var FOCUS_CHAPTER_KEY = "ayana.focus-chapter";
-  var FOCUS_GROUP_KEY = "ayana.focus-group";
-  function homeTiles(journey) {
-    const g = journey.glance;
-    const currency = journey.money.settings.currency;
-    const things = journey.things;
-    const tile = (chapter, value, detail, visual = "", action = "") => html`
-        <article class="tile tile--${chapter}" data-key="tile-${chapter}">
-            <a class="tile__link" href="${Routes.trip(journey.trip.id)}" data-chapter="${chapter}">
-                <span class="tile__label">${icon(CHAPTER_META[chapter].icon, "icon icon--xs")} ${CHAPTER_META[chapter].label}</span>
-                <span class="tile__value">${value}</span>
-                <span class="tile__detail">${detail}</span>
-                ${visual}
-            </a>
-            ${action}
-        </article>`;
-    const sweepFor = { pack: "Pack one by one", away: "Leaving? Check", return: "Pack for home", home: "Unpack" };
-    const sweepLabel = sweepFor[things.mode];
-    const showSweep = journey.packing.entries.length > 0 && (things.mode === "away" || things.pending.length > 0);
-    const kept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
-    const latest = journey.pinned[0] ?? journey.notes[0];
-    const next = journey.next;
-    const tiles = {
-      things: tile(
-        "things",
-        journey.packing.entries.length ? `${things.done.length}/${things.total}` : "Empty",
-        journey.packing.entries.length ? things.mode === "pack" ? "packed" : things.mode === "away" ? "with you" : things.mode === "return" ? "packed for home" : "home" : "Start the list",
-        journey.packing.entries.length ? html`<span class="tile__suitcase">${things.groups.filter((group) => group.total).map((group) => html`<i style="flex-grow:${group.total};--fill:${(group.done / group.total).toFixed(3)}"></i>`)}</span>` : "",
-        showSweep && sweepLabel ? html`<button class="tile__act" type="button" data-act="sweep" data-mode="${things.mode}">${sweepLabel}</button>` : ""
-      ),
-      days: tile(
-        "days",
-        next ? html`<span class="tile__title">${next.title}</span>` : g.days.some((day) => day.count) ? "Caught up" : "Open",
-        next?.at ? `${next.allDay ? dayName(Temporal.instantToTripLocal(next.at, journey.trip.timeZone).slice(0, 10), journey.today) : `${clock(next.at, next.timeZone ?? journey.trip.timeZone)} · ${until(next.at) || "now"}`}` : journey.phase === "away" ? `${plural2(g.days.filter((day) => !day.isPast && !day.isToday).length, "day")} left` : "Nothing planned",
-        html`<span class="tile__days">${g.days.slice(0, 14).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "is-past" : ""} ${day.count ? "has" : ""}"></i>`)}</span>`
-      ),
-      money: tile(
-        "money",
-        money(g.money.spent, currency),
-        g.money.budget !== void 0 ? `${money(Math.max(0, g.money.budget - g.money.spent), currency)} left` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "spent",
-        g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "" : "is-ahead"}" style="--h:${(day.spent / Math.max(...g.days.map((each) => each.spent), 1)).toFixed(3)}"></i>`)}</span>` : ""
-      ),
-      journal: tile(
-        "journal",
-        latest ? html`<span class="tile__quote">${latest.content}</span>` : "A line",
-        latest ? plural2(journey.more.journal, "entry", "entries") : journey.phase === "after" ? "How was it?" : "What stayed with you?"
-      ),
-      rhythm: tile(
-        "rhythm",
-        g.rhythm.habits.length ? `${kept}/${g.rhythm.habits.length}` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length}` : "Rhythm",
-        g.rhythm.habits.length ? "habits today" : g.rhythm.goals.length ? "goals" : "Goals & habits",
-        g.rhythm.habits.length ? html`<span class="tile__dots">${g.rhythm.habits.map((habit) => html`<i class="${habit.status.satisfied ? "is-on" : ""}"></i>`)}</span>` : ""
-      ),
-      company: tile(
-        "company",
-        g.company.people.length || g.company.expected.length ? html`<span class="tile__faces">${[
-          ...g.company.people.map((person2) => ({ name: person2.name, expected: false })),
-          ...g.company.expected.map((person2) => ({ name: person2.name, expected: true }))
-        ].slice(0, 4).map((person2) => html`<i class="${person2.expected ? "is-expected" : ""}" style="--face:${hueOf(person2.name)}">${person2.name.charAt(0).toLocaleUpperCase()}</i>`)}</span>` : g.company.places.length ? `${g.company.places.length}` : "Nobody yet",
-        g.company.people.length || g.company.places.length || g.company.expected.length ? [g.company.people.length ? plural2(g.company.people.length, "person", "people") : "", g.company.expected.length ? `${g.company.expected.length} expected` : "", g.company.places.length ? plural2(g.company.places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet"
-      )
-    };
-    return html`<div class="tiles" aria-label="This journey">${CHAPTERS.map((chapter) => tiles[chapter])}</div>`;
-  }
-  var hueOf = (text) => [...text].reduce((sum2, char) => (sum2 * 31 + char.charCodeAt(0)) % 360, 17);
-  function faceMark(name, expected = false) {
-    return html`<i class="face-mark ${expected ? "is-expected" : ""}" style="--face:${hueOf(name)}" aria-hidden="true">${name.charAt(0).toLocaleUpperCase()}</i>`;
-  }
-  function companyCard(journey) {
-    const { people, places, expected } = journey.glance.company;
-    const sub = people.length || places.length || expected.length ? [people.length ? plural2(people.length, "person", "people") : "", expected.length ? `${expected.length} expected` : "", places.length ? plural2(places.length, "place") : ""].filter(Boolean).join(" · ") : "Who you meet, where you linger";
-    const href = Routes.tripSection(journey.trip.id, "people");
-    const metFaces = people.slice(0, 8).map((person2) => html`<a class="face" href="${href}" data-key="face-${person2.id}" title="${person2.context ?? person2.name}">
-            <span class="face__avatar" style="--face:${hueOf(person2.name)}" aria-hidden="true">${person2.name.charAt(0).toLocaleUpperCase()}</span>
-            <span class="face__name">${person2.name.split(/\s+/)[0] ?? person2.name}</span>
-        </a>`);
-    const expectedFaces = expected.slice(0, 8).map((person2) => html`<a class="face" href="${href}" data-key="face-${person2.id}" title="${person2.plan}">
-            <span class="face__avatar is-expected" style="--face:${hueOf(person2.name)}" aria-hidden="true">${person2.name.charAt(0).toLocaleUpperCase()}</span>
-            <span class="face__name">${person2.name.split(/\s+/)[0] ?? person2.name}</span>
-            <span class="visually-hidden">, expected ${person2.isToday ? "today" : ""}</span>
-        </a>`);
-    const faces = journey.phase === "before" ? [...expectedFaces, ...metFaces] : [...metFaces, ...expectedFaces];
-    return html`<section class="card chapter chapter--company" id="chapter-company" aria-labelledby="chapter-company-title">
-        ${chapterHead("company", "People & places", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "people")}" aria-label="Open people and places">${icon("arrow", "icon icon--sm")}</a>`)}
-        ${faces.length ? html`<div class="faces">${faces}</div>` : ""}
-        ${places.length ? html`<div class="pins">${places.slice(0, 6).map((place) => html`<a class="pin-chip" href="${Routes.tripSection(journey.trip.id, "people")}" data-key="pin-${place.id}">${icon("pin", "icon icon--xs")}${place.name}</a>`)}</div>` : ""}
-        <form class="quick-line" data-form="company" autocomplete="off">
-            <input name="line" maxlength="300" placeholder="${journey.phase === "before" ? "Someone to meet: meet Ravi friday 5pm" : "Someone you met: Ana - guide at the fort"}" aria-label="Add someone you met, or someone to meet" enterkeyhint="done">
-            <button class="icon-btn icon-btn--sm" type="submit" aria-label="Add">${icon("plus", "icon icon--sm")}</button>
-        </form>
-    </section>`;
-  }
 
   // src/presentation/views/hero.ts
   function eyebrow(journey) {
@@ -13242,73 +14013,24 @@
     }
   };
 
-  // src/presentation/reader-choice.ts
-  var READER_CHOICES = [
-    { name: "lattice", label: "Lattice", hint: "Reads the whole line at once, and asks when it isn't sure" },
-    { name: "rules", label: "Rules (retiring)", hint: "The first reader: ordered rules, the first that fits wins" }
-  ];
-  var KEY2 = "ayana.reader";
-  function readerChoice() {
-    try {
-      return localStorage.getItem(KEY2) === "rules" ? "rules" : "lattice";
-    } catch {
-      return "lattice";
-    }
-  }
-  function writeReaderChoice(name) {
-    try {
-      localStorage.setItem(KEY2, name);
-    } catch {
-    }
-  }
-
   // src/presentation/grouping-choice.ts
-  var KEY3 = "ayana.grouping";
+  var KEY4 = "ayana.grouping";
   function groupingChoice() {
     try {
-      return localStorage.getItem(KEY3) !== "off";
+      return localStorage.getItem(KEY4) !== "off";
     } catch {
       return true;
     }
   }
   function writeGroupingChoice(grouping, automatic) {
     try {
-      localStorage.setItem(KEY3, automatic ? "on" : "off");
+      localStorage.setItem(KEY4, automatic ? "on" : "off");
     } catch {
     }
     grouping.configure({ automatic });
   }
   function applyGroupingChoice(grouping) {
     grouping.configure({ automatic: groupingChoice() });
-  }
-
-  // src/presentation/kinds.ts
-  var KIND_WORDS = {
-    thing: { label: "Pack", icon: "bag" },
-    task: { label: "To do", icon: "task" },
-    event: { label: "Plan", icon: "calendar" },
-    expense: { label: "Spend", icon: "wallet" },
-    note: { label: "Note", icon: "note" },
-    person: { label: "Person", icon: "pin" },
-    rhythm: { label: "Rhythm", icon: "sparkle" },
-    journey: { label: "Journey", icon: "suitcase" },
-    document: { label: "Document", icon: "passport" }
-  };
-
-  // src/presentation/learning-choice.ts
-  var KEY4 = "ayana.learning";
-  function learningChoice() {
-    try {
-      return localStorage.getItem(KEY4) === "on";
-    } catch {
-      return false;
-    }
-  }
-  function writeLearningChoice(on) {
-    try {
-      localStorage.setItem(KEY4, on ? "on" : "off");
-    } catch {
-    }
   }
 
   // src/presentation/kernel.ts
@@ -15592,241 +16314,19 @@
     }
   };
 
-  // src/presentation/meaning-loader.ts
-  var loading;
-  function loadMeaning() {
-    loading ?? (loading = new Promise((resolve) => {
-      const ready = () => {
-        const table = globalThis.AYANA_MEANING;
-        try {
-          resolve(table ? meaningFrom(table) : void 0);
-        } catch {
-          resolve(void 0);
-        }
-      };
-      if (globalThis.AYANA_MEANING) {
-        ready();
-        return;
-      }
-      const script = document.createElement("script");
-      script.src = "meaning.js";
-      script.async = true;
-      script.addEventListener("load", ready);
-      script.addEventListener("error", () => resolve(void 0));
-      document.head.append(script);
-    }));
-    return loading;
-  }
-
-  // src/presentation/views/answers.ts
-  var PART_NAMES = {
-    days: "Days",
-    company: "People & places",
-    money: "Money",
-    things: "Things",
-    rhythm: "Rhythm",
-    journal: "Journal"
-  };
-  var PART_ICONS = {
-    days: "calendar",
-    company: "pin",
-    money: "wallet",
-    things: "bag",
-    rhythm: "sparkle",
-    journal: "note"
-  };
-  var PLACES2 = {
-    home: { name: "Home", hash: Routes.home, icon: "home" },
-    journeys: { name: "All journeys", hash: Routes.journeys, icon: "suitcase" },
-    library: { name: "Your things", hash: Routes.things, icon: "bag" },
-    settings: { name: "Settings", hash: Routes.settings, icon: "settings" },
-    inbox: { name: "Inbox", hash: Routes.inbox, icon: "inbox" },
-    people: { name: "People", hash: Routes.people, icon: "pin" },
-    documents: { name: "Documents", hash: Routes.documents, icon: "passport" },
-    guide: { name: "How Ayana works", hash: Routes.guide, icon: "help" }
-  };
-  var LEFT_LABELS = {
-    pack: "Still to pack",
-    away: "Not yet with you",
-    return: "Still to pack for home",
-    home: "Still to unpack"
-  };
-  function whereTo(ask, tripId) {
-    if (ask.kind === "go") {
-      if (ask.place) return { hash: PLACES2[ask.place].hash };
-      const id = ask.tripId ?? tripId;
-      return id ? { hash: Routes.trip(id), ...ask.part ? { chapter: ask.part } : {} } : void 0;
-    }
-    if (!tripId) return void 0;
-    const chapter = ask.kind === "spent" || ask.kind === "owed" ? "money" : ask.kind === "left" ? "things" : ask.kind === "meeting" ? "company" : "days";
-    return { hash: Routes.trip(tripId), chapter };
-  }
-  function goView(ask, journeyName) {
-    if (ask.place) return { icon: PLACES2[ask.place].icon, label: "Go to", body: html`<strong>${PLACES2[ask.place].name}</strong>` };
-    const part = ask.part ? PART_NAMES[ask.part] : void 0;
-    return {
-      icon: ask.part ? PART_ICONS[ask.part] : "suitcase",
-      label: "Go to",
-      body: journeyName ? html`<strong>${journeyName}</strong>${part ? html`<small>${part}</small>` : ""}` : html`<strong>${part ?? "Journey"}</strong><small>open a journey first</small>`
-    };
-  }
-  var ASK_WITHOUT_JOURNEY = { icon: "help", label: "Ask", body: html`<strong>Open a journey to ask about it</strong>` };
-  var ASK_LOADING = { icon: "help", label: "Ask", body: html`<strong>…</strong>` };
-  var few = (titles, count = 3) => titles.slice(0, count).join(", ") + (titles.length > count ? `, +${titles.length - count}` : "");
-  function when(entry) {
-    return entry.at && !entry.allDay ? `${clock(entry.at, entry.timeZone ?? Temporal.systemTimeZone())} ${entry.title}` : entry.title;
-  }
-  function answerView(answer, today) {
-    switch (answer.kind) {
-      case "spent": {
-        const label2 = ["Spent", answer.on ? `on ${answer.on.toLocaleLowerCase()}` : "", answer.day ? `· ${dayName(answer.day, today).toLocaleLowerCase()}` : ""].filter(Boolean).join(" ");
-        if (!answer.count) return { icon: "wallet", label: label2, body: html`<strong>Nothing yet</strong>` };
-        const shape = !answer.on && answer.categories.length > 1 ? few(answer.categories.map((entry) => `${entry.name} ${money(entry.amount, answer.currency)}`), 2) : plural2(answer.count, "payment");
-        return { icon: "wallet", label: label2, body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${shape}</small>` };
-      }
-      case "day": {
-        const label2 = dayName(answer.date, today);
-        if (answer.past) return { icon: "calendar", label: label2, body: html`<strong>That day has passed</strong>` };
-        if (!answer.entries.length) return { icon: "calendar", label: label2, body: html`<strong>Nothing planned</strong>` };
-        return { icon: "calendar", label: label2, body: html`<strong>${plural2(answer.entries.length, "thing")}</strong><small>${few(answer.entries.map(when))}</small>` };
-      }
-      case "next": {
-        const entry = answer.entry;
-        if (!entry) return { icon: "clock", label: "Next", body: html`<strong>Nothing coming up</strong>` };
-        const day = entry.at ? dayName(Temporal.dateInTimeZone(new Date(entry.at), entry.timeZone ?? Temporal.systemTimeZone()), today) : "";
-        return { icon: "clock", label: "Next", body: html`<strong>${entry.title}</strong><small>${[day, entry.at && !entry.allDay ? clock(entry.at, entry.timeZone ?? Temporal.systemTimeZone()) : ""].filter(Boolean).join(" · ")}</small>` };
-      }
-      case "left": {
-        const label2 = LEFT_LABELS[answer.mode];
-        if (!answer.names.length) return { icon: "bag", label: label2, body: html`<strong>Nothing left</strong>` };
-        return { icon: "bag", label: label2, body: html`<strong>${answer.names.length} of ${answer.total}</strong><small>${few(answer.names, 4)}</small>` };
-      }
-      case "owed":
-        if (!answer.entries.length) return { icon: "wallet", label: "Still to pay", body: html`<strong>Nothing to pay</strong>` };
-        return { icon: "wallet", label: "Still to pay", body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
-      case "todo":
-        if (!answer.entries.length) return { icon: "task", label: "To do", body: html`<strong>Nothing to do</strong>` };
-        return { icon: "task", label: "To do", body: html`<strong>${plural2(answer.entries.length, "to-do")}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
-      case "meeting": {
-        const [first] = answer.people;
-        if (!first) return { icon: "pin", label: "Expecting", body: html`<strong>No one expected</strong>` };
-        const soonest = `${dayName(Temporal.dateInTimeZone(new Date(first.at), first.timeZone), today)} · ${first.plan}`;
-        return { icon: "pin", label: "Expecting", body: html`<strong>${few(answer.people.map((person2) => person2.name))}</strong><small>${soonest}</small>` };
-      }
-    }
-  }
-
-  // src/presentation/views/acts.ts
-  var RECORD_ICONS = {
-    thing: "bag",
-    expense: "wallet",
-    payable: "wallet",
-    plan: "calendar",
-    task: "task",
-    prep: "task",
-    person: "pin"
-  };
-  var RECORD_WORDS = {
-    thing: "thing",
-    expense: "spending",
-    payable: "to pay",
-    plan: "plan",
-    task: "to-do",
-    prep: "before you go",
-    person: "plan"
-  };
-  function moment(local, allDay, today) {
-    const day = dayName(local.slice(0, 10), today);
-    if (allDay) return `${day} · all day`;
-    const [hour = 0, minute = 0] = local.slice(11, 16).split(":").map(Number);
-    return `${day} · ${localClock(hour, minute)}`;
-  }
-  function label(change) {
-    switch (change.kind) {
-      case "state":
-        return STATE_WORDS[change.to].replace(/^./, (first) => first.toUpperCase());
-      case "remove":
-        return "Remove";
-      case "rename":
-        return "Rename";
-      case "quantity":
-        return "How many";
-      case "group":
-        return "Move";
-      case "amount":
-        return "Correct";
-      case "done":
-        return "Done";
-      case "when":
-        return "Move";
-      case "met":
-        return "Met";
-      case "paid":
-        return "Paid";
-    }
-  }
-  function changeWords(change, currency, today) {
-    switch (change.kind) {
-      case "state":
-        return `${STATE_WORDS[change.from]} → ${STATE_WORDS[change.to]}`;
-      case "remove":
-        return "taken off";
-      case "rename":
-        return `→ ${change.to}`;
-      case "quantity":
-        return `${change.from} → ${change.to}`;
-      case "group":
-        return `${change.from} → ${change.to}`;
-      case "amount":
-        return `${change.from !== void 0 ? `${money(change.from, currency)} → ` : ""}${money(change.to, currency)}`;
-      case "done":
-        return "ticked";
-      case "when":
-        return `${moment(change.from, false, today)} → ${moment(change.to, change.allDay, today)}`;
-      case "met":
-        return change.plan;
-      case "paid":
-        return change.amount !== void 0 ? `${money(change.amount, currency)}, recorded as spent` : "marked paid";
-    }
-  }
-  function actView(candidate, today) {
-    return {
-      icon: RECORD_ICONS[candidate.record],
-      label: label(candidate.change),
-      body: html`<strong>${candidate.name}</strong><small>${changeWords(candidate.change, candidate.currency, today)}</small>`
-    };
-  }
-  function pickList(candidates, most) {
-    const shown = candidates.slice(0, most);
-    return html`<div class="capture-hint__picks" role="group" aria-label="Which one?">
-        ${shown.map((candidate, index) => html`<button class="capture-hint__or" type="button" data-act="pick" data-index="${String(index)}"><span class="capture-hint__or-word">${label(candidate.change).toLocaleLowerCase()}</span><strong>${candidate.name}</strong><small>${RECORD_WORDS[candidate.record]}</small></button>`)}
-        ${candidates.length > most ? html`<p class="capture-hint__more">${String(candidates.length - most)} more match; add a word to say which</p>` : ""}
-    </div>`;
-  }
-  var todayIn = (timeZone) => Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), timeZone ?? Temporal.systemTimeZone());
-
   // src/presentation/shell.ts
-  var EXAMPLES = ["charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "meet Ravi friday 5pm", "stretch daily"];
   var SNAPSHOT_DELAY_MS = 4e3;
   var AppShell = class {
     constructor(deps) {
       this.deps = deps;
       this.screen = null;
       this.route = null;
-      this.habits = /* @__PURE__ */ new Map();
-      /** The journey's records by name, read each time the bar opens, and their index for the reader. */
-      this.kept = /* @__PURE__ */ new Map();
-      /** Your things with their groups: the examples new things are grouped by. */
-      this.examples = [];
-      /** Their names, made once as they arrive, so the reader's knowledge of them is made once too. */
-      this.exampleNames = [];
       this.snapshotTimer = 0;
       this.mounting = false;
       /** Journeys opened from Home during this visit: their cards arrive one after another only the first time. */
       this.entered = /* @__PURE__ */ new Set();
       /** What each journey showed on the shortcut when last seen: its ring or its dot. */
       this.marks = /* @__PURE__ */ new Map();
-      this.trips = [];
       this.context = {
         deps: this.deps,
         setCaptureTarget: (target, marks2) => {
@@ -15834,16 +16334,10 @@
           if (target && marks2) this.marks.set(target.id, marks2);
           this.paintShortcut();
           if (!this.mounting) this.applyHue();
-          this.chosenTarget = void 0;
-          this.paintHint();
+          this.capture.setTarget(target);
         },
         changed: () => this.scheduleSnapshot(),
-        prefillCapture: (text, onSaved) => {
-          this.afterCapture = onSaved;
-          this.input.value = text;
-          this.input.focus();
-          this.paintHint();
-        }
+        prefillCapture: (text, onSaved) => this.capture.prefill(text, onSaved)
       };
       applyGroupingChoice(deps.grouping);
     }
@@ -15873,15 +16367,19 @@
             <div class="visually-hidden" aria-live="polite" data-announcer></div>`);
       this.stage = root.querySelector("[data-stage]");
       this.dock = root.querySelector(".dock-wrap");
-      this.hint = root.querySelector("[data-capture-hint]");
-      this.input = root.querySelector("[data-capture-input]");
       this.bag = root.querySelector("[data-bag]");
       window.addEventListener(SHORTCUT_EVENT, () => this.paintShortcut());
       const dock = root.querySelector(".dock");
       attachSwitcher(this.bag, dock);
       offerSwitcherTip(dock, this.bag);
       setToastHost(root.querySelector("[data-toasts]"));
-      this.bindCapture(root);
+      this.capture = new CaptureBar(this.deps, {
+        refresh: async () => {
+          await this.screen?.refresh();
+        },
+        changed: () => this.scheduleSnapshot(),
+        onJourneyPage: () => this.route?.name === "trip"
+      }, root);
       document.addEventListener("click", (event) => {
         const button = event.target instanceof Element ? event.target.closest('[data-act="tip-close"]') : null;
         if (!button?.dataset.tip) return;
@@ -15974,8 +16472,8 @@
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
         if (event.key === "/" && !typing(event.target) && !document.querySelector("dialog[open]:not(.is-closing)")) {
           event.preventDefault();
-          if (document.querySelector("dialog.is-closing")) window.setTimeout(() => this.input.focus(), 240);
-          else this.input.focus();
+          if (document.querySelector("dialog.is-closing")) window.setTimeout(() => this.capture.focus(), 240);
+          else this.capture.focus();
           return;
         }
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -16126,474 +16624,6 @@
       const heading = root.querySelector("[data-focus-target]")?.textContent?.trim();
       return route.name === "home" || !heading ? "Ayana" : `${heading} · Ayana`;
     }
-    // ------------------------------------------------------------ the "+" bar
-    activeTarget() {
-      return this.chosenTarget === null ? void 0 : this.chosenTarget ?? this.target;
-    }
-    captureContext() {
-      const target = this.activeTarget();
-      const records2 = target ? this.recordsIndex(target.id) : void 0;
-      return {
-        now: /* @__PURE__ */ new Date(),
-        timeZone: target?.timeZone ?? Temporal.systemTimeZone(),
-        ...target ? { habits: this.habits.get(target.id) ?? [] } : { noJourney: true },
-        ...records2 ? { records: records2 } : {},
-        ...this.meaning ? { meaning: this.meaning } : {},
-        ...this.exampleNames.length ? { things: this.exampleNames } : {},
-        ...this.remembered && learningChoice() ? { remembered: this.remembered } : {}
-      };
-    }
-    /** The journey's records, indexed once for as long as they and the word meanings stay the same. */
-    recordsIndex(tripId) {
-      const kept = this.kept.get(tripId);
-      if (!kept) return void 0;
-      if (this.indexed?.key !== tripId || this.indexed.kept !== kept || this.indexed.meaning !== this.meaning) {
-        this.indexed = { key: tripId, kept, meaning: this.meaning, index: indexRecords(kept, this.meaning) };
-      }
-      return this.indexed.index;
-    }
-    /** The journey's records and the word meanings, for the reader, indexed as they arrive. Read again each time the bar opens. */
-    learnRecords() {
-      const target = this.activeTarget();
-      void loadMeaning().then((meaning) => {
-        if (!meaning || this.meaning) return;
-        this.meaning = meaning;
-        this.deps.grouping.configure({ meaning });
-        const current = this.activeTarget();
-        if (current) this.recordsIndex(current.id);
-        if (this.input.value.trim()) this.paintHint();
-      });
-      this.learnCorrections();
-      void this.deps.library.examples().then((items) => {
-        this.examples = items;
-        this.exampleNames = items.map((item) => item.name);
-        if (this.input.value.trim()) this.paintHint();
-      }, () => void 0);
-      if (!target) return;
-      void this.deps.acts.kept(target.id).then((kept) => {
-        this.kept.set(target.id, kept);
-        this.recordsIndex(target.id);
-        if (this.input.value.trim()) this.paintHint();
-      }, () => void 0);
-    }
-    /** The habits of the journey in view, so "did yoga" can be that habit kept. Read again each time the bar opens. */
-    learnHabits() {
-      const target = this.activeTarget();
-      if (!target) return;
-      void this.deps.goalsHabits.catalog(target.id).then((catalog) => {
-        const titles = catalog.habits.map((habit) => habit.title);
-        const before = this.habits.get(target.id) ?? [];
-        this.habits.set(target.id, titles);
-        if (titles.join("\n") !== before.join("\n") && this.input.value.trim()) this.paintHint();
-      }, () => void 0);
-    }
-    /** Your corrections, read again each time the bar opens, with *Learn from my corrections* on. */
-    learnCorrections() {
-      if (!learningChoice()) {
-        this.remembered = void 0;
-        return;
-      }
-      void this.deps.corrections.list().then((corrections) => {
-        this.remembered = rememberCorrections(corrections);
-        if (this.input.value.trim()) this.paintHint();
-      }, () => void 0);
-    }
-    /** The line in the bar, read once by the engine chosen in Settings: the screen only shows what it says. */
-    reading(text = this.input.value, chosenByYou = true) {
-      const engine = READER_ENGINES[readerChoice()] ?? latticeEngine;
-      const chosen = chosenByYou && this.chosenReading?.text === text ? this.chosenReading.intent : void 0;
-      return engine.read(text, { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(this.activeTarget()) }, {
-        ...chosenByYou && this.forcedKind ? { kind: this.forcedKind } : {},
-        ...chosen ? { chosen } : {}
-      });
-    }
-    /** The reading, settled against the records it may name; finding them starts here if it hasn't. */
-    settled(reading) {
-      if (reading.as !== "act") return settle(reading);
-      const key3 = this.actKey(reading.targets);
-      if (this.acting?.key !== key3) {
-        this.acting = { key: key3, act: reading.act };
-        void this.candidatesFor(key3, reading.act, reading.targets).then(() => {
-          if (this.acting?.key === key3) this.paintHint();
-        });
-      }
-      return settle(reading, this.acting?.candidates, this.acting?.picked);
-    }
-    /** An act's records are found once per line, journey and the records the reader chose (which arrive with the journey's records). */
-    actKey(targets) {
-      return `${this.activeTarget()?.id ?? ""}|${this.input.value}|${targets?.join(",") ?? ""}`;
-    }
-    /** The journey a question is about: the one named in it ("in Goa"), else the one in view. */
-    askedAbout(ask) {
-      const named = ask.kind === "go" ? void 0 : ask.tripId;
-      return named ? this.trips.find((trip) => trip.id === named) : this.activeTarget();
-    }
-    askView(ask) {
-      if (ask.kind === "go") return goView(ask, this.trips.find((trip) => trip.id === (ask.tripId ?? this.activeTarget()?.id))?.name);
-      const target = this.askedAbout(ask);
-      if (!target) return ASK_WITHOUT_JOURNEY;
-      const key3 = `${target.id}|${this.input.value}`;
-      if (this.answered?.key !== key3) {
-        void this.deps.journeys.answer(ask, target.id).then((answer) => {
-          this.answered = { key: key3, answer };
-          if (`${this.askedAbout(ask)?.id}|${this.input.value}` === key3) this.paintHint();
-        }, () => void 0);
-        return ASK_LOADING;
-      }
-      return this.answered.answer ? answerView(this.answered.answer, Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), target.timeZone ?? Temporal.systemTimeZone())) : ASK_WITHOUT_JOURNEY;
-    }
-    /** The records an act could mean, found once per line and journey. */
-    async candidatesFor(key3, act, targets) {
-      if (this.acting?.key === key3 && this.acting.candidates) return this.acting.candidates;
-      const target = this.activeTarget();
-      const candidates = target ? await this.deps.acts.candidates(act, target.id, void 0, targets).catch(() => []) : [];
-      if (this.acting?.key !== key3) this.acting = { key: key3, act };
-      this.acting.candidates = candidates;
-      return candidates;
-    }
-    async applyAct(candidate) {
-      const target = this.activeTarget();
-      if (!target) return;
-      try {
-        const outcome = await this.deps.acts.apply(candidate, target.id);
-        haptic([6, 30, 10]);
-        this.learnRecords();
-        this.closeCapture();
-        this.input.blur();
-        toast(outcome.label, {
-          label: "Undo",
-          run: async () => {
-            await outcome.undo();
-            this.scheduleSnapshot();
-            await this.screen?.refresh();
-          }
-        }, "good");
-        this.scheduleSnapshot();
-        await this.screen?.refresh();
-      } catch (error) {
-        toast(errorMessage(error), void 0, "bad");
-      }
-    }
-    /** Enter on a question or jump goes where it lives; nothing is saved. */
-    go(ask) {
-      const where = whereTo(ask, this.askedAbout(ask)?.id);
-      if (!where) {
-        this.input.focus();
-        return;
-      }
-      if (where.chapter) {
-        try {
-          sessionStorage.setItem(FOCUS_CHAPTER_KEY, where.chapter);
-        } catch {
-        }
-      }
-      haptic(4);
-      this.closeCapture();
-      this.input.blur();
-      this.deps.router.go(where.hash);
-    }
-    /**
-     * Where new things will go, as saving them will put them: each thing's group, a "?" on those it
-     * isn't sure of; things already kept keep their own group. Nothing when grouping is off.
-     */
-    groupsLine(intent) {
-      const drafts = intent.items ?? [{ name: intent.text, ...intent.category ? { category: intent.category } : {} }];
-      const names = drafts.map((draft) => draft.name);
-      const automatic = this.deps.grouping.automatic;
-      const kept = new Map(this.examples.map((item) => [item.name.toLocaleLowerCase(), item.category]));
-      const guesses2 = this.deps.grouping.groupsFor(names, this.examples);
-      const groups = [];
-      names.forEach((name, index) => {
-        const own = kept.get(name.toLocaleLowerCase());
-        const guess = guesses2[index];
-        const fallback = automatic ? drafts[index]?.category : void 0;
-        const group = own?.trim() || (guess ? `${guess.group}${guess.sure ? "" : "?"}` : fallback);
-        if (group && !groups.includes(group)) groups.push(group);
-      });
-      return groups.length ? groups.join(", ") : void 0;
-    }
-    describe(intent) {
-      const target = this.activeTarget();
-      const zone = target?.timeZone ?? Temporal.systemTimeZone();
-      switch (intent.kind) {
-        case "thing": {
-          const into = intent.group ? void 0 : this.groupsLine(intent);
-          if (intent.items && intent.items.length > 1 || intent.group) {
-            const names = (intent.items ?? []).map((item) => `${item.quantity ? `${item.quantity} ` : ""}${item.name.toLocaleLowerCase()}${item.maybe ? "?" : ""}`);
-            return html`<strong>${intent.group ?? `${names.length} things`}</strong><small>${names.join(", ")}</small>${into ? html`<small class="capture-hint__groups">into ${into}</small>` : ""}`;
-          }
-          return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${into ? html`<small class="capture-hint__groups">${into}</small>` : ""}`;
-        }
-        case "expense":
-          if (intent.budget) return html`<strong>${new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount ?? 0)}</strong><small>for the whole journey</small>`;
-          if (intent.planned) {
-            const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
-            return html`<strong>${intent.text}</strong>${intent.amount !== void 0 ? html`<small>${new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount)}</small>` : ""}${intent.when ? html`<small>by ${dayName(intent.when.slice(0, 10), today)}</small>` : ""}`;
-          }
-          return html`<strong>${intent.amount !== void 0 ? new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount) : "?"}</strong> ${intent.text}${intent.category ? html`<small>${intent.category}</small>` : ""}${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}`;
-        case "event":
-        case "task": {
-          if (!intent.when) return html`<strong>${intent.text}</strong>${intent.kind === "event" ? html`<small>add a time, e.g. “8pm”</small>` : ""}`;
-          const [date = "", time = "12:00"] = intent.when.split("T");
-          const [hour = 12, minute = 0] = time.split(":").map(Number);
-          const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
-          return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : intent.kind === "event" && !intent.until ? " · all day" : ""}</small>${intent.remind ? html`<small>reminder ${reminderWords(intent.remind)} before</small>` : ""}`;
-        }
-        case "note":
-          return html`<strong>${intent.text.length > 48 ? `${intent.text.slice(0, 48)}…` : intent.text}</strong>`;
-        case "rhythm":
-          if (intent.checkIn) return html`<strong>${intent.text}</strong><small>${dayName(intent.when ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>`;
-          return html`<strong>${intent.text}</strong>${intent.cadence && intent.cadence !== "flexible" ? html`<small>${intent.cadence}</small>` : html`<small>for this journey</small>`}`;
-        case "journey":
-          return html`<strong>${intent.text}</strong><small>${intent.when ? dateRange(intent.when, intent.until ?? intent.when) : "from today · add its days, e.g. “12-18 oct”"}</small>`;
-        case "document":
-          return html`<strong>${intent.text}</strong>${intent.reference ? html`<small>${intent.reference}</small>` : ""}${intent.expires ? html`<small>expires ${intent.expires}</small>` : ""}`;
-        case "person": {
-          if (intent.visited) return html`<strong>${intent.place ?? intent.text}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}`;
-          const names = (intent.names ?? [intent.text]).join(" and ");
-          if (intent.contactOnly) return html`<strong>${names}</strong><small>${[intent.phone, intent.email].filter(Boolean).join(" · ")}</small>${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
-          if (!intent.expected) return html`<strong>${names}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
-          const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
-          const [date = "", time = "00:00"] = (intent.when ?? "").split("T");
-          const [hour = 0, minute = 0] = time.split(":").map(Number);
-          return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.remind ? html`<small>reminder ${reminderWords(intent.remind)} before</small>` : ""}`;
-        }
-      }
-    }
-    destination(intent) {
-      if (intent?.kind === "journey") return "Journeys";
-      const target = this.activeTarget();
-      if (intent?.kind === "document" && (!target || ["passport", "insurance", "permit"].includes(intent.documentKind ?? ""))) return "Documents";
-      if (target) return target.name;
-      return intent?.kind === "thing" ? "Your things" : "Inbox";
-    }
-    paintHint() {
-      if (!this.hint) return;
-      const focused = document.activeElement === this.input;
-      this.paintPlus(focused || Boolean(this.input.value));
-      const settled = this.settled(this.reading());
-      if (settled.as === "ask") {
-        const { ask } = settled;
-        const view2 = this.askView(ask);
-        morph(this.hint, html`
-                <div class="capture-hint__guess" data-kind="ask" data-ask="${ask.kind}">
-                    <span class="capture-hint__icon">${icon(view2.icon)}</span>
-                    <span class="capture-hint__what"><span class="capture-hint__kind">${view2.label}</span>${view2.body}</span>
-                    ${ask.kind !== "go" && (ask.tripId || this.trips.length > 1) ? html`<button class="capture-hint__to" type="button" data-act="target" aria-label="Ask about another journey">${icon("route", "icon icon--xs")} ${this.askedAbout(ask)?.name ?? this.destination(void 0)}</button>` : ""}
-                </div>
-                <div class="capture-hint__kinds" role="radiogroup" aria-label="Keep it instead as">
-                    ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind" type="button" role="radio" aria-checked="false" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
-                </div>`);
-        this.hint.hidden = false;
-        return;
-      }
-      if (settled.as === "act") {
-        const { candidates, chosen: chosen2, act } = settled;
-        const target = this.activeTarget();
-        const view2 = chosen2 ? actView(chosen2, todayIn(target?.timeZone)) : void 0;
-        morph(this.hint, html`
-                <div class="capture-hint__guess" data-kind="act" data-act-verb="${act.verb}">
-                    <span class="capture-hint__icon">${icon(view2?.icon ?? "edit")}</span>
-                    <span class="capture-hint__what">${view2 ? html`<span class="capture-hint__kind">${view2.label}</span>${view2.body}` : html`<span class="capture-hint__kind">Which one?</span><strong>${String(candidates.length)} of yours match</strong>`}</span>
-                    <button class="capture-hint__to" type="button" data-act="target" aria-label="Change which journey">${icon("route", "icon icon--xs")} ${this.destination(void 0)}</button>
-                </div>
-                ${chosen2 ? "" : pickList(candidates, MOST_CANDIDATES)}
-                <div class="capture-hint__kinds" role="radiogroup" aria-label="Keep it instead as">
-                    ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind" type="button" role="radio" aria-checked="false" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
-                </div>`);
-        this.hint.hidden = false;
-        return;
-      }
-      const intent = settled.as === "keep" ? settled.intent : void 0;
-      if (!focused && !intent) {
-        this.hint.hidden = true;
-        return;
-      }
-      this.hint.hidden = false;
-      if (!intent) {
-        morph(this.hint, html`<p class="capture-hint__examples">Try ${EXAMPLES.map((example, index) => html`${index ? " · " : ""}<button type="button" class="link" data-act="example" data-text="${example}">${example}</button>`)} · <a class="link" href="#/guide" data-guide="capture">more</a></p>
-                ${this.target || this.trips.length ? html`<button class="capture-hint__to" type="button" data-act="target">${icon("route", "icon icon--xs")} ${this.destination(void 0)}</button>` : ""}`);
-        return;
-      }
-      const base = KIND_WORDS[intent.kind];
-      const named = intent.budget ? { ...base, label: "Budget" } : intent.checkIn ? { ...base, label: "Kept" } : intent.visited ? { ...base, label: "Visited" } : intent.planned ? { ...base, label: "To pay" } : intent.beforeTrip ? { ...base, label: "Before you go" } : intent.acquired ? { ...base, label: "Bought here" } : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" } : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" } : intent.kind === "person" ? { ...base, label: intent.contactOnly ? "Contact" : intent.expected ? "To meet" : "Met" } : base;
-      const kind = intent.unsure ? { ...named, label: `${named.label}?` } : named;
-      const other = this.forcedKind ? void 0 : intent.alternative;
-      morph(this.hint, html`
-            <div class="capture-hint__guess" data-kind="${intent.kind}">
-                <span class="capture-hint__icon">${icon(kind.icon)}</span>
-                <span class="capture-hint__what"><span class="capture-hint__kind">${kind.label}</span>${this.describe(intent)}</span>
-                <button class="capture-hint__to" type="button" data-act="target" aria-label="Change where this goes">${icon("route", "icon icon--xs")} ${this.destination(intent)}</button>
-            </div>
-            ${other ? html`<button class="capture-hint__or" type="button" data-act="reading" data-kind="${other.kind}"><span class="capture-hint__or-word">${other.kind === intent.kind ? "or" : `or ${KIND_WORDS[other.kind].label.toLocaleLowerCase()}`}</span>${this.describe(other)}</button>` : ""}
-            <div class="capture-hint__kinds" role="radiogroup" aria-label="Save as">
-                ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind ${option === intent.kind ? "is-on" : ""}" type="button" role="radio" aria-checked="${option === intent.kind ? "true" : "false"}" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
-            </div>`);
-      const chosen = this.hint.querySelector(".chip--kind.is-on");
-      const row = chosen?.parentElement;
-      if (chosen && row && (chosen.offsetLeft < row.scrollLeft || chosen.offsetLeft + chosen.offsetWidth > row.scrollLeft + row.clientWidth)) {
-        row.scrollTo({ left: chosen.offsetLeft - 12, behavior: reducedMotion() ? "auto" : "smooth" });
-      }
-    }
-    /** The + opens the bar; while it's open the + turns into ×, to clear and close. */
-    paintPlus(open) {
-      const plus = this.dock?.querySelector('[data-act="plus"]');
-      const form2 = plus?.closest(".capture");
-      if (!plus || !form2) return;
-      form2.classList.toggle("is-open", open);
-      plus.setAttribute("aria-label", open ? "Clear and close" : "Add something");
-    }
-    closeCapture() {
-      this.acting = void 0;
-      this.input.value = "";
-      this.forcedKind = void 0;
-      this.chosenReading = void 0;
-      this.afterCapture = void 0;
-      this.chosenTarget = void 0;
-      this.input.blur();
-      delete document.documentElement.dataset.capturing;
-      this.paintHint();
-    }
-    async cycleTarget() {
-      const catalog = await this.deps.trips.catalog("all");
-      this.trips = catalog.items;
-      const options = [...this.trips, null];
-      const current = this.activeTarget();
-      const index = options.findIndex((option) => (option?.id ?? null) === (current?.id ?? null));
-      this.chosenTarget = options[(index + 1) % options.length] ?? null;
-      haptic(4);
-      this.paintHint();
-    }
-    bindCapture(root) {
-      const form2 = root.querySelector("[data-capture]");
-      this.input.addEventListener("input", () => {
-        if (!this.input.value.trim()) this.forcedKind = void 0;
-        this.paintHint();
-      });
-      this.input.addEventListener("paste", (event) => {
-        const pasted = event.clipboardData?.getData("text/plain") ?? "";
-        if (!/[\r\n]/.test(pasted)) return;
-        event.preventDefault();
-        const lines = pasted.split(/\r?\n/).map((line) => line.replace(/^\s*[-*•]\s+/, "").trim()).filter(Boolean);
-        const start = this.input.selectionStart ?? this.input.value.length;
-        const end = this.input.selectionEnd ?? start;
-        const text = lines.join(", ");
-        this.input.value = `${this.input.value.slice(0, start)}${text}${this.input.value.slice(end)}`.slice(0, this.input.maxLength > 0 ? this.input.maxLength : void 0);
-        this.input.setSelectionRange(start + text.length, start + text.length);
-        this.input.dispatchEvent(new Event("input"));
-      });
-      this.input.addEventListener("focus", () => {
-        document.documentElement.dataset.capturing = "";
-        this.answered = void 0;
-        this.acting = void 0;
-        this.learnHabits();
-        this.learnRecords();
-        this.paintHint();
-      });
-      this.input.addEventListener("blur", () => {
-        window.setTimeout(() => {
-          if (this.hint.contains(document.activeElement) || document.activeElement === this.input) return;
-          delete document.documentElement.dataset.capturing;
-          this.paintHint();
-        }, 120);
-      });
-      this.input.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") this.closeCapture();
-      });
-      this.hint.addEventListener("pointerdown", (event) => {
-        if (closestAction(event)) event.preventDefault();
-      });
-      this.hint.addEventListener("click", (event) => {
-        const action = closestAction(event);
-        if (!action) return;
-        if (action.dataset.act === "kind") {
-          this.forcedKind = action.dataset.kind;
-          this.chosenReading = void 0;
-          haptic(4);
-          this.paintHint();
-        }
-        if (action.dataset.act === "pick" && this.acting) {
-          this.acting.picked = Number(action.dataset.index);
-          haptic(4);
-          this.paintHint();
-        }
-        if (action.dataset.act === "reading") {
-          const settled = this.settled(this.reading());
-          const other = settled.as === "keep" ? settled.intent.alternative : void 0;
-          if (other) this.chosenReading = { text: this.input.value, intent: other };
-          haptic(4);
-          this.paintHint();
-        }
-        if (action.dataset.act === "example") {
-          this.input.value = action.dataset.text ?? "";
-          this.paintHint();
-        }
-        if (action.dataset.act === "target") void this.cycleTarget();
-        this.input.focus();
-      });
-      form2.addEventListener("submit", (event) => {
-        event.preventDefault();
-        void this.save();
-      });
-      const plus = form2.querySelector('[data-act="plus"]');
-      plus.addEventListener("pointerdown", (event) => {
-        if (form2.classList.contains("is-open")) event.preventDefault();
-      });
-      plus.addEventListener("click", () => {
-        haptic(4);
-        if (form2.classList.contains("is-open")) this.closeCapture();
-        else this.input.focus();
-      });
-      form2.addEventListener("click", (event) => {
-        if (event.target === form2) this.input.focus();
-      });
-    }
-    async save() {
-      const reading = this.reading();
-      const candidates = reading.as === "act" ? await this.candidatesFor(this.actKey(reading.targets), reading.act, reading.targets) : void 0;
-      const settled = settle(reading, candidates, this.acting?.picked);
-      if (settled.as === "ask") {
-        this.go(settled.ask);
-        return;
-      }
-      if (settled.as === "act") {
-        if (settled.chosen) await this.applyAct(settled.chosen);
-        else {
-          this.paintHint();
-          this.input.focus();
-        }
-        return;
-      }
-      const intent = settled.as === "keep" ? settled.intent : void 0;
-      if (!intent) {
-        this.input.focus();
-        return;
-      }
-      const original = this.input.value;
-      const target = this.activeTarget();
-      const own = learningChoice() && (this.forcedKind || this.chosenReading) ? settle(this.reading(original, false)) : void 0;
-      const guessed = own?.as === "keep" ? own.intent.kind : void 0;
-      try {
-        const outcome = await this.deps.capture.save(intent, target?.id, original);
-        if (guessed && guessed !== intent.kind) void this.deps.corrections.record({ text: original, kind: intent.kind, guessed }).then(() => this.learnCorrections(), () => void 0);
-        haptic([6, 30, 10]);
-        this.learnRecords();
-        if (this.input.value === original) {
-          this.input.value = "";
-          this.forcedKind = void 0;
-          this.chosenReading = void 0;
-        }
-        this.paintHint();
-        const after = this.afterCapture;
-        this.afterCapture = void 0;
-        await after?.();
-        toast(outcome.label, outcome.tripId && this.route?.name !== "trip" ? { label: "Open", run: () => this.deps.router.go(Routes.trip(outcome.tripId ?? "")) } : void 0, "good");
-        this.scheduleSnapshot();
-        await this.screen?.refresh();
-      } catch (error) {
-        toast(errorMessage(error), void 0, "bad");
-      }
-    }
     scheduleSnapshot() {
       window.clearTimeout(this.snapshotTimer);
       this.snapshotTimer = window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), SNAPSHOT_DELAY_MS);
@@ -16607,11 +16637,6 @@
       else window.setTimeout(run, 0);
     }
   };
-  function reminderWords(minutes) {
-    const hours = Math.floor(minutes / 60);
-    const rest = minutes % 60;
-    return [hours ? `${hours} h` : "", rest ? `${rest} min` : ""].filter(Boolean).join(" ");
-  }
 
   // src/presentation/backup-destination.ts
   var BrowserDownloadBackupDestination = class {
