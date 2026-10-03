@@ -124,7 +124,7 @@ Each model is here because it does a job a simpler means does worse, and each mu
 | **Damerau–Levenshtein distance; a BK-tree** | Matching records through typing slips, without comparing against every record | Records found despite slips; time per keystroke on a heavy journey | Built (phase 5) |
 | **Unigram word segmentation**, by dynamic programming | Where a missed space was: the cheapest split of a glued word into known words, accepted only where structure shows a glue | Lines with a space left out or typed inside a word read as written well (93% and 95%; the rules engine 60% and 76%) | Built (after phase 5) |
 | **A phonetic key**, after Indian spelling rules | Matching names by sound, also for misheard dictation | Names found across spellings | Built (phase 5), in place of Double Metaphone (see *Built so far*) |
-| **Word vectors; cosine similarity; principal components; 4-bit quantisation** | Matching records by meaning; words that judge; a spending group for an unknown word | Records named, notes read, worth their size | Built (phase 5), whole words; kept while they earn it (phase 7) |
+| **Word vectors; cosine similarity; principal components; 4-bit quantisation** | Matching records by meaning; words that judge; a spending group for an unknown word; the commonest words, for where the spaces go; a group for a thing nothing spells near | Records named, notes read, worth their size | Built (phase 5), whole words; measured and kept in phase 7 (482 KB, 307 KB compressed, loaded after the app draws): better on every use, and a test holds them to it |
 | **IDF weighting (as in BM25); an inverted index** | Rarer words count more in a match; a search visits only names that share a word | Better record picks; time per keystroke | Built (phase 5). Recency decay not built (see *Built so far*) |
 
 Alongside the mathematics, **linguistics** supplies the structure: closed and open word classes, morphology (word endings), part of speech by form and position, and the shapes of lines. And **property-based and metamorphic testing** supply the proof: laws checked over generated and rewritten lines.
@@ -288,26 +288,29 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 
 | Measure | 1,000 records: budget | measured | 10,000 records: budget | measured | About, on a phone |
 | --- | --- | --- | --- | --- | --- |
-| A keystroke, median | ≤ 1 ms | 0.45 ms | ≤ 1.5 ms | 0.5 ms | 2–3 ms |
-| A keystroke, 95th percentile | ≤ 2 ms | 1.6 ms | ≤ 5 ms | 2.4 ms | 6–15 ms |
-| A keystroke, 99th percentile | ≤ 3 ms | 2.5 ms | ≤ 10 ms | 4.3 ms | 10–26 ms |
-| Indexing the journey's records | ≤ 50 ms | 15–25 ms | ≤ 120 ms | 75–110 ms | when the records arrive, never on a keystroke |
+| A keystroke, median | ≤ 1 ms | 0.3 ms | ≤ 1.5 ms | 0.3 ms | 1–2 ms |
+| A keystroke, 95th percentile | ≤ 2 ms | 1.1 ms | ≤ 5 ms | 2.1 ms | 4–13 ms |
+| A keystroke, 99th percentile | ≤ 3 ms | 1.6 ms | ≤ 10 ms | 3.5 ms | 6–21 ms |
+| Indexing the journey's records | ≤ 50 ms | 13–17 ms | ≤ 120 ms | 53–75 ms | when the records arrive, never on a keystroke |
 | Loading the word meanings | | | | 35 ms | once, in the background, after the app has drawn |
 
 Measured over 13,228 keystrokes (a third of the labelled lines, long dumps of things among them, the same every run), typed three times over, each percentile the median of the three passes: on a shared machine one busy pass would otherwise decide it (single passes swung the 99th percentile between 2.7 and 3.4 ms). Slack ×3 when `CI` is set. The worst single keystroke is about 8 ms at 1,000 records and 17–22 ms at 10,000, rare. Since phase 6: the calendar's reading of a moment is remembered (each keystroke reads "now" several times), and each frame asks a piece what it is once, not once per state, about a quarter off the median. What a run of words names among your records is remembered by its words (typing looks up the same words again at every keystroke; the index doesn't change), which took the 95th percentile at 10,000 records from 4.3 to 2.4 ms once long dumps were in the measure. Cutting runs of things into things is built once per set of your things, not per keystroke (built per keystroke, it took the median at 10,000 records from 0.5 to 2.5 ms; the test caught it). At 10,000 records a phone's 95th percentile is about one frame: acceptable, as decided, and watched by the test. If it ever grows past its budget, the options are noted in [LATER.md](LATER.md) (indexing in idle time, a web worker, and much later WebAssembly); none is wanted now.
 
 **How it got there.** The edit distance behind spelling matches was rewritten to reuse three rows of numbers instead of building a table for every comparison (twice as fast overall); days and times are remembered by their words and the minute, since typing reads the same words again at every keystroke; the records index is built when the records arrive, not on the next keystroke. The rest is the index itself: only the names that share a word with the line are looked at, and meaning only when letters and sound find nothing.
 
-Phase 7 adds the same keystroke measure in the real app, with the CPU slowed 4×.
+**In the real app** (phase 7, `qa/perf/budgets.mjs`): a journey of about 1,000 records (things, spending, plans, to-dos), the word meanings loaded, twelve lines typed into the + bar a letter at a time with the CPU slowed 4× to stand in for an ordinary phone, each keystroke timed from its input event to its hint drawn (reading, the grouping of things, the hint). Budget: the median within a frame (≤ 10 ms), the 95th percentile within about a frame and a half (≤ 25 ms). Measured: **7.1 ms and 20 ms**. The first run measured 340 ms at the 95th percentile: the hint's preview of where things will go compared each new name, word by word, with all 1,350 examples, working out every example's stem and sound each time; and the journey's read model (which an act's records come from) sorted names with a collator built anew for every comparison. Now each word is compared with each distinct example word once, the top two kept without sorting, no meaning looked up for a word still being typed, and one collator serves every comparison. The grouping decisions are unchanged, checked thing by thing.
 
 ### Laws the tests will state
 
-- **Totality**: every line has a reading, or none only when it holds no letter or digit.
-- **Determinism**: the same line and context always give the same reading.
+Each is a test (`qa/reader.test.mjs`, *the laws* and the stages before them), over generated lines as well as the labelled ones:
+
+- **Totality**: every line has a reading, or none only when it holds no letter or digit. *(Phase 7 found a kind's name alone, "note:", read as nothing; it is now read like any other line.)*
+- **Determinism**: the same line and context always give the same reading, whatever was read before it, so nothing remembered between keystrokes can change an answer.
 - **Reachability**: every kind can be chosen for any line (the chips).
-- **Locality**: a scanner or frame can only change lines in which it finds something.
+- **Locality**: a scanner or frame can only change lines in which it finds something. This holds by construction (a piece exists only where its scanner found something; a frame reads a line only through its pieces, and only where its needs are met), and the passes are checked exact against brute force.
 - **Records matter only where named**: adding records changes a line only if a Record or Name piece appears in it.
 - **Made-up words**: replacing a world word with a made-up one (*sunscreen* → *blicket*, *taxi* → *zorp*) never changes the kind confidently. At most the reading becomes less sure and offers an "or".
+- **The meanings earn their place**: with them, the labelled lines, the blind lines, the records named, the spending groups and the words glued or written apart read at least as well, and better where they are meant to help.
 - **Tolerance**, checked by rewriting lines:
   - case, extra spaces and punctuation change nothing: `Dinner at 8.` reads as `dinner at 8`;
   - dropping or adding little words changes nothing: `buy the sunscreen` reads as `buy sunscreen`;
@@ -315,7 +318,7 @@ Phase 7 adds the same keystroke measure in the real app, with the CPU slowed 4×
   - numbers as words read as digits: `dinner at eight` reads as `dinner at 8`;
   - a dictated line reads as the typed one: no punctuation, *p.m.* with dots, names in lower case.
 - **Invariances**: `friday 8pm` reads as `8pm friday`; `₹450`, `450 rs` and `rs 450` are the same amount.
-- **Generated lines**: frames are grammars, so tests can *generate* lines from them (a plan with a random day and time, say) and check each is read back as that frame with those values.
+- **Generated lines**: frames are grammars, so tests *generate* lines from them and check each is read back as that kind with those values: plans with their day and time in any of three orders, money in six ways of writing the currency, to-dos with their day first or last, people met at a place, habits with their cadence, counted things. 774 of the first 781 made read back exactly; the other 7 were acts, rightly, which fall back to the to-do.
 
 ### Proving it's better
 
@@ -470,7 +473,22 @@ Audited before phase 5, so that what follows is measured against something trust
    - **The lattice is the default** everywhere a line is read: the + bar, the inbox's first guess, lines typed into forms, money said in the money sheet. It no longer calls the first reader for anything: what a line says in the app's own words, reminders and new kinds to offer are read by `reading/explicit.ts`, shared with the first reader, which can still be chosen in Settings and is removed in phase 9.
    - **Kept functionality, checked line by line.** Every form the first reader knew reads the same through the lattice (prefixes, documents, journeys, habits kept, visits, the budget, reminders, a stay over days offering a journey). Three gaps found on the way were closed in the shared readers, for both engines: a stay and its first day (*for 3 nights from friday*) is one span; a particle finishes its verb (*check out at noon* keeps its noon, *pick up the kids at 5*); the records index finds a word cut short (*packed charg*), as the act service did. On the labelled sets the lattice reads 14 lines worse than the first reader and far more better (blind held-out 180 against 133); the 14 are model errors left to the learning phases, not missing features (*home made pickle* and *sunscreen spf 50* read as a note and money; *Electronics - laptop + charger, …* as a note).
    - **The target shape**: one folder per layer (above, *Where it lives*); the word lists in one place; `capture.ts` (1,118 lines) split by what each part knows; `scan.ts` (614 lines) into tokens, lists and the scanners; one bounded cache instead of eight; the grouping choice handed in, not a module-level setting; copies of the day helpers and of the learning script's search and calibration removed; values used only in their module no longer exported. Readings unchanged throughout, checked by the reader report, byte for byte, at every step.
-7. **Laws, measures and budgets**: the remaining laws as tests, the held-out set, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
+7. **Done: laws, measures and budgets.**
+   - **The laws as tests** (above, *Laws the tests will state*): totality, determinism across what is remembered, reachability, records only where named, made-up words, tolerance, invariances, and lines generated from the frames' grammars. They found one fault: a kind's name alone ("note:") read as nothing.
+   - **A keystroke in the real app**, on a journey of 1,000 records with the CPU slowed 4× (above, *Performance*): 7.1 ms at the median, 20 ms at the 95th percentile. Its first run found a third of a second spent on some keystrokes, in the hint's grouping and the journey's sorting, now removed.
+   - **The word meanings, measured** with and without, and against smaller tables:
+
+   | Measure | Without | 20,000 words (shipped) | 10,000 words | 5,000 words |
+   | --- | --- | --- | --- | --- |
+   | Kinds right, every set (1,263 lines) | 1,157 | **1,162** | 1,163 | 1,162 |
+   | Kinds right, blind lines (237) | 180 | **183** | 183 | 182 |
+   | Records named (40) | 37 | **40** | 38 | 38 |
+   | Blind things filed right (520) | 379 | **390** | 386 | 384 |
+   | Spending lines given their group (144) | 100 | **113** | 108 | 108 |
+   | Words glued together, read right (843) | 749 | **757** | 755 | 753 |
+   | Words written apart, read right (527) | 484 | **489** | 488 | 484 |
+
+     The 20,000-word table is kept: a smaller one saves about 150 KB compressed and loses records, groups and spending. The meanings once made one thing worse, a word with a stray space inside (*pass port*, *with draw*): knowing both halves as words, the reader kept them apart. Two written words now join when the whole is likelier than the two, by the same unigram costs that part glued words, except the language's own words side by side (*go to*, *to do*), the app's phrases, and a word of one letter (*a way* had been read as *away*).
 8. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
 9. **Live**: the lattice is the default (done); the first reader is removed: `src/application/rules/`, its entries in `READER_ENGINES` and `READER_CHOICES`, and its own tests.
 
