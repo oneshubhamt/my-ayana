@@ -969,7 +969,8 @@ function drawJourneyArc(ctx, hits) {
   const x0 = -W * 0.04, x1 = W * 1.04;
   const peak = (yH - 16 * s) * 0.26, cy = yH - 2 * peak, y0 = yH - 1;
   const atT = (t) => ({ x: (1 - t) ** 2 * x0 + 2 * (1 - t) * t * (W / 2) + t * t * x1, y: (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y0 });
-  const t0 = 0.08, t1 = 0.92, jt = (p) => t0 + (t1 - t0) * p;
+  // the journey starts and ends a little up the bow, so its dates sit below each end with room to breathe
+  const t0 = 0.14, t1 = 0.86, jt = (p) => t0 + (t1 - t0) * p;
   const d = `M${f1(x0)} ${y0} Q${f1(W / 2)} ${f1(cy)} ${f1(x1)} ${y0}`;
   const p = m.progress, tp = atT(jt(p)), j = m.journey;
   const lineC = skyBright ? hueC(42, 58) : hueC(72, 70);
