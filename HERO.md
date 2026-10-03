@@ -106,9 +106,9 @@ The words sit on the land.
 - Sky things are in the sky and words are on the earth: a calmer, clearer picture.
 - Top-right was considered and rejected: left-aligned text reads awkwardly against the right edge, and it is where the afternoon sun climbs.
 
-The eyebrow, title and dates sit bottom-left on the land, so the land takes roughly the lower 40 %. A long title that wraps grows the land, never shrinks the sky below a minimum. The prototype (§18) confirms the proportions.
+The eyebrow, title and dates sit bottom-left on the land, so the land takes roughly the lower 40 %. A long title that wraps grows the land, never shrinks the sky below a minimum. The prototypes confirmed the proportions (§17).
 
-**Size.** On a phone the hero is about 340 px tall, with no empty band: sky, arc and land fill it. It folds away as you scroll (§12). Home shows the same scene in a smaller card (about 250 px today).
+**Size.** On a phone the hero is about 340 px tall, with no empty band: sky, arc and land fill it. It folds away as you scroll (§12). Home shows the same scene as a shorter full hero, about 260 px (decided in round 14, §17): sky, sun or moon, bow and land, with the words on their calm corner. The bow's markers and dates are left out at that size, and the whole card opens the journey.
 
 ## 5. Knowing where
 
@@ -290,7 +290,7 @@ Each journey has its own horizon, recognisable at a glance, and **never foolish*
 | **Form**: plains, hills, mountains | The map's elevation bands: how much the ground rises and falls nearby (GMTED2010, public domain) | Long low bands; soft rounded ridges; sharper ranges |
 | **Dress**: desert, dry, green, tropical, cold | Climate (Köppen–Geiger, CC BY), a small coarse layer | Dunes and sand; sparse warm tones; green-greys; deep greens; snow only where it is really cold or high |
 | **Water**: sea | The map's coastline, within a few kilometres (Natural Earth, public domain) | A band of sea, with the sun's or moon's glitter on it at their true place |
-| **Built**: city | A large place close by (the map's places, §14) | A skyline, windows lit at night |
+| **Built**: city | A large place close by (the map's places, §14), with how dense and how tall it is built (round 14, §17) | A skyline, windows lit at night; packed or spread out, tall or low, as the city really is |
 | **Seasons** | Monthly climate normals (WorldClim, CC BY), in the same coarse layer | §8 |
 
 - **The facts combine, as real places do:**
@@ -368,7 +368,7 @@ Every motion explains something:
 
 - **Readable at every hour.** The words sit on the land, which is always a steady ground (§4). Their colour still follows the scene, with a soft shade only if needed. A test sweeps every hour, at many latitudes, for contrast.
 - **Dark mode keeps the truth.** At 9 am the sky is bright and blue even in dark mode, because it is. It is a little softer (slightly less bright), and the card's edge settles into the dark page instead of glaring.
-- **Home** shows the same scene in its smaller card.
+- **Home** shows the same scene as a shorter full hero (§4), never a cropped strip of sky.
 - **The welcome card** (no journeys yet, *Where to next?*) is proposed to show the true sky where you are, with no arc. To confirm.
 
 ## 14. Ayana's world: one dataset, many uses
@@ -702,25 +702,57 @@ The conversation, round by round, so nothing is lost.
 - **Still to decide:** how the hero sits on Home (size and treatment of the smaller card).
 - **For the app:** a readability test sweeping every hour and every land.
 
+**Round 14: the look is chosen; what is still owed (noted, not built).**
+- **The refined look is the one to build.** The *Current* look stays only in the prototype, for comparison, and goes when the prototype is retired.
+- **Home: a shorter full hero,** not a sky window. The same scene at about 260 px: sky, sun or moon, bow and land, with the calm corner kept under the words. The bow's markers and dates are left out at that size, the whole card opens the journey, and the move between Home and the journey page carries the same sky across. A sky-only strip was considered and set aside: it loses the land, which is half of what makes each journey recognisable.
+- **Owed from round 13, to finish in the app, not the prototype:**
+  - **The inland city foreground.** The faint parapets and seams are there, but on a phone they can still read as one flat dark block (Kyoto). In the app it must read as near rooftops at a glance while staying quiet under the words. It is judged on a real phone, and strengthened if needed.
+  - **Readable words everywhere.** Each scene already picks light or dark words for its ground and adds a soft shade when contrast falls short. Still owed: the automatic sweep, every hour across a day and a year, at many latitudes, over every land and city, both looks of the page (light and dark), and the sky of memories. Words must pass WCAG AA contrast against the ground actually behind them.
+  - **Keyboard and screen reader, completely.** The basics work (the sun, moon, markers and stars are buttons with spoken words, and open with Enter or Space). Still owed:
+    - focus moves into a card when it opens, and returns to what opened it when it closes;
+    - Escape closes the card;
+    - a sensible tab order: the sun or moon, then the bow's markers in order, then the stars in order;
+    - what a card says is announced when it appears;
+    - the hero as a whole has one short description (*The sky over Hampi now: late afternoon, a waxing gibbous moon rising*), and the drawing itself is hidden from screen readers;
+    - the slim folded card and the Home card are each one link with words.
+  - **Views not yet checked, each to be seen and fixed:**
+    - the last day of a journey;
+    - reduced motion (the true still frame, nothing moving);
+    - the slim folded card, in the refined look;
+    - polar day and polar night;
+    - below the equator (the sky mirrored, the sun crossing to the north);
+    - very long journey names, wrapping over the land;
+    - narrow phones (about 320 px wide) and wide screens;
+    - the Home card at its new size;
+    - the welcome card (no journeys yet);
+    - one-day journeys, and journeys of many months.
+- **Cities as dense as they really are.** Today every city of a size gets about the same number of buildings, so Mumbai shows only a few. A metropolis should look like one: many buildings, packed close. But size is not density: Kyoto is dense and low, Oslo or Bergen spread out with trees between, Dubai tall but with gaps. So the city takes two facts, not one:
+  - **How dense:** how closely it is built (people per built-up area).
+  - **How tall:** its typical building height.
+  - **What they change:**
+    - *Dense*: more buildings, little or no sky between them, a third depth of buildings behind, a mass of mid-rise filling the gaps between towers, and the skyline running wider across the scene.
+    - *Spread out*: fewer buildings with gaps, trees and hills showing between them, lower and more scattered.
+    - *Tall*: towers, setbacks and a landmark. *Low*: a sea of roofs, a few modest blocks, no towers.
+  - **Examples, as the data should place them:** Mumbai and Hong Kong dense and tall; Kyoto dense and low; Oslo and Bergen spread out and low; Dubai tall with gaps; a hill town small and close-packed.
+  - **Where the facts come from (to confirm in the world data experiment):** the Global Human Settlement Layer (European Commission, open data, CC BY 4.0) publishes, for each urban centre, its population and built-up area, which gives density, and a layer of average building height. Reduced to a small density class and height class for each place in the place list, they should cost a few bytes per city. They also answer round 11's known limit: Kyoto stays low because the data says it is low, not by keeping every city's towers modest.
+  - **Without those facts,** the city follows its size alone, with modest towers, as now.
+  - **Kept true regardless:** the words' corner stays calm however dense the city; and a dense city is drawn as a few merged shapes, drawn once, so more buildings cost almost nothing on a phone.
+- **Next: stage 0 of the plan below (§18).**
+
 ## 18. Order of work, and later
 
-1. **Prototype page** (done: [`prototypes/hero.html`](prototypes/hero.html)), outside the app, to settle the look before touching the app:
-   - A month of moons.
-   - The sky projection through a day and through a year.
-   - The words on the land.
-   - Each land character, in each season.
-   - The arc and traveller beside a real sun.
-   - The sky of memories, with the last night's moon.
-2. **Ayana's world, as an experiment:** the build scripts, regions and name shards; the place-list tiers measured for size and match quality (§5, §14, §15).
-3. **Where:** the position and its record, the permission flow and Settings, the name lookup, the zone cities.
-4. **Astronomy**, with its tests.
-5. **The real sky:** projection, sun, moon, colour, horizon, the tap card, moon names.
-6. **The living sky:** stars, shooting stars and showers, clouds, warm light, dark mode.
-7. **The arc and the traveller.**
-8. **The land and the seasons.**
-9. **The phases**, the sky of memories last.
-10. **Motion.**
-11. **Finish:** reference screenshots, performance and size budgets, the guide, README, ARCHITECTURE, STYLE and this page.
+The prototype has done its job: the look is chosen (round 14, §17). The hero is now built into the app in stages. Each stage is complete and tested on its own, and is shown in the real app before the next begins.
+
+0. **Settle.** This page is reconciled into the final spec: the refined look, the Home card, dense cities, and everything owed from round 14. Reference screenshots are taken from the prototype to build against.
+1. **Astronomy.** The prototype's sun and moon move into a pure module, tested against published tables: rise and set to the minute, phases, tithi, polar day and night, both hemispheres. The journey's read model gains its `sky`. Until location exists, the sky comes from the time zone's city, marked approximate.
+2. **The hero.** Rebuilt in the app's own code as separate pieces (§16): the sky, the sun and moon, the bow, the land, cities, life, the sky of memories. Built cheap from the start: still parts drawn once, only what moves updated each minute, paused off screen, reduced motion respected. The land uses the imagined lands until real data exists, so nothing is ever wrong. The Home card at about 260 px. Performance measured with the app's slowed-CPU budgets, and the numbers reported.
+3. **Motion and touch.** The opening, the fold into the slim card, the sun and moon card, markers that open days and weeks, the moon names setting, and keyboard and screen reader access in full (round 14).
+4. **Memories and long journeys.** The constellation from real journal entries, weekly and monthly grouping, and the moon of the last night.
+5. **Location.** The one-time ask, each journey's latest position, Settings → Location in every state, and the name lookup before arrival (§5).
+6. **Ayana's world.** The build scripts for regions, elevation bands, the place list (with each city's density and height), the climate layer and the zone cities; the size budgets; real land and real, properly dense cities.
+7. **Finish.** The readability sweep, every view in round 14's list checked, reference screenshots, performance and size budgets, and the guide, README, ARCHITECTURE, STYLE and this page describing what was built. Then **the prototype is retired**: `prototypes/` is deleted, and this page keeps the record.
+
+Stages 1 to 4 give the whole experience with imagined lands; stages 5 and 6 make the land and its cities real.
 
 **Later:**
 - **The world map and atlas** (§14), in their own design page, drawing the same dataset.
@@ -757,17 +789,20 @@ Verify the build against this. Each line is a promise made in this page.
 - [ ] Layers are, back to front: sky, clouds, arc, land, sun and moon. Nothing covers the sun or moon.
 - [ ] The land stays below the true horizon line.
 - [ ] The words sit bottom-left on the land; a long title grows the land, not into the sky.
-- [ ] About 340 px on a phone, with no empty band; the Home card shows the same scene.
+- [ ] About 340 px on a phone, with no empty band.
+- [ ] Home shows a shorter full hero (about 260 px): the same scene, the words on their calm corner, no markers or dates on the bow, and the whole card opens the journey.
 - [ ] The arc has dates at its feet, a glowing travelled part, a faint dotted part ahead, and day ticks (weeks for long stays) that open their day.
 - [ ] The traveller is a small, crisp dot in the journey's hue, never mistakable for the sun, at the exact point of the journey.
 - [ ] Warm light on the sun's side; silver moonlight at night.
 - [ ] Stars in three depths fade in through twilight.
 - [ ] Shooting stars: about one a minute on ordinary dark nights, more on shower nights, clearly visible, one at a time, never at first, never in the sky of memories. Showers are named once in the card.
 - [ ] Two or three soft clouds that follow the climate and season and never cover the sun or moon.
+- [ ] Cities are as dense and as tall as the data says (a metropolis packed with buildings, Kyoto dense and low, a Norwegian city spread out), the words' corner stays calm however dense, and without those facts a city follows its size alone.
+- [ ] The inland city foreground reads as near rooftops on a real phone, and stays quiet under the words.
 - [ ] The land's character comes from data (form, dress, sea, city), combines, never draws rivers or lakes, and stays neutral when unsure. Its shapes are seeded by the journey, and there is an *Automatic* override in the edit sheet.
 - [ ] Seasons show in the land and light only where true (wet season, snow, autumn, spring, heat), never as falling weather; drifting details are rare.
 - [ ] Dark mode keeps the true sky, slightly softened, and the edge settles into the page.
-- [ ] Contrast holds at every hour.
+- [ ] Contrast holds at every hour: the sweep (hours of a day and a year, many latitudes, every land and city, light and dark page, the sky of memories) passes WCAG AA for the words.
 
 **Phases**
 - [ ] Before: the real sky over the destination, the traveller at the left foot, a horizon glow growing through the last month.
@@ -780,7 +815,19 @@ Verify the build against this. Each line is a promise made in this page.
 - [ ] Tapping the sun or moon: times, tithi, shower, where the sky comes from, and today's sun course drawn faintly.
 - [ ] Pauses off screen; reduced motion gives the true still frame.
 
+**Access**
+- [ ] The sun, moon, markers and stars are buttons with spoken words, opened with Enter or Space, in a sensible tab order.
+- [ ] Opening a card moves focus into it and announces it; Escape closes it; focus returns to what opened it.
+- [ ] The hero has one short description; the drawing itself is hidden from screen readers. The slim card and the Home card are each one link with words.
+
+**Views seen and right**
+- [ ] Before, away, the last day, after; one-day and many-month journeys.
+- [ ] Reduced motion; the slim folded card; the Home card; the welcome card.
+- [ ] Polar day and night; below the equator.
+- [ ] Very long names; narrow phones (about 320 px) and wide screens; light and dark.
+
 **Built well**
+- [ ] The refined look (round 13): one focal light, the grade, the grain, deeper distance, slower motion, quiet captions, hazy cities by day, the warm sky of memories.
 - [ ] SVG and gradients only, no images; sharp at any size.
 - [ ] Performance budgets hold with the sky running on the slowed CPU.
 - [ ] The app stays within its size budget (2–5 MB, aiming low); regions and name shards stay within theirs, are fetched only when first needed, and are kept offline.
@@ -788,3 +835,4 @@ Verify the build against this. Each line is a promise made in this page.
 - [ ] The place list's tier was chosen by measured size and match quality, or dropped.
 - [ ] Data licences and credits in the README and the guide.
 - [ ] STYLE, ARCHITECTURE, README, the guide and this page describe what was built.
+- [ ] The prototype is retired: `prototypes/` is deleted.
