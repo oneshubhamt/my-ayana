@@ -2948,13 +2948,58 @@
   var NAME_ENDS = ["at", "in", "near", "from", "by", "for", "who", "about", "over", "on"];
   var VISIT_PHRASES = ["visited", "been to", "went to see"];
   var JOURNEY_STARTS = ["new", "start a", "plan a"];
-  var JOURNEY_NAMES = ["journey", "trip"];
+  var JOURNEY_NAMES = ["journey", "trip", "vacation", "holiday", "holidays"];
+  var JOURNEY_PLANNING = ["planning", "plan", "planned", "start", "starting", "begin", "beginning", "make", "new", "going on"];
   var KEPT_WORDS = ["did", "done", "kept", "finished"];
   var KEPT_AFTER = ["done"];
   var BUDGET_WORDS = ["budget"];
   var BUDGET_OWNERS = ["trip", "journey", "total", "my", "our", "the"];
   var DOCUMENT_MARKERS = ["no", "number", "ref", "reference", "pnr", "code", "expires", "expire", "expiry", "valid till", "valid until", "valid to"];
   var EXPIRY_WORDS = ["expires", "expire", "expiry", "exp", "valid till", "valid until", "valid to"];
+  var APP_PARTS = {
+    days: "days",
+    plans: "days",
+    timeline: "days",
+    schedule: "days",
+    itinerary: "days",
+    calendar: "days",
+    people: "company",
+    places: "company",
+    "people and places": "company",
+    "people & places": "company",
+    company: "company",
+    money: "money",
+    spending: "money",
+    expenses: "money",
+    budget: "money",
+    things: "things",
+    packing: "things",
+    "packing list": "things",
+    bag: "things",
+    rhythm: "rhythm",
+    habits: "rhythm",
+    intentions: "rhythm",
+    journal: "journal",
+    notes: "journal",
+    diary: "journal"
+  };
+  var APP_PLACES = {
+    home: "home",
+    journeys: "journeys",
+    "all journeys": "journeys",
+    trips: "journeys",
+    "your things": "library",
+    "my things": "library",
+    library: "library",
+    settings: "settings",
+    inbox: "inbox",
+    everyone: "people",
+    documents: "documents",
+    docs: "documents",
+    guide: "guide",
+    help: "guide",
+    "how ayana works": "guide"
+  };
   var KIND_NAMES = {
     note: "note",
     task: "task",
@@ -3005,6 +3050,7 @@
     // The phrases that make a line a to-do whatever verb follows; the verbs themselves are read by their form.
     ["task", ["remember to", "remember", "reminder", "don't forget to", "dont forget to", "need to", "have to", "has to", "must", "gotta", "got to", "should", "todo", "to do", "remind me to"]],
     ["journey", JOURNEY_STARTS.flatMap((start) => JOURNEY_NAMES.map((name) => `${start} ${name}`))],
+    ["trip", JOURNEY_NAMES],
     ["visit", VISIT_PHRASES],
     ["budget", BUDGET_WORDS],
     ["remind", ["remind me"]],
@@ -3121,7 +3167,9 @@
     "weeks",
     ...Object.keys(NUMBER_WORDS),
     ...Object.keys(NUMBER_SCALES),
-    ...CURRENCY_WORDS
+    ...CURRENCY_WORDS,
+    ...Object.keys(APP_PARTS),
+    ...Object.keys(APP_PLACES)
   ]));
   var GRAMMAR_WORDS = new Set(wordsIn(GRAMMAR.flatMap(([, words2]) => words2)));
 
@@ -3674,7 +3722,7 @@
   var structure;
   var structureIndex = () => structure ?? (structure = new Index(STRUCTURE));
   function knownWord(word, meaning) {
-    if (STRUCTURE.has(word) || Boolean(meaning?.has(word)) || word in CONTRACTIONS || EXCLAIMING.includes(word)) return true;
+    if (STRUCTURE.has(word) || Boolean(meaning?.has(word)) || word in CONTRACTIONS) return true;
     const common = (each) => each.length >= 3 && (STRUCTURE.has(each) || (meaning?.rank(each) ?? Infinity) < COMMON);
     return baseOf(word).some(common) || endingsOff(word).some(common);
   }
@@ -5704,6 +5752,10 @@
     "ask.content": 0.4,
     /** A word before what asks: a question opens with it ("spent how much on food" is still one; "…even when it rained" is no question). */
     "ask.late": 1,
+    /** A new journey: the word for one ("trip", "holiday") and its days. */
+    "frame.journey": 1,
+    /** A journey on a single day, not over several: likelier a plan ("day trip to Sintra friday"). */
+    "journey.day": 1.5,
     /** A habit: has a cadence, daily or weekly. */
     "frame.habit": 0
   };
@@ -5829,7 +5881,6 @@
   }
 
   // src/application/lattice/scan.ts
-  var SPLIT_PHONE = /(?:^|\s)(?:\+\d{1,3}\s)?(?:\d{5}\s\d{5}|\d{10})(?:\s|$)/;
   var POSSESSIVE = /['’]s$/i;
   var FEELING = /^(?:[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}\u{1F970}-\u{1F97A}\u{2639}\u{263A}\u{2764}\u{1F44D}\u{1F44E}\u{1F4AA}])$/u;
   var AMOUNT = new RegExp(String.raw`^(?:(${CURRENCY_SIGNS}|${CURRENCY_NAMES})\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k|lakhs?|lacs?)?\s*(₹|${CURRENCY_NAMES})?$`, "i");
@@ -5900,6 +5951,19 @@
     };
     const isNumber = (at) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS[word(at)] !== void 0;
     const isDayWord = (at) => DAY_WORD.has(word(at));
+    const phoneAt = (at) => {
+      let end = at;
+      let digits = 0;
+      if (/^\+\d{1,3}$/.test(tokens[end]?.text ?? "")) {
+        digits += (tokens[end]?.text.length ?? 1) - 1;
+        end += 1;
+      }
+      while (/^\d{3,10}$/.test(tokens[end]?.text ?? "") && !tokens[end]?.glued) {
+        digits += tokens[end]?.text.length ?? 0;
+        end += 1;
+      }
+      return end - at >= 2 && digits >= 8 && digits <= 13 && !(at > 0 && /^\+?\d+$/.test(tokens[at - 1]?.text ?? "")) ? end : void 0;
+    };
     const countAfter = (at, end) => {
       if (at === 0 || tokens[at - 1]?.mark || grammarOf(word(at - 1)).length > 0) return false;
       const next = tokens[end];
@@ -5909,7 +5973,7 @@
       for (let to = Math.min(n, from2 + LONGEST_CUE); to > from2; to -= 1) {
         if (!clean2(from2, to)) continue;
         const roles2 = rolesOf(words2(from2, to).map((each) => each.lower).join(" "));
-        if (roles2.some((role) => role !== "meal" && role !== "document")) return true;
+        if (roles2.some((role) => role !== "meal" && role !== "document" && role !== "trip")) return true;
       }
       return false;
     });
@@ -6063,11 +6127,8 @@
       }
       if (CONTACT.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "contact" }, ["contact"]));
       if (REFERENCE.test(token2.text) && !token2.glued && !tokens[from2 + 1]?.glued) pieces.push(piece(from2, from2 + 1, { kind: "reference" }, ["reference"]));
-      if (/^\d{5}$/.test(token2.text) && /^\d{5}$/.test(tokens[from2 + 1]?.text ?? "")) pieces.push(piece(from2, from2 + 2, { kind: "contact" }, ["contact"]));
-      if (/^\+\d{1,3}$/.test(token2.text)) {
-        if (/^\d{10}$/.test(tokens[from2 + 1]?.text ?? "")) pieces.push(piece(from2, from2 + 2, { kind: "contact" }, ["contact"]));
-        if (/^\d{5}$/.test(tokens[from2 + 1]?.text ?? "") && /^\d{5}$/.test(tokens[from2 + 2]?.text ?? "")) pieces.push(piece(from2, from2 + 3, { kind: "contact" }, ["contact"]));
-      }
+      const phone = phoneAt(from2);
+      if (phone) pieces.push(piece(from2, phone, { kind: "contact" }, ["contact"]));
       let groups = 0;
       while (groups < 4 && /^\d{4}$/.test(tokens[from2 + groups]?.text ?? "")) groups += 1;
       if (groups >= 3 && (from2 === 0 || !/^\d{4}$/.test(tokens[from2 - 1]?.text ?? ""))) pieces.push(piece(from2, from2 + groups, { kind: "reference" }, ["reference"]));
@@ -6119,10 +6180,12 @@
       const caseless = /\p{Lu}/u.test(text) && text === text.toUpperCase();
       const shown = caseless ? token2.lower : token2.text;
       const another = /^(?:and|&|,)$/.test(tokens[from2 - 1]?.lower ?? "") && /^\p{Lu}/u.test(tokens[from2 - 2]?.text ?? "");
-      const reached = tokens.slice(from2 + 1).some((each) => CONTACT.test(each.text)) || SPLIT_PHONE.test(tokens.slice(from2 + 1).map((each) => each.text).join(" "));
+      const reached = tokens.slice(from2 + 1).some((each, at) => CONTACT.test(each.text) || phoneAt(from2 + 1 + at) !== void 0);
       const bare = shown.replace(POSSESSIVE, "");
       if (nameLike && (from2 > 0 || reached) && (/^\p{Lu}\p{Ll}+$/u.test(bare) || caseless && reached && /^\p{L}+$/u.test(bare))) pieces.push(piece(from2, from2 + 1, { kind: "name", name: caseless ? bare.charAt(0).toLocaleUpperCase() + bare.slice(1) : bare, known: false }, meetsSomeone2(from2 - 1) || another ? ["name.met"] : ["name.capitalised"]));
-      else if (nameLike && from2 > 0 && /^\p{Ll}+$/u.test(shown) && meetsSomeone2(from2 - 1) && !form2.length) {
+      else if (nameLike && from2 === 0 && reached && /^\p{Ll}+$/u.test(bare) && !form2.length) {
+        pieces.push(piece(from2, from2 + 1, { kind: "name", name: bare.charAt(0).toLocaleUpperCase() + bare.slice(1), known: false }, ["name.loose"]));
+      } else if (nameLike && from2 > 0 && /^\p{Ll}+$/u.test(shown) && meetsSomeone2(from2 - 1) && !form2.length) {
         pieces.push(piece(from2, from2 + 1, { kind: "name", name: shown.charAt(0).toLocaleUpperCase() + shown.slice(1), known: false }, ["name.loose"]));
       }
       const subject = grammar2.includes("subject");
@@ -6326,6 +6389,15 @@
       lead: asking,
       late: "ask.late",
       needs: [asking]
+    },
+    {
+      // "Lisbon trip 14-20 may", "planning a trip to Rajasthan in february": a journey, named with its days. On one day
+      // only, a trip is likelier a plan ("day trip to Sintra friday"), so that costs more.
+      name: "journey",
+      kind: "journey",
+      base: "frame.journey",
+      use: (piece2) => cue(piece2, "trip", "journey", "planning") ? piece2.features : is(piece2, "span") ? piece2.features : piece2.value.kind === "when" && piece2.value.date ? [...piece2.features, "journey.day"] : piece2.value.kind === "when" ? void 0 : plain(piece2),
+      needs: [(piece2) => cue(piece2, "trip", "journey"), (piece2) => is(piece2, "span") || piece2.value.kind === "when" && Boolean(piece2.value.date)]
     },
     {
       // "passport Z1234567 exp 2031": one of the app's document words and a reference.
@@ -6631,9 +6703,20 @@
     return "other";
   }
   var NEW_JOURNEY = new RegExp(String.raw`^(?:${anyOf(JOURNEY_STARTS)})\s+(?:${anyOf(JOURNEY_NAMES)})\b\s*[:\-]?\s*(.*)$`, "i");
+  var JOURNEY_WORD = new RegExp(String.raw`\b(?:${anyOf(JOURNEY_NAMES)})\b`, "i");
+  var PLANNING_FIRST = new RegExp(String.raw`^(?:(?:${anyOf(JOURNEY_PLANNING)})\s+)?(?:(?:a|an|our|my|the)\s+)?(?:new\s+)?`, "i");
+  function journeyName(words2) {
+    const said = tidy(words2);
+    const at = JOURNEY_WORD.exec(said);
+    if (!at) return said.replace(/^(?:to|for)\s+/i, "");
+    const after = tidy(said.slice(at.index + at[0].length));
+    const before = tidy(said.slice(0, at.index).replace(PLANNING_FIRST, ""));
+    const destination2 = /^(?:to|for|in)\s+(.+)$/i.exec(after)?.[1];
+    return tidy(destination2 ?? (before || after));
+  }
   function asJourney(words2, context) {
     const { found, until: until2 } = findWhenAndUntil(words2, context);
-    const name = sentence((found?.rest ?? words2).replace(/^(?:to|for)\s+/i, ""));
+    const name = sentence(journeyName(found?.rest ?? words2));
     return { kind: "journey", text: name || "New journey", ...found ? { when: found.date, until: until2 ?? found.date } : {} };
   }
   var DOCUMENT_WORD = new RegExp(String.raw`\b(?:${[...DOCUMENT_WORDS].sort((a, b) => b.length - a.length).join("|")})\b`, "i");
@@ -6762,50 +6845,6 @@
   }
 
   // src/application/reading/ask.ts
-  var PARTS = {
-    days: "days",
-    plans: "days",
-    timeline: "days",
-    schedule: "days",
-    itinerary: "days",
-    calendar: "days",
-    people: "company",
-    places: "company",
-    "people and places": "company",
-    "people & places": "company",
-    company: "company",
-    money: "money",
-    spending: "money",
-    expenses: "money",
-    budget: "money",
-    things: "things",
-    packing: "things",
-    "packing list": "things",
-    bag: "things",
-    rhythm: "rhythm",
-    habits: "rhythm",
-    intentions: "rhythm",
-    journal: "journal",
-    notes: "journal",
-    diary: "journal"
-  };
-  var PLACES = {
-    home: "home",
-    journeys: "journeys",
-    "all journeys": "journeys",
-    trips: "journeys",
-    "your things": "library",
-    "my things": "library",
-    library: "library",
-    settings: "settings",
-    inbox: "inbox",
-    everyone: "people",
-    documents: "documents",
-    docs: "documents",
-    guide: "guide",
-    help: "guide",
-    "how ayana works": "guide"
-  };
   var GO = /^(?:open|go to|goto|go|show me|show|take me to|jump to|switch to)\s+(?:the\s+|my\s+)?(.+)$/i;
   var ON = /\b(?:on|for)\s+(?:the\s+|my\s+)?([a-z][a-z &'-]*?)\s*$/i;
   var NOISE = new RegExp(String.raw`\b(?:${ASKED_NOISE.join("|")})\b`, "gi");
@@ -6852,17 +6891,17 @@
     return { words: text };
   }
   function destination(words2, context) {
-    const part = PARTS[words2];
+    const part = APP_PARTS[words2];
     if (part === "company" && !context.inJourney && (words2 === "people" || words2 === "company")) return { kind: "go", place: "people" };
     if (part) return { kind: "go", part };
-    const place = PLACES[words2];
+    const place = APP_PLACES[words2];
     if (place) return { kind: "go", place };
     for (const journey of [...context.journeys].sort((a, b) => b.name.length - a.name.length)) {
       const name = normalize(journey.name);
       if (!name || !(words2 === name || words2.startsWith(`${name} `) || words2.startsWith(`${name}'s `))) continue;
       const rest = words2.slice(name.length).replace(/^'s/, "").trim();
       if (!rest) return { kind: "go", tripId: journey.id };
-      const named = PARTS[rest];
+      const named = APP_PARTS[rest];
       if (named) return { kind: "go", tripId: journey.id, part: named };
     }
     const partial = context.journeys.find((journey) => normalize(journey.name).startsWith(words2));
@@ -10809,7 +10848,7 @@
     rhythm: "sparkle",
     journal: "note"
   };
-  var PLACES2 = {
+  var PLACES = {
     home: { name: "Home", hash: Routes.home, icon: "home" },
     journeys: { name: "All journeys", hash: Routes.journeys, icon: "suitcase" },
     library: { name: "Your things", hash: Routes.things, icon: "bag" },
@@ -10827,7 +10866,7 @@
   };
   function whereTo(ask, tripId) {
     if (ask.kind === "go") {
-      if (ask.place) return { hash: PLACES2[ask.place].hash };
+      if (ask.place) return { hash: PLACES[ask.place].hash };
       const id = ask.tripId ?? tripId;
       return id ? { hash: Routes.trip(id), ...ask.part ? { chapter: ask.part } : {} } : void 0;
     }
@@ -10835,13 +10874,13 @@
     const chapter = ask.kind === "spent" || ask.kind === "owed" ? "money" : ask.kind === "left" ? "things" : ask.kind === "meeting" ? "company" : "days";
     return { hash: Routes.trip(tripId), chapter };
   }
-  function goView(ask, journeyName) {
-    if (ask.place) return { icon: PLACES2[ask.place].icon, label: "Go to", body: html`<strong>${PLACES2[ask.place].name}</strong>` };
+  function goView(ask, journeyName2) {
+    if (ask.place) return { icon: PLACES[ask.place].icon, label: "Go to", body: html`<strong>${PLACES[ask.place].name}</strong>` };
     const part = ask.part ? PART_NAMES[ask.part] : void 0;
     return {
       icon: ask.part ? PART_ICONS[ask.part] : "suitcase",
       label: "Go to",
-      body: journeyName ? html`<strong>${journeyName}</strong>${part ? html`<small>${part}</small>` : ""}` : html`<strong>${part ?? "Journey"}</strong><small>open a journey first</small>`
+      body: journeyName2 ? html`<strong>${journeyName2}</strong>${part ? html`<small>${part}</small>` : ""}` : html`<strong>${part ?? "Journey"}</strong><small>open a journey first</small>`
     };
   }
   var ASK_WITHOUT_JOURNEY = { icon: "help", label: "Ask", body: html`<strong>Open a journey to ask about it</strong>` };
@@ -14641,7 +14680,7 @@
 
   // src/presentation/screens/guide.ts
   var FOCUS_GUIDE_KEY = "ayana.focus-guide";
-  var PARTS2 = [
+  var PARTS = [
     {
       id: "home",
       icon: "home",
@@ -14825,7 +14864,7 @@
     paint() {
       if (!this.root) return;
       const trip = this.trip;
-      const parts2 = PARTS2.filter((part) => !part.desktopOnly || mouseFirst());
+      const parts2 = PARTS.filter((part) => !part.desktopOnly || mouseFirst());
       morph(this.root, html`<div class="page guide" ${trip ? html`style="--hue:${tripHue(trip.id)}"` : ""}>
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
             <header class="page-head">

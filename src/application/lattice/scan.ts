@@ -75,8 +75,6 @@ export interface Lattice {
     readonly from: readonly (readonly Piece[])[];
 }
 
-/** A phone number written in parts: "98200 45123", "+91 98200 45123", "+91 9820045123". */
-const SPLIT_PHONE = /(?:^|\s)(?:\+\d{1,3}\s)?(?:\d{5}\s\d{5}|\d{10})(?:\s|$)/;
 /** A possessive at the end of a name: "Ravi's", "Meera’s". */
 const POSSESSIVE = /['’]s$/i;
 /** Faces and gestures: an emoji that tells a feeling, as a sentence would. */
@@ -169,6 +167,18 @@ export function scan(text: string, context: ReaderContext, tokens: readonly Toke
     const isNumber = (at: number) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS[word(at)] !== undefined;
     const isDayWord = (at: number) => DAY_WORD.has(word(at));
     /**
+     * Where a phone number written in groups ends, if one starts here: a country's code perhaps
+     * ("+34"), then groups of three digits or more ("022 2456 7788"), eight to thirteen digits in all
+     * and at least two parts. A date ("12 11 2026") has groups too short; a sum, too few digits.
+     */
+    const phoneAt = (at: number): number | undefined => {
+        let end = at;
+        let digits = 0;
+        if (/^\+\d{1,3}$/.test(tokens[end]?.text ?? "")) { digits += (tokens[end]?.text.length ?? 1) - 1; end += 1; }
+        while (/^\d{3,10}$/.test(tokens[end]?.text ?? "") && !tokens[end]?.glued) { digits += tokens[end]?.text.length ?? 0; end += 1; }
+        return end - at >= 2 && digits >= 8 && digits <= 13 && !(at > 0 && /^\+?\d+$/.test(tokens[at - 1]?.text ?? "")) ? end : undefined;
+    };
+    /**
      * A count after a word and before no noun of its own ("socks 3", "museum 2 tomorrow"): counts
      * are mostly written before the thing ("3 socks", "pack 2 shirts").
      */
@@ -183,7 +193,7 @@ export function scan(text: string, context: ReaderContext, tokens: readonly Toke
         for (let to = Math.min(n, from + LONGEST_CUE); to > from; to -= 1) {
             if (!clean(from, to)) continue;
             const roles = rolesOf(words(from, to).map((each) => each.lower).join(" "));
-            if (roles.some((role) => role !== "meal" && role !== "document")) return true;
+            if (roles.some((role) => role !== "meal" && role !== "document" && role !== "trip")) return true;
         }
         return false;
     });
@@ -373,12 +383,9 @@ export function scan(text: string, context: ReaderContext, tokens: readonly Toke
         if (CONTACT.test(token.text)) pieces.push(piece(from, from + 1, { kind: "contact" }, ["contact"]));
         // A reference: letters and digits mixed, five or more ("Z1234567", "HB-55120", "AB12C9"), or an expiry month ("03/2028").
         if (REFERENCE.test(token.text) && !token.glued && !tokens[from + 1]?.glued) pieces.push(piece(from, from + 1, { kind: "reference" }, ["reference"]));
-        // A phone number written in two halves, as Indian numbers often are: "98200 45123"; after its country's code, "+91 98200 45123".
-        if (/^\d{5}$/.test(token.text) && /^\d{5}$/.test(tokens[from + 1]?.text ?? "")) pieces.push(piece(from, from + 2, { kind: "contact" }, ["contact"]));
-        if (/^\+\d{1,3}$/.test(token.text)) {
-            if (/^\d{10}$/.test(tokens[from + 1]?.text ?? "")) pieces.push(piece(from, from + 2, { kind: "contact" }, ["contact"]));
-            if (/^\d{5}$/.test(tokens[from + 1]?.text ?? "") && /^\d{5}$/.test(tokens[from + 2]?.text ?? "")) pieces.push(piece(from, from + 3, { kind: "contact" }, ["contact"]));
-        }
+        // A phone number written in groups, as numbers are across the world: "98200 45123", "022 2456 7788", "+34 612 345 678".
+        const phone = phoneAt(from);
+        if (phone) pieces.push(piece(from, phone, { kind: "contact" }, ["contact"]));
         // A long number written in groups of four, as identity and card numbers are: "4521 7788 9031". No sum or phone is.
         let groups = 0;
         while (groups < 4 && /^\d{4}$/.test(tokens[from + groups]?.text ?? "")) groups += 1;
@@ -447,9 +454,13 @@ export function scan(text: string, context: ReaderContext, tokens: readonly Toke
         // A capitalised word after a name and "and" or a comma is likely another: "Meera and Ravi".
         const another = /^(?:and|&|,)$/.test(tokens[from - 1]?.lower ?? "") && /^\p{Lu}/u.test(tokens[from - 2]?.text ?? "");
         // At the start of a line a capital is only the start of the line, unless a phone number or an email follows: "Lara hotel staff 9317751398".
-        const reached = tokens.slice(from + 1).some((each) => CONTACT.test(each.text)) || SPLIT_PHONE.test(tokens.slice(from + 1).map((each) => each.text).join(" "));
+        const reached = tokens.slice(from + 1).some((each, at) => CONTACT.test(each.text) || phoneAt(from + 1 + at) !== undefined);
         const bare = shown.replace(POSSESSIVE, "");
         if (nameLike && (from > 0 || reached) && (/^\p{Lu}\p{Ll}+$/u.test(bare) || (caseless && reached && /^\p{L}+$/u.test(bare)))) pieces.push(piece(from, from + 1, { kind: "name", name: caseless ? bare.charAt(0).toLocaleUpperCase() + bare.slice(1) : bare, known: false }, meetsSomeone(from - 1) || another ? ["name.met"] : ["name.capitalised"]));
+        // First, in lower case, with a phone number or an email after it, as names are jotted beside numbers: "tom, tom.w@gmail.com".
+        else if (nameLike && from === 0 && reached && /^\p{Ll}+$/u.test(bare) && !form.length) {
+            pieces.push(piece(from, from + 1, { kind: "name", name: bare.charAt(0).toLocaleUpperCase() + bare.slice(1), known: false }, ["name.loose"]));
+        }
         else if (nameLike && from > 0 && /^\p{Ll}+$/u.test(shown) && meetsSomeone(from - 1) && !form.length) {
             pieces.push(piece(from, from + 1, { kind: "name", name: shown.charAt(0).toLocaleUpperCase() + shown.slice(1), known: false }, ["name.loose"]));
         }

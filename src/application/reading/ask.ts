@@ -17,7 +17,7 @@
  * always offered beneath, so any line can still be kept as anything.
  */
 import { dayIn } from "../language/time";
-import { ASKED_ABOUT, ASKED_NOISE, ASKED_OF_A_DAY, grammarOf, rolesOf } from "../language/vocabulary";
+import { APP_PARTS, APP_PLACES, ASKED_ABOUT, ASKED_NOISE, ASKED_OF_A_DAY, grammarOf, rolesOf } from "../language/vocabulary";
 import type { CaptureContext } from "./intent";
 
 /** A part of a journey, as on its page. */
@@ -40,21 +40,6 @@ export interface AskContext extends CaptureContext {
     /** A journey is in view, so "people" is its people rather than everyone's. */
     readonly inJourney: boolean;
 }
-
-const PARTS: Readonly<Record<string, JourneyPart>> = {
-    days: "days", plans: "days", timeline: "days", schedule: "days", itinerary: "days", calendar: "days",
-    people: "company", places: "company", "people and places": "company", "people & places": "company", company: "company",
-    money: "money", spending: "money", expenses: "money", budget: "money",
-    things: "things", packing: "things", "packing list": "things", bag: "things",
-    rhythm: "rhythm", habits: "rhythm", intentions: "rhythm",
-    journal: "journal", notes: "journal", diary: "journal",
-};
-const PLACES: Readonly<Record<string, AppPlace>> = {
-    home: "home", journeys: "journeys", "all journeys": "journeys", trips: "journeys",
-    "your things": "library", "my things": "library", library: "library",
-    settings: "settings", inbox: "inbox", everyone: "people", documents: "documents", docs: "documents",
-    guide: "guide", help: "guide", "how ayana works": "guide",
-};
 
 const GO = /^(?:open|go to|goto|go|show me|show|take me to|jump to|switch to)\s+(?:the\s+|my\s+)?(.+)$/i;
 const ON = /\b(?:on|for)\s+(?:the\s+|my\s+)?([a-z][a-z &'-]*?)\s*$/i;
@@ -122,17 +107,17 @@ export function journeyIn(text: string, context: AskContext): { tripId?: string;
 
 /** After open, go to or show: a page, a journey by name, or a part of one ("goa money"). */
 function destination(words: string, context: AskContext): Ask | undefined {
-    const part = PARTS[words];
+    const part = APP_PARTS[words];
     if (part === "company" && !context.inJourney && (words === "people" || words === "company")) return { kind: "go", place: "people" };
     if (part) return { kind: "go", part };
-    const place = PLACES[words];
+    const place = APP_PLACES[words];
     if (place) return { kind: "go", place };
     for (const journey of [...context.journeys].sort((a, b) => b.name.length - a.name.length)) {
         const name = normalize(journey.name);
         if (!name || !(words === name || words.startsWith(`${name} `) || words.startsWith(`${name}'s `))) continue;
         const rest = words.slice(name.length).replace(/^'s/, "").trim();
         if (!rest) return { kind: "go", tripId: journey.id };
-        const named = PARTS[rest];
+        const named = APP_PARTS[rest];
         if (named) return { kind: "go", tripId: journey.id, part: named };
     }
     // The start of a name is enough: "open hampi" for "Hampi with Meera".

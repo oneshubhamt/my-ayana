@@ -3,7 +3,7 @@ import { Temporal } from "../foundation";
 import { guessItemCategory } from "../things/knowledge";
 import { anyAmount, findMoney, parseAmount, spendingCategoryOf, type FoundMoney } from "../language/money";
 import { pad, sentence, tidy } from "../language/text";
-import { BUDGET_OWNERS, BUDGET_WORDS, CURRENCY_NAMES, CURRENCY_SIGNS, DAILY, DOCUMENT_MARKERS, DOCUMENT_WORDS, DONE_WITH, EXPIRY_WORDS, HOPING, JOURNEY_NAMES, JOURNEY_STARTS, KEPT_AFTER, KEPT_WORDS, MEET_PHRASES, MET_PHRASES, NAME_ENDS, NOT_NAMES, TASK_LEADS, VISIT_PHRASES, WEEKLY } from "../language/vocabulary";
+import { BUDGET_OWNERS, BUDGET_WORDS, CURRENCY_NAMES, CURRENCY_SIGNS, DAILY, DOCUMENT_MARKERS, DOCUMENT_WORDS, DONE_WITH, EXPIRY_WORDS, HOPING, JOURNEY_NAMES, JOURNEY_PLANNING, JOURNEY_STARTS, KEPT_AFTER, KEPT_WORDS, MEET_PHRASES, MET_PHRASES, NAME_ENDS, NOT_NAMES, TASK_LEADS, VISIT_PHRASES, WEEKLY } from "../language/vocabulary";
 import { dayGone, findWhen, findWhenAndUntil, type FoundWhen, type WhenOptions } from "../language/time";
 import { parseThingsLine, thingFrom, type ThingLine } from "../things/lines";
 import type { CaptureContext, CaptureIntent, CaptureKind } from "./intent";
@@ -247,10 +247,25 @@ export function guessDocumentKind(text: string): DocumentKind {
 
 export const NEW_JOURNEY = new RegExp(String.raw`^(?:${anyOf(JOURNEY_STARTS)})\s+(?:${anyOf(JOURNEY_NAMES)})\b\s*[:\-]?\s*(.*)$`, "i");
 
+/** Where a journey's words begin: "planning a trip to Rajasthan" and "Lisbon trip" are Rajasthan and Lisbon. */
+const JOURNEY_WORD = new RegExp(String.raw`\b(?:${anyOf(JOURNEY_NAMES)})\b`, "i");
+const PLANNING_FIRST = new RegExp(String.raw`^(?:(?:${anyOf(JOURNEY_PLANNING)})\s+)?(?:(?:a|an|our|my|the)\s+)?(?:new\s+)?`, "i");
+
+/** A journey's name from the words around the word for it: after "to" or "for" if they follow it, else what comes before it. */
+function journeyName(words: string): string {
+    const said = tidy(words);
+    const at = JOURNEY_WORD.exec(said);
+    if (!at) return said.replace(/^(?:to|for)\s+/i, "");
+    const after = tidy(said.slice(at.index + at[0].length));
+    const before = tidy(said.slice(0, at.index).replace(PLANNING_FIRST, ""));
+    const destination = /^(?:to|for|in)\s+(.+)$/i.exec(after)?.[1];
+    return tidy(destination ?? (before || after));
+}
+
 /** "Goa 12-18 oct": a journey's name and its days, the first and the last. */
 export function asJourney(words: string, context: CaptureContext): CaptureIntent {
     const { found, until } = findWhenAndUntil(words, context);
-    const name = sentence((found?.rest ?? words).replace(/^(?:to|for)\s+/i, ""));
+    const name = sentence(journeyName(found?.rest ?? words));
     return { kind: "journey", text: name || "New journey", ...(found ? { when: found.date, until: until ?? found.date } : {}) };
 }
 

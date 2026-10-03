@@ -1,7 +1,7 @@
 import { memo } from "../foundation";
 import { baseOf, VERBS } from "./forms";
 import type { Meaning } from "./meaning";
-import { APP_WORDS, CONTRACTIONS, EXCLAIMING, GRAMMAR_WORDS } from "./vocabulary";
+import { APP_WORDS, CONTRACTIONS, GRAMMAR_WORDS } from "./vocabulary";
 import { BkTree, slipsBetween, slipsAllowed, soundKey, type SlipKind } from "./words";
 
 /**
@@ -70,7 +70,7 @@ const structureIndex = () => (structure ??= new Index(STRUCTURE));
 
 /** Whether a word is known as typed, so no slip need explain it: the reader's own words and their endings, the commonest words. */
 export function knownWord(word: string, meaning?: Meaning): boolean {
-    if (STRUCTURE.has(word) || Boolean(meaning?.has(word)) || word in CONTRACTIONS || EXCLAIMING.includes(word)) return true;
+    if (STRUCTURE.has(word) || Boolean(meaning?.has(word)) || word in CONTRACTIONS) return true;
     // An ending on a common word ("booked", "packing", "tickets"), or an irregular past ("went"); an ending alone proves
     // nothing ("pakced"), nor one on a rare word ("hoing" is no hoe-ing).
     const common = (each: string) => each.length >= 3 && (STRUCTURE.has(each) || (meaning?.rank(each) ?? Infinity) < COMMON);

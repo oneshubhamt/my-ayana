@@ -74,8 +74,8 @@ export const learnable = (feature: Feature): boolean => feature === "mark.list" 
 const zeros = () => Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
 
 /** The loss and its gradient, over examples, for a table: what descent follows. */
-export function fitness(examples: readonly Example[], weights: Weights, options: { readonly prior?: Weights; readonly strength?: number; readonly temperature?: number } = {}): Fitness {
-    const { prior = HAND_SET, strength = 0, temperature = DECISION.temperature } = options;
+export function fitness(examples: readonly Example[], weights: Weights, options: { readonly prior?: Weights; readonly strength?: number; readonly temperature?: number; readonly split?: boolean } = {}): Fitness {
+    const { prior = HAND_SET, strength = 0, temperature = DECISION.temperature, split = false } = options;
     const gradient = zeros();
     let surprise = 0;
     let counted = 0;
@@ -85,6 +85,20 @@ export function fitness(examples: readonly Example[], weights: Weights, options:
         if (!right.length) continue;
         const share = example.weight ?? 1;
         counted += share;
+        if (split && right.length > 1) {
+            // A line that may rightly be either kind: the probability is wanted split between them, the likelier label more
+            // (two thirds and one third for two), so the model learns when to be unsure and the "or" follows. The cross-entropy
+            // −Σ q·log p, and its gradient (Σ_right q·n − Σ_all p·n) / T.
+            const ranks = right.map((each) => example.kinds.length - example.kinds.indexOf(each.kind));
+            const total = ranks.reduce((sum, rank) => sum + rank, 0);
+            right.forEach((each, at) => {
+                const wanted = (ranks[at] ?? 0) / total;
+                surprise -= share * wanted * Math.log(Math.max(each.probability, 1e-300));
+                for (const feature of each.best.features) gradient[feature] += (share * wanted) / temperature;
+            });
+            for (const each of kinds) for (const feature of each.best.features) gradient[feature] -= (share * each.probability) / temperature;
+            continue;
+        }
         // −log Σ_right p, and its gradient ∂/∂w = (Σ_right q·n − Σ_all p·n) / T: n a reading's count of
         // each feature, q its probability among the right kinds alone.
         const mass = Math.max(right.reduce((sum, each) => sum + each.probability, 0), 1e-300);
@@ -111,6 +125,8 @@ export interface FitOptions {
     readonly temperature?: number;
     readonly rounds?: number;
     readonly rate?: number;
+    /** Lines that may rightly be either of two kinds are learned as split between them, not as either. */
+    readonly split?: boolean;
 }
 
 /**
@@ -119,13 +135,13 @@ export interface FitOptions {
  * same examples always give the same table.
  */
 export function fit(examples: readonly Example[], options: FitOptions = {}): Weights {
-    const { prior = HAND_SET, strength = 0.01, temperature = DECISION.temperature, rounds = 120, rate = 0.05 } = options;
+    const { prior = HAND_SET, strength = 0.01, temperature = DECISION.temperature, rounds = 120, rate = 0.05, split = false } = options;
     const weights = { ...prior } as Record<Feature, number>;
     const first = zeros();
     const second = zeros();
     const [beta1, beta2] = [0.9, 0.999];
     for (let round = 1; round <= rounds; round += 1) {
-        const { gradient } = fitness(examples, weights, { prior, strength, temperature });
+        const { gradient } = fitness(examples, weights, { prior, strength, temperature, split });
         for (const feature of FEATURES) {
             const g = gradient[feature];
             first[feature] = beta1 * first[feature] + (1 - beta1) * g;

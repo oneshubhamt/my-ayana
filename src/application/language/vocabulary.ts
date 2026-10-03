@@ -11,6 +11,7 @@
  * Words for things in the world (charger, museum, taxi) are never listed here: a line is read by
  * its structure, so a word nobody listed reads as well as one somebody did.
  */
+import type { AppPlace, JourneyPart } from "../reading/ask";
 import type { CaptureKind } from "../reading/intent";
 
 export type GrammarRole =
@@ -72,6 +73,8 @@ export type CueRole =
     | "prefix" | "ask" | "go" | "act" | "meet" | "met" | "hope" | "cadence" | "before"
     /** The app's words for its kinds, said in a sentence rather than as a prefix: "make a note", "reminder", "plan". */
     | "noting" | "planning" | "document"
+    /** The words for a journey itself: "trip", "journey", "holiday". With days, a new journey; on one day, maybe only a plan ("day trip"). */
+    | "trip"
     | "pack" | "buy" | "bought" | "pay" | "spent" | "task" | "journey" | "visit" | "budget" | "remind"
     /** Meals: times of day, like "morning", so "dinner 8" is likelier eight o'clock. */
     | "meal";
@@ -96,7 +99,9 @@ export const NAME_ENDS: readonly string[] = ["at", "in", "near", "from", "by", "
 export const VISIT_PHRASES: readonly string[] = ["visited", "been to", "went to see"];
 /** A new journey, said so: "new trip Goa 12-18 oct", "plan a journey to Hampi". */
 export const JOURNEY_STARTS: readonly string[] = ["new", "start a", "plan a"];
-export const JOURNEY_NAMES: readonly string[] = ["journey", "trip"];
+export const JOURNEY_NAMES: readonly string[] = ["journey", "trip", "vacation", "holiday", "holidays"];
+/** Words that begin a journey being planned or begun, before its name: "planning a trip to …", "starting our journey". */
+export const JOURNEY_PLANNING: readonly string[] = ["planning", "plan", "planned", "start", "starting", "begin", "beginning", "make", "new", "going on"];
 /** One of the journey's habits kept: "did yoga", "yoga done", "✓ walk". */
 export const KEPT_WORDS: readonly string[] = ["did", "done", "kept", "finished"];
 export const KEPT_AFTER: readonly string[] = ["done"];
@@ -106,6 +111,23 @@ export const BUDGET_OWNERS: readonly string[] = ["trip", "journey", "total", "my
 /** Words that say a line gives a document's details: "passport no. Z1234567", "PNR 4521873", "valid till 2031". */
 export const DOCUMENT_MARKERS: readonly string[] = ["no", "number", "ref", "reference", "pnr", "code", "expires", "expire", "expiry", "valid till", "valid until", "valid to"];
 export const EXPIRY_WORDS: readonly string[] = ["expires", "expire", "expiry", "exp", "valid till", "valid until", "valid to"];
+
+/** The parts of a journey by the names they are asked for: "open money", "show goa journal". */
+export const APP_PARTS: Readonly<Record<string, JourneyPart>> = {
+    days: "days", plans: "days", timeline: "days", schedule: "days", itinerary: "days", calendar: "days",
+    people: "company", places: "company", "people and places": "company", "people & places": "company", company: "company",
+    money: "money", spending: "money", expenses: "money", budget: "money",
+    things: "things", packing: "things", "packing list": "things", bag: "things",
+    rhythm: "rhythm", habits: "rhythm", intentions: "rhythm",
+    journal: "journal", notes: "journal", diary: "journal",
+};
+/** The app's pages outside any journey, by their names: "go to settings". */
+export const APP_PLACES: Readonly<Record<string, AppPlace>> = {
+    home: "home", journeys: "journeys", "all journeys": "journeys", trips: "journeys",
+    "your things": "library", "my things": "library", library: "library",
+    settings: "settings", inbox: "inbox", everyone: "people", documents: "documents", docs: "documents",
+    guide: "guide", help: "guide", "how ayana works": "guide",
+};
 
 /** The app's names for its kinds, written first with a colon or a dash ("note: …", "plan - …"), and the kind each names; a goal is an intention. */
 export const KIND_NAMES: Readonly<Record<string, CaptureKind | "goal">> = {
@@ -142,6 +164,7 @@ const CUES: ReadonlyArray<readonly [role: CueRole, phrases: readonly string[]]> 
     // The phrases that make a line a to-do whatever verb follows; the verbs themselves are read by their form.
     ["task", ["remember to", "remember", "reminder", "don't forget to", "dont forget to", "need to", "have to", "has to", "must", "gotta", "got to", "should", "todo", "to do", "remind me to"]],
     ["journey", JOURNEY_STARTS.flatMap((start) => JOURNEY_NAMES.map((name) => `${start} ${name}`))],
+    ["trip", JOURNEY_NAMES],
     ["visit", VISIT_PHRASES],
     ["budget", BUDGET_WORDS],
     ["remind", ["remind me"]],
@@ -228,7 +251,7 @@ export const APP_WORDS: ReadonlySet<string> = new Set(wordsIn([
     ...CUES.flatMap(([, phrases]) => phrases), ...Object.keys(KIND_NAMES), ...Object.keys(MARKERS),
     ...ASKED_ABOUT.flatMap(([, phrases]) => phrases), ...ASKED_OF_A_DAY, ...CONTACT_WORDS, ...DOCUMENT_WORDS,
     ...WEEKDAYS, ...MONTHS, ...DAY_WORDS, ...PARTS_OF_DAY, "noon", "midnight", "weekend", "hour", "hours", "minute", "minutes", "day", "days", "night", "nights", "week", "weeks",
-    ...Object.keys(NUMBER_WORDS), ...Object.keys(NUMBER_SCALES), ...CURRENCY_WORDS,
+    ...Object.keys(NUMBER_WORDS), ...Object.keys(NUMBER_SCALES), ...CURRENCY_WORDS, ...Object.keys(APP_PARTS), ...Object.keys(APP_PLACES),
 ]));
 /** The closed-class words of English, as the speller knows them: "becuase", "teh", "wich". */
 export const GRAMMAR_WORDS: ReadonlySet<string> = new Set(wordsIn(GRAMMAR.flatMap(([, words]) => words)));

@@ -13,7 +13,7 @@ const load = (name) => JSON.parse(readFileSync(new URL(`../reference/${name}`, i
 const loadIfThere = (name) => { try { return load(name); } catch { return []; } };
 
 /** The sets readers are tuned against; the held-out set is not one of them. */
-export const TUNED = ["reference", "madeUp", "loose", "yours", "scenarios", "coverage", "dev", "dumps"];
+export const TUNED = ["reference", "madeUp", "loose", "yours", "scenarios", "coverage", "dev", "dumps", "focus"];
 
 /** Every labelled set, by name. The held-out set is only measured, never tuned on. */
 export function labelledSets() {
@@ -24,11 +24,13 @@ export function labelledSets() {
   const personas = loadIfThere("heldout-personas.json");
   const dev = personas.filter((_, index) => index % 2 === 1);
   const heldOut = [...load("heldout.json"), ...personas.filter((_, index) => index % 2 === 0)];
+  // Written by a different model to find what reads worst (people, journeys, lines of two meanings, messy typing): read and learned from.
+  const focus = loadIfThere("dev-focus.json").map(({ line, kinds, style }) => ({ line, kinds, style }));
   // Written blind by a different model at the programme's close, measured once and never read line by line.
   const fresh = loadIfThere("heldout-fresh.json");
   // Runs of things in one line, as typed or dictated (groups.json, ours): every one a list of things.
   const dumps = load("groups.json").dumps.map(({ line, style }) => ({ line, kinds: ["thing"], style: `dump: ${style}` }));
-  return { reference, madeUp, loose, yours, scenarios, coverage, dev, dumps, records, heldOut, fresh };
+  return { reference, madeUp, loose, yours, scenarios, coverage, dev, dumps, focus, records, heldOut, fresh };
 }
 
 /** Wednesday 30 September 2026 in Lisbon, a journey in view, two people known. */

@@ -288,8 +288,17 @@ describe("the lattice engine", () => {
     const away = { ...inJourney, inJourney: false, noJourney: true };
     const stay = latticeEngine.read("staying at the homestay for 3 nights from friday", away).intent;
     assert.deepEqual([stay.kind, stay.text, stay.when, stay.until, stay.alternative?.kind], ["event", "Staying at the homestay", "2026-10-02T12:00", "2026-10-05", "journey"]);
-    assert.equal(latticeEngine.read("goa trip 12-18 oct", away).intent.alternative?.kind, "journey");
-    assert.equal(read("goa trip 12-18 oct").intent.alternative, undefined, "with a journey in view, a stay is a plan in it");
+  });
+  test("a journey is one by its words and its days: the word for a trip, and days or dates; on one day only, likelier a plan", () => {
+    const away = { ...inJourney, inJourney: false, noJourney: true };
+    for (const context of [away, inJourney]) {
+      const goa = latticeEngine.read("goa trip 12-18 oct", context).intent;
+      assert.deepEqual([goa.kind, goa.text, goa.when, goa.until], ["journey", "Goa", "2026-10-12", "2026-10-18"]);
+    }
+    assert.deepEqual(["Lisbon trip 14-20 may", "planning a trip to Rajasthan 3-9 feb", "business trip to Singapore 9-11 nov"].map((line) => [line, read(line).intent.kind, read(line).intent.text]),
+      [["Lisbon trip 14-20 may", "journey", "Lisbon"], ["planning a trip to Rajasthan 3-9 feb", "journey", "Rajasthan"], ["business trip to Singapore 9-11 nov", "journey", "Singapore"]]);
+    const day = read("day trip to Sintra friday").intent;
+    assert.deepEqual([day.kind, day.alternative?.kind], ["event", "journey"], "a trip on one day is likelier a plan, the journey offered");
   });
   test("entropy decides: a coin toss offers the other reading and asks; a clear line states itself", () => {
     // "hike to the waterfall tomorrow": a plan or a to-do, and the model finds it near even.
@@ -528,6 +537,15 @@ describe("long numbers and exclamations, read by what they are", () => {
     assert.equal(card.kind, "document");
     assert.equal(card.reference, "4521 7788 9031");
     assert.equal(read("taxi 450").intent.kind, "expense", "a sum is still a sum");
+  });
+  test("a phone number written in groups is a phone number, wherever it comes from; a name in lower case before one is a name", () => {
+    for (const [line, name, phone] of [["Lucia +34 612 345 678", "Lucia", "+34 612 345 678"], ["ramesh 9847 223 110", "Ramesh", "9847 223 110"]]) {
+      const intent = read(line).intent;
+      assert.deepEqual([intent.kind, intent.names?.at(-1), intent.phone], ["person", name, phone], line);
+    }
+    assert.deepEqual([read("dr mehta 022 2456 7788").intent.kind, read("dr mehta 022 2456 7788").intent.phone], ["person", "022 2456 7788"]);
+    assert.equal(read("tom, tom.w@gmail.com").intent.email, "tom.w@gmail.com");
+    assert.notEqual(read("museum 12 11 2026").intent.kind, "person", "a date in numbers is no phone number");
   });
   test("said with feeling, a line is a note: an exclamation, an emoji that feels, an exclamation mark", () => {
     for (const text of ["wat a view", "what a view from the fort", "best day ever 😍", "such a day"]) assert.equal(read(text).intent.kind, "note", text);

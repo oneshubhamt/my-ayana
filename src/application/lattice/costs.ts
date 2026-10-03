@@ -221,6 +221,10 @@ export const HAND_SET = {
     "ask.content": 0.4,
     /** A word before what asks: a question opens with it ("spent how much on food" is still one; "…even when it rained" is no question). */
     "ask.late": 1,
+    /** A new journey: the word for one ("trip", "holiday") and its days. */
+    "frame.journey": 1,
+    /** A journey on a single day, not over several: likelier a plan ("day trip to Sintra friday"). */
+    "journey.day": 1.5,
     /** A habit: has a cadence, daily or weekly. */
     "frame.habit": 0,
 } as const satisfies Readonly<Record<string, number>>;

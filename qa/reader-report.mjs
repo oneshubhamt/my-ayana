@@ -10,7 +10,10 @@ import { DECIDING, LABELLED_CONTEXT, labelledSets, loadMeaningTable, measure, me
 const { latticeEngine } = Application;
 const { rulesEngine } = FirstReader;
 const engines = [rulesEngine, latticeEngine];
-const sets = labelledSets();
+// The fresh blind set is measured only when asked for (--fresh), so everyday comparisons never look at it.
+const withFresh = process.argv.includes("--fresh");
+const { fresh, ...everyday } = labelledSets();
+const sets = withFresh ? { ...everyday, fresh } : everyday;
 const showWrong = process.argv.includes("--wrong");
 const pct = (part, whole) => (whole ? `${Math.round((100 * part) / whole)}%` : "–");
 const row = (cells, widths) => cells.map((cell, index) => String(cell).padEnd(widths[index] ?? 10)).join("  ");

@@ -216,6 +216,17 @@ export const FRAMES: readonly Frame[] = [
         needs: [asking],
     },
     {
+        // "Lisbon trip 14-20 may", "planning a trip to Rajasthan in february": a journey, named with its days. On one day
+        // only, a trip is likelier a plan ("day trip to Sintra friday"), so that costs more.
+        name: "journey", kind: "journey", base: "frame.journey",
+        use: (piece) => cue(piece, "trip", "journey", "planning") ? piece.features
+            : is(piece, "span") ? piece.features
+            : piece.value.kind === "when" && piece.value.date ? [...piece.features, "journey.day"]
+            : piece.value.kind === "when" ? undefined
+            : plain(piece),
+        needs: [(piece) => cue(piece, "trip", "journey"), (piece) => is(piece, "span") || (piece.value.kind === "when" && Boolean(piece.value.date))],
+    },
+    {
         // "passport Z1234567 exp 2031": one of the app's document words and a reference.
         name: "document", kind: "document", base: "frame.document",
         use: (piece) => cue(piece, "document") || is(piece, "reference") || dated(piece) ? piece.features : plain(piece),
