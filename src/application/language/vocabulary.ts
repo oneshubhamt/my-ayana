@@ -76,6 +76,37 @@ export type CueRole =
     /** Meals: times of day, like "morning", so "dinner 8" is likelier eight o'clock. */
     | "meal";
 
+/** What makes a line a to-do, said first; the to-do is what follows: "need to call the bank", "todo: passport photos". */
+export const TASK_LEADS: readonly string[] = ["remember to", "don't forget to", "dont forget to", "need to", "have to", "must", "todo", "to do", "task"];
+/** The words of a hope, before "to" or "of": "hope to see the sunrise", "I'd love to learn a dosa recipe". */
+export const HOPING: readonly string[] = ["hope", "hoping", "wish", "wishing", "would love", "'d love", "’d love", "really want", "dream", "dreaming"];
+/** How often a habit is kept, as written: "stretch daily", "every morning: meditate", "call home once a week". */
+export const DAILY: readonly string[] = ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night"];
+export const WEEKLY: readonly string[] = ["weekly", "every week", "everyweek", "once a week"];
+/** Someone met, or to meet: "met Ana", "ran into Ravi"; "meet Ravi", "staying with Meera". */
+export const MET_PHRASES: readonly string[] = ["met", "ran into", "bumped into", "made friends with"];
+export const MEET_PHRASES: readonly string[] = ["meet", "meeting", "staying with", "stay with"];
+/** What is done together, before "with" and the names: "dinner with Ravi", "chai with Meera". */
+export const DONE_WITH: readonly string[] = ["breakfast", "lunch", "dinner", "coffee", "tea", "drinks", "chai"];
+/** Words that describe someone rather than name them: "met the guide", "dinner with my sister". */
+export const NOT_NAMES: readonly string[] = ["the", "a", "an", "my", "our", "your", "his", "her", "their", "some", "someone", "people", "everyone"];
+/** Words after the names that begin what is said of them: "Ana at the café", "Ravi who runs the shop". */
+export const NAME_ENDS: readonly string[] = ["at", "in", "near", "from", "by", "for", "who", "about", "over", "on"];
+/** A place visited: "visited the fort". */
+export const VISIT_PHRASES: readonly string[] = ["visited", "been to", "went to see"];
+/** A new journey, said so: "new trip Goa 12-18 oct", "plan a journey to Hampi". */
+export const JOURNEY_STARTS: readonly string[] = ["new", "start a", "plan a"];
+export const JOURNEY_NAMES: readonly string[] = ["journey", "trip"];
+/** One of the journey's habits kept: "did yoga", "yoga done", "✓ walk". */
+export const KEPT_WORDS: readonly string[] = ["did", "done", "kept", "finished"];
+export const KEPT_AFTER: readonly string[] = ["done"];
+/** The journey's budget, and whose it is: "trip budget 50k", "budget is 2 lakh". */
+export const BUDGET_WORDS: readonly string[] = ["budget"];
+export const BUDGET_OWNERS: readonly string[] = ["trip", "journey", "total", "my", "our", "the"];
+/** Words that say a line gives a document's details: "passport no. Z1234567", "PNR 4521873", "valid till 2031". */
+export const DOCUMENT_MARKERS: readonly string[] = ["no", "number", "ref", "reference", "pnr", "code", "expires", "expire", "expiry", "valid till", "valid until", "valid to"];
+export const EXPIRY_WORDS: readonly string[] = ["expires", "expire", "expiry", "exp", "valid till", "valid until", "valid to"];
+
 /** The app's names for its kinds, written first with a colon or a dash ("note: …", "plan - …"), and the kind each names; a goal is an intention. */
 export const KIND_NAMES: Readonly<Record<string, CaptureKind | "goal">> = {
     note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense",
@@ -95,8 +126,8 @@ const CUES: ReadonlyArray<readonly [role: CueRole, phrases: readonly string[]]> 
     ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
     ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
     ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],
-    ["meet", ["meet", "meeting", "staying with", "stay with"]],
-    ["met", ["met", "ran into", "bumped into", "made friends with"]],
+    ["meet", MEET_PHRASES],
+    ["met", MET_PHRASES],
     ["hope", ["hope to", "hoping to", "hope of", "wish to", "would love to", "i'd love to", "really want to", "dream of", "i hope to", "i'm hoping to", "i am hoping to", "we hope to", "we're hoping to", "i wish to", "i'd like to", "i want to", "we want to", "want to", "i wanna"]],
     ["cadence", ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night", "every afternoon", "weekly", "every week", "once a week", "twice a week", "thrice a week", "every weekend", "twice a day", "every alternate day", "every other day", "alternate days", "on alternate days"]],
     ["noting", ["note", "make a note", "make note", "note that", "note down", "quick note", "noted", "journal"]],
@@ -110,9 +141,9 @@ const CUES: ReadonlyArray<readonly [role: CueRole, phrases: readonly string[]]> 
     ["spent", ["spent", "paid", "spend"]],
     // The phrases that make a line a to-do whatever verb follows; the verbs themselves are read by their form.
     ["task", ["remember to", "remember", "reminder", "don't forget to", "dont forget to", "need to", "have to", "has to", "must", "gotta", "got to", "should", "todo", "to do", "remind me to"]],
-    ["journey", ["new journey", "new trip", "start a journey", "plan a trip"]],
-    ["visit", ["visited", "been to", "went to see"]],
-    ["budget", ["budget"]],
+    ["journey", JOURNEY_STARTS.flatMap((start) => JOURNEY_NAMES.map((name) => `${start} ${name}`))],
+    ["visit", VISIT_PHRASES],
+    ["budget", BUDGET_WORDS],
     ["remind", ["remind me"]],
     ["meal", ["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"]],
 ];

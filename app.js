@@ -2937,6 +2937,24 @@
   var EXCLAIMING = ["what", "wat", "such"];
   var CONTACT_WORDS = ["number", "no", "phone", "mobile", "cell", "contact", "email", "mail", "whatsapp", "ph"];
   var CONTRACTIONS = { whats: "what's", whos: "who's", wheres: "where's", hows: "how's", dont: "don't", cant: "can't", wont: "won't", im: "i'm", ive: "i've", didnt: "didn't", havent: "haven't" };
+  var TASK_LEADS = ["remember to", "don't forget to", "dont forget to", "need to", "have to", "must", "todo", "to do", "task"];
+  var HOPING = ["hope", "hoping", "wish", "wishing", "would love", "'d love", "’d love", "really want", "dream", "dreaming"];
+  var DAILY = ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night"];
+  var WEEKLY = ["weekly", "every week", "everyweek", "once a week"];
+  var MET_PHRASES = ["met", "ran into", "bumped into", "made friends with"];
+  var MEET_PHRASES = ["meet", "meeting", "staying with", "stay with"];
+  var DONE_WITH = ["breakfast", "lunch", "dinner", "coffee", "tea", "drinks", "chai"];
+  var NOT_NAMES = ["the", "a", "an", "my", "our", "your", "his", "her", "their", "some", "someone", "people", "everyone"];
+  var NAME_ENDS = ["at", "in", "near", "from", "by", "for", "who", "about", "over", "on"];
+  var VISIT_PHRASES = ["visited", "been to", "went to see"];
+  var JOURNEY_STARTS = ["new", "start a", "plan a"];
+  var JOURNEY_NAMES = ["journey", "trip"];
+  var KEPT_WORDS = ["did", "done", "kept", "finished"];
+  var KEPT_AFTER = ["done"];
+  var BUDGET_WORDS = ["budget"];
+  var BUDGET_OWNERS = ["trip", "journey", "total", "my", "our", "the"];
+  var DOCUMENT_MARKERS = ["no", "number", "ref", "reference", "pnr", "code", "expires", "expire", "expiry", "valid till", "valid until", "valid to"];
+  var EXPIRY_WORDS = ["expires", "expire", "expiry", "exp", "valid till", "valid until", "valid to"];
   var KIND_NAMES = {
     note: "note",
     task: "task",
@@ -2971,8 +2989,8 @@
     ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
     ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
     ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],
-    ["meet", ["meet", "meeting", "staying with", "stay with"]],
-    ["met", ["met", "ran into", "bumped into", "made friends with"]],
+    ["meet", MEET_PHRASES],
+    ["met", MET_PHRASES],
     ["hope", ["hope to", "hoping to", "hope of", "wish to", "would love to", "i'd love to", "really want to", "dream of", "i hope to", "i'm hoping to", "i am hoping to", "we hope to", "we're hoping to", "i wish to", "i'd like to", "i want to", "we want to", "want to", "i wanna"]],
     ["cadence", ["daily", "every day", "everyday", "each day", "every morning", "every evening", "every night", "every afternoon", "weekly", "every week", "once a week", "twice a week", "thrice a week", "every weekend", "twice a day", "every alternate day", "every other day", "alternate days", "on alternate days"]],
     ["noting", ["note", "make a note", "make note", "note that", "note down", "quick note", "noted", "journal"]],
@@ -2986,9 +3004,9 @@
     ["spent", ["spent", "paid", "spend"]],
     // The phrases that make a line a to-do whatever verb follows; the verbs themselves are read by their form.
     ["task", ["remember to", "remember", "reminder", "don't forget to", "dont forget to", "need to", "have to", "has to", "must", "gotta", "got to", "should", "todo", "to do", "remind me to"]],
-    ["journey", ["new journey", "new trip", "start a journey", "plan a trip"]],
-    ["visit", ["visited", "been to", "went to see"]],
-    ["budget", ["budget"]],
+    ["journey", JOURNEY_STARTS.flatMap((start) => JOURNEY_NAMES.map((name) => `${start} ${name}`))],
+    ["visit", VISIT_PHRASES],
+    ["budget", BUDGET_WORDS],
     ["remind", ["remind me"]],
     ["meal", ["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"]]
   ];
@@ -6425,7 +6443,8 @@
   }
 
   // src/application/reading/kinds.ts
-  var TASK_LEAD = /^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)\s*/i;
+  var anyOf = (phrases) => [...phrases].sort((a, b) => b.length - a.length).map((phrase) => phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")).join("|");
+  var TASK_LEAD = new RegExp(String.raw`^(?:${anyOf(TASK_LEADS)})\b:?\s*`, "i");
   function moneyOf(raw, spent = false) {
     return findMoney(raw, (rest) => spent || Boolean(spendingCategoryOf(rest) && !guessItemCategory(rest)));
   }
@@ -6506,14 +6525,15 @@
       }
     }
   }
-  var HOPE = /^(?:i\s*|i['’]?m\s+|i\s+am\s+)?(?:hope|hoping|wish|wishing|would love|['’]d love|really want|dream|dreaming)\s+(?:to|of)\s+(.+)$/i;
-  var HABIT_TRAILING = /\s*(?:,\s*)?(daily|every ?day|each day|every (?:morning|evening|night)|weekly|every ?week|once a week)\s*$/i;
-  var HABIT_LEADING = /^(?:every|each)\s+(day|morning|evening|night|week)\s*[:,-]?\s+(.+)$/i;
+  var HOPE = new RegExp(String.raw`^(?:i\s*|i['’]?m\s+|i\s+am\s+)?(?:${anyOf(HOPING)})\s+(?:to|of)\s+(.+)$`, "i");
+  var HABIT_TRAILING = new RegExp(String.raw`\s*(?:,\s*)?(${anyOf([...DAILY, ...WEEKLY])})\s*$`, "i");
+  var HABIT_LEADING = new RegExp(String.raw`^(${anyOf([...DAILY, ...WEEKLY].filter((cadence) => /^(?:every|each) \S+$/.test(cadence)))})\s*[:,-]?\s+(.+)$`, "i");
+  var cadenceOf = (said) => WEEKLY.includes(said.toLowerCase().replace(/\s+/g, " ")) ? "weekly" : "daily";
   function habitParts(text) {
     const leading = HABIT_LEADING.exec(text);
-    if (leading?.[1] && leading[2]) return { title: tidy(leading[2]), cadence: leading[1].toLowerCase() === "week" ? "weekly" : "daily" };
+    if (leading?.[1] && leading[2]) return { title: tidy(leading[2]), cadence: cadenceOf(leading[1]) };
     const trailing = HABIT_TRAILING.exec(text);
-    if (trailing?.[1] && trailing.index > 0) return { title: tidy(text.slice(0, trailing.index)), cadence: /week/i.test(trailing[1]) ? "weekly" : "daily" };
+    if (trailing?.[1] && trailing.index > 0) return { title: tidy(text.slice(0, trailing.index)), cadence: cadenceOf(trailing[1]) };
     return void 0;
   }
   function asHabit(text) {
@@ -6524,10 +6544,10 @@
     const hope = HOPE.exec(text);
     return hope?.[1] ? { kind: "rhythm", text: sentence(hope[1]) } : void 0;
   }
-  var MET = /^(?:met|ran into|bumped into|made friends with)\s+(.+)$/i;
-  var EXPECT = /^(meet|meeting|staying with|stay with|(?:breakfast|lunch|dinner|coffee|tea|drinks|chai) with)\s+(.+)$/i;
-  var NOT_A_NAME = /^(?:the|a|an|my|our|your|his|her|their|some|someone|people|everyone)\b/i;
-  var NAME_END = /\s+(?:at|in|near|from|by|for|who|about|over|on)\s+|\s[-–—]\s|,\s*(?![A-Z][a-z]*\s*(?:,|and\b|$))|:\s*/;
+  var MET = new RegExp(String.raw`^(?:${anyOf(MET_PHRASES)})\s+(.+)$`, "i");
+  var EXPECT = new RegExp(String.raw`^(${anyOf(MEET_PHRASES)}|(?:${anyOf(DONE_WITH)})\s+with)\s+(.+)$`, "i");
+  var NOT_A_NAME = new RegExp(String.raw`^(?:${anyOf(NOT_NAMES)})\b`, "i");
+  var NAME_END = new RegExp(String.raw`\s+(?:${anyOf(NAME_ENDS)})\s+|\s[-–—]\s|,\s*(?![A-Z][a-z]*\s*(?:,|and\b|$))|:\s*`);
   function splitNames(text) {
     const end = NAME_END.exec(text);
     const head = end ? text.slice(0, end.index) : text;
@@ -6610,16 +6630,16 @@
     if (/\b(?:permit|visa|licen[cs]e)\b/i.test(text)) return "permit";
     return "other";
   }
-  var NEW_JOURNEY = /^(?:new|start a|plan a)\s+(?:journey|trip)\b\s*[:\-]?\s*(.*)$/i;
+  var NEW_JOURNEY = new RegExp(String.raw`^(?:${anyOf(JOURNEY_STARTS)})\s+(?:${anyOf(JOURNEY_NAMES)})\b\s*[:\-]?\s*(.*)$`, "i");
   function asJourney(words2, context) {
     const { found, until: until2 } = findWhenAndUntil(words2, context);
     const name = sentence((found?.rest ?? words2).replace(/^(?:to|for)\s+/i, ""));
     return { kind: "journey", text: name || "New journey", ...found ? { when: found.date, until: until2 ?? found.date } : {} };
   }
   var DOCUMENT_WORD = new RegExp(String.raw`\b(?:${[...DOCUMENT_WORDS].sort((a, b) => b.length - a.length).join("|")})\b`, "i");
-  var DOCUMENT_MARKER = /(?:\b(?:no\.?|number|ref(?:erence)?|pnr|code|expires?|expiry|valid (?:till|until|to))\b|#)/i;
+  var DOCUMENT_MARKER = new RegExp(String.raw`(?:\b(?:${anyOf(DOCUMENT_MARKERS)})\b|#)`, "i");
   var REFERENCE2 = /\b(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{4,}\b/gi;
-  var EXPIRES = /\b(?:expires?|expiry|exp\.?|valid (?:till|until|to))\s*(?:on\s+|in\s+)?(.+)$/i;
+  var EXPIRES = new RegExp(String.raw`\b(?:${anyOf(EXPIRY_WORDS)})\.?\s*(?:on\s+|in\s+)?(.+)$`, "i");
   var DOCUMENT_TITLES = { passport: "Passport", ticket: "Ticket", booking: "Booking", insurance: "Insurance", permit: "Permit", other: "Document" };
   function referenceIn(text) {
     const grouped = /\b\d{4}(?:[ -]\d{4}){2,3}\b/.exec(text)?.[0];
@@ -6641,7 +6661,7 @@
       ...expiry?.[1] ? { expires: tidy(expiry[1]) } : {}
     };
   }
-  var KEPT = /^(?:did|done|kept|finished|✓|✔)\s*[:\-]?\s*(.+)$|^(.+?)\s*(?:done|✓|✔)$/i;
+  var KEPT = new RegExp(String.raw`^(?:${anyOf(KEPT_WORDS)}|✓|✔)\s*[:\-]?\s*(.+)$|^(.+?)\s*(?:${anyOf(KEPT_AFTER)}|✓|✔)$`, "i");
   function pastOf(said, title) {
     const [typed = "", ...rest] = said.split(" ");
     const [word = "", ...others] = title.split(" ");
@@ -6663,7 +6683,7 @@
     const day = found?.dayFrom ? dayGone(found, context) : void 0;
     return { kind: "rhythm", checkIn: true, text: habit, ...day ? { when: day } : {} };
   }
-  var VISITED = /^(?:visited|been to|went to see)\s+(.+)$/i;
+  var VISITED = new RegExp(String.raw`^(?:${anyOf(VISIT_PHRASES)})\s+(.+)$`, "i");
   function asVisit(text, context) {
     const visited = VISITED.exec(text);
     if (!visited?.[1]) return void 0;
@@ -6673,7 +6693,7 @@
     if (!place) return void 0;
     return { kind: "person", visited: true, text: place, place, ...day ? { when: `${day}T12:00` } : {} };
   }
-  var BUDGET = /^(?:(?:trip|journey|total|my|our|the)\s+)?budget(?:\s+is|\s+of)?\s*[:\-]?\s*(.+)$|^(.+?)\s+budget$/i;
+  var BUDGET = new RegExp(String.raw`^(?:(?:${anyOf(BUDGET_OWNERS)})\s+)?(?:${anyOf(BUDGET_WORDS)})(?:\s+is|\s+of)?\s*[:\-]?\s*(.+)$|^(.+?)\s+(?:${anyOf(BUDGET_WORDS)})$`, "i");
   var BUDGET_AMOUNT = new RegExp(String.raw`^(?:${CURRENCY_SIGNS}|${CURRENCY_NAMES})?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:₹|${CURRENCY_NAMES})?$`, "i");
   function asBudget(text) {
     const budget = BUDGET.exec(text);

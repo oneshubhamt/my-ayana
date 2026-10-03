@@ -3,7 +3,7 @@ import { Temporal } from "../foundation";
 import { guessItemCategory } from "../things/knowledge";
 import { anyAmount, findMoney, parseAmount, spendingCategoryOf, type FoundMoney } from "../language/money";
 import { pad, sentence, tidy } from "../language/text";
-import { CURRENCY_NAMES, CURRENCY_SIGNS, DOCUMENT_WORDS } from "../language/vocabulary";
+import { BUDGET_OWNERS, BUDGET_WORDS, CURRENCY_NAMES, CURRENCY_SIGNS, DAILY, DOCUMENT_MARKERS, DOCUMENT_WORDS, DONE_WITH, EXPIRY_WORDS, HOPING, JOURNEY_NAMES, JOURNEY_STARTS, KEPT_AFTER, KEPT_WORDS, MEET_PHRASES, MET_PHRASES, NAME_ENDS, NOT_NAMES, TASK_LEADS, VISIT_PHRASES, WEEKLY } from "../language/vocabulary";
 import { dayGone, findWhen, findWhenAndUntil, type FoundWhen, type WhenOptions } from "../language/time";
 import { parseThingsLine, thingFrom, type ThingLine } from "../things/lines";
 import type { CaptureContext, CaptureIntent, CaptureKind } from "./intent";
@@ -16,7 +16,10 @@ import type { CaptureContext, CaptureIntent, CaptureKind } from "./intent";
  * the lattice once it has chosen a kind, and a kind chosen by hand (`captureAs`).
  */
 
-const TASK_LEAD = /^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)\s*/i;
+/** Phrases as a pattern's alternatives, longest first so the longest one said is the one read. */
+const anyOf = (phrases: readonly string[]) => [...phrases].sort((a, b) => b.length - a.length).map((phrase) => phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")).join("|");
+
+const TASK_LEAD = new RegExp(String.raw`^(?:${anyOf(TASK_LEADS)})\b:?\s*`, "i");
 
 /** An amount and what it was for. With `spent`, a bare number is money whatever the words ("spent 450 on a sweater"); without, only beside words about spending that name no belonging. */
 export function moneyOf(raw: string, spent = false): FoundMoney | undefined {
@@ -120,16 +123,18 @@ export function captureAs(input: string, kind: CaptureKind, context: CaptureCont
 // ---------------------------------------------------------------- rhythm and people
 
 /** "hope to see the sunrise", "I'd love to learn a dosa recipe": an intention for the journey. */
-const HOPE = /^(?:i\s*|i['’]?m\s+|i\s+am\s+)?(?:hope|hoping|wish|wishing|would love|['’]d love|really want|dream|dreaming)\s+(?:to|of)\s+(.+)$/i;
-const HABIT_TRAILING = /\s*(?:,\s*)?(daily|every ?day|each day|every (?:morning|evening|night)|weekly|every ?week|once a week)\s*$/i;
-const HABIT_LEADING = /^(?:every|each)\s+(day|morning|evening|night|week)\s*[:,-]?\s+(.+)$/i;
+const HOPE = new RegExp(String.raw`^(?:i\s*|i['’]?m\s+|i\s+am\s+)?(?:${anyOf(HOPING)})\s+(?:to|of)\s+(.+)$`, "i");
+const HABIT_TRAILING = new RegExp(String.raw`\s*(?:,\s*)?(${anyOf([...DAILY, ...WEEKLY])})\s*$`, "i");
+/** A cadence said first, "every morning: meditate": the cadences of two words, "every" or "each" first. */
+const HABIT_LEADING = new RegExp(String.raw`^(${anyOf([...DAILY, ...WEEKLY].filter((cadence) => /^(?:every|each) \S+$/.test(cadence)))})\s*[:,-]?\s+(.+)$`, "i");
+const cadenceOf = (said: string): HabitCadence => (WEEKLY.includes(said.toLowerCase().replace(/\s+/g, " ")) ? "weekly" : "daily");
 
 /** A habit's words and cadence, as written: "stretch daily", "every morning: meditate". */
 function habitParts(text: string): { title: string; cadence: HabitCadence } | undefined {
     const leading = HABIT_LEADING.exec(text);
-    if (leading?.[1] && leading[2]) return { title: tidy(leading[2]), cadence: leading[1].toLowerCase() === "week" ? "weekly" : "daily" };
+    if (leading?.[1] && leading[2]) return { title: tidy(leading[2]), cadence: cadenceOf(leading[1]) };
     const trailing = HABIT_TRAILING.exec(text);
-    if (trailing?.[1] && trailing.index > 0) return { title: tidy(text.slice(0, trailing.index)), cadence: /week/i.test(trailing[1]) ? "weekly" : "daily" };
+    if (trailing?.[1] && trailing.index > 0) return { title: tidy(text.slice(0, trailing.index)), cadence: cadenceOf(trailing[1]) };
     return undefined;
 }
 
@@ -144,11 +149,11 @@ export function asHope(text: string): CaptureIntent | undefined {
     return hope?.[1] ? { kind: "rhythm", text: sentence(hope[1]) } : undefined;
 }
 
-const MET = /^(?:met|ran into|bumped into|made friends with)\s+(.+)$/i;
-const EXPECT = /^(meet|meeting|staying with|stay with|(?:breakfast|lunch|dinner|coffee|tea|drinks|chai) with)\s+(.+)$/i;
+const MET = new RegExp(String.raw`^(?:${anyOf(MET_PHRASES)})\s+(.+)$`, "i");
+const EXPECT = new RegExp(String.raw`^(${anyOf(MEET_PHRASES)}|(?:${anyOf(DONE_WITH)})\s+with)\s+(.+)$`, "i");
 /** "the guide", "a friend", "my sister": a description, not a name, so the phrase stays a plain plan. */
-const NOT_A_NAME = /^(?:the|a|an|my|our|your|his|her|their|some|someone|people|everyone)\b/i;
-const NAME_END = /\s+(?:at|in|near|from|by|for|who|about|over|on)\s+|\s[-–—]\s|,\s*(?![A-Z][a-z]*\s*(?:,|and\b|$))|:\s*/;
+const NOT_A_NAME = new RegExp(String.raw`^(?:${anyOf(NOT_NAMES)})\b`, "i");
+const NAME_END = new RegExp(String.raw`\s+(?:${anyOf(NAME_ENDS)})\s+|\s[-–—]\s|,\s*(?![A-Z][a-z]*\s*(?:,|and\b|$))|:\s*`);
 
 /** "Ana and Luis at the café" → names, and what follows them. */
 function splitNames(text: string): { names: string[]; rest: string; joiner: string } {
@@ -240,7 +245,7 @@ export function guessDocumentKind(text: string): DocumentKind {
 
 // ---------------------------------------------------------------- journeys, documents, habits kept, places, budget
 
-export const NEW_JOURNEY = /^(?:new|start a|plan a)\s+(?:journey|trip)\b\s*[:\-]?\s*(.*)$/i;
+export const NEW_JOURNEY = new RegExp(String.raw`^(?:${anyOf(JOURNEY_STARTS)})\s+(?:${anyOf(JOURNEY_NAMES)})\b\s*[:\-]?\s*(.*)$`, "i");
 
 /** "Goa 12-18 oct": a journey's name and its days, the first and the last. */
 export function asJourney(words: string, context: CaptureContext): CaptureIntent {
@@ -251,10 +256,10 @@ export function asJourney(words: string, context: CaptureContext): CaptureIntent
 
 export const DOCUMENT_WORD = new RegExp(String.raw`\b(?:${[...DOCUMENT_WORDS].sort((a, b) => b.length - a.length).join("|")})\b`, "i");
 /** Words that say a line is about a document's details: "no.", "ref", "PNR", "expires". */
-export const DOCUMENT_MARKER = /(?:\b(?:no\.?|number|ref(?:erence)?|pnr|code|expires?|expiry|valid (?:till|until|to))\b|#)/i;
+export const DOCUMENT_MARKER = new RegExp(String.raw`(?:\b(?:${anyOf(DOCUMENT_MARKERS)})\b|#)`, "i");
 /** A reference: five or more letters and digits, with at least one digit ("Z1234567", "AB12CD9"). */
 const REFERENCE = /\b(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{4,}\b/gi;
-const EXPIRES = /\b(?:expires?|expiry|exp\.?|valid (?:till|until|to))\s*(?:on\s+|in\s+)?(.+)$/i;
+const EXPIRES = new RegExp(String.raw`\b(?:${anyOf(EXPIRY_WORDS)})\.?\s*(?:on\s+|in\s+)?(.+)$`, "i");
 const DOCUMENT_TITLES: Readonly<Record<DocumentKind, string>> = { passport: "Passport", ticket: "Ticket", booking: "Booking", insurance: "Insurance", permit: "Permit", other: "Document" };
 
 /** A reference in the words, but not a date ("12-18") or a year. */
@@ -282,7 +287,7 @@ export function asDocument(text: string): CaptureIntent {
     };
 }
 
-const KEPT = /^(?:did|done|kept|finished|✓|✔)\s*[:\-]?\s*(.+)$|^(.+?)\s*(?:done|✓|✔)$/i;
+const KEPT = new RegExp(String.raw`^(?:${anyOf(KEPT_WORDS)}|✓|✔)\s*[:\-]?\s*(.+)$|^(.+?)\s*(?:${anyOf(KEPT_AFTER)}|✓|✔)$`, "i");
 
 /** "stretched" for "Stretch", "walked by the river" for "Walk by the river". */
 function pastOf(said: string, title: string): boolean {
@@ -309,7 +314,7 @@ export function asCheckIn(text: string, context: CaptureContext): CaptureIntent 
     return { kind: "rhythm", checkIn: true, text: habit, ...(day ? { when: day } : {}) };
 }
 
-const VISITED = /^(?:visited|been to|went to see)\s+(.+)$/i;
+const VISITED = new RegExp(String.raw`^(?:${anyOf(VISIT_PHRASES)})\s+(.+)$`, "i");
 
 /** "visited the fort yesterday": a place, and when. */
 export function asVisit(text: string, context: CaptureContext): CaptureIntent | undefined {
@@ -322,7 +327,7 @@ export function asVisit(text: string, context: CaptureContext): CaptureIntent | 
     return { kind: "person", visited: true, text: place, place, ...(day ? { when: `${day}T12:00` } : {}) };
 }
 
-const BUDGET = /^(?:(?:trip|journey|total|my|our|the)\s+)?budget(?:\s+is|\s+of)?\s*[:\-]?\s*(.+)$|^(.+?)\s+budget$/i;
+const BUDGET = new RegExp(String.raw`^(?:(?:${anyOf(BUDGET_OWNERS)})\s+)?(?:${anyOf(BUDGET_WORDS)})(?:\s+is|\s+of)?\s*[:\-]?\s*(.+)$|^(.+?)\s+(?:${anyOf(BUDGET_WORDS)})$`, "i");
 const BUDGET_AMOUNT = new RegExp(String.raw`^(?:${CURRENCY_SIGNS}|${CURRENCY_NAMES})?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:₹|${CURRENCY_NAMES})?$`, "i");
 
 /** "budget 20k", "₹40,000 budget": the journey's budget, set. */

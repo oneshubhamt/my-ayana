@@ -357,6 +357,7 @@ Each is a test (`qa/reader.test.mjs`, *the laws* and the stages before them), ov
   | `dev` | 96 | half of the persona lines (below): written blind, then read and learned from |
   | `records` | 40 | lines that act on or name a fixed set of records (`records.json`), with the records they mean, for phase 5 |
   | `heldOut` | 237 | written blind by two separate agents that never saw the reader: seven trip scenarios (`heldout.json`, 141) and the other half of nine personas' lines (`heldout-personas.json`, 96: a retired teacher on pilgrimage, a backpacker in Thailand, a sales manager dictating in Dubai, a mother of two, a British couple, a Tamil engineer trekking, a US road-trip photographer, a first-time visitor from Japan, a group-trip organiser); **measured, never tuned on** |
+  | `fresh` | 152 | written blind at the programme's close by a different model (Sonnet), who saw neither the reader nor any test line: eleven travellers, a sixth of the lines with typing slips; measured once, never read line by line |
 
   Lines that say what their details must be (`expect`: amount, day, time, last day, names) measure **details right** as well as kinds.
 
@@ -545,6 +546,7 @@ Audited before phase 5, so that what follows is measured against something trust
 
    No set reads worse. The journeys' 79% is the blind lines alone (every tuned journey line reads right), so it is left unexamined, as the blind lines must be.
    - **Spelling, after the programme's close** (see *Spelling*): slips in the words that say what to do are read, by the rule that what was typed is presumed meant; a slip in the deciding word now keeps 87–95% of lines right (from 69–77%), and no line typed right reads worse.
+   - **A fresh blind check** before merging: 152 lines written by a different model that never saw the reader or the test lines (`fresh`), measured once. The lattice reads **82%** of kinds right with the word meanings (80% without; right among the guess and the "or", 86%), the first reader 54%: at or above the first blind sets' 78%, so the reader has not been shaped to the lines it was measured on. What it shows to improve: lines with slips in world words (69%), people (3 of 7) and journeys (2 of 4), few lines each; and the "or" on genuinely ambiguous lines, offered on 1 of 12.
    - **The first reader, isolated, not removed.** It stays choosable in Settings (*First reader*), and the tests still hold the lattice to it. It is out of the application's exports; the builders only it used (money to pay said with *pay*, its list separators, its question patterns) moved into `rules/`; a structural test keeps everything else from naming it.
 
 ### Built so far: decisions and their reasons

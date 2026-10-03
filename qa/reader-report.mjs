@@ -110,7 +110,7 @@ console.log("\nThe hardest lines the model reads (tuned sets, most uncertain fir
 
 if (showWrong) {
   for (const [name, set] of Object.entries(sets)) {
-    if (name === "heldOut") continue;
+    if (name === "heldOut" || name === "fresh") continue;
     const { wrong } = measure(latticeEngine, set);
     if (!wrong.length) continue;
     console.log(`\nLattice misreadings, ${name}:`);

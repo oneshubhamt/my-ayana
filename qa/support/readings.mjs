@@ -24,9 +24,11 @@ export function labelledSets() {
   const personas = loadIfThere("heldout-personas.json");
   const dev = personas.filter((_, index) => index % 2 === 1);
   const heldOut = [...load("heldout.json"), ...personas.filter((_, index) => index % 2 === 0)];
+  // Written blind by a different model at the programme's close, measured once and never read line by line.
+  const fresh = loadIfThere("heldout-fresh.json");
   // Runs of things in one line, as typed or dictated (groups.json, ours): every one a list of things.
   const dumps = load("groups.json").dumps.map(({ line, style }) => ({ line, kinds: ["thing"], style: `dump: ${style}` }));
-  return { reference, madeUp, loose, yours, scenarios, coverage, dev, dumps, records, heldOut };
+  return { reference, madeUp, loose, yours, scenarios, coverage, dev, dumps, records, heldOut, fresh };
 }
 
 /** Wednesday 30 September 2026 in Lisbon, a journey in view, two people known. */
