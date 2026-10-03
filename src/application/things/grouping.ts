@@ -1,3 +1,4 @@
+import { memo } from "../foundation";
 import { STARTER_GROUPS } from "./starter-groups";
 import type { Meaning } from "../language/meaning";
 import { slipDistance, soundKey, stem } from "../language/words";
@@ -127,10 +128,8 @@ export function grouper({ library = [], meaning }: Grouping, limits: { readonly 
         const entry = groups.get(name) ?? { examples: [], yours: [] };
         groups.set(name, { ...entry, examples: [...entry.examples, ...examples] });
     }
-    const remembered = new Map<string, GroupGuess | undefined>();
-    const groupFor = (name: string): GroupGuess | undefined => {
-        const key = name.toLowerCase();
-        if (remembered.has(key)) return remembered.get(key);
+    const remembered = memo<string, GroupGuess | undefined>(2000);
+    const groupFor = (name: string): GroupGuess | undefined => remembered(name.toLowerCase(), () => {
         const words = wordsOf(name);
         let guess: GroupGuess | undefined;
         // Each group's nearness: its nearest thing, then its second nearest to break ties.
@@ -152,10 +151,8 @@ export function grouper({ library = [], meaning }: Grouping, limits: { readonly 
                 guess = { group: first.group, sure: floor === NEAR && first.top >= SURE && margin >= MARGIN, by: "near" };
             }
         }
-        if (remembered.size > 2000) remembered.clear();
-        remembered.set(key, guess);
         return guess;
-    };
+    });
     /**
      * A thing nothing places takes the group its neighbours agree on: things written together are
      * mostly written a kind at a time ("brush cheera soap"), even in a line that mixes kinds, so the
@@ -189,34 +186,38 @@ export function grouper({ library = [], meaning }: Grouping, limits: { readonly 
 }
 
 /**
- * How things are grouped in this app: automatically (on unless switched off in Settings) and with
- * the word meanings once they have loaded. Set by the app; read wherever a thing is filed.
+ * How things are grouped in this app: automatically, unless switched off in Settings, and with the
+ * word meanings once they have loaded. One is made as the app starts and handed to whatever files a
+ * thing (the packing services, the + bar's preview), so the choice is never a hidden global.
  */
-let settings: { readonly automatic: boolean; readonly meaning?: Meaning } = { automatic: true };
+export class ThingGrouping {
+    private automaticChoice = true;
+    private meaning: Meaning | undefined;
+    /** The grouper for your things as they are kept, made again only when they or the meanings change. */
+    private made = memo<string, Grouper>(1);
 
-export function configureGrouping(next: { readonly automatic?: boolean; readonly meaning?: Meaning }): void {
-    settings = { ...settings, ...next };
-}
+    configure(next: { readonly automatic?: boolean; readonly meaning?: Meaning }): void {
+        if (next.automatic !== undefined) this.automaticChoice = next.automatic;
+        if (next.meaning && next.meaning !== this.meaning) { this.meaning = next.meaning; this.made = memo(1); }
+    }
 
-export function groupingSettings(): { readonly automatic: boolean; readonly meaning?: Meaning } {
-    return settings;
-}
+    /** Whether things are grouped for you. */
+    get automatic(): boolean {
+        return this.automaticChoice;
+    }
 
-let last: { readonly key: string; readonly meaning: Meaning | undefined; readonly made: Grouper } | undefined;
-
-/**
- * The groups for things written together, from your things as they are kept: undefined for a thing
- * no group fits, or for every thing when grouping is switched off. Your things in Miscellaneous
- * are no example of a group: that is where things wait to be sorted.
- */
-export function groupsFor(names: readonly string[], kept: readonly { readonly name: string; readonly category?: string }[]): readonly (GroupGuess | undefined)[] {
-    if (!settings.automatic) return names.map(() => undefined);
-    const library = kept.flatMap((item) => {
-        const group = item.category?.trim() ?? "";
-        return group && group.toLowerCase() !== "miscellaneous" ? [{ name: item.name, group }] : [];
-    });
-    const key = library.map((example) => `${example.name}\u0000${example.group}`).join("\u0001");
-    const made = last && last.key === key && last.meaning === settings.meaning ? last.made : grouper({ library, ...(settings.meaning ? { meaning: settings.meaning } : {}) });
-    last = { key, meaning: settings.meaning, made };
-    return made.groupLine(names);
+    /**
+     * The groups for things written together, from your things as they are kept: undefined for a thing
+     * no group fits, or for every thing when grouping is switched off. Your things in Miscellaneous
+     * are no example of a group: that is where things wait to be sorted.
+     */
+    groupsFor(names: readonly string[], kept: readonly { readonly name: string; readonly category?: string }[]): readonly (GroupGuess | undefined)[] {
+        if (!this.automaticChoice) return names.map(() => undefined);
+        const library = kept.flatMap((item) => {
+            const group = item.category?.trim() ?? "";
+            return group && group.toLowerCase() !== "miscellaneous" ? [{ name: item.name, group }] : [];
+        });
+        const key = library.map((example) => `${example.name}\u0000${example.group}`).join("\u0001");
+        return this.made(key, () => grouper({ library, ...(this.meaning ? { meaning: this.meaning } : {}) })).groupLine(names);
+    }
 }

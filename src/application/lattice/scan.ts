@@ -1,4 +1,4 @@
-import { Temporal } from "../foundation";
+import { memo, Temporal } from "../foundation";
 import { formsOf, goes, verbSlipOf, type WordForm } from "../language/forms";
 import { daysIn, fixSlips, onTheClock, whenIn } from "../language/time";
 import { AM_PM, CURRENCY_NAMES, CURRENCY_SIGNS, DAY_WORDS, grammarOf, LONGEST_CUE, NUMBER_SCALES, NUMBER_WORDS, rolesOf, TIME_UNIT, WEEKDAYS, WHEN_START, type CueRole, type GrammarRole } from "../language/vocabulary";
@@ -85,14 +85,9 @@ const LONGEST_WHEN = 5;
  * Remembered readings of days and times, by the words and the minute they were read in: typing a
  * line reads the same few words again at every keystroke, and the calendar is the costliest part.
  */
-const remembered = new Map<string, unknown>();
+const remembered = memo<string, unknown>(1000);
 function rememberedIn<T>(kind: string, said: string, context: ReaderContext, read: () => T): T {
-    const key = `${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 60000)}|${said}`;
-    if (remembered.has(key)) return remembered.get(key) as T;
-    const value = read();
-    if (remembered.size > 1000) remembered.clear();
-    remembered.set(key, value);
-    return value;
+    return remembered(`${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 60000)}|${said}`, read) as T;
 }
 const UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
 const CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;

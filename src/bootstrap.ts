@@ -34,6 +34,7 @@ import {
   BackupService,
   ActService,
   CaptureService,
+  ThingGrouping,
   DocumentService,
   GoalsHabitsService,
   HashRouter,
@@ -115,7 +116,9 @@ export function composeServices(themePreference: () => ThemePreference = () => k
 
   const preparationService = new PreparationService(preparationRepository);
   const taskService = new TaskService(taskRepository, tripRepository);
-  const packingService = new PackingService(itemRepository, tripItemRepository);
+  // How things are grouped, one choice for the whole app: given to whatever files a thing.
+  const grouping = new ThingGrouping();
+  const packingService = new PackingService(itemRepository, tripItemRepository, grouping);
   const goalsHabitsService = new GoalsHabitsService(
     goalRepository,
     habitRepository,
@@ -158,7 +161,7 @@ export function composeServices(themePreference: () => ThemePreference = () => k
     habitCheckInRepository,
     snapshotLoader,
   );
-  const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository);
+  const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository, grouping);
   const settingsService = new SettingsService(appSettingsRepository);
   const backupService = new BackupService(
     new BackupRepository(database),
@@ -225,6 +228,7 @@ export function composeServices(themePreference: () => ThemePreference = () => k
     trips: tripService,
     packing: packingService,
     library: itemLibraryService,
+    grouping,
     money: moneyService,
     itinerary: itineraryService,
     tasks: taskService,

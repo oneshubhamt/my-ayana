@@ -26,11 +26,11 @@ const COPY: Readonly<Record<ThingsMode, SweepCopy>> = {
 const CATEGORY_ICONS: Readonly<Record<string, IconName>> = {
     Electronics: "plug",
     Clothing: "shirt",
-    "Personal care": "drop",
+    Toiletries: "drop",
     Medicines: "pill",
-    "Books & documents": "passport",
-    Food: "bowl",
-    Bedding: "bed",
+    "Documents & money": "passport",
+    "Food & snacks": "bowl",
+    "Bedding & linen": "bed",
 };
 
 function queueFor(journey: JourneyModel, mode: ThingsMode): PackingEntry[] {

@@ -1,4 +1,4 @@
-import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, configureGrouping, groupingSettings, groupsFor, indexRecords, latticeEngine, settle, type Act, type Kept, type Meaning, type RecordsIndex, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type ResolvedRoute, type SettledReading } from "../application";
+import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, indexRecords, latticeEngine, settle, type Act, type Kept, type Meaning, type RecordsIndex, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type ResolvedRoute, type SettledReading } from "../application";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
 import { attachSwitcher, offerSwitcherTip } from "./switcher";
@@ -100,7 +100,7 @@ export class AppShell {
     };
 
     constructor(private readonly deps: AppDependencies) {
-        applyGroupingChoice();
+        applyGroupingChoice(deps.grouping);
     }
 
     mount(): void {
@@ -425,7 +425,7 @@ export class AppShell {
         void loadMeaning().then((meaning) => {
             if (!meaning || this.meaning) return;
             this.meaning = meaning;
-            configureGrouping({ meaning });
+            this.deps.grouping.configure({ meaning });
             // Indexed now, not on the next keystroke.
             const current = this.activeTarget();
             if (current) this.recordsIndex(current.id);
@@ -561,9 +561,9 @@ export class AppShell {
     private groupsLine(intent: CaptureIntent): string | undefined {
         const drafts: readonly { readonly name: string; readonly category?: string }[] = intent.items ?? [{ name: intent.text, ...(intent.category ? { category: intent.category } : {}) }];
         const names = drafts.map((draft) => draft.name);
-        const automatic = groupingSettings().automatic;
+        const automatic = this.deps.grouping.automatic;
         const kept = new Map(this.examples.map((item) => [item.name.toLocaleLowerCase(), item.category] as const));
-        const guesses = groupsFor(names, this.examples);
+        const guesses = this.deps.grouping.groupsFor(names, this.examples);
         const groups: string[] = [];
         names.forEach((name, index) => {
             const own = kept.get(name.toLocaleLowerCase());

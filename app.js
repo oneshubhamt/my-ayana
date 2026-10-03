@@ -1080,16 +1080,16 @@
       const record = await this.database.getRecord(STORES.tripMoneySettings, tripId);
       return record === void 0 ? void 0 : PersistedRecordAdapters.toDomain(STORES.tripMoneySettings, record);
     }
-    async save(settings2) {
+    async save(settings) {
       await this.database.putRecord(
         STORES.tripMoneySettings,
-        PersistedRecordAdapters.toPersisted(STORES.tripMoneySettings, settings2)
+        PersistedRecordAdapters.toPersisted(STORES.tripMoneySettings, settings)
       );
     }
-    commitMoneyRecord(storeName, record, settings2, category) {
+    commitMoneyRecord(storeName, record, settings, category) {
       const operations = [];
-      if (settings2) {
-        operations.push(persistedPut(STORES.tripMoneySettings, settings2));
+      if (settings) {
+        operations.push(persistedPut(STORES.tripMoneySettings, settings));
       }
       if (category) {
         operations.push(persistedPut(STORES.expenseCategories, category));
@@ -1097,24 +1097,24 @@
       operations.push(persistedPut(storeName, record));
       return this.database.writeAtomically(operations);
     }
-    saveExpense(settings2, category, expense2) {
-      return this.commitMoneyRecord(STORES.expenses, expense2, settings2, category);
+    saveExpense(settings, category, expense2) {
+      return this.commitMoneyRecord(STORES.expenses, expense2, settings, category);
     }
-    saveCategoryBudget(settings2, category, budget) {
+    saveCategoryBudget(settings, category, budget) {
       return this.commitMoneyRecord(
         STORES.categoryBudgets,
         budget,
-        settings2,
+        settings,
         category
       );
     }
-    savePayable(settings2, category, payable) {
-      return this.commitMoneyRecord(STORES.payables, payable, settings2, category);
+    savePayable(settings, category, payable) {
+      return this.commitMoneyRecord(STORES.payables, payable, settings, category);
     }
-    savePaidExpense(settings2, payable, expense2) {
+    savePaidExpense(settings, payable, expense2) {
       const operations = [];
-      if (settings2) {
-        operations.push(persistedPut(STORES.tripMoneySettings, settings2));
+      if (settings) {
+        operations.push(persistedPut(STORES.tripMoneySettings, settings));
       }
       operations.push(
         persistedPut(STORES.payables, payable),
@@ -1779,6 +1779,16 @@
       return null;
     }
   }
+  function memo(limit) {
+    const kept = /* @__PURE__ */ new Map();
+    return (key3, make) => {
+      if (kept.has(key3)) return kept.get(key3);
+      const value = make();
+      if (kept.size >= limit) kept.clear();
+      kept.set(key3, value);
+      return value;
+    };
+  }
   var Temporal = {};
   {
     let localIsoDate2 = function(date = /* @__PURE__ */ new Date()) {
@@ -1809,14 +1819,7 @@
       date.setDate(date.getDate() - day + 1);
       return localIsoDate2(date);
     }, formatter2 = function(locale, options) {
-      const key3 = `${locale ?? ""}|${JSON.stringify(options)}`;
-      let cached = formatters.get(key3);
-      if (!cached) {
-        cached = new Intl.DateTimeFormat(locale, options);
-        if (formatters.size > 200) formatters.clear();
-        formatters.set(key3, cached);
-      }
-      return cached;
+      return formatters(`${locale ?? ""}|${JSON.stringify(options)}`, () => new Intl.DateTimeFormat(locale, options));
     }, systemTimeZone2 = function() {
       const now = Date.now();
       if (systemZone && now - systemZone.at < 6e4) return systemZone.zone;
@@ -1844,23 +1847,19 @@
       if (!isValidTimeZone2(normalized)) throw new RangeError("Invalid IANA time zone.");
       return normalized;
     }, zonedParts2 = function(date, timeZone) {
-      const key3 = `${date.getTime()}|${timeZone}`;
-      const known = recentParts.get(key3);
-      if (known) return known;
-      const parts2 = Object.fromEntries(formatter2("en-CA", {
-        timeZone: normalizeTimeZone2(timeZone),
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hourCycle: "h23"
-      }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-      const found = { year: Number(parts2.year), month: Number(parts2.month), day: Number(parts2.day), hour: Number(parts2.hour), minute: Number(parts2.minute), second: Number(parts2.second) };
-      if (recentParts.size > 256) recentParts.clear();
-      recentParts.set(key3, found);
-      return found;
+      return recentParts(`${date.getTime()}|${timeZone}`, () => {
+        const parts2 = Object.fromEntries(formatter2("en-CA", {
+          timeZone: normalizeTimeZone2(timeZone),
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hourCycle: "h23"
+        }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+        return { year: Number(parts2.year), month: Number(parts2.month), day: Number(parts2.day), hour: Number(parts2.hour), minute: Number(parts2.minute), second: Number(parts2.second) };
+      });
     }, dateInTimeZone2 = function(date = /* @__PURE__ */ new Date(), timeZone = systemTimeZone2()) {
       const parts2 = zonedParts2(date, timeZone);
       const pad3 = (value) => String(value).padStart(2, "0");
@@ -1908,14 +1907,14 @@
     Temporal.isoDateAtNoon = isoDateAtNoon2;
     Temporal.addDays = addDays2;
     Temporal.startOfIsoWeek = startOfIsoWeek2;
-    const formatters = /* @__PURE__ */ new Map();
+    const formatters = memo(200);
     Temporal.formatter = formatter2;
     let systemZone;
     Temporal.systemTimeZone = systemTimeZone2;
     const validZones = /* @__PURE__ */ new Set();
     Temporal.isValidTimeZone = isValidTimeZone2;
     Temporal.normalizeTimeZone = normalizeTimeZone2;
-    const recentParts = /* @__PURE__ */ new Map();
+    const recentParts = memo(256);
     Temporal.zonedParts = zonedParts2;
     Temporal.dateInTimeZone = dateInTimeZone2;
     Temporal.instantToTripLocal = instantToTripLocal2;
@@ -2082,7 +2081,7 @@
   function selectMoneySummary(snapshot, now, timeZone = Temporal.systemTimeZone()) {
     if (snapshot.moneyCatalog)
       return snapshot.moneyCatalog;
-    const settings2 = snapshot.moneySettings ?? {
+    const settings = snapshot.moneySettings ?? {
       tripId: snapshot.tripId,
       currency: snapshot.defaultCurrency || "INR",
       createdAt: now.toISOString(),
@@ -2131,21 +2130,21 @@
     const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
     return {
       tripId: snapshot.tripId,
-      settings: settings2,
+      settings,
       expenses,
       payables,
       categories: [...snapshot.expenseCategories].sort((a, b) => byText(a.name, b.name)),
       categorySummaries,
       categoryManagement,
       uncategorizedActual,
-      currencyLocked: settings2.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0,
+      currencyLocked: settings.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0,
       summary: {
         actual,
         allocated: sum(snapshot.categoryBudgets.map((budget) => budget.amount)),
         spentToday: sum(snapshot.expenses.filter((expense2) => expense2.occurredOn === today).map((expense2) => expense2.amount)),
         payableCount: outstandingPayables.length,
         payableAmount: sum(outstandingPayables.map((payable) => payable.amount ?? 0)),
-        ...settings2.budgetAmount !== void 0 ? { planned: settings2.budgetAmount, remaining: settings2.budgetAmount - actual } : {}
+        ...settings.budgetAmount !== void 0 ? { planned: settings.budgetAmount, remaining: settings.budgetAmount - actual } : {}
       }
     };
   }
@@ -3411,12 +3410,12 @@
     const dimensions = table.dimensions;
     const bytes = Uint8Array.from(atob(table.data), (char) => char.charCodeAt(0));
     const at = new Map(words2.map((word, index) => [word, index]));
-    const cache = /* @__PURE__ */ new Map();
+    const vectors = memo(5e3);
     const vector = (word) => {
-      const remembered3 = cache.get(word);
-      if (remembered3) return remembered3;
       const index = at.get(word);
-      if (index === void 0) return void 0;
+      return index === void 0 ? void 0 : vectors(word, () => unpack(index));
+    };
+    const unpack = (index) => {
       const out = new Float32Array(dimensions);
       let norm = 0;
       for (let d = 0; d < dimensions; d += 1) {
@@ -3429,8 +3428,6 @@
       }
       const length = Math.sqrt(norm) || 1;
       for (let d = 0; d < dimensions; d += 1) out[d] = (out[d] ?? 0) / length;
-      if (cache.size > 5e3) cache.clear();
-      cache.set(word, out);
       return out;
     };
     const dot = (a, b) => {
@@ -3456,7 +3453,7 @@
       return v && known.length ? known.reduce((sum2, each) => sum2 + dot(v, each), 0) / known.length : 0;
     };
     const centres = /* @__PURE__ */ new Map();
-    const judged2 = /* @__PURE__ */ new Map();
+    const judged2 = memo(5e3);
     return {
       has: (word) => at.has(word),
       rank: (word) => at.get(word),
@@ -3467,13 +3464,10 @@
       },
       judges: (word) => {
         if (!at.has(word)) return void 0;
-        const known = judged2.get(word);
-        if (known !== void 0) return known;
-        const score = average(word, JUDGING) - average(word, NAMING);
-        const strength = score >= STRONGLY ? "strong" : score >= JUDGING_MARGIN ? "mild" : false;
-        if (judged2.size > 5e3) judged2.clear();
-        judged2.set(word, strength);
-        return strength;
+        return judged2(word, () => {
+          const score = average(word, JUDGING) - average(word, NAMING);
+          return score >= STRONGLY ? "strong" : score >= JUDGING_MARGIN ? "mild" : false;
+        });
       },
       groupOf: (word, groups) => {
         const v = vector(word);
@@ -3669,9 +3663,9 @@
     let body = fixed;
     let lastToken;
     let nights;
-    const replace = (match, first, last2) => {
+    const replace = (match, first, last) => {
       body = `${body.slice(0, match.index)} ${first} ${body.slice(match.index + match[0].length)}`;
-      lastToken = last2;
+      lastToken = last;
     };
     const inMonth = RANGE_IN_MONTH.exec(body);
     const monthFirst = inMonth ? null : MONTH_RANGE.exec(body);
@@ -4948,10 +4942,8 @@
       const entry = groups.get(name) ?? { examples: [], yours: [] };
       groups.set(name, { ...entry, examples: [...entry.examples, ...examples] });
     }
-    const remembered3 = /* @__PURE__ */ new Map();
-    const groupFor = (name) => {
-      const key3 = name.toLowerCase();
-      if (remembered3.has(key3)) return remembered3.get(key3);
+    const remembered3 = memo(2e3);
+    const groupFor = (name) => remembered3(name.toLowerCase(), () => {
       const words2 = wordsOf(name);
       let guess;
       const score = (byMeaning) => [...groups.entries()].map(([group, { examples, yours: own }]) => {
@@ -4973,10 +4965,8 @@
           guess = { group: first.group, sure: floor === NEAR && first.top >= SURE && margin >= MARGIN, by: "near" };
         }
       }
-      if (remembered3.size > 2e3) remembered3.clear();
-      remembered3.set(key3, guess);
       return guess;
-    };
+    });
     const groupLine = (names) => {
       const guesses2 = names.map(groupFor);
       return guesses2.map((guess, index) => {
@@ -5001,25 +4991,38 @@
     };
     return { groupFor, groupLine };
   }
-  var settings = { automatic: true };
-  function configureGrouping(next) {
-    settings = { ...settings, ...next };
-  }
-  function groupingSettings() {
-    return settings;
-  }
-  var last;
-  function groupsFor(names, kept) {
-    if (!settings.automatic) return names.map(() => void 0);
-    const library = kept.flatMap((item) => {
-      const group = item.category?.trim() ?? "";
-      return group && group.toLowerCase() !== "miscellaneous" ? [{ name: item.name, group }] : [];
-    });
-    const key3 = library.map((example) => `${example.name}\0${example.group}`).join("");
-    const made = last && last.key === key3 && last.meaning === settings.meaning ? last.made : grouper({ library, ...settings.meaning ? { meaning: settings.meaning } : {} });
-    last = { key: key3, meaning: settings.meaning, made };
-    return made.groupLine(names);
-  }
+  var ThingGrouping = class {
+    constructor() {
+      this.automaticChoice = true;
+      /** The grouper for your things as they are kept, made again only when they or the meanings change. */
+      this.made = memo(1);
+    }
+    configure(next) {
+      if (next.automatic !== void 0) this.automaticChoice = next.automatic;
+      if (next.meaning && next.meaning !== this.meaning) {
+        this.meaning = next.meaning;
+        this.made = memo(1);
+      }
+    }
+    /** Whether things are grouped for you. */
+    get automatic() {
+      return this.automaticChoice;
+    }
+    /**
+     * The groups for things written together, from your things as they are kept: undefined for a thing
+     * no group fits, or for every thing when grouping is switched off. Your things in Miscellaneous
+     * are no example of a group: that is where things wait to be sorted.
+     */
+    groupsFor(names, kept) {
+      if (!this.automaticChoice) return names.map(() => void 0);
+      const library = kept.flatMap((item) => {
+        const group = item.category?.trim() ?? "";
+        return group && group.toLowerCase() !== "miscellaneous" ? [{ name: item.name, group }] : [];
+      });
+      const key3 = library.map((example) => `${example.name}\0${example.group}`).join("");
+      return this.made(key3, () => grouper({ library, ...this.meaning ? { meaning: this.meaning } : {} })).groupLine(names);
+    }
+  };
 
   // src/application/records/records.ts
   var MATCH_COSTS = { exact: 0, spelling: 0.6, sound: 0.8, meaning: 1.2, uncovered: 1 };
@@ -5067,10 +5070,8 @@
       const bones = skeleton(key3);
       if (bones.replace(/[aeiou]/g, "").length >= 3) bySkeleton.set(bones, [...bySkeleton.get(bones) ?? [], word]);
     }
-    const remembered3 = /* @__PURE__ */ new Map();
-    const meets = (word) => {
-      const known = remembered3.get(word);
-      if (known) return known;
+    const remembered3 = memo(2e3);
+    const meets = (word) => remembered3(word, () => {
       const found2 = /* @__PURE__ */ new Map();
       const offer = (other, level, cost) => {
         const best = found2.get(other);
@@ -5095,24 +5096,15 @@
           if (near >= MEANING_NEAR) offer(other, "meaning", MATCH_COSTS.meaning);
         }
       }
-      if (remembered3.size > 2e3) remembered3.clear();
-      remembered3.set(word, found2);
       return found2;
-    };
-    const found = /* @__PURE__ */ new Map();
+    });
+    const found = memo(2e3);
     return {
       kept,
       knows: (word) => documents.has(stem(word)),
       resembles: (word) => [...meets(stem(word.toLowerCase())).values()].some(({ level }) => level !== "meaning"),
-      find(words2, kinds) {
-        const key3 = `${kinds?.join(",") ?? ""}|${words2.join(" ").toLowerCase()}`;
-        const known = found.get(key3);
-        if (known) return known;
-        const hits = search(words2, kinds);
-        if (found.size > 2e3) found.clear();
-        found.set(key3, hits);
-        return hits;
-      }
+      // Typing reads the same words again at every keystroke: what they name is remembered (the index doesn't change).
+      find: (words2, kinds) => found(`${kinds?.join(",") ?? ""}|${words2.join(" ").toLowerCase()}`, () => search(words2, kinds))
     };
     function search(words2, kinds) {
       for (const word of words2.flatMap((each) => each.toLowerCase().split(/[^\p{L}\p{N}]+/u))) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
@@ -5573,14 +5565,9 @@
   var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
   var PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
   var LONGEST_WHEN = 5;
-  var remembered = /* @__PURE__ */ new Map();
+  var remembered = memo(1e3);
   function rememberedIn(kind, said, context, read) {
-    const key3 = `${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`;
-    if (remembered.has(key3)) return remembered.get(key3);
-    const value = read();
-    if (remembered.size > 1e3) remembered.clear();
-    remembered.set(key3, value);
-    return value;
+    return remembered(`${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`, read);
   }
   var UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
   var CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
@@ -5832,8 +5819,8 @@
       if (context.records && !grammar2.length && !/^\d/.test(token2.text)) {
         for (let to = from2 + 1; to <= Math.min(n, from2 + 4); to += 1) {
           if (!clean2(from2, to)) break;
-          const last2 = tokens[to - 1];
-          if (!last2 || grammarOf(last2.lower).length) continue;
+          const last = tokens[to - 1];
+          if (!last || grammarOf(last.lower).length) continue;
           const said = words2(from2, to).map((each) => each.text);
           let found = context.records.find(said);
           if (!found.length && said.length === 2) found = context.records.find([said.join("")]);
@@ -6647,17 +6634,17 @@
   var says = (piece2, roles2) => roles2.includes(cueRole(piece2)) || piece2.value.kind === "word" && rolesOf(piece2.value.word).some((role) => roles2.includes(role));
   function wordsOf2(lattice, pieces) {
     let text = "";
-    let last2;
+    let last;
     for (const piece2 of pieces) {
       for (let at = piece2.from; at < piece2.to; at += 1) {
         const token2 = lattice.tokens[at];
         if (!token2) continue;
         const previous = lattice.tokens[at - 1];
-        const between = last2 === void 0 ? "" : last2 === at ? token2.glued ? " " : lattice.text.slice(previous?.end ?? token2.start, token2.start) : " ";
+        const between = last === void 0 ? "" : last === at ? token2.glued ? " " : lattice.text.slice(previous?.end ?? token2.start, token2.start) : " ";
         if (piece2.value.kind === "word" && piece2.value.joined === "spaced") {
           if (at === piece2.from) text += between + piece2.value.word;
         } else text += between + token2.text;
-        last2 = at + 1;
+        last = at + 1;
       }
     }
     return text;
@@ -6808,16 +6795,9 @@
     const read = captureAs(titled(wordsOf2(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
     return runOfThings(read, path, lattice, context) ?? read;
   }
-  var knowledgeMade = /* @__PURE__ */ new WeakMap();
-  var NONE = {};
+  var knowledgeMade = memo(4);
   function knowledgeFor(things, records2) {
-    const outer = things ?? NONE;
-    const inner = records2 ?? NONE;
-    let byRecords = knowledgeMade.get(outer);
-    if (!byRecords) knowledgeMade.set(outer, byRecords = /* @__PURE__ */ new WeakMap());
-    let made = byRecords.get(inner);
-    if (!made) byRecords.set(inner, made = itemKnowledge([...things ?? [], ...records2?.kept.filter((record) => record.kind === "thing").map((record) => record.name) ?? []]));
-    return made;
+    return knowledgeMade(things, () => memo(4))(records2, () => itemKnowledge([...things ?? [], ...records2?.kept.filter((record) => record.kind === "thing").map((record) => record.name) ?? []]));
   }
   function runOfThings(read, path, lattice, context) {
     const knowledge = knowledgeFor(context.things, context.records);
@@ -7493,9 +7473,10 @@
     }
   };
   var PackingService = class {
-    constructor(itemRepository, tripItemRepository) {
+    constructor(itemRepository, tripItemRepository, grouping) {
       this.itemRepository = itemRepository;
       this.tripItemRepository = tripItemRepository;
+      this.grouping = grouping;
     }
     getTripItem(id) {
       return this.tripItemRepository.get(id);
@@ -7504,9 +7485,9 @@
       const name = this.validateName(input.name);
       const quantity = this.validateQuantity(input.quantity);
       const library = await this.itemRepository.list();
-      const guess = input.category?.trim() ? void 0 : groupsFor([name], library)[0];
+      const guess = input.category?.trim() ? void 0 : this.grouping.groupsFor([name], library)[0];
       const category = ItemCategories.normalize(input.category?.trim() || guess?.group, (message) => new PackingValidationError(message));
-      const unsure = !input.category?.trim() && groupingSettings().automatic && !guess?.sure;
+      const unsure = !input.category?.trim() && this.grouping.automatic && !guess?.sure;
       const itemIndex = Reusable.indexByName(library, (candidate) => candidate.name);
       const resolved = await Reusable.resolveByName(name, itemIndex, () => {
         const timestamp = Records.now();
@@ -7606,7 +7587,7 @@
           merged.set(key3, previous ? { ...previous, ...draft, name: previous.name, quantity: (previous.quantity ?? 1) + (draft.quantity ?? 1) } : draft);
         }
         const unique = [...merged.values()];
-        const guessed = groupName ? [] : groupsFor(unique.map((draft) => draft.name), items);
+        const guessed = groupName ? [] : this.grouping.groupsFor(unique.map((draft) => draft.name), items);
         const times = stamps(unique.length);
         let added = 0;
         let updated = 0;
@@ -7616,8 +7597,8 @@
           let item = itemsByKey.get(Text.key(name));
           if (!item) {
             const guess = guessed[index];
-            const category = ItemCategories.normalize(groupName ?? guess?.group ?? (groupingSettings().automatic ? draft.category : void 0), fail);
-            const unsure = !groupName && !draft.category && groupingSettings().automatic && !guess?.sure;
+            const category = ItemCategories.normalize(groupName ?? guess?.group ?? (this.grouping.automatic ? draft.category : void 0), fail);
+            const unsure = !groupName && !draft.category && this.grouping.automatic && !guess?.sure;
             item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...unsure ? { guessed: true } : {} };
             itemsByKey.set(Text.key(name), item);
             itemWrites.set(item.id, item);
@@ -7713,7 +7694,7 @@
       const guessed = /* @__PURE__ */ new Map();
       for (const line of lines) {
         if (line.group?.trim()) continue;
-        groupsFor(line.items.map((draft) => draft.name), items).forEach((guess, index) => {
+        this.grouping.groupsFor(line.items.map((draft) => draft.name), items).forEach((guess, index) => {
           const draft = line.items[index];
           if (guess && draft) guessed.set(Text.key(draft.name), guess);
         });
@@ -7741,8 +7722,8 @@
         let regrouped = false;
         if (!item) {
           const guess = guessed.get(Text.key(name));
-          const category = ItemCategories.normalize(group ?? guess?.group ?? (groupingSettings().automatic ? draft.category : void 0), fail);
-          const unsure = !group && !draft.category && groupingSettings().automatic && !guess?.sure;
+          const category = ItemCategories.normalize(group ?? guess?.group ?? (this.grouping.automatic ? draft.category : void 0), fail);
+          const unsure = !group && !draft.category && this.grouping.automatic && !guess?.sure;
           item = { id: Records.createId("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...unsure ? { guessed: true } : {} };
           itemsByKey.set(Text.key(name), item);
           itemWrites.set(item.id, item);
@@ -7820,9 +7801,10 @@
     }
   };
   var ItemLibraryService = class {
-    constructor(items, tripItems) {
+    constructor(items, tripItems, grouping) {
       this.items = items;
       this.tripItems = tripItems;
+      this.grouping = grouping;
     }
     /** Every thing you keep, with its group: the examples new things are grouped by. */
     examples() {
@@ -7876,7 +7858,7 @@
       const within = ids ? new Set(ids) : void 0;
       const unsorted = items.filter((item) => item.guessed && ItemCategories.value(item) === "Miscellaneous" && (!within || within.has(item.id)));
       return unsorted.flatMap((item) => {
-        const guess = groupsFor([item.name], items.filter((other) => other.id !== item.id))[0];
+        const guess = this.grouping.groupsFor([item.name], items.filter((other) => other.id !== item.id))[0];
         return guess ? [{ itemId: item.id, name: item.name, group: guess.group }] : [];
       });
     }
@@ -7935,7 +7917,7 @@
     async normalize(input, exceptId) {
       const name = ResourceValidation.requiredName(input.name, 140, "Add an item name.");
       const library = await this.items.list();
-      const category = ItemCategories.normalize(input.category?.trim() || groupsFor([name], library)[0]?.group, (message) => new ResourceValidationError(message));
+      const category = ItemCategories.normalize(input.category?.trim() || this.grouping.groupsFor([name], library)[0]?.group, (message) => new ResourceValidationError(message));
       ResourceValidation.unique(library.map((item) => ({ id: item.id, name: item.name })), name, exceptId);
       const quantity = input.defaultQuantity;
       if (quantity !== void 0 && (!Number.isInteger(quantity) || quantity < 1 || quantity > DATA_LIMITS.tripItemQuantity))
@@ -9140,8 +9122,8 @@
     }
   };
   var SettingsService = class {
-    constructor(settings2) {
-      this.settings = settings2;
+    constructor(settings) {
+      this.settings = settings;
     }
     getDefaultCurrency() {
       return this.settings.getDefaultCurrency();
@@ -9156,9 +9138,9 @@
 
   // src/application/services/backup.ts
   var BackupService = class {
-    constructor(backupRepository, settings2, codec) {
+    constructor(backupRepository, settings, codec) {
       this.backupRepository = backupRepository;
-      this.settings = settings2;
+      this.settings = settings;
       this.codec = codec;
     }
     summary() {
@@ -9222,10 +9204,10 @@
     return (hash >>> 0).toString(16).padStart(8, "0");
   }
   var SafetyNetService = class {
-    constructor(backups, checkpoints, settings2, themePreference, changes) {
+    constructor(backups, checkpoints, settings, themePreference, changes) {
       this.backups = backups;
       this.checkpoints = checkpoints;
-      this.settings = settings2;
+      this.settings = settings;
       this.themePreference = themePreference;
       this.changes = changes;
     }
@@ -9501,8 +9483,8 @@
         }
         case "expense":
           if (intent.budget) {
-            const { settings: settings2 } = await this.money.catalog(trip.id, now);
-            await this.money.saveSettings(trip.id, { currency: settings2.currency, budgetAmount: intent.amount ?? 0 });
+            const { settings } = await this.money.catalog(trip.id, now);
+            await this.money.saveSettings(trip.id, { currency: settings.currency, budgetAmount: intent.amount ?? 0 });
             return { kind: "expense", label: "Budget set", tripId: trip.id };
           }
           if (intent.planned) {
@@ -11288,11 +11270,11 @@
   var CATEGORY_ICONS = {
     Electronics: "plug",
     Clothing: "shirt",
-    "Personal care": "drop",
+    Toiletries: "drop",
     Medicines: "pill",
-    "Books & documents": "passport",
-    Food: "bowl",
-    Bedding: "bed"
+    "Documents & money": "passport",
+    "Food & snacks": "bowl",
+    "Bedding & linen": "bed"
   };
   function queueFor(journey, mode) {
     const states = mode === "away" ? ["with-me", "packed"] : THINGS_MODES[mode].pending;
@@ -11388,9 +11370,9 @@
       render2();
     };
     const undo = async () => {
-      const last2 = decisions.pop();
-      if (!last2) return;
-      if (last2.kept && last2.previous !== copy.target) await context.deps.packing.setState(last2.entry.tripItem.id, last2.previous).catch(() => void 0);
+      const last = decisions.pop();
+      if (!last) return;
+      if (last.kept && last.previous !== copy.target) await context.deps.packing.setState(last.entry.tripItem.id, last.previous).catch(() => void 0);
       render2();
     };
     const close = () => {
@@ -11749,10 +11731,10 @@
     }
   }
   function inTurn() {
-    let last2 = Promise.resolve();
+    let last = Promise.resolve();
     return (work) => {
-      const next = last2.then(work);
-      last2 = next.catch(() => void 0);
+      const next = last.then(work);
+      last = next.catch(() => void 0);
       return next;
     };
   }
@@ -13068,15 +13050,15 @@
       return true;
     }
   }
-  function writeGroupingChoice(automatic) {
+  function writeGroupingChoice(grouping, automatic) {
     try {
       localStorage.setItem(KEY3, automatic ? "on" : "off");
     } catch {
     }
-    configureGrouping({ automatic });
+    grouping.configure({ automatic });
   }
-  function applyGroupingChoice() {
-    configureGrouping({ automatic: groupingChoice() });
+  function applyGroupingChoice(grouping) {
+    grouping.configure({ automatic: groupingChoice() });
   }
 
   // src/presentation/kernel.ts
@@ -13335,7 +13317,7 @@
             return;
           case "grouping":
             haptic(4);
-            writeGroupingChoice(action.dataset.on === "yes");
+            writeGroupingChoice(this.context.deps.grouping, action.dataset.on === "yes");
             this.paint();
             return;
           case "shortcut":
@@ -15568,7 +15550,7 @@
           this.paintHint();
         }
       };
-      applyGroupingChoice();
+      applyGroupingChoice(deps.grouping);
     }
     mount() {
       const root = document.querySelector("#app");
@@ -15880,7 +15862,7 @@
       void loadMeaning().then((meaning) => {
         if (!meaning || this.meaning) return;
         this.meaning = meaning;
-        configureGrouping({ meaning });
+        this.deps.grouping.configure({ meaning });
         const current = this.activeTarget();
         if (current) this.recordsIndex(current.id);
         if (this.input.value.trim()) this.paintHint();
@@ -16010,9 +15992,9 @@
     groupsLine(intent) {
       const drafts = intent.items ?? [{ name: intent.text, ...intent.category ? { category: intent.category } : {} }];
       const names = drafts.map((draft) => draft.name);
-      const automatic = groupingSettings().automatic;
+      const automatic = this.deps.grouping.automatic;
       const kept = new Map(this.examples.map((item) => [item.name.toLocaleLowerCase(), item.category]));
-      const guesses2 = groupsFor(names, this.examples);
+      const guesses2 = this.deps.grouping.groupsFor(names, this.examples);
       const groups = [];
       names.forEach((name, index) => {
         const own = kept.get(name.toLocaleLowerCase());
@@ -16385,7 +16367,8 @@
     });
     const preparationService = new PreparationService(preparationRepository);
     const taskService = new TaskService(taskRepository, tripRepository);
-    const packingService = new PackingService(itemRepository, tripItemRepository);
+    const grouping = new ThingGrouping();
+    const packingService = new PackingService(itemRepository, tripItemRepository, grouping);
     const goalsHabitsService = new GoalsHabitsService(
       goalRepository,
       habitRepository,
@@ -16428,7 +16411,7 @@
       habitCheckInRepository,
       snapshotLoader
     );
-    const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository);
+    const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository, grouping);
     const settingsService = new SettingsService(appSettingsRepository);
     const backupService = new BackupService(
       new BackupRepository(database),
@@ -16492,6 +16475,7 @@
       trips: tripService,
       packing: packingService,
       library: itemLibraryService,
+      grouping,
       money: moneyService,
       itinerary: itineraryService,
       tasks: taskService,

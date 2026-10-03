@@ -1,15 +1,14 @@
 // Things grouped for you when you don't name a group, and runs of things written without commas.
 import assert from "node:assert/strict";
-import test, { describe, afterEach } from "node:test";
+import test, { describe } from "node:test";
 
 import { Application, freshApp, packingOf } from "./support/app.mjs";
 import { asLines, asSingles, groupSets, keywordGroups, measureGroups } from "./support/groups.mjs";
 import { LABELLED_CONTEXT, loadMeaningTable } from "./support/readings.mjs";
-const { grouper, groupsFor, configureGrouping, parseCapture, latticeEngine, itemKnowledge, splitThings, ItemCategories } = Application;
+const { grouper, ThingGrouping, parseCapture, latticeEngine, itemKnowledge, splitThings, ItemCategories } = Application;
 
 const meaning = loadMeaningTable();
 const sets = groupSets();
-afterEach(() => configureGrouping({ automatic: true, meaning: undefined }));
 
 describe("grouping things", () => {
   test("the starter groups: what people carry on short trips and long stays", () => {
@@ -53,8 +52,10 @@ describe("grouping things", () => {
     assert.ok(!byMeaning || !byMeaning.sure);
   });
   test("switched off, nothing is grouped for you", () => {
-    configureGrouping({ automatic: false });
-    assert.deepEqual(groupsFor(["soap", "almonds"], []), [undefined, undefined]);
+    const grouping = new ThingGrouping();
+    assert.equal(grouping.groupsFor(["soap"], [])[0]?.group, "Toiletries", "on unless switched off");
+    grouping.configure({ automatic: false });
+    assert.deepEqual(grouping.groupsFor(["soap", "almonds"], []), [undefined, undefined]);
   });
 });
 
@@ -110,8 +111,8 @@ describe("filing things", () => {
     assert.equal(await groupOf("kindle"), "Reading");
   });
   test("switched off, a new thing waits in Miscellaneous unless you name its group", async () => {
-    configureGrouping({ automatic: false });
     const { app, trip, groupOf } = await journey();
+    app.grouping.configure({ automatic: false });
     await app.packing.addDrafts(trip.id, [{ name: "almonds", category: "Food & snacks" }, { name: "charger" }]);
     assert.equal(await groupOf("charger"), "Miscellaneous");
     await app.packing.addDrafts(trip.id, [{ name: "biscuits" }], "Food");

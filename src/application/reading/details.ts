@@ -6,7 +6,7 @@ import { captureAs, personIn } from "./kinds";
 import { contentWords } from "../language/words";
 import type { RecordsIndex } from "../records/records";
 import type { Meaning } from "../language/meaning";
-import { Temporal } from "../foundation";
+import { memo, Temporal } from "../foundation";
 import type { FramePath } from "../lattice/rank";
 import type { Lattice, Piece } from "../lattice/scan";
 import { rolesOf, type CueRole } from "../language/vocabulary";
@@ -251,16 +251,9 @@ function thing(text: string, path: FramePath, lattice: Lattice, context: Capture
 }
 
 /** The things known by name, made once for each set of your things and journey's records: a line is read at every keystroke. */
-const knowledgeMade = new WeakMap<object, WeakMap<object, ItemKnowledge>>();
-const NONE = {};
+const knowledgeMade = memo<readonly string[] | undefined, (records: RecordsIndex | undefined, make: () => ItemKnowledge) => ItemKnowledge>(4);
 function knowledgeFor(things: readonly string[] | undefined, records: RecordsIndex | undefined): ItemKnowledge {
-    const outer = things ?? NONE;
-    const inner = records ?? NONE;
-    let byRecords = knowledgeMade.get(outer);
-    if (!byRecords) knowledgeMade.set(outer, (byRecords = new WeakMap()));
-    let made = byRecords.get(inner);
-    if (!made) byRecords.set(inner, (made = itemKnowledge([...(things ?? []), ...(records?.kept.filter((record) => record.kind === "thing").map((record) => record.name) ?? [])])));
-    return made;
+    return knowledgeMade(things, () => memo(4))(records, () => itemKnowledge([...(things ?? []), ...(records?.kept.filter((record) => record.kind === "thing").map((record) => record.name) ?? [])]));
 }
 
 /**

@@ -1,4 +1,4 @@
-import { configureGrouping } from "../application";
+import type { ThingGrouping } from "../application";
 
 /**
  * Whether new things are grouped for you: on unless switched off in Settings. Off, a new thing goes
@@ -12,13 +12,13 @@ export function groupingChoice(): boolean {
     catch { return true; }
 }
 
-export function writeGroupingChoice(automatic: boolean): void {
+export function writeGroupingChoice(grouping: ThingGrouping, automatic: boolean): void {
     try { localStorage.setItem(KEY, automatic ? "on" : "off"); }
     catch { /* It lasts for this visit. */ }
-    configureGrouping({ automatic });
+    grouping.configure({ automatic });
 }
 
 /** Applies the choice kept on this device; called once as the app starts. */
-export function applyGroupingChoice(): void {
-    configureGrouping({ automatic: groupingChoice() });
+export function applyGroupingChoice(grouping: ThingGrouping): void {
+    grouping.configure({ automatic: groupingChoice() });
 }

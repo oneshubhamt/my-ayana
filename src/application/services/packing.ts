@@ -3,7 +3,7 @@ import type { ItemRepository, TripItemRepository } from "../../data";
 import type { ISOInstant, Item, ItemId, TripId, TripItem, TripItemId, TripItemState } from "../../domain";
 import type { ListLine } from "../things/lines";
 import { ItemCategories, Records, Reusable, Text } from "../foundation";
-import { groupingSettings, groupsFor } from "../things/grouping";
+import type { ThingGrouping } from "../things/grouping";
 import { STARTER_ITEMS } from "../things/knowledge";
 import type { ItemInput, ItemLibraryCatalogEntry, PackingAddInput, TripItemUpdateInput } from "./models";
 import { ResourceValidation, ResourceValidationError } from "./validation";
@@ -61,6 +61,7 @@ export class PackingService {
     constructor(
         private readonly itemRepository: ItemRepository,
         private readonly tripItemRepository: TripItemRepository,
+        private readonly grouping: ThingGrouping,
     ) {}
     getTripItem(id: TripItemId): Promise<TripItem | undefined> {
         return this.tripItemRepository.get(id);
@@ -69,9 +70,9 @@ export class PackingService {
         const name = this.validateName(input.name);
         const quantity = this.validateQuantity(input.quantity);
         const library = await this.itemRepository.list();
-        const guess = input.category?.trim() ? undefined : groupsFor([name], library)[0];
+        const guess = input.category?.trim() ? undefined : this.grouping.groupsFor([name], library)[0];
         const category = ItemCategories.normalize(input.category?.trim() || guess?.group, (message) => new PackingValidationError(message));
-        const unsure = !input.category?.trim() && groupingSettings().automatic && !guess?.sure;
+        const unsure = !input.category?.trim() && this.grouping.automatic && !guess?.sure;
         const itemIndex = Reusable.indexByName(library, (candidate) => candidate.name);
         const resolved = await Reusable.resolveByName<Item>(name, itemIndex, () => {
             const timestamp = Records.now();
@@ -180,7 +181,7 @@ export class PackingService {
             }
             const unique = [...merged.values()];
             // Things written together are grouped together: the line agrees with itself.
-            const guessed = groupName ? [] : groupsFor(unique.map((draft) => draft.name), items);
+            const guessed = groupName ? [] : this.grouping.groupsFor(unique.map((draft) => draft.name), items);
             const times = stamps(unique.length);
             let added = 0;
             let updated = 0;
@@ -190,9 +191,9 @@ export class PackingService {
                 let item = itemsByKey.get(Text.key(name));
                 if (!item) {
                     const guess = guessed[index];
-                    const category = ItemCategories.normalize(groupName ?? guess?.group ?? (groupingSettings().automatic ? draft.category : undefined), fail);
+                    const category = ItemCategories.normalize(groupName ?? guess?.group ?? (this.grouping.automatic ? draft.category : undefined), fail);
                     // Grouped for you, but not surely (or nothing fitted): marked, until you move or confirm it.
-                    const unsure = !groupName && !draft.category && groupingSettings().automatic && !guess?.sure;
+                    const unsure = !groupName && !draft.category && this.grouping.automatic && !guess?.sure;
                     item = { id: Records.createId<ItemId>("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...(unsure ? { guessed: true } : {}) };
                     itemsByKey.set(Text.key(name), item);
                     itemWrites.set(item.id, item);
@@ -291,7 +292,7 @@ export class PackingService {
         const guessed = new Map<string, { group: string; sure: boolean }>();
         for (const line of lines) {
             if (line.group?.trim()) continue;
-            groupsFor(line.items.map((draft) => draft.name), items).forEach((guess, index) => {
+            this.grouping.groupsFor(line.items.map((draft) => draft.name), items).forEach((guess, index) => {
                 const draft = line.items[index];
                 if (guess && draft) guessed.set(Text.key(draft.name), guess);
             });
@@ -321,8 +322,8 @@ export class PackingService {
             let regrouped = false;
             if (!item) {
                 const guess = guessed.get(Text.key(name));
-                const category = ItemCategories.normalize(group ?? guess?.group ?? (groupingSettings().automatic ? draft.category : undefined), fail);
-                const unsure = !group && !draft.category && groupingSettings().automatic && !guess?.sure;
+                const category = ItemCategories.normalize(group ?? guess?.group ?? (this.grouping.automatic ? draft.category : undefined), fail);
+                const unsure = !group && !draft.category && this.grouping.automatic && !guess?.sure;
                 item = { id: Records.createId<ItemId>("item"), name, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...(unsure ? { guessed: true } : {}) };
                 itemsByKey.set(Text.key(name), item);
                 itemWrites.set(item.id, item);
@@ -399,6 +400,7 @@ export class ItemLibraryService {
     constructor(
         private readonly items: ItemRepository,
         private readonly tripItems: TripItemRepository,
+        private readonly grouping: ThingGrouping,
     ) {}
     /** Every thing you keep, with its group: the examples new things are grouped by. */
     examples(): Promise<readonly Item[]> {
@@ -453,7 +455,7 @@ export class ItemLibraryService {
         const within = ids ? new Set(ids) : undefined;
         const unsorted = items.filter((item) => item.guessed && ItemCategories.value(item) === "Miscellaneous" && (!within || within.has(item.id)));
         return unsorted.flatMap((item) => {
-            const guess = groupsFor([item.name], items.filter((other) => other.id !== item.id))[0];
+            const guess = this.grouping.groupsFor([item.name], items.filter((other) => other.id !== item.id))[0];
             return guess ? [{ itemId: item.id, name: item.name, group: guess.group }] : [];
         });
     }
@@ -516,7 +518,7 @@ export class ItemLibraryService {
     private async normalize(input: ItemInput, exceptId?: ItemId): Promise<Pick<Item, "name" | "category"> & { essential: true | undefined; defaultQuantity: number | undefined }> {
         const name = ResourceValidation.requiredName(input.name, 140, "Add an item name.");
         const library = await this.items.list();
-        const category = ItemCategories.normalize(input.category?.trim() || groupsFor([name], library)[0]?.group, (message) => new ResourceValidationError(message));
+        const category = ItemCategories.normalize(input.category?.trim() || this.grouping.groupsFor([name], library)[0]?.group, (message) => new ResourceValidationError(message));
         ResourceValidation.unique(library.map((item) => ({ id: item.id, name: item.name })), name, exceptId);
         const quantity = input.defaultQuantity;
         if (quantity !== undefined && (!Number.isInteger(quantity) || quantity < 1 || quantity > DATA_LIMITS.tripItemQuantity))

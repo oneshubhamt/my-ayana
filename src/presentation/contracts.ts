@@ -9,6 +9,7 @@ import type {
   HashRouter,
   InboxService,
   ItemLibraryService,
+  ThingGrouping,
   ItineraryService,
   JourneyService,
   MoneyService,
@@ -33,6 +34,7 @@ export interface AppDependencies {
     readonly trips: TripService;
     readonly packing: PackingService;
     readonly library: ItemLibraryService;
+    readonly grouping: ThingGrouping;
     readonly money: MoneyService;
     readonly itinerary: ItineraryService;
     readonly tasks: TaskService;

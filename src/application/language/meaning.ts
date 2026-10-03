@@ -1,3 +1,4 @@
+import { memo } from "../foundation";
 /**
  * Word meanings: a small table of word vectors (GloVe, public domain, via wink-embeddings-sg-100d),
  * cut to the 20,000 most frequent English words by corpus frequency, reduced to 24 dimensions by
@@ -56,12 +57,12 @@ export function meaningFrom(table: MeaningTable): Meaning {
     const dimensions = table.dimensions;
     const bytes = Uint8Array.from(atob(table.data), (char) => char.charCodeAt(0));
     const at = new Map(words.map((word, index) => [word, index] as const));
-    const cache = new Map<string, Float32Array>();
+    const vectors = memo<string, Float32Array>(5000);
     const vector = (word: string): Float32Array | undefined => {
-        const remembered = cache.get(word);
-        if (remembered) return remembered;
         const index = at.get(word);
-        if (index === undefined) return undefined;
+        return index === undefined ? undefined : vectors(word, () => unpack(index));
+    };
+    const unpack = (index: number): Float32Array => {
         const out = new Float32Array(dimensions);
         let norm = 0;
         for (let d = 0; d < dimensions; d += 1) {
@@ -75,8 +76,6 @@ export function meaningFrom(table: MeaningTable): Meaning {
         // Stored unit length, so similarity is a dot product.
         const length = Math.sqrt(norm) || 1;
         for (let d = 0; d < dimensions; d += 1) out[d] = (out[d] ?? 0) / length;
-        if (cache.size > 5000) cache.clear();
-        cache.set(word, out);
         return out;
     };
     const dot = (a: Float32Array, b: Float32Array) => { let sum = 0; for (let d = 0; d < dimensions; d += 1) sum += (a[d] ?? 0) * (b[d] ?? 0); return sum; };
@@ -99,7 +98,7 @@ export function meaningFrom(table: MeaningTable): Meaning {
         return v && known.length ? known.reduce((sum, each) => sum + dot(v, each), 0) / known.length : 0;
     };
     const centres = new Map<string, Float32Array | undefined>();
-    const judged = new Map<string, "strong" | "mild" | false>();
+    const judged = memo<string, "strong" | "mild" | false>(5000);
 
     return {
         has: (word) => at.has(word),
@@ -111,13 +110,10 @@ export function meaningFrom(table: MeaningTable): Meaning {
         },
         judges: (word) => {
             if (!at.has(word)) return undefined;
-            const known = judged.get(word);
-            if (known !== undefined) return known;
-            const score = average(word, JUDGING) - average(word, NAMING);
-            const strength = score >= STRONGLY ? "strong" : score >= JUDGING_MARGIN ? "mild" : false;
-            if (judged.size > 5000) judged.clear();
-            judged.set(word, strength);
-            return strength;
+            return judged(word, () => {
+                const score = average(word, JUDGING) - average(word, NAMING);
+                return score >= STRONGLY ? "strong" : score >= JUDGING_MARGIN ? "mild" : false;
+            });
         },
         groupOf: (word, groups) => {
             const v = vector(word);

@@ -196,7 +196,7 @@ export class SettingsScreen implements Screen {
                     return;
                 case "grouping":
                     haptic(4);
-                    writeGroupingChoice(action.dataset.on === "yes");
+                    writeGroupingChoice(this.context.deps.grouping, action.dataset.on === "yes");
                     this.paint();
                     return;
                 case "shortcut":

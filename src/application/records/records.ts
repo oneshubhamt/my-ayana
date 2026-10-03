@@ -1,3 +1,4 @@
+import { memo } from "../foundation";
 import type { Meaning } from "../language/meaning";
 import { BkTree, contentWords, skeleton, slipsAllowed, soundKey, stem } from "../language/words";
 
@@ -100,10 +101,8 @@ export function indexRecords(kept: readonly Kept[], meaning?: Meaning): RecordsI
     }
 
     /** Every word of the names a word of yours could be, with the cheapest way it gets there. */
-    const remembered = new Map<string, Map<string, { level: MatchLevel; cost: number }>>();
-    const meets = (word: string) => {
-        const known = remembered.get(word);
-        if (known) return known;
+    const remembered = memo<string, Map<string, { level: MatchLevel; cost: number }>>(2000);
+    const meets = (word: string) => remembered(word, () => {
         const found = new Map<string, { level: MatchLevel; cost: number }>();
         const offer = (other: string, level: MatchLevel, cost: number) => {
             const best = found.get(other);
@@ -128,26 +127,16 @@ export function indexRecords(kept: readonly Kept[], meaning?: Meaning): RecordsI
                 if (near >= MEANING_NEAR) offer(other, "meaning", MATCH_COSTS.meaning);
             }
         }
-        if (remembered.size > 2000) remembered.clear();
-        remembered.set(word, found);
         return found;
-    };
+    });
 
-    const found = new Map<string, RecordHit[]>();
+    const found = memo<string, RecordHit[]>(2000);
     return {
         kept,
         knows: (word) => documents.has(stem(word)),
         resembles: (word) => [...meets(stem(word.toLowerCase())).values()].some(({ level }) => level !== "meaning"),
-        find(words, kinds) {
-            // Typing reads the same words again at every keystroke: what they name is remembered (the index doesn't change).
-            const key = `${kinds?.join(",") ?? ""}|${words.join(" ").toLowerCase()}`;
-            const known = found.get(key);
-            if (known) return known;
-            const hits = search(words, kinds);
-            if (found.size > 2000) found.clear();
-            found.set(key, hits);
-            return hits;
-        },
+        // Typing reads the same words again at every keystroke: what they name is remembered (the index doesn't change).
+        find: (words, kinds) => found(`${kinds?.join(",") ?? ""}|${words.join(" ").toLowerCase()}`, () => search(words, kinds)),
     };
     function search(words: readonly string[], kinds: readonly KeptKind[] | undefined): RecordHit[] {
         // Each word as written is remembered too, so its meaning can be looked up whole.
