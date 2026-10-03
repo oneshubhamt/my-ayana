@@ -22,8 +22,6 @@ const FOLDS = 5;
 // --strengths=0.001,0.01 tries only those (the full search is slow).
 const STRENGTHS = process.argv.find((arg) => arg.startsWith("--strengths="))?.slice(12).split(",").map(Number) ?? [0.0003, 0.001, 0.003, 0.01, 0.03, 0.1];
 const write = process.argv.includes("--write");
-// --split: lines that may rightly be either of two kinds are learned as split between them (so the "or" is learned too).
-const split = process.argv.includes("--split");
 
 const sets = labelledSets();
 const meaning = loadMeaningTable();
@@ -88,7 +86,7 @@ for (const strength of STRENGTHS) {
   let total = { right: 0, among: 0, missed: 0, noise: 0, lines: 0 };
   const folds = [];
   for (let fold = 0; fold < FOLDS; fold += 1) {
-    const weights = fit(exampleSets[fold].train, { strength, split });
+    const weights = fit(exampleSets[fold].train, { strength });
     folds.push(weights);
     total = add(total, measure(inFold(fold), weights, undefined));
   }
@@ -128,7 +126,7 @@ const keepTemperature = surprise(temperature) > 0.99 * surprise(DECISION.tempera
 console.log(keepTemperature ? `The shipped temperature ${DECISION.temperature} stays: ${temperature} is no better out of fold.` : `Temperature ${temperature} earns its place.`);
 
 if (write) {
-  const weights = fit(examplesOf(all), { strength: best.strength, split });
+  const weights = fit(examplesOf(all), { strength: best.strength });
   const moved = Object.entries(weights).filter(([feature, value]) => value !== HAND_SET[feature]);
   const body = moved.map(([feature, value]) => `        "${feature}": ${value}, // ${HAND_SET[feature]} by hand`).join("\n");
   writeFileSync(new URL("../src/application/lattice/learned.ts", import.meta.url), `import type { Feature } from "./costs";

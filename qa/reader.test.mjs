@@ -543,7 +543,9 @@ describe("long numbers and exclamations, read by what they are", () => {
       const intent = read(line).intent;
       assert.deepEqual([intent.kind, intent.names?.at(-1), intent.phone], ["person", name, phone], line);
     }
-    assert.deepEqual([read("dr mehta 022 2456 7788").intent.kind, read("dr mehta 022 2456 7788").intent.phone], ["person", "022 2456 7788"]);
+    assert.deepEqual([read("dr mehta 022 2456 7788").intent.kind, read("dr mehta 022 2456 7788").intent.names, read("dr mehta 022 2456 7788").intent.phone], ["person", ["Dr Mehta"], "022 2456 7788"], "a title belongs to the name after it");
+    assert.deepEqual(read("lunch with Mr Kapoor tomorrow at 1").intent.names, ["Mr Kapoor"]);
+    assert.deepEqual(read("Smt Lakshmi 9876543210 cook").intent.names, ["Smt Lakshmi"]);
     assert.equal(read("tom, tom.w@gmail.com").intent.email, "tom.w@gmail.com");
     assert.notEqual(read("museum 12 11 2026").intent.kind, "person", "a date in numbers is no phone number");
   });

@@ -2945,6 +2945,7 @@
   var MEET_PHRASES = ["meet", "meeting", "staying with", "stay with"];
   var DONE_WITH = ["breakfast", "lunch", "dinner", "coffee", "tea", "drinks", "chai"];
   var NOT_NAMES = ["the", "a", "an", "my", "our", "your", "his", "her", "their", "some", "someone", "people", "everyone"];
+  var HONORIFICS = ["dr", "mr", "mrs", "ms", "miss", "mx", "prof", "sir", "madam", "shri", "sri", "smt", "capt", "fr", "sr"];
   var NAME_ENDS = ["at", "in", "near", "from", "by", "for", "who", "about", "over", "on"];
   var VISIT_PHRASES = ["visited", "been to", "went to see"];
   var JOURNEY_STARTS = ["new", "start a", "plan a"];
@@ -5630,6 +5631,8 @@
     "name.capitalised": 1.4,
     /** A capitalised word right after "met", "meet" or "with": likelier a name than one anywhere else. */
     "name.met": 0.5,
+    /** A title and the name after it: "Dr Mehta". A title says a name follows. */
+    "name.titled": 0.3,
     /** A lower-case word after "met", "meet" or "with", as dictation writes names. */
     "name.loose": 1.6,
     /** A document's reference by its shape: "Z1234567". */
@@ -6156,6 +6159,11 @@
           pieces.push(piece(from2, from2 + length, { kind: "name", name, known: true }, ["name.known"]));
           knownName = true;
         }
+      }
+      const titled2 = tokens[from2 + 1];
+      if (HONORIFICS.includes(token2.lower) && titled2 && !titled2.mark && /^\p{L}{2,}$/u.test(titled2.text) && !grammarOf(titled2.lower).length && !rolesOf(titled2.lower).length) {
+        const capital = (said) => said.charAt(0).toLocaleUpperCase() + said.slice(1).toLocaleLowerCase();
+        pieces.push(piece(from2, from2 + 2, { kind: "name", name: `${capital(token2.text)} ${capital(titled2.text)}`, known: false }, ["name.titled"]));
       }
       if (context.records && !grammar2.length && !/^\d/.test(token2.text)) {
         for (let to = from2 + 1; to <= Math.min(n, from2 + 4); to += 1) {

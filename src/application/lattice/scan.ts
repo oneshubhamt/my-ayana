@@ -1,7 +1,7 @@
 import { memo, Temporal } from "../foundation";
 import { formsOf, goes, verbSlipOf, type WordForm } from "../language/forms";
 import { daysIn, fixSlips, onTheClock, whenIn } from "../language/time";
-import { AM_PM, CURRENCY_NAMES, CURRENCY_SIGNS, DAY_WORDS, EXCLAIMING, grammarOf, LONGEST_CUE, NUMBER_SCALES, NUMBER_WORDS, rolesOf, TIME_UNIT, WEEKDAYS, WHEN_START, type CueRole, type GrammarRole } from "../language/vocabulary";
+import { AM_PM, CURRENCY_NAMES, CURRENCY_SIGNS, DAY_WORDS, EXCLAIMING, grammarOf, HONORIFICS, LONGEST_CUE, NUMBER_SCALES, NUMBER_WORDS, rolesOf, TIME_UNIT, WEEKDAYS, WHEN_START, type CueRole, type GrammarRole } from "../language/vocabulary";
 import type { ReaderContext } from "../reading/reading";
 import type { MatchLevel, RecordHit } from "../records/records";
 import { costOf, type Feature } from "./costs";
@@ -423,6 +423,12 @@ export function scan(text: string, context: ReaderContext, tokens: readonly Toke
                 pieces.push(piece(from, from + length, { kind: "name", name, known: true }, ["name.known"]));
                 knownName = true;
             }
+        }
+        // A title, then the name it belongs to, in any case: "Dr Mehta", "mr. kapoor", "Smt Lakshmi".
+        const titled = tokens[from + 1];
+        if (HONORIFICS.includes(token.lower) && titled && !titled.mark && /^\p{L}{2,}$/u.test(titled.text) && !grammarOf(titled.lower).length && !rolesOf(titled.lower).length) {
+            const capital = (said: string) => said.charAt(0).toLocaleUpperCase() + said.slice(1).toLocaleLowerCase();
+            pieces.push(piece(from, from + 2, { kind: "name", name: `${capital(token.text)} ${capital(titled.text)}`, known: false }, ["name.titled"]));
         }
         // The journey's records, named by up to four words that begin and end with words of content:
         // people as names, found by spelling and sound too ("Laxmi" is Lakshmi); anything else as a record.

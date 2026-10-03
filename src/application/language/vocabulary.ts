@@ -93,6 +93,8 @@ export const MEET_PHRASES: readonly string[] = ["meet", "meeting", "staying with
 export const DONE_WITH: readonly string[] = ["breakfast", "lunch", "dinner", "coffee", "tea", "drinks", "chai"];
 /** Words that describe someone rather than name them: "met the guide", "dinner with my sister". */
 export const NOT_NAMES: readonly string[] = ["the", "a", "an", "my", "our", "your", "his", "her", "their", "some", "someone", "people", "everyone"];
+/** Titles said before a name, which belong to it: "Dr Mehta", "Mr. Kapoor", "Smt Lakshmi". */
+export const HONORIFICS: readonly string[] = ["dr", "mr", "mrs", "ms", "miss", "mx", "prof", "sir", "madam", "shri", "sri", "smt", "capt", "fr", "sr"];
 /** Words after the names that begin what is said of them: "Ana at the café", "Ravi who runs the shop". */
 export const NAME_ENDS: readonly string[] = ["at", "in", "near", "from", "by", "for", "who", "about", "over", "on"];
 /** A place visited: "visited the fort". */

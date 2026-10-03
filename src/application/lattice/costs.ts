@@ -98,6 +98,8 @@ export const HAND_SET = {
     "name.capitalised": 1.4,
     /** A capitalised word right after "met", "meet" or "with": likelier a name than one anywhere else. */
     "name.met": 0.5,
+    /** A title and the name after it: "Dr Mehta". A title says a name follows. */
+    "name.titled": 0.3,
     /** A lower-case word after "met", "meet" or "with", as dictation writes names. */
     "name.loose": 1.6,
     /** A document's reference by its shape: "Z1234567". */
