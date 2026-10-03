@@ -8,7 +8,7 @@ import { grammarOf } from "../language/vocabulary";
  * Which group a thing belongs in, when nobody said: "soap" in Toiletries, "theplas" in Food & snacks.
  * Not a list of words to look up: each group is given by its things, and a new thing joins the
  * group whose things it is nearest, by spelling or by meaning (the word meanings, see
- * reader/meaning.ts).
+ * language/meaning.ts).
  *
  * - **Your groups first.** The things you have filed are the examples, under your names for the
  *   groups: someone who keeps a "Kitchen" group gets the plate in it, and someone whose

@@ -19,7 +19,7 @@ import { itemKnowledge, splitThings, type ItemKnowledge } from "../things/runs";
  * reading that won ("museum 2 tomorrow" read as two to pay keeps 2 as the amount, not the hour).
  *
  * Shaping that is pure structure (splitting a list of things, a habit's cadence, a hope's words)
- * is shared with the rules engine's builders, which hold no word lists that decide a kind; the
+ * is the kinds' own builders' (kinds.ts), which hold no word lists that decide a kind; the
  * spending group is a soft hint, as PARSER.md allows.
  */
 

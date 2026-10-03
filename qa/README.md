@@ -14,13 +14,13 @@
 
 | Where | What it covers |
 | --- | --- |
-| `capture.test.mjs` | What the + bar understands, phrase by phrase, and which lines are questions or jumps; that any text is read as one of its kinds, or as nothing without a letter or digit, never throws, and can be kept as any kind; and that every line in `reference/phrases.json` reads exactly as recorded |
+| `capture.test.mjs` | The first, rule-based reader (retiring: its tests go with it in phase 9, those of the shared builders stay): what it understands, phrase by phrase, and which lines are questions or jumps; that any text is read as one of its kinds, or as nothing without a letter or digit, never throws, and can be kept as any kind; and that every line in `reference/phrases.json` reads exactly as recorded |
 | `reader.test.mjs` | The lattice reader, stage by stage: tokens, each scanner on its own (days, numbers and their evidence, word forms, line shapes), the laws every lattice keeps, the passes checked against brute force, entropy, the details, the tolerance and made-up-word laws, and the labelled lines in `reference/labelled.json`, on which the lattice engine must never be worse than the rules engine |
 | `journey.test.mjs` | The read models: moments and what a tap means (all 24 cases), belongings, readiness, the timeline and who is expected, each part at a glance, money, trip-local time and the calendar |
 | `services.test.mjs` | What you do, through the real services: the + bar's lines landing where they belong, filling and ticking things, the written list (a round trip), plans and people, money, the inbox and home, adding and removing (16 kinds), and what is refused |
 | `data.test.mjs` | Keeping data safe: the database's shape, all-or-nothing writes under injected failures, deleting a journey, remembered reads, backups (any journey restores exactly; damaged files change nothing), the safety net |
 | `screens.test.mjs` | Helpers the screens rely on: saves in turn, links, the spring's easing |
-| `architecture.test.mjs` | Layer boundaries, strictness, the direct-file contract |
+| `architecture.test.mjs` | Layer boundaries (and the reader's own layers, with the first reader isolated), strictness, the direct-file contract |
 | `browser/things.mjs` | Your things and a journey's belongings: library, taps, holds and carrying, the written page, the sweep, setting off |
 | `browser/journey.mjs` | The + bar, plans and money, every part of the journey, people in plans, the last day, editing, deleting and copying journeys, all journeys, the inbox and the guide |
 | `browser/data.mjs` | Reload, a backup file saved and restored, going back to a snapshot, Settings, unknown links |

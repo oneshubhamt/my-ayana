@@ -257,7 +257,7 @@ Each reading's cost is a pair, compared tier first:
 
 ### The records index
 
-Your words are matched to your records (things, spending, payments, plans, to-dos, people, habits) in four ways, each a little costlier than the one before, so a closer kind of match always wins (`reader/records.ts`):
+Your words are matched to your records (things, spending, payments, plans, to-dos, people, habits) in four ways, each a little costlier than the one before, so a closer kind of match always wins (`records/records.ts`):
 
 | Match | Finds | How |
 | --- | --- | --- |
@@ -270,7 +270,7 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 - **One record or a list** is decided by entropy over the matches' probabilities (see *How sure is the bar*): concentrated, one guess with its before → after; spread, a short list (at most four, each at least a fifth as likely as the first).
 - **In the lattice**: people's names become Name pieces, found by spelling and sound too; other records become Record pieces, which a thing to pack reads cheaply (*buy sunscreen* with sunscreen on your list is that thing, still to get). A line's **links** are the records and people it names besides its subject (*Meera loved the museum* links Meera and the Museum), carried on the reading; keeping them with the record waits on the app (see [LATER.md](LATER.md)).
 - **Acts**: the reader finds the records an act names and passes their ids, likeliest first; the act service works out each one's before → after. A to-do's own verb in the past marks it done (*called the bank*, *insurance renewed*), whatever the verb. When nothing of yours matches, the line reads as it always did. The rules engine's path is unchanged.
-- **The word vectors** (`reader/meaning.ts`, `meaning.js`):
+- **The word vectors** (`language/meaning.ts`, `meaning.js`):
   - GloVe (public domain), as packaged in wink-embeddings-sg-100d (MIT); the 20,000 most frequent English words by corpus frequency, no list chosen by hand; reduced to 24 principal components and stored in 4 bits a number: 471 KB, built by `scripts/meaning.mjs`.
   - Loaded the first time the bar is used, beside `app.js`, so the app opens as fast as before and still works from a file; the reader reads without them until they arrive.
   - Three jobs: matching records by meaning; **words that judge** (by how much nearer a word is to a few judging examples than to a few naming ones: strongly, like *great* or *awful*, a note anywhere; mildly, like *nice* or *warm*, only where it judges what came before, *hotel nice*, not before a noun it describes, *warm jacket*); and a **spending group** for a word the starter lists don't know (*tram* → Transport, *noodles* → Food).
@@ -365,23 +365,20 @@ Audited before phase 5, so that what follows is measured against something trust
 
 ### Where it lives
 
-- `src/application/reader/`:
-  - `scan.ts`: the scanners;
-  - `vocabulary.ts`: grammar words and the app's own words, nothing from the world;
-  - `forms.ts`: word forms (endings, irregular pasts, verbs of errands and of going);
-  - `spacing.ts`: where the spaces go (letters and digits, glued words, broken words);
-  - `frames.ts`;
-  - `costs.ts`: the one table of features and weights;
-  - `rank.ts`: Viterbi and k-best, the forward pass, entropy;
-  - `engine.ts`: the reading;
-  - `details.ts`: a kind's details from the pieces of its best reading;
-  - `records.ts`: the records index; `acts.ts`: the records an act names, one or a list;
-  - `meaning.ts`: the word meanings, read from `meaning.js` (built by `scripts/meaning.mjs`, loaded by `presentation/meaning-loader.ts`);
-  - `../grouping.ts` and `../starter-groups.ts` (beside the reader): the group a thing joins when none is named; `items.ts`: where one thing ends and the next begins in a run of things;
-  - `learn.ts`: fitting the frames' weights to labelled lines, temperature scaling, calibration (offline now; for your corrections in phase 8); `learned.ts`: the table it found, written by `qa/learn.mjs`.
-- Both engines answer the same interface (`src/application/reader/reading.ts`): `read()` gives one `LineReading`, and `settle()` decides it once records are known, for the preview and Enter alike. The rules engine (`reader/rules.ts`) is today's reader behind it. *(Built in phase 1.)*
-- *Reading the + bar* in Settings: Rules, or Lattice (experimental). *(Built in phases 1 and 3.)*
-- *Learn from my corrections* in Settings, off by default (phase 8).
+`src/application/`, in layers, each building only on those before it (a structural test keeps them so):
+
+- `language/`, what is true of English whatever the line:
+  - `vocabulary.ts`: the only lists, all closed classes: grammar words, the app's own words, and the days, months, parts of a day, number words, units of time and currencies;
+  - `forms.ts`: word forms (endings, irregular pasts, verbs of errands and of going); `words.ts`: stems, slips (Damerau–Levenshtein, a BK-tree) and sound keys;
+  - `spacing.ts`: where the spaces go (letters and digits, glued words, broken words); `meaning.ts`: the word meanings, read from `meaning.js` (built by `scripts/meaning.mjs`, loaded by `presentation/meaning-loader.ts`);
+  - `time.ts` and `money.ts`: days, times, spans and amounts as written; `text.ts`: tidying.
+- `things/`: `starter-groups.ts` and `knowledge.ts` (the starter catalogues), `lines.ts` (a written list, "Toiletries: paste, razor?"), `runs.ts` (where one thing ends and the next begins in a run of things), `grouping.ts` (the group a thing joins when none is named; `ThingGrouping`, made once as the app starts and handed in).
+- `records/records.ts`: the records index.
+- `lattice/`, the model: `tokens.ts`; `lists.ts` (whether a line lists things, and the clause that introduces its list); `scan.ts` (the scanners); `frames.ts`; `costs.ts` (the one table of features and weights) and `learned.ts` (what `qa/learn.mjs` fitted); `rank.ts` (Viterbi, the forward pass, entropy); `learn.ts` (fitting the frames' weights, temperature scaling, calibration).
+- `reading/`, a line read: `intent.ts` (the kinds); `kinds.ts` (each kind built from its words, and a kind chosen by hand); `explicit.ts` (what a line says in the app's own words: a kind named first, a new kind, a reminder, a new kind to offer); `ask.ts` and `act.ts` (questions and jumps; acts, and the records an act names, one or a list); `details.ts` (a kind's details from the pieces of its best reading); `engine.ts` (the lattice reader); `reading.ts` (`LineReading` and `settle`, for the preview and Enter alike); `engines.ts` (the registry).
+- `rules/rules.ts`: the first reader, on its own: only the registry names it, so removing it is removing the folder (phase 9).
+- One cache for everything read again at each keystroke: `memo` in `foundation.ts`, bounded.
+- *Reading the + bar* in Settings: Lattice (the default), or Rules (retiring). *Learn from my corrections* in Settings, off by default (phase 8).
 
 ## Part 4: The plan
 
@@ -448,7 +445,7 @@ Audited before phase 5, so that what follows is measured against something trust
    | Right among guess and "or", blind held-out | 177 | **188** |
 
    On the held-out lines, the learned table reads 24 right that the hand-set one read wrong, and 4 wrong that it read right: an exact McNemar test gives p ≈ 0.0002, so the gain is not chance. The hardest lines (highest entropy) are listed by `npm run qa:reader`.
-   **Done, after phase 6: grouping things, and runs of things** (`application/grouping.ts`, `application/starter-groups.ts`, `reader/items.ts`; measured in `qa/grouping.test.mjs`). The app works out where a thing goes, so nobody has to; every guess can be changed, and your own grouping works as it always did.
+   **Done, after phase 6: grouping things, and runs of things** (`things/grouping.ts`, `things/starter-groups.ts`, `things/runs.ts`; measured in `qa/grouping.test.mjs`). The app works out where a thing goes, so nobody has to; every guess can be changed, and your own grouping works as it always did.
    - **The + bar is one line.** A line is a line: lists in blocks, with a heading per line, are what the *Write* page is for. A list pasted with line breaks becomes one line (each break a comma); a long paragraph is read as what it says, most often a note.
    - **Seventeen starter groups**, for a few days away or months, a family, a trek, work, a wedding or a pilgrimage: Clothing, Footwear, Toiletries, Medicines, Electronics, Documents & money, Books & stationery, Food & snacks, Bedding & linen, Kitchen, Accessories, Bags & organisers, Outdoors & sport, Laundry & cleaning, Baby & kids, Gifts, Miscellaneous. A journey shows only the groups it has things in.
    - **Each group is given by its things**, about 25 to 70 examples each (Indian and long-stay things among them), written from what people pack and never from the test lines. They are examples to be near, not words to look up: the middle path between knowing the world and reasoning about it.
@@ -464,14 +461,18 @@ Audited before phase 5, so that what follows is measured against something trust
    | Left unsorted | 365 | 100 |
 
    - **Meanings, measured and not added**: sub-word meanings (letter n-grams regressed onto the word vectors, the useful idea from large models' tokenizers) give unseen words a meaning 0.42 near their true one, too blunt to place a thing: no gain at the chosen threshold, so not kept (about 200 KB). Richer word vectors: 50 dimensions placed 2 more blind things for 347 KB more, 100 dimensions 5 more for 1 MB more: not kept. The 24-dimension table stays.
-   - **Runs of things without commas** ("toothbrush toothpaste phone charger 3 shirts socks belt crocin almonds") are cut into things by the cheapest path (`items.ts`): a known thing (yours, your journey's, a starter group's) costs least, so *phone charger* stays whole; a describing word joins a known thing (*steel tiffin*) unless it is a thing itself (*laptop mouse* is two); two unknown words lean to one thing; a count begins a thing (*3 shirts*, *two pairs of jeans*); *and*, *a*, *my* stand between. A comma part is kept as written unless it is itself a run. The costs were chosen on our dumps; on 40 blind dumps the cut alone finds 79% of the things.
+   - **Runs of things without commas** ("toothbrush toothpaste phone charger 3 shirts socks belt crocin almonds") are cut into things by the cheapest path (`things/runs.ts`): a known thing (yours, your journey's, a starter group's) costs least, so *phone charger* stays whole; a describing word joins a known thing (*steel tiffin*) unless it is a thing itself (*laptop mouse* is two); two unknown words lean to one thing; a count begins a thing (*3 shirts*, *two pairs of jeans*); *and*, *a*, *my* stand between. A comma part is kept as written unless it is itself a run. The costs were chosen on our dumps; on 40 blind dumps the cut alone finds 79% of the things.
    - **A run of names is a list by its grammar**: no verb, subject, day or verdict; counts and verbs used as nouns (*luggage lock*) allowed; no length limit. Dictation's opening belongs to the list: *I need to pack …*, *for the trip I will carry …*, *we need …*, *things to pack …*, *packing list …* (the app's own words for packing). Through the whole + bar, the blind dumps give 307 of 471 things (65%; with commas 89%, dictated 72%, without commas 43%): those written without commas are the weakest, since an unfamiliar name of two words can't be told from two things, and are where corrections will help most.
    - **What lifted it** (from 61%), found on dumps made up from our own things, never the blind ones: a packing word inside a list is part of a name (*carry bag*), a thing's name the starter groups know is never split as a glued word (*backpack* is no *back pack*), a list may begin with a word that is also a verb when it begins a known thing (*travel pillow*), and *the* is no misspelt *tue*. A first retraining with the dumps counted like any line read more dumps as things but flipped three of your lines; all three were near coin tosses (52/48, 55/45, 49/47) still offered as the "or", and the one with a cause, *Spend 4000 on travel, especially taxis*, was the comma making it look like a list: a part led by the app's money words, or holding a sum, is now no list of things. Then the table was retrained on a mix weighted as people really write (your lines twice, runs of things a quarter, every other line once) and kept only past these checks against the shipped table: better out of fold; the blind set not significantly worse; no set's "right among guess and or" lower; a line turned wrong only where it was near a coin toss and still offered. It passed (synthetic dumps through the bar 877 → 901 of 1,120; your lines unchanged; two close lines lost, one won).
    - **Times said in words, and the half of the day.** *Dinner at eight thirty tonight* keeps its thirty (the words were adding up to 38, and *tonight*'s default eight o'clock won over a clock time said beside it). Waking, an alarm, sunrise and dawn are the morning's, as breakfast is; sunset and dusk the evening's (*wake up at 6* is 6 am). At five, six or seven with nothing in the line to say which half, the other is offered as the "or" (*flight at 6*: 6 pm, or 6 am), as another day is for *next friday*.
    - **The interface**: the + bar's hint shows where things will go (*into Toiletries, Food & snacks?*); a thing filed unsurely shows a faint *?* in the spread; *Check N guesses* lists them with their groups, to change any and keep the rest; *Sort N unsorted* proposes groups for the things the app left in Miscellaneous (never one you put there), by what you have grouped since, each one untickable, with Undo. Settings, *Grouping things*, switches it all off.
+   **Done, before phase 7: the lattice reads the + bar, and the reader consolidated.**
+   - **The lattice is the default** everywhere a line is read: the + bar, the inbox's first guess, lines typed into forms, money said in the money sheet. It no longer calls the first reader for anything: what a line says in the app's own words, reminders and new kinds to offer are read by `reading/explicit.ts`, shared with the first reader, which can still be chosen in Settings and is removed in phase 9.
+   - **Kept functionality, checked line by line.** Every form the first reader knew reads the same through the lattice (prefixes, documents, journeys, habits kept, visits, the budget, reminders, a stay over days offering a journey). Three gaps found on the way were closed in the shared readers, for both engines: a stay and its first day (*for 3 nights from friday*) is one span; a particle finishes its verb (*check out at noon* keeps its noon, *pick up the kids at 5*); the records index finds a word cut short (*packed charg*), as the act service did. On the labelled sets the lattice reads 14 lines worse than the first reader and far more better (blind held-out 180 against 133); the 14 are model errors left to the learning phases, not missing features (*home made pickle* and *sunscreen spf 50* read as a note and money; *Electronics - laptop + charger, …* as a note).
+   - **The target shape**: one folder per layer (above, *Where it lives*); the word lists in one place; `capture.ts` (1,118 lines) split by what each part knows; `scan.ts` (614 lines) into tokens, lists and the scanners; one bounded cache instead of eight; the grouping choice handed in, not a module-level setting; copies of the day helpers and of the learning script's search and calibration removed; values used only in their module no longer exported. Readings unchanged throughout, checked by the reader report, byte for byte, at every step.
 7. **Laws, measures and budgets**: the remaining laws as tests, the held-out set, a performance budget in `qa/perf`, and the word vectors kept only if they earn their size.
 8. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
-9. **Live**: both engines switchable in the app; decide.
+9. **Live**: the lattice is the default (done); the first reader is removed: `src/application/rules/`, its entries in `READER_ENGINES` and `READER_CHOICES`, and its own tests.
 
 ### Built so far: decisions and their reasons
 

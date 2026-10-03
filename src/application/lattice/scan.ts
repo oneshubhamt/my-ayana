@@ -262,7 +262,7 @@ export function scan(text: string, context: ReaderContext): Lattice {
             pieces.push(piece(from, from + 2, { kind: "amount", amount: value, currency: false }, ["amount.bare", ...amountSize(value), "word.joined"]));
         }
 
-        // A day, a time, or both, read by the same reader the rules engine trusts.
+        // A day, a time, or both, read by the language's own reader of days and times (language/time.ts).
         for (let to = from + 1; mayStartWhen(token) && to <= Math.min(n, from + LONGEST_WHEN); to += 1) {
             if (!clean(from, to)) break;
             // "3000 per night", "₹500 a day": a rate, not a day or a time.
