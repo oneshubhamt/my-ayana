@@ -2524,7 +2524,6 @@
     };
   }
   var GROUP_HEADING = /^([^,:\d][^,:]{0,38}?)\s*(?::|\s[-–—]\s)\s*(.+)$/;
-  var LIST_SEPARATORS = /\s*[,;]\s*|\s+[-–—]\s+/;
   function splitList(body) {
     const parts2 = [];
     let depth = 0;
@@ -6230,20 +6229,6 @@
     const text = line.items.map((item) => item.name).join(", ");
     return { kind: "thing", text, items: line.items, ...line.group ? { group: line.group } : {} };
   }
-  function asPlannedPayment(text, context) {
-    const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
-    const found = findWhen(body, context);
-    const rest = found?.rest ?? body;
-    const money2 = moneyOf(rest) ?? anyAmount(rest);
-    const title = sentence((money2?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
-    return onOtherDay({
-      kind: "expense",
-      planned: true,
-      text: title || sentence(body),
-      ...money2 ? { amount: money2.amount } : {},
-      ...found ? { when: found.date } : {}
-    }, found);
-  }
   function asExpense(amount, text, day) {
     const note = sentence(text);
     const category = spendingCategoryOf(note);
@@ -7135,6 +7120,21 @@
     const asked = DAY.exec(words2)?.[1];
     const day = asked ? dayIn(asked, context) : void 0;
     return day && !day.rest ? { kind: "day", date: day.date, ...about } : void 0;
+  }
+  var LIST_SEPARATORS = /\s*[,;]\s*|\s+[-–—]\s+/;
+  function asPlannedPayment(text, context) {
+    const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
+    const found = findWhen(body, context);
+    const rest = found?.rest ?? body;
+    const money2 = moneyOf(rest) ?? anyAmount(rest);
+    const title = sentence((money2?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
+    return onOtherDay({
+      kind: "expense",
+      planned: true,
+      text: title || sentence(body),
+      ...money2 ? { amount: money2.amount } : {},
+      ...found ? { when: found.date } : {}
+    }, found);
   }
   var TASK_VERBS = [
     "call",
@@ -10522,7 +10522,7 @@
   // src/presentation/reader-choice.ts
   var READER_CHOICES = [
     { name: "lattice", label: "Lattice", hint: "Reads the whole line at once, and asks when it isn't sure" },
-    { name: "rules", label: "Rules (retiring)", hint: "The first reader: ordered rules, the first that fits wins" }
+    { name: "rules", label: "First reader", hint: "Ordered rules, the first that fits wins: kept to compare" }
   ];
   var KEY2 = "ayana.reader";
   function readerChoice() {
@@ -14409,7 +14409,7 @@
       points: [
         html`Tap the guess to call it something else (a to-do instead of a plan), or the journey's name to send it to another journey. With <strong>Learn from my corrections</strong> on in Settings, the next line like it reads as you kept it.`,
         html`The <strong>+</strong> opens the bar; while it's open it turns into <strong>×</strong>, which clears what you wrote and closes it.`,
-        html`It knows people too: <em>met Ana at the café</em> is someone met; <em>meet Ravi friday 5pm</em> is someone to meet, a plan with them in it. <em>hope to…</em> is an intention for the journey; <em>… daily</em> is a habit.`,
+        html`It knows people too: <em>met Ana at the café</em> is someone met; <em>meet Ravi friday 5pm</em> is someone to meet, a plan with them in it; <em>Ravi 98200 45123</em> keeps Ravi's number in People. <em>hope to…</em> is an intention for the journey; <em>… daily</em> is a habit.`,
         html`A whole line becomes a group: a heading, a colon or dash, then things with commas. Or just dump things in a line, commas or not: each goes where it fits, your own groups first. The hint shows where, with a <strong>?</strong> where it isn't sure; <strong>Check guesses</strong> and <strong>Sort unsorted</strong> on the list tidy up later. Switch it off in Settings to group everything yourself.`,
         html`Write times and days loosely: <em>dinner at 8</em>, <em>lunch at noon</em>, <em>in 2 days</em>, <em>the 12th</em>, <em>next week</em>, <em>spent 450 on taxi yesterday</em>. A small slip like <em>fridya</em> is fine. When a line could mean two things, like <em>dinner 8</em> (eight o'clock or eight spent) or <em>next friday</em> said early in the week (this Friday or the one after), the other reading waits under the guess, one tap away.`,
         html`Ask it, too: <em>how much did I spend on food</em>, <em>what's tomorrow</em>, <em>what's left to pack</em>, <em>what do I still owe</em>, <em>who am I meeting</em>. The answer shows in the bar and nothing is saved; Enter opens the part it came from. Add <em>in Goa</em> to ask about another journey. <em>open</em>, <em>go to</em> or <em>show</em> takes you somewhere: <em>open Goa</em>, <em>open money</em>, <em>go to settings</em>. Only a line that begins like a question or a jump is one; anything else is kept, and the kinds beneath turn any line, a question too, into a note, a plan or anything else.`,

@@ -89,8 +89,8 @@ test("the app still opens straight from index.html", () => {
   assert.ok(!/https?:\/\//.test(html.replace(/<!--[\s\S]*?-->/g, "")), "index.html loads nothing from the network");
 });
 
-test("the first reader is isolated: only its registries name it, so removing it is removing its folder", () => {
-  const registries = new Set(["src/application/index.ts", "src/application/reading/engines.ts"]);
+test("the first reader is isolated: only the engines' registry (and the tests' exports) name it, so removing it is removing its folder", () => {
+  const registries = new Set(["src/qa-exports.ts", "src/application/reading/engines.ts"]);
   for (const { file, text } of sources) {
     if (file.startsWith("src/application/rules/") || registries.has(file)) continue;
     for (const specifier of importsOf(text)) {

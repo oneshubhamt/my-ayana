@@ -2,17 +2,17 @@ import { parseAct } from "../reading/act";
 import { journeyIn, jumpIn, normalize, spentAsk, type Ask, type AskContext } from "../reading/ask";
 import { Temporal } from "../foundation";
 import { guessItemCategory } from "../things/knowledge";
-import { CURRENCY_WORD } from "../language/money";
+import { anyAmount, CURRENCY_WORD } from "../language/money";
 import { meaningful, sentence, tidy } from "../language/text";
 import { dayIn, findWhen, FOR_NIGHTS, spansDays, type Clock } from "../language/time";
 import { asPrefixed, inOwnWords, prefixed, remindable, reminderIn, withNewKinds } from "../reading/explicit";
 import type { CaptureContext, CaptureIntent } from "../reading/intent";
-import { asHabit, asHope, asPerson, asPlannedPayment, asSpending, asThing, asThings, captureAs, moneyOf, orElse, spentOn, withWhen } from "../reading/kinds";
+import { asHabit, asHope, asPerson, asSpending, asThing, asThings, captureAs, moneyOf, onOtherDay, orElse, spentOn, withWhen } from "../reading/kinds";
 import type { LineReading, ReadOptions, ReaderContext, ReaderEngine } from "../reading/reading";
-import { GROUP_HEADING, LIST_SEPARATORS, parseThingsLine, TO_GET_PREFIX } from "../things/lines";
+import { GROUP_HEADING, parseThingsLine, TO_GET_PREFIX } from "../things/lines";
 
 /**
- * The first reader, kept beside the lattice until it is retired: ordered rules, the first that
+ * The first reader, kept beside the lattice, isolated, to compare against: ordered rules, the first that
  * fits wins. A question first, then an act on something kept (with a journey in view), then
  * something to keep. Nothing else depends on this folder: the reading builders it uses are
  * shared (reading/), and removing it is removing the folder and its entry in READER_ENGINES.
@@ -59,6 +59,24 @@ export function parseAsk(input: string, context: AskContext): Ask | undefined {
     const asked = DAY.exec(words)?.[1];
     const day = asked ? dayIn(asked, context) : undefined;
     return day && !day.rest ? { kind: "day", date: day.date, ...about } : undefined;
+}
+
+const LIST_SEPARATORS = /\s*[,;]\s*|\s+[-–—]\s+/;
+
+/** Money still to pay, said with "pay" or "owe" first: "pay the hotel ₹5000 by friday". */
+function asPlannedPayment(text: string, context: CaptureContext): CaptureIntent {
+    const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
+    const found = findWhen(body, context);
+    const rest = found?.rest ?? body;
+    const money = moneyOf(rest) ?? anyAmount(rest);
+    const title = sentence((money?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
+    return onOtherDay({
+        kind: "expense",
+        planned: true,
+        text: title || sentence(body),
+        ...(money ? { amount: money.amount } : {}),
+        ...(found ? { when: found.date } : {}),
+    }, found);
 }
 
 const TASK_VERBS = [

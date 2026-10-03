@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { describe } from "node:test";
 
-import { Application } from "./support/app.mjs";
+import { Application, FirstReader } from "./support/app.mjs";
 import { forAll } from "./support/property.mjs";
 import { LABELLED_CONTEXT, labelledSets, loadMeaningTable, measure, measureDetails, measureTargets, readKinds, recordsFixture, TUNED, variantsOf } from "./support/readings.mjs";
-const { scan, tokenize, WEIGHTS, FRAMES, stepFeatures, cheapest, totalWeight, chances, spread, uncertainty, latticeEngine, rulesEngine, latticeView, readByModel, DECISION, formsOf, grammarOf } = Application;
+const { rulesEngine } = FirstReader;
+const { scan, tokenize, WEIGHTS, FRAMES, stepFeatures, cheapest, totalWeight, chances, spread, uncertainty, latticeEngine, latticeView, readByModel, DECISION, formsOf, grammarOf } = Application;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC), as in capture.test.
 const context = { now: new Date("2026-09-30T09:00:00Z"), timeZone: "Europe/Lisbon", journeys: [], inJourney: true, names: ["Ravi", "Meera"] };

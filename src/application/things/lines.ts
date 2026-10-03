@@ -50,7 +50,6 @@ export function thingFrom(raw: string): ThingLine | undefined {
 
 // "Clothes - 3 pajamas, socks" or "Clothes: …": a heading, then the things.
 export const GROUP_HEADING = /^([^,:\d][^,:]{0,38}?)\s*(?::|\s[-–—]\s)\s*(.+)$/;
-export const LIST_SEPARATORS = /\s*[,;]\s*|\s+[-–—]\s+/;
 
 /** Splits a run of things on commas and spaced dashes, but never inside "(a note, like this)". */
 function splitList(body: string): string[] {

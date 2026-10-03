@@ -5,7 +5,7 @@
 import { installIndexedDb } from "./indexeddb.mjs";
 
 export const runtime = await import(new URL("../../.build/qa-runtime.mjs", import.meta.url));
-export const { Application, Data } = runtime;
+export const { Application, Data, FirstReader } = runtime;
 
 /**
  * A fresh app: the real services and data layer, exactly as the browser wires them, over

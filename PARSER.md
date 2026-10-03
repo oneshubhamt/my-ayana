@@ -1,8 +1,8 @@
 # The + bar's reader: the lattice design
 
-How the + bar should read a line, designed from first principles. Phases 0 to 5 are built (see *Phases*); the rest is the plan.
+How the + bar reads a line, designed from first principles. Every phase is built (see *Phases*); what is left for later is in [LATER.md](LATER.md).
 
-The reader in use today is rule-based: an ordered list of patterns where the first match wins, with questions, acts and new kinds added as gates. It is kept, unchanged, as the **rules** engine (its last commit before this design is `2ec7bef`, tagged `parser-rules-v1` locally). The new **lattice** engine is built beside it, and a setting chooses between them, so both can be tried live and compared phrase by phrase.
+The first reader was rule-based: an ordered list of patterns where the first match wins, with questions, acts and new kinds added as gates (its last commit before this design is `2ec7bef`, tagged `parser-rules-v1` locally). The **lattice** reader, built beside it, reads the + bar; the first reader is kept, isolated, as the **rules** engine, so the two can still be compared phrase by phrase, and chosen between in Settings.
 
 The document is in four parts: the principles, the mathematical foundations, the engineering and architecture, and the plan.
 
@@ -220,7 +220,7 @@ Spaces are typed by thumbs and by speech engines, and both get them wrong. So th
 - **Both readings are kept.** Each split part is marked as glued; the scanner also offers the parts joined back into the word as written, at a little more cost (`word.glued`), since a word that parts into known words was likelier glued. The cheaper explanation of the whole line wins.
 - **A stray mark** (*8 . tomorrow*) is a mark piece like any other, and marks cost nothing inside a reading.
 
-The precedence tiers (questions, acts) read the respaced line, so *whats tomorrow?* is a question and *packedcharger* an act.
+Jumps, questions and acts read the respaced line, so *whats tomorrow?* is a question and *packedcharger* an act.
 
 **An hour with no half of the day** (*dinner at 8 tomorrow*) takes its half from the whole line, not from the window of words that names it. Dinner, evening and tonight make it the evening; breakfast and morning the morning; otherwise seven to twelve is the morning and one to six the afternoon, as the rules engine reads it. An *am* or *pm*, a *0* before the hour, or a part of the day said beside it decides it outright.
 
@@ -246,7 +246,7 @@ Costs combine in the **tropical semiring**: along a path they add, and between p
 
 Each reading's cost is a pair, compared tier first:
 
-1. **Tier**, the hard precedence, written once: explicit prefix (`note:`) › question › act with one match › new kind in its own words › every other reading.
+1. **Tier**, the hard precedence, written once: explicit prefix (`note:`) › a jump (*open Goa*) › new kind in its own words › act with one match › every other reading. A question is no tier: it is a frame like any kind (below).
 2. **Soft cost**, the sum of its pieces' costs, settling everything within a tier.
 
 - **The guess** is the cheapest reading.
@@ -379,10 +379,11 @@ Audited before phase 5, so that what follows is measured against something trust
 - `records/records.ts`: the records index.
 - `lattice/`, the model: `tokens.ts`; `lists.ts` (whether a line lists things, and the clause that introduces its list); `scan.ts` (the scanners); `frames.ts`; `costs.ts` (the one table of features and weights) and `learned.ts` (what `qa/learn.mjs` fitted); `rank.ts` (Viterbi, the forward pass, entropy); `learn.ts` (fitting the frames' weights, temperature scaling, calibration).
 - `reading/`, a line read: `intent.ts` (the kinds); `kinds.ts` (each kind built from its words, and a kind chosen by hand); `explicit.ts` (what a line says in the app's own words: a kind named first, a new kind, a reminder, a new kind to offer); `ask.ts` and `act.ts` (questions and jumps; acts, and the records an act names, one or a list); `details.ts` (a kind's details from the pieces of its best reading); `engine.ts` (the lattice reader); `reading.ts` (`LineReading` and `settle`, for the preview and Enter alike); `engines.ts` (the registry).
-- `rules/rules.ts`: the first reader, on its own: only the registry names it, so removing it is removing the folder (phase 9).
+- `rules/rules.ts`: the first reader, isolated (phase 9): the registry of engines names it, and the tests reach it through their own exports; nothing else does, so removing it would be removing the folder. Its question patterns live there too.
 - One cache for everything read again at each keystroke: `memo` in `foundation.ts`, bounded.
 - `reading/corrections.ts`: your corrected lines by shape (`lineShape`, `rememberCorrections`); kept by `services/corrections.ts` in their own store.
-- *Reading the + bar* in Settings: Lattice (the default), or Rules (retiring). *Learning from your corrections* in Settings, off unless chosen.
+- *Reading the + bar* in Settings: Lattice (the default), or the First reader. *Learning from your corrections* in Settings, off unless chosen.
+- `explain` in `engine.ts`: why a line reads as it does (what decided it; where the model did, each kind's best reading and chance), for tests and the report.
 
 ## Part 4: The plan
 
@@ -502,7 +503,26 @@ Audited before phase 5, so that what follows is measured against something trust
    | The same, counted only from "or"s taken | 65 / 69 / 74 / 79 |
 
      Nothing generalised: a preference matters only on lines that are genuinely either kind, and the model can't tell those from clear lines it is merely unsure of, so shifting toward the preference costs clear lines. None of these is kept. **What does earn is the lines themselves**: 78 lines corrected once, then written again with other numbers and days, read wrong 83 times without the memory and 5 times with it, and no line of another shape changes (both now tests). Real corrections, kept with what the bar guessed, are the data on which a way to generalise can be measured later.
-9. **Live**: the lattice is the default (done); the first reader is removed: `src/application/rules/`, its entries in `READER_ENGINES` and `READER_CHOICES`, and its own tests.
+9. **Done: closing the programme, and the first reader isolated.**
+   - **An audit of the objectives** above, each against its measure: all met, with two gaps found and closed here (questions were still patterns outside the model; a few word lists lived outside `vocabulary.ts`), and one left to [LATER.md](LATER.md) (acts are still read by their verbs, to be brought into the model with *history as evidence*).
+   - **Questions, read by the model.** A question frame: a question is one by its shape (a question word, a helper first, a question mark), asked late at a cost (*spent how much on food so far*), and a clause with a question word in it is none (*…even when it started raining*). What it asks is decided by the app's words in it (`askedIn`): money still to pay, to-dos, who is expected, what was spent, what's left, what's next, or a day with nothing else asked of it. A question about what the app doesn't keep (*what time is checkout*) is kept, a note most often, as before. Jumps (*open Goa*) stay the app's own words, before the model.
+   - **Numbers read by what they are.** A phone number or an email beside a name is that person's, kept with them (*Ravi's number 9876543210*, *Lara hotel staff +91 98200 45123*: the detail becomes their note); with a meeting, kept as well. A long number in groups of four (*4521 7788 9031*) is a document's reference. Names keep their possessive (*Ravi's*).
+   - **Exclamations are notes.** *What a view*, *such a day*, an exclamation mark or a feeling emoji cost every kind but a note (`exclaimed`).
+   - **Every reading can say why** (`explain`), the word lists are in one place (fillers, contractions, the kinds' names, the note and reminder markers, the document words, what a question can ask), the act types live with the reading, and the + bar is its own module (`presentation/capture-bar.ts`).
+   - **The cost table refitted** with the question frame in it read one reference line worse and offered one needless "or" more: not kept. The shipped table stays, the new weights set by hand.
+
+   | Measure | Before | After |
+   | --- | --- | --- |
+   | Kinds right, blind held-out (237), without meanings | 180 | **184** |
+   | The same, with meanings | 183 | **187** |
+   | Questions right (83, every set) | 78% | **89%** |
+   | Documents right (22) | 91% | **95%** |
+   | Notes right (109) | 83% | **85%** |
+   | Kinds right: scenarios / coverage / dev / records | 275 / 81 / 77 / 38 | **277 / 84 / 80 / 39** |
+   | "Or" offered on clear blind lines | 20 of 195 | **19** |
+
+   No set reads worse. The journeys' 79% is the blind lines alone (every tuned journey line reads right), so it is left unexamined, as the blind lines must be.
+   - **The first reader, isolated, not removed.** It stays choosable in Settings (*First reader*), and the tests still hold the lattice to it. It is out of the application's exports; the builders only it used (money to pay said with *pay*, its list separators, its question patterns) moved into `rules/`; a structural test keeps everything else from naming it.
 
 ### Built so far: decisions and their reasons
 

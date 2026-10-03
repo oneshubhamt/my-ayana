@@ -2,10 +2,11 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { Application, freshApp, packingOf } from "./support/app.mjs";
+import { Application, FirstReader, freshApp, packingOf } from "./support/app.mjs";
 import { asLines, asSingles, groupSets, keywordGroups, measureGroups } from "./support/groups.mjs";
 import { LABELLED_CONTEXT, loadMeaningTable } from "./support/readings.mjs";
-const { grouper, ThingGrouping, parseCapture, latticeEngine, itemKnowledge, splitThings, ItemCategories } = Application;
+const { grouper, ThingGrouping, latticeEngine, itemKnowledge, splitThings, ItemCategories } = Application;
+const { parseCapture } = FirstReader;
 
 const meaning = loadMeaningTable();
 const sets = groupSets();

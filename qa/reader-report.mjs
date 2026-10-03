@@ -4,10 +4,11 @@
  * survives each rewriting that keeps a line's meaning. Run after a build: npm run qa:reader
  * (add --wrong to list the lattice engine's misreadings, set by set).
  */
-import { Application } from "./support/app.mjs";
+import { Application, FirstReader } from "./support/app.mjs";
 import { LABELLED_CONTEXT, labelledSets, loadMeaningTable, measure, measureDetails, measureTargets, readKinds, recordsFixture, TUNED, variantsOf } from "./support/readings.mjs";
 
-const { rulesEngine, latticeEngine } = Application;
+const { latticeEngine } = Application;
+const { rulesEngine } = FirstReader;
 const engines = [rulesEngine, latticeEngine];
 const sets = labelledSets();
 const showWrong = process.argv.includes("--wrong");

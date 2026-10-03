@@ -40,20 +40,6 @@ export function asThings(line: { readonly group?: string; readonly items: ThingL
 
 // ---------------------------------------------------------------- money
 
-export function asPlannedPayment(text: string, context: CaptureContext): CaptureIntent {
-    const body = text.replace(/^(?:pay|owe)\s+(?:for\s+|the\s+)?/i, "");
-    const found = findWhen(body, context);
-    const rest = found?.rest ?? body;
-    const money = moneyOf(rest) ?? anyAmount(rest);
-    const title = sentence((money?.rest ?? rest).replace(/\s+(?:by|before|on)$/i, ""));
-    return onOtherDay({
-        kind: "expense",
-        planned: true,
-        text: title || sentence(body),
-        ...(money ? { amount: money.amount } : {}),
-        ...(found ? { when: found.date } : {}),
-    }, found);
-}
 
 function asExpense(amount: number, text: string, day?: string): CaptureIntent {
     const note = sentence(text);

@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import test, { describe } from "node:test";
 
-import { Application } from "./support/app.mjs";
+import { Application, FirstReader } from "./support/app.mjs";
 import { forAll } from "./support/property.mjs";
-const { parseCapture, captureAs, splitDetail, parseHabit } = Application;
+const { captureAs, splitDetail, parseHabit } = Application;
+const { parseCapture } = FirstReader;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC).
 const context = { now: new Date("2026-09-30T09:00:00Z"), timeZone: "Europe/Lisbon" };
@@ -393,7 +394,7 @@ describe("capture: a line that could mean two things", () => {
 
 describe("the + bar's questions and jumps", () => {
   const journeys = [{ id: "goa", name: "Goa" }, { id: "hampi", name: "Hampi with Meera" }];
-  const ask = (text, inJourney = true) => Application.parseAsk(text, { ...context, journeys, inJourney });
+  const ask = (text, inJourney = true) => FirstReader.parseAsk(text, { ...context, journeys, inJourney });
   test("how much was spent, on what, on which day", () => {
     assert.deepEqual(ask("how much did I spend"), { kind: "spent" });
     assert.deepEqual(ask("How much have we spent on food so far?"), { kind: "spent", on: "food" });
@@ -602,7 +603,7 @@ describe("every phrase in the reference list reads as it did", () => {
   const journeys = [{ id: "goa", name: "Goa" }, { id: "hampi", name: "Hampi with Meera" }];
   const readingOf = (phrase) => ({
     phrase,
-    ask: Application.parseAsk(phrase, { ...context, journeys, inJourney: true }) ?? null,
+    ask: FirstReader.parseAsk(phrase, { ...context, journeys, inJourney: true }) ?? null,
     act: Application.parseAct(phrase, context) ?? null,
     keep: parse(phrase) ?? null,
   });
@@ -624,7 +625,8 @@ describe("every phrase in the reference list reads as it did", () => {
 describe("one reading function, whichever engine", () => {
   const journeys = [{ id: "goa", name: "Goa" }, { id: "hampi", name: "Hampi with Meera" }];
   const inJourney = { ...context, journeys, inJourney: true };
-  const { rulesEngine, settle } = Application;
+  const { settle } = Application;
+  const { rulesEngine } = FirstReader;
   test("the rules engine reads every reference phrase exactly as recorded: question, then act, then something to keep", () => {
     const stored = JSON.parse(readFileSync(new URL("./reference/phrases.json", import.meta.url), "utf8"));
     for (const { phrase, ask, act, keep } of stored) {
