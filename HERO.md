@@ -686,6 +686,22 @@ The conversation, round by round, so nothing is lost.
 - **An imagined land** for a journey whose name is not a place, chosen from the journey's seed among beautiful lands (green hills, meadow, alpine, a palm coast, tea terraces, boulder hills). Labelled imagined in the readout.
 - **Falling rain and snow** removed.
 
+**Round 13: the refined look (fourth prototype, for review).** The prototype keeps the *Current* look and adds a *Refined* one, with a switch and a side-by-side section (now, a night, the sky of memories, the Home card).
+- **The dates and the bow, corrected.** The bow stays exactly as it was. The dates move instead, never the bow: each sits beside its end of the bow, inside it, with clear room (about 9 px, more when the traveller rests at that end).
+- **The refined look:**
+  - **One focal light:** the sun or moon leads; the bow, markers and land are quieter; the moon by day is paler (dimmed, never invisible).
+  - **A painterly grade:** noon slightly less saturated, shadows warmed, highlights softened toward paper. Every colour passes through it.
+  - **A whisper of paper grain:** a transparent speckle drawn once, needing no blending.
+  - **Deeper, softer distance:** far land fades further into the sky, with a haze along the horizon.
+  - **Fewer, slower movements that still breathe:** a third of the stars twinkle, slower; clouds, sway, swell and glints slower; the traveller still.
+  - **Quieter captions:** the eyebrow and dates in italic serif, sentence case.
+  - **Cities suggested more than drawn by day:** hazier skylines, floor lines gone, detail only where the light falls.
+  - **The inland city foreground:** faint parapets and seams, fainter where the words sit.
+  - **The sky of memories:** a warm, faded night with lifted blacks, like an old photograph.
+- **For both looks:** the sun, moon, markers and stars are buttons to a keyboard and a screen reader, with words for what they hold.
+- **Still to decide:** how the hero sits on Home (size and treatment of the smaller card).
+- **For the app:** a readability test sweeping every hour and every land.
+
 ## 18. Order of work, and later
 
 1. **Prototype page** (done: [`prototypes/hero.html`](prototypes/hero.html)), outside the app, to settle the look before touching the app:
