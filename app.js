@@ -2487,6 +2487,13 @@
     return cleaned ? cleaned.charAt(0).toLocaleUpperCase() + cleaned.slice(1) : cleaned;
   };
   var meaningful = (text) => /[\p{L}\p{N}]/u.test(text);
+  function withoutLeading(text, drop) {
+    const words2 = text.trimStart().split(/(\s+)/);
+    let at = 0;
+    while (at < words2.length && (/^\s*$/.test(words2[at] ?? "") || drop(words2[at] ?? ""))) at += 1;
+    const rest = words2.slice(at).join("");
+    return rest.trim() ? rest : text;
+  }
 
   // src/application/things/lines.ts
   var TO_GET_PREFIX = /^(?:buy|get|borrow)\s+(?:a\s+|an\s+|some\s+|new\s+)?/i;
@@ -2924,8 +2931,41 @@
   function grammarOf(word) {
     return BY_GRAMMAR.get(word) ?? [];
   }
+  function fills(word) {
+    const roles2 = grammarOf(word.toLowerCase().replace(/[,.]$/, ""));
+    return roles2.length > 0 && roles2.every((role) => role === "filler");
+  }
+  var CONTRACTIONS = { whats: "what's", whos: "who's", wheres: "where's", hows: "how's", dont: "don't", cant: "can't", wont: "won't", im: "i'm", ive: "i've", didnt: "didn't", havent: "haven't" };
+  var KIND_NAMES = {
+    note: "note",
+    task: "task",
+    todo: "task",
+    pack: "thing",
+    thing: "thing",
+    plan: "event",
+    event: "event",
+    spent: "expense",
+    expense: "expense",
+    goal: "goal",
+    intention: "goal",
+    habit: "rhythm",
+    person: "person",
+    journey: "journey",
+    trip: "journey",
+    document: "document",
+    doc: "document"
+  };
+  var MARKERS = {
+    "make a note": "note",
+    "make note": "note",
+    "note down": "note",
+    "note that": "note",
+    "quick note": "note",
+    note: "note",
+    reminder: "task"
+  };
   var CUES = [
-    ["prefix", ["note", "task", "todo", "pack", "thing", "plan", "event", "spent", "expense", "goal", "intention", "habit", "person", "journey", "trip", "document", "doc"]],
+    ["prefix", Object.keys(KIND_NAMES)],
     ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
     ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
     ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],
@@ -5798,11 +5838,11 @@
       const plain2 = Boolean(count?.[1] || spoken);
       if (number > 0 && (count || spoken)) {
         if (TIME_UNIT.test(word(end))) pieces.push(piece(from2, end + 1, { kind: "duration" }, ["duration"]));
-        const marked = Boolean(count?.[2] || count?.[3]);
-        if (marked || number < 100) {
-          const features = [marked ? "quantity.marked" : "quantity"];
-          if (!marked && number > 12) features.push("quantity.large");
-          if (!marked && countAfter(from2, end)) features.push("quantity.after");
+        const marked2 = Boolean(count?.[2] || count?.[3]);
+        if (marked2 || number < 100) {
+          const features = [marked2 ? "quantity.marked" : "quantity"];
+          if (!marked2 && number > 12) features.push("quantity.large");
+          if (!marked2 && countAfter(from2, end)) features.push("quantity.after");
           pieces.push(piece(from2, end, { kind: "quantity", count: number }, features));
         }
         if (spoken) {
@@ -6393,30 +6433,19 @@
   }
 
   // src/application/reading/explicit.ts
-  var PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person|journey|trip|document|doc)\s*[:\-]\s*/i;
-  var PREFIXED = {
-    note: "note",
-    task: "task",
-    todo: "task",
-    pack: "thing",
-    thing: "thing",
-    plan: "event",
-    event: "event",
-    spent: "expense",
-    expense: "expense",
-    goal: "goal",
-    intention: "goal",
-    habit: "rhythm",
-    person: "person",
-    journey: "journey",
-    trip: "journey",
-    document: "document",
-    doc: "document"
-  };
+  var escaped = (phrase) => phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  var longestFirst = (phrases) => [...phrases].sort((a, b) => b.length - a.length).map(escaped).join("|");
+  var PREFIX = new RegExp(String.raw`^(${longestFirst(Object.keys(KIND_NAMES))})\s*[:\-]\s*`, "i");
+  var MARKED = new RegExp(String.raw`^\s*(${longestFirst(Object.keys(MARKERS))})\b[\s,.:;-]+(\S.*)$`, "i");
   function prefixed(text) {
     const prefix = PREFIX.exec(text);
-    const kind = prefix ? PREFIXED[prefix[1]?.toLowerCase() ?? ""] : void 0;
+    const kind = prefix ? KIND_NAMES[prefix[1]?.toLowerCase() ?? ""] : void 0;
     return prefix && kind ? { kind, rest: tidy(text.slice(prefix[0].length)) } : void 0;
+  }
+  function marked(text) {
+    const match = MARKED.exec(text);
+    const kind = match?.[1] ? MARKERS[match[1].toLowerCase()] : void 0;
+    return kind && match?.[2] ? { kind, rest: match[2] } : void 0;
   }
   function asPrefixed({ kind, rest }, context) {
     if (!rest) return void 0;
@@ -6705,7 +6734,7 @@
     return text;
   }
   function titled(text) {
-    const trimmed = tidy(text).replace(/^(?:(?:um+|uh+|er+m?|hmm+|okay|ok|so|please|pls|plz|kindly|just|actually|well|oh|hey|and|then)\b[\s,]*)+/i, "").replace(/\s+(?:at|on|by|around|for|from|in|till|until|to|of)$/i, "");
+    const trimmed = withoutLeading(tidy(text), (word) => fills(word) || /^(?:and|then),?$/i.test(word)).replace(/\s+(?:at|on|by|around|for|from|in|till|until|to|of)$/i, "");
     return sentence(trimmed);
   }
   function momentOf(pieces, context) {
@@ -6879,16 +6908,10 @@
   }
 
   // src/application/reading/engine.ts
-  var FULL = { whats: "what's", whos: "who's", wheres: "where's", hows: "how's", dont: "don't", cant: "can't", wont: "won't", im: "i'm", ive: "i've", didnt: "didn't", havent: "haven't" };
-  var CONTRACTIONS = new RegExp(String.raw`\b(?:${Object.keys(FULL).join("|")})\b`, "gi");
+  var CONTRACTED = new RegExp(String.raw`\b(?:${Object.keys(CONTRACTIONS).join("|")})\b`, "gi");
   function withoutFillers(text) {
-    const words2 = text.trimStart().split(/(\s+)/);
-    let at = 0;
-    while (at < words2.length && (/^\s*$/.test(words2[at] ?? "") || grammarOf((words2[at] ?? "").toLowerCase().replace(/[,.]$/, "")).every((role) => role === "filler") && grammarOf((words2[at] ?? "").toLowerCase().replace(/[,.]$/, "")).length > 0)) at += 1;
-    const rest = words2.slice(at).join("").replace(CONTRACTIONS, (said) => FULL[said.toLowerCase()] ?? said);
-    return rest.trim() ? rest : text;
+    return withoutLeading(text, fills).replace(CONTRACTED, (said) => CONTRACTIONS[said.toLowerCase()] ?? said);
   }
-  var MARKED = /^\s*(make a note|make note|note down|note that|quick note|note|reminder)\b[\s,.:;-]+(\S.*)$/i;
   function view(text, context) {
     const lattice = scan(text, context);
     const kinds = chances(lattice, FRAMES, context.temperature ?? DECISION.temperature, context.weights);
@@ -6902,73 +6925,77 @@
   }
   function precedence(text, context) {
     const said = withoutFillers(text);
-    if (!meaningful(said)) return { decided: { as: "nothing" } };
+    if (!meaningful(said)) return { decided: { reading: { as: "nothing" }, why: { by: "nothing" } } };
     const prefix = prefixed(said);
     const prefixedIntent = prefix && asPrefixed(prefix, context);
-    if (prefixedIntent) return { decided: { as: "keep", intent: withNewKinds(prefixedIntent, said, context) } };
-    const marked = MARKED.exec(said);
-    if (marked?.[1] && marked[2]) return { decided: { as: "keep", intent: captureAs(marked[2], /^remind/i.test(marked[1]) ? "task" : "note", context) } };
+    if (prefixedIntent) return { decided: { reading: { as: "keep", intent: withNewKinds(prefixedIntent, said, context) }, why: { by: "prefix" } } };
+    const mark = marked(said);
+    if (mark) return { decided: { reading: { as: "keep", intent: captureAs(mark.rest, mark.kind, context) }, why: { by: "marked" } } };
     const parted = respaced(said, context);
     const ask = parseAsk(parted, context);
-    if (ask) return { decided: { as: "ask", ask } };
+    if (ask) return { decided: { reading: { as: "ask", ask }, why: { by: "question" } } };
     const own = inOwnWords(said, context);
     return own ? { own: withNewKinds(own, said, context), parted } : { parted };
   }
+  function decide(text, context, options = {}) {
+    if (!text.trim()) return { reading: { as: "nothing" }, why: { by: "nothing" } };
+    if (options.chosen) return { reading: { as: "keep", intent: options.chosen }, why: { by: "chosen" } };
+    if (options.kind) return { reading: { as: "keep", intent: captureAs(text, options.kind, context) }, why: { by: "chosen" } };
+    const reminder = reminderIn(withoutFillers(text));
+    if (reminder) {
+      const head = decide(reminder.head, context);
+      const { reading } = head;
+      return reading.as === "keep" && remindable(reading.intent) ? { ...head, reading: { ...reading, intent: { ...reading.intent, remind: reminder.minutes } } } : head;
+    }
+    const first = precedence(text, context);
+    if ("decided" in first) return first.decided;
+    const { own, parted } = first;
+    const model = own ? void 0 : modelReading(text, context);
+    const keep = own ?? model?.intent ?? { kind: "note", text };
+    const why = model ? model.why : { by: "own words" };
+    const act = context.inJourney ? parseAct(parted, context) : void 0;
+    const index = context.inJourney ? context.records : void 0;
+    if (act && index) {
+      const targets = actTargets(act, index);
+      if (targets.ids.length) return { reading: { as: "act", act, otherwise: keep, targets: targets.ids }, why: { by: "act" } };
+    } else if (act) return { reading: { as: "act", act, otherwise: keep }, why: { by: "act" } };
+    else if (index) {
+      const done = doneByItsVerb(parted, index);
+      if (done) return { reading: { as: "act", act: done.act, otherwise: keep, targets: done.targets.ids }, why: { by: "act" } };
+    }
+    return { reading: { as: "keep", intent: keep, ...keep.unsure ? { unsure: true } : {} }, why };
+  }
   var latticeEngine = {
     name: "lattice",
-    read(text, context, options = {}) {
-      if (!text.trim()) return { as: "nothing" };
-      if (options.chosen) return { as: "keep", intent: options.chosen };
-      if (options.kind) return { as: "keep", intent: captureAs(text, options.kind, context) };
-      const reminder = reminderIn(withoutFillers(text));
-      if (reminder) {
-        const head = this.read(reminder.head, context);
-        return head.as === "keep" && remindable(head.intent) ? { ...head, intent: { ...head.intent, remind: reminder.minutes } } : head;
-      }
-      const first = precedence(text, context);
-      if ("decided" in first) return first.decided;
-      const { own, parted } = first;
-      const keep = own ?? modelReading(text, context);
-      const act = context.inJourney ? parseAct(parted, context) : void 0;
-      const index = context.inJourney ? context.records : void 0;
-      if (act && index) {
-        const targets = actTargets(act, index);
-        if (targets.ids.length) return { as: "act", act, otherwise: keep, targets: targets.ids };
-      } else if (act) return { as: "act", act, otherwise: keep };
-      else if (index) {
-        const done = doneByItsVerb(parted, index);
-        if (done) return { as: "act", act: done.act, otherwise: keep, targets: done.targets.ids };
-      }
-      return { as: "keep", intent: keep, ...keep.unsure ? { unsure: true } : {} };
-    }
+    read: (text, context, options = {}) => decide(text, context, options).reading
   };
   function readIntent(text, context) {
     const reading = latticeEngine.read(text, { journeys: [], ...context, inJourney: false });
     return reading.as === "keep" ? reading.intent : reading.as === "act" ? reading.otherwise : void 0;
   }
+  function withLinks(intent, lattice) {
+    const links = linksOf(lattice, intent);
+    return links.length ? { ...intent, links } : intent;
+  }
+  var alone = ({ alternative: _, ...intent }) => intent;
   function modelReading(text, context) {
-    const { lattice, kinds, bits } = view(text, context);
+    const seen = view(text, context);
+    const { lattice, kinds, bits } = seen;
     const [first, second] = kinds;
-    if (!first) return { kind: "note", text };
+    if (!first) return { intent: { kind: "note", text }, why: { by: "model", view: seen } };
     const yours = context.remembered?.get(lineShape(text));
     if (yours) {
       const mine = kinds.find((kind) => kind.kind === yours);
-      const kept = mine ? render(text, mine, lattice, context) : captureAs(text, yours, context);
-      const linked2 = linksOf(lattice, kept);
-      const withLinks2 = linked2.length ? { ...kept, links: linked2 } : kept;
-      if (first.kind === yours) return withLinks2;
-      const { alternative: _other, ...model } = render(text, first, lattice, context);
-      return { ...withLinks2, alternative: model };
+      const kept = withLinks(mine ? render(text, mine, lattice, context) : captureAs(text, yours, context), lattice);
+      const intent2 = first.kind === yours ? kept : { ...kept, alternative: alone(render(text, first, lattice, context)) };
+      return { intent: intent2, why: { by: "remembered", view: seen } };
     }
-    const guess = render(text, first, lattice, context);
+    const guess = withLinks(render(text, first, lattice, context), lattice);
     const newKind = guess.alternative ? void 0 : newKindOffer(guess, text, context);
     const unsure = bits >= DECISION.unsureBits;
     const offered = second && (unsure || uncertainty([first.probability, second.probability], 2) >= DECISION.orBits) ? render(text, second, lattice, context) : newKind;
-    const { alternative: _, ...plain2 } = offered ?? {};
-    const linked = linksOf(lattice, guess);
-    const withLinks = linked.length ? { ...guess, links: linked } : guess;
-    const intent = offered ? { ...withLinks, alternative: plain2 } : withLinks;
-    return unsure ? { ...intent, unsure: true } : intent;
+    const intent = offered ? { ...guess, alternative: alone(offered) } : guess;
+    return { intent: unsure ? { ...intent, unsure: true } : intent, why: { by: "model", view: seen } };
   }
   function linksOf(lattice, intent) {
     const own = new Set((intent.names ?? []).map((name) => name.toLowerCase()));
@@ -11436,7 +11463,7 @@
             <p class="sweep__hint">Swipe right if you have it, left if you don't.</p>`);
       dialog.querySelector("[data-act=yes]")?.focus({ preventScroll: true });
     };
-    const decide = async (kept) => {
+    const decide2 = async (kept) => {
       const entry = current();
       if (!entry) return;
       const card = dialog.querySelector("[data-card]");
@@ -11472,10 +11499,10 @@
       const action = closestAction(event);
       switch (action?.dataset.act) {
         case "yes":
-          await decide(true);
+          await decide2(true);
           break;
         case "no":
-          await decide(false);
+          await decide2(false);
           break;
         case "undo":
           await undo();
@@ -11496,10 +11523,10 @@
       if (!current()) return;
       if (event.key === "ArrowRight") {
         event.preventDefault();
-        void decide(true);
+        void decide2(true);
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
-        void decide(false);
+        void decide2(false);
       } else if (event.key === "Backspace") {
         event.preventDefault();
         void undo();
@@ -11532,7 +11559,7 @@
       dragging = null;
       card.classList.remove("is-dragging");
       if (Math.abs(dx) > 90) {
-        void decide(dx > 0);
+        void decide2(dx > 0);
         return;
       }
       card.style.transform = "";

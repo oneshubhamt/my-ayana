@@ -483,6 +483,24 @@ describe("the laws", () => {
 
 // Phase 8: learning from your corrections. The lines you corrected are remembered by their shape;
 // nothing else is learned (adjusting the cost table to corrections was measured, and earned nothing).
+describe("every reading can say why", () => {
+  const { explainReading } = Application;
+  test("the hard precedence names itself; the model shows its view, its likeliest kind the guess", () => {
+    assert.equal(explainReading("note: the gate code is 4411", context).by, "prefix");
+    assert.equal(explainReading("make a note, the gate code is 4411", context).by, "marked");
+    assert.equal(explainReading("what's tomorrow", context).by, "question");
+    assert.equal(explainReading("dinner 8", context, { kind: "expense" }).by, "chosen");
+    assert.equal(explainReading("   ", context).by, "nothing");
+    for (const line of ["dinner with Ravi friday 8pm", "taxi 450", "3 shirts, socks", "call mom"]) {
+      const why = explainReading(line, context);
+      const reading = latticeEngine.read(line, context);
+      assert.equal(why.by, "model", line);
+      assert.equal(why.view.kinds[0].kind, reading.intent.kind, line);
+      assert.ok(why.view.kinds[0].best.pieces.length > 0, line);
+    }
+  });
+});
+
 describe("learning from your corrections", () => {
   const { lineShape, rememberCorrections } = Application;
   const read = (text, remembered) => Application.settle(latticeEngine.read(text, { ...context, ...(remembered ? { remembered } : {}) }));

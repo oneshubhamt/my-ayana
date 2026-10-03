@@ -1,4 +1,4 @@
-import { COUNTS } from "../language/vocabulary";
+import { COUNTS, KIND_NAMES, MARKERS } from "../language/vocabulary";
 import { sentence, tidy } from "../language/text";
 import type { CaptureContext, CaptureIntent, CaptureKind } from "./intent";
 import { asBudget, asCheckIn, asDocument, asJourney, asVisit, captureAs, DOCUMENT_MARKER, DOCUMENT_WORD, NEW_JOURNEY, orElse, referenceIn } from "./kinds";
@@ -10,17 +10,23 @@ import { asBudget, asCheckIn, asDocument, asJourney, asVisit, captureAs, DOCUMEN
  * visited, the budget, and a reminder asked for at the end ("…, remind me 30 min before").
  */
 
-const PREFIX = /^(note|task|todo|pack|thing|plan|event|spent|expense|goal|intention|habit|person|journey|trip|document|doc)\s*[:\-]\s*/i;
-const PREFIXED: Readonly<Record<string, CaptureKind | "goal">> = {
-    note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense",
-    goal: "goal", intention: "goal", habit: "rhythm", person: "person", journey: "journey", trip: "journey", document: "document", doc: "document",
-};
+const escaped = (phrase: string) => phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const longestFirst = (phrases: readonly string[]) => [...phrases].sort((a, b) => b.length - a.length).map(escaped).join("|");
+const PREFIX = new RegExp(String.raw`^(${longestFirst(Object.keys(KIND_NAMES))})\s*[:\-]\s*`, "i");
+const MARKED = new RegExp(String.raw`^\s*(${longestFirst(Object.keys(MARKERS))})\b[\s,.:;-]+(\S.*)$`, "i");
 
 /** A kind named first, "note: …", "plan - …": the kind, and the words after it. */
 export function prefixed(text: string): { readonly kind: CaptureKind | "goal"; readonly rest: string } | undefined {
     const prefix = PREFIX.exec(text);
-    const kind = prefix ? PREFIXED[prefix[1]?.toLowerCase() ?? ""] : undefined;
+    const kind = prefix ? KIND_NAMES[prefix[1]?.toLowerCase() ?? ""] : undefined;
     return prefix && kind ? { kind, rest: tidy(text.slice(prefix[0].length)) } : undefined;
+}
+
+/** "Make a note, …", "note that …", "Reminder: …": the kind the app's own word first names, and the words after it. */
+export function marked(text: string): { readonly kind: "note" | "task"; readonly rest: string } | undefined {
+    const match = MARKED.exec(text);
+    const kind = match?.[1] ? MARKERS[match[1].toLowerCase()] : undefined;
+    return kind && match?.[2] ? { kind, rest: match[2] } : undefined;
 }
 
 /** The words after a kind named first, as that kind: a goal is an intention for the journey. */

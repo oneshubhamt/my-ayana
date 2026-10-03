@@ -1,13 +1,13 @@
 import { parseAsk } from "./ask";
-import { meaningful } from "../language/text";
-import { asPrefixed, inOwnWords, newKindOffer, prefixed, remindable, reminderIn, withNewKinds } from "./explicit";
+import { meaningful, withoutLeading } from "../language/text";
+import { asPrefixed, inOwnWords, marked, newKindOffer, prefixed, remindable, reminderIn, withNewKinds } from "./explicit";
 import type { CaptureContext, CaptureIntent } from "./intent";
 import { lineShape } from "./corrections";
 import { captureAs } from "./kinds";
 import { DECISION } from "../lattice/costs";
 import { actTargets, doneByItsVerb, parseAct } from "./act";
 import { detailsOf } from "./details";
-import { grammarOf } from "../language/vocabulary";
+import { CONTRACTIONS, fills } from "../language/vocabulary";
 import { FRAMES } from "../lattice/frames";
 import { chances, spread, uncertainty, type KindChance } from "../lattice/rank";
 import type { LineReading, ReadOptions, ReaderContext, ReaderEngine } from "./reading";
@@ -26,20 +26,13 @@ import { respaced } from "../lattice/tokens";
  * pieces of that kind's best reading (`details.ts`), so they always agree with what was decided.
  */
 
-/** Contractions typed without their apostrophe, as quick typing and dictation often write them. */
-const FULL: Readonly<Record<string, string>> = { whats: "what's", whos: "who's", wheres: "where's", hows: "how's", dont: "don't", cant: "can't", wont: "won't", im: "i'm", ive: "i've", didnt: "didn't", havent: "haven't" };
-const CONTRACTIONS = new RegExp(String.raw`\b(?:${Object.keys(FULL).join("|")})\b`, "gi");
+const CONTRACTED = new RegExp(String.raw`\b(?:${Object.keys(CONTRACTIONS).join("|")})\b`, "gi");
 
 /** The line without the words that carry nothing at its start ("um okay", "so", "please"), its contractions whole. */
 function withoutFillers(text: string): string {
-    const words = text.trimStart().split(/(\s+)/);
-    let at = 0;
-    while (at < words.length && (/^\s*$/.test(words[at] ?? "") || grammarOf((words[at] ?? "").toLowerCase().replace(/[,.]$/, "")).every((role) => role === "filler") && grammarOf((words[at] ?? "").toLowerCase().replace(/[,.]$/, "")).length > 0)) at += 1;
-    const rest = words.slice(at).join("").replace(CONTRACTIONS, (said) => FULL[said.toLowerCase()] ?? said);
-    return rest.trim() ? rest : text;
+    return withoutLeading(text, fills).replace(CONTRACTED, (said) => CONTRACTIONS[said.toLowerCase()] ?? said);
 }
 
-const MARKED = /^\s*(make a note|make note|note down|note that|quick note|note|reminder)\b[\s,.:;-]+(\S.*)$/i;
 
 /** The model's view of a line, for the reading and for anyone asking why. */
 export interface LatticeView {
@@ -65,28 +58,36 @@ function render(text: string, chance: KindChance, lattice: Lattice, context: Rea
     return alternative && alternative.kind === chance.kind ? built : intent;
 }
 
+/** What decided a line: the hard precedence, a kind chosen by hand, or the model (with its view of the line). */
+export type Why =
+    | { readonly by: "nothing" | "chosen" | "prefix" | "marked" | "question" | "own words" | "act" }
+    | { readonly by: "model" | "remembered"; readonly view: LatticeView };
+
+/** A reading, and why it reads so. */
+interface Decided { readonly reading: LineReading; readonly why: Why }
+
 /**
  * What the hard precedence decides before the model reads anything; or the line as the lattice
  * parts it, and a new kind said in its own words, which takes the guess whatever else the line
  * could be (an act on something kept still may).
  */
-type Precedence = { readonly decided: LineReading } | { readonly own?: CaptureIntent; readonly parted: string };
+type Precedence = { readonly decided: Decided } | { readonly own?: CaptureIntent; readonly parted: string };
 
 function precedence(text: string, context: ReaderContext): Precedence {
     // The hard precedence reads the line without the fillers dictation puts first: "okay so how much have we spent".
     const said = withoutFillers(text);
-    if (!meaningful(said)) return { decided: { as: "nothing" } };
+    if (!meaningful(said)) return { decided: { reading: { as: "nothing" }, why: { by: "nothing" } } };
     // A kind named first, with words after it: "note: …". A kind's name alone ("note:") is read like any other line.
     const prefix = prefixed(said);
     const prefixedIntent = prefix && asPrefixed(prefix, context);
-    if (prefixedIntent) return { decided: { as: "keep", intent: withNewKinds(prefixedIntent, said, context) } };
+    if (prefixedIntent) return { decided: { reading: { as: "keep", intent: withNewKinds(prefixedIntent, said, context) }, why: { by: "prefix" } } };
     // "Make a note, …", "note that …", "Reminder: …": the app's own word for a kind, first, is as plain as a prefix.
-    const marked = MARKED.exec(said);
-    if (marked?.[1] && marked[2]) return { decided: { as: "keep", intent: captureAs(marked[2], /^remind/i.test(marked[1]) ? "task" : "note", context) } };
+    const mark = marked(said);
+    if (mark) return { decided: { reading: { as: "keep", intent: captureAs(mark.rest, mark.kind, context) }, why: { by: "marked" } } };
     // Questions and acts read the words as the lattice parts them: "whatstomorrow", "packedcharger".
     const parted = respaced(said, context);
     const ask = parseAsk(parted, context);
-    if (ask) return { decided: { as: "ask", ask } };
+    if (ask) return { decided: { reading: { as: "ask", ask }, why: { by: "question" } } };
     const own = inOwnWords(said, context);
     return own ? { own: withNewKinds(own, said, context), parted } : { parted };
 }
@@ -102,37 +103,47 @@ export function readByModel(text: string, context: ReaderContext): boolean {
     return "parted" in first && !first.own;
 }
 
+function decide(text: string, context: ReaderContext, options: ReadOptions = {}): Decided {
+    if (!text.trim()) return { reading: { as: "nothing" }, why: { by: "nothing" } };
+    if (options.chosen) return { reading: { as: "keep", intent: options.chosen }, why: { by: "chosen" } };
+    if (options.kind) return { reading: { as: "keep", intent: captureAs(text, options.kind, context) }, why: { by: "chosen" } };
+    // "dinner 8pm, remind me 30 min before": the line before the reminder is read, and a plan with a time is reminded.
+    const reminder = reminderIn(withoutFillers(text));
+    if (reminder) {
+        const head = decide(reminder.head, context);
+        const { reading } = head;
+        return reading.as === "keep" && remindable(reading.intent) ? { ...head, reading: { ...reading, intent: { ...reading.intent, remind: reminder.minutes } } } : head;
+    }
+    const first = precedence(text, context);
+    if ("decided" in first) return first.decided;
+    const { own, parted } = first;
+    const model = own ? undefined : modelReading(text, context);
+    const keep = own ?? model?.intent ?? { kind: "note", text };
+    const why: Why = model ? model.why : { by: "own words" };
+    const act = context.inJourney ? parseAct(parted, context) : undefined;
+    const index = context.inJourney ? context.records : undefined;
+    if (act && index) {
+        // The journey's records are known: the act names the ones it means, or none, and then the line reads as it always did.
+        const targets = actTargets(act, index);
+        if (targets.ids.length) return { reading: { as: "act", act, otherwise: keep, targets: targets.ids }, why: { by: "act" } };
+    }
+    else if (act) return { reading: { as: "act", act, otherwise: keep }, why: { by: "act" } };
+    else if (index) {
+        const done = doneByItsVerb(parted, index);
+        if (done) return { reading: { as: "act", act: done.act, otherwise: keep, targets: done.targets.ids }, why: { by: "act" } };
+    }
+    return { reading: { as: "keep", intent: keep, ...(keep.unsure ? { unsure: true } : {}) }, why };
+}
+
 export const latticeEngine: ReaderEngine = {
     name: "lattice",
-    read(text: string, context: ReaderContext, options: ReadOptions = {}): LineReading {
-        if (!text.trim()) return { as: "nothing" };
-        if (options.chosen) return { as: "keep", intent: options.chosen };
-        if (options.kind) return { as: "keep", intent: captureAs(text, options.kind, context) };
-        // "dinner 8pm, remind me 30 min before": the line before the reminder is read, and a plan with a time is reminded.
-        const reminder = reminderIn(withoutFillers(text));
-        if (reminder) {
-            const head = this.read(reminder.head, context);
-            return head.as === "keep" && remindable(head.intent) ? { ...head, intent: { ...head.intent, remind: reminder.minutes } } : head;
-        }
-        const first = precedence(text, context);
-        if ("decided" in first) return first.decided;
-        const { own, parted } = first;
-        const keep = own ?? modelReading(text, context);
-        const act = context.inJourney ? parseAct(parted, context) : undefined;
-        const index = context.inJourney ? context.records : undefined;
-        if (act && index) {
-            // The journey's records are known: the act names the ones it means, or none, and then the line reads as it always did.
-            const targets = actTargets(act, index);
-            if (targets.ids.length) return { as: "act", act, otherwise: keep, targets: targets.ids };
-        }
-        else if (act) return { as: "act", act, otherwise: keep };
-        else if (index) {
-            const done = doneByItsVerb(parted, index);
-            if (done) return { as: "act", act: done.act, otherwise: keep, targets: done.targets.ids };
-        }
-        return { as: "keep", intent: keep, ...(keep.unsure ? { unsure: true } : {}) };
-    },
+    read: (text: string, context: ReaderContext, options: ReadOptions = {}): LineReading => decide(text, context, options).reading,
 };
+
+/** Why a line reads as it does: what decided it and, where the model did, its view of the line (each kind's best reading and chance). */
+export function explain(text: string, context: ReaderContext, options: ReadOptions = {}): Why {
+    return decide(text, context, options).why;
+}
 
 /**
  * What a line is, to keep, read where there is no + bar to preview it and no records at hand: a
@@ -143,33 +154,37 @@ export function readIntent(text: string, context: CaptureContext): CaptureIntent
     return reading.as === "keep" ? reading.intent : reading.as === "act" ? reading.otherwise : undefined;
 }
 
-function modelReading(text: string, context: ReaderContext): CaptureIntent {
-    const { lattice, kinds, bits } = view(text, context);
+/** The intent, with what else of the journey the line names. */
+function withLinks(intent: CaptureIntent, lattice: Lattice): CaptureIntent {
+    const links = linksOf(lattice, intent);
+    return links.length ? { ...intent, links } : intent;
+}
+
+/** An intent with no "or" of its own. */
+const alone = ({ alternative: _, ...intent }: CaptureIntent): CaptureIntent => intent;
+
+function modelReading(text: string, context: ReaderContext): { readonly intent: CaptureIntent; readonly why: Why } {
+    const seen = view(text, context);
+    const { lattice, kinds, bits } = seen;
     const [first, second] = kinds;
-    if (!first) return { kind: "note", text };
+    if (!first) return { intent: { kind: "note", text }, why: { by: "model", view: seen } };
     // A line you corrected before reads as you kept it, the bar's own guess offered beside it.
     const yours = context.remembered?.get(lineShape(text));
     if (yours) {
         const mine = kinds.find((kind) => kind.kind === yours);
-        const kept = mine ? render(text, mine, lattice, context) : captureAs(text, yours, context);
-        const linked = linksOf(lattice, kept);
-        const withLinks: CaptureIntent = linked.length ? { ...kept, links: linked } : kept;
-        if (first.kind === yours) return withLinks;
-        const { alternative: _other, ...model } = render(text, first, lattice, context);
-        return { ...withLinks, alternative: model };
+        const kept = withLinks(mine ? render(text, mine, lattice, context) : captureAs(text, yours, context), lattice);
+        const intent = first.kind === yours ? kept : { ...kept, alternative: alone(render(text, first, lattice, context)) };
+        return { intent, why: { by: "remembered", view: seen } };
     }
-    const guess = render(text, first, lattice, context);
+    const guess = withLinks(render(text, first, lattice, context), lattice);
     // A new kind the line may be (a document with its number, a journey over days) is offered when nothing closer is.
     const newKind = guess.alternative ? undefined : newKindOffer(guess, text, context);
     // The "or" is a choice between two: offered when the guess and the runner-up, between them, hold enough
     // uncertainty, and always when the bar is unsure enough to ask ("Plan?"), so asking always comes with the other answer.
     const unsure = bits >= DECISION.unsureBits;
     const offered = second && (unsure || uncertainty([first.probability, second.probability], 2) >= DECISION.orBits) ? render(text, second, lattice, context) : newKind;
-    const { alternative: _, ...plain } = offered ?? {};
-    const linked = linksOf(lattice, guess);
-    const withLinks: CaptureIntent = linked.length ? { ...guess, links: linked } : guess;
-    const intent: CaptureIntent = offered ? { ...withLinks, alternative: plain as CaptureIntent } : withLinks;
-    return unsure ? { ...intent, unsure: true } : intent;
+    const intent: CaptureIntent = offered ? { ...guess, alternative: alone(offered) } : guess;
+    return { intent: unsure ? { ...intent, unsure: true } : intent, why: { by: "model", view: seen } };
 }
 
 /**

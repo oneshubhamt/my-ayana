@@ -11,6 +11,7 @@
  * Words for things in the world (charger, museum, taxi) are never listed here: a line is read by
  * its structure, so a word nobody listed reads as well as one somebody did.
  */
+import type { CaptureKind } from "../reading/intent";
 
 export type GrammarRole =
     /** Someone doing something: "I", "we", "they". */
@@ -51,6 +52,15 @@ export function grammarOf(word: string): readonly GrammarRole[] {
     return BY_GRAMMAR.get(word) ?? [];
 }
 
+/** Whether a word only fills ("um", "okay so", "please"): it carries nothing for the reading. */
+export function fills(word: string): boolean {
+    const roles = grammarOf(word.toLowerCase().replace(/[,.]$/, ""));
+    return roles.length > 0 && roles.every((role) => role === "filler");
+}
+
+/** Contractions typed without their apostrophe, as quick typing and dictation often write them. */
+export const CONTRACTIONS: Readonly<Record<string, string>> = { whats: "what's", whos: "who's", wheres: "where's", hows: "how's", dont: "don't", cant: "can't", wont: "won't", im: "i'm", ive: "i've", didnt: "didn't", havent: "haven't" };
+
 /** The app's own words, by the kind or act they belong to. */
 export type CueRole =
     | "prefix" | "ask" | "go" | "act" | "meet" | "met" | "hope" | "cadence" | "before"
@@ -60,8 +70,19 @@ export type CueRole =
     /** Meals: times of day, like "morning", so "dinner 8" is likelier eight o'clock. */
     | "meal";
 
+/** The app's names for its kinds, written first with a colon or a dash ("note: …", "plan - …"), and the kind each names; a goal is an intention. */
+export const KIND_NAMES: Readonly<Record<string, CaptureKind | "goal">> = {
+    note: "note", task: "task", todo: "task", pack: "thing", thing: "thing", plan: "event", event: "event", spent: "expense", expense: "expense",
+    goal: "goal", intention: "goal", habit: "rhythm", person: "person", journey: "journey", trip: "journey", document: "document", doc: "document",
+};
+
+/** The app's words for a note or a reminder, said first and followed by what it is: "make a note, …", "note that …", "Reminder: …". */
+export const MARKERS: Readonly<Record<string, "note" | "task">> = {
+    "make a note": "note", "make note": "note", "note down": "note", "note that": "note", "quick note": "note", note: "note", reminder: "task",
+};
+
 const CUES: ReadonlyArray<readonly [role: CueRole, phrases: readonly string[]]> = [
-    ["prefix", ["note", "task", "todo", "pack", "thing", "plan", "event", "spent", "expense", "goal", "intention", "habit", "person", "journey", "trip", "document", "doc"]],
+    ["prefix", Object.keys(KIND_NAMES)],
     ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
     ["go", ["open", "go to", "goto", "show", "show me", "take me to", "jump to", "switch to"]],
     ["act", ["packed", "unpacked", "unpack", "remove", "delete", "take off", "rename", "make", "move", "shift", "was", "cost", "change", "done", "did", "finished", "completed", "cancel", "call off", "scrap", "cancelled", "canceled", "paid"]],

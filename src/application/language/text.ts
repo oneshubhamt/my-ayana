@@ -13,3 +13,12 @@ export const sentence = (text: string) => {
 
 /** Words or numbers make a line mean something; punctuation alone ("?", "-") does not. */
 export const meaningful = (text: string) => /[\p{L}\p{N}]/u.test(text);
+
+/** The text without the words at its start that `drop` says carry nothing ("um okay so …"); the text itself if nothing is left. */
+export function withoutLeading(text: string, drop: (word: string) => boolean): string {
+    const words = text.trimStart().split(/(\s+)/);
+    let at = 0;
+    while (at < words.length && (/^\s*$/.test(words[at] ?? "") || drop(words[at] ?? ""))) at += 1;
+    const rest = words.slice(at).join("");
+    return rest.trim() ? rest : text;
+}

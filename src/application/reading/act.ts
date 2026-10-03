@@ -14,6 +14,7 @@ import { whenIn } from "../language/time";
 import { CURRENCY_NAMES, CURRENCY_SIGNS } from "../language/vocabulary";
 import { contentWords, stem } from "../language/words";
 import { hitChances, type KeptKind, type MatchLevel, type RecordHit, type RecordsIndex } from "../records/records";
+import type { TripItemState } from "../../domain";
 import type { CaptureContext } from "./intent";
 
 export type ActVerb = "pack" | "unpack" | "remove" | "rename" | "quantity" | "move" | "amount" | "done" | "cancel" | "met" | "paid";
@@ -28,6 +29,30 @@ export interface Act {
     readonly amount?: number;
     /** move: a new day and/or time for a plan or a to-do. */
     readonly when?: { readonly date?: string; readonly hour?: number; readonly minute?: number };
+}
+
+/** What an act will change on one record, shown as before → after in the bar before anything happens. */
+export type ActChange =
+    | { readonly kind: "state"; readonly from: TripItemState; readonly to: TripItemState }
+    | { readonly kind: "remove" }
+    | { readonly kind: "rename"; readonly to: string }
+    | { readonly kind: "quantity"; readonly from: number; readonly to: number }
+    | { readonly kind: "group"; readonly from: string; readonly to: string }
+    | { readonly kind: "amount"; readonly from?: number; readonly to: number }
+    | { readonly kind: "done" }
+    | { readonly kind: "when"; readonly from: string; readonly to: string; readonly allDay: boolean }
+    | { readonly kind: "met"; readonly plan: string }
+    | { readonly kind: "paid"; readonly amount?: number };
+
+export type ActRecord = "thing" | "expense" | "plan" | "task" | "prep" | "payable" | "person";
+
+/** One record an act could mean, and what it would change. */
+export interface ActCandidate {
+    readonly record: ActRecord;
+    readonly id: string;
+    readonly name: string;
+    readonly change: ActChange;
+    readonly currency: string;
 }
 
 const AMOUNT = String.raw`(?:${CURRENCY_SIGNS}|${CURRENCY_NAMES})?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(?:₹|${CURRENCY_NAMES})?`;

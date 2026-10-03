@@ -1,5 +1,5 @@
 import type { ExpenseId, ItemId, ItineraryEventId, PayableId, TripId, TripItemId, TripItemState, WorkItemId } from "../../domain";
-import type { Act } from "../reading/act";
+import type { Act, ActCandidate, ActChange, ActRecord } from "../reading/act";
 import type { Kept } from "../records/records";
 import { Temporal } from "../foundation";
 import type { JourneyModel } from "../journey";
@@ -8,30 +8,6 @@ import type { JourneyService } from "./journey";
 import type { MoneyService } from "./money";
 import type { ItemLibraryService, PackingService } from "./packing";
 import type { PreparationService, TaskService } from "./work-items";
-
-/** What an act will change on one record, shown as before → after in the bar before anything happens. */
-export type ActChange =
-    | { readonly kind: "state"; readonly from: TripItemState; readonly to: TripItemState }
-    | { readonly kind: "remove" }
-    | { readonly kind: "rename"; readonly to: string }
-    | { readonly kind: "quantity"; readonly from: number; readonly to: number }
-    | { readonly kind: "group"; readonly from: string; readonly to: string }
-    | { readonly kind: "amount"; readonly from?: number; readonly to: number }
-    | { readonly kind: "done" }
-    | { readonly kind: "when"; readonly from: string; readonly to: string; readonly allDay: boolean }
-    | { readonly kind: "met"; readonly plan: string }
-    | { readonly kind: "paid"; readonly amount?: number };
-
-export type ActRecord = "thing" | "expense" | "plan" | "task" | "prep" | "payable" | "person";
-
-/** One record an act could mean, and what it would change. */
-export interface ActCandidate {
-    readonly record: ActRecord;
-    readonly id: string;
-    readonly name: string;
-    readonly change: ActChange;
-    readonly currency: string;
-}
 
 export interface ActOutcome {
     readonly label: string;

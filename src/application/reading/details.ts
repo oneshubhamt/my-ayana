@@ -1,5 +1,5 @@
 import { SPENDING, spendingCategoryOf } from "../language/money";
-import { pad, sentence, tidy } from "../language/text";
+import { pad, sentence, tidy, withoutLeading } from "../language/text";
 import { dayGone, nextClock, onTheClock } from "../language/time";
 import type { CaptureContext, CaptureIntent, CaptureKind } from "./intent";
 import { captureAs, onOtherDay, personIn } from "./kinds";
@@ -9,7 +9,7 @@ import type { Meaning } from "../language/meaning";
 import { memo } from "../foundation";
 import type { FramePath } from "../lattice/rank";
 import type { Lattice, Piece } from "../lattice/scan";
-import { rolesOf, type CueRole } from "../language/vocabulary";
+import { fills, rolesOf, type CueRole } from "../language/vocabulary";
 import { itemKnowledge, splitThings, type ItemKnowledge } from "../things/runs";
 
 /**
@@ -60,8 +60,7 @@ function wordsOf(lattice: Lattice, pieces: readonly Piece[]): string {
 
 /** A title from the leftover words: no filler first, no preposition left dangling at either end. */
 function titled(text: string): string {
-    const trimmed = tidy(text)
-        .replace(/^(?:(?:um+|uh+|er+m?|hmm+|okay|ok|so|please|pls|plz|kindly|just|actually|well|oh|hey|and|then)\b[\s,]*)+/i, "")
+    const trimmed = withoutLeading(tidy(text), (word) => fills(word) || /^(?:and|then),?$/i.test(word))
         .replace(/\s+(?:at|on|by|around|for|from|in|till|until|to|of)$/i, "");
     return sentence(trimmed);
 }
