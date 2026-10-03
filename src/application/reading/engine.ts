@@ -75,11 +75,10 @@ function precedence(text: string, context: ReaderContext): Precedence {
     // The hard precedence reads the line without the fillers dictation puts first: "okay so how much have we spent".
     const said = withoutFillers(text);
     if (!meaningful(said)) return { decided: { as: "nothing" } };
+    // A kind named first, with words after it: "note: …". A kind's name alone ("note:") is read like any other line.
     const prefix = prefixed(said);
-    if (prefix) {
-        const intent = asPrefixed(prefix, context);
-        return { decided: intent ? { as: "keep", intent: withNewKinds(intent, said, context) } : { as: "nothing" } };
-    }
+    const prefixedIntent = prefix && asPrefixed(prefix, context);
+    if (prefixedIntent) return { decided: { as: "keep", intent: withNewKinds(prefixedIntent, said, context) } };
     // "Make a note, …", "note that …", "Reminder: …": the app's own word for a kind, first, is as plain as a prefix.
     const marked = MARKED.exec(said);
     if (marked?.[1] && marked[2]) return { decided: { as: "keep", intent: captureAs(marked[2], /^remind/i.test(marked[1]) ? "task" : "note", context) } };

@@ -69,37 +69,6 @@ export interface Grouper {
 
 export function grouper({ library = [], meaning }: Grouping, limits: { readonly near?: number; readonly nearInMeaning?: number; readonly sure?: number; readonly margin?: number } = {}): Grouper {
     const { near: NEAR = GROUP_NEAR, nearInMeaning: NEAR_IN_MEANING = GROUP_NEAR_IN_MEANING, sure: SURE = GROUP_SURE, margin: MARGIN = GROUP_MARGIN } = limits;
-    /**
-     * How near two words are: the same word 1, its plural 0.98; a slip of it (letters missing, extra or
-     * swapped, counted on the stems: "ladoos" and "laddoo"), or the same sound by the phonetic key the
-     * names use ("khajur", "khajoor"), 0.95; a word cut short of a long one ("medicin") 0.9; else, when
-     * asked, the nearness of their meanings.
-     */
-    const nearWords = (a: string, b: string, byMeaning: boolean): number => {
-        const [x, y] = [stem(a), stem(b)];
-        if (a === b) return 1;
-        // The same word, but as plural or singular: a little less, so "glass" is the glass, not the glasses.
-        if (x === y) return 0.98;
-        const most = Math.min(slipsAllowed(x), slipsAllowed(y));
-        if (most && slipDistance(x, y, most) <= most) return 0.95;
-        if (x.length >= 4 && y.length >= 4 && soundKey(x) === soundKey(y)) return 0.95;
-        if (Math.min(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x))) return 0.9;
-        return meaning && byMeaning ? Math.max(0, meaning.similarity(a, b), meaning.similarity(x, y)) : 0;
-    };
-    /**
-     * How near two names are, as wholes: each word of one matched to its nearest in the other, both
-     * ways, averaged (an F-measure). "laundry bag" and "sleeping bag" share a word but not a meaning.
-     */
-    const near = (a: readonly string[], b: readonly string[], byMeaning = false): number => {
-        if (!a.length || !b.length) return 0;
-        // A word written with a space inside ("tooth paste") is that word.
-        if (a.length > 1 && b.length === 1 && a.join("") === b[0]) return 1;
-        if (b.length > 1 && a.length === 1 && b.join("") === a[0]) return 1;
-        const across = (x: readonly string[], y: readonly string[]) => x.reduce((sum, word) => sum + Math.max(...y.map((other) => nearWords(word, other, byMeaning))), 0) / x.length;
-        const one = across(a, b);
-        const other = across(b, a);
-        return one + other > 0 ? (2 * one * other) / (one + other) : 0;
-    };
     // Your groups stand in for the starter groups they match: if most of your "Bathroom" would have been
     // "Toiletries", then Toiletries' examples are Bathroom's too, and Toiletries isn't offered.
     const yours = new Map<string, string[][]>();
@@ -108,6 +77,52 @@ export function grouper({ library = [], meaning }: Grouping, limits: { readonly 
         if (words.length && group.trim()) yours.set(group, [...(yours.get(group) ?? []), words]);
     }
     const starter = STARTER.map(([group, examples]) => [group, examples.map(wordsOf)] as const);
+    // Every word of every example, its stem and sound worked out once: a word is compared with each of them once, not once per example.
+    const vocabulary = [...new Set([...[...yours.values()].flat(2), ...starter.flatMap(([, examples]) => examples.flat())])].map((word) => {
+        const root = stem(word);
+        return { word, root, sound: soundKey(root) };
+    });
+    /**
+     * How near a word is to each word of the examples: the same word 1, its plural 0.98; a slip of it
+     * (letters missing, extra or swapped, counted on the stems: "ladoos" and "laddoo"), or the same sound
+     * by the phonetic key the names use ("khajur", "khajoor"), 0.95; a word cut short of a long one
+     * ("medicin") 0.9; else, when asked, the nearness of their meanings. Only the words it is near at all
+     * are kept; nearness is the same both ways.
+     */
+    const nearTo = memo<string, ReadonlyMap<string, number>>(5000);
+    const nearness = (a: string, byMeaning: boolean): ReadonlyMap<string, number> => nearTo(`${byMeaning ? "m" : "s"}|${a}`, () => {
+        const x = stem(a);
+        const sound = x.length >= 4 ? soundKey(x) : undefined;
+        // A word with no meaning of its own (one still being typed, "toothpa") is near nothing by meaning.
+        const meant = meaning && byMeaning && (meaning.has(a) || meaning.has(x)) ? meaning : undefined;
+        const found = new Map<string, number>();
+        for (const { word: b, root: y, sound: other } of vocabulary) {
+            const most = Math.min(slipsAllowed(x), slipsAllowed(y));
+            const score = a === b ? 1
+                // The same word, but as plural or singular: a little less, so "glass" is the glass, not the glasses.
+                : x === y ? 0.98
+                : most && slipDistance(x, y, most) <= most ? 0.95
+                : sound !== undefined && y.length >= 4 && sound === other ? 0.95
+                : Math.min(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x)) ? 0.9
+                : meant ? Math.max(0, meant.similarity(a, b), meant.similarity(x, y)) : 0;
+            if (score > 0) found.set(b, score);
+        }
+        return found;
+    });
+    /**
+     * How near a name is to an example's name, as wholes: each word of one matched to its nearest in the
+     * other, both ways, averaged (an F-measure). "laundry bag" and "sleeping bag" share a word but not a meaning.
+     */
+    const near = (a: readonly string[], b: readonly string[], byMeaning = false): number => {
+        if (!a.length || !b.length) return 0;
+        // A word written with a space inside ("tooth paste") is that word.
+        if (a.length > 1 && b.length === 1 && a.join("") === b[0]) return 1;
+        if (b.length > 1 && a.length === 1 && b.join("") === a[0]) return 1;
+        const tables = a.map((word) => nearness(word, byMeaning));
+        const one = tables.reduce((sum, table) => sum + Math.max(...b.map((other) => table.get(other) ?? 0)), 0) / a.length;
+        const other = b.reduce((sum, word) => sum + Math.max(...tables.map((table) => table.get(word) ?? 0)), 0) / b.length;
+        return one + other > 0 ? (2 * one * other) / (one + other) : 0;
+    };
     const starterOf = (words: readonly string[]) => {
         const scored = starter.map(([group, examples]) => ({ group, score: Math.max(0, ...examples.map((example) => near(words, example))) })).sort((x, y) => y.score - x.score);
         return scored[0] && scored[0].score >= SURE ? scored[0].group : undefined;
@@ -134,9 +149,19 @@ export function grouper({ library = [], meaning }: Grouping, limits: { readonly 
         let guess: GroupGuess | undefined;
         // Each group's nearness: its nearest thing, then its second nearest to break ties.
         const score = (byMeaning: boolean) => [...groups.entries()].map(([group, { examples, yours: own }]) => {
-            const nearness = [...own, ...examples].map((thing) => near(words, thing, byMeaning)).sort((x, y) => y - x);
-            const mine = own.length ? Math.max(...own.map((thing) => near(words, thing, byMeaning))) : 0;
-            return { group, top: nearness[0] ?? 0, next: nearness[1] ?? 0, mine };
+            let [top, next, mine] = [0, 0, 0];
+            for (const thing of own) {
+                const value = near(words, thing, byMeaning);
+                mine = Math.max(mine, value);
+                if (value > top) [top, next] = [value, top];
+                else if (value > next) next = value;
+            }
+            for (const thing of examples) {
+                const value = near(words, thing, byMeaning);
+                if (value > top) [top, next] = [value, top];
+                else if (value > next) next = value;
+            }
+            return { group, top, next, mine };
         }).sort((x, y) => y.top - x.top || y.next - x.next);
         if (words.length) {
             // By spelling first; by meaning only when spelling places it nowhere, as the records index does.
@@ -195,10 +220,12 @@ export class ThingGrouping {
     private meaning: Meaning | undefined;
     /** The grouper for your things as they are kept, made again only when they or the meanings change. */
     private made = memo<string, Grouper>(1);
+    /** Your things as last given, and their grouper: the + bar gives the same list at every keystroke. */
+    private last: { readonly kept: readonly unknown[]; readonly made: Grouper } | undefined;
 
     configure(next: { readonly automatic?: boolean; readonly meaning?: Meaning }): void {
         if (next.automatic !== undefined) this.automaticChoice = next.automatic;
-        if (next.meaning && next.meaning !== this.meaning) { this.meaning = next.meaning; this.made = memo(1); }
+        if (next.meaning && next.meaning !== this.meaning) { this.meaning = next.meaning; this.made = memo(1); this.last = undefined; }
     }
 
     /** Whether things are grouped for you. */
@@ -213,11 +240,14 @@ export class ThingGrouping {
      */
     groupsFor(names: readonly string[], kept: readonly { readonly name: string; readonly category?: string }[]): readonly (GroupGuess | undefined)[] {
         if (!this.automaticChoice) return names.map(() => undefined);
+        if (this.last?.kept === kept) return this.last.made.groupLine(names);
         const library = kept.flatMap((item) => {
             const group = item.category?.trim() ?? "";
             return group && group.toLowerCase() !== "miscellaneous" ? [{ name: item.name, group }] : [];
         });
         const key = library.map((example) => `${example.name}\u0000${example.group}`).join("\u0001");
-        return this.made(key, () => grouper({ library, ...(this.meaning ? { meaning: this.meaning } : {}) })).groupLine(names);
+        const made = this.made(key, () => grouper({ library, ...(this.meaning ? { meaning: this.meaning } : {}) }));
+        this.last = { kept, made };
+        return made.groupLine(names);
     }
 }

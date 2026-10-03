@@ -418,7 +418,7 @@ export class ItemLibraryService {
         return items.map((item) => {
             const itemUsage = usage.get(item.id);
             return { item, tripCount: itemUsage?.trips.size ?? 0, referenceCount: itemUsage?.references ?? 0 };
-        }).sort((a, b) => a.item.name.localeCompare(b.item.name, undefined, { sensitivity: "base" }));
+        }).sort((a, b) => Text.compare(a.item.name, b.item.name));
     }
     async create(input: ItemInput): Promise<Item> {
         const normalized = await this.normalize(input);

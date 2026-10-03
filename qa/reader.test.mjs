@@ -411,6 +411,73 @@ describe("the lattice engine", () => {
 });
 
 
+// Phase 7: the laws, over lines made to order. Each is a statement about every line, checked over
+// generated ones; a frame is a grammar, so lines can be made from it and must read back as it.
+describe("the laws", () => {
+  const read = (text, extra = {}) => Application.settle(latticeEngine.read(text, { ...context, ...extra }));
+  test("totality: every line reads as something, and as nothing only when it holds no letter or digit", async () => {
+    for (const text of ["note:", "todo:", "plan -", "?", "-", "🙂", "…"]) assert.equal(read(text).as === "nothing", !/[\p{L}\p{N}]/u.test(text), text);
+    await forAll((gen) => gen.string([..."abc ABC 0123456789 ,.:;-–?!()₹$€x🙂é"], 1, 30), (text) => {
+      if (!text.trim()) return;
+      assert.equal(read(text).as === "nothing", !/[\p{L}\p{N}]/u.test(text), JSON.stringify(text));
+    }, { runs: 600 });
+  });
+  test("determinism: a line reads the same whatever was read before it, records, things and meanings in view (what is remembered never changes an answer)", () => {
+    const meaning = loadMeaningTable();
+    const view = { ...context, meaning, records: Application.indexRecords(recordsFixture(), meaning), things: ["Phone charger", "Kindle"] };
+    const lines = Object.values(labelledSets()).flat().map(({ line }) => line);
+    const first = lines.map((line) => JSON.stringify(latticeEngine.read(line, view)));
+    for (let at = lines.length - 1; at >= 0; at -= 1) assert.equal(JSON.stringify(latticeEngine.read(lines[at], view)), first[at], lines[at]);
+  });
+  // Wednesday 30 September 2026: each day as written, and the date it is.
+  const DAYS = [["today", "2026-09-30"], ["tomorrow", "2026-10-01"], ["friday", "2026-10-02"], ["on saturday", "2026-10-03"], ["next monday", "2026-10-05"], ["on the 12th", "2026-10-12"], ["12 oct", "2026-10-12"]];
+  const TIMES = [["at 7pm", "19:00"], ["at 8:30pm", "20:30"], ["9am", "09:00"], ["at noon", "12:00"], ["at 10:15am", "10:15"], ["6pm", "18:00"]];
+  test("a plan made from its grammar reads back as that plan, its day and its time, in any order (friday 8pm is 8pm friday)", async () => {
+    const PLANS = ["dinner", "lunch", "museum visit", "surf lesson", "coracle ride", "temple visit", "boat tour", "cooking class", "zorp tour", "spa", "flight to Goa", "train to Kochi"];
+    await forAll((gen) => [gen.pick(PLANS), gen.pick(DAYS), gen.pick(TIMES)], ([plan, [day, date], [time, clock]]) => {
+      for (const line of [`${plan} ${day} ${time}`, `${plan} ${time} ${day}`, `${day} ${time} ${plan}`]) {
+        const reading = read(line);
+        assert.deepEqual([reading.as, reading.intent?.kind, reading.intent?.when], ["keep", "event", `${date}T${clock}`], line);
+      }
+    }, { runs: 150 });
+  });
+  test("money made from its grammar reads back as that amount, however the currency is written (₹450, 450 rs, rs 450)", async () => {
+    const SPENT = ["taxi", "lunch", "coffee", "museum tickets", "auto", "groceries", "zorp", "sim card", "dinner at the shack"];
+    await forAll((gen) => [gen.pick(SPENT), gen.pick([45, 80, 120, 450, 1200, 2500])], ([what, amount]) => {
+      for (const line of [`₹${amount} ${what}`, `${what} ₹${amount}`, `${what} ${amount} rs`, `rs ${amount} ${what}`, `${what} ${amount} rupees`, `spent ${amount} on ${what}`]) {
+        const reading = read(line);
+        assert.deepEqual([reading.as, reading.intent?.kind, reading.intent?.amount], ["keep", "expense", amount], line);
+      }
+    }, { runs: 150 });
+  });
+  test("to-dos, people met, habits and counted things made from their grammars read back with their details", async () => {
+    const VERBS = ["call", "book", "renew", "email", "confirm", "cancel", "print", "return"];
+    const OBJECTS = ["the bank", "the hotel", "insurance", "the cab", "the guide", "the zorp", "the tickets"];
+    await forAll((gen) => [gen.pick(VERBS), gen.pick(OBJECTS), gen.pick(DAYS)], ([verb, object, [day, date]]) => {
+      for (const line of [`${verb} ${object} ${day}`, `${day} ${verb} ${object}`]) {
+        const reading = read(line);
+        assert.deepEqual([reading.as, reading.intent?.kind, reading.intent?.when?.slice(0, 10)], ["keep", "task", date], line);
+      }
+    }, { runs: 120 });
+    await forAll((gen) => [gen.pick(["Ana", "Ravi", "Lakshmi", "Tomás", "Priya", "Joe"]), gen.pick(["café", "fort", "beach", "station", "homestay"])], ([name, place]) => {
+      const { intent } = read(`met ${name} at the ${place}`);
+      assert.deepEqual([intent?.kind, intent?.names, intent?.place], ["person", [name], `the ${place}`], `met ${name} at the ${place}`);
+    }, { runs: 60 });
+    for (const habit of ["stretch", "meditate", "journal", "walk by the river", "yoga", "read for an hour", "zorp"]) {
+      for (const line of [`${habit} daily`, `${habit} every day`, `every morning ${habit}`]) {
+        const { intent } = read(line);
+        assert.deepEqual([intent?.kind, intent?.cadence], ["rhythm", "daily"], line);
+      }
+    }
+    await forAll((gen) => [gen.pick(["shirts", "towels", "socks", "chargers", "zorps", "notebooks", "pairs of jeans"]), gen.int(2, 9)], ([things, count]) => {
+      for (const line of [`${count} ${things}`, `pack ${count} ${things}`]) {
+        const { intent } = read(line);
+        assert.deepEqual([intent?.kind, intent?.quantity], ["thing", count], line);
+      }
+    }, { runs: 60 });
+  });
+});
+
 // Phase 5: the journey's records, found by spelling, sound and meaning, and the word meanings.
 describe("the records index", () => {
   const { indexRecords, slipDistance, soundKey, stem, actTargets, doneByItsVerb } = Application;

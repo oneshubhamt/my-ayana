@@ -4,6 +4,9 @@
  * `page.seed()`. Building through the services keeps every record exactly as the app
  * would write it; nothing here is hand-made.
  */
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
 import { CLOCK } from "./browser.mjs";
 import { say } from "./app.mjs";
 import { installIndexedDb } from "./indexeddb.mjs";
@@ -86,6 +89,32 @@ export function away() {
       "pay homestay ₹3200 by friday",
     ]) await say(app, trip.id, line, now);
     await app.remember.createJournalEntry(trip.id, { type: "note", content: "The boulders glow at dusk." });
+    return { trip };
+  });
+}
+
+/**
+ * The journey under way, kept closely for three months: about 1,000 records (things, spending, plans,
+ * to-dos), named from ordinary words, commoner ones likelier, the same every run. The heavy journey
+ * the + bar's reader is held to.
+ */
+export function heavy() {
+  const box = {};
+  vm.runInNewContext(readFileSync(new URL("../../meaning.js", import.meta.url), "utf8"), { globalThis: box });
+  const words = box.AYANA_MEANING.words.split(" ").slice(300, 3300);
+  let seed = 11;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const word = () => words[Math.min(words.length - 1, Math.floor(Math.exp(random() * Math.log(words.length))) - 1)];
+  const name = () => `${word()} ${word()}${random() < 0.4 ? ` ${word()}` : ""}`;
+  return build(async (app, now) => {
+    await app.library.addStarterItems();
+    const trip = await app.trips.create({ name: "Hampi", kind: "extended", startDate: day(-60), endDate: day(30), timeZone: zone });
+    await app.packing.addEssentials(trip.id);
+    for (let batch = 0; batch < 8; batch += 1) await app.packing.addDrafts(trip.id, Array.from({ length: 50 }, () => ({ name: name() })));
+    for (let index = 0; index < 300; index += 1) await app.money.createExpense(trip.id, { amount: 50 + Math.round(random() * 2000), occurredOn: day(-Math.floor(random() * 60)), note: name() });
+    for (let index = 0; index < 200; index += 1) await app.itinerary.create(trip.id, { title: name(), startsAtLocal: `${day(Math.floor(random() * 90) - 60)}T${String(8 + Math.floor(random() * 12)).padStart(2, "0")}:00` });
+    for (let index = 0; index < 100; index += 1) await app.tasks.create(trip.id, { title: name() });
+    for (const line of ["meet Ravi at the station today 6pm", "met Lakshmi at the homestay", "stretch daily"]) await say(app, trip.id, line, now);
     return { trip };
   });
 }

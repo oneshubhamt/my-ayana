@@ -1680,6 +1680,8 @@
     Text.required = required2;
     Text.optional = optional2;
     Text.key = key3;
+    const collator = new Intl.Collator(void 0, { sensitivity: "base" });
+    Text.compare = (a, b) => collator.compare(a, b);
     Text.assignOptional = assignOptional2;
     Text.setOptional = setOptional2;
   }
@@ -1988,7 +1990,7 @@
   // src/application/selectors.ts
   var FAR_FUTURE_INSTANT = "9999-12-31T23:59:59.999Z";
   var FAR_FUTURE_DATE = "9999-12-31";
-  var byText = (a, b) => a.localeCompare(b, void 0, { sensitivity: "base" });
+  var byText = Text.compare;
   var openFirst = (a, b) => a.completed === b.completed ? 0 : a.completed ? 1 : -1;
   var byName = (a, b) => byText(a.name, b.name) || a.id.localeCompare(b.id);
   var plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
@@ -4893,31 +4895,38 @@
   var slipsAllowed2 = (word) => word.length < 5 ? 0 : word.length < 8 ? 1 : 2;
   function grouper({ library = [], meaning }, limits = {}) {
     const { near: NEAR = GROUP_NEAR2, nearInMeaning: NEAR_IN_MEANING = GROUP_NEAR_IN_MEANING, sure: SURE = GROUP_SURE, margin: MARGIN = GROUP_MARGIN2 } = limits;
-    const nearWords = (a, b, byMeaning) => {
-      const [x, y] = [stem(a), stem(b)];
-      if (a === b) return 1;
-      if (x === y) return 0.98;
-      const most = Math.min(slipsAllowed2(x), slipsAllowed2(y));
-      if (most && slipDistance(x, y, most) <= most) return 0.95;
-      if (x.length >= 4 && y.length >= 4 && soundKey(x) === soundKey(y)) return 0.95;
-      if (Math.min(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x))) return 0.9;
-      return meaning && byMeaning ? Math.max(0, meaning.similarity(a, b), meaning.similarity(x, y)) : 0;
-    };
-    const near = (a, b, byMeaning = false) => {
-      if (!a.length || !b.length) return 0;
-      if (a.length > 1 && b.length === 1 && a.join("") === b[0]) return 1;
-      if (b.length > 1 && a.length === 1 && b.join("") === a[0]) return 1;
-      const across = (x, y) => x.reduce((sum2, word) => sum2 + Math.max(...y.map((other2) => nearWords(word, other2, byMeaning))), 0) / x.length;
-      const one = across(a, b);
-      const other = across(b, a);
-      return one + other > 0 ? 2 * one * other / (one + other) : 0;
-    };
     const yours = /* @__PURE__ */ new Map();
     for (const { name, group } of library) {
       const words2 = wordsOf(name);
       if (words2.length && group.trim()) yours.set(group, [...yours.get(group) ?? [], words2]);
     }
     const starter = STARTER.map(([group, examples]) => [group, examples.map(wordsOf)]);
+    const vocabulary = [.../* @__PURE__ */ new Set([...[...yours.values()].flat(2), ...starter.flatMap(([, examples]) => examples.flat())])].map((word) => {
+      const root = stem(word);
+      return { word, root, sound: soundKey(root) };
+    });
+    const nearTo = memo(5e3);
+    const nearness = (a, byMeaning) => nearTo(`${byMeaning ? "m" : "s"}|${a}`, () => {
+      const x = stem(a);
+      const sound = x.length >= 4 ? soundKey(x) : void 0;
+      const meant = meaning && byMeaning && (meaning.has(a) || meaning.has(x)) ? meaning : void 0;
+      const found = /* @__PURE__ */ new Map();
+      for (const { word: b, root: y, sound: other } of vocabulary) {
+        const most = Math.min(slipsAllowed2(x), slipsAllowed2(y));
+        const score = a === b ? 1 : x === y ? 0.98 : most && slipDistance(x, y, most) <= most ? 0.95 : sound !== void 0 && y.length >= 4 && sound === other ? 0.95 : Math.min(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x)) ? 0.9 : meant ? Math.max(0, meant.similarity(a, b), meant.similarity(x, y)) : 0;
+        if (score > 0) found.set(b, score);
+      }
+      return found;
+    });
+    const near = (a, b, byMeaning = false) => {
+      if (!a.length || !b.length) return 0;
+      if (a.length > 1 && b.length === 1 && a.join("") === b[0]) return 1;
+      if (b.length > 1 && a.length === 1 && b.join("") === a[0]) return 1;
+      const tables = a.map((word) => nearness(word, byMeaning));
+      const one = tables.reduce((sum2, table) => sum2 + Math.max(...b.map((other2) => table.get(other2) ?? 0)), 0) / a.length;
+      const other = b.reduce((sum2, word) => sum2 + Math.max(...tables.map((table) => table.get(word) ?? 0)), 0) / b.length;
+      return one + other > 0 ? 2 * one * other / (one + other) : 0;
+    };
     const starterOf = (words2) => {
       const scored = starter.map(([group, examples]) => ({ group, score: Math.max(0, ...examples.map((example) => near(words2, example))) })).sort((x, y) => y.score - x.score);
       return scored[0] && scored[0].score >= SURE ? scored[0].group : void 0;
@@ -4948,9 +4957,19 @@
       const words2 = wordsOf(name);
       let guess;
       const score = (byMeaning) => [...groups.entries()].map(([group, { examples, yours: own }]) => {
-        const nearness = [...own, ...examples].map((thing2) => near(words2, thing2, byMeaning)).sort((x, y) => y - x);
-        const mine = own.length ? Math.max(...own.map((thing2) => near(words2, thing2, byMeaning))) : 0;
-        return { group, top: nearness[0] ?? 0, next: nearness[1] ?? 0, mine };
+        let [top, next, mine] = [0, 0, 0];
+        for (const thing2 of own) {
+          const value = near(words2, thing2, byMeaning);
+          mine = Math.max(mine, value);
+          if (value > top) [top, next] = [value, top];
+          else if (value > next) next = value;
+        }
+        for (const thing2 of examples) {
+          const value = near(words2, thing2, byMeaning);
+          if (value > top) [top, next] = [value, top];
+          else if (value > next) next = value;
+        }
+        return { group, top, next, mine };
       }).sort((x, y) => y.top - x.top || y.next - x.next);
       if (words2.length) {
         let scored = score(false);
@@ -5003,6 +5022,7 @@
       if (next.meaning && next.meaning !== this.meaning) {
         this.meaning = next.meaning;
         this.made = memo(1);
+        this.last = void 0;
       }
     }
     /** Whether things are grouped for you. */
@@ -5016,12 +5036,15 @@
      */
     groupsFor(names, kept) {
       if (!this.automaticChoice) return names.map(() => void 0);
+      if (this.last?.kept === kept) return this.last.made.groupLine(names);
       const library = kept.flatMap((item) => {
         const group = item.category?.trim() ?? "";
         return group && group.toLowerCase() !== "miscellaneous" ? [{ name: item.name, group }] : [];
       });
       const key3 = library.map((example) => `${example.name}\0${example.group}`).join("");
-      return this.made(key3, () => grouper({ library, ...this.meaning ? { meaning: this.meaning } : {} })).groupLine(names);
+      const made = this.made(key3, () => grouper({ library, ...this.meaning ? { meaning: this.meaning } : {} }));
+      this.last = { kept, made };
+      return made.groupLine(names);
     }
   };
 
@@ -6849,10 +6872,8 @@
     const said = withoutFillers(text);
     if (!meaningful(said)) return { decided: { as: "nothing" } };
     const prefix = prefixed(said);
-    if (prefix) {
-      const intent = asPrefixed(prefix, context);
-      return { decided: intent ? { as: "keep", intent: withNewKinds(intent, said, context) } : { as: "nothing" } };
-    }
+    const prefixedIntent = prefix && asPrefixed(prefix, context);
+    if (prefixedIntent) return { decided: { as: "keep", intent: withNewKinds(prefixedIntent, said, context) } };
     const marked = MARKED.exec(said);
     if (marked?.[1] && marked[2]) return { decided: { as: "keep", intent: captureAs(marked[2], /^remind/i.test(marked[1]) ? "task" : "note", context) } };
     const parted = respaced(said, context);
@@ -7805,7 +7826,7 @@
       return items.map((item) => {
         const itemUsage = usage.get(item.id);
         return { item, tripCount: itemUsage?.trips.size ?? 0, referenceCount: itemUsage?.references ?? 0 };
-      }).sort((a, b) => a.item.name.localeCompare(b.item.name, void 0, { sensitivity: "base" }));
+      }).sort((a, b) => Text.compare(a.item.name, b.item.name));
     }
     async create(input) {
       const normalized = await this.normalize(input);
@@ -8408,7 +8429,7 @@
         if (rankDifference !== 0)
           return rankDifference;
         const byDate = aStatus === "past" && bStatus === "past" ? b.endDate.localeCompare(a.endDate) : a.startDate.localeCompare(b.startDate);
-        return byDate || a.name.localeCompare(b.name, void 0, { sensitivity: "base" });
+        return byDate || Text.compare(a.name, b.name);
       });
     }
     validateAndNormalize(input) {
@@ -8917,7 +8938,7 @@
       return people.map((person2) => {
         const personUsage = usage.get(person2.id);
         return { person: person2, tripCount: personUsage?.trips.size ?? 0, encounterCount: personUsage?.encounters ?? 0, itineraryCount: personUsage?.itinerary ?? 0 };
-      }).sort((a, b) => a.person.name.localeCompare(b.person.name, void 0, { sensitivity: "base" }));
+      }).sort((a, b) => Text.compare(a.person.name, b.person.name));
     }
     async create(input) {
       const { name, details } = this.normalize(input);
@@ -9000,7 +9021,7 @@
           tripCount: documentUsage?.trips.size ?? 0,
           itineraryCount: documentUsage?.itinerary ?? 0
         };
-      }).sort((a, b) => a.document.title.localeCompare(b.document.title, void 0, { sensitivity: "base" }));
+      }).sort((a, b) => Text.compare(a.document.title, b.document.title));
     }
     async create(input) {
       const [normalized, lifecycle, existing] = await Promise.all([

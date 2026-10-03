@@ -32,7 +32,7 @@ export class PeopleService {
         return people.map((person) => {
             const personUsage = usage.get(person.id);
             return { person, tripCount: personUsage?.trips.size ?? 0, encounterCount: personUsage?.encounters ?? 0, itineraryCount: personUsage?.itinerary ?? 0 };
-        }).sort((a, b) => a.person.name.localeCompare(b.person.name, undefined, { sensitivity: "base" }));
+        }).sort((a, b) => Text.compare(a.person.name, b.person.name));
     }
     async create(input: PersonInput): Promise<Person> {
         const { name, details } = this.normalize(input);
@@ -119,7 +119,7 @@ export class DocumentService {
                 tripCount: documentUsage?.trips.size ?? 0,
                 itineraryCount: documentUsage?.itinerary ?? 0,
             };
-        }).sort((a, b) => a.document.title.localeCompare(b.document.title, undefined, { sensitivity: "base" }));
+        }).sort((a, b) => Text.compare(a.document.title, b.document.title));
     }
     async create(input: DocumentInput): Promise<Document> {
         const [normalized, lifecycle, existing] = await Promise.all([

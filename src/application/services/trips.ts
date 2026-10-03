@@ -77,7 +77,7 @@ export class TripService {
             const byDate = aStatus === "past" && bStatus === "past"
                 ? b.endDate.localeCompare(a.endDate)
                 : a.startDate.localeCompare(b.startDate);
-            return byDate || a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+            return byDate || Text.compare(a.name, b.name);
         });
     }
     private validateAndNormalize(input: TripInput): Pick<Trip, "name" | "kind" | "startDate" | "endDate" | "timeZone"> {

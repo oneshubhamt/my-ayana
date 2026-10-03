@@ -25,6 +25,8 @@ export interface TextApi {
     required(value: string | null | undefined, maxLength: number, emptyMessage: string, longMessage: string, makeError: ErrorFactory, collapseWhitespace?: boolean): string;
     optional(value: string | null | undefined, maxLength: number, longMessage: string, makeError: ErrorFactory, collapseWhitespace?: boolean): string | undefined;
     key(value: string): string;
+    /** Two names in order, as a person reads them: case and accents aside. */
+    compare(a: string, b: string): number;
     assignOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void;
     setOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void;
 }
@@ -178,6 +180,9 @@ export const Text = {} as TextApi;
         return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
     }
     Text.key = key;
+    // One collator, made once: comparing with options builds a new one on every call, which a sort of hundreds of names feels.
+    const collator = new Intl.Collator(undefined, { sensitivity: "base" });
+    Text.compare = (a, b) => collator.compare(a, b);
     function assignOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void {
         if (value !== undefined)
             target[key] = value;
