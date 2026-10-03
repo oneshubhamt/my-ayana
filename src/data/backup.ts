@@ -43,10 +43,11 @@ const BACKUP_RECORD_SCHEMAS: Readonly<Record<UserStoreName, RecordSchema>> =
   Object.freeze({
     [STORES.trips]: { key: "id", required: ["id", "name", "kind", "startDate", "endDate", "timeZone", "createdAt", "updatedAt"], optional: [] },
     [STORES.inboxItems]: { key: "id", required: ["id", "content", "createdAt", "updatedAt"], optional: [] },
+    [STORES.corrections]: { key: "id", required: ["id", "text", "kind", "guessed", "createdAt"], optional: [] },
     [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note", "completedAt"] },
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
-    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity"] },
+    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity", "guessed"] },
     [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe", "toGet", "position"] },
     [STORES.people]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: ["phone", "email", "otherContact", "socialLink", "notes"] },
     [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote", "fromPlanId"] },
@@ -67,6 +68,7 @@ const BACKUP_TEXT_LIMITS: Readonly<
 > = Object.freeze({
   [STORES.trips]: { name: 120 },
   [STORES.inboxItems]: { content: 1200 },
+  [STORES.corrections]: { text: 1200, kind: 20, guessed: 20 },
   [STORES.workItems]: { title: 180, note: 1200 },
   [STORES.habits]: { title: 180 },
   [STORES.items]: { name: 140, category: 80 },
@@ -188,7 +190,9 @@ function fieldIsValid(
   if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt"].includes(field)) return isInstant(value);
   if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
   if (field === "timeZone") return isTimeZone(value);
-  if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "maybe", "toGet", "allDay"].includes(field)) return typeof value === "boolean";
+  // A correction's kinds are words the app reads (it ignores any it doesn't know), not flags.
+  if (store === STORES.corrections && (field === "kind" || field === "guessed")) return isNonEmptyText(value);
+  if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "guessed", "maybe", "toGet", "allDay"].includes(field)) return typeof value === "boolean";
   if (field === "budgetAmount") return isNonNegativeNumber(value);
   if (field === "amount") return isPositiveNumber(value);
   if (field === "position") return Number.isInteger(value) && Number(value) >= 0 && Number(value) < 100_000;

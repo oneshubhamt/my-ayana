@@ -30,6 +30,10 @@ describe("the + bar keeps what it understood, where it belongs", () => {
       assert.equal(expense.amount, 450);
       assert.equal(expense.occurredOn, "2026-09-30", "on the journey's local day");
     }],
+    ["₹450 taxi yesterday", async (app) => {
+      const [expense] = (await everything(app)).expenses;
+      assert.deepEqual([expense.amount, expense.note, expense.occurredOn], [450, "Taxi", "2026-09-29"]);
+    }],
     ["dinner at Mango Tree 8pm tomorrow", async (app, trip) => {
       const [event] = (await everything(app)).itineraryEvents;
       assert.equal(event.startsAt, "2026-10-01T14:30:00.000Z", "8 pm in Kolkata");
@@ -57,6 +61,11 @@ describe("the + bar keeps what it understood, where it belongs", () => {
       assert.deepEqual(people.map((person) => person.name), ["Lakshmi"]);
       assert.equal(encounters[0].place, "the homestay");
     }],
+    ["met Lakshmi yesterday at the temple", async (app) => {
+      const { people, encounters: [encounter] } = await everything(app);
+      assert.deepEqual(people.map((person) => person.name), ["Lakshmi"]);
+      assert.deepEqual([encounter.place, encounter.occurredAt], ["the temple", "2026-09-29T06:30:00.000Z"], "yesterday, at noon in Kolkata");
+    }],
     ["staying with Meera from thu to sat", async (app) => {
       const { people, itineraryEvents: [event] } = await everything(app);
       assert.deepEqual(people.map((person) => person.name), ["Meera"]);
@@ -82,6 +91,130 @@ describe("the + bar keeps what it understood, where it belongs", () => {
     await app.inbox.organize(waiting.id, { destination: "task", tripId: trip.id });
     assert.equal((await app.inbox.catalog()).items.length, 0);
     assert.deepEqual((await everything(app)).workItems.map((entry) => [entry.kind, entry.title]), [["task", "ask Meera about the night bus"]]);
+  });
+});
+
+describe("the + bar makes new kinds of things, where they belong", () => {
+  test("a new journey, from anywhere, with its days and its essentials", async () => {
+    const { app } = await journey();
+    await app.library.create({ name: "Passport", essential: true });
+    const outcome = await say(app, undefined, "new journey Goa 12-18 oct", now);
+    const goa = (await everything(app)).trips.find((trip) => trip.name === "Goa");
+    assert.deepEqual([goa.startDate, goa.endDate, goa.kind, outcome.tripId], ["2026-10-12", "2026-10-18", "short", goa.id]);
+    assert.deepEqual((await packingOf(app, goa.id)).entries.map((entry) => entry.item.name), ["Passport"], "essentials are on it, as from the journey editor");
+  });
+  test("a passport outlives journeys; a ticket belongs to the one in view", async () => {
+    const { app, trip } = await journey();
+    await say(app, trip.id, "passport Z1234567 expires 2031", now);
+    await say(app, trip.id, "PNR AB12C9 flight to Goa", now);
+    const { documents } = await everything(app);
+    const byTitle = Object.fromEntries(documents.map((document) => [document.title, document]));
+    assert.deepEqual([byTitle.Passport.reusable, byTitle.Passport.referenceNumber, byTitle.Passport.notes], [true, "Z1234567", "Expires 2031"]);
+    assert.deepEqual([byTitle["Flight to Goa"].reusable, byTitle["Flight to Goa"].tripId, byTitle["Flight to Goa"].kind], [false, trip.id, "ticket"]);
+  });
+  test("a habit kept is checked in for its day, not added again", async () => {
+    const { app, trip } = await journey();
+    await say(app, trip.id, "yoga daily", now);
+    await say(app, trip.id, "did yoga", now);
+    await say(app, trip.id, "yoga done yesterday", now);
+    const { habits, habitCheckIns } = await everything(app);
+    assert.equal(habits.length, 1);
+    assert.deepEqual(habitCheckIns.map((entry) => entry.date).sort(), ["2026-09-29", "2026-09-30"]);
+  });
+  test("a place visited, a budget, and a plan's reminder", async () => {
+    const { app, trip } = await journey();
+    await say(app, trip.id, "visited the Vittala temple yesterday", now);
+    await say(app, trip.id, "budget 20k", now);
+    await say(app, trip.id, "dinner 8pm tomorrow, remind me 30 min before", now);
+    const { places, placeVisits, tripMoneySettings, itineraryEvents } = await everything(app);
+    assert.deepEqual([places[0].name, placeVisits.length], ["The Vittala temple", 1]);
+    assert.equal(tripMoneySettings[0].budgetAmount, 20000);
+    assert.deepEqual([itineraryEvents[0].title, itineraryEvents[0].reminderMinutesBefore], ["Dinner", 30]);
+  });
+});
+
+describe("acting on what is kept: the right record, what changes, and undo", () => {
+  const context = { now, timeZone: "Asia/Kolkata" };
+  async function kept() {
+    const { app, trip } = await journey();
+    for (const line of ["charger", "phone charger", "laptop charger", "3 socks", "toothbrush", "₹450 taxi", "pay homestay ₹3200 on friday",
+      "dinner 8pm tomorrow", "call the bank tomorrow", "meet Ravi friday 5pm", "sunscreen"]) await say(app, trip.id, line, now);
+    const act = async (text) => {
+      const parsed = Application.parseAct(text, context);
+      return { parsed, candidates: await app.acts.candidates(parsed, trip.id, now) };
+    };
+    return { app, trip, act };
+  }
+  const without = (records) => JSON.stringify(records.map(({ updatedAt, ...rest }) => rest));
+
+  test("one match is the guess, with its change; undo puts everything back", async () => {
+    const { app, trip, act } = await kept();
+    const cases = [
+      ["packed toothbrush", "thing", { kind: "state", from: "need", to: "packed" }],
+      ["make socks 4", "thing", { kind: "quantity", from: 3, to: 4 }],
+      ["taxi was 500 not 450", "expense", { kind: "amount", from: 450, to: 500 }],
+      ["paid the homestay", "payable", { kind: "paid", amount: 3200 }],
+      ["met Ravi", "person", { kind: "met", plan: "Meet Ravi" }],
+      ["done: call the bank", "task", { kind: "done" }],
+      ["move dinner to 9pm", "plan", { kind: "when", from: "2026-10-01T20:00", to: "2026-10-01T21:00", allDay: false }],
+      ["remove sunscreen", "thing", { kind: "remove" }],
+      ["cancel dinner", "plan", { kind: "remove" }],
+      ["remove taxi", "expense", { kind: "remove" }],
+      ["remove homestay", "payable", { kind: "remove" }],
+      ["remove call the bank", "task", { kind: "remove" }],
+    ];
+    for (const [text, record, change] of cases) {
+      const before = await everything(app);
+      const { candidates } = await act(text);
+      assert.equal(candidates.length, 1, `${text}: one match`);
+      assert.deepEqual([candidates[0].record, candidates[0].change], [record, change], text);
+      const outcome = await app.acts.apply(candidates[0], trip.id, now);
+      assert.notDeepEqual(await everything(app), before, `${text}: something changed`);
+      await outcome.undo();
+      const after = await everything(app);
+      // Undo puts back the same records, with their own identities: only the time they were touched may differ.
+      for (const store of ["tripItems", "items", "expenses", "expenseCategories", "payables", "itineraryEvents", "workItems", "encounters"]) {
+        assert.equal(without(after[store]), without(before[store]), `${text}: ${store} exactly as they were`);
+      }
+    }
+  });
+
+  test("several matches are all offered; none, and nothing is", async () => {
+    const { act } = await kept();
+    const chargers = await act("packed charger");
+    assert.deepEqual(chargers.candidates.map((candidate) => candidate.name), ["Charger"], "the same words beat a word in common");
+    const many = await act("remove chargers");
+    assert.deepEqual(many.candidates.map((candidate) => candidate.name), ["Charger"]);
+    const both = await act("packed phone");
+    assert.deepEqual(both.candidates.map((candidate) => candidate.name), ["Phone charger"]);
+    const cables = await act("packed charg");
+    assert.deepEqual(cables.candidates.map((candidate) => candidate.name).sort(), ["Charger", "Laptop charger", "Phone charger"], "a part of a name matches each, and each is offered");
+    assert.deepEqual((await act("remove kite")).candidates, [], "nothing of yours: no act, the line reads as before");
+    assert.deepEqual((await act("met Meera")).candidates, [], "someone not expected is simply met, as before");
+  });
+});
+
+describe("the + bar answers questions from what is kept, and changes nothing", () => {
+  test("spending, a day, what's left, what's owed, to-dos and who's expected", async () => {
+    const { app, trip } = await journey();
+    for (const line of ["₹120 chai", "₹450 taxi", "₹300 lunch", "₹200 tea yesterday", "dinner 8pm tomorrow", "charger", "3 t-shirts",
+      "pay homestay ₹3200 on friday", "call the homestay tomorrow 6pm", "meet Ravi friday 5pm"]) await say(app, trip.id, line, now);
+    const before = await everything(app);
+    const answer = (ask) => app.journeys.answer(ask, trip.id, now);
+
+    const all = await answer({ kind: "spent" });
+    assert.deepEqual([all.total, all.count, all.categories[0]], [1070, 4, { name: "Food", amount: 620 }]);
+    assert.deepEqual([(await answer({ kind: "spent", on: "food" })).total, (await answer({ kind: "spent", on: "taxis" })).on], [620, "Transport"]);
+    assert.equal((await answer({ kind: "spent", day: "2026-09-29" })).total, 200, "only what was spent that day");
+    assert.deepEqual((await answer({ kind: "day", date: "2026-10-01" })).entries.map((entry) => entry.title), ["Call the homestay", "Dinner"], "in time order");
+    assert.equal((await answer({ kind: "day", date: "2026-09-29" })).past, true);
+    assert.deepEqual((await answer({ kind: "left" })).names.sort(), ["Charger", "T-shirts"]);
+    assert.equal((await answer({ kind: "owed" })).total, 3200);
+    assert.deepEqual((await answer({ kind: "todo" })).entries.map((entry) => entry.title), ["Call the homestay"]);
+    assert.deepEqual((await answer({ kind: "meeting" })).people.map((person) => person.name), ["Ravi"]);
+    assert.equal((await answer({ kind: "next" })).entry.title, "Call the homestay");
+
+    assert.deepEqual(await everything(app), before, "asking changed nothing");
   });
 });
 
@@ -479,6 +612,45 @@ describe("adding and removing", () => {
     assert.deepEqual(await everything(app), before, "refused, nothing changes");
     await app.money.deleteExpense(chai.id);
     assert.deepEqual((await everything(app)).expenseCategories.map((category) => category.name), ["Meals"], "with its last spending gone, Tea goes too");
+  });
+});
+
+describe("someone's number, said in the + bar", () => {
+  test("is kept with them: someone known is found again, anyone new is added, a detail becomes their note; no meeting is made", async () => {
+    const { app, trip } = await journey();
+    const first = await say(app, trip.id, "Lara hotel staff +91 98200 45123");
+    assert.match(first.label, /Lara/);
+    await say(app, trip.id, "Lara lara@hotel.com");
+    const people = (await app.people.catalog()).map((entry) => entry.person);
+    assert.equal(people.length, 1, "found again by name");
+    assert.deepEqual([people[0].name, people[0].phone, people[0].email, people[0].notes], ["Lara", "+91 98200 45123", "lara@hotel.com", "hotel staff"]);
+    assert.equal((await app.people.catalog())[0].encounterCount, 0, "a number is no meeting");
+  });
+});
+
+describe("learning from your corrections", () => {
+  test("a correction is kept, oldest first; a line kept as guessed is none; one or all can be let go, and given back", async () => {
+    const app = freshApp();
+    assert.equal(await app.corrections.record({ text: "dinner 8", kind: "event", guessed: "event" }), undefined, "kept as guessed: nothing to learn");
+    await app.corrections.record({ text: "  museum   2 tomorrow ", kind: "expense", guessed: "event" });
+    await app.corrections.record({ text: "visit the fort friday", kind: "task", guessed: "event" });
+    const kept = await app.corrections.list();
+    assert.deepEqual(kept.map(({ text, kind, guessed }) => [text, kind, guessed]), [["museum 2 tomorrow", "expense", "event"], ["visit the fort friday", "task", "event"]]);
+    const one = await app.corrections.remove(kept[0].id);
+    assert.equal((await app.corrections.list()).length, 1);
+    await app.corrections.restore([one]);
+    assert.deepEqual(await app.corrections.list(), kept, "given back exactly");
+    const all = await app.corrections.forget();
+    assert.deepEqual([all.length, (await app.corrections.list()).length], [2, 0]);
+    await app.corrections.restore(all);
+    assert.deepEqual(await app.corrections.list(), kept);
+  });
+  test("only the most recent are kept", async () => {
+    const app = freshApp();
+    for (let index = 0; index < Application.MOST_CORRECTIONS + 3; index += 1) await app.corrections.record({ text: `line ${index}`, kind: "task", guessed: "event" });
+    const kept = await app.corrections.list();
+    assert.equal(kept.length, Application.MOST_CORRECTIONS);
+    assert.equal(kept[0].text, "line 3", "the oldest went first");
   });
 });
 

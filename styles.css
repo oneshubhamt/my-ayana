@@ -865,6 +865,9 @@ body.is-dragging { -webkit-user-select: none; user-select: none; cursor: grabbin
 .icon--token { width: 13px; height: 13px; stroke-width: 2.4; }
 .token__qty { font-size: .78rem; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .token__at { display: grid; color: var(--ink-3); }
+/* Grouped for you, not surely: a faint question until it's moved or confirmed. */
+.token__guess { font-size: .72rem; font-weight: 600; color: var(--ink-3); opacity: .8; margin-left: -1px; }
+.token.is-done .token__guess { color: inherit; opacity: .6; }
 .token.is-done { background: var(--accent); color: var(--on-accent); box-shadow: none; }
 .token.is-done .token__mark { width: 13px; margin-right: 0; }
 .token.is-done .token__qty, .token.is-done .token__at { color: inherit; opacity: .75; }
@@ -894,6 +897,16 @@ body.is-dragging { -webkit-user-select: none; user-select: none; cursor: grabbin
 .page-form__legend span { padding: 1px 7px; border-radius: 6px; background: var(--paper-deep); color: var(--ink-2); font-weight: 600; white-space: nowrap; }
 .page-form__changes { flex: 1 1 140px; color: var(--ink-2); font-size: .88rem; }
 .sheet--page.is-removing .page-form__changes { color: var(--warn); }
+
+/* Check the guesses, sort the unsorted: one row a thing, its group beside it. */
+.guess-form { display: grid; gap: 14px; }
+.guess-list { display: grid; gap: 2px; max-height: 55vh; overflow-y: auto; }
+.guess-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 2px; border-bottom: 1px solid var(--line); }
+.guess-row:last-child { border-bottom: 0; }
+.guess-row__name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 550; }
+.guess-row select { flex: 0 1 46%; min-height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); padding: 0 8px; font: inherit; font-size: .9rem; }
+.guess-row__to { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: .9rem; white-space: nowrap; }
+.guess-row--tick input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 
 .things__all-done { display: flex; align-items: center; gap: 8px; color: var(--good); font-weight: 600; }
 
@@ -1097,6 +1110,16 @@ body.is-dragging { -webkit-user-select: none; user-select: none; cursor: grabbin
 
 .settings .card__title .icon { color: var(--accent); }
 .safety.is-attention { box-shadow: var(--shadow), inset 0 0 0 1.5px var(--accent-2); }
+
+/* Learning from your corrections: what it learned, the lines it remembers, and Forget. */
+.learned { display: grid; gap: 10px; margin-top: 12px; }
+.learned__sum { color: var(--ink-2); font-size: .95rem; margin-top: 10px; }
+.learned .learned__sum { margin-top: 0; }
+.learned__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.learned__line { display: flex; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--line); }
+.learned__text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.learned__kind { color: var(--ink-2); font-size: .9rem; white-space: nowrap; }
+.learned .btn { justify-self: start; }
 .snapshots { display: grid; }
 .snapshots li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
 .snapshots li + li { border-top: 1px solid var(--line); }
@@ -1381,6 +1404,16 @@ button.ledger__what { text-align: left; min-height: 44px; }
   background: var(--paper-deep); color: var(--ink-2); font-size: .8rem; font-weight: 600;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.capture-hint__or {
+  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px;
+  min-height: 36px; padding: 6px 12px; border-radius: 14px; text-align: left;
+  background: var(--paper-deep); color: var(--ink-2); font-size: .9rem;
+}
+.capture-hint__or-word { color: var(--accent); font-weight: 600; }
+.capture-hint__or strong { font-weight: 600; color: var(--ink); }
+.capture-hint__or small { color: var(--ink-3); }
+.capture-hint__picks { display: grid; gap: 6px; }
+.capture-hint__more { color: var(--ink-3); font-size: .8rem; padding: 0 4px; }
 .capture-hint__kinds { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 0 2px; }
 .capture-hint__kinds::-webkit-scrollbar { display: none; }
 .chip--kind { flex: 1 0 auto; justify-content: center; min-height: 34px; padding: 0 9px; gap: 4px; font-size: .8rem; }

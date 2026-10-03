@@ -5,7 +5,7 @@ import type { PersistedUserRecordMap } from "./records";
  * by the main app in the same browser. Move data across with a JSON backup.
  */
 export const DATABASE_NAME = "ayana";
-export const DATABASE_VERSION = 15;
+export const DATABASE_VERSION = 16;
 
 export const DATA_LIMITS = Object.freeze({
   moneyAmount: 1_000_000_000_000,
@@ -15,6 +15,7 @@ export const DATA_LIMITS = Object.freeze({
 export const STORES = Object.freeze({
   trips: "trips",
   inboxItems: "inboxItems",
+  corrections: "corrections",
   workItems: "workItems",
   habits: "habits",
   habitCheckIns: "habitCheckIns",
@@ -105,6 +106,7 @@ interface StoreDefinition {
 const STORE_DEFINITIONS: readonly StoreDefinition[] = [
   { name: STORES.trips, options: { keyPath: "id" } },
   { name: STORES.inboxItems, options: { keyPath: "id" } },
+  { name: STORES.corrections, options: { keyPath: "id" } },
   { name: STORES.workItems, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
   { name: STORES.habits, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
   {

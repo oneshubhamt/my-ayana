@@ -59,6 +59,10 @@ export class PreparationService {
         await this.repository.save(task);
         return task;
     }
+    /** Puts a removed to-do back exactly as it was, for undo. */
+    restore(record: PreparationRecord): Promise<void> {
+        return this.repository.save(record);
+    }
     delete(id: WorkItemId): Promise<void> {
         return this.repository.delete(id);
     }
@@ -124,6 +128,10 @@ export class TaskService {
         const task = Records.patch(existing, { completed, updatedAt: Records.now() });
         await this.repository.save(task);
         return task;
+    }
+    /** Puts a removed to-do back exactly as it was, for undo. */
+    restore(record: TaskRecord): Promise<void> {
+        return this.repository.save(record);
     }
     delete(id: WorkItemId): Promise<void> {
         return this.repository.delete(id);

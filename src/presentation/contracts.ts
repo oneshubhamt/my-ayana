@@ -1,6 +1,8 @@
 import type {
+    ActService,
   BackupService,
   CaptureService,
+  CorrectionService,
   DocumentService,
   GoalsHabitsService,
   PeopleService,
@@ -8,6 +10,7 @@ import type {
   HashRouter,
   InboxService,
   ItemLibraryService,
+  ThingGrouping,
   ItineraryService,
   JourneyService,
   MoneyService,
@@ -27,15 +30,20 @@ export interface AppDependencies {
     readonly router: HashRouter;
     readonly journeys: JourneyService;
     readonly capture: CaptureService;
+    /** Acting on what is already kept: "packed charger", "taxi was 500". */
+    readonly acts: ActService;
     readonly trips: TripService;
     readonly packing: PackingService;
     readonly library: ItemLibraryService;
+    readonly grouping: ThingGrouping;
     readonly money: MoneyService;
     readonly itinerary: ItineraryService;
     readonly tasks: TaskService;
     readonly preparation: PreparationService;
     readonly remember: RememberService;
     readonly inbox: InboxService;
+    /** Your corrections of the + bar, for *Learn from my corrections*. */
+    readonly corrections: CorrectionService;
     readonly backup: BackupService;
     readonly backupDestination: BackupDestination;
     readonly safety: SafetyNetService;

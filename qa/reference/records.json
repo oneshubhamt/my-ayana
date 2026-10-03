@@ -1,0 +1,439 @@
+{
+ "records": {
+  "things": [
+   "Phone charger",
+   "Laptop charger",
+   "Sunscreen",
+   "Toothbrush",
+   "Sunglasses",
+   "Swimsuit",
+   "Kurta"
+  ],
+  "spending": [
+   {
+    "text": "Taxi",
+    "amount": 450
+   },
+   {
+    "text": "Dinner at the shack",
+    "amount": 1800
+   }
+  ],
+  "payments": [
+   {
+    "text": "Homestay",
+    "amount": 4000
+   }
+  ],
+  "plans": [
+   {
+    "text": "Dinner",
+    "when": "2026-10-03T20:00"
+   },
+   {
+    "text": "Museum",
+    "when": "2026-10-02T12:00"
+   },
+   {
+    "text": "Ferry",
+    "when": "2026-10-03T09:00"
+   }
+  ],
+  "todos": [
+   "Call the bank",
+   "Renew insurance"
+  ],
+  "people": [
+   "Meera",
+   "Ravi",
+   "Lakshmi",
+   "Subham"
+  ],
+  "habits": [
+   "Yoga",
+   "Journal"
+  ]
+ },
+ "lines": [
+  {
+   "line": "packed the charger",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Phone charger",
+    "Laptop charger"
+   ]
+  },
+  {
+   "line": "packed the phone charger",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Phone charger"
+   ]
+  },
+  {
+   "line": "packed chargr",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Phone charger",
+    "Laptop charger"
+   ]
+  },
+  {
+   "line": "packed sunscrean",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Sunscreen"
+   ]
+  },
+  {
+   "line": "packed toothbursh",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Toothbrush"
+   ]
+  },
+  {
+   "line": "unpacked the swimsuit",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Swimsuit"
+   ]
+  },
+  {
+   "line": "remove sunglasses",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Sunglasses"
+   ]
+  },
+  {
+   "line": "remove the shades",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Sunglasses"
+   ]
+  },
+  {
+   "line": "rename kurta to white kurta",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Kurta"
+   ]
+  },
+  {
+   "line": "paid the homestay",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Homestay"
+   ]
+  },
+  {
+   "line": "paid homestay 4000",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Homestay"
+   ]
+  },
+  {
+   "line": "taxi was 500 not 450",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Taxi"
+   ]
+  },
+  {
+   "line": "the cab was 500",
+   "kinds": [
+    "act",
+    "expense"
+   ],
+   "targets": [
+    "Taxi"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
+  },
+  {
+   "line": "move dinner to 9pm",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Dinner"
+   ]
+  },
+  {
+   "line": "move the musuem to saturday",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Museum"
+   ]
+  },
+  {
+   "line": "shift ferry to 10am",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Ferry"
+   ]
+  },
+  {
+   "line": "cancel the ferry",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Ferry"
+   ]
+  },
+  {
+   "line": "cancel the boat",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Ferry"
+   ]
+  },
+  {
+   "line": "done: call the bank",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Call the bank"
+   ]
+  },
+  {
+   "line": "called the bank",
+   "kinds": [
+    "act",
+    "note"
+   ],
+   "targets": [
+    "Call the bank"
+   ]
+  },
+  {
+   "line": "finished renew insurance",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Renew insurance"
+   ]
+  },
+  {
+   "line": "insurance renewed",
+   "kinds": [
+    "act",
+    "note"
+   ],
+   "targets": [
+    "Renew insurance"
+   ]
+  },
+  {
+   "line": "did yoga",
+   "kinds": [
+    "act",
+    "rhythm"
+   ],
+   "targets": [
+    "Yoga"
+   ]
+  },
+  {
+   "line": "did my journal",
+   "kinds": [
+    "act",
+    "rhythm"
+   ],
+   "targets": [
+    "Journal"
+   ]
+  },
+  {
+   "line": "met Laxmi",
+   "kinds": [
+    "act",
+    "person"
+   ],
+   "targets": [
+    "Lakshmi"
+   ]
+  },
+  {
+   "line": "met Mira at the cafe",
+   "kinds": [
+    "act",
+    "person"
+   ],
+   "targets": [
+    "Meera"
+   ]
+  },
+  {
+   "line": "met Shubham",
+   "kinds": [
+    "act",
+    "person"
+   ],
+   "targets": [
+    "Subham"
+   ]
+  },
+  {
+   "line": "dinner with Meera tomorrow 8",
+   "kinds": [
+    "person"
+   ],
+   "targets": [
+    "Meera"
+   ]
+  },
+  {
+   "line": "meet ravi at 5",
+   "kinds": [
+    "person"
+   ],
+   "targets": [
+    "Ravi"
+   ]
+  },
+  {
+   "line": "call Ravi",
+   "kinds": [
+    "task"
+   ],
+   "targets": [
+    "Ravi"
+   ]
+  },
+  {
+   "line": "Ravi's number 9876543210",
+   "kinds": [
+    "person"
+   ],
+   "targets": [
+    "Ravi"
+   ]
+  },
+  {
+   "line": "bought sunscreen 350",
+   "kinds": [
+    "expense"
+   ],
+   "targets": [
+    "Sunscreen"
+   ]
+  },
+  {
+   "line": "sunscreen ₹350",
+   "kinds": [
+    "expense"
+   ],
+   "targets": [
+    "Sunscreen"
+   ]
+  },
+  {
+   "line": "buy sunscreen",
+   "kinds": [
+    "task",
+    "thing"
+   ],
+   "targets": [
+    "Sunscreen"
+   ],
+   "why": "two independent labellings disagreed; both readings are fair"
+  },
+  {
+   "line": "lost my sunglasses",
+   "kinds": [
+    "note",
+    "act"
+   ],
+   "targets": [
+    "Sunglasses"
+   ]
+  },
+  {
+   "line": "found the phone charger",
+   "kinds": [
+    "note",
+    "act"
+   ],
+   "targets": [
+    "Phone charger"
+   ]
+  },
+  {
+   "line": "Meera loved the museum",
+   "kinds": [
+    "note"
+   ],
+   "targets": [
+    "Meera",
+    "Museum"
+   ]
+  },
+  {
+   "line": "dinner at the shack was 2000 not 1800",
+   "kinds": [
+    "act"
+   ],
+   "targets": [
+    "Dinner at the shack"
+   ]
+  },
+  {
+   "line": "skip yoga today",
+   "kinds": [
+    "act",
+    "rhythm",
+    "note"
+   ],
+   "targets": [
+    "Yoga"
+   ]
+  },
+  {
+   "line": "couldn't do yoga today",
+   "kinds": [
+    "note",
+    "rhythm",
+    "act"
+   ],
+   "targets": [
+    "Yoga"
+   ]
+  }
+ ]
+}

@@ -14,19 +14,23 @@
 
 | Where | What it covers |
 | --- | --- |
-| `capture.test.mjs` | What the + bar understands, phrase by phrase; that any text is read as one of its kinds, or as nothing without a letter or digit, and never throws |
+| `capture.test.mjs` | The first, rule-based reader (kept, isolated, to compare against; reached through `FirstReader`), and the reading builders it shares with the lattice: what it understands, phrase by phrase, and which lines are questions or jumps; that any text is read as one of its kinds, or as nothing without a letter or digit, never throws, and can be kept as any kind; and that every line in `reference/phrases.json` reads exactly as recorded |
+| `reader.test.mjs` | The lattice reader, stage by stage: tokens, each scanner on its own (days, numbers and their evidence, word forms, line shapes), the laws every lattice keeps, the passes checked against brute force, entropy, the details, the tolerance and made-up-word laws, and the labelled lines in `reference/labelled.json`, on which the lattice engine must never be worse than the rules engine |
 | `journey.test.mjs` | The read models: moments and what a tap means (all 24 cases), belongings, readiness, the timeline and who is expected, each part at a glance, money, trip-local time and the calendar |
 | `services.test.mjs` | What you do, through the real services: the + bar's lines landing where they belong, filling and ticking things, the written list (a round trip), plans and people, money, the inbox and home, adding and removing (16 kinds), and what is refused |
 | `data.test.mjs` | Keeping data safe: the database's shape, all-or-nothing writes under injected failures, deleting a journey, remembered reads, backups (any journey restores exactly; damaged files change nothing), the safety net |
 | `screens.test.mjs` | Helpers the screens rely on: saves in turn, links, the spring's easing |
-| `architecture.test.mjs` | Layer boundaries, strictness, the direct-file contract |
+| `architecture.test.mjs` | Layer boundaries (and the reader's own layers, with the first reader isolated), strictness, the direct-file contract |
 | `browser/things.mjs` | Your things and a journey's belongings: library, taps, holds and carrying, the written page, the sweep, setting off |
 | `browser/journey.mjs` | The + bar, plans and money, every part of the journey, people in plans, the last day, editing, deleting and copying journeys, all journeys, the inbox and the guide |
 | `browser/data.mjs` | Reload, a backup file saved and restored, going back to a snapshot, Settings, unknown links |
 | `browser/devices.mjs` | Every main page fits phone, tablet and desktop; every control on every screen and sheet has a name; wider layouts; touch, mouse and keyboard; the shortcut |
 | `browser/motion.mjs` | Motion that explains: a tick springs (and only a tick), moves settle with a slight overshoot, a journey's cards arrive the first time it is entered from Home and within the page transition; none of it with reduced motion |
 | `browser/looks.mjs` | Reference screenshots of the scenes that carry Ayana's character |
-| `perf/budgets.mjs` | Performance with the CPU slowed 4× |
+| `perf/budgets.mjs` | Performance with the CPU slowed 4×: taps, changing page, opening the app, and typing into the + bar on a journey of 1,000 records |
+| `grouping.test.mjs` | Things grouped for you, against `reference/groups.json` (ours) and `reference/groups-heldout.json` (written blind): the starter groups, far more right than the keyword table, rarely wrong without asking; your groups first; neighbours; switched off. Runs of things cut into things; guesses checked and unsorted things sorted; the + bar one line |
+| `perf/reader.mjs` | The + bar's reader, a keystroke at a time, with 1,000 and 10,000 records |
+| `learn.mjs` | Not a test: fits the reader's cost table to the labelled lines (5-fold cross-validated) and calibrates it; `--write` ships it to `src/application/lattice/learned.ts` |
 | `coverage.mjs` | Coverage of the rules, per source file, with a ratchet floor |
 | `support/` | `app.mjs` (the app over in-memory IndexedDB), `indexeddb.mjs`, `property.mjs` (laws), `browser.mjs` (driving Chromium), `seed.mjs` (journeys to start from) |
 
@@ -37,6 +41,8 @@
 - Anything about **keeping data**: `data.test.mjs`.
 - Something only a **browser** shows (layout, a gesture, the page's own storage): a scenario in `browser/`, starting from a seed (`seed.mjs`) rather than clicking its way there. Check what is stored with `page.stored()` where it matters.
 - A change to **how Ayana looks**: the reference screenshots will say so; accept it deliberately.
+- A change to **how a line is read**: `reference/phrases.json` will say so, phrase by phrase; accept it deliberately with `AYANA_UPDATE_REFERENCES=1 npm test` and read the diff. A new phrase worth keeping goes in the file with only its words.
+- `reference/labelled.json` holds the kinds each line may rightly be read as, decided by reasoning rather than copied from either engine; `reference/records.json` lines that name a fixed set of records; `reference/heldout.json` and `reference/heldout-personas.json` lines written blind (half the persona lines, at odd places, are a development set that may be read; the rest are measured and never tuned on: don't read them to fix a misreading). Change a label only with a reason, and never to make a reader pass. `npm run qa:reader` prints how both engines read them all, by set, kind, style and rewriting.
 
 ## Commands
 

@@ -126,7 +126,7 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
                         toast(`${current.item.name} removed`, {
                             label: "Undo",
                             run: async () => {
-                                await context.deps.packing.addItems(current.tripItem.tripId, [current.item.id]);
+                                await context.deps.packing.restoreTripItem(current.tripItem);
                                 await onChange();
                             },
                         });

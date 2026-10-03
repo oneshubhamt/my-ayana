@@ -37,8 +37,11 @@ export function trusted(markup: string): SafeHtml {
 }
 
 export function reducedMotion(): boolean {
-    return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    // One query, asked once: its answer stays live as the setting changes.
+    motionQuery ??= window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    return motionQuery?.matches ?? false;
 }
+let motionQuery: MediaQueryList | undefined;
 
 // ---------------------------------------------------------------- morph
 
@@ -159,10 +162,12 @@ type Offset = { readonly x: number; readonly y: number };
 const STILL: Offset = { x: 0, y: 0 };
 
 function play(root: Element, before: Map<string, DOMRect>): void {
-    const viewport = window.innerHeight;
-    const offscreen = (rect: DOMRect) => rect.bottom < -80 || rect.top > viewport + 80;
     // Every new place is read before anything starts moving, so no reading includes a parent's motion.
     const elements = [...root.querySelectorAll<HTMLElement>("[data-key]")];
+    // Nothing that moves, nothing to read: reading the page's size or a place would make the browser lay it out first.
+    if (!elements.length) return;
+    const viewport = window.innerHeight;
+    const offscreen = (rect: DOMRect) => rect.bottom < -80 || rect.top > viewport + 80;
     const after = elements.map((element) => element.getBoundingClientRect());
     // Where each keyed element appears to start, including what its keyed ancestors carry it by.
     const start = new Map<Element, Offset>();

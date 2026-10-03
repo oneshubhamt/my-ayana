@@ -23,7 +23,7 @@ import type {
   Item,
 } from "../domain";
 import type { TripSnapshot } from "./contracts";
-import { Completion, ItemCategories, Temporal } from "./foundation";
+import { Completion, ItemCategories, Temporal, Text } from "./foundation";
 import type {
   GoalRecord,
   GoalsHabitsCatalog,
@@ -77,7 +77,7 @@ export interface TripSelectorsApi {
 const FAR_FUTURE_INSTANT = "9999-12-31T23:59:59.999Z";
 const FAR_FUTURE_DATE = "9999-12-31";
 
-const byText = (a: string, b: string): number => a.localeCompare(b, undefined, { sensitivity: "base" });
+const byText = Text.compare;
 const openFirst = (a: { readonly completed: boolean }, b: { readonly completed: boolean }): number =>
     a.completed === b.completed ? 0 : a.completed ? 1 : -1;
 const byName = <T extends { readonly name: string; readonly id: string }>(a: T, b: T): number => byText(a.name, b.name) || a.id.localeCompare(b.id);

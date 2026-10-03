@@ -1,0 +1,7069 @@
+{
+  "items": [
+    {
+      "item": "diapers",
+      "groups": [
+        "Baby & kids"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "baby wipes",
+      "groups": [
+        "Baby & kids",
+        "Toiletries"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "sippy cup",
+      "groups": [
+        "Baby & kids",
+        "Kitchen"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "feeding bottle",
+      "groups": [
+        "Baby & kids",
+        "Kitchen"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "cerelac",
+      "groups": [
+        "Baby & kids",
+        "Food & snacks"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "kids crayons",
+      "groups": [
+        "Baby & kids",
+        "Books & stationery"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "colouring books",
+      "groups": [
+        "Baby & kids",
+        "Books & stationery"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "teddy bear",
+      "groups": [
+        "Baby & kids"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "stroller",
+      "groups": [
+        "Baby & kids"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "baby carrier",
+      "groups": [
+        "Baby & kids"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "rash cream",
+      "groups": [
+        "Baby & kids",
+        "Medicines"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "kids tshirts",
+      "groups": [
+        "Clothing",
+        "Baby & kids"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "frocks",
+      "groups": [
+        "Clothing",
+        "Baby & kids"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "kids sandals",
+      "groups": [
+        "Footwear",
+        "Baby & kids"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "baby powder",
+      "groups": [
+        "Baby & kids",
+        "Toiletries"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "calpol",
+      "groups": [
+        "Medicines",
+        "Baby & kids"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "gripe water",
+      "groups": [
+        "Baby & kids",
+        "Medicines"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "ors sachets",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "thermometer",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "ipad for kids",
+      "groups": [
+        "Electronics",
+        "Baby & kids"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "headphnes",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "uno cards",
+      "groups": [
+        "Baby & kids",
+        "Miscellaneous"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "snacks for kids",
+      "groups": [
+        "Food & snacks",
+        "Baby & kids"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "biscuts",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "juice boxes",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "tiffin box",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "hand sanitizer",
+      "groups": [
+        "Toiletries",
+        "Medicines"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "sunscreen",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "swimsuits",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "arm floaties",
+      "groups": [
+        "Baby & kids",
+        "Outdoors & sport"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "train tickets",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "diaper bag",
+      "groups": [
+        "Baby & kids",
+        "Bags & organisers"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "baby blanket",
+      "groups": [
+        "Baby & kids",
+        "Bedding & linen"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "toys for cousins",
+      "groups": [
+        "Gifts",
+        "Baby & kids"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "zip pouches",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "trekking poles",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "trekking shoes",
+      "groups": [
+        "Footwear",
+        "Outdoors & sport"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "woolen socks",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "thermls",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "fleece jacket",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "down jacket",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "rain poncho",
+      "groups": [
+        "Clothing",
+        "Outdoors & sport"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "gaiters",
+      "groups": [
+        "Outdoors & sport",
+        "Footwear"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "headlamp",
+      "groups": [
+        "Outdoors & sport",
+        "Electronics"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "extra batteries",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "power bank",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "sleeping bag",
+      "groups": [
+        "Outdoors & sport",
+        "Bedding & linen"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "diamox",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "crepe bandage",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "blister plasters",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "glucon d",
+      "groups": [
+        "Food & snacks",
+        "Medicines"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "dry fruits",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "energy bars",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "thermos",
+      "groups": [
+        "Kitchen",
+        "Outdoors & sport"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "sunglases",
+      "groups": [
+        "Accessories"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "balaclava",
+      "groups": [
+        "Clothing",
+        "Accessories"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "gloves",
+      "groups": [
+        "Clothing",
+        "Accessories"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "buff",
+      "groups": [
+        "Accessories",
+        "Clothing"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "rucksack",
+      "groups": [
+        "Bags & organisers",
+        "Outdoors & sport"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "rain cover for bag",
+      "groups": [
+        "Bags & organisers",
+        "Outdoors & sport"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "quick dry towel",
+      "groups": [
+        "Toiletries",
+        "Outdoors & sport"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "lip balm",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "toilet paper",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "water purification tablets",
+      "groups": [
+        "Outdoors & sport",
+        "Medicines"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "permits",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "id proof",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "whistle",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "first aid kit",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "knee support",
+      "groups": [
+        "Medicines",
+        "Outdoors & sport"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "dry bags",
+      "groups": [
+        "Bags & organisers",
+        "Outdoors & sport"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "microspikes",
+      "groups": [
+        "Outdoors & sport",
+        "Footwear"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "trek pants",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "small change",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "trek"
+    },
+    {
+      "item": "laptop",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "laptop chargr",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "mouse",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "hdmi adapter",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "presentation clicker",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "business cards",
+      "groups": [
+        "Documents & money",
+        "Books & stationery"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "blazer",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "formal shirts",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "trousrs",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "ties",
+      "groups": [
+        "Accessories",
+        "Clothing"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "belt",
+      "groups": [
+        "Accessories"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "cufflinks",
+      "groups": [
+        "Accessories"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "formal shoes",
+      "groups": [
+        "Footwear"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "shoe polish",
+      "groups": [
+        "Footwear",
+        "Laundry & cleaning"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "watch",
+      "groups": [
+        "Accessories"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "perfume",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "deo",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "shaving kit",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "notepad",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "pens",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "card holder",
+      "groups": [
+        "Documents & money",
+        "Accessories"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "laptop bag",
+      "groups": [
+        "Bags & organisers",
+        "Electronics"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "passport",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "boarding pass",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "forex card",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "hotel booking printout",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "travel adapter",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "noise cancelling headphones",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "iron",
+      "groups": [
+        "Laundry & cleaning",
+        "Electronics"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "garment bag",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "pantoprazole",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "eye mask",
+      "groups": [
+        "Accessories",
+        "Bedding & linen"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "corporate gifts",
+      "groups": [
+        "Gifts"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "reading glasses",
+      "groups": [
+        "Accessories"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "lint roller",
+      "groups": [
+        "Laundry & cleaning"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "document folder",
+      "groups": [
+        "Documents & money",
+        "Bags & organisers"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "agarbatti",
+      "groups": [
+        "Miscellaneous"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "diya",
+      "groups": [
+        "Miscellaneous"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "kumkum",
+      "groups": [
+        "Miscellaneous"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "rudraksha mala",
+      "groups": [
+        "Accessories",
+        "Miscellaneous"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "chunri for mata",
+      "groups": [
+        "Miscellaneous",
+        "Gifts"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "shawl",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "dhoti",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "saree",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "gamcha",
+      "groups": [
+        "Toiletries",
+        "Clothing"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "slipers",
+      "groups": [
+        "Footwear"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "chappels",
+      "groups": [
+        "Footwear"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "raincoat",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "walking stick",
+      "groups": [
+        "Accessories",
+        "Outdoors & sport"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "torch",
+      "groups": [
+        "Electronics",
+        "Outdoors & sport"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "dry snacks",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "theplas",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "khakhra",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "chikki",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "makhana",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "copper lota",
+      "groups": [
+        "Kitchen",
+        "Miscellaneous"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "steel glass",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "cash for donations",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "yatra registration slip",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "helicopter tickets",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "adhar card",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "bp medicins",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "vaseline",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "prasad dabba",
+      "groups": [
+        "Kitchen",
+        "Gifts"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "bhagavad gita",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "hanuman chalisa book",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "japa mala",
+      "groups": [
+        "Miscellaneous",
+        "Accessories"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "woolen monkey cap",
+      "groups": [
+        "Clothing",
+        "Accessories"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "odomos",
+      "groups": [
+        "Toiletries",
+        "Medicines"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "sling bag",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "plastic bags",
+      "groups": [
+        "Bags & organisers",
+        "Miscellaneous"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "umbrela",
+      "groups": [
+        "Accessories",
+        "Miscellaneous"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "ganga jal bottle",
+      "groups": [
+        "Miscellaneous",
+        "Kitchen"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "bedsheats",
+      "groups": [
+        "Bedding & linen"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "pillow",
+      "groups": [
+        "Bedding & linen"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "pillow covers",
+      "groups": [
+        "Bedding & linen"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "mattress protector",
+      "groups": [
+        "Bedding & linen"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "razai",
+      "groups": [
+        "Bedding & linen"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "dohar",
+      "groups": [
+        "Bedding & linen"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "blanket",
+      "groups": [
+        "Bedding & linen"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "extention board",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "earphones",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "textbooks",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "notebooks",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "stapler",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "calculator",
+      "groups": [
+        "Electronics",
+        "Books & stationery"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "marksheets",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "admission letter",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "passport photos",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "pan card",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "pressure cooker",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "induction stove",
+      "groups": [
+        "Kitchen",
+        "Electronics"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "plates",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "kadhai",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "masala box",
+      "groups": [
+        "Kitchen",
+        "Food & snacks"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "pickle",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "maggi",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "bucket",
+      "groups": [
+        "Laundry & cleaning",
+        "Toiletries"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "bathroom mug",
+      "groups": [
+        "Toiletries",
+        "Laundry & cleaning"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "hangers",
+      "groups": [
+        "Laundry & cleaning"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "detergnt",
+      "groups": [
+        "Laundry & cleaning"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "clothes pegs",
+      "groups": [
+        "Laundry & cleaning"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "dustbin bags",
+      "groups": [
+        "Laundry & cleaning",
+        "Bags & organisers"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "padlock",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "wardrobe organiser",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "suitcase",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "jeans",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "hoodies",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "sports shoes",
+      "groups": [
+        "Footwear",
+        "Outdoors & sport"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "cricket bat",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "mosquito net",
+      "groups": [
+        "Bedding & linen",
+        "Outdoors & sport"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "all out machine",
+      "groups": [
+        "Toiletries",
+        "Electronics"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "visa",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "passport copies",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "travel insurence",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "international driving permit",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "sim card",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "universal adapter",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "voltage converter",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "winter coat",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "thermal innerwear",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "spices",
+      "groups": [
+        "Food & snacks",
+        "Kitchen"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "masala packets",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "instant poha",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "mtr ready to eat",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "rice cooker",
+      "groups": [
+        "Kitchen",
+        "Electronics"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "tawa",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "belan",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "tupperware",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "steel tiffin",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "prescription copies",
+      "groups": [
+        "Medicines",
+        "Documents & money"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "regular medicines",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "contact lenses",
+      "groups": [
+        "Toiletries",
+        "Accessories"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "contact lens solution",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "spectacls",
+      "groups": [
+        "Accessories"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "kindle",
+      "groups": [
+        "Books & stationery",
+        "Electronics"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "gifts for hosts",
+      "groups": [
+        "Gifts"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "mithai box",
+      "groups": [
+        "Gifts",
+        "Food & snacks"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "souvenirs from india",
+      "groups": [
+        "Gifts"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "handicrafts",
+      "groups": [
+        "Gifts"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "compact umbrella",
+      "groups": [
+        "Accessories",
+        "Miscellaneous"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "backpack",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "vacuum bags",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "packing cubes",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "laundry bag",
+      "groups": [
+        "Bags & organisers",
+        "Laundry & cleaning"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "hair oil",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "shampo",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "hair dryer",
+      "groups": [
+        "Electronics",
+        "Toiletries"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "nail cutter",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "spare cooker whistle",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "stay abroad"
+    },
+    {
+      "item": "bikini",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "swim trunks",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "shorts",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "sarong",
+      "groups": [
+        "Clothing",
+        "Accessories"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "kaftan",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "flip flops",
+      "groups": [
+        "Footwear"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "aloe vera gel",
+      "groups": [
+        "Toiletries",
+        "Medicines"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "after sun lotion",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "sunhat",
+      "groups": [
+        "Accessories",
+        "Clothing"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "snorkel",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "goggels",
+      "groups": [
+        "Outdoors & sport",
+        "Accessories"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "beach towel",
+      "groups": [
+        "Toiletries",
+        "Outdoors & sport"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "beach mat",
+      "groups": [
+        "Outdoors & sport",
+        "Bedding & linen"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "waterproof phone pouch",
+      "groups": [
+        "Bags & organisers",
+        "Electronics"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "gopro",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "bluetooth speaker",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "novel",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "paperback",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "chips",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "cooler box",
+      "groups": [
+        "Kitchen",
+        "Outdoors & sport"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "frisbee",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "volleyball",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "sand toys",
+      "groups": [
+        "Baby & kids",
+        "Outdoors & sport"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "tote bag",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "anklet",
+      "groups": [
+        "Accessories"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "earrings",
+      "groups": [
+        "Accessories"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "cover up",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "mosquito coil",
+      "groups": [
+        "Miscellaneous",
+        "Toiletries"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "electral",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "sunburn cream",
+      "groups": [
+        "Medicines",
+        "Toiletries"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "beach umbrella",
+      "groups": [
+        "Outdoors & sport",
+        "Accessories"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "linen shirt",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "beach holiday"
+    },
+    {
+      "item": "snow boots",
+      "groups": [
+        "Footwear"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "ski jacket",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "thermal leggings",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "woollen sweater",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "muffler",
+      "groups": [
+        "Accessories",
+        "Clothing"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "earmuffs",
+      "groups": [
+        "Accessories"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "hand warmers",
+      "groups": [
+        "Outdoors & sport",
+        "Accessories"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "moisturisr",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "nivea",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "vicks",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "strepsils",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "cough syrup",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "hot water bag",
+      "groups": [
+        "Bedding & linen",
+        "Medicines"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "flask",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "instant soup",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "tea bags",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "coffee sachets",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "ski goggles",
+      "groups": [
+        "Outdoors & sport",
+        "Accessories"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "waterproof gloves",
+      "groups": [
+        "Clothing",
+        "Outdoors & sport"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "tripod",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "camera batteries",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "memory card",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "woolen stockings",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "stole",
+      "groups": [
+        "Accessories",
+        "Clothing"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "fleece blanket",
+      "groups": [
+        "Bedding & linen"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "electric blanket",
+      "groups": [
+        "Bedding & linen",
+        "Electronics"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "petroleum jelly",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "beanie",
+      "groups": [
+        "Clothing",
+        "Accessories"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "cold cream",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "snow chains",
+      "groups": [
+        "Miscellaneous",
+        "Outdoors & sport"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "cetirizine",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "woolen caps",
+      "groups": [
+        "Clothing",
+        "Accessories"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "camera",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "snow trip"
+    },
+    {
+      "item": "lehenga",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "sherwani",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "kurta pyjama",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "dupatta",
+      "groups": [
+        "Clothing",
+        "Accessories"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "silk sarees",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "blouse",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "petticoat",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "jootis",
+      "groups": [
+        "Footwear"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "mojaris",
+      "groups": [
+        "Footwear"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "heels",
+      "groups": [
+        "Footwear"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "bangles",
+      "groups": [
+        "Accessories"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "jewellery box",
+      "groups": [
+        "Accessories",
+        "Bags & organisers"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "necklace set",
+      "groups": [
+        "Accessories"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "safety pins",
+      "groups": [
+        "Miscellaneous",
+        "Accessories"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "makeup kit",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "kajal",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "lipstik",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "nail polish",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "hair pins",
+      "groups": [
+        "Toiletries",
+        "Accessories"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "mehendi cones",
+      "groups": [
+        "Miscellaneous",
+        "Toiletries"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "shagun envelopes",
+      "groups": [
+        "Gifts",
+        "Documents & money"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "gift hampers",
+      "groups": [
+        "Gifts"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "dry fruit boxes",
+      "groups": [
+        "Gifts",
+        "Food & snacks"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "return gifts",
+      "groups": [
+        "Gifts"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "invitation card",
+      "groups": [
+        "Documents & money",
+        "Miscellaneous"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "garment steamer",
+      "groups": [
+        "Laundry & cleaning",
+        "Electronics"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "shapewear",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "clutch",
+      "groups": [
+        "Accessories",
+        "Bags & organisers"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "potli bag",
+      "groups": [
+        "Accessories",
+        "Bags & organisers"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "safa",
+      "groups": [
+        "Clothing",
+        "Accessories"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "attar",
+      "groups": [
+        "Toiletries",
+        "Gifts"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "sewing kit",
+      "groups": [
+        "Miscellaneous",
+        "Laundry & cleaning"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "ring light",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "nehru jacket",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "silver coins",
+      "groups": [
+        "Gifts"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "wedding gift",
+      "groups": [
+        "Gifts"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "gift wrap",
+      "groups": [
+        "Gifts",
+        "Books & stationery"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "kaju katli",
+      "groups": [
+        "Food & snacks",
+        "Gifts"
+      ],
+      "persona": "family wedding"
+    },
+    {
+      "item": "travel backpack",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "hostel padlock",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "microfibre towel",
+      "groups": [
+        "Toiletries",
+        "Outdoors & sport"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "earplugs",
+      "groups": [
+        "Accessories",
+        "Toiletries"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "money belt",
+      "groups": [
+        "Documents & money",
+        "Bags & organisers"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "usd cash",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "visa on arrival form",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "hostel booking",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "mosquito repellent",
+      "groups": [
+        "Toiletries",
+        "Medicines"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "malaria tablets",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "imodium",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "electrolyte sachets",
+      "groups": [
+        "Medicines",
+        "Food & snacks"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "dry shampoo",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "travel bottles",
+      "groups": [
+        "Toiletries",
+        "Bags & organisers"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "toiletry bag",
+      "groups": [
+        "Bags & organisers",
+        "Toiletries"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "quick dry shorts",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "elephant pants",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "sandals",
+      "groups": [
+        "Footwear"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "crocs",
+      "groups": [
+        "Footwear"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "floaters",
+      "groups": [
+        "Footwear"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "rain jackt",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "spare phone",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "powerbank",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "e-reader",
+      "groups": [
+        "Books & stationery",
+        "Electronics"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "journal",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "travel guide book",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "cable lock",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "light scarf",
+      "groups": [
+        "Accessories",
+        "Clothing"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "sleeping liner",
+      "groups": [
+        "Bedding & linen",
+        "Outdoors & sport"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "inflatable pillow",
+      "groups": [
+        "Bedding & linen",
+        "Accessories"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "water filter bottle",
+      "groups": [
+        "Kitchen",
+        "Outdoors & sport"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "spork",
+      "groups": [
+        "Kitchen",
+        "Outdoors & sport"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "instant noodles",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "protein bars",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "photocopies",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "ziplocks",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "chocolates for hostel friends",
+      "groups": [
+        "Gifts",
+        "Food & snacks"
+      ],
+      "persona": "backpacking"
+    },
+    {
+      "item": "neck pillow",
+      "groups": [
+        "Bedding & linen",
+        "Accessories"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "bp machine",
+      "groups": [
+        "Medicines",
+        "Electronics"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "glucometer",
+      "groups": [
+        "Medicines",
+        "Electronics"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "test strips",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "insulin",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "insulin cooling pouch",
+      "groups": [
+        "Medicines",
+        "Bags & organisers"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "metformin",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "ecosprin",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "pill organiser",
+      "groups": [
+        "Medicines",
+        "Bags & organisers"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "hearing aid",
+      "groups": [
+        "Medicines",
+        "Accessories"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "hearing aid batteries",
+      "groups": [
+        "Electronics",
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "denture box",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "denture cleaning tablets",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "knee brace",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "volini",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "moov",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "isabgol",
+      "groups": [
+        "Medicines",
+        "Food & snacks"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "digene",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "doctors letter",
+      "groups": [
+        "Documents & money",
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "medical reports",
+      "groups": [
+        "Documents & money",
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "senior citizen id",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "cardigan",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "sweter",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "cotton sarees",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "lungi",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "slip on shoes",
+      "groups": [
+        "Footwear"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "diabetic socks",
+      "groups": [
+        "Clothing",
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "adult diapers",
+      "groups": [
+        "Toiletries",
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "handkerchiefs",
+      "groups": [
+        "Accessories",
+        "Clothing"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "sugar free biscuits",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "marie biscuits",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "roasted chana",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "small flask",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "night lamp",
+      "groups": [
+        "Electronics",
+        "Miscellaneous"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "chyawanprash",
+      "groups": [
+        "Food & snacks",
+        "Medicines"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "keypad phone",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "phone charger",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "sweets for grandchildren",
+      "groups": [
+        "Gifts",
+        "Food & snacks"
+      ],
+      "persona": "elderly parents"
+    },
+    {
+      "item": "car documents",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "driving licence",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "rc book",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "puc certificate",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "fastag",
+      "groups": [
+        "Documents & money",
+        "Miscellaneous"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "car charger",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "aux cable",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "phone holder",
+      "groups": [
+        "Electronics",
+        "Accessories"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "car air freshener",
+      "groups": [
+        "Miscellaneous"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "jumper cables",
+      "groups": [
+        "Miscellaneous"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "tyre inflator",
+      "groups": [
+        "Miscellaneous",
+        "Electronics"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "tissue box",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "microfiber cloth",
+      "groups": [
+        "Laundry & cleaning"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "garbage bags",
+      "groups": [
+        "Laundry & cleaning",
+        "Bags & organisers"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "ice box",
+      "groups": [
+        "Kitchen",
+        "Outdoors & sport"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "namkeen",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "aloo bhujia",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "sandwiches",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "paper plates",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "paper cups",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "disposable spoons",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "polarised sunglasses",
+      "groups": [
+        "Accessories"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "baseball cap",
+      "groups": [
+        "Accessories",
+        "Clothing"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "travel pillow",
+      "groups": [
+        "Bedding & linen",
+        "Accessories"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "car blanket",
+      "groups": [
+        "Bedding & linen"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "avomine",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "wet wipes",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "flashlight",
+      "groups": [
+        "Electronics",
+        "Outdoors & sport"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "road atlas",
+      "groups": [
+        "Books & stationery",
+        "Miscellaneous"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "car vacuum",
+      "groups": [
+        "Laundry & cleaning",
+        "Electronics"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "bungee cords",
+      "groups": [
+        "Miscellaneous",
+        "Outdoors & sport"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "duct tape",
+      "groups": [
+        "Miscellaneous"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "loose change for tolls",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "first aid box",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "kids activity books",
+      "groups": [
+        "Baby & kids",
+        "Books & stationery"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "car seat for baby",
+      "groups": [
+        "Baby & kids"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "tent",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "tent pegs",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "camping chair",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "camp stove",
+      "groups": [
+        "Kitchen",
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "gas canister",
+      "groups": [
+        "Kitchen",
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "lighter",
+      "groups": [
+        "Outdoors & sport",
+        "Kitchen"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "matchbox",
+      "groups": [
+        "Kitchen",
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "mess tin",
+      "groups": [
+        "Kitchen",
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "rope",
+      "groups": [
+        "Outdoors & sport",
+        "Miscellaneous"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "tarp",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "sleeping mat",
+      "groups": [
+        "Outdoors & sport",
+        "Bedding & linen"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "air mattress",
+      "groups": [
+        "Bedding & linen",
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "camping lantern",
+      "groups": [
+        "Outdoors & sport",
+        "Electronics"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "citronella candles",
+      "groups": [
+        "Outdoors & sport",
+        "Miscellaneous"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "marshmallows",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "hot chocolate",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "pasta",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "pocket knife",
+      "groups": [
+        "Outdoors & sport",
+        "Kitchen"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "multitool",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "compass",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "binoculars",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "fishing rod",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "hammock",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "firewood",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "cutting board",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "chopping knife",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "dish soap",
+      "groups": [
+        "Laundry & cleaning",
+        "Kitchen"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "scrub pad",
+      "groups": [
+        "Laundry & cleaning"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "collapsible bucket",
+      "groups": [
+        "Outdoors & sport",
+        "Laundry & cleaning"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "hiking boots",
+      "groups": [
+        "Footwear",
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "hand wash",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "tootpaste",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "toothbrsh",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "mallet",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "biodegradable trash bags",
+      "groups": [
+        "Laundry & cleaning",
+        "Bags & organisers"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "camp pillow",
+      "groups": [
+        "Bedding & linen",
+        "Outdoors & sport"
+      ],
+      "persona": "camping"
+    },
+    {
+      "item": "macbook",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "portable monitor",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "bluetooth keyboard",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "jio fi",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "airpods",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "type c cable",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "usb hub",
+      "groups": [
+        "Electronics"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "laptop sleeve",
+      "groups": [
+        "Bags & organisers",
+        "Electronics"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "cable organiser",
+      "groups": [
+        "Bags & organisers"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "yoga mat",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "resistance bands",
+      "groups": [
+        "Outdoors & sport"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "running shoes",
+      "groups": [
+        "Footwear",
+        "Outdoors & sport"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "linen shirts",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "tank tops",
+      "groups": [
+        "Clothing"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "gym wear",
+      "groups": [
+        "Clothing",
+        "Outdoors & sport"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "two wheeler licence",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "rental agreement",
+      "groups": [
+        "Documents & money"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "coffee powder",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "french press",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "protein powder",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "peanut butter",
+      "groups": [
+        "Food & snacks"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "nonstick pan",
+      "groups": [
+        "Kitchen"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "surf excel",
+      "groups": [
+        "Laundry & cleaning"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "fabric softener",
+      "groups": [
+        "Laundry & cleaning"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "clothesline",
+      "groups": [
+        "Laundry & cleaning"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "drying rack",
+      "groups": [
+        "Laundry & cleaning"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "fitted sheet",
+      "groups": [
+        "Bedding & linen"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "pillow cover",
+      "groups": [
+        "Bedding & linen"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "rash guard",
+      "groups": [
+        "Clothing",
+        "Outdoors & sport"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "sunscreen stick",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "face wash",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "sketchbook",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "watercolours",
+      "groups": [
+        "Books & stationery",
+        "Miscellaneous"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "planner",
+      "groups": [
+        "Books & stationery"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "stain remover",
+      "groups": [
+        "Laundry & cleaning"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "sponge",
+      "groups": [
+        "Laundry & cleaning",
+        "Kitchen"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "disinfectant spray",
+      "groups": [
+        "Laundry & cleaning",
+        "Toiletries"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "vim bar",
+      "groups": [
+        "Laundry & cleaning",
+        "Kitchen"
+      ],
+      "persona": "work from goa"
+    },
+    {
+      "item": "dolo",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "crocin syrup",
+      "groups": [
+        "Medicines",
+        "Baby & kids"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "band aid",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "family trip"
+    },
+    {
+      "item": "talcum powdr",
+      "groups": [
+        "Toiletries"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "combiflam",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "business trip"
+    },
+    {
+      "item": "paracetmol",
+      "groups": [
+        "Medicines"
+      ],
+      "persona": "pilgrimage"
+    },
+    {
+      "item": "dettol",
+      "groups": [
+        "Medicines",
+        "Toiletries"
+      ],
+      "persona": "road trip"
+    },
+    {
+      "item": "boroline",
+      "groups": [
+        "Toiletries",
+        "Medicines"
+      ],
+      "persona": "student move"
+    },
+    {
+      "item": "savlon",
+      "groups": [
+        "Medicines",
+        "Toiletries"
+      ],
+      "persona": "beach holiday"
+    }
+  ],
+  "dumps": [
+    {
+      "line": "diapers, wipes, 2 feeding bottles, cerelac, baby lotion, rattle, kids clothes, mosquito net, calpol, thermometer, phone charger, train tickets",
+      "style": "commas",
+      "persona": "family trip",
+      "items": [
+        {
+          "item": "diapers",
+          "groups": [
+            "Baby & kids"
+          ]
+        },
+        {
+          "item": "wipes",
+          "groups": [
+            "Baby & kids",
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "feeding bottles",
+          "groups": [
+            "Baby & kids",
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "cerelac",
+          "groups": [
+            "Baby & kids",
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "baby lotion",
+          "groups": [
+            "Baby & kids",
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "rattle",
+          "groups": [
+            "Baby & kids"
+          ]
+        },
+        {
+          "item": "kids clothes",
+          "groups": [
+            "Clothing",
+            "Baby & kids"
+          ]
+        },
+        {
+          "item": "mosquito net",
+          "groups": [
+            "Bedding & linen",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "calpol",
+          "groups": [
+            "Medicines",
+            "Baby & kids"
+          ]
+        },
+        {
+          "item": "thermometer",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "phone charger",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "train tickets",
+          "groups": [
+            "Documents & money"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "brush paste soap shampoo 4 frocks sandals power bank uno cards biscuits water bottle tickets",
+      "style": "no commas",
+      "persona": "family trip",
+      "items": [
+        {
+          "item": "brush",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "paste",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "soap",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "shampoo",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "frocks",
+          "groups": [
+            "Clothing",
+            "Baby & kids"
+          ]
+        },
+        {
+          "item": "sandals",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "power bank",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "uno cards",
+          "groups": [
+            "Baby & kids",
+            "Miscellaneous"
+          ]
+        },
+        {
+          "item": "biscuits",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "water bottle",
+          "groups": [
+            "Kitchen",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "tickets",
+          "groups": [
+            "Documents & money"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "okay so trekking poles two pairs of woolen socks thermals and a fleece jacket headlamp power bank diamox and glucon d sleeping bag rain poncho sunscreen lip balm",
+      "style": "dictated",
+      "persona": "trek",
+      "items": [
+        {
+          "item": "trekking poles",
+          "groups": [
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "woolen socks",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "thermals",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "fleece jacket",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "headlamp",
+          "groups": [
+            "Outdoors & sport",
+            "Electronics"
+          ]
+        },
+        {
+          "item": "power bank",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "diamox",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "glucon d",
+          "groups": [
+            "Food & snacks",
+            "Medicines"
+          ]
+        },
+        {
+          "item": "sleeping bag",
+          "groups": [
+            "Outdoors & sport",
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "rain poncho",
+          "groups": [
+            "Clothing",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "sunscreen",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "lip balm",
+          "groups": [
+            "Toiletries"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "rucksack, rain cover trekking shoes, gaiters. down jacket gloves balaclava,  first aid kit dry fruits energy bars, permits id proof",
+      "style": "mixed",
+      "persona": "trek",
+      "items": [
+        {
+          "item": "rucksack",
+          "groups": [
+            "Bags & organisers",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "rain cover",
+          "groups": [
+            "Bags & organisers",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "trekking shoes",
+          "groups": [
+            "Footwear",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "gaiters",
+          "groups": [
+            "Outdoors & sport",
+            "Footwear"
+          ]
+        },
+        {
+          "item": "down jacket",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "gloves",
+          "groups": [
+            "Clothing",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "balaclava",
+          "groups": [
+            "Clothing",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "first aid kit",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "dry fruits",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "energy bars",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "permits",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "id proof",
+          "groups": [
+            "Documents & money"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "laptop, laptop charger, mouse, 3 formal shirts, 2 trousers, blazer, tie, belt, formal shoes, shaving kit, deo, passport, forex card, business cards",
+      "style": "commas",
+      "persona": "business trip",
+      "items": [
+        {
+          "item": "laptop",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "laptop charger",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "mouse",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "formal shirts",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "trousers",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "blazer",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "tie",
+          "groups": [
+            "Accessories",
+            "Clothing"
+          ]
+        },
+        {
+          "item": "belt",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "formal shoes",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "shaving kit",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "deo",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "passport",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "forex card",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "business cards",
+          "groups": [
+            "Documents & money",
+            "Books & stationery"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "laptop bag charger hdmi adapter notepad pens visiting cards watch cufflinks socks x3 perfume travel adapter pan d",
+      "style": "no commas",
+      "persona": "business trip",
+      "items": [
+        {
+          "item": "laptop bag",
+          "groups": [
+            "Bags & organisers",
+            "Electronics"
+          ]
+        },
+        {
+          "item": "charger",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "hdmi adapter",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "notepad",
+          "groups": [
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "pens",
+          "groups": [
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "visiting cards",
+          "groups": [
+            "Documents & money",
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "watch",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "cufflinks",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "socks",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "perfume",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "travel adapter",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "pan d",
+          "groups": [
+            "Medicines"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "tent and the tent pegs two sleeping bags camp stove gas canister okay matchbox and a lighter the lantern marshmallows and hot chocolate and the pocket knife",
+      "style": "dictated",
+      "persona": "camping",
+      "items": [
+        {
+          "item": "tent",
+          "groups": [
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "tent pegs",
+          "groups": [
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "sleeping bags",
+          "groups": [
+            "Outdoors & sport",
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "camp stove",
+          "groups": [
+            "Kitchen",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "gas canister",
+          "groups": [
+            "Kitchen",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "matchbox",
+          "groups": [
+            "Kitchen",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "lighter",
+          "groups": [
+            "Outdoors & sport",
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "lantern",
+          "groups": [
+            "Outdoors & sport",
+            "Electronics"
+          ]
+        },
+        {
+          "item": "marshmallows",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "hot chocolate",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "pocket knife",
+          "groups": [
+            "Outdoors & sport",
+            "Kitchen"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "Iron, garment bag shoe polish. lint roller,umbrella mints  presentation clicker extension cord, diary",
+      "style": "mixed",
+      "persona": "business trip",
+      "items": [
+        {
+          "item": "iron",
+          "groups": [
+            "Laundry & cleaning",
+            "Electronics"
+          ]
+        },
+        {
+          "item": "garment bag",
+          "groups": [
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "shoe polish",
+          "groups": [
+            "Footwear",
+            "Laundry & cleaning"
+          ]
+        },
+        {
+          "item": "lint roller",
+          "groups": [
+            "Laundry & cleaning"
+          ]
+        },
+        {
+          "item": "umbrella",
+          "groups": [
+            "Accessories",
+            "Miscellaneous"
+          ]
+        },
+        {
+          "item": "mints",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "presentation clicker",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "extension cord",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "diary",
+          "groups": [
+            "Books & stationery"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "shawl, 2 sarees, dhoti, gamcha, slippers, raincoat, torch, theplas, khakhra, agarbatti, diya, aadhar card, cash, bp tablets",
+      "style": "commas",
+      "persona": "pilgrimage",
+      "items": [
+        {
+          "item": "shawl",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "sarees",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "dhoti",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "gamcha",
+          "groups": [
+            "Toiletries",
+            "Clothing"
+          ]
+        },
+        {
+          "item": "slippers",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "raincoat",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "torch",
+          "groups": [
+            "Electronics",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "theplas",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "khakhra",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "agarbatti",
+          "groups": [
+            "Miscellaneous"
+          ]
+        },
+        {
+          "item": "diya",
+          "groups": [
+            "Miscellaneous"
+          ]
+        },
+        {
+          "item": "aadhar card",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "cash",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "bp tablets",
+          "groups": [
+            "Medicines"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "walking stick woolen cap gloves poncho dry fruits glucose biscuits steel glass yatra slip id card odomos vaseline",
+      "style": "no commas",
+      "persona": "pilgrimage",
+      "items": [
+        {
+          "item": "walking stick",
+          "groups": [
+            "Accessories",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "woolen cap",
+          "groups": [
+            "Clothing",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "gloves",
+          "groups": [
+            "Clothing",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "poncho",
+          "groups": [
+            "Clothing",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "dry fruits",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "glucose biscuits",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "steel glass",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "yatra slip",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "id card",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "odomos",
+          "groups": [
+            "Toiletries",
+            "Medicines"
+          ]
+        },
+        {
+          "item": "vaseline",
+          "groups": [
+            "Toiletries"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "okay two dhotis one angavastram the puja thali kumkum and haldi chappals some snacks and the darshan tickets and aadhaar cards",
+      "style": "dictated",
+      "persona": "pilgrimage",
+      "items": [
+        {
+          "item": "dhotis",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "angavastram",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "puja thali",
+          "groups": [
+            "Miscellaneous"
+          ]
+        },
+        {
+          "item": "kumkum",
+          "groups": [
+            "Miscellaneous"
+          ]
+        },
+        {
+          "item": "haldi",
+          "groups": [
+            "Miscellaneous"
+          ]
+        },
+        {
+          "item": "chappals",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "snacks",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "darshan tickets",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "aadhaar cards",
+          "groups": [
+            "Documents & money"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "thermals woolen socks, monkey cap,shawl. torch power bank  dolo crocin vicks, chikki makhana, helicopter tickets",
+      "style": "mixed",
+      "persona": "pilgrimage",
+      "items": [
+        {
+          "item": "thermals",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "woolen socks",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "monkey cap",
+          "groups": [
+            "Clothing",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "shawl",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "torch",
+          "groups": [
+            "Electronics",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "power bank",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "dolo",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "crocin",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "vicks",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "chikki",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "makhana",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "helicopter tickets",
+          "groups": [
+            "Documents & money"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "bedsheets, 2 pillow covers, razai, pillow, extension board, laptop, textbooks, notebooks, pressure cooker, plates, spoons, bucket, mug, hangers, detergent, padlock",
+      "style": "commas",
+      "persona": "student move",
+      "items": [
+        {
+          "item": "bedsheets",
+          "groups": [
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "pillow covers",
+          "groups": [
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "razai",
+          "groups": [
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "pillow",
+          "groups": [
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "extension board",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "laptop",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "textbooks",
+          "groups": [
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "notebooks",
+          "groups": [
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "pressure cooker",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "plates",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "spoons",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "bucket",
+          "groups": [
+            "Laundry & cleaning",
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "mug",
+          "groups": [
+            "Toiletries",
+            "Laundry & cleaning",
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "hangers",
+          "groups": [
+            "Laundry & cleaning"
+          ]
+        },
+        {
+          "item": "detergent",
+          "groups": [
+            "Laundry & cleaning"
+          ]
+        },
+        {
+          "item": "padlock",
+          "groups": [
+            "Bags & organisers"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "dohar mattress protector induction stove kadhai masala box pickle maggi marksheets passport photos pan card earphones hoodies jeans",
+      "style": "no commas",
+      "persona": "student move",
+      "items": [
+        {
+          "item": "dohar",
+          "groups": [
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "mattress protector",
+          "groups": [
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "induction stove",
+          "groups": [
+            "Kitchen",
+            "Electronics"
+          ]
+        },
+        {
+          "item": "kadhai",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "masala box",
+          "groups": [
+            "Kitchen",
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "pickle",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "maggi",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "marksheets",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "passport photos",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "pan card",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "earphones",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "hoodies",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "jeans",
+          "groups": [
+            "Clothing"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "um blanket and two bedsheets four t shirts three jeans the laptop charger table lamp clothes pegs and a bucket and some ghee",
+      "style": "dictated",
+      "persona": "student move",
+      "items": [
+        {
+          "item": "blanket",
+          "groups": [
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "bedsheets",
+          "groups": [
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "t shirts",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "jeans",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "laptop charger",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "table lamp",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "clothes pegs",
+          "groups": [
+            "Laundry & cleaning"
+          ]
+        },
+        {
+          "item": "bucket",
+          "groups": [
+            "Laundry & cleaning",
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "ghee",
+          "groups": [
+            "Food & snacks"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "storage boxes, wardrobe organiser hangers. mosquito net  all out machine, cricket bat dumbbells,sports shoes stapler calculator admission letter",
+      "style": "mixed",
+      "persona": "student move",
+      "items": [
+        {
+          "item": "storage boxes",
+          "groups": [
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "wardrobe organiser",
+          "groups": [
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "hangers",
+          "groups": [
+            "Laundry & cleaning"
+          ]
+        },
+        {
+          "item": "mosquito net",
+          "groups": [
+            "Bedding & linen",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "all out machine",
+          "groups": [
+            "Toiletries",
+            "Electronics"
+          ]
+        },
+        {
+          "item": "cricket bat",
+          "groups": [
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "dumbbells",
+          "groups": [
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "sports shoes",
+          "groups": [
+            "Footwear",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "stapler",
+          "groups": [
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "calculator",
+          "groups": [
+            "Electronics",
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "admission letter",
+          "groups": [
+            "Documents & money"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "passport, visa, travel insurance, forex card, universal adapter, sim card, winter coat, thermals, spices, mtr packets, rice cooker, prescriptions, regular medicines, spare specs, gifts for hosts",
+      "style": "commas",
+      "persona": "stay abroad",
+      "items": [
+        {
+          "item": "passport",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "visa",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "travel insurance",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "forex card",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "universal adapter",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "sim card",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "winter coat",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "thermals",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "spices",
+          "groups": [
+            "Food & snacks",
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "mtr packets",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "rice cooker",
+          "groups": [
+            "Kitchen",
+            "Electronics"
+          ]
+        },
+        {
+          "item": "prescriptions",
+          "groups": [
+            "Medicines",
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "regular medicines",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "spare specs",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "gifts for hosts",
+          "groups": [
+            "Gifts"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "packing cubes vacuum bags tawa belan steel tiffin masala packets instant poha kindle hair oil shampoo nail cutter mithai box handicrafts",
+      "style": "no commas",
+      "persona": "stay abroad",
+      "items": [
+        {
+          "item": "packing cubes",
+          "groups": [
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "vacuum bags",
+          "groups": [
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "tawa",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "belan",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "steel tiffin",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "masala packets",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "instant poha",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "kindle",
+          "groups": [
+            "Books & stationery",
+            "Electronics"
+          ]
+        },
+        {
+          "item": "hair oil",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "shampoo",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "nail cutter",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "mithai box",
+          "groups": [
+            "Gifts",
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "handicrafts",
+          "groups": [
+            "Gifts"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "two suitcases and one backpack the warm jacket six sweaters and the pressure cooker plus the indian spices and kurtas and some gifts for family",
+      "style": "dictated",
+      "persona": "stay abroad",
+      "items": [
+        {
+          "item": "suitcases",
+          "groups": [
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "backpack",
+          "groups": [
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "warm jacket",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "sweaters",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "pressure cooker",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "indian spices",
+          "groups": [
+            "Food & snacks",
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "kurtas",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "gifts for family",
+          "groups": [
+            "Gifts"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "contact lens solution, contact lenses spectacles. hair dryer voltage converter  laptop,type c cable power bank tupperware international driving permit",
+      "style": "mixed",
+      "persona": "stay abroad",
+      "items": [
+        {
+          "item": "contact lens solution",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "contact lenses",
+          "groups": [
+            "Toiletries",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "spectacles",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "hair dryer",
+          "groups": [
+            "Electronics",
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "voltage converter",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "laptop",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "type c cable",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "power bank",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "tupperware",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "international driving permit",
+          "groups": [
+            "Documents & money"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "swimsuit, 3 shorts, 2 kaftans, flip flops, sunscreen, after sun, beach towel, sunglasses, sun hat, snorkel, novel, speaker, tote bag",
+      "style": "commas",
+      "persona": "beach holiday",
+      "items": [
+        {
+          "item": "swimsuit",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "shorts",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "kaftans",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "flip flops",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "sunscreen",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "after sun",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "beach towel",
+          "groups": [
+            "Toiletries",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "sunglasses",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "sun hat",
+          "groups": [
+            "Accessories",
+            "Clothing"
+          ]
+        },
+        {
+          "item": "snorkel",
+          "groups": [
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "novel",
+          "groups": [
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "speaker",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "tote bag",
+          "groups": [
+            "Bags & organisers"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "bikini sarong floaters aloe vera gel waterproof pouch gopro charger frisbee sand toys chips electral earrings cover up",
+      "style": "no commas",
+      "persona": "beach holiday",
+      "items": [
+        {
+          "item": "bikini",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "sarong",
+          "groups": [
+            "Clothing",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "floaters",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "aloe vera gel",
+          "groups": [
+            "Toiletries",
+            "Medicines"
+          ]
+        },
+        {
+          "item": "waterproof pouch",
+          "groups": [
+            "Bags & organisers",
+            "Electronics"
+          ]
+        },
+        {
+          "item": "gopro",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "charger",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "frisbee",
+          "groups": [
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "sand toys",
+          "groups": [
+            "Baby & kids",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "chips",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "electral",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "earrings",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "cover up",
+          "groups": [
+            "Clothing"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "beach mat and the cooler box two swimsuits kids goggles and the big beach umbrella sunscreen and also wet wipes okay and the camera",
+      "style": "dictated",
+      "persona": "beach holiday",
+      "items": [
+        {
+          "item": "beach mat",
+          "groups": [
+            "Outdoors & sport",
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "cooler box",
+          "groups": [
+            "Kitchen",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "swimsuits",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "kids goggles",
+          "groups": [
+            "Baby & kids",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "beach umbrella",
+          "groups": [
+            "Outdoors & sport",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "sunscreen",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "wet wipes",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "camera",
+          "groups": [
+            "Electronics"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "dry bag, bluetooth speaker  swim trunks linen shirt. mosquito coil, odomos sunburn cream,anklet hat",
+      "style": "mixed",
+      "persona": "beach holiday",
+      "items": [
+        {
+          "item": "dry bag",
+          "groups": [
+            "Bags & organisers",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "bluetooth speaker",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "swim trunks",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "linen shirt",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "mosquito coil",
+          "groups": [
+            "Miscellaneous",
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "odomos",
+          "groups": [
+            "Toiletries",
+            "Medicines"
+          ]
+        },
+        {
+          "item": "sunburn cream",
+          "groups": [
+            "Medicines",
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "anklet",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "hat",
+          "groups": [
+            "Accessories",
+            "Clothing"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "snow boots, ski jacket, thermal leggings, 2 sweaters, muffler, earmuffs, woollen gloves, cold cream, vicks, strepsils, flask, instant soup, hand warmers, memory card",
+      "style": "commas",
+      "persona": "snow trip",
+      "items": [
+        {
+          "item": "snow boots",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "ski jacket",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "thermal leggings",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "sweaters",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "muffler",
+          "groups": [
+            "Accessories",
+            "Clothing"
+          ]
+        },
+        {
+          "item": "earmuffs",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "woollen gloves",
+          "groups": [
+            "Clothing",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "cold cream",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "vicks",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "strepsils",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "flask",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "instant soup",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "hand warmers",
+          "groups": [
+            "Outdoors & sport",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "memory card",
+          "groups": [
+            "Electronics"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "down jacket thermals beanie stole moisturiser lip balm cough syrup hot water bag tea bags coffee sachets tripod camera batteries ski goggles",
+      "style": "no commas",
+      "persona": "snow trip",
+      "items": [
+        {
+          "item": "down jacket",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "thermals",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "beanie",
+          "groups": [
+            "Clothing",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "stole",
+          "groups": [
+            "Accessories",
+            "Clothing"
+          ]
+        },
+        {
+          "item": "moisturiser",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "lip balm",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "cough syrup",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "hot water bag",
+          "groups": [
+            "Bedding & linen",
+            "Medicines"
+          ]
+        },
+        {
+          "item": "tea bags",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "coffee sachets",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "tripod",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "camera batteries",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "ski goggles",
+          "groups": [
+            "Outdoors & sport",
+            "Accessories"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "okay so four thermal innerwear two woolen caps the snow boots fleece blanket and vaseline and the power bank and electric blanket",
+      "style": "dictated",
+      "persona": "snow trip",
+      "items": [
+        {
+          "item": "thermal innerwear",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "woolen caps",
+          "groups": [
+            "Clothing",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "snow boots",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "fleece blanket",
+          "groups": [
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "vaseline",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "power bank",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "electric blanket",
+          "groups": [
+            "Bedding & linen",
+            "Electronics"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "Diaper bag, baby wipes  sippy cup. stroller, teddy bear crayons colouring book, kids sandals,juice boxes swimsuits arm floaties",
+      "style": "mixed",
+      "persona": "family trip",
+      "items": [
+        {
+          "item": "diaper bag",
+          "groups": [
+            "Baby & kids",
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "baby wipes",
+          "groups": [
+            "Baby & kids",
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "sippy cup",
+          "groups": [
+            "Baby & kids",
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "stroller",
+          "groups": [
+            "Baby & kids"
+          ]
+        },
+        {
+          "item": "teddy bear",
+          "groups": [
+            "Baby & kids"
+          ]
+        },
+        {
+          "item": "crayons",
+          "groups": [
+            "Baby & kids",
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "colouring book",
+          "groups": [
+            "Baby & kids",
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "kids sandals",
+          "groups": [
+            "Footwear",
+            "Baby & kids"
+          ]
+        },
+        {
+          "item": "juice boxes",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "swimsuits",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "arm floaties",
+          "groups": [
+            "Baby & kids",
+            "Outdoors & sport"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "lehenga, 2 sarees, blouses, petticoat, sherwani, jootis, heels, bangles, jewellery box, makeup kit, kajal, safety pins, shagun envelopes, return gifts, steamer",
+      "style": "commas",
+      "persona": "family wedding",
+      "items": [
+        {
+          "item": "lehenga",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "sarees",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "blouses",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "petticoat",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "sherwani",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "jootis",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "heels",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "bangles",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "jewellery box",
+          "groups": [
+            "Accessories",
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "makeup kit",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "kajal",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "safety pins",
+          "groups": [
+            "Miscellaneous",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "shagun envelopes",
+          "groups": [
+            "Gifts",
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "return gifts",
+          "groups": [
+            "Gifts"
+          ]
+        },
+        {
+          "item": "steamer",
+          "groups": [
+            "Laundry & cleaning",
+            "Electronics"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "kurta pyjama nehru jacket mojaris safa dupatta potli bag lipstick hair pins mehendi cones attar gift hampers dry fruit boxes sewing kit",
+      "style": "no commas",
+      "persona": "family wedding",
+      "items": [
+        {
+          "item": "kurta pyjama",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "nehru jacket",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "mojaris",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "safa",
+          "groups": [
+            "Clothing",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "dupatta",
+          "groups": [
+            "Clothing",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "potli bag",
+          "groups": [
+            "Accessories",
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "lipstick",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "hair pins",
+          "groups": [
+            "Toiletries",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "mehendi cones",
+          "groups": [
+            "Miscellaneous",
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "attar",
+          "groups": [
+            "Toiletries",
+            "Gifts"
+          ]
+        },
+        {
+          "item": "gift hampers",
+          "groups": [
+            "Gifts"
+          ]
+        },
+        {
+          "item": "dry fruit boxes",
+          "groups": [
+            "Gifts",
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "sewing kit",
+          "groups": [
+            "Miscellaneous",
+            "Laundry & cleaning"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "three sarees and two lehengas the jewellery and bangles okay heels and juttis the makeup kit and the gifts for the bride and the iron",
+      "style": "dictated",
+      "persona": "family wedding",
+      "items": [
+        {
+          "item": "sarees",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "lehengas",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "jewellery",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "bangles",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "heels",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "juttis",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "makeup kit",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "gifts for the bride",
+          "groups": [
+            "Gifts"
+          ]
+        },
+        {
+          "item": "iron",
+          "groups": [
+            "Laundry & cleaning",
+            "Electronics"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "shapewear, clutch  ring light. extension board, phone charger,cufflinks perfume formal shoes, wedding gift",
+      "style": "mixed",
+      "persona": "family wedding",
+      "items": [
+        {
+          "item": "shapewear",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "clutch",
+          "groups": [
+            "Accessories",
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "ring light",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "extension board",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "phone charger",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "cufflinks",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "perfume",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "formal shoes",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "wedding gift",
+          "groups": [
+            "Gifts"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "backpack, packing cubes, padlock, money belt, usd cash, passport copies, quick dry towel, earplugs, mosquito repellent, malaria tablets, imodium, flip flops, elephant pants, power bank, universal adapter, kindle",
+      "style": "commas",
+      "persona": "backpacking",
+      "items": [
+        {
+          "item": "backpack",
+          "groups": [
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "packing cubes",
+          "groups": [
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "padlock",
+          "groups": [
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "money belt",
+          "groups": [
+            "Documents & money",
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "usd cash",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "passport copies",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "quick dry towel",
+          "groups": [
+            "Toiletries",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "earplugs",
+          "groups": [
+            "Accessories",
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "mosquito repellent",
+          "groups": [
+            "Toiletries",
+            "Medicines"
+          ]
+        },
+        {
+          "item": "malaria tablets",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "imodium",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "flip flops",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "elephant pants",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "power bank",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "universal adapter",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "kindle",
+          "groups": [
+            "Books & stationery",
+            "Electronics"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "rain jacket tank tops shorts crocs sleeping liner dry shampoo toiletry bag journal pens phone charger electrolyte sachets protein bars ziplocks",
+      "style": "no commas",
+      "persona": "backpacking",
+      "items": [
+        {
+          "item": "rain jacket",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "tank tops",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "shorts",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "crocs",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "sleeping liner",
+          "groups": [
+            "Bedding & linen",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "dry shampoo",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "toiletry bag",
+          "groups": [
+            "Bags & organisers",
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "journal",
+          "groups": [
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "pens",
+          "groups": [
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "phone charger",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "electrolyte sachets",
+          "groups": [
+            "Medicines",
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "protein bars",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "ziplocks",
+          "groups": [
+            "Bags & organisers"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "okay bp medicines and the glucometer test strips insulin and the cooling pouch two cardigans shawl walking stick and neck pillow and the medical reports",
+      "style": "dictated",
+      "persona": "elderly parents",
+      "items": [
+        {
+          "item": "bp medicines",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "glucometer",
+          "groups": [
+            "Medicines",
+            "Electronics"
+          ]
+        },
+        {
+          "item": "test strips",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "insulin",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "cooling pouch",
+          "groups": [
+            "Medicines",
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "cardigans",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "shawl",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "walking stick",
+          "groups": [
+            "Accessories",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "neck pillow",
+          "groups": [
+            "Bedding & linen",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "medical reports",
+          "groups": [
+            "Documents & money",
+            "Medicines"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "reading glasses, hearing aid, hearing aid batteries, pill organiser, volini, isabgol, digene, marie biscuits, roasted chana, small flask, slip on shoes, senior citizen card, cotton sarees, lungi",
+      "style": "commas",
+      "persona": "elderly parents",
+      "items": [
+        {
+          "item": "reading glasses",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "hearing aid",
+          "groups": [
+            "Medicines",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "hearing aid batteries",
+          "groups": [
+            "Electronics",
+            "Medicines"
+          ]
+        },
+        {
+          "item": "pill organiser",
+          "groups": [
+            "Medicines",
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "volini",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "isabgol",
+          "groups": [
+            "Medicines",
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "digene",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "marie biscuits",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "roasted chana",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "small flask",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "slip on shoes",
+          "groups": [
+            "Footwear"
+          ]
+        },
+        {
+          "item": "senior citizen card",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "cotton sarees",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "lungi",
+          "groups": [
+            "Clothing"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "driving licence rc book puc car charger aux cable phone holder namkeen sandwiches paper plates garbage bags tissue box travel pillow car blanket avomine",
+      "style": "no commas",
+      "persona": "road trip",
+      "items": [
+        {
+          "item": "driving licence",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "rc book",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "puc",
+          "groups": [
+            "Documents & money"
+          ]
+        },
+        {
+          "item": "car charger",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "aux cable",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "phone holder",
+          "groups": [
+            "Electronics",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "namkeen",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "sandwiches",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "paper plates",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "garbage bags",
+          "groups": [
+            "Laundry & cleaning",
+            "Bags & organisers"
+          ]
+        },
+        {
+          "item": "tissue box",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "travel pillow",
+          "groups": [
+            "Bedding & linen",
+            "Accessories"
+          ]
+        },
+        {
+          "item": "car blanket",
+          "groups": [
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "avomine",
+          "groups": [
+            "Medicines"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "ice box, cold drinks  chips bhujia. first aid box,torch tyre inflator jumper cables, wet wipes sunglasses cap,toll cash",
+      "style": "mixed",
+      "persona": "road trip",
+      "items": [
+        {
+          "item": "ice box",
+          "groups": [
+            "Kitchen",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "cold drinks",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "chips",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "bhujia",
+          "groups": [
+            "Food & snacks"
+          ]
+        },
+        {
+          "item": "first aid box",
+          "groups": [
+            "Medicines"
+          ]
+        },
+        {
+          "item": "torch",
+          "groups": [
+            "Electronics",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "tyre inflator",
+          "groups": [
+            "Miscellaneous",
+            "Electronics"
+          ]
+        },
+        {
+          "item": "jumper cables",
+          "groups": [
+            "Miscellaneous"
+          ]
+        },
+        {
+          "item": "wet wipes",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "sunglasses",
+          "groups": [
+            "Accessories"
+          ]
+        },
+        {
+          "item": "cap",
+          "groups": [
+            "Accessories",
+            "Clothing"
+          ]
+        },
+        {
+          "item": "toll cash",
+          "groups": [
+            "Documents & money"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "okay macbook and charger the portable monitor keyboard and mouse jio fi yoga mat running shoes four linen shirts and shorts and the french press and coffee",
+      "style": "dictated",
+      "persona": "work from goa",
+      "items": [
+        {
+          "item": "macbook",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "charger",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "portable monitor",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "keyboard",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "mouse",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "jio fi",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "yoga mat",
+          "groups": [
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "running shoes",
+          "groups": [
+            "Footwear",
+            "Outdoors & sport"
+          ]
+        },
+        {
+          "item": "linen shirts",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "shorts",
+          "groups": [
+            "Clothing"
+          ]
+        },
+        {
+          "item": "french press",
+          "groups": [
+            "Kitchen"
+          ]
+        },
+        {
+          "item": "coffee",
+          "groups": [
+            "Food & snacks"
+          ]
+        }
+      ]
+    },
+    {
+      "line": "laptop sleeve, usb hub type c cable. surf excel, clothesline drying rack  fitted sheet, pillow cover,sunscreen stick face wash planner sketchbook",
+      "style": "mixed",
+      "persona": "work from goa",
+      "items": [
+        {
+          "item": "laptop sleeve",
+          "groups": [
+            "Bags & organisers",
+            "Electronics"
+          ]
+        },
+        {
+          "item": "usb hub",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "type c cable",
+          "groups": [
+            "Electronics"
+          ]
+        },
+        {
+          "item": "surf excel",
+          "groups": [
+            "Laundry & cleaning"
+          ]
+        },
+        {
+          "item": "clothesline",
+          "groups": [
+            "Laundry & cleaning"
+          ]
+        },
+        {
+          "item": "drying rack",
+          "groups": [
+            "Laundry & cleaning"
+          ]
+        },
+        {
+          "item": "fitted sheet",
+          "groups": [
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "pillow cover",
+          "groups": [
+            "Bedding & linen"
+          ]
+        },
+        {
+          "item": "sunscreen stick",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "face wash",
+          "groups": [
+            "Toiletries"
+          ]
+        },
+        {
+          "item": "planner",
+          "groups": [
+            "Books & stationery"
+          ]
+        },
+        {
+          "item": "sketchbook",
+          "groups": [
+            "Books & stationery"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import { browserFor } from "../support/browser.mjs";
-import { away } from "../support/seed.mjs";
+import { away, heavy } from "../support/seed.mjs";
 
 const RATE = 4;
 const SLACK = Number(process.env.AYANA_PERF_SLACK ?? (process.env.CI ? 3 : 1));
@@ -141,4 +141,40 @@ test("opening the app puts the first screen on stage quickly", async () => {
   await page.waitFor(`Boolean(document.querySelector('[data-screen="home"] .tile'))`, "Home comes back after a reload.");
   const opened = await page.evaluate(`Math.round(performance.getEntriesByType("mark").find((mark) => mark.name === "ayana:first-screen")?.startTime ?? 9999)`);
   budget("Open the app: first screen on stage", opened, 900, "ms");
+});
+
+// A keystroke is read and its hint drawn in one task (the input event's), so its time is that task's.
+// On an ordinary phone a frame is 16.7 ms: the median keystroke fits one, the 95th percentile about one and a half.
+test("typing in the + bar: each keystroke is read and its hint drawn, on a journey of 1,000 records", async () => {
+  const page = await pages.open({ instrument });
+  const { data, trip } = await heavy();
+  await page.seed(data, `#/trip/${trip.id}`, "trip");
+  // Opening the bar loads the word meanings and indexes the journey's records: once, before typing.
+  await page.evaluate(`(document.querySelector("[data-capture-input]").focus(), true)`);
+  await page.until(() => page.evaluate("Boolean(globalThis.AYANA_MEANING)"), "The word meanings load.", 20_000);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  await page.raw("Emulation.setCPUThrottlingRate", { rate: RATE });
+  const lines = [
+    "dinner 8pm tomorrow", "₹450 taxi", "call the bank friday", "packed phone charger", "met Lakshmi at the homestay",
+    "spent 300 on lunch yesterday", "toothbrush toothpaste phone charger 3 shirts socks belt", "what's tomorrow",
+    "meet Ravi at the station friday 5pm, remind me 30 min before", "Toiletries: toothbrush, paste, razor?",
+    "okay so I need to pack three shirts two pairs of jeans my charger and the power bank", "hope to see the sunrise",
+  ];
+  // Each keystroke as the browser delivers it: the line so far, and its input event, which reads it and draws the hint.
+  const times = await page.evaluate(`(() => {
+    const input = document.querySelector("[data-capture-input]");
+    const times = [];
+    for (const line of ${JSON.stringify(lines)}) {
+      for (let end = 1; end <= line.length; end += 1) {
+        input.value = line.slice(0, end);
+        const start = performance.now();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        times.push(performance.now() - start);
+      }
+    }
+    return times.sort((a, b) => a - b);
+  })()`);
+  const at = (share) => Math.round(times[Math.min(times.length - 1, Math.floor(share * times.length))] * 10) / 10;
+  budget(`A keystroke, median (of ${times.length})`, at(0.5), 10, "ms");
+  budget("A keystroke, 95th percentile", at(0.95), 25, "ms");
 });

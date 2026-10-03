@@ -11,6 +11,7 @@ import {
   HabitCheckInRepository,
   HabitRepository,
   InboxRepository,
+  CorrectionRepository,
   ItemRepository,
   ItineraryRepository,
   JournalRepository,
@@ -32,7 +33,10 @@ import {
 } from "./data";
 import {
   BackupService,
+  ActService,
   CaptureService,
+  CorrectionService,
+  ThingGrouping,
   DocumentService,
   GoalsHabitsService,
   HashRouter,
@@ -69,6 +73,7 @@ export function composeServices(themePreference: () => ThemePreference = () => k
   const tripRepository = new TripRepository(database);
   const tripAggregateRepository = new TripAggregateRepository(database);
   const inboxRepository = new InboxRepository(database);
+  const correctionRepository = new CorrectionRepository(database);
   const workItemRepository = new WorkItemRepository(database);
   const preparationRepository = new PreparationRepository(workItemRepository);
   const taskRepository = new TaskRepository(workItemRepository);
@@ -114,7 +119,9 @@ export function composeServices(themePreference: () => ThemePreference = () => k
 
   const preparationService = new PreparationService(preparationRepository);
   const taskService = new TaskService(taskRepository, tripRepository);
-  const packingService = new PackingService(itemRepository, tripItemRepository);
+  // How things are grouped, one choice for the whole app: given to whatever files a thing.
+  const grouping = new ThingGrouping();
+  const packingService = new PackingService(itemRepository, tripItemRepository, grouping);
   const goalsHabitsService = new GoalsHabitsService(
     goalRepository,
     habitRepository,
@@ -157,7 +164,7 @@ export function composeServices(themePreference: () => ThemePreference = () => k
     habitCheckInRepository,
     snapshotLoader,
   );
-  const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository);
+  const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository, grouping);
   const settingsService = new SettingsService(appSettingsRepository);
   const backupService = new BackupService(
     new BackupRepository(database),
@@ -210,15 +217,22 @@ export function composeServices(themePreference: () => ThemePreference = () => k
     inboxService,
     goalsHabitsService,
     peopleService,
+    documentService,
+    travelService,
   );
+
+  const actService = new ActService(journeyService, packingService, itemLibraryService, moneyService, itineraryService, taskService, preparationService);
 
   return {
     database,
     journeys: journeyService,
     capture: captureService,
+    acts: actService,
     trips: tripService,
     packing: packingService,
     library: itemLibraryService,
+    grouping,
+    corrections: new CorrectionService(correctionRepository),
     money: moneyService,
     itinerary: itineraryService,
     tasks: taskService,

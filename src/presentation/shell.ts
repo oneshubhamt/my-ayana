@@ -1,10 +1,10 @@
-import { CAPTURE_KINDS, Routes, Temporal, captureAs, parseCapture, type CaptureIntent, type CaptureKind, type ResolvedRoute } from "../application";
+import { Routes, type ResolvedRoute } from "../application";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
+import { CaptureBar } from "./capture-bar";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
 import { attachSwitcher, offerSwitcherTip } from "./switcher";
-import { MOTION, cascade, closestAction, errorMessage, haptic, html, morph, reducedMotion, type SafeHtml, transition } from "./dom";
-import { dayName, localClock } from "./format";
-import { icon, type IconName } from "./icons";
+import { MOTION, cascade, errorMessage, html, morph, reducedMotion, transition } from "./dom";
+import { icon } from "./icons";
 import { DocumentsScreen, PeopleDirectoryScreen } from "./screens/directory";
 import { HomeScreen } from "./screens/home";
 import { JournalScreen } from "./screens/journal";
@@ -16,20 +16,10 @@ import { SettingsScreen } from "./screens/settings";
 import { FOCUS_GUIDE_KEY, GuideScreen } from "./screens/guide";
 import { ThingsScreen } from "./screens/things";
 import { TripScreen } from "./screens/trip";
+import { applyGroupingChoice } from "./grouping-choice";
 import { tripHue } from "./sky";
-import { dismissTip, setToastHost, toast } from "./ui";
+import { dismissTip, setToastHost } from "./ui";
 
-const KIND_WORDS: Readonly<Record<CaptureKind, { label: string; icon: IconName }>> = {
-    thing: { label: "Pack", icon: "bag" },
-    task: { label: "To do", icon: "task" },
-    event: { label: "Plan", icon: "calendar" },
-    expense: { label: "Spend", icon: "wallet" },
-    note: { label: "Note", icon: "note" },
-    person: { label: "Person", icon: "pin" },
-    rhythm: { label: "Rhythm", icon: "sparkle" },
-};
-
-const EXAMPLES = ["charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "meet Ravi friday 5pm", "stretch daily"];
 
 const SNAPSHOT_DELAY_MS = 4000;
 
@@ -37,14 +27,10 @@ const SNAPSHOT_DELAY_MS = 4000;
 export class AppShell {
     private stage!: HTMLElement;
     private dock!: HTMLElement;
-    private hint!: HTMLElement;
-    private input!: HTMLInputElement;
+    private capture!: CaptureBar;
     private screen: Screen | null = null;
     private route: ResolvedRoute | null = null;
     private target: CaptureTarget | undefined;
-    private chosenTarget: CaptureTarget | null | undefined;
-    private forcedKind: CaptureKind | undefined;
-    private afterCapture: (() => Promise<void>) | undefined;
     private snapshotTimer = 0;
     private mounting = false;
     /** Journeys opened from Home during this visit: their cards arrive one after another only the first time. */
@@ -54,7 +40,6 @@ export class AppShell {
     private readonly marks = new Map<string, JourneyMarks>();
     /** With nothing in focus, the journal shortcut opens the most recent journey's journal. */
     private recent: CaptureTarget | null | undefined;
-    private trips: CaptureTarget[] = [];
 
     private readonly context: ScreenContext = {
         deps: this.deps,
@@ -64,19 +49,15 @@ export class AppShell {
             this.paintShortcut();
             // While the next screen is being built off stage, the hue waits to change with it.
             if (!this.mounting) this.applyHue();
-            this.chosenTarget = undefined;
-            this.paintHint();
+            this.capture.setTarget(target);
         },
         changed: () => this.scheduleSnapshot(),
-        prefillCapture: (text, onSaved) => {
-            this.afterCapture = onSaved;
-            this.input.value = text;
-            this.input.focus();
-            this.paintHint();
-        },
+        prefillCapture: (text, onSaved) => this.capture.prefill(text, onSaved),
     };
 
-    constructor(private readonly deps: AppDependencies) {}
+    constructor(private readonly deps: AppDependencies) {
+        applyGroupingChoice(deps.grouping);
+    }
 
     mount(): void {
         const root = document.querySelector<HTMLElement>("#app");
@@ -90,7 +71,7 @@ export class AppShell {
                     <a class="dock__btn" href="#/" data-nav="home" aria-label="Home">${icon("home")}</a>
                     <form class="capture" data-capture autocomplete="off">
                         <button class="capture__plus" type="button" data-act="plus" aria-label="Add something">${icon("plus")}</button>
-                        <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note" enterkeyhint="done" data-capture-input>
+                        <input class="capture__input" name="capture" maxlength="1200" placeholder="Add anything…" aria-label="Add or ask anything: a thing to pack, a plan, a to-do, spending, someone met or to meet, an intention, a habit or a note; or a question, or where to go" enterkeyhint="done" data-capture-input>
                         <button class="capture__go" type="submit" aria-label="Add">${icon("arrow")}</button>
                     </form>
                     <a class="dock__btn dock__bag" href="#/things" data-nav="shortcut" data-bag aria-label="Your things">
@@ -104,15 +85,17 @@ export class AppShell {
             <div class="visually-hidden" aria-live="polite" data-announcer></div>`);
         this.stage = root.querySelector<HTMLElement>("[data-stage]")!;
         this.dock = root.querySelector<HTMLElement>(".dock-wrap")!;
-        this.hint = root.querySelector<HTMLElement>("[data-capture-hint]")!;
-        this.input = root.querySelector<HTMLInputElement>("[data-capture-input]")!;
         this.bag = root.querySelector<HTMLAnchorElement>("[data-bag]")!;
         window.addEventListener(SHORTCUT_EVENT, () => this.paintShortcut());
         const dock = root.querySelector<HTMLElement>(".dock")!;
         attachSwitcher(this.bag, dock);
         offerSwitcherTip(dock, this.bag);
         setToastHost(root.querySelector<HTMLElement>("[data-toasts]")!);
-        this.bindCapture(root);
+        this.capture = new CaptureBar(this.deps, {
+            refresh: async () => { await this.screen?.refresh(); },
+            changed: () => this.scheduleSnapshot(),
+            onJourneyPage: () => this.route?.name === "trip",
+        }, root);
         // A tip closes for good, wherever it is.
         document.addEventListener("click", (event) => {
             const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-act="tip-close"]') : null;
@@ -208,8 +191,8 @@ export class AppShell {
             if (event.key === "/" && !typing(event.target) && !document.querySelector("dialog[open]:not(.is-closing)")) {
                 event.preventDefault();
                 // A sheet on its way out still holds the page for a moment; focus once it's gone.
-                if (document.querySelector("dialog.is-closing")) window.setTimeout(() => this.input.focus(), 240);
-                else this.input.focus();
+                if (document.querySelector("dialog.is-closing")) window.setTimeout(() => this.capture.focus(), 240);
+                else this.capture.focus();
                 return;
             }
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -366,208 +349,6 @@ export class AppShell {
         return route.name === "home" || !heading ? "Ayana" : `${heading} · Ayana`;
     }
 
-    // ------------------------------------------------------------ the "+" bar
-
-    private activeTarget(): CaptureTarget | undefined {
-        return this.chosenTarget === null ? undefined : this.chosenTarget ?? this.target;
-    }
-
-    private intent(): CaptureIntent | undefined {
-        const text = this.input.value;
-        const target = this.activeTarget();
-        const context = { now: new Date(), timeZone: target?.timeZone ?? Temporal.systemTimeZone() };
-        if (!text.trim()) return undefined;
-        return this.forcedKind ? captureAs(text, this.forcedKind, context) : parseCapture(text, context);
-    }
-
-    private describe(intent: CaptureIntent): SafeHtml {
-        const target = this.activeTarget();
-        const zone = target?.timeZone ?? Temporal.systemTimeZone();
-        switch (intent.kind) {
-            case "thing":
-                if (intent.items && intent.items.length > 1 || intent.group) {
-                    const names = (intent.items ?? []).map((item) => `${item.quantity ? `${item.quantity} ` : ""}${item.name.toLocaleLowerCase()}${item.maybe ? "?" : ""}`);
-                    return html`<strong>${intent.group ?? `${names.length} things`}</strong><small>${names.join(", ")}</small>`;
-                }
-                return html`<strong>${intent.text}</strong>${intent.maybe ? html`<small>maybe</small>` : ""}${intent.note ? html`<small>${intent.note}</small>` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
-            case "expense":
-                if (intent.planned) {
-                    const today = Temporal.dateInTimeZone(new Date(), zone);
-                    return html`<strong>${intent.text}</strong>${intent.amount !== undefined ? html`<small>${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(intent.amount)}</small>` : ""}${intent.when ? html`<small>by ${dayName(intent.when.slice(0, 10), today)}</small>` : ""}`;
-                }
-                return html`<strong>${intent.amount !== undefined ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(intent.amount) : "?"}</strong> ${intent.text}${intent.category ? html`<small>${intent.category}</small>` : ""}`;
-            case "event":
-            case "task": {
-                if (!intent.when) return html`<strong>${intent.text}</strong>${intent.kind === "event" ? html`<small>add a time, e.g. “8pm”</small>` : ""}`;
-                const [date = "", time = "12:00"] = intent.when.split("T");
-                const [hour = 12, minute = 0] = time.split(":").map(Number);
-                const today = Temporal.dateInTimeZone(new Date(), zone);
-                return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : intent.kind === "event" && !intent.until ? " · all day" : ""}</small>`;
-            }
-            case "note":
-                return html`<strong>${intent.text.length > 48 ? `${intent.text.slice(0, 48)}…` : intent.text}</strong>`;
-            case "rhythm":
-                return html`<strong>${intent.text}</strong>${intent.cadence && intent.cadence !== "flexible" ? html`<small>${intent.cadence}</small>` : html`<small>for this journey</small>`}`;
-            case "person": {
-                const names = (intent.names ?? [intent.text]).join(" and ");
-                if (!intent.expected) return html`<strong>${names}</strong>${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
-                const today = Temporal.dateInTimeZone(new Date(), zone);
-                const [date = "", time = "00:00"] = (intent.when ?? "").split("T");
-                const [hour = 0, minute = 0] = time.split(":").map(Number);
-                return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}`;
-            }
-        }
-    }
-
-    private destination(intent: CaptureIntent | undefined): string {
-        const target = this.activeTarget();
-        if (target) return target.name;
-        return intent?.kind === "thing" ? "Your things" : "Inbox";
-    }
-
-    private paintHint(): void {
-        if (!this.hint) return;
-        const focused = document.activeElement === this.input;
-        this.paintPlus(focused || Boolean(this.input.value));
-        const intent = this.intent();
-        if (!focused && !intent) {
-            this.hint.hidden = true;
-            return;
-        }
-        this.hint.hidden = false;
-        if (!intent) {
-            morph(this.hint, html`<p class="capture-hint__examples">Try ${EXAMPLES.map((example, index) => html`${index ? " · " : ""}<button type="button" class="link" data-act="example" data-text="${example}">${example}</button>`)} · <a class="link" href="#/guide" data-guide="capture">more</a></p>
-                ${this.target || this.trips.length ? html`<button class="capture-hint__to" type="button" data-act="target">${icon("route", "icon icon--xs")} ${this.destination(undefined)}</button>` : ""}`);
-            return;
-        }
-        const base = KIND_WORDS[intent.kind];
-        const kind = intent.planned ? { ...base, label: "To pay" }
-            : intent.beforeTrip ? { ...base, label: "Before you go" }
-            : intent.acquired ? { ...base, label: "Bought here" }
-            : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" }
-            : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" }
-            : intent.kind === "person" ? { ...base, label: intent.expected ? "To meet" : "Met" }
-            : base;
-        morph(this.hint, html`
-            <div class="capture-hint__guess" data-kind="${intent.kind}">
-                <span class="capture-hint__icon">${icon(kind.icon)}</span>
-                <span class="capture-hint__what"><span class="capture-hint__kind">${kind.label}</span>${this.describe(intent)}</span>
-                <button class="capture-hint__to" type="button" data-act="target" aria-label="Change where this goes">${icon("route", "icon icon--xs")} ${this.destination(intent)}</button>
-            </div>
-            <div class="capture-hint__kinds" role="radiogroup" aria-label="Save as">
-                ${CAPTURE_KINDS.map((option) => html`<button class="chip chip--kind ${option === intent.kind ? "is-on" : ""}" type="button" role="radio" aria-checked="${option === intent.kind ? "true" : "false"}" data-act="kind" data-kind="${option}">${KIND_WORDS[option].label}</button>`)}
-            </div>`);
-        // The row scrolls sideways; the guess is always in view.
-        const chosen = this.hint.querySelector<HTMLElement>(".chip--kind.is-on");
-        const row = chosen?.parentElement;
-        if (chosen && row && (chosen.offsetLeft < row.scrollLeft || chosen.offsetLeft + chosen.offsetWidth > row.scrollLeft + row.clientWidth)) {
-            row.scrollTo({ left: chosen.offsetLeft - 12, behavior: reducedMotion() ? "auto" : "smooth" });
-        }
-    }
-
-    /** The + opens the bar; while it's open the + turns into ×, to clear and close. */
-    private paintPlus(open: boolean): void {
-        const plus = this.dock?.querySelector<HTMLButtonElement>("[data-act=\"plus\"]");
-        const form = plus?.closest(".capture");
-        if (!plus || !form) return;
-        form.classList.toggle("is-open", open);
-        plus.setAttribute("aria-label", open ? "Clear and close" : "Add something");
-    }
-
-    private closeCapture(): void {
-        this.input.value = "";
-        this.forcedKind = undefined;
-        this.afterCapture = undefined;
-        this.chosenTarget = undefined;
-        this.input.blur();
-        delete document.documentElement.dataset.capturing;
-        this.paintHint();
-    }
-
-    private async cycleTarget(): Promise<void> {
-        const catalog = await this.deps.trips.catalog("all");
-        this.trips = catalog.items;
-        const options: Array<CaptureTarget | null> = [...this.trips, null];
-        const current = this.activeTarget();
-        const index = options.findIndex((option) => (option?.id ?? null) === (current?.id ?? null));
-        this.chosenTarget = options[(index + 1) % options.length] ?? null;
-        haptic(4);
-        this.paintHint();
-    }
-
-    private bindCapture(root: HTMLElement): void {
-        const form = root.querySelector<HTMLFormElement>("[data-capture]")!;
-        this.input.addEventListener("input", () => {
-            if (!this.input.value.trim()) this.forcedKind = undefined;
-            this.paintHint();
-        });
-        this.input.addEventListener("focus", () => { document.documentElement.dataset.capturing = ""; this.paintHint(); });
-        this.input.addEventListener("blur", () => {
-            window.setTimeout(() => {
-                if (this.hint.contains(document.activeElement) || document.activeElement === this.input) return;
-                delete document.documentElement.dataset.capturing;
-                this.paintHint();
-            }, 120);
-        });
-        this.input.addEventListener("keydown", (event) => {
-            if (event.key === "Escape") this.closeCapture();
-        });
-        // Keep focus in the input when tapping hint buttons.
-        this.hint.addEventListener("pointerdown", (event) => { if (closestAction(event)) event.preventDefault(); });
-        this.hint.addEventListener("click", (event) => {
-            const action = closestAction(event);
-            if (!action) return;
-            if (action.dataset.act === "kind") { this.forcedKind = action.dataset.kind as CaptureKind; haptic(4); this.paintHint(); }
-            if (action.dataset.act === "example") { this.input.value = action.dataset.text ?? ""; this.paintHint(); }
-            if (action.dataset.act === "target") void this.cycleTarget();
-            this.input.focus();
-        });
-        form.addEventListener("submit", (event) => {
-            event.preventDefault();
-            void this.save();
-        });
-        const plus = form.querySelector<HTMLButtonElement>("[data-act=\"plus\"]")!;
-        // Keep the field focused while the × is pressed, so one tap clears and closes.
-        plus.addEventListener("pointerdown", (event) => { if (form.classList.contains("is-open")) event.preventDefault(); });
-        plus.addEventListener("click", () => {
-            haptic(4);
-            if (form.classList.contains("is-open")) this.closeCapture();
-            else this.input.focus();
-        });
-        // The whole pill opens the field, not only the words in it.
-        form.addEventListener("click", (event) => {
-            if (event.target === form) this.input.focus();
-        });
-    }
-
-    private async save(): Promise<void> {
-        const intent = this.intent();
-        if (!intent) { this.input.focus(); return; }
-        const original = this.input.value;
-        const target = this.activeTarget();
-        try {
-            const outcome = await this.deps.capture.save(intent, target?.id, original);
-            haptic([6, 30, 10]);
-            // Clear what was sent, but never words typed since.
-            if (this.input.value === original) {
-                this.input.value = "";
-                this.forcedKind = undefined;
-            }
-            this.paintHint();
-            const after = this.afterCapture;
-            this.afterCapture = undefined;
-            await after?.();
-            toast(outcome.label, outcome.tripId && this.route?.name !== "trip"
-                ? { label: "Open", run: () => this.deps.router.go(Routes.trip(outcome.tripId ?? "")) }
-                : undefined, "good");
-            this.scheduleSnapshot();
-            await this.screen?.refresh();
-        }
-        catch (error) {
-            toast(errorMessage(error), undefined, "bad");
-        }
-    }
-
     private scheduleSnapshot(): void {
         window.clearTimeout(this.snapshotTimer);
         this.snapshotTimer = window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), SNAPSHOT_DELAY_MS);
@@ -580,4 +361,3 @@ export class AppShell {
         else window.setTimeout(run, 0);
     }
 }
-

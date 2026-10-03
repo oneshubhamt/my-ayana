@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const FLOOR = { functions: 84 };
+const FLOOR = { functions: 86 };
 const LAYERS = ["src/domain/", "src/data/", "src/application/"];
 
 const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ayana-coverage-")), "lcov.info");

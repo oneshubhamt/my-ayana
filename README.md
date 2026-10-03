@@ -32,6 +32,7 @@ Each part's arrow opens its fuller page. People and documents across all journey
 
 - **Moments.** Belongings follow the journey: *Pack*, *Away*, *Return*, *Home*. In each, one tap does the right thing (packs it, confirms it's with you, packs it for home, unpacks it), and tapping again undoes it.
 - **The spread.** Everything laid out at once, like things on a bed before they go in the bag: each group a pouch, each thing a word in it. Tap a word to tick it, tap a pouch's ring to tick the group, hold a word for its details, hold a group's name to rename it, hold and drag a thing into another group.
+- **Grouping for you.** A thing written without a heading goes into the group it fits: your own groups first (keep a "Pantry" group and the plate goes there), then seventeen starter groups for short trips and long stays (Clothing, Footwear, Toiletries, Medicines, Electronics, Documents & money, Books & stationery, Food & snacks, Bedding & linen, Kitchen, Accessories, Bags & organisers, Outdoors & sport, Laundry & cleaning, Baby & kids, Gifts, Miscellaneous), each known by example things; a thing nothing places takes its neighbours' group. Dump things in one line, with commas or without, typed or dictated ("toothbrush toothpaste phone charger 3 shirts crocin almonds"): each becomes its own thing in its own group. The + bar shows where things will go; a thing filed unsurely shows a faint `?`, and *Check guesses* and *Sort unsorted* tidy up in a tap. Settings can switch grouping off; headings, moving and renaming work the same either way.
 - **The page.** *Write* shows the whole list as text, one group per line, as you'd keep it in a notes app: `Toiletries: toothbrush, buy sunscreen, cream (for the eyes), trimmer?`. A `?` is a maybe (shown, not counted), `3 towels` a quantity, `(…)` a note, `buy …` still to get. Edit freely; before saving, it says what will be added, changed or taken off, and saving keeps where each thing is.
 - **Still to get, and where it is.** "buy sunscreen" marks a thing still to get; packing it clears the mark. A thing can remember where it is right now ("hotel desk"), so leaving a place doesn't mean leaving it behind.
 - **The sweep** goes through belongings one at a time: packing, leaving a place, packing for home, unpacking.
@@ -48,7 +49,7 @@ The journal follows the journey. Before you leave it asks what you hope for (int
 
 ### The + bar
 
-One line for everything, understood on the device: "charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "call the bank friday", "before I go: renew insurance", "pay the guide ₹800", "bought a scarf", "met Ana at the café", "meet Ravi friday 5pm", "hope to see the sunrise", "stretch daily". It shows what it understood before saving, and one tap changes it. With no journey in view, a line waits in the inbox until you move it. The **+** opens the bar; while open it is an **×** that clears and closes it.
+One line for everything, understood on the device: "charger", "3 t-shirts", "₹450 taxi", "spent 300 on lunch yesterday", "dinner 8pm tomorrow", "dinner tmrw at 8", "call the bank friday", "before I go: renew insurance", "pay the guide ₹800", "bought a scarf", "met Ana at the café", "meet Ravi friday 5pm", "hope to see the sunrise", "stretch daily". Times and days can be loose ("at 8", "noon", "in 2 days", "the 12th", "next week", "12-18 oct") and a slip like "fridya" is still Friday. It shows what it understood before saving, and one tap changes it; when a line could mean two things ("dinner 8": eight o'clock or eight spent; "next friday" said on a Tuesday: this Friday or the one after), the other reading waits under the guess. It starts journeys and keeps more than plans: "new journey Goa 12-18 oct", "passport Z1234567 expires 2031" (a document), "Ravi 98200 45123" (a number kept with a person), "did yoga" or "stretched" (a habit you keep, ticked), "visited the fort", "budget 20k", and "…, remind me 30 min before" on a plan. A new kind takes the guess only when the line says so in its words or names something you already have; otherwise the line means what it did, and the new kind is offered beneath. It changes what's already there: "packed charger", "taxi was 500", "paid the homestay", "met Ravi", "done: call the bank", "move dinner to 9pm", "make socks 4", "rename cream to eye cream", "remove sunscreen". It shows which one and its before → after first; when several match it lists them to pick from, never choosing silently; every change has an Undo; and when nothing of yours matches, the line reads as it always did. It answers questions too, without saving anything: "how much did I spend on food", "what's tomorrow", "what's next", "what's left to pack", "what do I still owe", "what's to do", "who am I meeting", and "in Goa" for another journey; Enter opens the part the answer came from. "open", "go to" or "show" goes somewhere: "open Goa", "open money", "go to settings". The rule is one sentence: only a line that begins with a question word or one of those is a question or a jump; anything else is kept as before, and the kinds beneath turn any line, a question too, into whatever you meant. With no journey in view, a line waits in the inbox until you move it. The **+** opens the bar; while open it is an **×** that clears and closes it. With *Learn from my corrections* on (Settings; off unless you choose it), a line you keep as another kind than the bar guessed is remembered, and the next line like it (other numbers and days aside) reads as you kept it, with the bar's guess beside it; Settings shows what it has learned, each line can be let go, and *Forget what it learned* has an Undo. Your corrections stay on the device and in your backups.
 
 ### The shortcut
 
@@ -71,15 +72,18 @@ npm ci
 npm run build   # strict TypeScript check, then app.js
 npm test        # unit and integration tests, in seconds
 npm run qa      # all of it, as CI runs it: coverage, the app in Chromium, performance
+npm run qa:reader  # how the + bar's readers read every labelled line
 ~~~
 
-The source is TypeScript under `src/`; `app.js` is generated from it and checked in so `index.html` opens without a build. Never edit `app.js` by hand; CI checks it matches the source.
+The source is TypeScript under `src/`; `app.js` is generated from it and checked in so `index.html` opens without a build. Never edit `app.js` by hand; CI checks it matches the source. `meaning.js` holds the word meanings the + bar's reader loads when it is first used; it is built from open GloVe vectors by `scripts/meaning.mjs` (see its header) and checked in too.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how Ayana is built: the model, its rules, the layers, persistence, and the engineering contract.
 - [qa/README.md](qa/README.md) — how it is tested: principles, layout, and where a new test goes.
 - [STYLE.md](STYLE.md) — what makes Ayana feel like Ayana: voice, design and code, in principles.
 - [HERO.md](HERO.md) — the sky over a journey: the hero's design, agreed and being built.
 - [PLACES.md](PLACES.md) — Ayana's world, the place list and the map: the design of everything that knows where.
+- [PARSER.md](PARSER.md) — the + bar's lattice reader: its principles, mathematics, engineering and plan, and what is built so far.
+- [LATER.md](LATER.md) — things to come back to.
 
 ~~~text
 src/
@@ -90,9 +94,9 @@ src/
   bootstrap.ts    wires it all together
   main.ts         the browser entry
 qa/               tests (see qa/README.md)
-scripts/          the build
+scripts/          the build, and the word meanings
 fonts/            Fraunces and Instrument Sans (SIL OFL), bundled for offline use
-index.html, styles.css, app.js (generated)
+index.html, styles.css, app.js (generated), meaning.js (word meanings, generated)
 ~~~
 
 For substantial work: audit → objectives → implementation → verify the objectives → QA.

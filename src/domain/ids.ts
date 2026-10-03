@@ -2,6 +2,7 @@ import type { Brand } from "./primitives";
 
 export type TripId = Brand<string, "TripId">;
 export type InboxItemId = Brand<string, "InboxItemId">;
+export type CorrectionId = Brand<string, "CorrectionId">;
 export type WorkItemId = Brand<string, "WorkItemId">;
 export type HabitId = Brand<string, "HabitId">;
 export type HabitCheckInId = Brand<string, "HabitCheckInId">;
