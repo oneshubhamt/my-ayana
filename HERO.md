@@ -671,6 +671,21 @@ The conversation, round by round, so nothing is lost.
   - **The aim:** the sky never becomes cluttered, however long the journey.
 - **Next:** after the cities, reconcile everything and wire the hero into the live app.
 
+**Round 12: the third prototype** ([`prototypes/hero.html`](prototypes/hero.html)), for final review before the app:
+- **The arc** is the restrained low bow: thinner than B, a little thicker than C's thread, quiet. It fills in the journey's hue as the journey goes, with day beads and a small traveller. The sun and moon move freely above it.
+- **Long journeys:**
+  - **Beads:** one per day up to two weeks, per week up to about four months, per month beyond. The eyebrow keeps the exact day (*Day 34 of 92*), and tapping a bead opens that day, week or month.
+  - **The constellation:** one star per entry up to fifteen. Beyond that, one star per week (per month past about four months), brighter where more was written, with each entry as faint dust and the final reflection its own star. Tapping a week's star shows its entries.
+- **Cities, rebuilt automatically from facts** (size, sea, climate, hills):
+  - **The skyline:** one coherent skyline, tallest where the centre falls and tapering at the edges, in two depths.
+  - **Buildings:** glass towers reflecting the sky; setbacks and crowns, one landmark (stepped with a spire where the facts say supertall); water tanks in hot climates, pitched roofs in temperate and cold ones; a parapet catching the light, the shaded face; faint floor lines by day, lit floors as window rows by night; a blinking red light on the landmark.
+  - **Anchored:** haze at the base and, on the coast, a reflection: a soft band by day, trails of light and a string of shore lights by night.
+  - **The words' corner (bottom left) is always calm:**
+    - on the coast, a waterfront wall with railing and lamps, rising on the left, with the city along the shore to the right;
+    - inland, near rooftops rising on the left, with the skyline, a lit street with traffic, and street trees in the season's colours to the right.
+- **An imagined land** for a journey whose name is not a place, chosen from the journey's seed among beautiful lands (green hills, meadow, alpine, a palm coast, tea terraces, boulder hills). Labelled imagined in the readout.
+- **Falling rain and snow** removed.
+
 ## 18. Order of work, and later
 
 1. **Prototype page** (done: [`prototypes/hero.html`](prototypes/hero.html)), outside the app, to settle the look before touching the app:
