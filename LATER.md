@@ -11,10 +11,19 @@ Ideas to come back to, kept here so they aren't lost. None of this has been audi
 ## Days as a calendar
 
 - Make Days work like a calendar people already know (Google Calendar is the reference): day, several-day and month views; moving a plan by dragging it to another time or day; resizing a plan to change how long it lasts; plans that repeat.
+- **The Days card at the top of a journey** (its ribbon of days, `daysCard`) is where the calendar begins: a glance at today's and the next days' plans and to-dos, a tap on a day opening that day as a calendar (its hours, what is planned and due), and from there the week and the month. It stays a glance first: the calendar opens from it, it doesn't replace it.
 - Plans with an end time, not only a start, and how overlapping plans sit side by side.
 - A **+** inside Days (and on a day) to add a plan, a to-do, a reminder or money to pay at that day and time, alongside the + bar. Work out what each of those asks for and keep it to one step where possible.
 - Seeing other journeys' plans, or the days before and after a journey, when they matter.
 - Whatever else a calendar does that a traveller would miss: invitations and people in plans, places with directions, time zones when a plan crosses one.
+
+## Links between records
+
+- **Plans, to-dos, people, places, things, money and the journal refer to each other**, and showing those links where each is kept may help, or may only add clutter: first find out which links people would actually follow, then build only those.
+- **What is linked today**: a plan keeps its people, its documents, the spending on it and its place; a meeting remembers the plan it came from; money to pay knows the spending it became; the + bar already finds the records a line names besides its subject (`links` on a reading: "call Sujan once I reach Hyderabad" links Sujan).
+- **What isn't**: a plan and its to-dos ("book the cab" for "airport 6am"), a plan and the things it needs (the trek and its boots), a to-do and the person it concerns ("call Ravi"), a journal line and the people, places, plans, goals and habits it mentions, a thing and what it cost.
+- **How links should be made**: mostly by the reader, from what a line names (no forms to fill), with a way to add or remove one by hand. A link is shown on both records, and opens the other.
+- **How they should be shown**: quietly, on a record's details (a plan's people and things, a person's plans and to-dos, a thing's plan and price); never a graph to manage.
 
 ## The + bar's surface
 
@@ -47,6 +56,6 @@ From the lines in `qa/reference/labelled.json` (their `gaps`). The reader can on
 - **Plans said in the negative**: "I won't be able to visit the museum on the 14th" cancels or offers to cancel; "deferring the meeting with Ankit" puts it off.
 - **To-dos due on arrival** somewhere, not at a time: "call Sujan once I reach Hyderabad".
 - **Things lost and found**: "lost keys", "found keys".
-- **Links between records**, shown where they are kept: a plan with its people and place, a journal line with the people, places, goals and habits it mentions, a thing with what it cost.
+- **Links between records**, shown where they are kept (see *Links between records* above).
 - **Lines in Hindi written in Latin letters** ("kal subah 6 baje nikalna hai").
 
