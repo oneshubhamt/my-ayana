@@ -55,6 +55,9 @@ describe("stage 1: where the spaces go", () => {
     const meaning = loadMeaningTable();
     assert.ok(brokenWord("ba", "nk", lexiconOf(meaning)));
     assert.ok(!brokenWord("the", "bank", lexiconOf(meaning)));
+    // Two words that make a likelier word together are that word ("pass port", "with draw"); the language's own phrases, and a one-letter word, are as meant.
+    for (const [first, second] of [["pass", "port"], ["with", "draw"], ["air", "port"]]) assert.ok(brokenWord(first, second, lexiconOf(meaning)), `${first} ${second}`);
+    for (const [first, second] of [["go", "to"], ["to", "do"], ["to", "day"], ["a", "way"], ["may", "be"]]) assert.ok(!brokenWord(first, second, lexiconOf(meaning)), `${first} ${second}`);
     assert.equal(latticeEngine.read("call the ba nk", { ...context, meaning }).intent.text, "Call the bank");
     assert.equal(latticeEngine.read("taxi 4 50", context).intent.amount, 450);
   });
@@ -597,6 +600,21 @@ describe("word meanings", () => {
       const rules = measure(rulesEngine, set, context);
       assert.ok(lattice.right >= rules.right, `${name}: ${lattice.right} against ${rules.right}`);
     }
+  });
+  test("the meanings earn their size: with them the lines, the records, the spending groups and the words written apart read better, nowhere worse", () => {
+    const withMeaning = { ...LABELLED_CONTEXT, meaning };
+    const sets = labelledSets();
+    const kinds = (context) => Object.values(sets).reduce((sum, set) => sum + measure(latticeEngine, set, context).right, 0);
+    assert.ok(kinds(withMeaning) >= kinds(LABELLED_CONTEXT), "kinds right, every set together");
+    assert.ok(measure(latticeEngine, sets.heldOut, withMeaning).right >= measure(latticeEngine, sets.heldOut).right, "kinds right, the blind lines");
+    const kept = recordsFixture();
+    const named = (index, context) => measureTargets(latticeEngine, sets.records, { ...context, records: index }).right;
+    assert.ok(named(Application.indexRecords(kept, meaning), withMeaning) > named(Application.indexRecords(kept), LABELLED_CONTEXT), "records named");
+    const grouped = (context) => Object.values(sets).flat().filter(({ kinds: may }) => may[0] === "expense").filter(({ line }) => latticeEngine.read(line, context).intent?.category).length;
+    assert.ok(grouped(withMeaning) > grouped(LABELLED_CONTEXT), "spending given its group");
+    const variants = variantsOf([TUNED.flatMap((name) => sets[name])]);
+    const right = (context) => [...variants.glued, ...variants.spaced].filter(({ line, kinds: may }) => { const read = readKinds(latticeEngine, line, context); return may.includes(read.guess) || (read.guess === "act" && may.includes(read.otherwise)); }).length;
+    assert.ok(right(withMeaning) >= right(LABELLED_CONTEXT), "words glued together or written apart");
   });
 });
 

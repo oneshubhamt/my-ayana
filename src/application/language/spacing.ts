@@ -150,12 +150,18 @@ export function parts(written: string, lexicon: Lexicon): string[] {
 }
 
 /**
- * Whether two written words are one word with a stray space inside ("ba nk", "tomo rrow"): together
- * they are a word the reader knows, and one of them alone is no word at all.
+ * Whether two written words are one word with a stray space inside ("ba nk", "tomo rrow", "pass port"):
+ * together they are a word the reader knows, and likelier as that word than as the two, by the same
+ * unigram costs that part a glued word. A part that is no word at all is the likeliest case; two of
+ * the language's own words ("go to", "to day") and a one-letter word ("a way") are written as meant.
  */
 export function brokenWord(first: string, second: string, lexicon: Lexicon): boolean {
     if (!/^\p{L}+$/u.test(first) || !/^\p{L}+$/u.test(second)) return false;
-    const a = first.toLowerCase();
-    const b = second.toLowerCase();
-    return lexicon.cost(`${a}${b}`) !== undefined && (lexicon.cost(a) === undefined || lexicon.cost(b) === undefined);
+    const [x, y] = [first.toLowerCase(), second.toLowerCase()];
+    const [a, b, whole] = [lexicon.cost(x), lexicon.cost(y), lexicon.cost(`${x}${y}`)];
+    if (whole === undefined || x.length === 1 || y.length === 1) return false;
+    if (a === undefined || b === undefined) return true;
+    // Two of the language's own words side by side, or one of the app's phrases ("go to", "to do"), are as meant; so is a word of one letter ("a way").
+    const closed = (word: string) => grammarOf(word).length > 0 || rolesOf(word).length > 0 || TIME.has(word);
+    return whole < a + b && !(closed(x) && closed(y)) && !rolesOf(`${x} ${y}`).length;
 }

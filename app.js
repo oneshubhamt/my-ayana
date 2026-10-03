@@ -3555,9 +3555,12 @@
   }
   function brokenWord(first, second, lexicon) {
     if (!/^\p{L}+$/u.test(first) || !/^\p{L}+$/u.test(second)) return false;
-    const a = first.toLowerCase();
-    const b = second.toLowerCase();
-    return lexicon.cost(`${a}${b}`) !== void 0 && (lexicon.cost(a) === void 0 || lexicon.cost(b) === void 0);
+    const [x, y] = [first.toLowerCase(), second.toLowerCase()];
+    const [a, b, whole] = [lexicon.cost(x), lexicon.cost(y), lexicon.cost(`${x}${y}`)];
+    if (whole === void 0 || x.length === 1 || y.length === 1) return false;
+    if (a === void 0 || b === void 0) return true;
+    const closed = (word) => grammarOf(word).length > 0 || rolesOf(word).length > 0 || TIME.has(word);
+    return whole < a + b && !(closed(x) && closed(y)) && !rolesOf(`${x} ${y}`).length;
   }
 
   // src/application/language/time.ts
