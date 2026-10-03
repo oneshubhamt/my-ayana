@@ -1,3 +1,4 @@
+import { slipsBetween } from "./words";
 import { grammarOf } from "./vocabulary";
 
 /**
@@ -96,21 +97,13 @@ export function formsOf(word: string): readonly WordForm[] {
  * and "massage" of "message".
  */
 function oneSlip(typed: string, word: string): boolean {
-    if (typed === word || typed[0] !== word[0] || Math.abs(typed.length - word.length) > 1) return false;
-    if (typed.length === word.length) {
-        const differ = [...typed].flatMap((char, index) => (char === word[index] ? [] : [index]));
-        const [first = 0, second = 0] = differ;
-        const swapped = differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first];
-        return swapped;
-    }
-    const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
-    for (let index = 0; index < short.length; index += 1) {
-        if (short[index] !== long[index]) return short.slice(index) === long.slice(index + 1) && (long[index] === long[index - 1] || long[index] === long[index + 1]);
-    }
-    return long[long.length - 1] === long[long.length - 2];
+    if (typed === word || typed[0] !== word[0]) return false;
+    const slips = slipsBetween(typed, word, 1);
+    return slips?.length === 1 && (slips[0] === "swap" || slips[0] === "doubled");
 }
 
-const VERBS = [...ERRAND_VERBS, ...GOING_VERBS];
+/** The common verbs, in their base form. */
+export const VERBS: readonly string[] = [...ERRAND_VERBS, ...GOING_VERBS];
 /** The verb a word is a slip of, if exactly one: "bok" is book, "calll" call. */
 export function verbSlipOf(word: string): string | undefined {
     if (word.length < 3 || grammarOf(word).length || formsOf(word).length || !/^[a-z]+$/.test(word)) return undefined;

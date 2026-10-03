@@ -55,6 +55,8 @@ const accepting = (lattice: Lattice, frame: Frame) => lattice.tokens.length * ST
 
 export interface FramePath {
     readonly frame: Frame;
+    /** The lattice the reading walks: the line as typed, or as it may have been meant (respell.ts). */
+    readonly lattice: Lattice;
     readonly cost: number;
     readonly pieces: readonly Piece[];
     /** Every feature along the reading, the frame's own first: its cost is their weights' sum. */
@@ -98,7 +100,7 @@ export function walk(moves: Moves, lattice: Lattice, frame: Frame, weights: Weig
         pieces.unshift((back[at] as Step).piece);
         features.unshift(...(back[at] as Step).features);
     }
-    return { frame, cost: (best[end] ?? 0) + costOf([frame.base], weights), pieces, features: [frame.base, ...features] };
+    return { frame, lattice, cost: (best[end] ?? 0) + costOf([frame.base], weights), pieces, features: [frame.base, ...features] };
 }
 
 const logAdd = (a: number, b: number) => a === -Infinity ? b : b === -Infinity ? a : Math.max(a, b) + Math.log1p(Math.exp(-Math.abs(a - b)));

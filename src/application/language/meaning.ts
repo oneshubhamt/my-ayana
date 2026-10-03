@@ -27,6 +27,8 @@ export interface MeaningTable {
 }
 
 export interface Meaning {
+    /** The words it knows, commonest first. */
+    readonly words: readonly string[];
     has(word: string): boolean;
     /** A word's place by corpus frequency, 0 the commonest; undefined if unknown. */
     rank(word: string): number | undefined;
@@ -101,6 +103,7 @@ export function meaningFrom(table: MeaningTable): Meaning {
     const judged = memo<string, "strong" | "mild" | false>(5000);
 
     return {
+        words,
         has: (word) => at.has(word),
         rank: (word) => at.get(word),
         similarity: (a, b) => {

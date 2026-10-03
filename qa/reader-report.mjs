@@ -5,7 +5,7 @@
  * (add --wrong to list the lattice engine's misreadings, set by set).
  */
 import { Application, FirstReader } from "./support/app.mjs";
-import { LABELLED_CONTEXT, labelledSets, loadMeaningTable, measure, measureDetails, measureTargets, readKinds, recordsFixture, TUNED, variantsOf } from "./support/readings.mjs";
+import { DECIDING, LABELLED_CONTEXT, labelledSets, loadMeaningTable, measure, measureDetails, measureTargets, readKinds, recordsFixture, TUNED, variantsOf } from "./support/readings.mjs";
 
 const { latticeEngine } = Application;
 const { rulesEngine } = FirstReader;
@@ -70,6 +70,17 @@ for (const [name, variants] of Object.entries(variantsOf([sets.yours]))) {
 const meaning = loadMeaningTable();
 const kept = recordsFixture();
 const habits = kept.filter((record) => record.kind === "habit").map((record) => record.name);
+
+console.log("\nA slip in the word that decides the reading (the app's words, grammar, verbs, days): of the lines each reads right, how many stay right; rules · lattice · lattice with meanings\n");
+for (const [name, variants] of Object.entries(variantsOf([tuned], DECIDING))) {
+  const readers = [[rulesEngine, LABELLED_CONTEXT], [latticeEngine, LABELLED_CONTEXT], [latticeEngine, { ...LABELLED_CONTEXT, meaning }]];
+  const kept = readers.map(([engine, context]) => {
+    const right = (line, kinds) => { const read = readKinds(engine, line, context); return kinds.includes(read.guess) || (read.guess === "act" && kinds.includes(read.otherwise)); };
+    const base = variants.filter(({ from, kinds }) => right(from, kinds));
+    return `${pct(base.filter(({ line, kinds }) => right(line, kinds)).length, base.length)} of ${base.length}`;
+  });
+  console.log(row([name, variants.length, ...kept], [32, 6, 14, 14, 14]));
+}
 console.log("\nRecords named (records.json): the act's records, one or the list, or the line's links: rules · lattice · lattice with meanings\n");
 {
   const r = measureTargets(rulesEngine, sets.records, { ...LABELLED_CONTEXT, habits, records: Application.indexRecords(kept) });

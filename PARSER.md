@@ -63,7 +63,7 @@ The reader is written for how people actually write a quick line, not for textbo
 - **Notes are written like headlines.** No *a* or *the*, no subject, no helper verb: *taxi 450*, *call mom*, *museum tmrw*.
 - **Grammar varies and slips.** Indian English and other Englishes, mixed words (*chai*, *auto*, *dhaba*), wrong forms (*we goes*, *2 shirt*), unusual order (*tomorrow morning breakfast with Priya*).
 - **Dictation has its own errors.** Speech to text adds and drops things: no punctuation, run-on lines, fillers (*um*, *okay so*), politeness (*please*), numbers as words (*eight*, *four fifty*), *p.m.* with dots, homophones (*for/4*, *to/two*), names not capitalised, a misheard word.
-- **Typing slips**: letters missing, extra, wrong or swapped (*tursday*, *chargr*).
+- **Typing slips**: letters missing, extra, wrong or swapped (*tursday*, *chargr*), in any word, the app's own words above all (*bfeore I go*, *cnacel dinner*, *remnd me*): see *Spelling*.
 - **Spaces and marks go astray.** Left out (*dinnertomorrow*, *taxi450*, *meet Ravi at5*, *charger,adapter,socks*), typed inside a word (*ba nk*, *taxi 4 50*), or stray (*dinner at 8 . tomorrow*). Where the spaces fall is evidence to weigh, not a given (see *Where the spaces go*).
 
 So the rules of grammar are **costs, never prohibitions**:
@@ -122,6 +122,7 @@ Each model is here because it does a job a simpler means does worse, and each mu
 | **Temperature scaling, expected calibration error** | When the bar is 90% sure, it is right about 90% of the time | Lower calibration error | Built (phase 6): the error halved by learning; scaling found 0.6 already right |
 | **A Gaussian prior** (Bayesian adaptation) | *Learn from my corrections*: a capped adjustment pulled back toward the shipped table | Fewer corrections needed over time, with no drift | Built and measured in phase 8: more corrections, not fewer; **not kept**. Your corrected lines are remembered by shape instead |
 | **Damerau–Levenshtein distance; a BK-tree** | Matching records through typing slips, without comparing against every record | Records found despite slips; time per keystroke on a heavy journey | Built (phase 5) |
+| **A noisy channel**: each slip named by its kind (`slipsBetween`), a spelling as another reading of the line at the cost of its slips | Putting right a slip in the words that say what to do (*bfeore*, *cnacel*, *anthing*), without ever reading a word typed right as another | A slip in the word that decides the reading keeps the line right; no line typed right reads worse | Built (after phase 9): 69–77% → 87–95%, no line typed right misread (see *Spelling*) |
 | **Unigram word segmentation**, by dynamic programming | Where a missed space was: the cheapest split of a glued word into known words, accepted only where structure shows a glue | Lines with a space left out or typed inside a word read as written well (93% and 95%; the rules engine 60% and 76%) | Built (after phase 5) |
 | **A phonetic key**, after Indian spelling rules | Matching names by sound, also for misheard dictation | Names found across spellings | Built (phase 5), in place of Double Metaphone (see *Built so far*) |
 | **Word vectors; cosine similarity; principal components; 4-bit quantisation** | Matching records by meaning; words that judge; a spending group for an unknown word; the commonest words, for where the spaces go; a group for a thing nothing spells near | Records named, notes read, worth their size | Built (phase 5), whole words; measured and kept in phase 7 (482 KB, 307 KB compressed, loaded after the app draws): better on every use, and a test holds them to it |
@@ -223,6 +224,27 @@ Spaces are typed by thumbs and by speech engines, and both get them wrong. So th
 Jumps, questions and acts read the respaced line, so *whats tomorrow?* is a question and *packedcharger* an act.
 
 **An hour with no half of the day** (*dinner at 8 tomorrow*) takes its half from the whole line, not from the window of words that names it. Dinner, evening and tonight make it the evening; breakfast and morning the morning; otherwise seven to twelve is the morning and one to six the afternoon, as the rules engine reads it. An *am* or *pm*, a *0* before the hour, or a part of the day said beside it decides it outright.
+
+#### Spelling
+
+A slip in one of the words that tell the app what to do (its own words, the grammar, verbs, days, numbers, currencies) is the costliest slip there is: *bfeore I go* is no longer a to-do before leaving, *cnacel dinner* no longer cancels. So the reader reads such slips, by one rule, as in law: **what was typed is presumed meant**. A correction is only another reading of the line, and wins only when the whole line reads clearly better with it, its slips paid for.
+
+- **One account of slips** (`slipsBetween`, in `words.ts`): the fewest slips between two spellings, each named by its kind, likeliest first: two letters swapped, a doubled letter, a letter missing, one extra, a vowel for a vowel (as words are spelt by ear), one wrong. The speller, days, verbs, grouping and the records index all use it, each with its own policy (a day's missing letter only in long words, so *Frida* stays a name; a verb's slip only a swap or a doubled letter).
+- **The speller** (`spelling.ts`) proposes, for a word that isn't a word as typed, the app's words and the grammar it may have been: within a slip (two from eight letters), or by its sound. Under five letters a slip keeps the first letter; and without the commonest words loaded, a short word nobody can vouch for (*fort*, *lost*) takes only the slips that rarely make one word of another (a swap, a doubled letter).
+- **Never respelled**: a word typed as a word, however rare (*lost* is not *list*, *skipped* not *skipper*); a capitalised word inside a line, or one near a day or a month (*Frida*); the people you know, your records' words and the starter things, so any thing keeps its own name (the records index and grouping find those by their own slips).
+- **Read as a noisy channel** (`respell.ts`): the line as typed, the line with every slip put right, and each proposal alone, at most five readings, each scanned into its own lattice. Each reading of each kind costs its pieces plus its respellings (`respelled`, by tier, and each slip by its kind: `slip.swap` … `slip.wrong`), and each kind's best over them all is its score, so the shortest path runs over every reading at once.
+- **Woven through, not a step before**: the spacing of glued words asks the speller (*saurday* is a slip of Saturday, not *saur day*); questions, acts, jumps, reminders and new kinds said in their own words read the line as meant when it reads nothing as typed (an act still has to name one of your records).
+- **What you typed is kept.** A respelling only decides what a line means: titles are the words as typed (*bfeore I go: renew insuranse* is the to-do *Renew insuranse*, before leaving), notes keep every word, and the chips still keep any line as any kind.
+- **What was measured and left out.** Reading a real word as a slip of another (*form* as *from*): no line read better, and lines typed right read worse. Proposing the 20,000 commonest words too (for *beautifull*): no line read better, and keystrokes slowed. Neither is kept, by the rule that a model shows its gain or goes.
+
+| A slip in the word that decides the reading (tuned lines read right) | Before | Without meanings | With meanings |
+| --- | --- | --- | --- |
+| Two letters swapped | 77% | 95% | **95%** |
+| A letter missing | 71% | 76% | **88%** |
+| A letter doubled | 74% | 94% | **94%** |
+| A wrong vowel | 69% | 75% | **89%** |
+
+The first reader keeps 53–55% of these. Without the word meanings (the moment before they load), a missing letter or a wrong vowel in a short word stays unread: nothing can tell it from a word the reader doesn't know. Every labelled set reads as it did, and the laws hold it: a line typed right is never misread for a respelling of it.
 
 #### Stage 2: every candidate reading
 
@@ -372,12 +394,12 @@ Audited before phase 5, so that what follows is measured against something trust
 
 - `language/`, what is true of English whatever the line:
   - `vocabulary.ts`: the only lists, all closed classes: grammar words, the app's own words, and the days, months, parts of a day, number words, units of time and currencies;
-  - `forms.ts`: word forms (endings, irregular pasts, verbs of errands and of going); `words.ts`: stems, slips (Damerau–Levenshtein, a BK-tree) and sound keys;
+  - `forms.ts`: word forms (endings, irregular pasts, verbs of errands and of going); `words.ts`: stems, slips (Damerau–Levenshtein, a BK-tree, each slip named by its kind) and sound keys; `spelling.ts`: the speller, the app's words and the grammar a word that is no word may have been;
   - `spacing.ts`: where the spaces go (letters and digits, glued words, broken words); `meaning.ts`: the word meanings, read from `meaning.js` (built by `scripts/meaning.mjs`, loaded by `presentation/meaning-loader.ts`);
   - `time.ts` and `money.ts`: days, times, spans and amounts as written; `text.ts`: tidying.
 - `things/`: `starter-groups.ts` and `knowledge.ts` (the starter catalogues), `lines.ts` (a written list, "Toiletries: paste, razor?"), `runs.ts` (where one thing ends and the next begins in a run of things), `grouping.ts` (the group a thing joins when none is named; `ThingGrouping`, made once as the app starts and handed in).
 - `records/records.ts`: the records index.
-- `lattice/`, the model: `tokens.ts`; `lists.ts` (whether a line lists things, and the clause that introduces its list); `scan.ts` (the scanners); `frames.ts`; `costs.ts` (the one table of features and weights) and `learned.ts` (what `qa/learn.mjs` fitted); `rank.ts` (Viterbi, the forward pass, entropy); `learn.ts` (fitting the frames' weights, temperature scaling, calibration).
+- `lattice/`, the model: `tokens.ts`; `respell.ts` (the line as typed and as it may have been meant, each reading at the cost of its slips); `lists.ts` (whether a line lists things, and the clause that introduces its list); `scan.ts` (the scanners); `frames.ts`; `costs.ts` (the one table of features and weights) and `learned.ts` (what `qa/learn.mjs` fitted); `rank.ts` (Viterbi, the forward pass, entropy); `learn.ts` (fitting the frames' weights, temperature scaling, calibration).
 - `reading/`, a line read: `intent.ts` (the kinds); `kinds.ts` (each kind built from its words, and a kind chosen by hand); `explicit.ts` (what a line says in the app's own words: a kind named first, a new kind, a reminder, a new kind to offer); `ask.ts` and `act.ts` (questions and jumps; acts, and the records an act names, one or a list); `details.ts` (a kind's details from the pieces of its best reading); `engine.ts` (the lattice reader); `reading.ts` (`LineReading` and `settle`, for the preview and Enter alike); `engines.ts` (the registry).
 - `rules/rules.ts`: the first reader, isolated (phase 9): the registry of engines names it, and the tests reach it through their own exports; nothing else does, so removing it would be removing the folder. Its question patterns live there too.
 - One cache for everything read again at each keystroke: `memo` in `foundation.ts`, bounded.
@@ -522,6 +544,7 @@ Audited before phase 5, so that what follows is measured against something trust
    | "Or" offered on clear blind lines | 20 of 195 | **19** |
 
    No set reads worse. The journeys' 79% is the blind lines alone (every tuned journey line reads right), so it is left unexamined, as the blind lines must be.
+   - **Spelling, after the programme's close** (see *Spelling*): slips in the words that say what to do are read, by the rule that what was typed is presumed meant; a slip in the deciding word now keeps 87–95% of lines right (from 69–77%), and no line typed right reads worse.
    - **The first reader, isolated, not removed.** It stays choosable in Settings (*First reader*), and the tests still hold the lattice to it. It is out of the application's exports; the builders only it used (money to pay said with *pay*, its list separators, its question patterns) moved into `rules/`; a structural test keeps everything else from naming it.
 
 ### Built so far: decisions and their reasons

@@ -67,7 +67,7 @@ export interface Fitness {
 const FEATURES = Object.keys(HAND_SET) as Feature[];
 
 /** The scanners' features: how a line's words are read. Every other feature is a frame's. */
-const READING = /^(?:word|filler|mark|cue|when|time|slip|span|duration|amount|quantity|name|reference|contact|record|shape)(?:\.|$)/;
+const READING = /^(?:word|filler|mark|cue|when|time|slip|respelled|span|duration|amount|quantity|name|reference|contact|record|shape)(?:\.|$)/;
 
 /** Whether the kind labels can teach a feature's weight: the frames' features, not the scanners'. */
 export const learnable = (feature: Feature): boolean => feature === "mark.list" || !READING.test(feature);

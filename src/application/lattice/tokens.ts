@@ -18,6 +18,8 @@ export interface Token {
     readonly mark: boolean;
     /** Part of the same written word as the token before: "taxi450" is "taxi" and a glued "450". */
     readonly glued?: boolean;
+    /** Read as another word than typed (`lower`), a slip put right (respell.ts); `text` stays as typed. */
+    readonly respelled?: boolean;
 }
 
 const TOKEN = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|\+?[₹$€£¥]?\d(?:[\d,.:/-]*\d)?[\p{L}]*|[\p{L}\p{N}][\p{L}\p{N}'’.\-]*[\p{L}\p{N}]|[\p{L}\p{N}]|[,;:?!()–—/=]|\s-\s|[✓✔@#₹$€£¥]|\p{Extended_Pictographic}/gu;
@@ -62,6 +64,10 @@ export function tokenize(text: string, lexicon?: Lexicon): Token[] {
  * read whole lines (questions, acts): they see the words as the lattice does.
  */
 export function respaced(text: string, context: ReaderContext): string {
-    const tokens = tokenize(text, lexiconFor(context));
-    return tokens.map((token, index) => (index === 0 ? "" : token.glued ? " " : text.slice(tokens[index - 1]?.end ?? 0, token.start)) + token.text).join("");
+    return spoken(text, tokenize(text, lexiconFor(context)));
+}
+
+/** The line as its tokens read it: glued words parted, a slip put right read as the word it was meant as. */
+export function spoken(text: string, tokens: readonly Token[]): string {
+    return tokens.map((token, index) => (index === 0 ? "" : token.glued ? " " : text.slice(tokens[index - 1]?.end ?? 0, token.start)) + (token.respelled ? token.lower : token.text)).join("");
 }

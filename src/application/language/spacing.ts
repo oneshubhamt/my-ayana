@@ -1,5 +1,6 @@
 import type { Meaning } from "./meaning";
 import { formsOf } from "./forms";
+import { spellings } from "./spelling";
 import { DAY_WORDS, grammarOf, MONTHS, NUMBER_SCALES, NUMBER_WORDS, PARTS_OF_DAY, rolesOf, SHORT_MONTHS, WEEKDAYS } from "./vocabulary";
 
 
@@ -22,7 +23,7 @@ export interface Lexicon {
     readonly broad: boolean;
     /** Whether a word is one of your records' words. */
     yours(word: string): boolean;
-    /** Whether a word is one of them misspelt: a slip of a word you wrote is that word, not two glued. */
+    /** Whether a word is one of them misspelt: a slip of a word you wrote, or of the app's own words or the grammar ("saurday"), is that word, not two glued. */
     resembles(word: string): boolean;
 }
 
@@ -48,7 +49,7 @@ export function lexiconOf(meaning?: Meaning, records?: KnownWords, starters: Rea
     return {
         broad: Boolean(meaning),
         yours: (word) => Boolean(records?.knows(word)),
-        resembles: (word) => Boolean(records?.resembles(word)),
+        resembles: (word) => Boolean(records?.resembles(word)) || spellings(word, meaning).length > 0,
         cost(word) {
             if (word.length === 1) return undefined;
             if (grammarOf(word).length || rolesOf(word).length || TIME.has(word) || SHORT_TIME.has(word)) return 1;

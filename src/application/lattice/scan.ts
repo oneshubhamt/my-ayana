@@ -6,7 +6,7 @@ import type { ReaderContext } from "../reading/reading";
 import type { MatchLevel, RecordHit } from "../records/records";
 import { costOf, type Feature } from "./costs";
 import { listing } from "./lists";
-import { lexiconFor, tokenize, type Token } from "./tokens";
+import { lexiconFor, spoken, tokenize, type Token } from "./tokens";
 
 /**
  * Stage 1 of the lattice reader: the line is split into tokens, and scanners mark every run of
@@ -67,6 +67,8 @@ export interface Piece {
 /** Points are the gaps between tokens, 0 to n; pieces are edges that only go forward. */
 export interface Lattice {
     readonly text: string;
+    /** The line as this lattice reads it: glued words parted, slips put right (the typed line's own, if none). */
+    readonly meant: string;
     readonly tokens: readonly Token[];
     readonly pieces: readonly Piece[];
     /** The pieces leaving each point, for walking the lattice left to right. */
@@ -155,14 +157,13 @@ function calendarDate(day: number, month: number, today: string): string | undef
     return check(year) ? date(year) : undefined;
 }
 
-/** Builds the lattice of a line: every way each run of its words could be read. */
-export function scan(text: string, context: ReaderContext): Lattice {
-    const tokens = tokenize(text, lexiconFor(context));
+/** Builds the lattice of a line: every way each run of its words could be read; its tokens as typed, or as respelled (respell.ts). */
+export function scan(text: string, context: ReaderContext, tokens: readonly Token[] = tokenize(text, lexiconFor(context))): Lattice {
     const pieces: Piece[] = [];
     const n = tokens.length;
     const words = (from: number, to: number) => tokens.slice(from, to);
     // The words of a run as the reader parts them: parts of a glued word spaced, a broken word whole.
-    const span = (from: number, to: number) => tokens.slice(from, to).map((token, index) => (index === 0 ? "" : token.glued ? " " : text.slice(tokens[from + index - 1]?.end ?? token.start, token.start)) + token.text).join("");
+    const span = (from: number, to: number) => tokens.slice(from, to).map((token, index) => (index === 0 ? "" : token.glued ? " " : text.slice(tokens[from + index - 1]?.end ?? token.start, token.start)) + (token.respelled ? token.lower : token.text)).join("");
     const clean = (from: number, to: number) => !words(from, to).some((token) => token.mark);
     const word = (at: number) => { const token = tokens[at]; return token && !token.mark ? token.lower : ""; };
     const isNumber = (at: number) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS[word(at)] !== undefined;
@@ -476,5 +477,5 @@ export function scan(text: string, context: ReaderContext): Lattice {
     pieces.sort((a, b) => a.from - b.from || a.to - b.to || a.cost - b.cost);
     const from: Piece[][] = Array.from({ length: n + 1 }, () => []);
     for (const each of pieces) from[each.from]?.push(each);
-    return { text, tokens, pieces, from };
+    return { text, meant: spoken(text, tokens), tokens, pieces, from };
 }

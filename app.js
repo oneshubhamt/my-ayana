@@ -3048,7 +3048,8 @@
   var NUMBER_SCALES = { hundred: 100, thousand: 1e3, lakh: 1e5, lakhs: 1e5 };
   var COUNTS = { a: 1, an: 1, ...NUMBER_WORDS };
   var CURRENCY_SIGNS = String.raw`₹|\$|€|£|¥`;
-  var CURRENCY_NAMES = String.raw`rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb|vnd|lkr|npr|myr|idr|rupees?|dollars?|bucks|euros?|pounds?|quid|dirhams?|baht|dong|yen|ringgit`;
+  var CURRENCY_WORDS = ["rupee", "rupees", "dollar", "dollars", "bucks", "euro", "euros", "pound", "pounds", "quid", "dirham", "dirhams", "baht", "dong", "yen", "ringgit"];
+  var CURRENCY_NAMES = [String.raw`rs\.?`, "inr", "usd", "eur", "gbp", "jpy", "aed", "sgd", "thb", "vnd", "lkr", "npr", "myr", "idr", ...[...CURRENCY_WORDS].sort((a, b) => b.length - a.length)].join("|");
   var WHEN_START = /* @__PURE__ */ new Set([
     ...DAY_WORDS,
     ...PARTS_OF_DAY,
@@ -3074,6 +3075,155 @@
     "from"
   ]);
   var AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;
+  var wordsIn = (phrases) => phrases.flatMap((phrase) => phrase.split(/[\s-]+/)).filter((word) => /^[a-z']{3,}$/.test(word));
+  var APP_WORDS = new Set(wordsIn([
+    ...CUES.flatMap(([, phrases]) => phrases),
+    ...Object.keys(KIND_NAMES),
+    ...Object.keys(MARKERS),
+    ...ASKED_ABOUT.flatMap(([, phrases]) => phrases),
+    ...ASKED_OF_A_DAY,
+    ...CONTACT_WORDS,
+    ...DOCUMENT_WORDS,
+    ...WEEKDAYS,
+    ...MONTHS,
+    ...DAY_WORDS,
+    ...PARTS_OF_DAY,
+    "noon",
+    "midnight",
+    "weekend",
+    "hour",
+    "hours",
+    "minute",
+    "minutes",
+    "day",
+    "days",
+    "night",
+    "nights",
+    "week",
+    "weeks",
+    ...Object.keys(NUMBER_WORDS),
+    ...Object.keys(NUMBER_SCALES),
+    ...CURRENCY_WORDS
+  ]));
+  var GRAMMAR_WORDS = new Set(wordsIn(GRAMMAR.flatMap(([, words2]) => words2)));
+
+  // src/application/language/words.ts
+  function stem(word) {
+    const plain2 = word.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/['’]s$/, "").replace(/[^a-z0-9]/g, "");
+    if (plain2.length > 4 && plain2.endsWith("ies")) return `${plain2.slice(0, -3)}y`;
+    if (plain2.length > 4 && /(?:ss|x|z|ch|sh)es$/.test(plain2)) return plain2.slice(0, -2);
+    if (plain2.length > 3 && plain2.endsWith("s") && !plain2.endsWith("ss") && !plain2.endsWith("us")) return plain2.slice(0, -1);
+    return plain2;
+  }
+  function contentWords(text) {
+    return text.split(/[^\p{L}\p{N}'’-]+/u).filter((word) => word && !grammarOf(word.toLowerCase().replace(/[’]/g, "'")).length).map(stem).filter(Boolean);
+  }
+  function soundKey(word) {
+    const key3 = stem(word).replace(/ksh|x/g, "ks").replace(/ph/g, "f").replace(/ck|q/g, "k").replace(/c(?=[eiy])/g, "s").replace(/c/g, "k").replace(/sh/g, "s").replace(/([bdgjkpt])h/g, "$1").replace(/w/g, "v").replace(/z/g, "j").replace(/ee|ie|ea|ii/g, "i").replace(/oo|ou|uu/g, "u").replace(/aa/g, "a").replace(/y(?=[^aeiou]|$)/g, "i").replace(/(.)\1+/g, "$1");
+    return key3.length > 2 && key3.endsWith("h") ? key3.slice(0, -1) : key3;
+  }
+  var skeleton = (key3) => key3.charAt(0) + key3.slice(1).replace(/[aeiou]/g, "");
+  var rows = [new Int32Array(32), new Int32Array(32), new Int32Array(32)];
+  function slipDistance(a, b, most = 2) {
+    if (Math.abs(a.length - b.length) > most) return most + 1;
+    if (rows[0].length <= b.length) rows = [new Int32Array(b.length + 1), new Int32Array(b.length + 1), new Int32Array(b.length + 1)];
+    let [twoBack, above, row] = rows;
+    for (let j = 0; j <= b.length; j += 1) above[j] = j;
+    for (let i = 1; i <= a.length; i += 1) {
+      row[0] = i;
+      const ai = a.charCodeAt(i - 1);
+      for (let j = 1; j <= b.length; j += 1) {
+        const bj = b.charCodeAt(j - 1);
+        let best = Math.min(above[j] + 1, row[j - 1] + 1, above[j - 1] + (ai === bj ? 0 : 1));
+        if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) best = Math.min(best, twoBack[j - 2] + 1);
+        row[j] = best;
+      }
+      [twoBack, above, row] = [above, row, twoBack];
+    }
+    return above[b.length];
+  }
+  var slipsAllowed = (word, shortest = 4) => word.length < shortest ? 0 : word.length < 8 ? 1 : 2;
+  var VOWEL = /[aeiou]/;
+  function slipsBetween(typed, word, most = 2) {
+    if (typed === word) return [];
+    if (slipDistance(typed, word, most) > most) return void 0;
+    const n = typed.length;
+    const m = word.length;
+    const table = Array.from({ length: n + 1 }, (_, i2) => Array.from({ length: m + 1 }, (_2, j2) => i2 === 0 ? j2 : j2 === 0 ? i2 : 0));
+    for (let i2 = 1; i2 <= n; i2 += 1) {
+      for (let j2 = 1; j2 <= m; j2 += 1) {
+        const same2 = typed[i2 - 1] === word[j2 - 1];
+        let best = Math.min((table[i2 - 1]?.[j2] ?? 0) + 1, (table[i2]?.[j2 - 1] ?? 0) + 1, (table[i2 - 1]?.[j2 - 1] ?? 0) + (same2 ? 0 : 1));
+        if (i2 > 1 && j2 > 1 && typed[i2 - 1] === word[j2 - 2] && typed[i2 - 2] === word[j2 - 1]) best = Math.min(best, (table[i2 - 2]?.[j2 - 2] ?? 0) + 1);
+        table[i2][j2] = best;
+      }
+    }
+    if ((table[n]?.[m] ?? most + 1) > most) return void 0;
+    const kinds = [];
+    let i = n;
+    let j = m;
+    const at = (a, b) => table[a]?.[b] ?? Infinity;
+    while (i > 0 || j > 0) {
+      const here = at(i, j);
+      if (i > 1 && j > 1 && typed[i - 1] === word[j - 2] && typed[i - 2] === word[j - 1] && typed[i - 1] !== typed[i - 2] && at(i - 2, j - 2) + 1 === here) {
+        kinds.push("swap");
+        i -= 2;
+        j -= 2;
+        continue;
+      }
+      if (i > 0 && j > 0 && typed[i - 1] === word[j - 1] && at(i - 1, j - 1) === here) {
+        i -= 1;
+        j -= 1;
+        continue;
+      }
+      if (j > 0 && at(i, j - 1) + 1 === here) {
+        kinds.push(word[j - 1] === word[j - 2] || word[j - 1] === word[j] ? "doubled" : "missing");
+        j -= 1;
+        continue;
+      }
+      if (i > 0 && at(i - 1, j) + 1 === here) {
+        kinds.push(typed[i - 1] === typed[i - 2] || typed[i - 1] === typed[i] ? "doubled" : "extra");
+        i -= 1;
+        continue;
+      }
+      const [a = "", b = ""] = [typed[i - 1], word[j - 1]];
+      kinds.push(VOWEL.test(a) && VOWEL.test(b) ? "vowel" : "wrong");
+      i -= 1;
+      j -= 1;
+    }
+    return kinds.reverse();
+  }
+  var BkTree = class {
+    add(word) {
+      if (!this.root) {
+        this.root = { word, children: /* @__PURE__ */ new Map() };
+        return;
+      }
+      let node = this.root;
+      for (; ; ) {
+        const distance = slipDistance(word, node.word, 64);
+        if (distance === 0) return;
+        const child = node.children.get(distance);
+        if (!child) {
+          node.children.set(distance, { word, children: /* @__PURE__ */ new Map() });
+          return;
+        }
+        node = child;
+      }
+    }
+    within(word, most) {
+      const found = [];
+      const stack = this.root ? [this.root] : [];
+      while (stack.length) {
+        const node = stack.pop();
+        if (!node) break;
+        const distance = slipDistance(word, node.word, 64);
+        if (distance <= most) found.push({ word: node.word, distance });
+        for (const [edge, child] of node.children) if (child && edge >= distance - most && edge <= distance + most) stack.push(child);
+      }
+      return found;
+    }
+  };
 
   // src/application/language/forms.ts
   var IRREGULAR_PAST = /* @__PURE__ */ new Set([
@@ -3378,18 +3528,9 @@
     return forms;
   }
   function oneSlip(typed, word) {
-    if (typed === word || typed[0] !== word[0] || Math.abs(typed.length - word.length) > 1) return false;
-    if (typed.length === word.length) {
-      const differ = [...typed].flatMap((char, index) => char === word[index] ? [] : [index]);
-      const [first = 0, second = 0] = differ;
-      const swapped = differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first];
-      return swapped;
-    }
-    const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
-    for (let index = 0; index < short.length; index += 1) {
-      if (short[index] !== long[index]) return short.slice(index) === long.slice(index + 1) && (long[index] === long[index - 1] || long[index] === long[index + 1]);
-    }
-    return long[long.length - 1] === long[long.length - 2];
+    if (typed === word || typed[0] !== word[0]) return false;
+    const slips = slipsBetween(typed, word, 1);
+    return slips?.length === 1 && (slips[0] === "swap" || slips[0] === "doubled");
   }
   var VERBS = [...ERRAND_VERBS, ...GOING_VERBS];
   function verbSlipOf(word) {
@@ -3400,74 +3541,6 @@
   function goes(word) {
     return GOING_VERBS.has(word);
   }
-
-  // src/application/language/words.ts
-  function stem(word) {
-    const plain2 = word.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/['’]s$/, "").replace(/[^a-z0-9]/g, "");
-    if (plain2.length > 4 && plain2.endsWith("ies")) return `${plain2.slice(0, -3)}y`;
-    if (plain2.length > 4 && /(?:ss|x|z|ch|sh)es$/.test(plain2)) return plain2.slice(0, -2);
-    if (plain2.length > 3 && plain2.endsWith("s") && !plain2.endsWith("ss") && !plain2.endsWith("us")) return plain2.slice(0, -1);
-    return plain2;
-  }
-  function contentWords(text) {
-    return text.split(/[^\p{L}\p{N}'’-]+/u).filter((word) => word && !grammarOf(word.toLowerCase().replace(/[’]/g, "'")).length).map(stem).filter(Boolean);
-  }
-  function soundKey(word) {
-    const key3 = stem(word).replace(/ksh|x/g, "ks").replace(/ph/g, "f").replace(/ck|q/g, "k").replace(/c(?=[eiy])/g, "s").replace(/c/g, "k").replace(/sh/g, "s").replace(/([bdgjkpt])h/g, "$1").replace(/w/g, "v").replace(/z/g, "j").replace(/ee|ie|ea|ii/g, "i").replace(/oo|ou|uu/g, "u").replace(/aa/g, "a").replace(/y(?=[^aeiou]|$)/g, "i").replace(/(.)\1+/g, "$1");
-    return key3.length > 2 && key3.endsWith("h") ? key3.slice(0, -1) : key3;
-  }
-  var skeleton = (key3) => key3.charAt(0) + key3.slice(1).replace(/[aeiou]/g, "");
-  var rows = [new Int32Array(32), new Int32Array(32), new Int32Array(32)];
-  function slipDistance(a, b, most = 2) {
-    if (Math.abs(a.length - b.length) > most) return most + 1;
-    if (rows[0].length <= b.length) rows = [new Int32Array(b.length + 1), new Int32Array(b.length + 1), new Int32Array(b.length + 1)];
-    let [twoBack, above, row] = rows;
-    for (let j = 0; j <= b.length; j += 1) above[j] = j;
-    for (let i = 1; i <= a.length; i += 1) {
-      row[0] = i;
-      const ai = a.charCodeAt(i - 1);
-      for (let j = 1; j <= b.length; j += 1) {
-        const bj = b.charCodeAt(j - 1);
-        let best = Math.min(above[j] + 1, row[j - 1] + 1, above[j - 1] + (ai === bj ? 0 : 1));
-        if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) best = Math.min(best, twoBack[j - 2] + 1);
-        row[j] = best;
-      }
-      [twoBack, above, row] = [above, row, twoBack];
-    }
-    return above[b.length];
-  }
-  var slipsAllowed = (word) => word.length < 4 ? 0 : word.length < 8 ? 1 : 2;
-  var BkTree = class {
-    add(word) {
-      if (!this.root) {
-        this.root = { word, children: /* @__PURE__ */ new Map() };
-        return;
-      }
-      let node = this.root;
-      for (; ; ) {
-        const distance = slipDistance(word, node.word, 64);
-        if (distance === 0) return;
-        const child = node.children.get(distance);
-        if (!child) {
-          node.children.set(distance, { word, children: /* @__PURE__ */ new Map() });
-          return;
-        }
-        node = child;
-      }
-    }
-    within(word, most) {
-      const found = [];
-      const stack = this.root ? [this.root] : [];
-      while (stack.length) {
-        const node = stack.pop();
-        if (!node) break;
-        const distance = slipDistance(word, node.word, 64);
-        if (distance <= most) found.push({ word: node.word, distance });
-        for (const [edge, child] of node.children) if (child && edge >= distance - most && edge <= distance + most) stack.push(child);
-      }
-      return found;
-    }
-  };
 
   // src/application/language/meaning.ts
   var JUDGING = ["good", "great", "nice", "amazing", "beautiful", "lovely", "wonderful", "awesome", "bad", "terrible", "awful", "boring", "tired", "exhausted", "crowded", "noisy", "delicious", "horrible", "perfect", "stunning", "peaceful", "fantastic", "disappointing", "incredible", "rude", "friendly", "dirty", "expensive", "worst", "best", "fun", "sad", "happy", "scary"];
@@ -3526,6 +3599,7 @@
     const centres = /* @__PURE__ */ new Map();
     const judged2 = memo(5e3);
     return {
+      words: words2,
       has: (word) => at.has(word),
       rank: (word) => at.get(word),
       similarity: (a, b) => {
@@ -3555,6 +3629,70 @@
     };
   }
 
+  // src/application/language/spelling.ts
+  var STRUCTURE = /* @__PURE__ */ new Set([...APP_WORDS, ...GRAMMAR_WORDS, ...VERBS]);
+  var tierOf = (word) => APP_WORDS.has(word) ? "app" : "grammar";
+  var COMMON = 1e4;
+  var MOST = 3;
+  var SLIP_ORDER = { swap: 0, doubled: 0, vowel: 1, missing: 1, extra: 1, wrong: 2 };
+  var TIER_ORDER = { app: 0, grammar: 1 };
+  var Index = class {
+    constructor(words2) {
+      this.tree = new BkTree();
+      this.bySound = /* @__PURE__ */ new Map();
+      for (const word of words2) {
+        this.tree.add(word);
+        const key3 = soundKey(word);
+        this.bySound.set(key3, [...this.bySound.get(key3) ?? [], word]);
+      }
+    }
+    within(word, most) {
+      return most > 0 ? this.tree.within(word, most).filter((hit) => hit.distance > 0).map((hit) => hit.word) : [];
+    }
+    sounding(word) {
+      return word.length >= 4 ? (this.bySound.get(soundKey(word)) ?? []).filter((other) => other !== word) : [];
+    }
+  };
+  var structure;
+  var structureIndex = () => structure ?? (structure = new Index(STRUCTURE));
+  function knownWord(word, meaning) {
+    if (STRUCTURE.has(word) || Boolean(meaning?.has(word)) || word in CONTRACTIONS || EXCLAIMING.includes(word)) return true;
+    const common = (each) => each.length >= 3 && (STRUCTURE.has(each) || (meaning?.rank(each) ?? Infinity) < COMMON);
+    return baseOf(word).some(common) || endingsOff(word).some(common);
+  }
+  function endingsOff(word) {
+    const ending = /(?:ing|ed|es|s)$/.exec(word)?.[0];
+    if (!ending || word.length - ending.length < 2) return [];
+    const root = word.slice(0, -ending.length);
+    return [root, `${root}e`, root.replace(/(.)\1$/, "$1"), ...ending === "es" && root.endsWith("i") ? [`${root.slice(0, -1)}y`] : []];
+  }
+  function order(a, b) {
+    const weight = (spelling) => spelling.slips.reduce((sum2, slip) => sum2 + 1 + SLIP_ORDER[slip] / 4, 0) - (spelling.sound ? 0.5 : 0);
+    return weight(a) - weight(b) || TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || a.word.localeCompare(b.word);
+  }
+  function spellings(typed, meaning) {
+    return remembered(`${meaning ? "m" : "-"}|${typed}`, () => propose(typed, meaning));
+  }
+  var remembered = memo(4e3);
+  function propose(typed, meaning) {
+    if (!/^[a-z]{3,}$/.test(typed) || knownWord(typed, meaning)) return [];
+    const found = /* @__PURE__ */ new Map();
+    const offer = (word, tier, most2) => {
+      if (found.has(word) || word === typed) return;
+      const slips = slipsBetween(typed, word, most2);
+      const sound = soundKey(typed) === soundKey(word);
+      if (!slips && !sound) return;
+      if (slips && typed.length < 5 && typed[0] !== word[0] && slips[0] !== "swap") return;
+      if (slips && typed.length <= 5 && !meaning && slips.some((slip) => slip !== "swap" && slip !== "doubled")) return;
+      found.set(word, { word, tier, slips: slips ?? [], sound });
+    };
+    const index = structureIndex();
+    const most = Math.max(1, slipsAllowed(typed, 4));
+    for (const word of index.within(typed, most)) offer(word, tierOf(word), most);
+    for (const word of index.sounding(typed)) offer(word, tierOf(word), 3);
+    return [...found.values()].sort(order).slice(0, MOST);
+  }
+
   // src/application/language/spacing.ts
   var UNITS = /^(?:am|pm|kms?|kgs?|gms?|mah|ml|ltrs?|gb|mb|tb|st|nd|rd|th|x)$/i;
   var TIME = /* @__PURE__ */ new Set([...DAY_WORDS, ...PARTS_OF_DAY, ...WEEKDAYS, ...MONTHS.filter((month) => month !== "may"), "noon", "midnight", "weekend", "week", "day", "days", "nights", "hour", "hours", "minute", "minutes", "weeks"]);
@@ -3563,7 +3701,7 @@
     return {
       broad: Boolean(meaning),
       yours: (word) => Boolean(records2?.knows(word)),
-      resembles: (word) => Boolean(records2?.resembles(word)),
+      resembles: (word) => Boolean(records2?.resembles(word)) || spellings(word, meaning).length > 0,
       cost(word) {
         if (word.length === 1) return void 0;
         if (grammarOf(word).length || rolesOf(word).length || TIME.has(word) || SHORT_TIME.has(word)) return 1;
@@ -3662,24 +3800,13 @@
   var SLIP_WORDS = [...WEEKDAYS, "tomorrow", "tonight", "yesterday", ...MONTHS.filter((month) => month.length >= 6)];
   var NOT_SLIPS = /* @__PURE__ */ new Set(["sundae", "sundry", "sunray", "augusta"]);
   function oneSlipFrom(typed, word) {
-    if (typed === word) return false;
-    if (typed.length === word.length) {
-      const differ = [...typed].flatMap((char, index) => char === word[index] ? [] : [index]);
-      const [first = 0, second = 0] = differ;
-      return differ.length === 1 || differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first];
-    }
-    if (typed.length === word.length - 1 && word.length < 7) return false;
-    const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
-    if (long.length - short.length !== 1) return false;
-    for (let index = 0; index < short.length; index += 1) {
-      if (short[index] !== long[index]) return short.slice(index) === long.slice(index + 1);
-    }
-    return true;
+    const slips = typed === word ? void 0 : slipsBetween(typed, word, 1);
+    return slips?.length === 1 && (typed.length >= word.length || word.length >= 7);
   }
   function slipRank(typed, word) {
     if (typed.length < word.length) return 1;
     if (typed.length > word.length) return 2;
-    return [...typed].filter((char, index) => char !== word[index]).length === 2 ? 0 : 3;
+    return slipsBetween(typed, word, 1)?.[0] === "swap" ? 0 : 3;
   }
   function slipReadings(text) {
     let second;
@@ -4964,7 +5091,6 @@
   function wordsOf(name) {
     return name.toLowerCase().split(/[^\p{L}]+/u).filter((word) => word.length > 1 && !grammarOf(word).length);
   }
-  var slipsAllowed2 = (word) => word.length < 5 ? 0 : word.length < 8 ? 1 : 2;
   function grouper({ library = [], meaning }, limits = {}) {
     const { near: NEAR = GROUP_NEAR2, nearInMeaning: NEAR_IN_MEANING = GROUP_NEAR_IN_MEANING, sure: SURE = GROUP_SURE, margin: MARGIN = GROUP_MARGIN2 } = limits;
     const yours = /* @__PURE__ */ new Map();
@@ -4981,11 +5107,11 @@
     const nearness = (a, byMeaning) => nearTo(`${byMeaning ? "m" : "s"}|${a}`, () => {
       const x = stem(a);
       const sound = x.length >= 4 ? soundKey(x) : void 0;
-      const meant = meaning && byMeaning && (meaning.has(a) || meaning.has(x)) ? meaning : void 0;
+      const meant2 = meaning && byMeaning && (meaning.has(a) || meaning.has(x)) ? meaning : void 0;
       const found = /* @__PURE__ */ new Map();
       for (const { word: b, root: y, sound: other } of vocabulary) {
-        const most = Math.min(slipsAllowed2(x), slipsAllowed2(y));
-        const score = a === b ? 1 : x === y ? 0.98 : most && slipDistance(x, y, most) <= most ? 0.95 : sound !== void 0 && y.length >= 4 && sound === other ? 0.95 : Math.min(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x)) ? 0.9 : meant ? Math.max(0, meant.similarity(a, b), meant.similarity(x, y)) : 0;
+        const most = Math.min(slipsAllowed(x, 5), slipsAllowed(y, 5));
+        const score = a === b ? 1 : x === y ? 0.98 : most && slipDistance(x, y, most) <= most ? 0.95 : sound !== void 0 && y.length >= 4 && sound === other ? 0.95 : Math.min(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x)) ? 0.9 : meant2 ? Math.max(0, meant2.similarity(a, b), meant2.similarity(x, y)) : 0;
         if (score > 0) found.set(b, score);
       }
       return found;
@@ -5024,8 +5150,8 @@
       const entry = groups.get(name) ?? { examples: [], yours: [] };
       groups.set(name, { ...entry, examples: [...entry.examples, ...examples] });
     }
-    const remembered3 = memo(2e3);
-    const groupFor = (name) => remembered3(name.toLowerCase(), () => {
+    const remembered4 = memo(2e3);
+    const groupFor = (name) => remembered4(name.toLowerCase(), () => {
       const words2 = wordsOf(name);
       let guess;
       const score = (byMeaning) => [...groups.entries()].map(([group, { examples, yours: own }]) => {
@@ -5129,7 +5255,7 @@
     const names = kept.map((record) => ({ record, words: [...new Set(contentWords(record.name))] })).filter((entry) => entry.words.length);
     const surface = /* @__PURE__ */ new Map();
     for (const record of kept) for (const word of record.name.toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
-    const meant = (word) => [word, surface.get(word)].filter((each) => Boolean(each && meaning?.has(each)));
+    const meant2 = (word) => [word, surface.get(word)].filter((each) => Boolean(each && meaning?.has(each)));
     const meaningful2 = [];
     const documents = /* @__PURE__ */ new Map();
     for (const { words: words2 } of names) for (const word of words2) documents.set(word, (documents.get(word) ?? 0) + 1);
@@ -5155,7 +5281,7 @@
       return words2;
     };
     for (const word of vocabulary) {
-      const forms = meant(word);
+      const forms = meant2(word);
       if (forms.length) meaningful2.push([word, forms]);
     }
     const bySound = /* @__PURE__ */ new Map();
@@ -5166,8 +5292,8 @@
       const bones = skeleton(key3);
       if (bones.replace(/[aeiou]/g, "").length >= 3) bySkeleton.set(bones, [...bySkeleton.get(bones) ?? [], word]);
     }
-    const remembered3 = memo(2e3);
-    const meets = (word) => remembered3(word, () => {
+    const remembered4 = memo(2e3);
+    const meets = (word) => remembered4(word, () => {
       const found2 = /* @__PURE__ */ new Map();
       const offer = (other, level, cost) => {
         const best = found2.get(other);
@@ -5183,7 +5309,7 @@
         for (const other of bySound.get(key3) ?? []) offer(other, "sound", MATCH_COSTS.sound);
         for (const other of bySkeleton.get(skeleton(key3)) ?? []) offer(other, "sound", MATCH_COSTS.sound);
       }
-      const asked = found2.size ? [] : meant(word);
+      const asked = found2.size ? [] : meant2(word);
       if (meaning && asked.length) {
         for (const [other, forms] of meaningful2) {
           if (other === word) continue;
@@ -5389,6 +5515,21 @@
     "time.meal": 0.8,
     /** The words held a slip, put right: "fridya", "tommorow". */
     "slip": 0.4,
+    /**
+     * A word read as another than typed, a slip put right (respell.ts): what was typed is presumed
+     * meant, so reading it otherwise costs, and more for each slip it takes, by how likely that slip is.
+     */
+    "respelled": 0.6,
+    /** Put right as a grammar word or a verb, rather than one of the app's own words. */
+    "respelled.grammar": 0.2,
+    /** Each slip, likeliest cheapest: two letters swapped, a doubled letter, one missing, one extra, a vowel for a vowel, one wrong; or typed as it sounds. */
+    "slip.swap": 0.2,
+    "slip.doubled": 0.2,
+    "slip.missing": 0.4,
+    "slip.extra": 0.4,
+    "slip.vowel": 0.4,
+    "slip.wrong": 0.8,
+    "slip.sound": 0.4,
     /** Several days: "12-18 oct", "fri to sun", "for 3 nights". */
     "span": 0.1,
     /** A length of time: "3 hours", "two days". */
@@ -5601,8 +5742,10 @@
     return merged;
   }
   function respaced(text, context) {
-    const tokens = tokenize(text, lexiconFor(context));
-    return tokens.map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text.slice(tokens[index - 1]?.end ?? 0, token2.start)) + token2.text).join("");
+    return spoken(text, tokenize(text, lexiconFor(context)));
+  }
+  function spoken(text, tokens) {
+    return tokens.map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text.slice(tokens[index - 1]?.end ?? 0, token2.start)) + (token2.respelled ? token2.lower : token2.text)).join("");
   }
 
   // src/application/lattice/lists.ts
@@ -5675,9 +5818,9 @@
   var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
   var PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
   var LONGEST_WHEN = 5;
-  var remembered = memo(1e3);
+  var remembered2 = memo(1e3);
   function rememberedIn(kind, said, context, read) {
-    return remembered(`${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`, read);
+    return remembered2(`${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`, read);
   }
   var UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
   var CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
@@ -5727,12 +5870,11 @@
     if (date(year) < Temporal.addDays(today, -30)) year += 1;
     return check(year) ? date(year) : void 0;
   }
-  function scan(text, context) {
-    const tokens = tokenize(text, lexiconFor(context));
+  function scan(text, context, tokens = tokenize(text, lexiconFor(context))) {
     const pieces = [];
     const n = tokens.length;
     const words2 = (from2, to) => tokens.slice(from2, to);
-    const span = (from2, to) => tokens.slice(from2, to).map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text.slice(tokens[from2 + index - 1]?.end ?? token2.start, token2.start)) + token2.text).join("");
+    const span = (from2, to) => tokens.slice(from2, to).map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text.slice(tokens[from2 + index - 1]?.end ?? token2.start, token2.start)) + (token2.respelled ? token2.lower : token2.text)).join("");
     const clean2 = (from2, to) => !words2(from2, to).some((token2) => token2.mark);
     const word = (at) => {
       const token2 = tokens[at];
@@ -5831,13 +5973,13 @@
         const loose = when2.hour !== void 0 && !PRECISE_TIME.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
         if (loose) features.push("time.loose");
         const typed = [...said.matchAll(/\d{1,2}/g)].map((each) => Number(each[0]));
-        const spoken2 = when2.hour === void 0 ? void 0 : typed.includes(when2.hour) ? when2.hour : typed.includes(when2.hour - 12) ? when2.hour - 12 : void 0;
+        const spoken3 = when2.hour === void 0 ? void 0 : typed.includes(when2.hour) ? when2.hour : typed.includes(when2.hour - 12) ? when2.hour - 12 : void 0;
         const unsaid = when2.hour !== void 0 && !/\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d\s*[ap]\.?m\b|\b0\d[:.]/i.test(said) && !/\b(?:tonight|morning|afternoon|evening|night|in\s+\d|in\s+an?)\b/i.test(said);
         if (fixSlips(said).toLowerCase() !== said.toLowerCase()) features.push("slip");
         const next2 = tokens[to];
         if (to === from2 + 1 && SHORT_DAY.has(token2.lower) && next2 && !next2.mark && !isNumber(to) && !mayStartWhen(next2) && !grammarOf(next2.lower).length) features.push("when.short");
         const { rest: _rest, ...value } = when2;
-        const hour2 = unsaid && spoken2 !== void 0 && spoken2 >= 1 && spoken2 <= 12 ? onTheClock(spoken2, text) : value.hour;
+        const hour2 = unsaid && spoken3 !== void 0 && spoken3 >= 1 && spoken3 <= 12 ? onTheClock(spoken3, text) : value.hour;
         pieces.push(piece(from2, to, { kind: "when", ...value, ...hour2 !== void 0 ? { hour: hour2 } : {}, ...value.date && value.date < today ? { past: true } : {}, ...value.date && value.date > today && value.dayFrom !== "weekday" ? { ahead: true } : {} }, features));
       }
       for (let to = from2 + 2; (mayStartWhen(token2) || token2.lower === "for") && to <= Math.min(n, from2 + LONGEST_SPAN); to += 1) {
@@ -5861,11 +6003,11 @@
         pieces.push(piece(from2, to, { kind: "amount", amount: value, currency }, features));
       }
       const count = COUNT.exec(token2.text);
-      const spoken = count ? void 0 : spokenNumber(tokens, from2);
-      const number = count ? Number(count[1] ?? count[2] ?? count[3]) : spoken?.value ?? 0;
-      const end = spoken?.to ?? from2 + 1;
-      const plain2 = Boolean(count?.[1] || spoken);
-      if (number > 0 && (count || spoken)) {
+      const spoken2 = count ? void 0 : spokenNumber(tokens, from2);
+      const number = count ? Number(count[1] ?? count[2] ?? count[3]) : spoken2?.value ?? 0;
+      const end = spoken2?.to ?? from2 + 1;
+      const plain2 = Boolean(count?.[1] || spoken2);
+      if (number > 0 && (count || spoken2)) {
         if (TIME_UNIT.test(word(end))) pieces.push(piece(from2, end + 1, { kind: "duration" }, ["duration"]));
         const marked2 = Boolean(count?.[2] || count?.[3]);
         if (marked2 || number < 100) {
@@ -5874,7 +6016,7 @@
           if (!marked2 && countAfter(from2, end)) features.push("quantity.after");
           pieces.push(piece(from2, end, { kind: "quantity", count: number }, features));
         }
-        if (spoken) {
+        if (spoken2) {
           if (!UNIT.test(word(end)) && !CLOCK_WORD.test(word(from2 - 1))) pieces.push(piece(from2, end, { kind: "amount", amount: number, currency: false }, word(from2 - 1) === "for" ? ["amount.priced", ...amountSize(number)] : ["amount.bare", ...amountSize(number)]));
           const hourSaid = NUMBER_WORDS[token2.lower];
           const minutes = { fifteen: 15, thirty: 30, "forty five": 45, "forty-five": 45 }[`${word(from2 + 1)}${word(from2 + 1) === "forty" ? ` ${word(from2 + 2)}` : ""}`];
@@ -5982,8 +6124,79 @@
     pieces.sort((a, b) => a.from - b.from || a.to - b.to || a.cost - b.cost);
     const from = Array.from({ length: n + 1 }, () => []);
     for (const each of pieces) from[each.from]?.push(each);
-    return { text, tokens, pieces, from };
+    return { text, meant: spoken(text, tokens), tokens, pieces, from };
   }
+
+  // src/application/lattice/respell.ts
+  var CAPITALISED = /* @__PURE__ */ new Set([...WEEKDAYS, ...MONTHS]);
+  var MOST_READINGS = 5;
+  function featuresOf(spelling, weights = WEIGHTS) {
+    const base = ["respelled", ...spelling.tier === "grammar" ? ["respelled.grammar"] : []];
+    const bySlips = spelling.slips.length ? spelling.slips.map((slip) => `slip.${slip}`) : void 0;
+    const bySound = spelling.sound ? ["slip.sound"] : void 0;
+    const how = !bySlips ? bySound ?? [] : !bySound ? bySlips : costOf(bySound, weights) < costOf(bySlips, weights) ? bySound : bySlips;
+    return [...base, ...how];
+  }
+  function respellings(text, context) {
+    const last = recent.find((each) => each.text === text && each.meaning === context.meaning && each.records === context.records && each.names === context.names && each.weights === context.weights);
+    if (last) return last.readings;
+    const readings = respell(text, context);
+    recent.unshift({ text, meaning: context.meaning, records: context.records, names: context.names, weights: context.weights, readings });
+    recent.length = Math.min(recent.length, 8);
+    return readings;
+  }
+  var recent = [];
+  function respell(text, context) {
+    const lexicon = lexiconFor(context);
+    const tokens = tokenize(text, lexicon);
+    const weights = context.weights ?? WEIGHTS;
+    const names = new Set((context.names ?? []).flatMap((name) => name.toLowerCase().split(/\s+/)));
+    const caseless = /\p{Lu}/u.test(text) && text === text.toUpperCase();
+    const options = tokens.map((token2, at) => {
+      if (token2.mark || token2.glued || tokens[at + 1]?.glued) return [];
+      if (at > 0 && /^\p{Lu}/u.test(token2.text) && !caseless) return [];
+      const word = token2.lower;
+      if (names.has(word) || lexicon.yours(word) || STARTER_WORDS.has(word)) return [];
+      const named = /^\p{Lu}/u.test(token2.text) && !caseless;
+      return spellings(word, context.meaning).filter((spelling) => !(named && CAPITALISED.has(spelling.word))).map((spelling) => {
+        const features = featuresOf(spelling, weights);
+        return { spelling, features, cost: costOf(features, weights) };
+      }).sort((a, b) => a.cost - b.cost);
+    });
+    const reading = (choice) => ({
+      tokens: tokens.map((token2, at) => {
+        const each = options[at]?.[choice.get(at) ?? -1];
+        return each ? { ...token2, lower: each.spelling.word, respelled: true } : token2;
+      }),
+      features: [...choice].flatMap(([at, which]) => options[at]?.[which]?.features ?? [])
+    });
+    const words2 = options.flatMap((each, at) => each.length ? [at] : []);
+    const readings = [{ tokens, features: [] }];
+    if (words2.length) readings.push(reading(new Map(words2.map((at) => [at, 0]))));
+    const alone2 = words2.flatMap((at) => (options[at] ?? []).map((option, which) => ({ at, which, cost: option.cost }))).sort((a, b) => a.cost - b.cost);
+    for (const { at, which } of alone2) {
+      if (readings.length >= MOST_READINGS) break;
+      if (words2.length === 1 && which === 0 && readings.length > 1) continue;
+      readings.push(reading(/* @__PURE__ */ new Map([[at, which]])));
+    }
+    return readings.slice(0, MOST_READINGS);
+  }
+  function meantLine(text, context) {
+    return meant(`${context.meaning ? "m" : "-"}|${text}`, () => {
+      const reading = respellings(text, context).find((each) => each.features.length);
+      if (!reading) return void 0;
+      const { tokens } = reading;
+      return {
+        line: spoken(text, tokens),
+        // The tokens are the typed ones, one for one: the typed line ends where the token that begins past the point does.
+        typedUpTo: (at) => {
+          const index = tokens.findIndex((_, each) => spoken(text, tokens.slice(0, each + 1)).length > at);
+          return index < 0 ? text : text.slice(0, tokens[index]?.start ?? text.length);
+        }
+      };
+    });
+  }
+  var meant = memo(200);
 
   // src/application/lattice/frames.ts
   var cue = (piece2, ...roles2) => piece2.value.kind === "cue" && roles2.includes(piece2.value.role);
@@ -6168,12 +6381,9 @@
       pieces.unshift(back[at].piece);
       features.unshift(...back[at].features);
     }
-    return { frame: frame2, cost: (best[end] ?? 0) + costOf([frame2.base], weights), pieces, features: [frame2.base, ...features] };
+    return { frame: frame2, lattice, cost: (best[end] ?? 0) + costOf([frame2.base], weights), pieces, features: [frame2.base, ...features] };
   }
   var logAdd = (a, b) => a === -Infinity ? b : b === -Infinity ? a : Math.max(a, b) + Math.log1p(Math.exp(-Math.abs(a - b)));
-  function chances(lattice, frames, temperature = DECISION.temperature, weights = WEIGHTS) {
-    return chancesOf(frames.map((frame2) => cheapest(lattice, frame2, weights)), temperature);
-  }
   function chancesOf(paths, temperature = DECISION.temperature) {
     const byKind = /* @__PURE__ */ new Map();
     for (const best of paths) {
@@ -6526,9 +6736,9 @@
     return text.toLowerCase().replace(/[’]/g, "'").split(/[^\p{L}\p{N}'₹$€£¥]+/u).filter(Boolean).map((word) => /\d/.test(word) ? "#" : DAYS.has(word) ? "@" : word).join(" ");
   }
   function rememberCorrections(corrections) {
-    const remembered3 = /* @__PURE__ */ new Map();
-    for (const { text, kind } of corrections) if (isKind(kind)) remembered3.set(lineShape(text), kind);
-    return remembered3;
+    const remembered4 = /* @__PURE__ */ new Map();
+    for (const { text, kind } of corrections) if (isKind(kind)) remembered4.set(lineShape(text), kind);
+    return remembered4;
   }
 
   // src/application/reading/ask.ts
@@ -6721,10 +6931,10 @@
     const top = hits.slice(0, 12);
     const [first] = top;
     if (!first) return { ids: [] };
-    const chances2 = hitChances(top, DECISION.temperature);
-    if (uncertainty(chances2, MOST_CANDIDATES) < DECISION.pickBits) return { ids: [first.record.id], level: first.level };
-    const best = chances2[0] ?? 1;
-    return { ids: top.filter((_, index) => (chances2[index] ?? 0) >= best / 5).slice(0, MOST_CANDIDATES).map((hit) => hit.record.id), level: first.level };
+    const chances = hitChances(top, DECISION.temperature);
+    if (uncertainty(chances, MOST_CANDIDATES) < DECISION.pickBits) return { ids: [first.record.id], level: first.level };
+    const best = chances[0] ?? 1;
+    return { ids: top.filter((_, index) => (chances[index] ?? 0) >= best / 5).slice(0, MOST_CANDIDATES).map((hit) => hit.record.id), level: first.level };
   }
   function actTargets(act, index) {
     const kinds = act.verb === "move" ? act.when ? ["plan", "task"] : ["thing"] : KINDS[act.verb];
@@ -6965,13 +7175,24 @@
     return withoutLeading(text, fills).replace(CONTRACTED, (said) => CONTRACTIONS[said.toLowerCase()] ?? said);
   }
   function view(text, context) {
-    const lattice = scan(text, context);
-    const kinds = chances(lattice, FRAMES, context.temperature ?? DECISION.temperature, context.weights);
+    const weights = context.weights ?? WEIGHTS;
+    const readings = respellings(text, context);
+    const lattices = readings.map((reading) => scan(text, context, reading.tokens));
+    const lattice = lattices[0] ?? scan(text, context);
+    const paths = lattices.flatMap((each, at) => {
+      const features = readings[at]?.features ?? [];
+      const extra = costOf(features, weights);
+      return FRAMES.map((frame2) => {
+        const path = cheapest(each, frame2, weights);
+        return path && features.length ? { ...path, cost: path.cost + extra, features: [...path.features, ...features] } : path;
+      });
+    });
+    const kinds = chancesOf(paths, context.temperature ?? DECISION.temperature);
     const probabilities = keptOnly(kinds).map((kind) => kind.probability);
     return { lattice, kinds, spread: spread(probabilities), bits: uncertainty(probabilities) };
   }
-  function render(text, chance, lattice, context) {
-    const built = detailsOf(text, chance.kind, chance.best, lattice, context);
+  function render(text, chance, context) {
+    const built = detailsOf(text, chance.kind, chance.best, chance.best.lattice, context);
     const { alternative, ...intent } = built;
     return alternative && alternative.kind === chance.kind ? built : intent;
   }
@@ -6984,16 +7205,25 @@
     const mark = marked(said);
     if (mark) return { decided: { reading: { as: "keep", intent: captureAs(mark.rest, mark.kind, context) }, why: { by: "marked" } } };
     const parted = respaced(said, context);
-    const jump = jumpIn(parted, context);
+    const meant2 = meantLine(said, context);
+    const jump = jumpIn(parted, context) ?? (meant2 ? jumpIn(meant2.line, context) : void 0);
     if (jump) return { decided: { reading: { as: "ask", ask: jump }, why: { by: "jump" } } };
-    const own = inOwnWords(said, context);
+    const own = inOwnWords(said, context) ?? (meant2 ? inOwnWords(meant2.line, context) : void 0);
     return own ? { own: withNewKinds(own, said, context), parted } : { parted };
+  }
+  function reminderOf(text, context) {
+    const said = withoutFillers(text);
+    const typed = reminderIn(said);
+    if (typed) return typed;
+    const meant2 = meantLine(said, context);
+    const reminder = meant2 ? reminderIn(meant2.line) : void 0;
+    return reminder && meant2 ? { head: meant2.typedUpTo(reminder.head.length), minutes: reminder.minutes } : void 0;
   }
   function decide(text, context, options = {}) {
     if (!text.trim()) return { reading: { as: "nothing" }, why: { by: "nothing" } };
     if (options.chosen) return { reading: { as: "keep", intent: options.chosen }, why: { by: "chosen" } };
     if (options.kind) return { reading: { as: "keep", intent: captureAs(text, options.kind, context) }, why: { by: "chosen" } };
-    const reminder = reminderIn(withoutFillers(text));
+    const reminder = reminderOf(text, context);
     if (reminder) {
       const head = decide(reminder.head, context);
       const { reading } = head;
@@ -7006,14 +7236,15 @@
     if (model && "ask" in model) return { reading: { as: "ask", ask: model.ask }, why: model.why };
     const keep = own ?? model?.intent ?? { kind: "note", text };
     const why = model ? model.why : { by: "own words" };
-    const act = context.inJourney ? parseAct(parted, context) : void 0;
+    const meant2 = context.inJourney ? meantLine(withoutFillers(text), context) : void 0;
+    const act = context.inJourney ? parseAct(parted, context) ?? (meant2 ? parseAct(meant2.line, context) : void 0) : void 0;
     const index = context.inJourney ? context.records : void 0;
     if (act && index) {
       const targets = actTargets(act, index);
       if (targets.ids.length) return { reading: { as: "act", act, otherwise: keep, targets: targets.ids }, why: { by: "act" } };
     } else if (act) return { reading: { as: "act", act, otherwise: keep }, why: { by: "act" } };
     else if (index) {
-      const done = doneByItsVerb(parted, index);
+      const done = doneByItsVerb(parted, index) ?? (meant2 ? doneByItsVerb(meant2.line, index) : void 0);
       if (done) return { reading: { as: "act", act: done.act, otherwise: keep, targets: done.targets.ids }, why: { by: "act" } };
     }
     return { reading: { as: "keep", intent: keep, ...keep.unsure ? { unsure: true } : {} }, why };
@@ -7039,17 +7270,19 @@
     const yours = context.remembered?.get(lineShape(text));
     if (yours && first) {
       const mine = kinds.find((kind) => kind.kind === yours);
-      const kept = withLinks(mine ? render(text, mine, lattice, context) : captureAs(text, yours, context), lattice);
-      const intent2 = first.kind === yours ? kept : { ...kept, alternative: alone(render(text, first, lattice, context)) };
+      const kept = withLinks(mine ? render(text, mine, context) : captureAs(text, yours, context), mine?.best.lattice ?? lattice);
+      const intent2 = first.kind === yours ? kept : { ...kept, alternative: alone(render(text, first, context)) };
       return { intent: intent2, why: { by: "remembered", view: seen } };
     }
-    const asked = seen.kinds[0]?.kind === "ask" ? askedIn(parted, context) : void 0;
+    const question = seen.kinds[0];
+    const meant2 = question?.kind === "ask" ? meantLine(withoutFillers(text), context)?.line : void 0;
+    const asked = question?.kind === "ask" ? askedIn(question.best.lattice === lattice ? parted : question.best.lattice.meant, context) ?? (meant2 ? askedIn(meant2, context) : void 0) : void 0;
     if (asked) return { ask: asked, why: { by: "question", view: seen } };
     if (!first) return { intent: { kind: "note", text }, why: { by: "model", view: seen } };
-    const guess = withLinks(render(text, first, lattice, context), lattice);
+    const guess = withLinks(render(text, first, context), first.best.lattice);
     const newKind = guess.alternative ? void 0 : newKindOffer(guess, text, context);
     const unsure = seen.bits >= DECISION.unsureBits;
-    const offered = second && (unsure || uncertainty([first.probability, second.probability], 2) >= DECISION.orBits) ? render(text, second, lattice, context) : newKind;
+    const offered = second && (unsure || uncertainty([first.probability, second.probability], 2) >= DECISION.orBits) ? render(text, second, context) : newKind;
     const intent = offered ? { ...guess, alternative: alone(offered) } : guess;
     return { intent: unsure ? { ...intent, unsure: true } : intent, why: { by: "model", view: seen } };
   }
@@ -10651,7 +10884,7 @@
     rhythm: { label: "Rhythm", icon: "sparkle" },
     company: { label: "People", icon: "pin" }
   };
-  function chapterIndex(journey, order) {
+  function chapterIndex(journey, order2) {
     const g = journey.glance;
     const currency = journey.money.settings.currency;
     const habitsKept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
@@ -10668,7 +10901,7 @@
       company: g.company.expected.some((person2) => person2.isToday) ? "someone today" : journey.phase === "before" && g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.people.length ? `${g.company.people.length} met` : g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.places.length ? plural2(g.company.places.length, "place") : ""
     };
     return html`<nav class="chapters" aria-label="Parts of this journey">
-        ${order.map((chapter) => html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="${chapter}" data-key="chapter-${chapter}">
+        ${order2.map((chapter) => html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="${chapter}" data-key="chapter-${chapter}">
             ${icon(CHAPTER_META[chapter].icon, "icon icon--sm")}<span>${CHAPTER_META[chapter].label}</span>${detail[chapter] ? html`<small>${detail[chapter]}</small>` : ""}
         </button>`)}
     </nav>`;
@@ -11684,18 +11917,18 @@
       localStorage.setItem(KEY3, choice);
     } catch {
     }
-    remembered2 = choice;
+    remembered3 = choice;
     window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: choice }));
   }
-  var remembered2;
+  var remembered3;
   function shortcut() {
-    remembered2 ?? (remembered2 = readShortcut());
-    return remembered2;
+    remembered3 ?? (remembered3 = readShortcut());
+    return remembered3;
   }
   if (typeof window !== "undefined") {
     window.addEventListener("storage", (event) => {
       if (event.key !== KEY3) return;
-      remembered2 = void 0;
+      remembered3 = void 0;
       window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: shortcut() }));
     });
   }
@@ -12271,11 +12504,11 @@
   function queueFor(journey, mode) {
     const states = mode === "away" ? ["with-me", "packed"] : THINGS_MODES[mode].pending;
     const chosen = journey.packing.entries.filter((entry) => !entry.tripItem.maybe && states.includes(entry.tripItem.state));
-    const order = /* @__PURE__ */ new Map();
+    const order2 = /* @__PURE__ */ new Map();
     journey.packing.entries.forEach((entry) => {
-      if (!order.has(groupOf(entry))) order.set(groupOf(entry), order.size);
+      if (!order2.has(groupOf(entry))) order2.set(groupOf(entry), order2.size);
     });
-    return [...chosen].sort((a, b) => (order.get(groupOf(a)) ?? 0) - (order.get(groupOf(b)) ?? 0));
+    return [...chosen].sort((a, b) => (order2.get(groupOf(a)) ?? 0) - (order2.get(groupOf(b)) ?? 0));
   }
   function openSweep(context, journey, mode, onClose) {
     const copy = COPY[mode];
@@ -14296,7 +14529,7 @@
         pairs.set(key3, { guessed, kind, count: (pairs.get(key3)?.count ?? 0) + 1 });
       }
       const learned = [...pairs.values()].sort((a, b) => b.count - a.count).slice(0, 4);
-      const recent = [...corrections].reverse().slice(0, 8);
+      const recent2 = [...corrections].reverse().slice(0, 8);
       return html`<section class="card" aria-labelledby="learning-title">
             <h2 class="card__title" id="learning-title">Learning from your corrections</h2>
             <p class="card__sub">When you keep a line as another kind than the bar guessed, the next line like it reads as you kept it, and the bar's guess is offered beside it. Kept on this device and in your backups; never sent anywhere.</p>
@@ -14307,7 +14540,7 @@
             </div>
             ${corrections.length ? html`<div class="learned" data-learned>
                 <p class="learned__sum">${on ? "" : "Kept, but not used while learning is off. "}From ${plural2(corrections.length, "correction")}: ${learned.map((pair, index) => html`${index ? ", " : ""}you meant <strong>${word(pair.kind)}</strong> where it guessed ${word(pair.guessed)} ${pair.count === 1 ? "once" : `${pair.count} times`}`)}.</p>
-                <ul class="learned__list">${recent.map((correction) => html`<li class="learned__line">
+                <ul class="learned__list">${recent2.map((correction) => html`<li class="learned__line">
                     <span class="learned__text">${correction.text}</span><span class="learned__kind">${word(correction.kind)}</span>
                     <button class="icon-btn icon-btn--sm" type="button" data-act="unlearn" data-id="${correction.id}" aria-label="Forget this one">${icon("close", "icon icon--xs")}</button>
                 </li>`)}</ul>
@@ -15804,7 +16037,7 @@
         this.focusAddLine();
         return;
       }
-      const order = chapterOrder(journey);
+      const order2 = chapterOrder(journey);
       if (!this.dayChosen || !ribbonDays(journey).some((day) => day.date === this.day)) {
         this.day = defaultDay(journey);
         this.dayChosen = false;
@@ -15817,7 +16050,7 @@
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey)}
                 ${this.leaving(journey)}
-                <div class="chapter-flow">${order.map((chapter) => this.chapter(chapter, journey))}</div>
+                <div class="chapter-flow">${order2.map((chapter) => this.chapter(chapter, journey))}</div>
             </div>`);
       this.focusAddLine();
     }

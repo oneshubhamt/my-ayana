@@ -1,7 +1,7 @@
 import { memo } from "../foundation";
 import { STARTER_GROUPS } from "./starter-groups";
 import type { Meaning } from "../language/meaning";
-import { slipDistance, soundKey, stem } from "../language/words";
+import { slipDistance, slipsAllowed, soundKey, stem } from "../language/words";
 import { grammarOf } from "../language/vocabulary";
 
 /**
@@ -59,7 +59,6 @@ function wordsOf(name: string): string[] {
     return name.toLowerCase().split(/[^\p{L}]+/u).filter((word) => word.length > 1 && !grammarOf(word).length);
 }
 
-const slipsAllowed = (word: string) => (word.length < 5 ? 0 : word.length < 8 ? 1 : 2);
 
 export interface Grouper {
     groupFor(name: string): GroupGuess | undefined;
@@ -97,7 +96,7 @@ export function grouper({ library = [], meaning }: Grouping, limits: { readonly 
         const meant = meaning && byMeaning && (meaning.has(a) || meaning.has(x)) ? meaning : undefined;
         const found = new Map<string, number>();
         for (const { word: b, root: y, sound: other } of vocabulary) {
-            const most = Math.min(slipsAllowed(x), slipsAllowed(y));
+            const most = Math.min(slipsAllowed(x, 5), slipsAllowed(y, 5));
             const score = a === b ? 1
                 // The same word, but as plural or singular: a little less, so "glass" is the glass, not the glasses.
                 : x === y ? 0.98

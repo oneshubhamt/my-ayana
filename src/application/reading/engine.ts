@@ -4,15 +4,16 @@ import { asPrefixed, inOwnWords, marked, newKindOffer, prefixed, remindable, rem
 import type { CaptureContext, CaptureIntent, CaptureKind } from "./intent";
 import { lineShape } from "./corrections";
 import { captureAs } from "./kinds";
-import { DECISION } from "../lattice/costs";
+import { costOf, DECISION, WEIGHTS } from "../lattice/costs";
 import { actTargets, doneByItsVerb, parseAct } from "./act";
 import { detailsOf } from "./details";
 import { CONTRACTIONS, fills } from "../language/vocabulary";
 import { FRAMES } from "../lattice/frames";
-import { chances, spread, uncertainty, type KindChance } from "../lattice/rank";
+import { cheapest, chancesOf, spread, uncertainty, type KindChance } from "../lattice/rank";
 import type { LineReading, ReadOptions, ReaderContext, ReaderEngine } from "./reading";
 import { scan, type Lattice } from "../lattice/scan";
 import { respaced } from "../lattice/tokens";
+import { meantLine, respellings } from "../lattice/respell";
 
 /**
  * The lattice reader. The hard precedence comes first, written once: an explicit prefix
@@ -45,8 +46,21 @@ export interface LatticeView {
 }
 
 export function view(text: string, context: ReaderContext): LatticeView {
-    const lattice = scan(text, context);
-    const kinds = chances(lattice, FRAMES, context.temperature ?? DECISION.temperature, context.weights);
+    // The line as typed, and as it may have been meant (respell.ts): each kind's reading is the cheapest over them all,
+    // a respelling paying for its slips, so a word stands as typed unless the line reads clearly better otherwise.
+    const weights = context.weights ?? WEIGHTS;
+    const readings = respellings(text, context);
+    const lattices = readings.map((reading) => scan(text, context, reading.tokens));
+    const lattice = lattices[0] ?? scan(text, context);
+    const paths = lattices.flatMap((each, at) => {
+        const features = readings[at]?.features ?? [];
+        const extra = costOf(features, weights);
+        return FRAMES.map((frame) => {
+            const path = cheapest(each, frame, weights);
+            return path && features.length ? { ...path, cost: path.cost + extra, features: [...path.features, ...features] } : path;
+        });
+    });
+    const kinds = chancesOf(paths, context.temperature ?? DECISION.temperature);
     // How sure the bar is of what to keep: a line kept is no question, so the question's chance is set aside.
     const probabilities = keptOnly(kinds).map((kind) => kind.probability);
     return { lattice, kinds, spread: spread(probabilities), bits: uncertainty(probabilities) };
@@ -56,8 +70,8 @@ export function view(text: string, context: ReaderContext): LatticeView {
 /** A kind to keep and its chance, the question set aside. */
 type KeepChance = KindChance & { readonly kind: CaptureKind };
 
-function render(text: string, chance: KeepChance, lattice: Lattice, context: ReaderContext): CaptureIntent {
-    const built = detailsOf(text, chance.kind, chance.best, lattice, context);
+function render(text: string, chance: KeepChance, context: ReaderContext): CaptureIntent {
+    const built = detailsOf(text, chance.kind, chance.best, chance.best.lattice, context);
     const { alternative, ...intent } = built;
     return alternative && alternative.kind === chance.kind ? built : intent;
 }
@@ -91,9 +105,11 @@ function precedence(text: string, context: ReaderContext): Precedence {
     // Jumps, questions and acts read the words as the lattice parts them: "whatstomorrow", "packedcharger".
     const parted = respaced(said, context);
     // "open Goa", "go to settings": the app's words for going somewhere, and somewhere to go.
-    const jump = jumpIn(parted, context);
+    const meant = meantLine(said, context);
+    const jump = jumpIn(parted, context) ?? (meant ? jumpIn(meant.line, context) : undefined);
     if (jump) return { decided: { reading: { as: "ask", ask: jump }, why: { by: "jump" } } };
-    const own = inOwnWords(said, context);
+    // A new kind in its own words, as typed or with a slip in them put right ("new jorney Goa 12-18 oct").
+    const own = inOwnWords(said, context) ?? (meant ? inOwnWords(meant.line, context) : undefined);
     return own ? { own: withNewKinds(own, said, context), parted } : { parted };
 }
 
@@ -103,9 +119,20 @@ function precedence(text: string, context: ReaderContext): Precedence {
  * lines learning and calibration learn from.
  */
 export function readByModel(text: string, context: ReaderContext): boolean {
-    if (!text.trim() || reminderIn(withoutFillers(text))) return false;
+    if (!text.trim() || reminderOf(text, context)) return false;
     const first = precedence(text, context);
     return "parted" in first && !first.own;
+}
+
+/** A reminder asked for at the end, as typed or with its slips put right ("remnd me"): the line before it, and how long before. */
+function reminderOf(text: string, context: ReaderContext): ReturnType<typeof reminderIn> {
+    const said = withoutFillers(text);
+    const typed = reminderIn(said);
+    if (typed) return typed;
+    const meant = meantLine(said, context);
+    const reminder = meant ? reminderIn(meant.line) : undefined;
+    // The words before it as typed: only the reminder's own words were put right.
+    return reminder && meant ? { head: meant.typedUpTo(reminder.head.length), minutes: reminder.minutes } : undefined;
 }
 
 function decide(text: string, context: ReaderContext, options: ReadOptions = {}): Decided {
@@ -113,7 +140,7 @@ function decide(text: string, context: ReaderContext, options: ReadOptions = {})
     if (options.chosen) return { reading: { as: "keep", intent: options.chosen }, why: { by: "chosen" } };
     if (options.kind) return { reading: { as: "keep", intent: captureAs(text, options.kind, context) }, why: { by: "chosen" } };
     // "dinner 8pm, remind me 30 min before": the line before the reminder is read, and a plan with a time is reminded.
-    const reminder = reminderIn(withoutFillers(text));
+    const reminder = reminderOf(text, context);
     if (reminder) {
         const head = decide(reminder.head, context);
         const { reading } = head;
@@ -127,7 +154,8 @@ function decide(text: string, context: ReaderContext, options: ReadOptions = {})
     if (model && "ask" in model) return { reading: { as: "ask", ask: model.ask }, why: model.why };
     const keep = own ?? model?.intent ?? { kind: "note", text };
     const why: Why = model ? model.why : { by: "own words" };
-    const act = context.inJourney ? parseAct(parted, context) : undefined;
+    const meant = context.inJourney ? meantLine(withoutFillers(text), context) : undefined;
+    const act = context.inJourney ? parseAct(parted, context) ?? (meant ? parseAct(meant.line, context) : undefined) : undefined;
     const index = context.inJourney ? context.records : undefined;
     if (act && index) {
         // The journey's records are known: the act names the ones it means, or none, and then the line reads as it always did.
@@ -136,7 +164,7 @@ function decide(text: string, context: ReaderContext, options: ReadOptions = {})
     }
     else if (act) return { reading: { as: "act", act, otherwise: keep }, why: { by: "act" } };
     else if (index) {
-        const done = doneByItsVerb(parted, index);
+        const done = doneByItsVerb(parted, index) ?? (meant ? doneByItsVerb(meant.line, index) : undefined);
         if (done) return { reading: { as: "act", act: done.act, otherwise: keep, targets: done.targets.ids }, why: { by: "act" } };
     }
     return { reading: { as: "keep", intent: keep, ...(keep.unsure ? { unsure: true } : {}) }, why };
@@ -183,20 +211,23 @@ function modelReading(text: string, parted: string, context: ReaderContext): { r
     const yours = context.remembered?.get(lineShape(text));
     if (yours && first) {
         const mine = kinds.find((kind) => kind.kind === yours);
-        const kept = withLinks(mine ? render(text, mine, lattice, context) : captureAs(text, yours, context), lattice);
-        const intent = first.kind === yours ? kept : { ...kept, alternative: alone(render(text, first, lattice, context)) };
+        const kept = withLinks(mine ? render(text, mine, context) : captureAs(text, yours, context), mine?.best.lattice ?? lattice);
+        const intent = first.kind === yours ? kept : { ...kept, alternative: alone(render(text, first, context)) };
         return { intent, why: { by: "remembered", view: seen } };
     }
-    const asked = seen.kinds[0]?.kind === "ask" ? askedIn(parted, context) : undefined;
+    const question = seen.kinds[0];
+    // What a question asks, read from the line as its reading read it: "whats lft to pay" as "whats left to pay".
+    const meant = question?.kind === "ask" ? meantLine(withoutFillers(text), context)?.line : undefined;
+    const asked = question?.kind === "ask" ? askedIn(question.best.lattice === lattice ? parted : question.best.lattice.meant, context) ?? (meant ? askedIn(meant, context) : undefined) : undefined;
     if (asked) return { ask: asked, why: { by: "question", view: seen } };
     if (!first) return { intent: { kind: "note", text }, why: { by: "model", view: seen } };
-    const guess = withLinks(render(text, first, lattice, context), lattice);
+    const guess = withLinks(render(text, first, context), first.best.lattice);
     // A new kind the line may be (a document with its number, a journey over days) is offered when nothing closer is.
     const newKind = guess.alternative ? undefined : newKindOffer(guess, text, context);
     // The "or" is a choice between two: offered when the guess and the runner-up, between them, hold enough
     // uncertainty, and always when the bar is unsure enough to ask ("Plan?"), so asking always comes with the other answer.
     const unsure = seen.bits >= DECISION.unsureBits;
-    const offered = second && (unsure || uncertainty([first.probability, second.probability], 2) >= DECISION.orBits) ? render(text, second, lattice, context) : newKind;
+    const offered = second && (unsure || uncertainty([first.probability, second.probability], 2) >= DECISION.orBits) ? render(text, second, context) : newKind;
     const intent: CaptureIntent = offered ? { ...guess, alternative: alone(offered) } : guess;
     return { intent: unsure ? { ...intent, unsure: true } : intent, why: { by: "model", view: seen } };
 }

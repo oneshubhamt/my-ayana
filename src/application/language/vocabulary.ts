@@ -173,7 +173,9 @@ export const COUNTS: Readonly<Record<string, number>> = { a: 1, an: 1, ...NUMBER
 
 /** Currencies, by sign, code and name, as a pattern's source: the signs first, as they are written before the amount. */
 export const CURRENCY_SIGNS = String.raw`₹|\$|€|£|¥`;
-export const CURRENCY_NAMES = String.raw`rs\.?|inr|usd|eur|gbp|jpy|aed|sgd|thb|vnd|lkr|npr|myr|idr|rupees?|dollars?|bucks|euros?|pounds?|quid|dirhams?|baht|dong|yen|ringgit`;
+/** Currencies' names said as words: "450 rupees", "twenty bucks". */
+export const CURRENCY_WORDS: readonly string[] = ["rupee", "rupees", "dollar", "dollars", "bucks", "euro", "euros", "pound", "pounds", "quid", "dirham", "dirhams", "baht", "dong", "yen", "ringgit"];
+export const CURRENCY_NAMES = [String.raw`rs\.?`, "inr", "usd", "eur", "gbp", "jpy", "aed", "sgd", "thb", "vnd", "lkr", "npr", "myr", "idr", ...[...CURRENCY_WORDS].sort((a, b) => b.length - a.length)].join("|");
 /** Words a day or a time can begin with; a run of words starting with anything else is never read as one. */
 export const WHEN_START: ReadonlySet<string> = new Set([
     ...DAY_WORDS, ...PARTS_OF_DAY, ...WEEKDAYS, ...SHORT_WEEKDAYS, ...MONTHS, ...SHORT_MONTHS,
@@ -181,3 +183,21 @@ export const WHEN_START: ReadonlySet<string> = new Set([
 ]);
 /** The words that say which half of the day an hour is in, or that it is on the hour. */
 export const AM_PM = /^(?:am|pm|a\.m|p\.m|o'clock|oclock)$/;
+
+// ---------------------------------------------------------------- for the speller
+
+const wordsIn = (phrases: readonly string[]) => phrases.flatMap((phrase) => phrase.split(/[\s-]+/)).filter((word) => /^[a-z']{3,}$/.test(word));
+
+/**
+ * The words that tell the app what to do, which a slip must never hide: the app's own words, the
+ * kinds' names, what a question can ask, days, months and times, numbers said as words, currencies.
+ * The speller reads a slip of one of these first ("bfeore I go", "cnacel dinner", "fourty").
+ */
+export const APP_WORDS: ReadonlySet<string> = new Set(wordsIn([
+    ...CUES.flatMap(([, phrases]) => phrases), ...Object.keys(KIND_NAMES), ...Object.keys(MARKERS),
+    ...ASKED_ABOUT.flatMap(([, phrases]) => phrases), ...ASKED_OF_A_DAY, ...CONTACT_WORDS, ...DOCUMENT_WORDS,
+    ...WEEKDAYS, ...MONTHS, ...DAY_WORDS, ...PARTS_OF_DAY, "noon", "midnight", "weekend", "hour", "hours", "minute", "minutes", "day", "days", "night", "nights", "week", "weeks",
+    ...Object.keys(NUMBER_WORDS), ...Object.keys(NUMBER_SCALES), ...CURRENCY_WORDS,
+]));
+/** The closed-class words of English, as the speller knows them: "becuase", "teh", "wich". */
+export const GRAMMAR_WORDS: ReadonlySet<string> = new Set(wordsIn(GRAMMAR.flatMap(([, words]) => words)));

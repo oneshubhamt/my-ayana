@@ -6,7 +6,7 @@ import test, { describe } from "node:test";
 
 import { Application, FirstReader } from "./support/app.mjs";
 import { forAll } from "./support/property.mjs";
-import { LABELLED_CONTEXT, labelledSets, loadMeaningTable, measure, measureDetails, measureTargets, readKinds, recordsFixture, TUNED, variantsOf } from "./support/readings.mjs";
+import { DECIDING, LABELLED_CONTEXT, labelledSets, loadMeaningTable, measure, measureDetails, measureTargets, readKinds, recordsFixture, TUNED, variantsOf } from "./support/readings.mjs";
 const { rulesEngine } = FirstReader;
 const { scan, tokenize, WEIGHTS, FRAMES, stepFeatures, cheapest, totalWeight, chances, spread, uncertainty, latticeEngine, latticeView, readByModel, DECISION, formsOf, grammarOf } = Application;
 
@@ -179,13 +179,13 @@ describe("stage 1: what every lattice keeps", () => {
   // The laws, over every reference phrase and over generated text.
   const words = ["dinner", "with", "Ravi", "friday", "8pm", "at", "8", "₹450", "taxi", "3", "t-shirts", ",", ":", "?", "-", "12-18", "oct", "for", "3 nights", "met", "how much", "fridya", "x4", "rs", "🙂", "é", "  "];
   const lawful = (text) => {
-    const { tokens, pieces, from } = lattice(text);
+    const { tokens, pieces, from, meant } = lattice(text);
     const n = tokens.length;
     assert.ok(pieces.every((piece) => piece.from >= 0 && piece.from < piece.to && piece.to <= n), `${JSON.stringify(text)}: every piece lies within the line`);
     // Totality: a path always runs from the first point to the last, word by word if nothing else.
     for (let point = 0; point < n; point += 1) assert.ok(from[point].some((piece) => piece.to === point + 1 && (piece.value.kind === "word" || piece.value.kind === "mark")), `${JSON.stringify(text)}: token ${point} can always be read as itself`);
     assert.equal(from.flat().length, pieces.length, "every piece leaves exactly one point");
-    assert.deepEqual(lattice(text), { text, tokens, pieces, from }, "the same line always gives the same lattice");
+    assert.deepEqual(lattice(text), { text, meant, tokens, pieces, from }, "the same line always gives the same lattice");
   };
   test("every reference phrase gives a whole, lawful lattice", () => {
     const stored = JSON.parse(readFileSync(new URL("./reference/phrases.json", import.meta.url), "utf8"));
@@ -532,6 +532,49 @@ describe("long numbers and exclamations, read by what they are", () => {
   test("said with feeling, a line is a note: an exclamation, an emoji that feels, an exclamation mark", () => {
     for (const text of ["wat a view", "what a view from the fort", "best day ever 😍", "such a day"]) assert.equal(read(text).intent.kind, "note", text);
     assert.equal(read("3 shirts, socks").intent.kind, "thing", "a list is still a list");
+  });
+});
+
+describe("spelling: a slip in the words that say what to do, put right only when the line shows it", () => {
+  const { slipsBetween, spellings, explainReading } = Application;
+  const meaning = loadMeaningTable();
+  const withMeaning = { ...LABELLED_CONTEXT, meaning };
+  test("each slip is named by its kind: swapped, doubled, missing, extra, a vowel for a vowel, wrong", () => {
+    assert.deepEqual(slipsBetween("bfeore", "before"), ["swap"]);
+    assert.deepEqual(slipsBetween("beter", "better"), ["doubled"]);
+    assert.deepEqual(slipsBetween("remnd", "remind"), ["missing"]);
+    assert.deepEqual(slipsBetween("wenet", "went"), ["extra"]);
+    assert.deepEqual(slipsBetween("befori", "before"), ["vowel"]);
+    assert.deepEqual(slipsBetween("cancxl", "cancel"), ["wrong"]);
+    assert.equal(slipsBetween("charger", "museum"), undefined);
+  });
+  test("the speller proposes the app's words and the grammar for words that are no words; a word typed as a word, however rare, is never another", () => {
+    const first = (word) => spellings(word, meaning)[0]?.word;
+    assert.deepEqual(["bfeore", "cnacel", "remnd", "fourty", "becuase", "anthing", "pakced", "tomorow"].map(first), ["before", "cancel", "remind", "forty", "because", "anything", "packed", "tomorrow"]);
+    for (const word of ["lost", "fort", "road", "skipped", "form", "whole", "museum"]) assert.deepEqual(spellings(word, meaning), [], word);
+  });
+  test("a line typed right is never misread for a respelling of it, with the word meanings or without", () => {
+    for (const context of [LABELLED_CONTEXT, withMeaning]) {
+      for (const { line, kinds } of [...TUNED, "records"].flatMap((name) => labelledSets()[name])) {
+        const best = explainReading(line, context).view?.kinds[0]?.best;
+        if (!best?.lattice.tokens.some((token) => token.respelled)) continue;
+        const read = readKinds(latticeEngine, line, context);
+        assert.ok(kinds.includes(read.guess) || read.guess === "act", `${line}: read as ${read.guess} for ${best.lattice.meant}`);
+      }
+    }
+  });
+  test("a slip in the word that decides the reading keeps nearly every line right; the words as typed are kept", () => {
+    const tuned = TUNED.flatMap((name) => labelledSets()[name]);
+    const floors = { "deciding word, swapped": 0.93, "deciding word, a letter missing": 0.85, "deciding word, a letter doubled": 0.92, "deciding word, a wrong vowel": 0.86 };
+    for (const [name, variants] of Object.entries(variantsOf([tuned], DECIDING))) {
+      const right = (line, kinds) => { const read = readKinds(latticeEngine, line, withMeaning); return kinds.includes(read.guess) || (read.guess === "act" && kinds.includes(read.otherwise)); };
+      const base = variants.filter(({ from, kinds }) => right(from, kinds));
+      const kept = base.filter(({ line, kinds }) => right(line, kinds)).length;
+      assert.ok(kept >= floors[name] * base.length, `${name}: ${kept} of ${base.length} stay right`);
+    }
+    const before = latticeEngine.read("bfeore I go: renew insuranse", withMeaning).intent;
+    assert.deepEqual([before.kind, before.beforeTrip, before.text], ["task", true, "Renew insuranse"], "read as meant, titled as typed");
+    assert.equal(latticeEngine.read("Frida", withMeaning).intent.kind === "event", false, "a capitalised word near a day is presumed a name");
   });
 });
 

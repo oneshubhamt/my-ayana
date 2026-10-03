@@ -1,3 +1,4 @@
+import { slipsBetween } from "./words";
 import { Temporal } from "../foundation";
 import { pad, tidy } from "./text";
 import { COUNTS, MONTHS, SHORT_MONTHS, SHORT_WEEKDAYS, WEEKDAYS } from "./vocabulary";
@@ -51,26 +52,15 @@ const NOT_SLIPS = new Set(["sundae", "sundry", "sunray", "augusta"]);
 
 /** One letter wrong, missing, extra or swapped with its neighbour. A missing letter only counts in longer words, so "Frida" stays a name. */
 function oneSlipFrom(typed: string, word: string): boolean {
-    if (typed === word) return false;
-    if (typed.length === word.length) {
-        const differ = [...typed].flatMap((char, index) => (char === word[index] ? [] : [index]));
-        const [first = 0, second = 0] = differ;
-        return differ.length === 1 || (differ.length === 2 && second === first + 1 && typed[first] === word[second] && typed[second] === word[first]);
-    }
-    if (typed.length === word.length - 1 && word.length < 7) return false;
-    const [long, short] = typed.length > word.length ? [typed, word] : [word, typed];
-    if (long.length - short.length !== 1) return false;
-    for (let index = 0; index < short.length; index += 1) {
-        if (short[index] !== long[index]) return short.slice(index) === long.slice(index + 1);
-    }
-    return true;
+    const slips = typed === word ? undefined : slipsBetween(typed, word, 1);
+    return slips?.length === 1 && (typed.length >= word.length || word.length >= 7);
 }
 
 /** How likely a slip is: two letters swapped, then one missing, one extra, one wrong. */
 function slipRank(typed: string, word: string): number {
     if (typed.length < word.length) return 1;
     if (typed.length > word.length) return 2;
-    return [...typed].filter((char, index) => char !== word[index]).length === 2 ? 0 : 3;
+    return slipsBetween(typed, word, 1)?.[0] === "swap" ? 0 : 3;
 }
 
 /**

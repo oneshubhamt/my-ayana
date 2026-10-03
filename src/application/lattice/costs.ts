@@ -49,6 +49,21 @@ export const HAND_SET = {
     "time.meal": 0.8,
     /** The words held a slip, put right: "fridya", "tommorow". */
     "slip": 0.4,
+    /**
+     * A word read as another than typed, a slip put right (respell.ts): what was typed is presumed
+     * meant, so reading it otherwise costs, and more for each slip it takes, by how likely that slip is.
+     */
+    "respelled": 0.6,
+    /** Put right as a grammar word or a verb, rather than one of the app's own words. */
+    "respelled.grammar": 0.2,
+    /** Each slip, likeliest cheapest: two letters swapped, a doubled letter, one missing, one extra, a vowel for a vowel, one wrong; or typed as it sounds. */
+    "slip.swap": 0.2,
+    "slip.doubled": 0.2,
+    "slip.missing": 0.4,
+    "slip.extra": 0.4,
+    "slip.vowel": 0.4,
+    "slip.wrong": 0.8,
+    "slip.sound": 0.4,
     /** Several days: "12-18 oct", "fri to sun", "for 3 nights". */
     "span": 0.1,
     /** A length of time: "3 hours", "two days". */

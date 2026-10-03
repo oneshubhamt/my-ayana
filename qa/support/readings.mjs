@@ -257,10 +257,32 @@ export const VARIANTS = {
   },
 };
 
+/**
+ * A slip in the first word that decides the reading: one of the app's words, a grammar word, a
+ * verb or a day, of four letters or more ("before", "cancel", "anything", "spent"). The slips
+ * of `VARIANTS` touch only words for things in the world; these touch the words that say what to
+ * do with them. One rewriting for each kind of slip.
+ */
+const { APP_WORDS, rolesOf } = Application;
+const deciding = (word) => /^[a-z]{4,}$/.test(word) && (grammarOf(word).length > 0 || rolesOf(word).length > 0 || formsOf(word).length > 0 || APP_WORDS.has(word));
+const slipDeciding = (slip) => (line) => {
+  const words = line.split(/(\s+|[,:;()?!.])/);
+  const at = words.findIndex((word) => deciding(word.toLowerCase()));
+  if (at < 0) return undefined;
+  const slipped = slip(words[at].toLowerCase());
+  return slipped && slipped !== words[at].toLowerCase() ? [...words.slice(0, at), slipped, ...words.slice(at + 1)].join("") : undefined;
+};
+export const DECIDING = {
+  "deciding word, swapped": slipDeciding((word) => `${word[0]}${word[2]}${word[1]}${word.slice(3)}`),
+  "deciding word, a letter missing": slipDeciding((word) => `${word.slice(0, 2)}${word.slice(3)}`),
+  "deciding word, a letter doubled": slipDeciding((word) => `${word.slice(0, 3)}${word[2]}${word.slice(3)}`),
+  "deciding word, a wrong vowel": slipDeciding((word) => word.replace(/[aeiou](?=[^aeiou]*$)/, (vowel) => ({ a: "e", e: "i", i: "e", o: "u", u: "o" })[vowel])),
+};
+
 /** Every variant of every line in the sets, by the rewriting that made it, each with the line's label. */
-export function variantsOf(sets) {
+export function variantsOf(sets, rewritings = VARIANTS) {
   const byVariant = {};
-  for (const [name, rewrite] of Object.entries(VARIANTS)) {
+  for (const [name, rewrite] of Object.entries(rewritings)) {
     byVariant[name] = sets.flatMap((set) => set.flatMap(({ line, kinds }) => {
       const variant = rewrite(line);
       return variant && variant !== line ? [{ line: variant, kinds, from: line }] : [];
