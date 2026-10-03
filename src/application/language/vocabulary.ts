@@ -58,6 +58,12 @@ export function fills(word: string): boolean {
     return roles.length > 0 && roles.every((role) => role === "filler");
 }
 
+/** Words that open an exclamation before "a" or "an": "what a view", "such a day", and "wat", as quick typing writes it. */
+export const EXCLAIMING: readonly string[] = ["what", "wat", "such"];
+
+/** The app's words for someone's details, said beside them: "Ravi's number …", "Sunil email …". */
+export const CONTACT_WORDS: readonly string[] = ["number", "no", "phone", "mobile", "cell", "contact", "email", "mail", "whatsapp", "ph"];
+
 /** Contractions typed without their apostrophe, as quick typing and dictation often write them. */
 export const CONTRACTIONS: Readonly<Record<string, string>> = { whats: "what's", whos: "who's", wheres: "where's", hows: "how's", dont: "don't", cant: "can't", wont: "won't", im: "i'm", ive: "i've", didnt: "didn't", havent: "haven't" };
 
@@ -65,7 +71,7 @@ export const CONTRACTIONS: Readonly<Record<string, string>> = { whats: "what's",
 export type CueRole =
     | "prefix" | "ask" | "go" | "act" | "meet" | "met" | "hope" | "cadence" | "before"
     /** The app's words for its kinds, said in a sentence rather than as a prefix: "make a note", "reminder", "plan". */
-    | "noting" | "planning" | "contact" | "document"
+    | "noting" | "planning" | "document"
     | "pack" | "buy" | "bought" | "pay" | "spent" | "task" | "journey" | "visit" | "budget" | "remind"
     /** Meals: times of day, like "morning", so "dinner 8" is likelier eight o'clock. */
     | "meal";
@@ -81,6 +87,9 @@ export const MARKERS: Readonly<Record<string, "note" | "task">> = {
     "make a note": "note", "make note": "note", "note down": "note", "note that": "note", "quick note": "note", note: "note", reminder: "task",
 };
 
+/** The kinds of document the app keeps, by name: they make a document only with a reference ("passport Z1234567"). */
+export const DOCUMENT_WORDS: readonly string[] = ["passport", "visa", "ticket", "tickets", "e-ticket", "eticket", "boarding pass", "pnr", "booking", "reservation", "voucher", "confirmation", "insurance", "permit", "licence", "license", "policy", "aadhaar", "pan card", "id card"];
+
 const CUES: ReadonlyArray<readonly [role: CueRole, phrases: readonly string[]]> = [
     ["prefix", Object.keys(KIND_NAMES)],
     ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
@@ -94,8 +103,7 @@ const CUES: ReadonlyArray<readonly [role: CueRole, phrases: readonly string[]]> 
     ["planning", ["plan", "plans to", "plan to", "planning to", "plan is to", "the plan is"]],
     ["before", ["before i go", "before we go", "before i leave", "before we leave", "before leaving", "before the trip", "before the journey", "before we start", "before go", "before leave", "before trip"]],
     ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my", "carry", "bring my", "take my", "need to carry", "need to pack", "packing list", "pack list", "things to pack", "stuff to pack", "to pack", "to carry", "carrying", "bringing", "taking my"]],
-    // The kinds of document the app keeps, by name: they make a document only with a reference ("passport Z1234567").
-    ["document", ["passport", "visa", "ticket", "boarding pass", "pnr", "booking", "reservation", "voucher", "insurance", "permit", "licence", "license", "policy", "aadhaar", "pan card", "id card"]],
+    ["document", DOCUMENT_WORDS],
     ["buy", ["buy", "get", "borrow"]],
     ["bought", ["bought", "got", "picked up"]],
     ["pay", ["pay", "owe"]],
@@ -108,6 +116,25 @@ const CUES: ReadonlyArray<readonly [role: CueRole, phrases: readonly string[]]> 
     ["remind", ["remind me"]],
     ["meal", ["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"]],
 ];
+
+/**
+ * What a question to the + bar can ask about, by the app's words for each, the first a question
+ * holds deciding: money still to pay, to-dos, who is expected, what was spent, what's left to
+ * pack, what's next; and "how much" alone, what was spent.
+ */
+export const ASKED_ABOUT: ReadonlyArray<readonly [topic: "owed" | "todo" | "meeting" | "spent" | "left" | "next", phrases: readonly string[]]> = [
+    ["owed", ["owe", "owed", "owing", "unpaid", "to pay", "haven't paid", "havent paid", "not paid", "not yet paid", "yet to pay"]],
+    ["todo", ["to do", "todo", "todos", "to-do", "to-dos", "tasks", "overdue", "due"]],
+    ["meeting", ["meeting", "seeing", "expected", "coming", "meet", "see"]],
+    ["spent", ["spend", "spent", "spending", "cost", "costs", "paid", "pay", "total"]],
+    ["left", ["left", "remaining", "pack", "packed", "packing", "to get"]],
+    ["next", ["next", "coming up", "now"]],
+    ["spent", ["how much"]],
+];
+/** What may be asked of a day besides the day itself: "what's planned for friday", "anything happening tomorrow". */
+export const ASKED_OF_A_DAY: readonly string[] = ["planned", "plan", "plans", "happening", "doing", "schedule", "agenda", "lined"];
+/** Words in a question about money that say nothing of what it was spent on: "so far", "on this trip". */
+export const ASKED_NOISE: readonly string[] = ["so far", "in total", "altogether", "this (?:trip|journey)", "on this (?:trip|journey)", "here"];
 
 /** The longest cue phrase, in words: how far the scanner looks ahead. */
 export const LONGEST_CUE = Math.max(...CUES.flatMap(([, phrases]) => phrases.map((phrase) => phrase.split(" ").length)));

@@ -14,16 +14,21 @@ import type { CueRole, GrammarRole } from "../language/vocabulary";
  * Frames are written over structure, never over what a word names: things are noun phrases,
  * notes are sentences, to-dos are instructions, money has an amount, plans have a day or a time.
  */
+/** A kind the model reads a line as: one of the kinds to keep, or a question. */
+export type ReadKind = CaptureKind | "ask";
+
 export interface Frame {
     readonly name: string;
-    /** The kind of thing this reading keeps. */
-    readonly kind: CaptureKind;
+    /** The kind of thing this reading keeps, or "ask": a question. */
+    readonly kind: ReadKind;
     readonly base: Feature;
     readonly use: (piece: Piece) => readonly Feature[] | undefined;
     readonly lead?: (piece: Piece) => boolean;
     readonly needs?: readonly ((piece: Piece) => boolean)[];
     /** After its lead, a plain word is what the lead acts on, and costs this instead: a long to-do stays a to-do. */
     readonly object?: Feature;
+    /** What a word with content before the lead costs, in place of `lead.late`. */
+    readonly late?: Feature;
 }
 
 const cue = (piece: Piece, ...roles: readonly CueRole[]) => piece.value.kind === "cue" && roles.includes(piece.value.role);
@@ -32,14 +37,20 @@ const grammar = (piece: Piece, ...roles: readonly GrammarRole[]) => piece.value.
 const form = (piece: Piece, wanted: WordForm) => piece.value.kind === "word" && Boolean(piece.value.form?.includes(wanted));
 const listMark = (piece: Piece) => piece.value.kind === "mark" && (piece.value.mark === ":" || piece.value.mark === ",");
 const asks = (piece: Piece) => piece.value.kind === "word" && piece.value.asks === true;
+/** "what a view", "such a day", "!", a smiling face: said with feeling, as notes are; nothing to pack, plan or do. */
+const exclaims = (piece: Piece) => (piece.value.kind === "word" && piece.value.exclaims === true) || (piece.value.kind === "mark" && piece.value.feels === true);
+/** A mark, read as itself: a colon or comma costs a little outside a list, an exclamation more. */
+const marks = (piece: Piece): readonly Feature[] => listMark(piece) ? ["mark.list"] : exclaims(piece) ? ["mark", "exclaimed"] : ["mark"];
+/** A word that asks wherever it stands ("what", "how much", "any"), or a question mark. */
+const asking = (piece: Piece) => asks(piece) || grammar(piece, "question") || cue(piece, "ask") || (piece.value.kind === "mark" && piece.value.mark === "?");
 
 /**
  * Words and punctuation, read as themselves: every frame may. Outside a list, a colon or comma
  * costs a little; a line opened as a question costs every frame but the note.
  */
 const plain = (piece: Piece): readonly Feature[] | undefined =>
-    is(piece, "word") ? (asks(piece) ? [...piece.features, "question.first"] : piece.features)
-    : is(piece, "mark") ? (listMark(piece) ? ["mark.list"] : ["mark"])
+    is(piece, "word") ? (asks(piece) ? [...piece.features, "question.first"] : exclaims(piece) ? [...piece.features, "exclaimed"] : piece.features)
+    : is(piece, "mark") ? marks(piece)
     : undefined;
 
 /**
@@ -66,7 +77,7 @@ const copula = (piece: Piece) => piece.value.kind === "word" && /^(?:is|are|was|
 export function stepFeatures(frame: Frame, piece: Piece, led: boolean, used: readonly Feature[] | undefined = frame.use(piece)): readonly Feature[] | undefined {
     const features = used;
     if (!features) return undefined;
-    if (!led && frame.lead && !frame.lead(piece) && !beforeLead(piece)) return [...features, "lead.late"];
+    if (!led && frame.lead && !frame.lead(piece) && !beforeLead(piece)) return [...features, frame.late ?? "lead.late"];
     if (led && frame.lead && frame.object && !frame.lead(piece) && features[0] === "word") return [frame.object, ...features.slice(1)];
     return features;
 }
@@ -97,10 +108,12 @@ export const FRAMES: readonly Frame[] = [
         use: (piece) => is(piece, "quantity") ? piece.features
             : piece.value.kind === "record" ? (piece.value.hits.some((hit) => hit.record.kind === "thing") ? ["thing.known", ...piece.features.slice(1)] : undefined)
             : judged(piece) ? [...(plain(piece) ?? []), "thing.judged"]
+            // "wat a view": an exclamation, even in a line of bare words that could be a list.
+            : exclaims(piece) ? plain(piece)
             : cue(piece, "pack") ? ["thing.pack"]
             : cue(piece, "buy") ? ["thing.buy"]
             : cue(piece, "bought") ? ["thing.bought"]
-            : is(piece, "mark") ? ["mark"]
+            : is(piece, "mark") ? (exclaims(piece) ? ["mark", "exclaimed"] : ["mark"])
             : piece.value.kind === "word" && piece.value.opens ? ["thing.listed"]
             : grammar(piece, "subject", "helper", "question", "negation") ? [...(plain(piece) ?? []), "thing.clause"]
             // "of" holds a noun phrase together ("2 decks of cards", "bottle of water"), so it costs a thing nothing extra.
@@ -186,6 +199,21 @@ export const FRAMES: readonly Frame[] = [
         name: "habit", kind: "rhythm", base: "frame.habit",
         use: (piece) => cue(piece, "cadence") ? piece.features : piece.value.kind === "word" && piece.features[0] === "word" ? ["object", ...piece.features.slice(1)] : plain(piece),
         needs: [(piece) => cue(piece, "cadence")],
+    },
+    {
+        // "what do we have tomorrow", "how much did we spend on food", "is the fort open on monday?": a question, by its shape.
+        // Questions are made of little words, a day, a name; a word with content costs more, a sum or a count is no question's.
+        name: "ask", kind: "ask", base: "frame.ask",
+        use: (piece) => asking(piece) ? ["ask.word"]
+            : is(piece, "when") || is(piece, "span") || is(piece, "name") || is(piece, "cue") ? piece.features
+            : piece.value.kind === "word" && piece.value.grammar?.length ? ["ask.function"]
+            : piece.value.kind === "word" ? [...piece.features, "ask.content"]
+            : is(piece, "mark") ? ["mark"]
+            : undefined,
+        // A question opens with what asks; asked later ("spent how much on food") costs a little, a clause ("…even when it rained") a lot.
+        lead: asking,
+        late: "ask.late",
+        needs: [asking],
     },
     {
         // "passport Z1234567 exp 2031": one of the app's document words and a reference.

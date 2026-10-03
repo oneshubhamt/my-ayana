@@ -617,6 +617,7 @@ export class AppShell {
             case "person": {
                 if (intent.visited) return html`<strong>${intent.place ?? intent.text}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(new Date(), zone))}</small>` : ""}`;
                 const names = (intent.names ?? [intent.text]).join(" and ");
+                if (intent.contactOnly) return html`<strong>${names}</strong><small>${[intent.phone, intent.email].filter(Boolean).join(" · ")}</small>${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
                 if (!intent.expected) return html`<strong>${names}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(new Date(), zone))}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
                 const today = Temporal.dateInTimeZone(new Date(), zone);
                 const [date = "", time = "00:00"] = (intent.when ?? "").split("T");
@@ -691,7 +692,7 @@ export class AppShell {
             : intent.acquired ? { ...base, label: "Bought here" }
             : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" }
             : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" }
-            : intent.kind === "person" ? { ...base, label: intent.expected ? "To meet" : "Met" }
+            : intent.kind === "person" ? { ...base, label: intent.contactOnly ? "Contact" : intent.expected ? "To meet" : "Met" }
             : base;
         // When the reader isn't sure of the kind, the preview asks rather than states it: "Plan?".
         const kind = intent.unsure ? { ...named, label: `${named.label}?` } : named;

@@ -190,7 +190,7 @@ export class CaptureService {
         private readonly remember: RememberService,
         private readonly inbox: InboxService,
         private readonly goalsHabits: Pick<GoalsHabitsService, "createGoal" | "createHabit" | "catalog">,
-        private readonly people: Pick<PeopleService, "idsFor">,
+        private readonly people: Pick<PeopleService, "idsFor" | "keepContact">,
         private readonly documents: Pick<DocumentService, "create">,
         private readonly travel: Pick<TravelService, "setHabitSatisfied">,
     ) {}
@@ -318,6 +318,9 @@ export class CaptureService {
                     return { kind: "person", label: `Visited ${intent.place ?? intent.text}`, tripId: trip.id };
                 }
                 const names = intent.names?.length ? intent.names : [intent.text];
+                const contact = { ...(intent.phone ? { phone: intent.phone } : {}), ...(intent.email ? { email: intent.email } : {}) };
+                if (intent.phone || intent.email) await this.people.keepContact(names[0] ?? intent.text, contact, intent.contactOnly ? intent.detail : undefined);
+                if (intent.contactOnly) return { kind: "person", label: `${names[0] ?? intent.text}: ${[intent.phone, intent.email].filter(Boolean).join(", ")}`, tripId: trip.id };
                 if (!intent.expected) {
                     for (const name of names) {
                         await this.remember.createEncounter(trip.id, {

@@ -1,10 +1,10 @@
 import { parseAct } from "../reading/act";
-import { parseAsk } from "../reading/ask";
+import { journeyIn, jumpIn, normalize, spentAsk, type Ask, type AskContext } from "../reading/ask";
 import { Temporal } from "../foundation";
 import { guessItemCategory } from "../things/knowledge";
 import { CURRENCY_WORD } from "../language/money";
 import { meaningful, sentence, tidy } from "../language/text";
-import { findWhen, FOR_NIGHTS, spansDays, type Clock } from "../language/time";
+import { dayIn, findWhen, FOR_NIGHTS, spansDays, type Clock } from "../language/time";
 import { asPrefixed, inOwnWords, prefixed, remindable, reminderIn, withNewKinds } from "../reading/explicit";
 import type { CaptureContext, CaptureIntent } from "../reading/intent";
 import { asHabit, asHope, asPerson, asPlannedPayment, asSpending, asThing, asThings, captureAs, moneyOf, orElse, spentOn, withWhen } from "../reading/kinds";
@@ -31,6 +31,35 @@ export const rulesEngine: ReaderEngine = {
         return keep ? { as: "keep", intent: keep } : { as: "nothing" };
     },
 };
+
+/** The first reader's questions: a fixed list of ways to ask, each a pattern. */
+const ASKING = /^(?:how|what|what's|whats|when|where|who|who's|whos|which|any|anything|do|did|open|go|show|take me|jump|switch)\b/i;
+const SPENT_ASKED = /^(?:how much|what(?:'s|s| is| did| have)?|show me)\b.*\b(?:spen[dt]|spending|paid|cost)\b|^how much\s+(?:on|for)\b/i;
+const DAY = /^(?:what(?:'s|s| is)?\s+(?:on\s+|happening\s+|planned\s+|up\s+|the plan\s+)?(?:for\s+)?|what am i doing\s+|what do i have\s+|anything\s+(?:on\s+|planned\s+)?(?:for\s+)?|show me\s+)(.+)$/i;
+const NEXT = /^(?:what(?:'s|s| is)\s+(?:next|coming up)|what now)$/i;
+const LEFT = /^what(?:'s|s| is)\s+(?:still\s+)?(?:left|remaining)(?:\s+to\s+(?:pack|get))?$|^what (?:haven't i|have i not|do i still need to|still needs to be) pack(?:ed)?$|^(?:anything|what(?:'s|s| is)?)\s+(?:still\s+)?(?:left\s+)?to pack$|^what(?:'s|s| is) not packed$/i;
+const OWED = /^(?:what|how much)\s+(?:do|does|did)\s+(?:i|we)\s+(?:still\s+)?(?:owe|have to pay|need to pay)\b|^do (?:i|we) (?:still )?owe\b|^what(?:'s|s| is)\s+(?:still\s+)?(?:to pay|owed|unpaid|due)$|^who (?:do|does) (?:i|we) (?:still\s+)?(?:owe|have to pay)\b/i;
+const TODO = /^what(?:'s|s| is)\s+(?:left\s+|still\s+)?to do$|^what do i (?:still\s+)?(?:have|need) to do\b|^any\s+to-?dos?$|^what(?:'s|s| is) overdue$/i;
+const MEETING = /^who(?:'s|s| is| am i| are we| do i| will i)?\s+(?:meeting|seeing|expected|coming|meet|see)\b/i;
+
+/** What a question or jump in the + bar asks for, as the first reader read it; undefined when the line is something to keep. */
+export function parseAsk(input: string, context: AskContext): Ask | undefined {
+    const text = normalize(input);
+    if (!ASKING.test(text)) return undefined;
+    const jump = jumpIn(text, context);
+    if (jump) return jump;
+    const { tripId, words } = journeyIn(text, context);
+    const about = tripId ? { tripId } : {};
+    if (NEXT.test(words)) return { kind: "next", ...about };
+    if (LEFT.test(words)) return { kind: "left", ...about };
+    if (OWED.test(words)) return { kind: "owed", ...about };
+    if (TODO.test(words)) return { kind: "todo", ...about };
+    if (MEETING.test(words)) return { kind: "meeting", ...about };
+    if (SPENT_ASKED.test(words)) return { ...spentAsk(words, context), ...about };
+    const asked = DAY.exec(words)?.[1];
+    const day = asked ? dayIn(asked, context) : undefined;
+    return day && !day.rest ? { kind: "day", date: day.date, ...about } : undefined;
+}
 
 const TASK_VERBS = [
     "call", "email", "mail", "book", "buy", "pay", "confirm", "cancel", "renew", "print", "send", "pick up", "pickup",

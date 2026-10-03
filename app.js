@@ -2935,6 +2935,8 @@
     const roles2 = grammarOf(word.toLowerCase().replace(/[,.]$/, ""));
     return roles2.length > 0 && roles2.every((role) => role === "filler");
   }
+  var EXCLAIMING = ["what", "wat", "such"];
+  var CONTACT_WORDS = ["number", "no", "phone", "mobile", "cell", "contact", "email", "mail", "whatsapp", "ph"];
   var CONTRACTIONS = { whats: "what's", whos: "who's", wheres: "where's", hows: "how's", dont: "don't", cant: "can't", wont: "won't", im: "i'm", ive: "i've", didnt: "didn't", havent: "haven't" };
   var KIND_NAMES = {
     note: "note",
@@ -2964,6 +2966,7 @@
     note: "note",
     reminder: "task"
   };
+  var DOCUMENT_WORDS = ["passport", "visa", "ticket", "tickets", "e-ticket", "eticket", "boarding pass", "pnr", "booking", "reservation", "voucher", "confirmation", "insurance", "permit", "licence", "license", "policy", "aadhaar", "pan card", "id card"];
   var CUES = [
     ["prefix", Object.keys(KIND_NAMES)],
     ["ask", ["how much", "how many", "what", "what's", "whats", "when", "where", "who", "who's", "whos", "which", "any", "anything"]],
@@ -2977,8 +2980,7 @@
     ["planning", ["plan", "plans to", "plan to", "planning to", "plan is to", "the plan is"]],
     ["before", ["before i go", "before we go", "before i leave", "before we leave", "before leaving", "before the trip", "before the journey", "before we start", "before go", "before leave", "before trip"]],
     ["pack", ["pack", "don't forget", "dont forget", "don't forget my", "dont forget my", "carry", "bring my", "take my", "need to carry", "need to pack", "packing list", "pack list", "things to pack", "stuff to pack", "to pack", "to carry", "carrying", "bringing", "taking my"]],
-    // The kinds of document the app keeps, by name: they make a document only with a reference ("passport Z1234567").
-    ["document", ["passport", "visa", "ticket", "boarding pass", "pnr", "booking", "reservation", "voucher", "insurance", "permit", "licence", "license", "policy", "aadhaar", "pan card", "id card"]],
+    ["document", DOCUMENT_WORDS],
     ["buy", ["buy", "get", "borrow"]],
     ["bought", ["bought", "got", "picked up"]],
     ["pay", ["pay", "owe"]],
@@ -2991,6 +2993,17 @@
     ["remind", ["remind me"]],
     ["meal", ["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"]]
   ];
+  var ASKED_ABOUT = [
+    ["owed", ["owe", "owed", "owing", "unpaid", "to pay", "haven't paid", "havent paid", "not paid", "not yet paid", "yet to pay"]],
+    ["todo", ["to do", "todo", "todos", "to-do", "to-dos", "tasks", "overdue", "due"]],
+    ["meeting", ["meeting", "seeing", "expected", "coming", "meet", "see"]],
+    ["spent", ["spend", "spent", "spending", "cost", "costs", "paid", "pay", "total"]],
+    ["left", ["left", "remaining", "pack", "packed", "packing", "to get"]],
+    ["next", ["next", "coming up", "now"]],
+    ["spent", ["how much"]]
+  ];
+  var ASKED_OF_A_DAY = ["planned", "plan", "plans", "happening", "doing", "schedule", "agenda", "lined"];
+  var ASKED_NOISE = ["so far", "in total", "altogether", "this (?:trip|journey)", "on this (?:trip|journey)", "here"];
   var LONGEST_CUE = Math.max(...CUES.flatMap(([, phrases]) => phrases.map((phrase) => phrase.split(" ").length)));
   var BY_PHRASE = /* @__PURE__ */ new Map();
   for (const [role, phrases] of CUES) for (const phrase of phrases) BY_PHRASE.set(phrase, [...BY_PHRASE.get(phrase) ?? [], role]);
@@ -5517,10 +5530,22 @@
     "person.number": 2,
     /** A bare hour after the names: "dinner with Ravi 8". */
     "person.hour": 0.6,
+    /** Said with feeling ("what a view", "!", a smiling face) in anything but a note: things, plans and to-dos aren't exclaimed. */
+    "exclaimed": 1.5,
     /** A colon or a comma outside a list of things: lines with them are mostly lists. */
     "mark.list": 0.6,
     /** An intention: begins with hope to, would love to …. */
     "frame.hope": 0.3,
+    /** A question: asked by its shape, a question word or a question mark. */
+    "frame.ask": 1,
+    /** A question word ("what", "how much", "any"), a helper first ("is the …", "do we …"), or a question mark. */
+    "ask.word": 0,
+    /** A little word in a question: questions are made of them. */
+    "ask.function": 0.1,
+    /** A word with content in a question: the app answers about what it keeps, so questions are short. */
+    "ask.content": 0.4,
+    /** A word before what asks: a question opens with it ("spent how much on food" is still one; "…even when it rained" is no question). */
+    "ask.late": 1,
     /** A habit: has a cadence, daily or weekly. */
     "frame.habit": 0
   };
@@ -5644,6 +5669,8 @@
   }
 
   // src/application/lattice/scan.ts
+  var SPLIT_PHONE = /(?:^|\s)(?:\+\d{1,3}\s)?(?:\d{5}\s\d{5}|\d{10})(?:\s|$)/;
+  var POSSESSIVE = /['’]s$/i;
   var FEELING = /^(?:[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}\u{1F970}-\u{1F97A}\u{2639}\u{263A}\u{2764}\u{1F44D}\u{1F44E}\u{1F4AA}])$/u;
   var AMOUNT = new RegExp(String.raw`^(?:(${CURRENCY_SIGNS}|${CURRENCY_NAMES})\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k|lakhs?|lacs?)?\s*(₹|${CURRENCY_NAMES})?$`, "i");
   var COUNT = /^(?:(\d{1,3})|x(\d{1,3})|(\d{1,3})x)$/i;
@@ -5745,7 +5772,8 @@
       const token2 = tokens[from2];
       if (!token2) continue;
       if (token2.mark) {
-        pieces.push(piece(from2, from2 + 1, { kind: "mark", mark: token2.text }, ["mark"]));
+        const feels = FEELING.test(token2.text) || token2.text === "!";
+        pieces.push(piece(from2, from2 + 1, { kind: "mark", mark: token2.text, ...feels ? { feels: true } : {} }, ["mark"]));
         if (FEELING.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "shape", shape: "clause" }, ["shape"]));
         continue;
       }
@@ -5758,7 +5786,8 @@
       const form2 = formsOf(token2.lower).length ? formsOf(token2.lower) : slipOf || placed ? ["base"] : [];
       formAt[from2] = form2;
       const filler = grammar2.length > 0 && grammar2.every((role) => role === "filler");
-      const asks2 = from2 === 0 && (grammar2.includes("question") || grammar2.includes("helper") && grammarOf(word(1)).some((role) => role === "subject" || role === "determiner"));
+      const exclaims2 = EXCLAIMING.includes(token2.lower) && /^an?$/.test(word(from2 + 1));
+      const asks2 = from2 === 0 && !exclaims2 && (grammar2.includes("question") || grammar2.includes("helper") && grammarOf(word(1)).some((role) => role === "subject" || role === "determiner"));
       pieces.push(piece(from2, from2 + 1, {
         kind: "word",
         word: token2.lower,
@@ -5767,6 +5796,7 @@
         ...form2.length ? { form: form2 } : {},
         ...form2.includes("base") && goes(slipOf ?? token2.lower) ? { goes: true } : {},
         ...asks2 ? { asks: true } : {},
+        ...exclaims2 ? { exclaims: true } : {},
         ...listed ? { listed: true } : {},
         // The clause that introduces a list ("I need to …", "we need …") belongs to the list.
         ...opening && from2 >= opening.from && from2 < opening.to ? { opens: true } : {},
@@ -5875,6 +5905,13 @@
       if (CONTACT.test(token2.text)) pieces.push(piece(from2, from2 + 1, { kind: "contact" }, ["contact"]));
       if (REFERENCE.test(token2.text) && !token2.glued && !tokens[from2 + 1]?.glued) pieces.push(piece(from2, from2 + 1, { kind: "reference" }, ["reference"]));
       if (/^\d{5}$/.test(token2.text) && /^\d{5}$/.test(tokens[from2 + 1]?.text ?? "")) pieces.push(piece(from2, from2 + 2, { kind: "contact" }, ["contact"]));
+      if (/^\+\d{1,3}$/.test(token2.text)) {
+        if (/^\d{10}$/.test(tokens[from2 + 1]?.text ?? "")) pieces.push(piece(from2, from2 + 2, { kind: "contact" }, ["contact"]));
+        if (/^\d{5}$/.test(tokens[from2 + 1]?.text ?? "") && /^\d{5}$/.test(tokens[from2 + 2]?.text ?? "")) pieces.push(piece(from2, from2 + 3, { kind: "contact" }, ["contact"]));
+      }
+      let groups = 0;
+      while (groups < 4 && /^\d{4}$/.test(tokens[from2 + groups]?.text ?? "")) groups += 1;
+      if (groups >= 3 && (from2 === 0 || !/^\d{4}$/.test(tokens[from2 - 1]?.text ?? ""))) pieces.push(piece(from2, from2 + groups, { kind: "reference" }, ["reference"]));
       const numeric = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(token2.text);
       if (numeric) {
         const asDay = calendarDate(Number(numeric[1]), Number(numeric[2]), today);
@@ -5895,7 +5932,7 @@
       let knownName = false;
       for (const name of context.names ?? []) {
         const length = name.trim().split(/\s+/).length;
-        if (from2 + length <= n && words2(from2, from2 + length).map((each) => each.lower).join(" ") === name.trim().toLowerCase()) {
+        if (from2 + length <= n && words2(from2, from2 + length).map((each) => each.lower).join(" ").replace(POSSESSIVE, "") === name.trim().toLowerCase()) {
           pieces.push(piece(from2, from2 + length, { kind: "name", name, known: true }, ["name.known"]));
           knownName = true;
         }
@@ -5923,8 +5960,9 @@
       const caseless = /\p{Lu}/u.test(text) && text === text.toUpperCase();
       const shown = caseless ? token2.lower : token2.text;
       const another = /^(?:and|&|,)$/.test(tokens[from2 - 1]?.lower ?? "") && /^\p{Lu}/u.test(tokens[from2 - 2]?.text ?? "");
-      const reached = tokens.slice(from2 + 1).some((each) => CONTACT.test(each.text));
-      if (nameLike && (from2 > 0 || reached) && (/^\p{Lu}\p{Ll}+$/u.test(token2.text) || caseless && reached && /^\p{L}+$/u.test(token2.text))) pieces.push(piece(from2, from2 + 1, { kind: "name", name: caseless ? shown.charAt(0).toLocaleUpperCase() + shown.slice(1) : token2.text, known: false }, meetsSomeone2(from2 - 1) || another ? ["name.met"] : ["name.capitalised"]));
+      const reached = tokens.slice(from2 + 1).some((each) => CONTACT.test(each.text)) || SPLIT_PHONE.test(tokens.slice(from2 + 1).map((each) => each.text).join(" "));
+      const bare = shown.replace(POSSESSIVE, "");
+      if (nameLike && (from2 > 0 || reached) && (/^\p{Lu}\p{Ll}+$/u.test(bare) || caseless && reached && /^\p{L}+$/u.test(bare))) pieces.push(piece(from2, from2 + 1, { kind: "name", name: caseless ? bare.charAt(0).toLocaleUpperCase() + bare.slice(1) : bare, known: false }, meetsSomeone2(from2 - 1) || another ? ["name.met"] : ["name.capitalised"]));
       else if (nameLike && from2 > 0 && /^\p{Ll}+$/u.test(shown) && meetsSomeone2(from2 - 1) && !form2.length) {
         pieces.push(piece(from2, from2 + 1, { kind: "name", name: shown.charAt(0).toLocaleUpperCase() + shown.slice(1), known: false }, ["name.loose"]));
       }
@@ -5939,6 +5977,7 @@
         pieces.push(piece(from2, from2 + 3, { kind: "shape", shape: "clause" }, ["shape"]));
       }
       if (asks2) pieces.push(piece(0, 1, { kind: "shape", shape: "question" }, ["shape"]));
+      if (EXCLAIMING.includes(token2.lower) && /^an?$/.test(word(from2 + 1))) pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
       if (from2 === 0 && form2.includes("past") && !strong && n > 1) pieces.push(piece(0, 1, { kind: "shape", shape: "clause" }, ["shape"]));
     }
     pieces.sort((a, b) => a.from - b.from || a.to - b.to || a.cost - b.cost);
@@ -5954,7 +5993,10 @@
   var form = (piece2, wanted) => piece2.value.kind === "word" && Boolean(piece2.value.form?.includes(wanted));
   var listMark = (piece2) => piece2.value.kind === "mark" && (piece2.value.mark === ":" || piece2.value.mark === ",");
   var asks = (piece2) => piece2.value.kind === "word" && piece2.value.asks === true;
-  var plain = (piece2) => is(piece2, "word") ? asks(piece2) ? [...piece2.features, "question.first"] : piece2.features : is(piece2, "mark") ? listMark(piece2) ? ["mark.list"] : ["mark"] : void 0;
+  var exclaims = (piece2) => piece2.value.kind === "word" && piece2.value.exclaims === true || piece2.value.kind === "mark" && piece2.value.feels === true;
+  var marks = (piece2) => listMark(piece2) ? ["mark.list"] : exclaims(piece2) ? ["mark", "exclaimed"] : ["mark"];
+  var asking = (piece2) => asks(piece2) || grammar(piece2, "question") || cue(piece2, "ask") || piece2.value.kind === "mark" && piece2.value.mark === "?";
+  var plain = (piece2) => is(piece2, "word") ? asks(piece2) ? [...piece2.features, "question.first"] : exclaims(piece2) ? [...piece2.features, "exclaimed"] : piece2.features : is(piece2, "mark") ? marks(piece2) : void 0;
   var beforeLead = (piece2) => is(piece2, "when") || is(piece2, "span") || is(piece2, "mark") || piece2.value.kind === "word" && Boolean(piece2.value.grammar?.length) && Boolean(piece2.value.grammar?.every((role) => role === "filler" || role === "subject" || role === "helper" || role === "conjunction" || role === "negation"));
   var told = (piece2) => form(piece2, "past") && piece2.value.kind === "word" && !piece2.value.cue;
   var judged = (piece2) => piece2.value.kind === "word" && piece2.value.judges === true;
@@ -5962,7 +6004,7 @@
   function stepFeatures(frame2, piece2, led, used = frame2.use(piece2)) {
     const features = used;
     if (!features) return void 0;
-    if (!led && frame2.lead && !frame2.lead(piece2) && !beforeLead(piece2)) return [...features, "lead.late"];
+    if (!led && frame2.lead && !frame2.lead(piece2) && !beforeLead(piece2)) return [...features, frame2.late ?? "lead.late"];
     if (led && frame2.lead && frame2.object && !frame2.lead(piece2) && features[0] === "word") return [frame2.object, ...features.slice(1)];
     return features;
   }
@@ -5976,7 +6018,7 @@
       name: "thing",
       kind: "thing",
       base: "frame.thing",
-      use: (piece2) => is(piece2, "quantity") ? piece2.features : piece2.value.kind === "record" ? piece2.value.hits.some((hit) => hit.record.kind === "thing") ? ["thing.known", ...piece2.features.slice(1)] : void 0 : judged(piece2) ? [...plain(piece2) ?? [], "thing.judged"] : cue(piece2, "pack") ? ["thing.pack"] : cue(piece2, "buy") ? ["thing.buy"] : cue(piece2, "bought") ? ["thing.bought"] : is(piece2, "mark") ? ["mark"] : piece2.value.kind === "word" && piece2.value.opens ? ["thing.listed"] : grammar(piece2, "subject", "helper", "question", "negation") ? [...plain(piece2) ?? [], "thing.clause"] : grammar(piece2, "determiner", "preposition", "conjunction") && !(piece2.value.kind === "word" && (piece2.value.word === "of" || piece2.value.listed)) ? [...plain(piece2) ?? [], "thing.function"] : form(piece2, "past") ? [...plain(piece2) ?? [], "thing.verb"] : grammar(piece2, "filler") ? plain(piece2) : piece2.value.kind === "word" && piece2.value.listed ? ["thing.listed"] : plain(piece2)
+      use: (piece2) => is(piece2, "quantity") ? piece2.features : piece2.value.kind === "record" ? piece2.value.hits.some((hit) => hit.record.kind === "thing") ? ["thing.known", ...piece2.features.slice(1)] : void 0 : judged(piece2) ? [...plain(piece2) ?? [], "thing.judged"] : exclaims(piece2) ? plain(piece2) : cue(piece2, "pack") ? ["thing.pack"] : cue(piece2, "buy") ? ["thing.buy"] : cue(piece2, "bought") ? ["thing.bought"] : is(piece2, "mark") ? exclaims(piece2) ? ["mark", "exclaimed"] : ["mark"] : piece2.value.kind === "word" && piece2.value.opens ? ["thing.listed"] : grammar(piece2, "subject", "helper", "question", "negation") ? [...plain(piece2) ?? [], "thing.clause"] : grammar(piece2, "determiner", "preposition", "conjunction") && !(piece2.value.kind === "word" && (piece2.value.word === "of" || piece2.value.listed)) ? [...plain(piece2) ?? [], "thing.function"] : form(piece2, "past") ? [...plain(piece2) ?? [], "thing.verb"] : grammar(piece2, "filler") ? plain(piece2) : piece2.value.kind === "word" && piece2.value.listed ? ["thing.listed"] : plain(piece2)
     },
     {
       name: "note",
@@ -6042,6 +6084,18 @@
       base: "frame.habit",
       use: (piece2) => cue(piece2, "cadence") ? piece2.features : piece2.value.kind === "word" && piece2.features[0] === "word" ? ["object", ...piece2.features.slice(1)] : plain(piece2),
       needs: [(piece2) => cue(piece2, "cadence")]
+    },
+    {
+      // "what do we have tomorrow", "how much did we spend on food", "is the fort open on monday?": a question, by its shape.
+      // Questions are made of little words, a day, a name; a word with content costs more, a sum or a count is no question's.
+      name: "ask",
+      kind: "ask",
+      base: "frame.ask",
+      use: (piece2) => asking(piece2) ? ["ask.word"] : is(piece2, "when") || is(piece2, "span") || is(piece2, "name") || is(piece2, "cue") ? piece2.features : piece2.value.kind === "word" && piece2.value.grammar?.length ? ["ask.function"] : piece2.value.kind === "word" ? [...piece2.features, "ask.content"] : is(piece2, "mark") ? ["mark"] : void 0,
+      // A question opens with what asks; asked later ("spent how much on food") costs a little, a clause ("…even when it rained") a lot.
+      lead: asking,
+      late: "ask.late",
+      needs: [asking]
     },
     {
       // "passport Z1234567 exp 2031": one of the app's document words and a reference.
@@ -6367,12 +6421,14 @@
     const name = sentence((found?.rest ?? words2).replace(/^(?:to|for)\s+/i, ""));
     return { kind: "journey", text: name || "New journey", ...found ? { when: found.date, until: until2 ?? found.date } : {} };
   }
-  var DOCUMENT_WORD = /\b(?:passport|visa|tickets?|boarding pass|e-?ticket|pnr|booking|reservation|voucher|confirmation|insurance|permit|licen[cs]e|id card|aadhaar|pan card)\b/i;
+  var DOCUMENT_WORD = new RegExp(String.raw`\b(?:${[...DOCUMENT_WORDS].sort((a, b) => b.length - a.length).join("|")})\b`, "i");
   var DOCUMENT_MARKER = /(?:\b(?:no\.?|number|ref(?:erence)?|pnr|code|expires?|expiry|valid (?:till|until|to))\b|#)/i;
   var REFERENCE2 = /\b(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{4,}\b/gi;
   var EXPIRES = /\b(?:expires?|expiry|exp\.?|valid (?:till|until|to))\s*(?:on\s+|in\s+)?(.+)$/i;
   var DOCUMENT_TITLES = { passport: "Passport", ticket: "Ticket", booking: "Booking", insurance: "Insurance", permit: "Permit", other: "Document" };
   function referenceIn(text) {
+    const grouped = /\b\d{4}(?:[ -]\d{4}){2,3}\b/.exec(text)?.[0];
+    if (grouped) return grouped;
     return [...text.matchAll(REFERENCE2)].map((match) => match[0]).find((token2) => !/^\d{1,2}-\d{1,2}$/.test(token2) && !/^\d{4}$/.test(token2));
   }
   function asDocument(text) {
@@ -6535,41 +6591,37 @@
     help: "guide",
     "how ayana works": "guide"
   };
-  var ASKING = /^(?:how|what|what's|whats|when|where|who|who's|whos|which|any|anything|do|did|open|go|show|take me|jump|switch)\b/i;
   var GO = /^(?:open|go to|goto|go|show me|show|take me to|jump to|switch to)\s+(?:the\s+|my\s+)?(.+)$/i;
-  var SPENT = /^(?:how much|what(?:'s|s| is| did| have)?|show me)\b.*\b(?:spen[dt]|spending|paid|cost)\b|^how much\s+(?:on|for)\b/i;
-  var FILLER = /\b(?:so far|in total|altogether|this (?:trip|journey)|on this (?:trip|journey)|here)\b/gi;
   var ON = /\b(?:on|for)\s+(?:the\s+|my\s+)?([a-z][a-z &'-]*?)\s*$/i;
-  var DAY = /^(?:what(?:'s|s| is)?\s+(?:on\s+|happening\s+|planned\s+|up\s+|the plan\s+)?(?:for\s+)?|what am i doing\s+|what do i have\s+|anything\s+(?:on\s+|planned\s+)?(?:for\s+)?|show me\s+)(.+)$/i;
-  var NEXT = /^(?:what(?:'s|s| is)\s+(?:next|coming up)|what now)$/i;
-  var LEFT = /^what(?:'s|s| is)\s+(?:still\s+)?(?:left|remaining)(?:\s+to\s+(?:pack|get))?$|^what (?:haven't i|have i not|do i still need to|still needs to be) pack(?:ed)?$|^(?:anything|what(?:'s|s| is)?)\s+(?:still\s+)?(?:left\s+)?to pack$|^what(?:'s|s| is) not packed$/i;
-  var OWED = /^(?:what|how much)\s+(?:do|does|did)\s+(?:i|we)\s+(?:still\s+)?(?:owe|have to pay|need to pay)\b|^do (?:i|we) (?:still )?owe\b|^what(?:'s|s| is)\s+(?:still\s+)?(?:to pay|owed|unpaid|due)$|^who (?:do|does) (?:i|we) (?:still\s+)?(?:owe|have to pay)\b/i;
-  var TODO = /^what(?:'s|s| is)\s+(?:left\s+|still\s+)?to do$|^what do i (?:still\s+)?(?:have|need) to do\b|^any\s+to-?dos?$|^what(?:'s|s| is) overdue$/i;
-  var MEETING = /^who(?:'s|s| is| am i| are we| do i| will i)?\s+(?:meeting|seeing|expected|coming|meet|see)\b/i;
+  var NOISE = new RegExp(String.raw`\b(?:${ASKED_NOISE.join("|")})\b`, "gi");
   var normalize = (text) => text.toLowerCase().replace(/[’]/g, "'").replace(/[?!.]+$/, "").replace(/\s+/g, " ").trim();
   var escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  function parseAsk(input, context) {
-    const text = normalize(input);
-    if (!ASKING.test(text)) return void 0;
-    const go = GO.exec(text);
-    if (go?.[1]) {
-      const place = destination(go[1], context);
-      if (place) return place;
-    }
-    const { tripId, words: words2 } = journeyIn(text, context);
+  var wordsOf2 = (text) => text.split(/\s+/).map((word) => word.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, "")).filter(Boolean);
+  function opensAsQuestion(text) {
+    const [first = ""] = wordsOf2(normalize(text));
+    return grammarOf(first).includes("question") || rolesOf(first).includes("ask") || /\?\s*$/.test(text);
+  }
+  function jumpIn(input, context) {
+    const go = GO.exec(normalize(input));
+    return go?.[1] ? destination(go[1], context) : void 0;
+  }
+  function askedIn(input, context) {
+    const { tripId, words: words2 } = journeyIn(normalize(input), context);
     const about = tripId ? { tripId } : {};
-    if (NEXT.test(words2)) return { kind: "next", ...about };
-    if (LEFT.test(words2)) return { kind: "left", ...about };
-    if (OWED.test(words2)) return { kind: "owed", ...about };
-    if (TODO.test(words2)) return { kind: "todo", ...about };
-    if (MEETING.test(words2)) return { kind: "meeting", ...about };
-    if (SPENT.test(words2)) return { ...spentAsk(words2, context), ...about };
-    const asked = DAY.exec(words2)?.[1];
-    const day = asked ? dayIn(asked, context) : void 0;
-    return day && !day.rest ? { kind: "day", date: day.date, ...about } : void 0;
+    const said = ` ${wordsOf2(words2).join(" ")} `;
+    const has = (phrase) => said.includes(` ${phrase} `);
+    const day = dayIn(words2, context);
+    for (const [topic, phrases] of ASKED_ABOUT) {
+      if (!phrases.some(has)) continue;
+      if (topic === "meeting" && !/^(?:who|who's|am i|are we)\b/.test(words2)) continue;
+      if (topic === "next" && day) continue;
+      return topic === "spent" ? { ...spentAsk(words2, context), ...about } : { kind: topic, ...about };
+    }
+    const rest = day ? wordsOf2(day.rest) : void 0;
+    return day && rest?.every((word) => grammarOf(word).length > 0 || ASKED_OF_A_DAY.includes(word)) ? { kind: "day", date: day.date, ...about } : void 0;
   }
   function spentAsk(text, context) {
-    const plain2 = text.replace(FILLER, " ").replace(/\s+/g, " ").trim();
+    const plain2 = text.replace(NOISE, " ").replace(/\s+/g, " ").trim();
     const day = dayIn(plain2, context);
     const words2 = day?.rest ?? plain2;
     const on = ON.exec(words2)?.[1]?.trim();
@@ -6617,13 +6669,12 @@
     ["met", /^met\s+(.+)$/i],
     ["paid", new RegExp(String.raw`^paid\s+(?:for\s+)?(.+?)(?:\s+${AMOUNT2})?$|^(.+?)\s+(?:is\s+)?paid$`, "i")]
   ];
-  var QUESTION = /^(?:how|what|what's|whats|when|where|who|which|any|anything)\b|\?$/i;
   var AFTER_NAMES = /\s+(?:at|in|near|from|by|for|on|over|yesterday|today|tonight|this|last)\b.*$|\s[-–—]\s.*$|,.*$/i;
   var clean = (words2) => words2.toLowerCase().replace(/[’]/g, "'").replace(/^(?:the|my|our|a|an)\s+/, "").replace(/\s+/g, " ").trim();
   var amountOf = (digits, thousands) => digits ? Number(digits.replace(/,/g, "")) * (thousands ? 1e3 : 1) : void 0;
   function parseAct(input, context) {
     const text = input.trim().replace(/[.!]+$/, "");
-    if (QUESTION.test(text)) return void 0;
+    if (opensAsQuestion(text)) return void 0;
     for (const [verb, pattern] of VERBS2) {
       const match = pattern.exec(text);
       if (!match) continue;
@@ -6716,7 +6767,7 @@
   var empty = (piece2) => roles(piece2).length > 0 && roles(piece2).every((role) => role === "filler");
   var cueRole = (piece2) => piece2.value.kind === "cue" ? piece2.value.role : void 0;
   var says = (piece2, roles2) => roles2.includes(cueRole(piece2)) || piece2.value.kind === "word" && rolesOf(piece2.value.word).some((role) => roles2.includes(role));
-  function wordsOf2(lattice, pieces) {
+  function wordsOf3(lattice, pieces) {
     let text = "";
     let last;
     for (const piece2 of pieces) {
@@ -6789,7 +6840,7 @@
       pieces = pieces.filter((piece2) => !["task", "remind", "before"].includes(cueRole(piece2) ?? ""));
     }
     const moment2 = momentOf(path.pieces, context);
-    const title = titled(wordsOf2(lattice, pieces.filter((piece2) => !empty(piece2)))) || sentence(text);
+    const title = titled(wordsOf3(lattice, pieces.filter((piece2) => !empty(piece2)))) || sentence(text);
     const intent = { kind, text: title, ...moment2 ? timed(kind, moment2) : {}, ...before ? { beforeTrip: true } : {} };
     return onOtherDay(intent, moment2);
   }
@@ -6797,7 +6848,7 @@
     const amount = path.pieces.find((piece2) => piece2.value.kind === "amount");
     const moment2 = momentOf(path.pieces, context);
     const words2 = path.pieces.filter((piece2) => !isDay(piece2) && piece2 !== amount && !says(piece2, ["spent", "pay", "bought"]) && !empty(piece2));
-    const title = titled(wordsOf2(lattice, words2).replace(/^(?:on|for|the|a|an|some)\s+/i, "").replace(/^(?:the|a|an|some)\s+/i, "")) || sentence(text);
+    const title = titled(wordsOf3(lattice, words2).replace(/^(?:on|for|the|a|an|some)\s+/i, "").replace(/^(?:the|a|an|some)\s+/i, "")) || sentence(text);
     const owed = path.frame.name === "pay" || path.pieces.some((piece2) => cueRole(piece2) === "pay");
     const day = moment2 && !owed ? dayGone(moment2, context) : void 0;
     const planned = owed || Boolean(moment2 && !day);
@@ -6816,18 +6867,34 @@
     }
     return void 0;
   }
+  var meeting = (piece2) => cueRole(piece2) === "met" || cueRole(piece2) === "meet" || piece2.value.kind === "word" && piece2.value.word === "with";
+  function contactOf(path, lattice) {
+    const said = path.pieces.filter((piece2) => piece2.value.kind === "contact").map((piece2) => wordsOf3(lattice, [piece2]).trim());
+    const email = said.find((words2) => words2.includes("@"));
+    const phone = said.find((words2) => !words2.includes("@"));
+    return { ...phone ? { phone } : {}, ...email ? { email } : {} };
+  }
+  function withoutContact(text, { phone, email }) {
+    return tidy([phone, email].reduce((line, said) => said ? line.replace(said, " ").replace(/\+\d{1,3}\s*$/, " ") : line, text));
+  }
   function person(text, path, lattice, context) {
-    const said = personIn(text, context);
-    if (said) return said;
+    const contact = contactOf(path, lattice);
+    const said = personIn(withoutContact(text, contact), context);
+    if (said) return { ...said, ...contact };
     const names = path.pieces.filter((piece2) => piece2.value.kind === "name");
     if (!names.length) return captureAs(text, "person", context);
     const list = names.map((piece2) => piece2.value.kind === "name" ? piece2.value.name : "");
+    if ((contact.phone || contact.email) && !path.pieces.some((piece2) => meeting(piece2))) {
+      const said2 = path.pieces.filter((piece2) => piece2.value.kind === "word" && !piece2.value.grammar?.length && !CONTACT_WORDS.includes(piece2.value.word) && !names.some((name) => name.from <= piece2.from && piece2.to <= name.to));
+      const detail = titled(wordsOf3(lattice, said2)).replace(/^./, (first) => first.toLocaleLowerCase());
+      return { kind: "person", text: list.join(", "), names: list, ...contact, ...detail ? { detail } : {}, contactOnly: true };
+    }
     const met = path.pieces.some((piece2) => cueRole(piece2) === "met");
     const moment2 = momentOf(path.pieces, context);
     const lastName = names[names.length - 1];
     const after = path.pieces.filter((piece2) => piece2.from >= lastName.to && !isDay(piece2) && !empty(piece2));
     const at = after[0] && isWord(after[0]) && after[0].value.kind === "word" && after[0].value.word === "at";
-    const rest = titled(wordsOf2(lattice, at ? after.slice(1) : after)).replace(/^./, (first) => first.toLocaleLowerCase());
+    const rest = titled(wordsOf3(lattice, at ? after.slice(1) : after)).replace(/^./, (first) => first.toLocaleLowerCase());
     const where = rest ? at || !met ? { place: rest } : { detail: rest } : {};
     if (met) {
       const day = moment2 ? dayGone(moment2, context) : void 0;
@@ -6837,7 +6904,7 @@
     const firstName = names[0];
     const withWord = path.pieces.find((piece2) => piece2.value.kind === "word" && piece2.value.word === "with" && piece2.to <= firstName.from);
     const verb = meet?.value.kind === "cue" ? meet.value.phrase.replace(/^meeting$/, "meet").replace(/^stay with$/, "staying with") : void 0;
-    const doing = withWord ? titled(wordsOf2(lattice, path.pieces.filter((piece2) => piece2.to <= withWord.from && !isDay(piece2) && !empty(piece2)))) : "";
+    const doing = withWord ? titled(wordsOf3(lattice, path.pieces.filter((piece2) => piece2.to <= withWord.from && !isDay(piece2) && !empty(piece2)))) : "";
     const planTitle = sentence(verb ? `${verb} ${list.join(" and ")}` : doing ? `${doing} with ${list.join(" and ")}` : `meet ${list.join(" and ")}`);
     const intent = {
       kind: "person",
@@ -6855,11 +6922,11 @@
     const cue2 = path.pieces[cueAt];
     const leading = cueAt >= 0 && path.pieces.slice(0, cueAt).every((piece2) => empty(piece2) || roles(piece2).length > 0);
     if (cue2 && leading) {
-      const rest = wordsOf2(lattice, path.pieces.slice(cueAt + 1)).replace(/^(?:a|an|some|the|new)\s+/i, "");
+      const rest = wordsOf3(lattice, path.pieces.slice(cueAt + 1)).replace(/^(?:a|an|some|the|new)\s+/i, "");
       const read2 = captureAs(rest || text, "thing", context);
       return cueRole(cue2) === "bought" ? { ...read2, acquired: true } : { ...read2, toGet: true };
     }
-    const read = captureAs(titled(wordsOf2(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
+    const read = captureAs(titled(wordsOf3(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
     return runOfThings(read, path, lattice, context) ?? read;
   }
   var knowledgeMade = memo(4);
@@ -6881,7 +6948,7 @@
     }
     const first = path.pieces.findIndex((piece2) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !["pack", "buy", "bought"].includes(cueRole(piece2) ?? ""));
     const pieces = path.pieces.filter((piece2, at) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !(at < first && ["pack", "buy", "bought"].includes(cueRole(piece2) ?? "")));
-    const words2 = wordsOf2(lattice, pieces).split(/\s+/).filter((word) => /[\p{L}\d]/u.test(word));
+    const words2 = wordsOf3(lattice, pieces).split(/\s+/).filter((word) => /[\p{L}\d]/u.test(word));
     const parts2 = cut(words2);
     if (!parts2) return void 0;
     const items = parts2.map((part) => ({ name: sentence(part.name), ...part.quantity ? { quantity: part.quantity } : {} }));
@@ -6915,7 +6982,7 @@
   function view(text, context) {
     const lattice = scan(text, context);
     const kinds = chances(lattice, FRAMES, context.temperature ?? DECISION.temperature, context.weights);
-    const probabilities = kinds.map((kind) => kind.probability);
+    const probabilities = keptOnly(kinds).map((kind) => kind.probability);
     return { lattice, kinds, spread: spread(probabilities), bits: uncertainty(probabilities) };
   }
   function render(text, chance, lattice, context) {
@@ -6932,8 +6999,8 @@
     const mark = marked(said);
     if (mark) return { decided: { reading: { as: "keep", intent: captureAs(mark.rest, mark.kind, context) }, why: { by: "marked" } } };
     const parted = respaced(said, context);
-    const ask = parseAsk(parted, context);
-    if (ask) return { decided: { reading: { as: "ask", ask }, why: { by: "question" } } };
+    const jump = jumpIn(parted, context);
+    if (jump) return { decided: { reading: { as: "ask", ask: jump }, why: { by: "jump" } } };
     const own = inOwnWords(said, context);
     return own ? { own: withNewKinds(own, said, context), parted } : { parted };
   }
@@ -6950,7 +7017,8 @@
     const first = precedence(text, context);
     if ("decided" in first) return first.decided;
     const { own, parted } = first;
-    const model = own ? void 0 : modelReading(text, context);
+    const model = own ? void 0 : modelReading(text, parted, context);
+    if (model && "ask" in model) return { reading: { as: "ask", ask: model.ask }, why: model.why };
     const keep = own ?? model?.intent ?? { kind: "note", text };
     const why = model ? model.why : { by: "own words" };
     const act = context.inJourney ? parseAct(parted, context) : void 0;
@@ -6978,24 +7046,32 @@
     return links.length ? { ...intent, links } : intent;
   }
   var alone = ({ alternative: _, ...intent }) => intent;
-  function modelReading(text, context) {
+  function modelReading(text, parted, context) {
     const seen = view(text, context);
-    const { lattice, kinds, bits } = seen;
+    const { lattice } = seen;
+    const kinds = keptOnly(seen.kinds);
     const [first, second] = kinds;
-    if (!first) return { intent: { kind: "note", text }, why: { by: "model", view: seen } };
     const yours = context.remembered?.get(lineShape(text));
-    if (yours) {
+    if (yours && first) {
       const mine = kinds.find((kind) => kind.kind === yours);
       const kept = withLinks(mine ? render(text, mine, lattice, context) : captureAs(text, yours, context), lattice);
       const intent2 = first.kind === yours ? kept : { ...kept, alternative: alone(render(text, first, lattice, context)) };
       return { intent: intent2, why: { by: "remembered", view: seen } };
     }
+    const asked = seen.kinds[0]?.kind === "ask" ? askedIn(parted, context) : void 0;
+    if (asked) return { ask: asked, why: { by: "question", view: seen } };
+    if (!first) return { intent: { kind: "note", text }, why: { by: "model", view: seen } };
     const guess = withLinks(render(text, first, lattice, context), lattice);
     const newKind = guess.alternative ? void 0 : newKindOffer(guess, text, context);
-    const unsure = bits >= DECISION.unsureBits;
+    const unsure = seen.bits >= DECISION.unsureBits;
     const offered = second && (unsure || uncertainty([first.probability, second.probability], 2) >= DECISION.orBits) ? render(text, second, lattice, context) : newKind;
     const intent = offered ? { ...guess, alternative: alone(offered) } : guess;
     return { intent: unsure ? { ...intent, unsure: true } : intent, why: { by: "model", view: seen } };
+  }
+  function keptOnly(kinds) {
+    const kept = kinds.filter((kind) => kind.kind !== "ask");
+    const total = kept.reduce((sum2, kind) => sum2 + kind.probability, 0);
+    return total > 0 && kept.length < kinds.length ? kept.map((kind) => ({ ...kind, probability: kind.probability / total })) : kept;
   }
   function linksOf(lattice, intent) {
     const own = new Set((intent.names ?? []).map((name) => name.toLowerCase()));
@@ -7035,6 +7111,31 @@
       return keep ? { as: "keep", intent: keep } : { as: "nothing" };
     }
   };
+  var ASKING = /^(?:how|what|what's|whats|when|where|who|who's|whos|which|any|anything|do|did|open|go|show|take me|jump|switch)\b/i;
+  var SPENT_ASKED = /^(?:how much|what(?:'s|s| is| did| have)?|show me)\b.*\b(?:spen[dt]|spending|paid|cost)\b|^how much\s+(?:on|for)\b/i;
+  var DAY = /^(?:what(?:'s|s| is)?\s+(?:on\s+|happening\s+|planned\s+|up\s+|the plan\s+)?(?:for\s+)?|what am i doing\s+|what do i have\s+|anything\s+(?:on\s+|planned\s+)?(?:for\s+)?|show me\s+)(.+)$/i;
+  var NEXT = /^(?:what(?:'s|s| is)\s+(?:next|coming up)|what now)$/i;
+  var LEFT = /^what(?:'s|s| is)\s+(?:still\s+)?(?:left|remaining)(?:\s+to\s+(?:pack|get))?$|^what (?:haven't i|have i not|do i still need to|still needs to be) pack(?:ed)?$|^(?:anything|what(?:'s|s| is)?)\s+(?:still\s+)?(?:left\s+)?to pack$|^what(?:'s|s| is) not packed$/i;
+  var OWED = /^(?:what|how much)\s+(?:do|does|did)\s+(?:i|we)\s+(?:still\s+)?(?:owe|have to pay|need to pay)\b|^do (?:i|we) (?:still )?owe\b|^what(?:'s|s| is)\s+(?:still\s+)?(?:to pay|owed|unpaid|due)$|^who (?:do|does) (?:i|we) (?:still\s+)?(?:owe|have to pay)\b/i;
+  var TODO = /^what(?:'s|s| is)\s+(?:left\s+|still\s+)?to do$|^what do i (?:still\s+)?(?:have|need) to do\b|^any\s+to-?dos?$|^what(?:'s|s| is) overdue$/i;
+  var MEETING = /^who(?:'s|s| is| am i| are we| do i| will i)?\s+(?:meeting|seeing|expected|coming|meet|see)\b/i;
+  function parseAsk(input, context) {
+    const text = normalize(input);
+    if (!ASKING.test(text)) return void 0;
+    const jump = jumpIn(text, context);
+    if (jump) return jump;
+    const { tripId, words: words2 } = journeyIn(text, context);
+    const about = tripId ? { tripId } : {};
+    if (NEXT.test(words2)) return { kind: "next", ...about };
+    if (LEFT.test(words2)) return { kind: "left", ...about };
+    if (OWED.test(words2)) return { kind: "owed", ...about };
+    if (TODO.test(words2)) return { kind: "todo", ...about };
+    if (MEETING.test(words2)) return { kind: "meeting", ...about };
+    if (SPENT_ASKED.test(words2)) return { ...spentAsk(words2, context), ...about };
+    const asked = DAY.exec(words2)?.[1];
+    const day = asked ? dayIn(asked, context) : void 0;
+    return day && !day.rest ? { kind: "day", date: day.date, ...about } : void 0;
+  }
   var TASK_VERBS = [
     "call",
     "email",
@@ -7086,7 +7187,7 @@
   ];
   var TASK_PATTERN = new RegExp(String.raw`^(?:remember to|don'?t forget to|need to|have to|must|todo:?|to do:?|task:?)?\s*(${TASK_VERBS.map((verb) => verb.replace(/[-]/g, "\\-")).join("|")})\b`, "i");
   var BEFORE_TRIP = /^before\s+(?:i|we)\s+(?:go|leave)\s*[:,-]?\s*(.+)$|^(.+?)\s+before\s+(?:i|we)\s+(?:go|leave)$/i;
-  var SPENT2 = /^(?:spent|paid)\s+(.+)$/i;
+  var SPENT = /^(?:spent|paid)\s+(.+)$/i;
   var TIME_SPENT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?)\b/i;
   var MEAL = /\b(?:breakfast|brunch|lunch|dinner|supper|drinks)\b/i;
   var BOOKED = /\b(?:tickets?|pass(?:es)?|visas?|insurance|bookings?|reservations?|sim\s+recharge)\b/i;
@@ -7132,7 +7233,7 @@
       if (line) return asThings(line);
     }
     if (/^(?:pay|owe)\b/i.test(text)) return asPlannedPayment(text, context);
-    const spent = SPENT2.exec(text);
+    const spent = SPENT.exec(text);
     const paid = spent?.[1] ? moneyOf(spent[1], true) : void 0;
     if (paid && paid.amount > 0 && !TIME_SPENT.test(paid.rest)) return asSpending(paid, context);
     const bought = /^(?:bought|got|picked up)\s+(?:a\s+|an\s+|some\s+)?(.+)$/i.exec(text);
@@ -9029,6 +9130,12 @@
       }
       return ids;
     }
+    /** Someone's phone number or email, kept with them: someone known is found again, anyone new is added. */
+    async keepContact(name, contact, detail) {
+      const [id] = await this.idsFor([name]);
+      const { id: _, createdAt: __, updatedAt: ___, ...kept } = await Records.require(this.people.get(id), "Person not found.");
+      return this.update(id, { ...kept, ...contact, ...detail && !kept.notes ? { notes: detail } : {} });
+    }
     async update(id, input) {
       const existing = await Records.require(this.people.get(id), "Person not found.");
       const { name, details } = this.normalize(input);
@@ -9613,6 +9720,9 @@
             return { kind: "person", label: `Visited ${intent.place ?? intent.text}`, tripId: trip.id };
           }
           const names = intent.names?.length ? intent.names : [intent.text];
+          const contact = { ...intent.phone ? { phone: intent.phone } : {}, ...intent.email ? { email: intent.email } : {} };
+          if (intent.phone || intent.email) await this.people.keepContact(names[0] ?? intent.text, contact, intent.contactOnly ? intent.detail : void 0);
+          if (intent.contactOnly) return { kind: "person", label: `${names[0] ?? intent.text}: ${[intent.phone, intent.email].filter(Boolean).join(", ")}`, tripId: trip.id };
           if (!intent.expected) {
             for (const name of names) {
               await this.remember.createEncounter(trip.id, {
@@ -11858,17 +11968,17 @@
   ];
   var LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
   var letter = (date) => LETTERS[(/* @__PURE__ */ new Date(`${date}T12:00:00Z`)).getUTCDay()] ?? "";
-  function habitRow(status, marks, days, active) {
-    const keptDays = marks.filter(Boolean).length;
+  function habitRow(status, marks2, days, active) {
+    const keptDays = marks2.filter(Boolean).length;
     return html`<li class="habit-row ${status.satisfied ? "is-kept" : ""}" data-key="${status.habit.id}">
         <div class="habit-row__top">
             <button class="moment__tick" type="button" data-act="check" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" ${active ? "" : "disabled"} aria-pressed="${status.satisfied ? "true" : "false"}" aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
             <button class="moment__body" type="button" data-act="habit" data-id="${status.habit.id}">
-                <span class="beat__title">${status.habit.title}<small>${CADENCES.find((option) => option.cadence === status.habit.cadence)?.label}${marks.length ? ` · kept ${keptDays} of ${marks.length} days` : ""}</small></span>
+                <span class="beat__title">${status.habit.title}<small>${CADENCES.find((option) => option.cadence === status.habit.cadence)?.label}${marks2.length ? ` · kept ${keptDays} of ${marks2.length} days` : ""}</small></span>
             </button>
         </div>
         ${days.length > 1 ? html`<div class="habit-row__days" aria-hidden="true">${days.map((day, index) => {
-      const state = day.isToday ? marks[index] ? "is-kept is-today" : "is-today" : index < marks.length ? marks[index] ? "is-kept" : "is-missed" : "is-ahead";
+      const state = day.isToday ? marks2[index] ? "is-kept is-today" : "is-today" : index < marks2.length ? marks2[index] ? "is-kept" : "is-missed" : "is-ahead";
       return html`<span class="habit-day ${state}"><i></i><small>${letter(day.date)}</small></span>`;
     })}</div>` : ""}
     </li>`;
@@ -11985,7 +12095,7 @@
                 <span class="chapter__medal" aria-hidden="true">${icon("check", "icon icon--sm")}</span>
                 <div class="chapter__titles"><h2 class="card__title" id="ahead-title">Habits you'll keep</h2><p class="card__sub">Ticks open once the journey starts</p></div>
             </header>
-            <ul class="habit-rows" role="list">${habits.map(({ status, days: marks }) => habitRow(status, marks, days, false))}</ul>
+            <ul class="habit-rows" role="list">${habits.map(({ status, days: marks2 }) => habitRow(status, marks2, days, false))}</ul>
         </section>`;
     }
     /** While away: today's habits, one tap each. */
@@ -12018,7 +12128,7 @@
                 <span class="chapter__medal" aria-hidden="true">${icon("sparkle", "icon icon--sm")}</span>
                 <div class="chapter__titles"><h2 class="card__title" id="look-back-title">The journey in rhythm</h2><p class="card__sub">${[rhythm.goals.length ? `${reached.length} of ${rhythm.goals.length} intentions reached` : "", rhythm.habits.length ? `${rhythm.habits.length === 1 ? "1 habit" : `${rhythm.habits.length} habits`} kept up` : ""].filter(Boolean).join(" · ")}</p></div>
             </header>
-            ${rhythm.habits.length ? html`<ul class="habit-rows" role="list">${rhythm.habits.map(({ status, days: marks }) => habitRow(status, marks, days, false))}</ul>` : ""}
+            ${rhythm.habits.length ? html`<ul class="habit-rows" role="list">${rhythm.habits.map(({ status, days: marks2 }) => habitRow(status, marks2, days, false))}</ul>` : ""}
             ${reached.length ? html`<ul class="achieved" role="list">${reached.map((goal) => html`<li data-key="reached-${goal.id}">${icon("check", "icon icon--sm")}<span>${goal.title}</span><small>${goal.completedAt ? this.dayOfJourney(goal.completedAt, today) : ""}</small></li>`)}</ul>` : ""}
             ${open.length ? html`<p class="muted small">Not this time: ${open.map((goal) => goal.title).join(" · ")}</p>` : ""}
         </section>`;
@@ -15719,9 +15829,9 @@
       this.trips = [];
       this.context = {
         deps: this.deps,
-        setCaptureTarget: (target, marks) => {
+        setCaptureTarget: (target, marks2) => {
           this.target = target;
-          if (target && marks) this.marks.set(target.id, marks);
+          if (target && marks2) this.marks.set(target.id, marks2);
           this.paintShortcut();
           if (!this.mounting) this.applyHue();
           this.chosenTarget = void 0;
@@ -15945,12 +16055,12 @@
       const across = { things: "Your things", people: "Everyone you've met", journal: "Journeys" };
       const opens = target ?? (choice === "journal" ? this.recent ?? void 0 : void 0);
       this.bag.setAttribute("aria-label", opens ? `${meta.label} for ${opens.name}` : across[choice]);
-      const marks = target ? this.marks.get(target.id) : void 0;
-      const progress = choice === "things" ? marks?.things : choice === "journal" ? marks?.habits : void 0;
+      const marks2 = target ? this.marks.get(target.id) : void 0;
+      const progress = choice === "things" ? marks2?.things : choice === "journal" ? marks2?.habits : void 0;
       const share = progress && progress.total > 0 && progress.done > 0 ? progress.done / progress.total : void 0;
       this.bag.classList.toggle("has-ring", share !== void 0);
       if (share !== void 0) this.bag.style.setProperty("--done", String(Math.round(share * 100)));
-      this.bag.classList.toggle("has-dot", choice === "people" && Boolean(marks?.expectedToday));
+      this.bag.classList.toggle("has-dot", choice === "people" && Boolean(marks2?.expectedToday));
       if (choice === "journal" && !target && this.recent === void 0) void this.findRecent();
       this.markCurrent();
     }
@@ -16241,6 +16351,7 @@
         case "person": {
           if (intent.visited) return html`<strong>${intent.place ?? intent.text}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}`;
           const names = (intent.names ?? [intent.text]).join(" and ");
+          if (intent.contactOnly) return html`<strong>${names}</strong><small>${[intent.phone, intent.email].filter(Boolean).join(" · ")}</small>${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
           if (!intent.expected) return html`<strong>${names}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
           const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
           const [date = "", time = "00:00"] = (intent.when ?? "").split("T");
@@ -16305,7 +16416,7 @@
         return;
       }
       const base = KIND_WORDS[intent.kind];
-      const named = intent.budget ? { ...base, label: "Budget" } : intent.checkIn ? { ...base, label: "Kept" } : intent.visited ? { ...base, label: "Visited" } : intent.planned ? { ...base, label: "To pay" } : intent.beforeTrip ? { ...base, label: "Before you go" } : intent.acquired ? { ...base, label: "Bought here" } : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" } : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" } : intent.kind === "person" ? { ...base, label: intent.expected ? "To meet" : "Met" } : base;
+      const named = intent.budget ? { ...base, label: "Budget" } : intent.checkIn ? { ...base, label: "Kept" } : intent.visited ? { ...base, label: "Visited" } : intent.planned ? { ...base, label: "To pay" } : intent.beforeTrip ? { ...base, label: "Before you go" } : intent.acquired ? { ...base, label: "Bought here" } : intent.toGet || intent.items?.some((item) => item.toGet) ? { ...base, label: "To get" } : intent.kind === "rhythm" ? { ...base, label: intent.cadence && intent.cadence !== "flexible" ? "Habit" : "Intention" } : intent.kind === "person" ? { ...base, label: intent.contactOnly ? "Contact" : intent.expected ? "To meet" : "Met" } : base;
       const kind = intent.unsure ? { ...named, label: `${named.label}?` } : named;
       const other = this.forcedKind ? void 0 : intent.alternative;
       morph(this.hint, html`

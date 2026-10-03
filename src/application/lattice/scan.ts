@@ -1,7 +1,7 @@
 import { memo, Temporal } from "../foundation";
 import { formsOf, goes, verbSlipOf, type WordForm } from "../language/forms";
 import { daysIn, fixSlips, onTheClock, whenIn } from "../language/time";
-import { AM_PM, CURRENCY_NAMES, CURRENCY_SIGNS, DAY_WORDS, grammarOf, LONGEST_CUE, NUMBER_SCALES, NUMBER_WORDS, rolesOf, TIME_UNIT, WEEKDAYS, WHEN_START, type CueRole, type GrammarRole } from "../language/vocabulary";
+import { AM_PM, CURRENCY_NAMES, CURRENCY_SIGNS, DAY_WORDS, EXCLAIMING, grammarOf, LONGEST_CUE, NUMBER_SCALES, NUMBER_WORDS, rolesOf, TIME_UNIT, WEEKDAYS, WHEN_START, type CueRole, type GrammarRole } from "../language/vocabulary";
 import type { ReaderContext } from "../reading/reading";
 import type { MatchLevel, RecordHit } from "../records/records";
 import { costOf, type Feature } from "./costs";
@@ -30,8 +30,9 @@ export type PieceValue =
      * `joined`, several tokens read as one word: parts of a word written whole ("glued"), or a word
      * written with a space inside it ("spaced": "ba nk").
      */
-    | { readonly kind: "word"; readonly word: string; readonly cue?: boolean; readonly grammar?: readonly GrammarRole[]; readonly form?: readonly WordForm[]; readonly goes?: boolean; readonly asks?: boolean; readonly listed?: boolean; readonly opens?: boolean; readonly judges?: boolean; readonly joined?: "glued" | "spaced" }
-    | { readonly kind: "mark"; readonly mark: string }
+    | { readonly kind: "word"; readonly word: string; readonly cue?: boolean; readonly grammar?: readonly GrammarRole[]; readonly form?: readonly WordForm[]; readonly goes?: boolean; readonly asks?: boolean; readonly exclaims?: boolean; readonly listed?: boolean; readonly opens?: boolean; readonly judges?: boolean; readonly joined?: "glued" | "spaced" }
+    /** `feels`: an exclamation mark, or an emoji that tells a feeling. */
+    | { readonly kind: "mark"; readonly mark: string; readonly feels?: boolean }
     /**
      * `past`: the day has gone, which plans rarely are and money often is. `ahead`: a day named
      * to come ("tomorrow", "the 12th"), which money spent rarely is.
@@ -72,6 +73,10 @@ export interface Lattice {
     readonly from: readonly (readonly Piece[])[];
 }
 
+/** A phone number written in parts: "98200 45123", "+91 98200 45123", "+91 9820045123". */
+const SPLIT_PHONE = /(?:^|\s)(?:\+\d{1,3}\s)?(?:\d{5}\s\d{5}|\d{10})(?:\s|$)/;
+/** A possessive at the end of a name: "Ravi's", "Meera’s". */
+const POSSESSIVE = /['’]s$/i;
 /** Faces and gestures: an emoji that tells a feeling, as a sentence would. */
 const FEELING = /^(?:[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}\u{1F970}-\u{1F97A}\u{2639}\u{263A}\u{2764}\u{1F44D}\u{1F44E}\u{1F4AA}])$/u;
 /** An amount, its currency before or after it: a sign only before, except the rupee's, often written after. */
@@ -210,7 +215,8 @@ export function scan(text: string, context: ReaderContext): Lattice {
         if (!token) continue;
         // Every token can always be read as itself, so every line has at least one reading.
         if (token.mark) {
-            pieces.push(piece(from, from + 1, { kind: "mark", mark: token.text }, ["mark"]));
+            const feels = FEELING.test(token.text) || token.text === "!";
+            pieces.push(piece(from, from + 1, { kind: "mark", mark: token.text, ...(feels ? { feels: true } : {}) }, ["mark"]));
             if (FEELING.test(token.text)) pieces.push(piece(from, from + 1, { kind: "shape", shape: "clause" }, ["shape"]));
             continue;
         }
@@ -225,7 +231,9 @@ export function scan(text: string, context: ReaderContext): Lattice {
         const form: readonly WordForm[] = formsOf(token.lower).length ? formsOf(token.lower) : slipOf || placed ? ["base"] : [];
         formAt[from] = form;
         const filler = grammar.length > 0 && grammar.every((role) => role === "filler");
-        const asks = from === 0 && (grammar.includes("question") || (grammar.includes("helper") && grammarOf(word(1)).some((role) => role === "subject" || role === "determiner")));
+        // "what a view", "such a day": an exclamation, not a question.
+        const exclaims = EXCLAIMING.includes(token.lower) && /^an?$/.test(word(from + 1));
+        const asks = from === 0 && !exclaims && (grammar.includes("question") || (grammar.includes("helper") && grammarOf(word(1)).some((role) => role === "subject" || role === "determiner")));
         pieces.push(piece(from, from + 1, {
             kind: "word", word: token.lower,
             ...(strong ? { cue: true } : {}),
@@ -233,6 +241,7 @@ export function scan(text: string, context: ReaderContext): Lattice {
             ...(form.length ? { form } : {}),
             ...(form.includes("base") && goes(slipOf ?? token.lower) ? { goes: true } : {}),
             ...(asks ? { asks: true } : {}),
+            ...(exclaims ? { exclaims: true } : {}),
             ...(listed ? { listed: true } : {}),
             // The clause that introduces a list ("I need to …", "we need …") belongs to the list.
             ...(opening && from >= opening.from && from < opening.to ? { opens: true } : {}),
@@ -363,8 +372,16 @@ export function scan(text: string, context: ReaderContext): Lattice {
         if (CONTACT.test(token.text)) pieces.push(piece(from, from + 1, { kind: "contact" }, ["contact"]));
         // A reference: letters and digits mixed, five or more ("Z1234567", "HB-55120", "AB12C9"), or an expiry month ("03/2028").
         if (REFERENCE.test(token.text) && !token.glued && !tokens[from + 1]?.glued) pieces.push(piece(from, from + 1, { kind: "reference" }, ["reference"]));
-        // A phone number written in two halves, as Indian numbers often are: "98200 45123".
+        // A phone number written in two halves, as Indian numbers often are: "98200 45123"; after its country's code, "+91 98200 45123".
         if (/^\d{5}$/.test(token.text) && /^\d{5}$/.test(tokens[from + 1]?.text ?? "")) pieces.push(piece(from, from + 2, { kind: "contact" }, ["contact"]));
+        if (/^\+\d{1,3}$/.test(token.text)) {
+            if (/^\d{10}$/.test(tokens[from + 1]?.text ?? "")) pieces.push(piece(from, from + 2, { kind: "contact" }, ["contact"]));
+            if (/^\d{5}$/.test(tokens[from + 1]?.text ?? "") && /^\d{5}$/.test(tokens[from + 2]?.text ?? "")) pieces.push(piece(from, from + 3, { kind: "contact" }, ["contact"]));
+        }
+        // A long number written in groups of four, as identity and card numbers are: "4521 7788 9031". No sum or phone is.
+        let groups = 0;
+        while (groups < 4 && /^\d{4}$/.test(tokens[from + groups]?.text ?? "")) groups += 1;
+        if (groups >= 3 && (from === 0 || !/^\d{4}$/.test(tokens[from - 1]?.text ?? ""))) pieces.push(piece(from, from + groups, { kind: "reference" }, ["reference"]));
         // A date in numbers: "12/11" is the 12th of November as most of the world writes it, or the 11th of December as the US does.
         const numeric = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(token.text);
         if (numeric) {
@@ -393,7 +410,8 @@ export function scan(text: string, context: ReaderContext): Lattice {
         let knownName = false;
         for (const name of context.names ?? []) {
             const length = name.trim().split(/\s+/).length;
-            if (from + length <= n && words(from, from + length).map((each) => each.lower).join(" ") === name.trim().toLowerCase()) {
+            // "Ravi's number": a name with its possessive is still the name.
+            if (from + length <= n && words(from, from + length).map((each) => each.lower).join(" ").replace(POSSESSIVE, "") === name.trim().toLowerCase()) {
                 pieces.push(piece(from, from + length, { kind: "name", name, known: true }, ["name.known"]));
                 knownName = true;
             }
@@ -428,8 +446,9 @@ export function scan(text: string, context: ReaderContext): Lattice {
         // A capitalised word after a name and "and" or a comma is likely another: "Meera and Ravi".
         const another = /^(?:and|&|,)$/.test(tokens[from - 1]?.lower ?? "") && /^\p{Lu}/u.test(tokens[from - 2]?.text ?? "");
         // At the start of a line a capital is only the start of the line, unless a phone number or an email follows: "Lara hotel staff 9317751398".
-        const reached = tokens.slice(from + 1).some((each) => CONTACT.test(each.text));
-        if (nameLike && (from > 0 || reached) && (/^\p{Lu}\p{Ll}+$/u.test(token.text) || (caseless && reached && /^\p{L}+$/u.test(token.text)))) pieces.push(piece(from, from + 1, { kind: "name", name: caseless ? shown.charAt(0).toLocaleUpperCase() + shown.slice(1) : token.text, known: false }, meetsSomeone(from - 1) || another ? ["name.met"] : ["name.capitalised"]));
+        const reached = tokens.slice(from + 1).some((each) => CONTACT.test(each.text)) || SPLIT_PHONE.test(tokens.slice(from + 1).map((each) => each.text).join(" "));
+        const bare = shown.replace(POSSESSIVE, "");
+        if (nameLike && (from > 0 || reached) && (/^\p{Lu}\p{Ll}+$/u.test(bare) || (caseless && reached && /^\p{L}+$/u.test(bare)))) pieces.push(piece(from, from + 1, { kind: "name", name: caseless ? bare.charAt(0).toLocaleUpperCase() + bare.slice(1) : bare, known: false }, meetsSomeone(from - 1) || another ? ["name.met"] : ["name.capitalised"]));
         else if (nameLike && from > 0 && /^\p{Ll}+$/u.test(shown) && meetsSomeone(from - 1) && !form.length) {
             pieces.push(piece(from, from + 1, { kind: "name", name: shown.charAt(0).toLocaleUpperCase() + shown.slice(1), known: false }, ["name.loose"]));
         }
@@ -449,6 +468,7 @@ export function scan(text: string, context: ReaderContext): Lattice {
             pieces.push(piece(from, from + 3, { kind: "shape", shape: "clause" }, ["shape"]));
         }
         if (asks) pieces.push(piece(0, 1, { kind: "shape", shape: "question" }, ["shape"]));
+        if (EXCLAIMING.includes(token.lower) && /^an?$/.test(word(from + 1))) pieces.push(piece(from, from + 2, { kind: "shape", shape: "clause" }, ["shape"]));
         // A diary's dropped subject: a line opened by a past verb that is none of the app's words ("walked by the river").
         if (from === 0 && form.includes("past") && !strong && n > 1) pieces.push(piece(0, 1, { kind: "shape", shape: "clause" }, ["shape"]));
     }

@@ -9,7 +9,7 @@ import type { Meaning } from "../language/meaning";
 import { memo } from "../foundation";
 import type { FramePath } from "../lattice/rank";
 import type { Lattice, Piece } from "../lattice/scan";
-import { fills, rolesOf, type CueRole } from "../language/vocabulary";
+import { CONTACT_WORDS, fills, rolesOf, type CueRole } from "../language/vocabulary";
 import { itemKnowledge, splitThings, type ItemKnowledge } from "../things/runs";
 
 /**
@@ -180,14 +180,38 @@ function groupByMeaning(title: string, meaning: Meaning | undefined): string | u
     return undefined;
 }
 
+/** "met", "meet", "with": a person read as someone met or to meet. */
+const meeting = (piece: Piece) => cueRole(piece) === "met" || cueRole(piece) === "meet" || (piece.value.kind === "word" && piece.value.word === "with");
+
+/** The phone number and the email a reading holds: "98200 45123", "ana@mail.com". */
+function contactOf(path: FramePath, lattice: Lattice): { phone?: string; email?: string } {
+    const said = path.pieces.filter((piece) => piece.value.kind === "contact").map((piece) => wordsOf(lattice, [piece]).trim());
+    const email = said.find((words) => words.includes("@"));
+    const phone = said.find((words) => !words.includes("@"));
+    return { ...(phone ? { phone } : {}), ...(email ? { email } : {}) };
+}
+
+/** The line without its phone number and email, so neither is read as a place or a detail. */
+function withoutContact(text: string, { phone, email }: { phone?: string; email?: string }): string {
+    return tidy([phone, email].reduce<string>((line, said) => (said ? line.replace(said, " ").replace(/\+\d{1,3}\s*$/, " ") : line), text));
+}
+
 function person(text: string, path: FramePath, lattice: Lattice, context: CaptureContext): CaptureIntent {
+    const contact = contactOf(path, lattice);
     // Said in the app's words ("met Ana and Luis - surfers", "dinner with Meera and Ravi at …"), the
     // shared builder splits the names, the place and the detail; any other shape is read from the pieces.
-    const said = personIn(text, context);
-    if (said) return said;
+    const said = personIn(withoutContact(text, contact), context);
+    if (said) return { ...said, ...contact };
     const names = path.pieces.filter((piece) => piece.value.kind === "name");
     if (!names.length) return captureAs(text, "person", context);
     const list = names.map((piece) => (piece.value.kind === "name" ? piece.value.name : ""));
+    // "Ravi 98765 43210", "Ravi's number is …": someone's details, kept with them; no meeting, no plan.
+    if ((contact.phone || contact.email) && !path.pieces.some((piece) => meeting(piece))) {
+        // Anything else said of them ("Lara hotel staff …") is a detail; the words for a number or an email are not.
+        const said = path.pieces.filter((piece) => piece.value.kind === "word" && !piece.value.grammar?.length && !CONTACT_WORDS.includes(piece.value.word) && !names.some((name) => name.from <= piece.from && piece.to <= name.to));
+        const detail = titled(wordsOf(lattice, said)).replace(/^./, (first) => first.toLocaleLowerCase());
+        return { kind: "person", text: list.join(", "), names: list, ...contact, ...(detail ? { detail } : {}), contactOnly: true };
+    }
     const met = path.pieces.some((piece) => cueRole(piece) === "met");
     const moment = momentOf(path.pieces, context);
     const lastName = names[names.length - 1] as Piece;

@@ -1,7 +1,7 @@
-import { parseAsk } from "./ask";
+import { askedIn, jumpIn, type Ask } from "./ask";
 import { meaningful, withoutLeading } from "../language/text";
 import { asPrefixed, inOwnWords, marked, newKindOffer, prefixed, remindable, reminderIn, withNewKinds } from "./explicit";
-import type { CaptureContext, CaptureIntent } from "./intent";
+import type { CaptureContext, CaptureIntent, CaptureKind } from "./intent";
 import { lineShape } from "./corrections";
 import { captureAs } from "./kinds";
 import { DECISION } from "../lattice/costs";
@@ -38,7 +38,7 @@ function withoutFillers(text: string): string {
 export interface LatticeView {
     readonly lattice: Lattice;
     readonly kinds: readonly KindChance[];
-    /** From 0 (sure) to 1 (no idea). */
+    /** How sure it is of the kind to keep, from 0 (sure) to 1 (no idea). */
     readonly spread: number;
     /** The same, in bits: 1 is a fair coin toss. The decisions use this. */
     readonly bits: number;
@@ -47,12 +47,16 @@ export interface LatticeView {
 export function view(text: string, context: ReaderContext): LatticeView {
     const lattice = scan(text, context);
     const kinds = chances(lattice, FRAMES, context.temperature ?? DECISION.temperature, context.weights);
-    const probabilities = kinds.map((kind) => kind.probability);
+    // How sure the bar is of what to keep: a line kept is no question, so the question's chance is set aside.
+    const probabilities = keptOnly(kinds).map((kind) => kind.probability);
     return { lattice, kinds, spread: spread(probabilities), bits: uncertainty(probabilities) };
 }
 
 /** The reading of a line as a kind, its details from that kind's best reading. Only an "or" of the same kind (another day) stays. */
-function render(text: string, chance: KindChance, lattice: Lattice, context: ReaderContext): CaptureIntent {
+/** A kind to keep and its chance, the question set aside. */
+type KeepChance = KindChance & { readonly kind: CaptureKind };
+
+function render(text: string, chance: KeepChance, lattice: Lattice, context: ReaderContext): CaptureIntent {
     const built = detailsOf(text, chance.kind, chance.best, lattice, context);
     const { alternative, ...intent } = built;
     return alternative && alternative.kind === chance.kind ? built : intent;
@@ -60,8 +64,8 @@ function render(text: string, chance: KindChance, lattice: Lattice, context: Rea
 
 /** What decided a line: the hard precedence, a kind chosen by hand, or the model (with its view of the line). */
 export type Why =
-    | { readonly by: "nothing" | "chosen" | "prefix" | "marked" | "question" | "own words" | "act" }
-    | { readonly by: "model" | "remembered"; readonly view: LatticeView };
+    | { readonly by: "nothing" | "chosen" | "prefix" | "marked" | "jump" | "own words" | "act" }
+    | { readonly by: "model" | "remembered" | "question"; readonly view: LatticeView };
 
 /** A reading, and why it reads so. */
 interface Decided { readonly reading: LineReading; readonly why: Why }
@@ -84,10 +88,11 @@ function precedence(text: string, context: ReaderContext): Precedence {
     // "Make a note, …", "note that …", "Reminder: …": the app's own word for a kind, first, is as plain as a prefix.
     const mark = marked(said);
     if (mark) return { decided: { reading: { as: "keep", intent: captureAs(mark.rest, mark.kind, context) }, why: { by: "marked" } } };
-    // Questions and acts read the words as the lattice parts them: "whatstomorrow", "packedcharger".
+    // Jumps, questions and acts read the words as the lattice parts them: "whatstomorrow", "packedcharger".
     const parted = respaced(said, context);
-    const ask = parseAsk(parted, context);
-    if (ask) return { decided: { reading: { as: "ask", ask }, why: { by: "question" } } };
+    // "open Goa", "go to settings": the app's words for going somewhere, and somewhere to go.
+    const jump = jumpIn(parted, context);
+    if (jump) return { decided: { reading: { as: "ask", ask: jump }, why: { by: "jump" } } };
     const own = inOwnWords(said, context);
     return own ? { own: withNewKinds(own, said, context), parted } : { parted };
 }
@@ -117,7 +122,9 @@ function decide(text: string, context: ReaderContext, options: ReadOptions = {})
     const first = precedence(text, context);
     if ("decided" in first) return first.decided;
     const { own, parted } = first;
-    const model = own ? undefined : modelReading(text, context);
+    const model = own ? undefined : modelReading(text, parted, context);
+    // A question the app can answer: what it asks, by the app's words in it.
+    if (model && "ask" in model) return { reading: { as: "ask", ask: model.ask }, why: model.why };
     const keep = own ?? model?.intent ?? { kind: "note", text };
     const why: Why = model ? model.why : { by: "own words" };
     const act = context.inJourney ? parseAct(parted, context) : undefined;
@@ -163,28 +170,42 @@ function withLinks(intent: CaptureIntent, lattice: Lattice): CaptureIntent {
 /** An intent with no "or" of its own. */
 const alone = ({ alternative: _, ...intent }: CaptureIntent): CaptureIntent => intent;
 
-function modelReading(text: string, context: ReaderContext): { readonly intent: CaptureIntent; readonly why: Why } {
+/**
+ * The model's reading of a line: a question, when the question frame is likeliest and the line
+ * asks something the app keeps; else something to keep, decided among the kinds to keep alone.
+ */
+function modelReading(text: string, parted: string, context: ReaderContext): { readonly ask: Ask; readonly why: Why } | { readonly intent: CaptureIntent; readonly why: Why } {
     const seen = view(text, context);
-    const { lattice, kinds, bits } = seen;
+    const { lattice } = seen;
+    const kinds = keptOnly(seen.kinds);
     const [first, second] = kinds;
-    if (!first) return { intent: { kind: "note", text }, why: { by: "model", view: seen } };
     // A line you corrected before reads as you kept it, the bar's own guess offered beside it.
     const yours = context.remembered?.get(lineShape(text));
-    if (yours) {
+    if (yours && first) {
         const mine = kinds.find((kind) => kind.kind === yours);
         const kept = withLinks(mine ? render(text, mine, lattice, context) : captureAs(text, yours, context), lattice);
         const intent = first.kind === yours ? kept : { ...kept, alternative: alone(render(text, first, lattice, context)) };
         return { intent, why: { by: "remembered", view: seen } };
     }
+    const asked = seen.kinds[0]?.kind === "ask" ? askedIn(parted, context) : undefined;
+    if (asked) return { ask: asked, why: { by: "question", view: seen } };
+    if (!first) return { intent: { kind: "note", text }, why: { by: "model", view: seen } };
     const guess = withLinks(render(text, first, lattice, context), lattice);
     // A new kind the line may be (a document with its number, a journey over days) is offered when nothing closer is.
     const newKind = guess.alternative ? undefined : newKindOffer(guess, text, context);
     // The "or" is a choice between two: offered when the guess and the runner-up, between them, hold enough
     // uncertainty, and always when the bar is unsure enough to ask ("Plan?"), so asking always comes with the other answer.
-    const unsure = bits >= DECISION.unsureBits;
+    const unsure = seen.bits >= DECISION.unsureBits;
     const offered = second && (unsure || uncertainty([first.probability, second.probability], 2) >= DECISION.orBits) ? render(text, second, lattice, context) : newKind;
     const intent: CaptureIntent = offered ? { ...guess, alternative: alone(offered) } : guess;
     return { intent: unsure ? { ...intent, unsure: true } : intent, why: { by: "model", view: seen } };
+}
+
+/** The kinds to keep, their chances among themselves: what a line is once it is no question. */
+function keptOnly(kinds: readonly KindChance[]): KeepChance[] {
+    const kept = kinds.filter((kind): kind is KeepChance => kind.kind !== "ask");
+    const total = kept.reduce((sum, kind) => sum + kind.probability, 0);
+    return total > 0 && kept.length < kinds.length ? kept.map((kind) => ({ ...kind, probability: kind.probability / total })) : kept;
 }
 
 /**

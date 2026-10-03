@@ -190,10 +190,22 @@ export const HAND_SET = {
     "person.number": 2,
     /** A bare hour after the names: "dinner with Ravi 8". */
     "person.hour": 0.6,
+    /** Said with feeling ("what a view", "!", a smiling face) in anything but a note: things, plans and to-dos aren't exclaimed. */
+    "exclaimed": 1.5,
     /** A colon or a comma outside a list of things: lines with them are mostly lists. */
     "mark.list": 0.6,
     /** An intention: begins with hope to, would love to …. */
     "frame.hope": 0.3,
+    /** A question: asked by its shape, a question word or a question mark. */
+    "frame.ask": 1,
+    /** A question word ("what", "how much", "any"), a helper first ("is the …", "do we …"), or a question mark. */
+    "ask.word": 0,
+    /** A little word in a question: questions are made of them. */
+    "ask.function": 0.1,
+    /** A word with content in a question: the app answers about what it keeps, so questions are short. */
+    "ask.content": 0.4,
+    /** A word before what asks: a question opens with it ("spent how much on food" is still one; "…even when it rained" is no question). */
+    "ask.late": 1,
     /** A habit: has a cadence, daily or weekly. */
     "frame.habit": 0,
 } as const satisfies Readonly<Record<string, number>>;

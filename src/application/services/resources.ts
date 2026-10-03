@@ -54,6 +54,13 @@ export class PeopleService {
         }
         return ids;
     }
+    /** Someone's phone number or email, kept with them: someone known is found again, anyone new is added. */
+    async keepContact(name: string, contact: { readonly phone?: string; readonly email?: string }, detail?: string): Promise<Person> {
+        const [id] = await this.idsFor([name]);
+        const { id: _, createdAt: __, updatedAt: ___, ...kept } = await Records.require(this.people.get(id as PersonId), "Person not found.");
+        // A detail said with the number ("hotel staff") is kept as their note, unless they have one already.
+        return this.update(id as PersonId, { ...kept, ...contact, ...(detail && !kept.notes ? { notes: detail } : {}) });
+    }
     async update(id: PersonId, input: PersonInput): Promise<Person> {
         const existing = await Records.require(this.people.get(id), "Person not found.");
         const { name, details } = this.normalize(input);

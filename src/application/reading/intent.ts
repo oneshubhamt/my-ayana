@@ -50,6 +50,11 @@ export interface CaptureIntent {
     readonly place?: string;
     /** People: how you met ("guide at the fort"). */
     readonly detail?: string;
+    /** People: a phone number or an email, kept with them ("Ravi 98765 43210"). */
+    readonly phone?: string;
+    readonly email?: string;
+    /** People: only their details, kept with them, rather than a meeting. */
+    readonly contactOnly?: boolean;
     /** People expected: the plan's title, "Dinner with Ravi". */
     readonly planTitle?: string;
     /** A plan over several days: its last day ("YYYY-MM-DD"), as in "sat to mon" or "for 3 nights". */

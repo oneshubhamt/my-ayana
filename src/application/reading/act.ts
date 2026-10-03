@@ -15,6 +15,7 @@ import { CURRENCY_NAMES, CURRENCY_SIGNS } from "../language/vocabulary";
 import { contentWords, stem } from "../language/words";
 import { hitChances, type KeptKind, type MatchLevel, type RecordHit, type RecordsIndex } from "../records/records";
 import type { TripItemState } from "../../domain";
+import { opensAsQuestion } from "./ask";
 import type { CaptureContext } from "./intent";
 
 export type ActVerb = "pack" | "unpack" | "remove" | "rename" | "quantity" | "move" | "amount" | "done" | "cancel" | "met" | "paid";
@@ -70,7 +71,6 @@ const VERBS: ReadonlyArray<readonly [ActVerb, RegExp]> = [
     ["paid", new RegExp(String.raw`^paid\s+(?:for\s+)?(.+?)(?:\s+${AMOUNT})?$|^(.+?)\s+(?:is\s+)?paid$`, "i")],
 ];
 
-const QUESTION = /^(?:how|what|what's|whats|when|where|who|which|any|anything)\b|\?$/i;
 /** "met Ana at the café", "met Ravi yesterday": only the names say who. */
 const AFTER_NAMES = /\s+(?:at|in|near|from|by|for|on|over|yesterday|today|tonight|this|last)\b.*$|\s[-–—]\s.*$|,.*$/i;
 const clean = (words: string) => words.toLowerCase().replace(/[’]/g, "'").replace(/^(?:the|my|our|a|an)\s+/, "").replace(/\s+/g, " ").trim();
@@ -80,7 +80,7 @@ const amountOf = (digits: string | undefined, thousands: string | undefined) => 
 export function parseAct(input: string, context: CaptureContext): Act | undefined {
     const text = input.trim().replace(/[.!]+$/, "");
     // A question is asked, never acted on: "what haven't I packed".
-    if (QUESTION.test(text)) return undefined;
+    if (opensAsQuestion(text)) return undefined;
     for (const [verb, pattern] of VERBS) {
         const match = pattern.exec(text);
         if (!match) continue;

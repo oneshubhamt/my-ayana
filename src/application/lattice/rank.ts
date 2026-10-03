@@ -1,6 +1,5 @@
-import type { CaptureKind } from "../reading/intent";
 import { costOf, DECISION, WEIGHTS, type Feature, type Weights } from "./costs";
-import { stepFeatures, type Frame } from "./frames";
+import { stepFeatures, type Frame, type ReadKind } from "./frames";
 import type { Lattice, Piece } from "./scan";
 
 /**
@@ -119,7 +118,7 @@ export function totalWeight(lattice: Lattice, frame: Frame, temperature: number 
 }
 
 export interface KindChance {
-    readonly kind: CaptureKind;
+    readonly kind: ReadKind;
     readonly probability: number;
     /** The cheapest reading of this kind, with the frame that gave it. */
     readonly best: FramePath;
@@ -141,7 +140,7 @@ export function chances(lattice: Lattice, frames: readonly Frame[], temperature:
 
 /** The same, from each frame's cheapest reading already found. */
 export function chancesOf(paths: readonly (FramePath | undefined)[], temperature: number = DECISION.temperature): KindChance[] {
-    const byKind = new Map<CaptureKind, FramePath>();
+    const byKind = new Map<ReadKind, FramePath>();
     for (const best of paths) {
         if (!best) continue;
         const current = byKind.get(best.frame.kind);

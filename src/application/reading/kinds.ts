@@ -3,7 +3,7 @@ import { Temporal } from "../foundation";
 import { guessItemCategory } from "../things/knowledge";
 import { anyAmount, findMoney, parseAmount, spendingCategoryOf, type FoundMoney } from "../language/money";
 import { pad, sentence, tidy } from "../language/text";
-import { CURRENCY_NAMES, CURRENCY_SIGNS } from "../language/vocabulary";
+import { CURRENCY_NAMES, CURRENCY_SIGNS, DOCUMENT_WORDS } from "../language/vocabulary";
 import { dayGone, findWhen, findWhenAndUntil, type FoundWhen, type WhenOptions } from "../language/time";
 import { parseThingsLine, thingFrom, type ThingLine } from "../things/lines";
 import type { CaptureContext, CaptureIntent, CaptureKind } from "./intent";
@@ -263,7 +263,7 @@ export function asJourney(words: string, context: CaptureContext): CaptureIntent
     return { kind: "journey", text: name || "New journey", ...(found ? { when: found.date, until: until ?? found.date } : {}) };
 }
 
-export const DOCUMENT_WORD = /\b(?:passport|visa|tickets?|boarding pass|e-?ticket|pnr|booking|reservation|voucher|confirmation|insurance|permit|licen[cs]e|id card|aadhaar|pan card)\b/i;
+export const DOCUMENT_WORD = new RegExp(String.raw`\b(?:${[...DOCUMENT_WORDS].sort((a, b) => b.length - a.length).join("|")})\b`, "i");
 /** Words that say a line is about a document's details: "no.", "ref", "PNR", "expires". */
 export const DOCUMENT_MARKER = /(?:\b(?:no\.?|number|ref(?:erence)?|pnr|code|expires?|expiry|valid (?:till|until|to))\b|#)/i;
 /** A reference: five or more letters and digits, with at least one digit ("Z1234567", "AB12CD9"). */
@@ -273,6 +273,9 @@ const DOCUMENT_TITLES: Readonly<Record<DocumentKind, string>> = { passport: "Pas
 
 /** A reference in the words, but not a date ("12-18") or a year. */
 export function referenceIn(text: string): string | undefined {
+    // A long number in groups of four, as identity and card numbers are written: "4521 7788 9031".
+    const grouped = /\b\d{4}(?:[ -]\d{4}){2,3}\b/.exec(text)?.[0];
+    if (grouped) return grouped;
     return [...text.matchAll(REFERENCE)].map((match) => match[0]).find((token) => !/^\d{1,2}-\d{1,2}$/.test(token) && !/^\d{4}$/.test(token));
 }
 

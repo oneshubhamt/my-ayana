@@ -33,7 +33,7 @@ export * from "./reading/ask";
 export * from "./reading/act";
 export { explain as explainReading, latticeEngine, readByModel, readIntent, view as latticeView, type LatticeView, type Why } from "./reading/engine";
 export * from "./reading/engines";
-export { parseCapture, rulesEngine } from "./rules/rules";
+export { parseAsk, parseCapture, rulesEngine } from "./rules/rules";
 export * from "./snapshots";
 export * from "./services";
 export * from "./router";

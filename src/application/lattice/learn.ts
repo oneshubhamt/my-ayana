@@ -1,6 +1,5 @@
-import type { CaptureKind } from "../reading/intent";
 import { DECISION, HAND_SET, type Feature, type Weights } from "./costs";
-import { FRAMES } from "./frames";
+import { FRAMES, type ReadKind } from "./frames";
 import { chancesOf, movesOf, walk, type Moves } from "./rank";
 import type { ReaderContext } from "../reading/reading";
 import { scan, type Lattice } from "./scan";
@@ -36,16 +35,16 @@ export interface Example {
     readonly lattice: Lattice;
     readonly moves: readonly Moves[];
     /** The kinds it may rightly be, among those the model reads. */
-    readonly kinds: readonly CaptureKind[];
+    readonly kinds: readonly ReadKind[];
     /** How much it counts, so the lines learned from stand for how people really write (1 if not said). */
     readonly weight?: number;
 }
 
-const MODEL_KINDS = new Set<CaptureKind>(FRAMES.map((frame) => frame.kind));
+const MODEL_KINDS = new Set<ReadKind>(FRAMES.map((frame) => frame.kind));
 
 /** A labelled line as an example, or undefined if none of its right kinds is one the model reads. */
 export function exampleOf(text: string, kinds: readonly string[], context: ReaderContext, weight?: number): Example | undefined {
-    const right = kinds.filter((kind): kind is CaptureKind => MODEL_KINDS.has(kind as CaptureKind));
+    const right = kinds.filter((kind): kind is ReadKind => MODEL_KINDS.has(kind as ReadKind));
     if (!right.length) return undefined;
     const lattice = scan(text, context);
     if (!lattice.tokens.length) return undefined;

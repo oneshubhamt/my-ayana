@@ -17,6 +17,7 @@
  * always offered beneath, so any line can still be kept as anything.
  */
 import { dayIn } from "../language/time";
+import { ASKED_ABOUT, ASKED_NOISE, ASKED_OF_A_DAY, grammarOf, rolesOf } from "../language/vocabulary";
 import type { CaptureContext } from "./intent";
 
 /** A part of a journey, as on its page. */
@@ -55,47 +56,53 @@ const PLACES: Readonly<Record<string, AppPlace>> = {
     guide: "guide", help: "guide", "how ayana works": "guide",
 };
 
-/** The gate: how a line that asks begins. */
-const ASKING = /^(?:how|what|what's|whats|when|where|who|who's|whos|which|any|anything|do|did|open|go|show|take me|jump|switch)\b/i;
 const GO = /^(?:open|go to|goto|go|show me|show|take me to|jump to|switch to)\s+(?:the\s+|my\s+)?(.+)$/i;
-const SPENT = /^(?:how much|what(?:'s|s| is| did| have)?|show me)\b.*\b(?:spen[dt]|spending|paid|cost)\b|^how much\s+(?:on|for)\b/i;
-const FILLER = /\b(?:so far|in total|altogether|this (?:trip|journey)|on this (?:trip|journey)|here)\b/gi;
 const ON = /\b(?:on|for)\s+(?:the\s+|my\s+)?([a-z][a-z &'-]*?)\s*$/i;
-const DAY = /^(?:what(?:'s|s| is)?\s+(?:on\s+|happening\s+|planned\s+|up\s+|the plan\s+)?(?:for\s+)?|what am i doing\s+|what do i have\s+|anything\s+(?:on\s+|planned\s+)?(?:for\s+)?|show me\s+)(.+)$/i;
-const NEXT = /^(?:what(?:'s|s| is)\s+(?:next|coming up)|what now)$/i;
-const LEFT = /^what(?:'s|s| is)\s+(?:still\s+)?(?:left|remaining)(?:\s+to\s+(?:pack|get))?$|^what (?:haven't i|have i not|do i still need to|still needs to be) pack(?:ed)?$|^(?:anything|what(?:'s|s| is)?)\s+(?:still\s+)?(?:left\s+)?to pack$|^what(?:'s|s| is) not packed$/i;
-const OWED = /^(?:what|how much)\s+(?:do|does|did)\s+(?:i|we)\s+(?:still\s+)?(?:owe|have to pay|need to pay)\b|^do (?:i|we) (?:still )?owe\b|^what(?:'s|s| is)\s+(?:still\s+)?(?:to pay|owed|unpaid|due)$|^who (?:do|does) (?:i|we) (?:still\s+)?(?:owe|have to pay)\b/i;
-const TODO = /^what(?:'s|s| is)\s+(?:left\s+|still\s+)?to do$|^what do i (?:still\s+)?(?:have|need) to do\b|^any\s+to-?dos?$|^what(?:'s|s| is) overdue$/i;
-const MEETING = /^who(?:'s|s| is| am i| are we| do i| will i)?\s+(?:meeting|seeing|expected|coming|meet|see)\b/i;
+const NOISE = new RegExp(String.raw`\b(?:${ASKED_NOISE.join("|")})\b`, "gi");
 
-const normalize = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replace(/[?!.]+$/, "").replace(/\s+/g, " ").trim();
+export const normalize = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replace(/[?!.]+$/, "").replace(/\s+/g, " ").trim();
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const wordsOf = (text: string) => text.split(/\s+/).map((word) => word.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, "")).filter(Boolean);
 
-/** What a question or jump in the + bar asks for; undefined when the line is something to keep. */
-export function parseAsk(input: string, context: AskContext): Ask | undefined {
-    const text = normalize(input);
-    if (!ASKING.test(text)) return undefined;
-    const go = GO.exec(text);
-    if (go?.[1]) {
-        const place = destination(go[1], context);
-        if (place) return place;
-    }
-    // "in Goa", "for the Hampi trip": the journey asked about, then the question without it.
-    const { tripId, words } = journeyIn(text, context);
-    const about = tripId ? { tripId } : {};
-    if (NEXT.test(words)) return { kind: "next", ...about };
-    if (LEFT.test(words)) return { kind: "left", ...about };
-    if (OWED.test(words)) return { kind: "owed", ...about };
-    if (TODO.test(words)) return { kind: "todo", ...about };
-    if (MEETING.test(words)) return { kind: "meeting", ...about };
-    if (SPENT.test(words)) return { ...spentAsk(words, context), ...about };
-    const asked = DAY.exec(words)?.[1];
-    const day = asked ? dayIn(asked, context) : undefined;
-    return day && !day.rest ? { kind: "day", date: day.date, ...about } : undefined;
+/** Whether a line opens as a question does: a question word first ("what", "any"), or a question mark at the end. */
+export function opensAsQuestion(text: string): boolean {
+    const [first = ""] = wordsOf(normalize(text));
+    return grammarOf(first).includes("question") || rolesOf(first).includes("ask") || /\?\s*$/.test(text);
 }
 
-function spentAsk(text: string, context: AskContext): Extract<Ask, { kind: "spent" }> {
-    const plain = text.replace(FILLER, " ").replace(/\s+/g, " ").trim();
+/** A jump: open, go to or show, then a page, a journey, or a part of one. Undefined when the words name nowhere to go. */
+export function jumpIn(input: string, context: AskContext): Ask | undefined {
+    const go = GO.exec(normalize(input));
+    return go?.[1] ? destination(go[1], context) : undefined;
+}
+
+/**
+ * What a question asks, read once the line is known to be a question: by the app's own words in
+ * it (money still to pay, what's left, to-dos, who is expected, what was spent, what's next), or
+ * a day with nothing else asked of it ("what do we have tomorrow"). Undefined when it asks
+ * nothing the app keeps ("what time is checkout"): then the line is kept, as a note most often.
+ */
+export function askedIn(input: string, context: AskContext): Ask | undefined {
+    const { tripId, words } = journeyIn(normalize(input), context);
+    const about = tripId ? { tripId } : {};
+    const said = ` ${wordsOf(words).join(" ")} `;
+    const has = (phrase: string) => said.includes(` ${phrase} `);
+    const day = dayIn(words, context);
+    for (const [topic, phrases] of ASKED_ABOUT) {
+        if (!phrases.some(has)) continue;
+        // Who is expected is asked with "who"; what comes next has no day of its own ("next friday" is a day).
+        if (topic === "meeting" && !/^(?:who|who's|am i|are we)\b/.test(words)) continue;
+        if (topic === "next" && day) continue;
+        return topic === "spent" ? { ...spentAsk(words, context), ...about } : { kind: topic, ...about };
+    }
+    // A day, and nothing asked of it but what is on it.
+    const rest = day ? wordsOf(day.rest) : undefined;
+    return day && rest?.every((word) => grammarOf(word).length > 0 || ASKED_OF_A_DAY.includes(word)) ? { kind: "day", date: day.date, ...about } : undefined;
+}
+
+/** What was spent: on what ("on food"), on which day. */
+export function spentAsk(text: string, context: AskContext): Extract<Ask, { kind: "spent" }> {
+    const plain = text.replace(NOISE, " ").replace(/\s+/g, " ").trim();
     const day = dayIn(plain, context);
     const words = day?.rest ?? plain;
     const on = ON.exec(words)?.[1]?.trim();
@@ -103,7 +110,7 @@ function spentAsk(text: string, context: AskContext): Extract<Ask, { kind: "spen
 }
 
 /** A journey named after "in", "on", "for" or "during", longest names first. */
-function journeyIn(text: string, context: AskContext): { tripId?: string; words: string } {
+export function journeyIn(text: string, context: AskContext): { tripId?: string; words: string } {
     for (const journey of [...context.journeys].sort((a, b) => b.name.length - a.name.length)) {
         const name = normalize(journey.name);
         if (!name) continue;

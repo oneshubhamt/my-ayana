@@ -483,12 +483,64 @@ describe("the laws", () => {
 
 // Phase 8: learning from your corrections. The lines you corrected are remembered by their shape;
 // nothing else is learned (adjusting the cost table to corrections was measured, and earned nothing).
+describe("questions, read by the model", () => {
+  const journeys = [{ id: "goa", name: "Goa" }, { id: "hampi", name: "Hampi with Meera" }];
+  const where = { ...context, journeys };
+  const asked = (text) => { const reading = latticeEngine.read(text, where); return reading.as === "ask" ? reading.ask : undefined; };
+  test("a question is one by its shape; what it asks, by the app's words in it", () => {
+    assert.deepEqual(asked("how much did I spend"), { kind: "spent" });
+    assert.deepEqual(asked("How much have we spent on food so far?"), { kind: "spent", on: "food" });
+    assert.deepEqual(asked("spent how much on food so far"), { kind: "spent", on: "food" }, "asked where the words stand, as Indian English often does");
+    assert.deepEqual(asked("what did I spend on taxis today"), { kind: "spent", on: "taxis", day: "2026-09-30" });
+    assert.deepEqual(asked("what's tomorrow"), { kind: "day", date: "2026-10-01" });
+    assert.deepEqual(asked("what do we have tomorrow"), { kind: "day", date: "2026-10-01" });
+    assert.deepEqual(asked("anything planned for the 12th"), { kind: "day", date: "2026-10-12" });
+    assert.deepEqual(asked("what's next"), { kind: "next" });
+    for (const text of ["what's left to pack", "what's left", "what haven't I packed"]) assert.deepEqual(asked(text), { kind: "left" }, text);
+    for (const text of ["what do I still owe", "whats left to pay", "who haven't paid for the villa yet?"]) assert.deepEqual(asked(text), { kind: "owed" }, text);
+    for (const text of ["what's left to do", "any to-dos", "anything due today"]) assert.deepEqual(asked(text), { kind: "todo" }, text);
+    for (const text of ["who am I meeting today", "who's expected"]) assert.deepEqual(asked(text), { kind: "meeting" }, text);
+    assert.deepEqual(asked("how much did we spend on food in goa"), { kind: "spent", on: "food", tripId: "goa" });
+    assert.deepEqual(asked("open Goa"), { kind: "go", tripId: "goa" }, "a jump stays the app's own words");
+  });
+  test("a question about what the app doesn't keep is kept, a note most often; a clause with a question word is no question", () => {
+    for (const text of ["what time is checkout", "what's the wifi password at the homestay", "is the fort open on Monday?", "where is my charger"]) {
+      assert.notEqual(latticeEngine.read(text, where).as, "ask", text);
+    }
+    for (const text of ["total spent", "next", "to pay", "tomorrow", "what a view from the fort", "The kids spent the whole afternoon in the pool and did not want to come out even when it started raining"]) {
+      assert.notEqual(latticeEngine.read(text, where).as, "ask", text);
+    }
+  });
+});
+
+describe("long numbers and exclamations, read by what they are", () => {
+  const read = (text) => latticeEngine.read(text, context);
+  test("a phone number or an email beside a name is that person's, kept with them; a long number in fours is a document's", () => {
+    assert.deepEqual(read("Ravi's number 9876543210").intent, { kind: "person", text: "Ravi", names: ["Ravi"], phone: "9876543210", contactOnly: true });
+    assert.deepEqual(read("Chandravati 8376995692").intent, { kind: "person", text: "Chandravati", names: ["Chandravati"], phone: "8376995692", contactOnly: true });
+    assert.deepEqual(read("Sunil sunil@email.com").intent, { kind: "person", text: "Sunil", names: ["Sunil"], email: "sunil@email.com", contactOnly: true });
+    assert.deepEqual(read("Lara hotel staff +91 98200 45123").intent, { kind: "person", text: "Lara", names: ["Lara"], phone: "+91 98200 45123", detail: "hotel staff", contactOnly: true });
+    const met = read("met Ana at the cafe 98200 45123");
+    assert.equal(met.otherwise.place, "the cafe", "the number is no part of the place");
+    assert.equal(met.otherwise.phone, "98200 45123");
+    const card = read("Ramesh ka Aadhaar card number is 4521 7788 9031, please keep it safe.").intent;
+    assert.equal(card.kind, "document");
+    assert.equal(card.reference, "4521 7788 9031");
+    assert.equal(read("taxi 450").intent.kind, "expense", "a sum is still a sum");
+  });
+  test("said with feeling, a line is a note: an exclamation, an emoji that feels, an exclamation mark", () => {
+    for (const text of ["wat a view", "what a view from the fort", "best day ever 😍", "such a day"]) assert.equal(read(text).intent.kind, "note", text);
+    assert.equal(read("3 shirts, socks").intent.kind, "thing", "a list is still a list");
+  });
+});
+
 describe("every reading can say why", () => {
   const { explainReading } = Application;
   test("the hard precedence names itself; the model shows its view, its likeliest kind the guess", () => {
     assert.equal(explainReading("note: the gate code is 4411", context).by, "prefix");
     assert.equal(explainReading("make a note, the gate code is 4411", context).by, "marked");
     assert.equal(explainReading("what's tomorrow", context).by, "question");
+    assert.equal(explainReading("open settings", context).by, "jump");
     assert.equal(explainReading("dinner 8", context, { kind: "expense" }).by, "chosen");
     assert.equal(explainReading("   ", context).by, "nothing");
     for (const line of ["dinner with Ravi friday 8pm", "taxi 450", "3 shirts, socks", "call mom"]) {
