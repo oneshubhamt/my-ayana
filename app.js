@@ -25,7 +25,7 @@
 
   // src/data/schema.ts
   var DATABASE_NAME = "ayana";
-  var DATABASE_VERSION = 15;
+  var DATABASE_VERSION = 16;
   var DATA_LIMITS = Object.freeze({
     moneyAmount: 1e12,
     tripItemQuantity: 9999
@@ -33,6 +33,7 @@
   var STORES = Object.freeze({
     trips: "trips",
     inboxItems: "inboxItems",
+    corrections: "corrections",
     workItems: "workItems",
     habits: "habits",
     habitCheckIns: "habitCheckIns",
@@ -90,6 +91,7 @@
   var STORE_DEFINITIONS = [
     { name: STORES.trips, options: { keyPath: "id" } },
     { name: STORES.inboxItems, options: { keyPath: "id" } },
+    { name: STORES.corrections, options: { keyPath: "id" } },
     { name: STORES.workItems, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
     { name: STORES.habits, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
     {
@@ -903,6 +905,18 @@
     "task",
     "goal"
   ];
+  var CorrectionRepository = class extends EntityRepository {
+    constructor(database) {
+      super(database, STORES.corrections);
+    }
+    /** Several corrections kept or let go together: all or none. */
+    replace(save, remove) {
+      return this.database.writeAtomically([
+        ...save.map((correction) => persistedPut(STORES.corrections, correction)),
+        ...remove.map((key3) => ({ kind: "delete", storeName: STORES.corrections, key: key3 }))
+      ]);
+    }
+  };
   var WorkItemRepository = class extends TripScopedRepository {
     constructor(database) {
       super(database, STORES.workItems);
@@ -1246,6 +1260,7 @@
   var BACKUP_RECORD_SCHEMAS = Object.freeze({
     [STORES.trips]: { key: "id", required: ["id", "name", "kind", "startDate", "endDate", "timeZone", "createdAt", "updatedAt"], optional: [] },
     [STORES.inboxItems]: { key: "id", required: ["id", "content", "createdAt", "updatedAt"], optional: [] },
+    [STORES.corrections]: { key: "id", required: ["id", "text", "kind", "guessed", "createdAt"], optional: [] },
     [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note", "completedAt"] },
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
@@ -1267,6 +1282,7 @@
   var BACKUP_TEXT_LIMITS = Object.freeze({
     [STORES.trips]: { name: 120 },
     [STORES.inboxItems]: { content: 1200 },
+    [STORES.corrections]: { text: 1200, kind: 20, guessed: 20 },
     [STORES.workItems]: { title: 180, note: 1200 },
     [STORES.habits]: { title: 180 },
     [STORES.items]: { name: 140, category: 80 },
@@ -1340,6 +1356,7 @@
     if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt"].includes(field)) return isInstant(value);
     if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
     if (field === "timeZone") return isTimeZone(value);
+    if (store === STORES.corrections && (field === "kind" || field === "guessed")) return isNonEmptyText(value);
     if (["completed", "acquiredDuringTrip", "reusable", "paid", "pinnedToToday", "essential", "guessed", "maybe", "toGet", "allDay"].includes(field)) return typeof value === "boolean";
     if (field === "budgetAmount") return isNonNegativeNumber(value);
     if (field === "amount") return isPositiveNumber(value);
@@ -6432,6 +6449,18 @@
     return offer ? orElse(read, offer) : read;
   }
 
+  // src/application/reading/corrections.ts
+  var DAYS = /* @__PURE__ */ new Set([...DAY_WORDS, ...WEEKDAYS, ...SHORT_WEEKDAYS, ...MONTHS, ...SHORT_MONTHS]);
+  var isKind = (kind) => CAPTURE_KINDS.includes(kind);
+  function lineShape(text) {
+    return text.toLowerCase().replace(/[’]/g, "'").split(/[^\p{L}\p{N}'₹$€£¥]+/u).filter(Boolean).map((word) => /\d/.test(word) ? "#" : DAYS.has(word) ? "@" : word).join(" ");
+  }
+  function rememberCorrections(corrections) {
+    const remembered3 = /* @__PURE__ */ new Map();
+    for (const { text, kind } of corrections) if (isKind(kind)) remembered3.set(lineShape(text), kind);
+    return remembered3;
+  }
+
   // src/application/reading/ask.ts
   var PARTS = {
     days: "days",
@@ -6921,6 +6950,16 @@
     const { lattice, kinds, bits } = view(text, context);
     const [first, second] = kinds;
     if (!first) return { kind: "note", text };
+    const yours = context.remembered?.get(lineShape(text));
+    if (yours) {
+      const mine = kinds.find((kind) => kind.kind === yours);
+      const kept = mine ? render(text, mine, lattice, context) : captureAs(text, yours, context);
+      const linked2 = linksOf(lattice, kept);
+      const withLinks2 = linked2.length ? { ...kept, links: linked2 } : kept;
+      if (first.kind === yours) return withLinks2;
+      const { alternative: _other, ...model } = render(text, first, lattice, context);
+      return { ...withLinks2, alternative: model };
+    }
     const guess = render(text, first, lattice, context);
     const newKind = guess.alternative ? void 0 : newKindOffer(guess, text, context);
     const unsure = bits >= DECISION.unsureBits;
@@ -9862,6 +9901,44 @@
         return removing();
     }
   }
+
+  // src/application/services/corrections.ts
+  var MOST_CORRECTIONS = 500;
+  var CorrectionService = class {
+    constructor(repository) {
+      this.repository = repository;
+    }
+    /** Every correction, oldest first. */
+    async list() {
+      return (await this.repository.list()).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    }
+    /** Keeps a correction; a line kept as the kind guessed is none. */
+    async record(input) {
+      const text = input.text.trim().replace(/\s+/g, " ").slice(0, 1200);
+      if (!text || input.kind === input.guessed || !isKind(input.kind) || !isKind(input.guessed)) return void 0;
+      const correction = { id: Records.createId("correction"), text, kind: input.kind, guessed: input.guessed, createdAt: Records.now() };
+      const older = await this.list();
+      const over = older.slice(0, Math.max(0, older.length + 1 - MOST_CORRECTIONS));
+      await this.repository.replace([correction], over.map((each) => each.id));
+      return correction;
+    }
+    /** Lets one correction go, and gives it back for Undo. */
+    async remove(id) {
+      const correction = await this.repository.get(id);
+      if (correction) await this.repository.delete(id);
+      return correction;
+    }
+    /** Forgets every correction, and gives them back for Undo. */
+    async forget() {
+      const all = await this.list();
+      await this.repository.replace([], all.map((each) => each.id));
+      return all;
+    }
+    /** Keeps corrections given back by Undo. */
+    restore(corrections) {
+      return this.repository.replace(corrections, []);
+    }
+  };
 
   // src/application/router.ts
   var SIMPLE_ROUTES = Object.freeze({
@@ -13068,6 +13145,35 @@
     grouping.configure({ automatic: groupingChoice() });
   }
 
+  // src/presentation/kinds.ts
+  var KIND_WORDS = {
+    thing: { label: "Pack", icon: "bag" },
+    task: { label: "To do", icon: "task" },
+    event: { label: "Plan", icon: "calendar" },
+    expense: { label: "Spend", icon: "wallet" },
+    note: { label: "Note", icon: "note" },
+    person: { label: "Person", icon: "pin" },
+    rhythm: { label: "Rhythm", icon: "sparkle" },
+    journey: { label: "Journey", icon: "suitcase" },
+    document: { label: "Document", icon: "passport" }
+  };
+
+  // src/presentation/learning-choice.ts
+  var KEY4 = "ayana.learning";
+  function learningChoice() {
+    try {
+      return localStorage.getItem(KEY4) === "on";
+    } catch {
+      return false;
+    }
+  }
+  function writeLearningChoice(on) {
+    try {
+      localStorage.setItem(KEY4, on ? "on" : "off");
+    } catch {
+    }
+  }
+
   // src/presentation/kernel.ts
   var DEFAULT_THEME_PREFERENCE = "system";
   var THEME_STORAGE_KEY = "ayana.theme";
@@ -13151,6 +13257,7 @@
       this.root = null;
       this.snapshots = [];
       this.currency = "INR";
+      this.corrections = [];
     }
     async mount(root) {
       this.root = root;
@@ -13168,12 +13275,14 @@
       await this.refresh();
     }
     async refresh() {
-      const [status, snapshots, currency, storage] = await Promise.all([
+      const [status, snapshots, currency, storage, corrections] = await Promise.all([
         this.context.deps.safety.status(),
         this.context.deps.safety.list(),
         this.context.deps.settings.getDefaultCurrency(),
-        this.context.deps.storage.check().catch(() => ({ databaseOk: false, persistenceStatus: "unsupported" }))
+        this.context.deps.storage.check().catch(() => ({ databaseOk: false, persistenceStatus: "unsupported" })),
+        this.context.deps.corrections.list()
       ]);
+      this.corrections = corrections;
       this.storage = storage;
       this.status = status;
       this.snapshots = snapshots;
@@ -13225,6 +13334,8 @@
       })}
                 </div>
             </section>
+
+            ${this.learningCard()}
 
             <section class="card" aria-labelledby="grouping-title">
                 <h2 class="card__title" id="grouping-title">Grouping things</h2>
@@ -13311,6 +13422,40 @@
         toast(errorMessage(error), void 0, "bad");
       }
     }
+    /**
+     * Learning from your corrections: whether it is on; what it has learned, in the bar's own words
+     * (the kinds you meant where it guessed another, and how often); the lines it remembers, each
+     * to let go; and Forget, with Undo.
+     */
+    learningCard() {
+      const on = learningChoice();
+      const corrections = this.corrections;
+      const word = (kind) => isKind(kind) ? KIND_WORDS[kind].label : kind;
+      const pairs = /* @__PURE__ */ new Map();
+      for (const { guessed, kind } of corrections) {
+        const key3 = `${guessed}>${kind}`;
+        pairs.set(key3, { guessed, kind, count: (pairs.get(key3)?.count ?? 0) + 1 });
+      }
+      const learned = [...pairs.values()].sort((a, b) => b.count - a.count).slice(0, 4);
+      const recent = [...corrections].reverse().slice(0, 8);
+      return html`<section class="card" aria-labelledby="learning-title">
+            <h2 class="card__title" id="learning-title">Learning from your corrections</h2>
+            <p class="card__sub">When you keep a line as another kind than the bar guessed, the next line like it reads as you kept it, and the bar's guess is offered beside it. Kept on this device and in your backups; never sent anywhere.</p>
+            <div class="shortcut-options" role="radiogroup" aria-labelledby="learning-title">
+                ${[{ value: true, label: "Learn from my corrections", hint: "A line you corrected reads as you kept it next time", glyph: "sparkle" }, { value: false, label: "Don't learn", hint: "Every line is read the same for everyone", glyph: "edit" }].map((option) => html`<button class="option ${on === option.value ? "is-on" : ""}" type="button" role="radio" aria-checked="${on === option.value ? "true" : "false"}" data-act="learning" data-on="${option.value ? "yes" : "no"}">
+                    ${icon(option.glyph)}<span><strong>${option.label}</strong><small>${option.hint}</small></span>
+                </button>`)}
+            </div>
+            ${corrections.length ? html`<div class="learned" data-learned>
+                <p class="learned__sum">${on ? "" : "Kept, but not used while learning is off. "}From ${plural2(corrections.length, "correction")}: ${learned.map((pair, index) => html`${index ? ", " : ""}you meant <strong>${word(pair.kind)}</strong> where it guessed ${word(pair.guessed)} ${pair.count === 1 ? "once" : `${pair.count} times`}`)}.</p>
+                <ul class="learned__list">${recent.map((correction) => html`<li class="learned__line">
+                    <span class="learned__text">${correction.text}</span><span class="learned__kind">${word(correction.kind)}</span>
+                    <button class="icon-btn icon-btn--sm" type="button" data-act="unlearn" data-id="${correction.id}" aria-label="Forget this one">${icon("close", "icon icon--xs")}</button>
+                </li>`)}</ul>
+                <button class="btn btn--soft btn--small" type="button" data-act="forget">Forget what it learned</button>
+            </div>` : on ? html`<p class="learned__sum">Nothing yet: choose another kind in the bar, or its other reading, and save.</p>` : ""}
+        </section>`;
+    }
     async onClick(event) {
       const action = closestAction(event);
       if (!action) return;
@@ -13322,6 +13467,23 @@
             writeReaderChoice(action.dataset.engine === "lattice" ? "lattice" : "rules");
             this.paint();
             return;
+          case "learning":
+            haptic(4);
+            writeLearningChoice(action.dataset.on === "yes");
+            this.paint();
+            return;
+          case "unlearn": {
+            const removed = await deps.corrections.remove(action.dataset.id);
+            await this.refresh();
+            if (removed) toast(`Forgot “${removed.text}”`, { label: "Undo", run: () => void deps.corrections.restore([removed]).then(() => this.refresh()) });
+            return;
+          }
+          case "forget": {
+            const removed = await deps.corrections.forget();
+            await this.refresh();
+            if (removed.length) toast(`Forgot ${plural2(removed.length, "correction")}`, { label: "Undo", run: () => void deps.corrections.restore(removed).then(() => this.refresh()) });
+            return;
+          }
           case "grouping":
             haptic(4);
             writeGroupingChoice(this.context.deps.grouping, action.dataset.on === "yes");
@@ -13386,7 +13548,7 @@
       title: "The + bar",
       lead: "Type a few words, the way you'd say them. Ayana shows what it understood before saving.",
       points: [
-        html`Tap the guess to call it something else (a to-do instead of a plan), or the journey's name to send it to another journey.`,
+        html`Tap the guess to call it something else (a to-do instead of a plan), or the journey's name to send it to another journey. With <strong>Learn from my corrections</strong> on in Settings, the next line like it reads as you kept it.`,
         html`The <strong>+</strong> opens the bar; while it's open it turns into <strong>×</strong>, which clears what you wrote and closes it.`,
         html`It knows people too: <em>met Ana at the café</em> is someone met; <em>meet Ravi friday 5pm</em> is someone to meet, a plan with them in it. <em>hope to…</em> is an intention for the journey; <em>… daily</em> is a habit.`,
         html`A whole line becomes a group: a heading, a colon or dash, then things with commas. Or just dump things in a line, commas or not: each goes where it fits, your own groups first. The hint shows where, with a <strong>?</strong> where it isn't sure; <strong>Check guesses</strong> and <strong>Sort unsorted</strong> on the list tidy up later. Switch it off in Settings to group everything yourself.`,
@@ -15507,17 +15669,6 @@
   var todayIn = (timeZone) => Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), timeZone ?? Temporal.systemTimeZone());
 
   // src/presentation/shell.ts
-  var KIND_WORDS = {
-    thing: { label: "Pack", icon: "bag" },
-    task: { label: "To do", icon: "task" },
-    event: { label: "Plan", icon: "calendar" },
-    expense: { label: "Spend", icon: "wallet" },
-    note: { label: "Note", icon: "note" },
-    person: { label: "Person", icon: "pin" },
-    rhythm: { label: "Rhythm", icon: "sparkle" },
-    journey: { label: "Journey", icon: "suitcase" },
-    document: { label: "Document", icon: "passport" }
-  };
   var EXAMPLES = ["charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "meet Ravi friday 5pm", "stretch daily"];
   var SNAPSHOT_DELAY_MS = 4e3;
   var AppShell = class {
@@ -15851,7 +16002,8 @@
         ...target ? { habits: this.habits.get(target.id) ?? [] } : { noJourney: true },
         ...records2 ? { records: records2 } : {},
         ...this.meaning ? { meaning: this.meaning } : {},
-        ...this.exampleNames.length ? { things: this.exampleNames } : {}
+        ...this.exampleNames.length ? { things: this.exampleNames } : {},
+        ...this.remembered && learningChoice() ? { remembered: this.remembered } : {}
       };
     }
     /** The journey's records, indexed once for as long as they and the word meanings stay the same. */
@@ -15874,6 +16026,7 @@
         if (current) this.recordsIndex(current.id);
         if (this.input.value.trim()) this.paintHint();
       });
+      this.learnCorrections();
       void this.deps.library.examples().then((items) => {
         this.examples = items;
         this.exampleNames = items.map((item) => item.name);
@@ -15897,13 +16050,23 @@
         if (titles.join("\n") !== before.join("\n") && this.input.value.trim()) this.paintHint();
       }, () => void 0);
     }
+    /** Your corrections, read again each time the bar opens, with *Learn from my corrections* on. */
+    learnCorrections() {
+      if (!learningChoice()) {
+        this.remembered = void 0;
+        return;
+      }
+      void this.deps.corrections.list().then((corrections) => {
+        this.remembered = rememberCorrections(corrections);
+        if (this.input.value.trim()) this.paintHint();
+      }, () => void 0);
+    }
     /** The line in the bar, read once by the engine chosen in Settings: the screen only shows what it says. */
-    reading() {
-      const text = this.input.value;
+    reading(text = this.input.value, chosenByYou = true) {
       const engine = READER_ENGINES[readerChoice()] ?? latticeEngine;
-      const chosen = this.chosenReading?.text === text ? this.chosenReading.intent : void 0;
+      const chosen = chosenByYou && this.chosenReading?.text === text ? this.chosenReading.intent : void 0;
       return engine.read(text, { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(this.activeTarget()) }, {
-        ...this.forcedKind ? { kind: this.forcedKind } : {},
+        ...chosenByYou && this.forcedKind ? { kind: this.forcedKind } : {},
         ...chosen ? { chosen } : {}
       });
     }
@@ -16270,8 +16433,11 @@
       }
       const original = this.input.value;
       const target = this.activeTarget();
+      const own = learningChoice() && (this.forcedKind || this.chosenReading) ? settle(this.reading(original, false)) : void 0;
+      const guessed = own?.as === "keep" ? own.intent.kind : void 0;
       try {
         const outcome = await this.deps.capture.save(intent, target?.id, original);
+        if (guessed && guessed !== intent.kind) void this.deps.corrections.record({ text: original, kind: intent.kind, guessed }).then(() => this.learnCorrections(), () => void 0);
         haptic([6, 30, 10]);
         this.learnRecords();
         if (this.input.value === original) {
@@ -16331,6 +16497,7 @@
     const tripRepository = new TripRepository(database);
     const tripAggregateRepository = new TripAggregateRepository(database);
     const inboxRepository = new InboxRepository(database);
+    const correctionRepository = new CorrectionRepository(database);
     const workItemRepository = new WorkItemRepository(database);
     const preparationRepository = new PreparationRepository(workItemRepository);
     const taskRepository = new TaskRepository(workItemRepository);
@@ -16483,6 +16650,7 @@
       packing: packingService,
       library: itemLibraryService,
       grouping,
+      corrections: new CorrectionService(correctionRepository),
       money: moneyService,
       itinerary: itineraryService,
       tasks: taskService,

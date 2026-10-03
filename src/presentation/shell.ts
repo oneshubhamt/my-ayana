@@ -1,10 +1,10 @@
-import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, indexRecords, latticeEngine, settle, type Act, type Kept, type Meaning, type RecordsIndex, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type ResolvedRoute, type SettledReading } from "../application";
+import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, indexRecords, latticeEngine, rememberCorrections, settle, type Act, type Kept, type Meaning, type RecordsIndex, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type ResolvedRoute, type SettledReading } from "../application";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
 import { attachSwitcher, offerSwitcherTip } from "./switcher";
 import { MOTION, cascade, closestAction, errorMessage, haptic, html, morph, reducedMotion, type SafeHtml, transition } from "./dom";
 import { dateRange, dayName, localClock } from "./format";
-import { icon, type IconName } from "./icons";
+import { icon } from "./icons";
 import { DocumentsScreen, PeopleDirectoryScreen } from "./screens/directory";
 import { HomeScreen } from "./screens/home";
 import { JournalScreen } from "./screens/journal";
@@ -17,25 +17,16 @@ import { FOCUS_GUIDE_KEY, GuideScreen } from "./screens/guide";
 import { ThingsScreen } from "./screens/things";
 import { TripScreen } from "./screens/trip";
 import { loadMeaning } from "./meaning-loader";
+import { learningChoice } from "./learning-choice";
 import { readerChoice } from "./reader-choice";
 import { applyGroupingChoice } from "./grouping-choice";
 import { tripHue } from "./sky";
 import { ASK_LOADING, ASK_WITHOUT_JOURNEY, answerView, goView, whereTo, type AskView } from "./views/answers";
 import { FOCUS_CHAPTER_KEY } from "./views/chapters";
 import { actView, pickList, todayIn } from "./views/acts";
+import { KIND_WORDS } from "./kinds";
 import { dismissTip, setToastHost, toast } from "./ui";
 
-const KIND_WORDS: Readonly<Record<CaptureKind, { label: string; icon: IconName }>> = {
-    thing: { label: "Pack", icon: "bag" },
-    task: { label: "To do", icon: "task" },
-    event: { label: "Plan", icon: "calendar" },
-    expense: { label: "Spend", icon: "wallet" },
-    note: { label: "Note", icon: "note" },
-    person: { label: "Person", icon: "pin" },
-    rhythm: { label: "Rhythm", icon: "sparkle" },
-    journey: { label: "Journey", icon: "suitcase" },
-    document: { label: "Document", icon: "passport" },
-};
 
 const EXAMPLES = ["charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "meet Ravi friday 5pm", "stretch daily"];
 
@@ -52,6 +43,8 @@ export class AppShell {
     private target: CaptureTarget | undefined;
     private chosenTarget: CaptureTarget | null | undefined;
     private forcedKind: CaptureKind | undefined;
+    /** The lines you corrected, by shape, with *Learn from my corrections* on: read again as you kept them. */
+    private remembered: ReadonlyMap<string, CaptureKind> | undefined;
     /** The last answer to a question in the bar, for the words and journey it was asked about. */
     private answered: { readonly key: string; readonly answer: Answer | undefined } | undefined;
     private readonly habits = new Map<string, readonly string[]>();
@@ -406,6 +399,7 @@ export class AppShell {
             ...(records ? { records } : {}),
             ...(this.meaning ? { meaning: this.meaning } : {}),
             ...(this.exampleNames.length ? { things: this.exampleNames } : {}),
+            ...(this.remembered && learningChoice() ? { remembered: this.remembered } : {}),
         };
     }
 
@@ -431,6 +425,7 @@ export class AppShell {
             if (current) this.recordsIndex(current.id);
             if (this.input.value.trim()) this.paintHint();
         });
+        this.learnCorrections();
         // Your things and their groups, so the hint shows where new things will go, as saving them will.
         void this.deps.library.examples().then((items) => {
             this.examples = items;
@@ -457,13 +452,21 @@ export class AppShell {
         }, () => undefined);
     }
 
+    /** Your corrections, read again each time the bar opens, with *Learn from my corrections* on. */
+    private learnCorrections(): void {
+        if (!learningChoice()) { this.remembered = undefined; return; }
+        void this.deps.corrections.list().then((corrections) => {
+            this.remembered = rememberCorrections(corrections);
+            if (this.input.value.trim()) this.paintHint();
+        }, () => undefined);
+    }
+
     /** The line in the bar, read once by the engine chosen in Settings: the screen only shows what it says. */
-    private reading(): LineReading {
-        const text = this.input.value;
+    private reading(text: string = this.input.value, chosenByYou = true): LineReading {
         const engine = READER_ENGINES[readerChoice()] ?? latticeEngine;
-        const chosen = this.chosenReading?.text === text ? this.chosenReading.intent : undefined;
+        const chosen = chosenByYou && this.chosenReading?.text === text ? this.chosenReading.intent : undefined;
         return engine.read(text, { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(this.activeTarget()) }, {
-            ...(this.forcedKind ? { kind: this.forcedKind } : {}),
+            ...(chosenByYou && this.forcedKind ? { kind: this.forcedKind } : {}),
             ...(chosen ? { chosen } : {}),
         });
     }
@@ -831,8 +834,12 @@ export class AppShell {
         if (!intent) { this.input.focus(); return; }
         const original = this.input.value;
         const target = this.activeTarget();
+        // Kept as another kind than the bar guessed (a chip, the "or"): a correction, to learn from if you let it.
+        const own = learningChoice() && (this.forcedKind || this.chosenReading) ? settle(this.reading(original, false)) : undefined;
+        const guessed = own?.as === "keep" ? own.intent.kind : undefined;
         try {
             const outcome = await this.deps.capture.save(intent, target?.id, original);
+            if (guessed && guessed !== intent.kind) void this.deps.corrections.record({ text: original, kind: intent.kind, guessed }).then(() => this.learnCorrections(), () => undefined);
             haptic([6, 30, 10]);
             this.learnRecords();
             // Clear what was sent, but never words typed since.

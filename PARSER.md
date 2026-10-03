@@ -120,7 +120,7 @@ Each model is here because it does a job a simpler means does worse, and each mu
 | **Semi-Markov conditional random field** | The one statistical model the lattice, frames, costs and probabilities form together: it labels runs of words, with generic features and learned weights | Weights learned from examples beat hand-set ones on the held-out lines | Built; learned (phase 6): +16 held-out lines |
 | **Maximum likelihood, L2 regularisation, gradient descent, cross-validation** | Fitting the cost table to labelled lines without memorising them | Held-out accuracy at least the hand-set table's | Built (phase 6), `learn.ts`, `qa/learn.mjs` |
 | **Temperature scaling, expected calibration error** | When the bar is 90% sure, it is right about 90% of the time | Lower calibration error | Built (phase 6): the error halved by learning; scaling found 0.6 already right |
-| **A Gaussian prior** (Bayesian adaptation) | *Learn from my corrections*: a capped adjustment pulled back toward the shipped table | Fewer corrections needed over time, with no drift | Phase 8 |
+| **A Gaussian prior** (Bayesian adaptation) | *Learn from my corrections*: a capped adjustment pulled back toward the shipped table | Fewer corrections needed over time, with no drift | Built and measured in phase 8: more corrections, not fewer; **not kept**. Your corrected lines are remembered by shape instead |
 | **Damerau–Levenshtein distance; a BK-tree** | Matching records through typing slips, without comparing against every record | Records found despite slips; time per keystroke on a heavy journey | Built (phase 5) |
 | **Unigram word segmentation**, by dynamic programming | Where a missed space was: the cheapest split of a glued word into known words, accepted only where structure shows a glue | Lines with a space left out or typed inside a word read as written well (93% and 95%; the rules engine 60% and 76%) | Built (after phase 5) |
 | **A phonetic key**, after Indian spelling rules | Matching names by sound, also for misheard dictation | Names found across spellings | Built (phase 5), in place of Double Metaphone (see *Built so far*) |
@@ -146,12 +146,12 @@ The cost table, the probabilities, entropy and learning are one model, not four 
 The weights start as hand-set numbers and are then **learned**, in two ways:
 
 1. **Shipped, frozen.** Offline (`node qa/learn.mjs --write`), the weights are fitted to the labelled lines (see *Proving it's better*) by gradient descent on the log-likelihood, each pulled back toward its hand-set value (L2 regularisation centred on the hand-set table, a Gaussian prior), and only the frames' weights: the labels say what kind a line is, not how its words are read. The learned table is checked in as a constant. At runtime nothing learns: the bar is predictable, and every number in the table was earned from examples. **Cross-validation** (fit on most lines, test on the rest, in turn) shows whether it generalises rather than memorises.
-2. **Adaptive, if you switch it on.** In Settings, *Learn from my corrections* (off by default). Every time you change the guess (a chip, the "or", a pick), that is a labelled line, and the bar nudges the weights a little toward your reading.
-   - It learns **only an adjustment** on top of the shipped table, pulled back toward it (a Gaussian prior centred on the shipped weights: Bayesian, so a few corrections can't overturn what thousands of examples established).
-   - The adjustment is small per correction and capped overall, so it drifts slowly and can't run away.
-   - It is **visible**: Settings shows what it has learned in plain words ("you mean *money* more often when a line ends in a small number"), with *Forget what it learned*.
+2. **Your corrections, if you switch it on** (phase 8). In Settings, *Learn from my corrections* (off unless you choose it). Every time you keep a line as another kind than the bar guessed (a chip, the "or"), that line is labelled, by you.
+   - **What it learns: the line, by its shape.** The words, with numbers and days aside ("museum 2 tomorrow" is "museum # @"). The next line of that shape reads as you kept it, the bar's own guess offered beside it as the "or"; a line of any other shape reads exactly as before.
+   - **What it does not learn: the cost table.** Nudging the frames' weights toward your corrections (an adjustment on the shipped table, a Gaussian prior centred on it, small and capped) was built and measured, and needed as many corrections or more (see phase 8 below); so was leaning a close call toward the kind you have chosen more often. Neither is kept. The corrections are, with what the bar guessed, so a better way can be measured on real ones.
+   - It is **visible**: Settings shows what it has learned in plain words (*you meant Spend where it guessed Plan 3 times*), the lines it remembers, each to let go, and *Forget what it learned*, with Undo.
    - It stays on this device with the rest of your data, goes into backups, and is never uploaded.
-   - Given the same learned adjustments, readings are still deterministic: it changes only when you correct it.
+   - Readings stay deterministic: the same corrections give the same readings.
 
 ### How sure is the bar: entropy
 
@@ -381,7 +381,8 @@ Audited before phase 5, so that what follows is measured against something trust
 - `reading/`, a line read: `intent.ts` (the kinds); `kinds.ts` (each kind built from its words, and a kind chosen by hand); `explicit.ts` (what a line says in the app's own words: a kind named first, a new kind, a reminder, a new kind to offer); `ask.ts` and `act.ts` (questions and jumps; acts, and the records an act names, one or a list); `details.ts` (a kind's details from the pieces of its best reading); `engine.ts` (the lattice reader); `reading.ts` (`LineReading` and `settle`, for the preview and Enter alike); `engines.ts` (the registry).
 - `rules/rules.ts`: the first reader, on its own: only the registry names it, so removing it is removing the folder (phase 9).
 - One cache for everything read again at each keystroke: `memo` in `foundation.ts`, bounded.
-- *Reading the + bar* in Settings: Lattice (the default), or Rules (retiring). *Learn from my corrections* in Settings, off by default (phase 8).
+- `reading/corrections.ts`: your corrected lines by shape (`lineShape`, `rememberCorrections`); kept by `services/corrections.ts` in their own store.
+- *Reading the + bar* in Settings: Lattice (the default), or Rules (retiring). *Learning from your corrections* in Settings, off unless chosen.
 
 ## Part 4: The plan
 
@@ -489,7 +490,18 @@ Audited before phase 5, so that what follows is measured against something trust
    | Words written apart, read right (527) | 484 | **489** | 488 | 484 |
 
      The 20,000-word table is kept: a smaller one saves about 150 KB compressed and loses records, groups and spending. The meanings once made one thing worse, a word with a stray space inside (*pass port*, *with draw*): knowing both halves as words, the reader kept them apart. Two written words now join when the whole is likelier than the two, by the same unigram costs that part glued words, except the language's own words side by side (*go to*, *to do*), the app's phrases, and a word of one letter (*a way* had been read as *away*).
-8. **Adaptive learning**: *Learn from my corrections* in Settings, with what it has learned and a way to forget it.
+8. **Done: learning from your corrections.** *Learn from my corrections* in Settings (off unless chosen), with what it has learned in plain words, the lines it remembers, and *Forget what it learned* with Undo; the corrections in their own store, on the device and in backups.
+   - **What was measured.** Someone correcting the bar was simulated over 500 labelled lines in a fixed order: as labelled, and as four kinds of people who mean one kind over another where a line could be either (a doer: to-dos over plans; a planner: plans over to-dos, money over things; a list-keeper: things first). Every wrong guess is corrected, and the bar learns from each correction before the next line.
+
+   | What was learned from the corrections | Corrections needed (labels / doer / planner / list-keeper) |
+   | --- | --- |
+   | Nothing (the shipped table) | 65 / 69 / 74 / 79 |
+   | The frames' weights, a Gaussian prior on the shipped table (strengths 3 to 100, cap 0.5) | 66–75 / 78–80 / 73–78 / 82–86 |
+   | The same, deciding only where the shipped table is near a coin toss | 63–65 / 71–74 / 69–74 / 80–82 |
+   | A close call leaning to the kind chosen more often (two or more net corrections) | 63 / 73 / 74 / 81 |
+   | The same, counted only from "or"s taken | 65 / 69 / 74 / 79 |
+
+     Nothing generalised: a preference matters only on lines that are genuinely either kind, and the model can't tell those from clear lines it is merely unsure of, so shifting toward the preference costs clear lines. None of these is kept. **What does earn is the lines themselves**: 78 lines corrected once, then written again with other numbers and days, read wrong 83 times without the memory and 5 times with it, and no line of another shape changes (both now tests). Real corrections, kept with what the bar guessed, are the data on which a way to generalise can be measured later.
 9. **Live**: the lattice is the default (done); the first reader is removed: `src/application/rules/`, its entries in `READER_ENGINES` and `READER_CHOICES`, and its own tests.
 
 ### Built so far: decisions and their reasons
@@ -577,5 +589,5 @@ The journey's phase as a prior is noted in [LATER.md](LATER.md).
 
 - **A graph database** (Neo4j and the like). The lattice is a graph, but a small one in memory for one line; a database would need a server and break *offline, nothing uploaded*.
 - **A neural language model in the reader.** Tens of megabytes, harder to predict and explain, and at odds with an app that opens from a file. Meaning comes from the small, fixed word vectors above instead.
-- **Learning you can't see.** Learning *is* part of the design (see *Learning the cost table*): the shipped table is learned from labelled lines, and *Learn from my corrections* adapts it to you. What it will never do is learn invisibly: adaptive learning is off until you switch it on, shows what it has learned in plain words, and can be forgotten, so tomorrow's reading never changes without a reason you can see.
+- **Learning you can't see.** Learning *is* part of the design (see *Learning the cost table*): the shipped table is learned from labelled lines, and *Learn from my corrections* remembers the lines you corrected. What it will never do is learn invisibly: adaptive learning is off until you switch it on, shows what it has learned in plain words, and can be forgotten, so tomorrow's reading never changes without a reason you can see.
 - **A web worker, for now.** A keystroke is read in about 0.4 ms (1.5 ms at the 95th percentile) for a heavy journey; record matching is the only growing cost, and the index keeps it small. The budget in *Performance: what it must be* will say if that ever changes.

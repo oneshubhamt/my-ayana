@@ -104,6 +104,23 @@ const WORK_ITEM_KINDS: readonly WorkItemKind[] = [
   "goal",
 ];
 
+/** Your corrections of the + bar, for *Learn from my corrections*: forgotten all at once, or one by one. */
+export class CorrectionRepository extends EntityRepository<
+  typeof STORES.corrections
+> {
+  constructor(database: AppDatabase) {
+    super(database, STORES.corrections);
+  }
+
+  /** Several corrections kept or let go together: all or none. */
+  replace(save: readonly DomainEntityMap["corrections"][], remove: readonly IDBValidKey[]): Promise<void> {
+    return this.database.writeAtomically([
+      ...save.map((correction) => persistedPut(STORES.corrections, correction)),
+      ...remove.map((key): AtomicWrite => ({ kind: "delete", storeName: STORES.corrections, key })),
+    ]);
+  }
+}
+
 export class WorkItemRepository extends TripScopedRepository<
   typeof STORES.workItems
 > {

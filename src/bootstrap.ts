@@ -11,6 +11,7 @@ import {
   HabitCheckInRepository,
   HabitRepository,
   InboxRepository,
+  CorrectionRepository,
   ItemRepository,
   ItineraryRepository,
   JournalRepository,
@@ -34,6 +35,7 @@ import {
   BackupService,
   ActService,
   CaptureService,
+  CorrectionService,
   ThingGrouping,
   DocumentService,
   GoalsHabitsService,
@@ -71,6 +73,7 @@ export function composeServices(themePreference: () => ThemePreference = () => k
   const tripRepository = new TripRepository(database);
   const tripAggregateRepository = new TripAggregateRepository(database);
   const inboxRepository = new InboxRepository(database);
+  const correctionRepository = new CorrectionRepository(database);
   const workItemRepository = new WorkItemRepository(database);
   const preparationRepository = new PreparationRepository(workItemRepository);
   const taskRepository = new TaskRepository(workItemRepository);
@@ -229,6 +232,7 @@ export function composeServices(themePreference: () => ThemePreference = () => k
     packing: packingService,
     library: itemLibraryService,
     grouping,
+    corrections: new CorrectionService(correctionRepository),
     money: moneyService,
     itinerary: itineraryService,
     tasks: taskService,

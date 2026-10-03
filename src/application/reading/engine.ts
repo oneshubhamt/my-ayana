@@ -2,6 +2,7 @@ import { parseAsk } from "./ask";
 import { meaningful } from "../language/text";
 import { asPrefixed, inOwnWords, newKindOffer, prefixed, remindable, reminderIn, withNewKinds } from "./explicit";
 import type { CaptureContext, CaptureIntent } from "./intent";
+import { lineShape } from "./corrections";
 import { captureAs } from "./kinds";
 import { DECISION } from "../lattice/costs";
 import { actTargets, doneByItsVerb, parseAct } from "./act";
@@ -146,6 +147,17 @@ function modelReading(text: string, context: ReaderContext): CaptureIntent {
     const { lattice, kinds, bits } = view(text, context);
     const [first, second] = kinds;
     if (!first) return { kind: "note", text };
+    // A line you corrected before reads as you kept it, the bar's own guess offered beside it.
+    const yours = context.remembered?.get(lineShape(text));
+    if (yours) {
+        const mine = kinds.find((kind) => kind.kind === yours);
+        const kept = mine ? render(text, mine, lattice, context) : captureAs(text, yours, context);
+        const linked = linksOf(lattice, kept);
+        const withLinks: CaptureIntent = linked.length ? { ...kept, links: linked } : kept;
+        if (first.kind === yours) return withLinks;
+        const { alternative: _other, ...model } = render(text, first, lattice, context);
+        return { ...withLinks, alternative: model };
+    }
     const guess = render(text, first, lattice, context);
     // A new kind the line may be (a document with its number, a journey over days) is offered when nothing closer is.
     const newKind = guess.alternative ? undefined : newKindOffer(guess, text, context);

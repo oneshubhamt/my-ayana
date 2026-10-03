@@ -1,8 +1,10 @@
 import { SHORTCUTS, shortcut, writeShortcut, type ShortcutChoice } from "../shortcut";
 import { READER_CHOICES, readerChoice, writeReaderChoice } from "../reader-choice";
 import { groupingChoice, writeGroupingChoice } from "../grouping-choice";
-import { READER_ENGINES, type CheckpointSummary, type SafetyStatus, type StorageStatus } from "../../application";
-import type { ThemePreference } from "../../domain";
+import { KIND_WORDS } from "../kinds";
+import { learningChoice, writeLearningChoice } from "../learning-choice";
+import { READER_ENGINES, isKind, type CheckpointSummary, type SafetyStatus, type StorageStatus } from "../../application";
+import type { Correction, CorrectionId, ThemePreference } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, haptic, errorMessage, formValue, html, morph } from "../dom";
 import { ago, plural } from "../format";
@@ -16,6 +18,7 @@ export class SettingsScreen implements Screen {
     private snapshots: CheckpointSummary[] = [];
     private currency = "INR";
     private storage: StorageStatus | undefined;
+    private corrections: Correction[] = [];
 
     constructor(private readonly context: ScreenContext) {}
 
@@ -32,12 +35,14 @@ export class SettingsScreen implements Screen {
     }
 
     async refresh(): Promise<void> {
-        const [status, snapshots, currency, storage] = await Promise.all([
+        const [status, snapshots, currency, storage, corrections] = await Promise.all([
             this.context.deps.safety.status(),
             this.context.deps.safety.list(),
             this.context.deps.settings.getDefaultCurrency(),
             this.context.deps.storage.check().catch((): StorageStatus => ({ databaseOk: false, persistenceStatus: "unsupported" })),
+            this.context.deps.corrections.list(),
         ]);
+        this.corrections = corrections;
         this.storage = storage;
         this.status = status;
         this.snapshots = snapshots;
@@ -90,6 +95,8 @@ export class SettingsScreen implements Screen {
                     })}
                 </div>
             </section>
+
+            ${this.learningCard()}
 
             <section class="card" aria-labelledby="grouping-title">
                 <h2 class="card__title" id="grouping-title">Grouping things</h2>
@@ -183,6 +190,41 @@ export class SettingsScreen implements Screen {
         }
     }
 
+    /**
+     * Learning from your corrections: whether it is on; what it has learned, in the bar's own words
+     * (the kinds you meant where it guessed another, and how often); the lines it remembers, each
+     * to let go; and Forget, with Undo.
+     */
+    private learningCard() {
+        const on = learningChoice();
+        const corrections = this.corrections;
+        const word = (kind: string) => (isKind(kind) ? KIND_WORDS[kind].label : kind);
+        const pairs = new Map<string, { guessed: string; kind: string; count: number }>();
+        for (const { guessed, kind } of corrections) {
+            const key = `${guessed}>${kind}`;
+            pairs.set(key, { guessed, kind, count: (pairs.get(key)?.count ?? 0) + 1 });
+        }
+        const learned = [...pairs.values()].sort((a, b) => b.count - a.count).slice(0, 4);
+        const recent = [...corrections].reverse().slice(0, 8);
+        return html`<section class="card" aria-labelledby="learning-title">
+            <h2 class="card__title" id="learning-title">Learning from your corrections</h2>
+            <p class="card__sub">When you keep a line as another kind than the bar guessed, the next line like it reads as you kept it, and the bar's guess is offered beside it. Kept on this device and in your backups; never sent anywhere.</p>
+            <div class="shortcut-options" role="radiogroup" aria-labelledby="learning-title">
+                ${[{ value: true, label: "Learn from my corrections", hint: "A line you corrected reads as you kept it next time", glyph: "sparkle" as const }, { value: false, label: "Don't learn", hint: "Every line is read the same for everyone", glyph: "edit" as const }].map((option) => html`<button class="option ${on === option.value ? "is-on" : ""}" type="button" role="radio" aria-checked="${on === option.value ? "true" : "false"}" data-act="learning" data-on="${option.value ? "yes" : "no"}">
+                    ${icon(option.glyph)}<span><strong>${option.label}</strong><small>${option.hint}</small></span>
+                </button>`)}
+            </div>
+            ${corrections.length ? html`<div class="learned" data-learned>
+                <p class="learned__sum">${on ? "" : "Kept, but not used while learning is off. "}From ${plural(corrections.length, "correction")}: ${learned.map((pair, index) => html`${index ? ", " : ""}you meant <strong>${word(pair.kind)}</strong> where it guessed ${word(pair.guessed)} ${pair.count === 1 ? "once" : `${pair.count} times`}`)}.</p>
+                <ul class="learned__list">${recent.map((correction) => html`<li class="learned__line">
+                    <span class="learned__text">${correction.text}</span><span class="learned__kind">${word(correction.kind)}</span>
+                    <button class="icon-btn icon-btn--sm" type="button" data-act="unlearn" data-id="${correction.id}" aria-label="Forget this one">${icon("close", "icon icon--xs")}</button>
+                </li>`)}</ul>
+                <button class="btn btn--soft btn--small" type="button" data-act="forget">Forget what it learned</button>
+            </div>` : on ? html`<p class="learned__sum">Nothing yet: choose another kind in the bar, or its other reading, and save.</p>` : ""}
+        </section>`;
+    }
+
     private async onClick(event: Event): Promise<void> {
         const action = closestAction(event);
         if (!action) return;
@@ -194,6 +236,23 @@ export class SettingsScreen implements Screen {
                     writeReaderChoice(action.dataset.engine === "lattice" ? "lattice" : "rules");
                     this.paint();
                     return;
+                case "learning":
+                    haptic(4);
+                    writeLearningChoice(action.dataset.on === "yes");
+                    this.paint();
+                    return;
+                case "unlearn": {
+                    const removed = await deps.corrections.remove(action.dataset.id as CorrectionId);
+                    await this.refresh();
+                    if (removed) toast(`Forgot “${removed.text}”`, { label: "Undo", run: () => void deps.corrections.restore([removed]).then(() => this.refresh()) });
+                    return;
+                }
+                case "forget": {
+                    const removed = await deps.corrections.forget();
+                    await this.refresh();
+                    if (removed.length) toast(`Forgot ${plural(removed.length, "correction")}`, { label: "Undo", run: () => void deps.corrections.restore(removed).then(() => this.refresh()) });
+                    return;
+                }
                 case "grouping":
                     haptic(4);
                     writeGroupingChoice(this.context.deps.grouping, action.dataset.on === "yes");

@@ -1,5 +1,6 @@
 import type {
   CategoryBudget,
+  Correction,
   Document,
   Encounter,
   Expense,
@@ -23,6 +24,7 @@ import type {
 export interface DomainEntityMap {
   readonly trips: Trip;
   readonly inboxItems: InboxItem;
+  readonly corrections: Correction;
   readonly workItems: WorkItem;
   readonly habits: Habit;
   readonly habitCheckIns: HabitCheckIn;

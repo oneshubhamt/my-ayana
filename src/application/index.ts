@@ -28,6 +28,7 @@ export * from "./reading/intent";
 export * from "./reading/reading";
 export * from "./reading/kinds";
 export * from "./reading/explicit";
+export * from "./reading/corrections";
 export * from "./reading/ask";
 export * from "./reading/act";
 export { latticeEngine, readByModel, readIntent, view as latticeView, type LatticeView } from "./reading/engine";

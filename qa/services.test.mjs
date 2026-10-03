@@ -615,6 +615,32 @@ describe("adding and removing", () => {
   });
 });
 
+describe("learning from your corrections", () => {
+  test("a correction is kept, oldest first; a line kept as guessed is none; one or all can be let go, and given back", async () => {
+    const app = freshApp();
+    assert.equal(await app.corrections.record({ text: "dinner 8", kind: "event", guessed: "event" }), undefined, "kept as guessed: nothing to learn");
+    await app.corrections.record({ text: "  museum   2 tomorrow ", kind: "expense", guessed: "event" });
+    await app.corrections.record({ text: "visit the fort friday", kind: "task", guessed: "event" });
+    const kept = await app.corrections.list();
+    assert.deepEqual(kept.map(({ text, kind, guessed }) => [text, kind, guessed]), [["museum 2 tomorrow", "expense", "event"], ["visit the fort friday", "task", "event"]]);
+    const one = await app.corrections.remove(kept[0].id);
+    assert.equal((await app.corrections.list()).length, 1);
+    await app.corrections.restore([one]);
+    assert.deepEqual(await app.corrections.list(), kept, "given back exactly");
+    const all = await app.corrections.forget();
+    assert.deepEqual([all.length, (await app.corrections.list()).length], [2, 0]);
+    await app.corrections.restore(all);
+    assert.deepEqual(await app.corrections.list(), kept);
+  });
+  test("only the most recent are kept", async () => {
+    const app = freshApp();
+    for (let index = 0; index < Application.MOST_CORRECTIONS + 3; index += 1) await app.corrections.record({ text: `line ${index}`, kind: "task", guessed: "event" });
+    const kept = await app.corrections.list();
+    assert.equal(kept.length, Application.MOST_CORRECTIONS);
+    assert.equal(kept[0].text, "line 3", "the oldest went first");
+  });
+});
+
 describe("what is refused", () => {
   const refusals = [
     ["a journey that ends before it starts", (app) => app.trips.create({ name: "Back", kind: "short", startDate: "2026-10-05", endDate: "2026-10-01" })],

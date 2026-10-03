@@ -2,6 +2,7 @@ import type {
     ActService,
   BackupService,
   CaptureService,
+  CorrectionService,
   DocumentService,
   GoalsHabitsService,
   PeopleService,
@@ -41,6 +42,8 @@ export interface AppDependencies {
     readonly preparation: PreparationService;
     readonly remember: RememberService;
     readonly inbox: InboxService;
+    /** Your corrections of the + bar, for *Learn from my corrections*. */
+    readonly corrections: CorrectionService;
     readonly backup: BackupService;
     readonly backupDestination: BackupDestination;
     readonly safety: SafetyNetService;

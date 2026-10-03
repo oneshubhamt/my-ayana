@@ -30,10 +30,12 @@ export interface ReaderContext extends AskContext {
     readonly meaning?: Meaning;
     /** The names of your things, so a run of things written without commas can be cut where yours end. */
     readonly things?: readonly string[];
-    /** A cost table in place of the shipped one: while learning, and with *Learn from my corrections*. */
+    /** A cost table in place of the shipped one, while learning. */
     readonly weights?: Weights;
     /** A temperature in place of the shipped one, while calibrating. */
     readonly temperature?: number;
+    /** The lines you corrected, by shape (`lineShape`), and the kind you kept each as: read so again, with *Learn from my corrections*. */
+    readonly remembered?: ReadonlyMap<string, CaptureKind>;
 }
 
 export interface ReadOptions {

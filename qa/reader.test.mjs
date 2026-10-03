@@ -481,6 +481,40 @@ describe("the laws", () => {
   });
 });
 
+// Phase 8: learning from your corrections. The lines you corrected are remembered by their shape;
+// nothing else is learned (adjusting the cost table to corrections was measured, and earned nothing).
+describe("learning from your corrections", () => {
+  const { lineShape, rememberCorrections } = Application;
+  const read = (text, remembered) => Application.settle(latticeEngine.read(text, { ...context, ...(remembered ? { remembered } : {}) }));
+  test("a line's shape is its words, numbers and days aside", () => {
+    assert.equal(lineShape("Dinner 8pm Friday!"), "dinner # @");
+    assert.equal(lineShape("dinner 9 pm monday"), "dinner # pm @");
+    assert.equal(lineShape("₹450  taxi"), "# taxi");
+    assert.equal(lineShape("rs 120 taxi"), "rs # taxi");
+  });
+  test("a line you corrected reads as you kept it, with the bar's guess beside it; other lines, and kinds no line is kept as, as before", () => {
+    const remembered = rememberCorrections([{ text: "museum 2 tomorrow", kind: "expense" }, { text: "what's next", kind: "ask" }]);
+    const again = read("museum 4 friday", remembered).intent;
+    assert.deepEqual([again.kind, again.amount, again.alternative?.kind], ["expense", 4, "event"]);
+    assert.equal(read("museum 2 tomorrow").intent.kind, "event", "without your corrections, the bar's own reading");
+    for (const line of ["dinner 8pm tomorrow", "₹450 taxi", "call the bank friday"]) assert.deepEqual(read(line, remembered), read(line), line);
+    assert.equal(remembered.size, 1, "a question or an act is never a kind a line is kept as");
+  });
+  test("corrected once, the same lines written again with other numbers and days read as you meant, and no line of another shape changes", () => {
+    const sets = labelledSets();
+    const kinds = new Set(Application.CAPTURE_KINDS);
+    const lines = Object.entries(sets).filter(([name]) => name !== "records").flatMap(([, set]) => set).filter(({ kinds: may }) => kinds.has(may[0]));
+    const kindOf = (line, remembered) => { const reading = read(line, remembered); return reading.as === "keep" ? reading.intent.kind : reading.as; };
+    const corrections = lines.filter(({ line, kinds: may }) => !may.includes(kindOf(line))).map(({ line, kinds: may }) => ({ text: line, kind: may[0] }));
+    const remembered = rememberCorrections(corrections);
+    const DAYS = { monday: "thursday", tuesday: "friday", wednesday: "saturday", thursday: "monday", friday: "tuesday", saturday: "sunday", sunday: "wednesday", today: "tomorrow", tomorrow: "today" };
+    const again = (line) => line.replace(/\d+/g, (number) => String(Number(number) + 1)).replace(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow)\b/gi, (day) => DAYS[day.toLowerCase()]);
+    const wrong = (remembered) => lines.filter(({ line, kinds: may }) => !may.includes(kindOf(again(line), remembered))).length;
+    assert.ok(wrong(remembered) <= wrong() / 4, `written again: ${wrong(remembered)} read wrong with your corrections, ${wrong()} without`);
+    for (const { line } of lines) if (!remembered.has(lineShape(line))) assert.deepEqual(read(line, remembered), read(line), line);
+  });
+});
+
 // Phase 5: the journey's records, found by spelling, sound and meaning, and the word meanings.
 describe("the records index", () => {
   const { indexRecords, slipDistance, soundKey, stem, actTargets, doneByItsVerb } = Application;
