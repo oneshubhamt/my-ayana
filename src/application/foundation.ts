@@ -25,6 +25,8 @@ export interface TextApi {
     required(value: string | null | undefined, maxLength: number, emptyMessage: string, longMessage: string, makeError: ErrorFactory, collapseWhitespace?: boolean): string;
     optional(value: string | null | undefined, maxLength: number, longMessage: string, makeError: ErrorFactory, collapseWhitespace?: boolean): string | undefined;
     key(value: string): string;
+    /** Two names in order, as a person reads them: case and accents aside. */
+    compare(a: string, b: string): number;
     assignOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void;
     setOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void;
 }
@@ -178,6 +180,9 @@ export const Text = {} as TextApi;
         return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
     }
     Text.key = key;
+    // One collator, made once: comparing with options builds a new one on every call, which a sort of hundreds of names feels.
+    const collator = new Intl.Collator(undefined, { sensitivity: "base" });
+    Text.compare = (a, b) => collator.compare(a, b);
     function assignOptional(target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void {
         if (value !== undefined)
             target[key] = value;
@@ -282,6 +287,23 @@ export function normalizeTwoDecimalCurrencyCode(value: string | null | undefined
     }
 }
 
+/**
+ * A bounded memo, the one cache: what `make` gives for a key is kept, and once `limit` keys are kept
+ * they are all let go together (the simplest bound; what is still in use is soon made again). For
+ * work asked again and again with the same answer: a line read at every keystroke, the same
+ * moment read many times over. Keys are compared as a Map compares them.
+ */
+export function memo<K, V>(limit: number): (key: K, make: () => V) => V {
+    const kept = new Map<K, V>();
+    return (key, make) => {
+        if (kept.has(key)) return kept.get(key) as V;
+        const value = make();
+        if (kept.size >= limit) kept.clear();
+        kept.set(key, value);
+        return value;
+    };
+}
+
 export const Temporal = {} as TemporalApi;
 {
     function localIsoDate(date: Date = new Date()): ISODate {
@@ -324,16 +346,9 @@ export const Temporal = {} as TemporalApi;
     }
     Temporal.startOfIsoWeek = startOfIsoWeek;
     // Building an Intl formatter is costly; the same few are reused many times per screen.
-    const formatters = new Map<string, Intl.DateTimeFormat>();
+    const formatters = memo<string, Intl.DateTimeFormat>(200);
     function formatter(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-        const key = `${locale ?? ""}|${JSON.stringify(options)}`;
-        let cached = formatters.get(key);
-        if (!cached) {
-            cached = new Intl.DateTimeFormat(locale, options);
-            if (formatters.size > 200) formatters.clear();
-            formatters.set(key, cached);
-        }
-        return cached;
+        return formatters(`${locale ?? ""}|${JSON.stringify(options)}`, () => new Intl.DateTimeFormat(locale, options));
     }
     Temporal.formatter = formatter;
     let systemZone: { readonly zone: IanaTimeZone; readonly at: number } | undefined;
@@ -363,12 +378,17 @@ export const Temporal = {} as TemporalApi;
         return normalized;
     }
     Temporal.normalizeTimeZone = normalizeTimeZone;
+    // The same moment is read many times over (each keystroke reads "now" several times), and the
+    // answer depends on nothing else, so recent answers are remembered.
+    const recentParts = memo<string, ZonedDateParts>(256);
     function zonedParts(date: Date, timeZone: string): ZonedDateParts {
-        const parts = Object.fromEntries(formatter("en-CA", {
-            timeZone: normalizeTimeZone(timeZone), year: "numeric", month: "2-digit", day: "2-digit",
-            hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
-        }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-        return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
+        return recentParts(`${date.getTime()}|${timeZone}`, () => {
+            const parts = Object.fromEntries(formatter("en-CA", {
+                timeZone: normalizeTimeZone(timeZone), year: "numeric", month: "2-digit", day: "2-digit",
+                hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+            }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+            return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
+        });
     }
     Temporal.zonedParts = zonedParts;
     function dateInTimeZone(date: Date = new Date(), timeZone: string = systemTimeZone()): ISODate {
@@ -424,12 +444,27 @@ export const Temporal = {} as TemporalApi;
     Temporal.formatTripDateTime = formatTripDateTime;
 }
 
+/**
+ * The groups a list starts with: what people carry on a trip of a few days and on a stay of
+ * months, for a family, a trek, work or a pilgrimage. Only groups with things in them are shown.
+ */
 const DEFAULT_ITEM_CATEGORIES = Object.freeze([
-    "Personal care",
     "Clothing",
-    "Electronics",
+    "Footwear",
+    "Toiletries",
     "Medicines",
-    "Books & documents",
+    "Electronics",
+    "Documents & money",
+    "Books & stationery",
+    "Food & snacks",
+    "Bedding & linen",
+    "Kitchen",
+    "Accessories",
+    "Bags & organisers",
+    "Outdoors & sport",
+    "Laundry & cleaning",
+    "Baby & kids",
+    "Gifts",
     "Miscellaneous"
 ]);
 export const ItemCategories: ItemCategoriesApi = Object.freeze({

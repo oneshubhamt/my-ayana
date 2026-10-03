@@ -176,3 +176,56 @@ describe("a journey's things", () => {
     await page.waitFor(`document.querySelector(".card__sub")?.textContent.includes("1 of 1 with you")`, "The list says so.");
   });
 });
+
+describe("grouping things for you", () => {
+  test("a list pasted into the + bar becomes one line, shows where things will go, and files each thing in its group", async () => {
+    const { page } = await thingsPage();
+    // Pasted from a notes app, one thing a line: the bar is one line, so the breaks become commas.
+    await page.evaluate(`(() => {
+      const input = document.querySelector("[data-capture-input]");
+      input.focus();
+      const data = new DataTransfer();
+      data.setData("text/plain", "crocin\\nbrush\\n- almonds");
+      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      return true;
+    })()`);
+    assert.equal(await page.evaluate(`document.querySelector("[data-capture-input]").value`), "crocin, brush, almonds", "each line break kept as a comma");
+    await page.waitFor(`["Medicines", "Toiletries", "Food & snacks"].every((group) => document.querySelector(".capture-hint__groups")?.textContent.includes(group))`, "The hint names where they will go.");
+    await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
+    await page.waitFor(`document.querySelector("[data-capture-input]").value === ""`, "The line is saved.");
+    const { items } = await page.stored();
+    const group = (name) => items.find((item) => item.name.toLowerCase() === name)?.category;
+    assert.deepEqual(["crocin", "brush", "almonds"].map(group), ["Medicines", "Toiletries", "Food & snacks"]);
+  });
+  test("an unsure group shows a faint ?, Check guesses lets you change it, and the unsorted can be sorted", async () => {
+    const { page } = await thingsPage();
+    await page.say("brush, flurbo, soap");
+    await page.say("zorbax");
+    await page.waitFor(`[...document.querySelectorAll(".token")].some((token) => /flurbo/i.test(token.textContent) && token.querySelector(".token__guess"))`, "flurbo, placed by its neighbours, shows a ?");
+    assert.equal(await page.evaluate(`[...document.querySelectorAll(".token")].filter((token) => token.querySelector(".token__guess")).map((token) => token.querySelector(".token__name").textContent.toLowerCase()).join()`), "flurbo", "only the unsure one");
+    await page.waitFor(`document.querySelector('[data-act="check-guesses"]')?.textContent.trim() === "Check 1 guess" && document.querySelector('[data-act="sort-unsorted"]')?.textContent.trim() === "Sort 1 unsorted"`, "Both offers appear, counted.");
+    await page.click('[data-act="check-guesses"]');
+    await page.sheetOpen("The guesses open.");
+    await page.evaluate(`(() => { const select = document.querySelector('dialog[open] select'); select.value = "Kitchen"; return true; })()`);
+    await page.evaluate(`document.querySelector("dialog[open] form").requestSubmit() ?? true`);
+    await page.until(async () => (await page.stored()).items.find((item) => item.name.toLowerCase() === "flurbo")?.category === "Kitchen", "The changed group is saved.");
+    const flurbo = (await page.stored()).items.find((item) => item.name.toLowerCase() === "flurbo");
+    assert.equal(flurbo.guessed, undefined, "and is yours now");
+    await page.waitFor(`!document.querySelector('[data-act="check-guesses"]')`, "Nothing left to check.");
+    // Nothing fits zorbax yet: the offer says so and changes nothing.
+    await page.click('[data-act="sort-unsorted"]');
+    await page.waitFor(`document.querySelector(".toast")?.textContent.includes("Nothing fits a group yet")`, "It says nothing fits yet.");
+  });
+  test("switched off in Settings, new things wait in Miscellaneous; a heading still files them", async () => {
+    const { page, trip } = await thingsPage();
+    await page.go("#/settings", "settings");
+    await page.click('[data-act="grouping"][data-on="no"]');
+    await page.waitFor(`document.querySelector('[data-act="grouping"][data-on="no"]')?.getAttribute("aria-checked") === "true"`, "Grouping can be switched off.");
+    await page.go(`#/trip/${trip.id}/things`, "trip-section");
+    await page.say("almonds, biscuits");
+    await page.say("Snacks: chikki");
+    const { items } = await page.stored();
+    const group = (name) => items.find((item) => item.name.toLowerCase() === name)?.category;
+    assert.deepEqual(["almonds", "biscuits", "chikki"].map(group), ["Miscellaneous", "Miscellaneous", "Snacks"]);
+  });
+});

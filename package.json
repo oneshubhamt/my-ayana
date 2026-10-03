@@ -11,7 +11,8 @@
     "qa:browser": "node --test --test-concurrency=2 qa/browser/*.mjs",
     "qa:perf": "node --test qa/perf/*.mjs",
     "qa": "npm test && npm run qa:coverage && npm run qa:browser && npm run qa:perf",
-    "qa:coverage": "node qa/coverage.mjs"
+    "qa:coverage": "node qa/coverage.mjs",
+    "qa:reader": "node qa/reader-report.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

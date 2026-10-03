@@ -32,7 +32,7 @@ export class PeopleService {
         return people.map((person) => {
             const personUsage = usage.get(person.id);
             return { person, tripCount: personUsage?.trips.size ?? 0, encounterCount: personUsage?.encounters ?? 0, itineraryCount: personUsage?.itinerary ?? 0 };
-        }).sort((a, b) => a.person.name.localeCompare(b.person.name, undefined, { sensitivity: "base" }));
+        }).sort((a, b) => Text.compare(a.person.name, b.person.name));
     }
     async create(input: PersonInput): Promise<Person> {
         const { name, details } = this.normalize(input);
@@ -53,6 +53,13 @@ export class PeopleService {
             if (!ids.includes(person.id)) ids.push(person.id);
         }
         return ids;
+    }
+    /** Someone's phone number or email, kept with them: someone known is found again, anyone new is added. */
+    async keepContact(name: string, contact: { readonly phone?: string; readonly email?: string }, detail?: string): Promise<Person> {
+        const [id] = await this.idsFor([name]);
+        const { id: _, createdAt: __, updatedAt: ___, ...kept } = await Records.require(this.people.get(id as PersonId), "Person not found.");
+        // A detail said with the number ("hotel staff") is kept as their note, unless they have one already.
+        return this.update(id as PersonId, { ...kept, ...contact, ...(detail && !kept.notes ? { notes: detail } : {}) });
     }
     async update(id: PersonId, input: PersonInput): Promise<Person> {
         const existing = await Records.require(this.people.get(id), "Person not found.");
@@ -119,7 +126,7 @@ export class DocumentService {
                 tripCount: documentUsage?.trips.size ?? 0,
                 itineraryCount: documentUsage?.itinerary ?? 0,
             };
-        }).sort((a, b) => a.document.title.localeCompare(b.document.title, undefined, { sensitivity: "base" }));
+        }).sort((a, b) => Text.compare(a.document.title, b.document.title));
     }
     async create(input: DocumentInput): Promise<Document> {
         const [normalized, lifecycle, existing] = await Promise.all([

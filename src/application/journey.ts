@@ -1,6 +1,6 @@
 import type { ISODate, ISOInstant, Item, JournalEntry, Trip, TripId, TripItem, TripItemState } from "../domain";
 import type { TripSnapshot } from "./contracts";
-import { writeThing } from "./capture";
+import { writeThing } from "./things/lines";
 import { Temporal } from "./foundation";
 import { habitStatuses, reminderWindow, selectMoneySummary, selectPacking, selectTripStatus } from "./selectors";
 import type { HabitStatus, MoneyCatalog, PackingCatalog, PackingEntry, TripStatusModel, TripTemporalStatus } from "./services/models";

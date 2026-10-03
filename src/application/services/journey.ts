@@ -1,8 +1,12 @@
 import type { InboxRepository, ItemRepository, TripItemRepository } from "../../data";
-import type { Item, Trip, TripId, TripItem, TripItemId } from "../../domain";
-import { captureAs, parseCapture, type CaptureIntent, type CaptureKind } from "../capture";
+import type { ISODate, Item, Trip, TripId, TripItem, TripItemId } from "../../domain";
+import type { Ask } from "../reading/ask";
+import { spendingCategoryOf } from "../language/money";
+import type { CaptureIntent, CaptureKind } from "../reading/intent";
+import { captureAs } from "../reading/kinds";
+import { readIntent } from "../reading/engine";
 import { Temporal } from "../foundation";
-import { selectFocusTrip, selectJourney, toggledState, type JourneyModel, type ThingsMode, type TimelineEntry } from "../journey";
+import { selectFocusTrip, selectJourney, toggledState, type ExpectedPerson, type JourneyModel, type ThingsMode, type TimelineEntry } from "../journey";
 import type { TripSnapshotLoader } from "../snapshots";
 import type { ItineraryService } from "./itinerary";
 import type { InboxService } from "./inbox";
@@ -11,7 +15,8 @@ import type { PackingService } from "./packing";
 import type { RememberService } from "./remember";
 import type { TripService } from "./trips";
 import type { GoalsHabitsService, PreparationService, TaskService } from "./work-items";
-import type { PeopleService } from "./resources";
+import type { DocumentService, PeopleService } from "./resources";
+import type { TravelService } from "./travel";
 
 export interface ShelfTrip {
     readonly trip: Trip;
@@ -27,6 +32,16 @@ export interface HomeModel {
     readonly libraryCount: number;
     readonly inboxCount: number;
 }
+
+/** What a question in the + bar is answered with, from the journey's own read model. */
+export type Answer =
+    | { readonly kind: "spent"; readonly total: number; readonly currency: string; readonly count: number; readonly on?: string; readonly day?: string; readonly categories: readonly { readonly name: string; readonly amount: number }[] }
+    | { readonly kind: "day"; readonly date: string; readonly past: boolean; readonly entries: readonly TimelineEntry[] }
+    | { readonly kind: "next"; readonly entry?: TimelineEntry }
+    | { readonly kind: "left"; readonly mode: ThingsMode; readonly names: readonly string[]; readonly total: number }
+    | { readonly kind: "owed"; readonly currency: string; readonly total: number; readonly entries: readonly { readonly title: string; readonly amount?: number; readonly dueDate?: string }[] }
+    | { readonly kind: "todo"; readonly entries: readonly TimelineEntry[] }
+    | { readonly kind: "meeting"; readonly people: readonly ExpectedPerson[] };
 
 const UNSETTLED_STATES = new Set(["packed", "with-me", "return-packed"]);
 
@@ -75,6 +90,12 @@ export class JourneyService {
         };
     }
 
+    /** Answers a question from the + bar about one journey. Nothing is changed. */
+    async answer(ask: Exclude<Ask, { kind: "go" }>, tripId: TripId, now: Date = new Date()): Promise<Answer | undefined> {
+        const journey = await this.journey(tripId, now);
+        return journey ? answerFrom(journey, ask) : undefined;
+    }
+
     /** Trips with belongings that can seed another trip, most recent first. */
     async copySources(tripId: TripId): Promise<ShelfTrip[]> {
         const [catalog, allTripItems] = await Promise.all([this.trips.catalog("all"), this.tripItems.list()]);
@@ -89,6 +110,58 @@ export class JourneyService {
     private async journeyFor(trip: Trip, now: Date, allTripItems: readonly TripItem[]): Promise<JourneyModel> {
         const snapshot = await this.loader.load(trip.id, "journey");
         return selectJourney(snapshot, trip, now, { allTripItems });
+    }
+}
+
+function answerFrom(journey: JourneyModel, ask: Exclude<Ask, { kind: "go" }>): Answer {
+    const { money } = journey;
+    switch (ask.kind) {
+        case "spent": {
+            // "on food" is a category by name, else the kind of spending ("taxis"), else words in the notes ("chai").
+            const words = ask.on?.toLocaleLowerCase();
+            const byName = words ? money.categories.find((category) => category.name.toLocaleLowerCase().startsWith(words)) : undefined;
+            const guessed = words && !byName ? spendingCategoryOf(words) : undefined;
+            const category = byName ?? (guessed ? money.categories.find((entry) => entry.name === guessed) : undefined);
+            const expenses = money.expenses.filter(({ expense, category: filed }) =>
+                (!ask.day || expense.occurredOn === ask.day)
+                && (!words || (category ? filed?.id === category.id : (expense.note ?? "").toLocaleLowerCase().includes(words))));
+            const sums = new Map<string, number>();
+            for (const { expense, category: filed } of expenses) sums.set(filed?.name ?? "Other", (sums.get(filed?.name ?? "Other") ?? 0) + expense.amount);
+            return {
+                kind: "spent",
+                total: expenses.reduce((sum, { expense }) => sum + expense.amount, 0),
+                currency: money.settings.currency,
+                count: expenses.length,
+                ...(ask.on ? { on: category?.name ?? ask.on } : {}),
+                ...(ask.day ? { day: ask.day } : {}),
+                categories: [...sums].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount),
+            };
+        }
+        case "day":
+            return {
+                kind: "day", date: ask.date, past: ask.date < journey.today,
+                entries: journey.timeline.find((group) => group.key === "day" && group.date === ask.date)?.entries ?? [],
+            };
+        case "next":
+            return { kind: "next", ...(journey.next ? { entry: journey.next } : {}) };
+        case "left":
+            return { kind: "left", mode: journey.things.mode, names: journey.things.pending.map((entry) => entry.item.name), total: journey.things.total };
+        case "owed": {
+            const open = money.payables.filter(({ payable }) => !payable.paid);
+            return {
+                kind: "owed", currency: money.settings.currency,
+                total: open.reduce((sum, { payable }) => sum + (payable.amount ?? 0), 0),
+                entries: open.map(({ payable }) => ({ title: payable.title, ...(payable.amount !== undefined ? { amount: payable.amount } : {}), ...(payable.dueDate ? { dueDate: payable.dueDate } : {}) })),
+            };
+        }
+        case "todo": {
+            const seen = new Set<string>();
+            const entries = journey.timeline.flatMap((group) => group.entries)
+                .filter((entry) => (entry.kind === "task" || entry.kind === "prep") && !entry.done && !seen.has(entry.id) && seen.add(entry.id));
+            return { kind: "todo", entries };
+        }
+        case "meeting":
+            return { kind: "meeting", people: journey.glance.company.expected };
     }
 }
 
@@ -116,19 +189,45 @@ export class CaptureService {
         private readonly preparation: PreparationService,
         private readonly remember: RememberService,
         private readonly inbox: InboxService,
-        private readonly goalsHabits: Pick<GoalsHabitsService, "createGoal" | "createHabit">,
-        private readonly people: Pick<PeopleService, "idsFor">,
+        private readonly goalsHabits: Pick<GoalsHabitsService, "createGoal" | "createHabit" | "catalog">,
+        private readonly people: Pick<PeopleService, "idsFor" | "keepContact">,
+        private readonly documents: Pick<DocumentService, "create">,
+        private readonly travel: Pick<TravelService, "setHabitSatisfied">,
     ) {}
 
     async understand(text: string, tripId: TripId | undefined, kind?: CaptureKind, now: Date = new Date()): Promise<CaptureIntent | undefined> {
         const trip = tripId ? await this.trips.get(tripId) : undefined;
-        const context = { now, timeZone: trip?.timeZone ?? Temporal.systemTimeZone() };
+        const habits = trip ? (await this.goalsHabits.catalog(trip.id)).habits.map((habit) => habit.title) : [];
+        const context = { now, timeZone: trip?.timeZone ?? Temporal.systemTimeZone(), ...(trip ? { habits } : { noJourney: true }) };
         if (!text.trim()) return undefined;
-        return kind ? captureAs(text, kind, context) : parseCapture(text, context);
+        return kind ? captureAs(text, kind, context) : readIntent(text, context);
     }
 
     async save(intent: CaptureIntent, tripId: TripId | undefined, original: string, now: Date = new Date()): Promise<CaptureOutcome> {
         const trip = tripId ? await this.trips.get(tripId) : undefined;
+        if (intent.kind === "journey") {
+            const timeZone = Temporal.systemTimeZone();
+            const startDate = intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, timeZone);
+            const endDate = intent.until ?? startDate;
+            const created = await this.trips.create({
+                name: intent.text, startDate, endDate, timeZone,
+                kind: Temporal.dayDistance(startDate, endDate) > 30 ? "extended" : "short",
+            });
+            await this.packing.addEssentials(created.id);
+            return { kind: "journey", label: `New journey · ${created.name}`, tripId: created.id };
+        }
+        if (intent.kind === "document") {
+            // A passport or an insurance outlives any journey; a ticket or a booking belongs to the one in view.
+            const kind = intent.documentKind ?? "other";
+            const reusable = !trip || kind === "passport" || kind === "insurance" || kind === "permit";
+            await this.documents.create({
+                title: intent.text, kind,
+                ...(reusable ? { reusable: true } : { reusable: false, tripId: trip.id }),
+                ...(intent.reference ? { referenceNumber: intent.reference } : {}),
+                ...(intent.expires ? { notes: `Expires ${intent.expires}` } : {}),
+            });
+            return { kind: "document", label: `Document · ${intent.text}`, ...(reusable ? {} : { tripId: trip.id }) };
+        }
         if (!trip) {
             if (intent.kind === "thing") {
                 const drafts = intent.items ?? [{ name: intent.text, ...(intent.category ? { category: intent.category } : {}) }];
@@ -162,6 +261,11 @@ export class CaptureService {
                 return { kind: "thing", label: `${parts}${where}`, tripId: trip.id };
             }
             case "expense":
+                if (intent.budget) {
+                    const { settings } = await this.money.catalog(trip.id, now);
+                    await this.money.saveSettings(trip.id, { currency: settings.currency, budgetAmount: intent.amount ?? 0 });
+                    return { kind: "expense", label: "Budget set", tripId: trip.id };
+                }
                 if (intent.planned) {
                     await this.money.createPayable(trip.id, {
                         title: intent.text,
@@ -171,7 +275,7 @@ export class CaptureService {
                     return { kind: "expense", label: `To pay · ${intent.text}`, tripId: trip.id };
                 }
                 await this.money.createExpense(trip.id, {
-                    amount: intent.amount ?? 0, note: intent.text, occurredOn: Temporal.dateInTimeZone(now, trip.timeZone),
+                    amount: intent.amount ?? 0, note: intent.text, occurredOn: intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, trip.timeZone),
                     ...(intent.category ? { categoryName: intent.category } : {}),
                 });
                 return { kind: "expense", label: `Spent · ${intent.text}`, tripId: trip.id };
@@ -182,6 +286,7 @@ export class CaptureService {
                     startsAtLocal: intent.when ?? defaultWhen(trip, now),
                     allDay: !intent.hasTime,
                     ...(intent.until ? { endDate: intent.until } : {}),
+                    ...(intent.remind && intent.hasTime ? { reminderMinutesBefore: intent.remind } : {}),
                 });
                 return { kind: "event", label: `Planned · ${intent.text}`, tripId: trip.id };
             case "task":
@@ -195,6 +300,12 @@ export class CaptureService {
                 await this.remember.createJournalEntry(trip.id, { type: "note", content: intent.text });
                 return { kind: "note", label: "Note kept", tripId: trip.id };
             case "rhythm":
+                if (intent.checkIn) {
+                    const { habits } = await this.goalsHabits.catalog(trip.id);
+                    const habit = habits.find((entry) => entry.title === intent.text) ?? await this.goalsHabits.createHabit(trip.id, { title: intent.text, cadence: "flexible" });
+                    await this.travel.setHabitSatisfied(habit.id, trip.id, (intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, trip.timeZone)) as ISODate, true);
+                    return { kind: "rhythm", label: `Kept · ${habit.title}`, tripId: trip.id };
+                }
                 if (intent.cadence && intent.cadence !== "flexible") {
                     await this.goalsHabits.createHabit(trip.id, { title: intent.text, cadence: intent.cadence });
                     return { kind: "rhythm", label: `A ${intent.cadence} habit · ${intent.text}`, tripId: trip.id };
@@ -202,13 +313,21 @@ export class CaptureService {
                 await this.goalsHabits.createGoal(trip.id, { title: intent.text });
                 return { kind: "rhythm", label: `An intention · ${intent.text}`, tripId: trip.id };
             case "person": {
+                if (intent.visited) {
+                    await this.remember.createPlaceVisit(trip.id, { name: intent.place ?? intent.text, ...(intent.when ? { occurredAtLocal: intent.when } : {}) });
+                    return { kind: "person", label: `Visited ${intent.place ?? intent.text}`, tripId: trip.id };
+                }
                 const names = intent.names?.length ? intent.names : [intent.text];
+                const contact = { ...(intent.phone ? { phone: intent.phone } : {}), ...(intent.email ? { email: intent.email } : {}) };
+                if (intent.phone || intent.email) await this.people.keepContact(names[0] ?? intent.text, contact, intent.contactOnly ? intent.detail : undefined);
+                if (intent.contactOnly) return { kind: "person", label: `${names[0] ?? intent.text}: ${[intent.phone, intent.email].filter(Boolean).join(", ")}`, tripId: trip.id };
                 if (!intent.expected) {
                     for (const name of names) {
                         await this.remember.createEncounter(trip.id, {
                             name,
                             ...(intent.place ? { place: intent.place } : {}),
                             ...(intent.detail ? { context: intent.detail } : {}),
+                            ...(intent.when ? { occurredAtLocal: intent.when } : {}),
                         });
                     }
                     return { kind: "person", label: `Met ${names.join(" and ")}`, tripId: trip.id };
@@ -223,6 +342,7 @@ export class CaptureService {
                     personIds,
                     ...(intent.place ? { location: intent.place } : {}),
                     ...(intent.detail ? { notes: intent.detail } : {}),
+                    ...(intent.remind && intent.hasTime ? { reminderMinutesBefore: intent.remind } : {}),
                 });
                 return { kind: "person", label: `Expecting ${names.join(" and ")}`, tripId: trip.id };
             }

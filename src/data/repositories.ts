@@ -104,6 +104,23 @@ const WORK_ITEM_KINDS: readonly WorkItemKind[] = [
   "goal",
 ];
 
+/** Your corrections of the + bar, for *Learn from my corrections*: forgotten all at once, or one by one. */
+export class CorrectionRepository extends EntityRepository<
+  typeof STORES.corrections
+> {
+  constructor(database: AppDatabase) {
+    super(database, STORES.corrections);
+  }
+
+  /** Several corrections kept or let go together: all or none. */
+  replace(save: readonly DomainEntityMap["corrections"][], remove: readonly IDBValidKey[]): Promise<void> {
+    return this.database.writeAtomically([
+      ...save.map((correction) => persistedPut(STORES.corrections, correction)),
+      ...remove.map((key): AtomicWrite => ({ kind: "delete", storeName: STORES.corrections, key })),
+    ]);
+  }
+}
+
 export class WorkItemRepository extends TripScopedRepository<
   typeof STORES.workItems
 > {
@@ -476,6 +493,21 @@ export class ExpenseRepository extends TripScopedRepository<
     );
   }
 
+  /** Spending put back as it was, with its category if that went with it, and its links to plans and payments. */
+  restoreWithReferences(
+    expense: Expense,
+    category: ExpenseCategory | undefined,
+    itineraryEvents: readonly ItineraryEvent[],
+    payables: readonly Payable[],
+  ): Promise<void> {
+    return this.database.writeAtomically([
+      ...(category ? [persistedPut(STORES.expenseCategories, category)] : []),
+      persistedPut(STORES.expenses, expense),
+      ...itineraryEvents.map((event): AtomicWrite => persistedPut(STORES.itineraryEvents, event)),
+      ...payables.map((payable): AtomicWrite => persistedPut(STORES.payables, payable)),
+    ]);
+  }
+
   deleteWithReferenceUpdates(
     id: ExpenseId,
     itineraryEvents: readonly ItineraryEvent[],
@@ -509,6 +541,14 @@ export class PayableRepository extends TripScopedRepository<
         categoryId,
       ),
     );
+  }
+
+  /** Money to pay put back as it was, with its category if that went with it. */
+  restore(payable: Payable, category: ExpenseCategory | undefined): Promise<void> {
+    return this.database.writeAtomically([
+      ...(category ? [persistedPut(STORES.expenseCategories, category)] : []),
+      persistedPut(STORES.payables, payable),
+    ]);
   }
 
   savePaidWithExpense(payable: Payable, expense: Expense): Promise<void> {

@@ -1,4 +1,4 @@
-import { Temporal, guessDocumentKind, parseCapture, type InboxCatalog, type InboxDestination } from "../../application";
+import { Temporal, guessDocumentKind, readIntent, type InboxCatalog, type InboxDestination } from "../../application";
 import type { HabitCadence, InboxItemId, TripId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, errorMessage, formValue, haptic, html, morph, type SafeHtml } from "../dom";
@@ -64,7 +64,7 @@ export class InboxScreen implements Screen {
     private organize(id: InboxItemId, content: string): void {
         const trips = this.catalog?.trips ?? [];
         let tripId = trips[0]?.id;
-        const guess = parseCapture(content, { now: new Date(), timeZone: trips[0]?.timeZone ?? Temporal.systemTimeZone() });
+        const guess = readIntent(content, { now: new Date(), timeZone: trips[0]?.timeZone ?? Temporal.systemTimeZone() });
         const fromKind: Record<string, InboxDestination> = { thing: "packing", task: "task", event: "itinerary", expense: "expense", note: "note" };
         let destination: InboxDestination = guess?.beforeTrip ? "preparation" : fromKind[guess?.kind ?? "note"] ?? "note";
         let cadence: HabitCadence = "flexible";

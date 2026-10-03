@@ -79,6 +79,56 @@ describe("keeping your data", () => {
     await page.waitFor(`document.documentElement.dataset.theme === "dark"`, "It stays chosen.");
   });
 
+  test("Settings chooses the engine that reads the + bar, and the bar reads with it", async () => {
+    const page = await pages.open();
+    const { data, trip } = await away();
+    await page.seed(data, "#/settings", "settings");
+    await page.waitFor(`document.querySelector('[data-act="reader"][data-engine="lattice"]')?.getAttribute("aria-checked") === "true"`, "The lattice reads the bar at first.");
+    await page.go(`#/trip/${trip.id}`, "trip");
+    await page.type("hike to the waterfall tomorrow");
+    await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Plan?" && document.querySelector(".capture-hint__or")?.dataset.kind === "task"`, "Not sure, it asks: a plan, or a to-do.");
+    await page.type("₹450 taxi");
+    await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Spend" && !document.querySelector(".capture-hint__or")`, "Sure, it states it, with nothing else offered.");
+    await page.go("#/settings", "settings");
+    await page.click('[data-act="reader"][data-engine="rules"]');
+    await page.waitFor(`document.querySelector('[data-act="reader"][data-engine="rules"]')?.getAttribute("aria-checked") === "true"`, "The first reader can still be chosen while it is retired.");
+    await page.go(`#/trip/${trip.id}`, "trip");
+    await page.type("hike to the waterfall tomorrow");
+    await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Plan" && !document.querySelector(".capture-hint__or")`, "It reads with its rules: a plan, stated.");
+  });
+
+  test("learning from your corrections: a line kept as another kind is remembered, shown in Settings, and forgotten with Undo", async () => {
+    const page = await pages.open();
+    const { data, trip } = await away();
+    await page.seed(data, "#/settings", "settings");
+    await page.waitFor(`document.querySelector('[data-act="learning"][data-on="no"]')?.getAttribute("aria-checked") === "true"`, "Learning is off at first.");
+    await page.click('[data-act="learning"][data-on="yes"]');
+    await page.go(`#/trip/${trip.id}`, "trip");
+    await page.type("museum 2 tomorrow");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "event"`, "The bar reads a plan at two.");
+    await page.click('[data-act="kind"][data-kind="expense"]');
+    await page.evaluate(`document.querySelector("[data-capture]").requestSubmit() ?? true`);
+    await page.until(async () => (await page.stored()).corrections?.length === 1, "The correction is kept.");
+    await page.type("museum 4 friday");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "expense" && document.querySelector(".capture-hint__or")?.dataset.kind === "event"`, "A line of the same shape reads as it was kept, the plan offered beside it.");
+    await page.go("#/settings", "settings");
+    await page.waitFor(`document.querySelector("[data-learned]")?.textContent.includes("museum 2 tomorrow")`, "Settings shows what it learned.");
+    await page.click('[data-act="forget"]');
+    await page.waitFor(`!document.querySelector("[data-learned]")`, "Forgotten.");
+    await page.click([".toast button", "Undo"]);
+    await page.waitFor(`document.querySelector("[data-learned]")?.textContent.includes("museum 2 tomorrow")`, "And given back with Undo.");
+  });
+
+  test("acts find your records by spelling and by meaning", async () => {
+    const page = await pages.open();
+    const { data, trip } = await away();
+    await page.seed(data, `#/trip/${trip.id}`, "trip");
+    await page.type("packed phone chargr");
+    await page.waitFor(`document.querySelector(".capture-hint")?.textContent.includes("Phone charger")`, "A slip still finds the phone charger, with what packing it changes.");
+    await page.type("the cab was 500");
+    await page.waitFor(`document.querySelector(".capture-hint")?.textContent.includes("Taxi")`, "The word meanings load, and the cab is the taxi spent.");
+  });
+
   test("an unknown link recovers to home", async () => {
     const page = await pages.open();
     await page.go("#/", "home");

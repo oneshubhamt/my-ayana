@@ -88,3 +88,34 @@ test("the app still opens straight from index.html", () => {
   assert.ok(html.includes('<script src="app.js" defer></script>'), "index.html loads the local bundle");
   assert.ok(!/https?:\/\//.test(html.replace(/<!--[\s\S]*?-->/g, "")), "index.html loads nothing from the network");
 });
+
+test("the first reader is isolated: only the engines' registry (and the tests' exports) name it, so removing it is removing its folder", () => {
+  const registries = new Set(["src/qa-exports.ts", "src/application/reading/engines.ts"]);
+  for (const { file, text } of sources) {
+    if (file.startsWith("src/application/rules/") || registries.has(file)) continue;
+    for (const specifier of importsOf(text)) {
+      if (!specifier.startsWith(".")) continue;
+      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier));
+      assert.ok(!resolved.startsWith("src/application/rules"), `${file} imports the first reader (${specifier})`);
+    }
+    assert.ok(!/\b(?:parseCapture|rulesEngine)\b/.test(text), `${file} names the first reader`);
+  }
+});
+
+test("the reader's layers build on the ones below: language, then things and records, the lattice, the reading", () => {
+  // A module may use its own layer and those below; types may be named from anywhere (the lattice
+  // speaks the reading's kinds), and only the engine registry names the first reader's layer.
+  const RANK = { language: 0, things: 1, records: 1, lattice: 2, reading: 3, rules: 4 };
+  const layerIn = (file) => /^src\/application\/(language|things|records|lattice|reading|rules)\//.exec(file)?.[1];
+  for (const { file, text } of sources) {
+    const own = layerIn(file);
+    if (!own || file === "src/application/reading/engines.ts") continue;
+    for (const match of text.matchAll(/^import\s+(type\s+)?[^;]*?from\s+"([^"]+)"/gm)) {
+      const [, typeOnly, specifier] = match;
+      if (typeOnly || !specifier.startsWith(".")) continue;
+      const other = layerIn(path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier)));
+      if (!other || other === own) continue;
+      assert.ok(RANK[other] < RANK[own], `${file} (${own}) uses ${specifier} (${other}): a layer uses only those below it`);
+    }
+  }
+});

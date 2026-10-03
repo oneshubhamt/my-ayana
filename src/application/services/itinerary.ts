@@ -65,6 +65,23 @@ export class ItineraryService {
     delete(id: ItineraryEventId): Promise<void> {
         return this.itineraryRepository.delete(id);
     }
+    /** Puts a removed plan back exactly as it was, for undo. */
+    async restore(event: ItineraryEvent): Promise<void> {
+        await this.itineraryRepository.save(event);
+    }
+    /** Moves a plan to another day or time and nothing else; a plan over several days keeps its length. */
+    async reschedule(id: ItineraryEventId, startsAtLocal: string, allDay: boolean): Promise<ItineraryEvent> {
+        const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
+        const trip = await Records.require(this.tripRepository.get(existing.tripId), "Trip not found.");
+        const zone = existing.timeZone ?? trip.timeZone ?? Temporal.systemTimeZone();
+        const fail = (message: string) => new ItineraryValidationError(message);
+        const startsAt = Dates.localDateTimeToIso(allDay ? `${startsAtLocal.slice(0, 10)}T00:00` : startsAtLocal, zone, "Add when it happens.", "Choose a valid date and time.", fail);
+        const shift = Temporal.dayDistance(Temporal.dateInTimeZone(new Date(existing.startsAt), zone), Temporal.dateInTimeZone(new Date(startsAt), zone));
+        const endDate = existing.endDate ? Temporal.addDays(existing.endDate, shift) as ISODate : undefined;
+        const next = Records.patch(existing, { startsAt, allDay: allDay || undefined, endDate, updatedAt: Records.now() });
+        await this.itineraryRepository.save(next);
+        return next;
+    }
     async setCompleted(id: ItineraryEventId, completed: boolean): Promise<ItineraryEvent> {
         const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
         if (Boolean(existing.completed) === completed)

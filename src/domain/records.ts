@@ -1,5 +1,6 @@
 import type {
   CategoryBudgetId,
+  CorrectionId,
   DocumentId,
   EncounterId,
   ExpenseCategoryId,
@@ -51,6 +52,20 @@ export interface InboxItem extends TimestampedRecord {
   readonly content: string;
 }
 
+/**
+ * A line the + bar read as one kind and you kept as another, kept for *Learn from my corrections*:
+ * the next line of its shape reads as you kept it.
+ */
+export interface Correction {
+  readonly id: CorrectionId;
+  readonly text: string;
+  /** The kind you kept the line as. */
+  readonly kind: string;
+  /** The kind the bar guessed. */
+  readonly guessed: string;
+  readonly createdAt: ISOInstant;
+}
+
 interface WorkItemBase extends TimestampedRecord {
   readonly id: WorkItemId;
   readonly tripId: TripId;
@@ -100,6 +115,8 @@ export interface Item extends TimestampedRecord {
   readonly essential?: boolean;
   /** Quantity used when the item is added to a trip. */
   readonly defaultQuantity?: number;
+  /** Its group was guessed and not yet confirmed (shown with a "?"), or none fitted: until you move or confirm it. */
+  readonly guessed?: boolean;
 }
 
 export interface TripItem extends TimestampedRecord {
