@@ -66,7 +66,6 @@ The kinds of thing in a traveller's world that have an identity of their own (de
 | **Note** | The journal: a note, a decision, a reflection, the final reflection. A note with no journey is in the **inbox** | its journey, or nothing | `journalEntries`, `inboxItems` |
 | **File** | A photo, a scan, a PDF: its bytes in OPFS, this record describing them (name, type, size, checksum) | nothing | (new) |
 | **Position** | Where the phone was, when: the latest one now, the trail later | its journey | part of `tripWhereabouts` |
-| **Correction** | A line the + bar read as one kind and you kept as another | nothing | `corrections` |
 
 **A bag is a thing.** Your cabin bag is in your library like your charger. On a journey, a carried thing can be *in* a carried bag, and the bag itself is carried, packed and brought home like anything else. Nothing marks a thing as a bag: it is one because things are in it, so a pouch or a box works the same way.
 
@@ -137,6 +136,39 @@ The kinds (§3) and the roles (§4) form a **typed schema**: each kind is an obj
 
 So the reader and the data share one vocabulary: **the schema of kinds and roles is written once, and both use it.** A reading the reader composes ("dinner with Ravi at Mango Tree") is a small diagram of a record and its links; saving it writes that diagram. Whatever mathematics the reader grows into (sheaves gluing local meanings, operads composing several inputs, tensors carrying multi-way relations), what it produces lands as records and typed links, which this shape holds without change. The mathematics must still earn its place by measurement, as PARSER.md requires of every candidate.
 
+### Ready for the reader's mathematics
+
+The experimental reader Ω is built much later, once the app is mature; the data is shaped now so that it can arrive without reshaping anything. What it needs from the data:
+
+- **Observations, not only conclusions** (PARSER.md: *reuse observations, not conclusions*). Every reading the + bar makes is kept as an **observation**: the line as typed, when, the engine and its version, the reading chosen, the runner-up and how sure it was (entropy, margin), and what you did with it (kept, changed the kind, picked the other reading, undid it). Corrections become one case of this. Learning, calibration (conformal sets), Bayesian updating and every blind comparison between engines need exactly this record of what was read and what was meant; it cannot be rebuilt afterwards.
+- **Where each record and link came from:** made by you, suggested by the reader, or brought in from another device. A link the reader suggests can be shown as a suggestion and confirmed with a tap.
+- **A record of changes:** each change to a record or link (what, when, by whom: you, the reader, sync) appended, compacted over time. It serves the reader's learning (how you correct things), sync (combining checkpoints), undo, and any later study of how a journey unfolds over time.
+- **The schema as data** (*The shape is a category*): kinds, roles, which kinds each role joins, and each kind's facets, versioned, in one module both the data layer and the reader import. A later change of schema is then a map between schemas (in categorical terms, a functor: Spivak's data migrations), not hand-written conversion.
+- **Everything learned is derived:** vectors, embeddings, graph spectra, per-person statistics live in memory or a rebuildable cache, never as your data, and each names what it is rebuilt from (Study Director's lesson).
+
+These add one store to §6: **`events`**, append-only, holding observations and changes (corrections included). The design stays a graph in `records` and `links`, with `settings` and `events` beside it.
+
+### Mathematics proposed for Ω
+
+Additions to PARSER.md's Part 5.2 (on `claude/experimental-parser`), each with its job and what it reads from the data. Like every candidate there, each must earn its place by measurement.
+
+| Mathematics | Job in Ayana | Reads |
+|---|---|---|
+| **DisCoCat / DisCoCirc** (Coecke and others: categorical compositional distributional semantics) | The established meeting point of Ω's category theory and tensors: grammar as a category, meanings as tensors, composition as tensor contraction along the grammar's diagram. The natural backbone for Ω6, rather than inventing one | observations; the schema |
+| **String diagrams** | The working notation for Ω's typed compositions: a reading drawn as a diagram, which is also its explanation (*explainability is a proof object*) | the schema |
+| **Lenses and optics** | Two-way maps between a line and its records: editing the plan's time rewrites what the line meant; a correction updates both. The categorical account of "the screen and the data agree" | records; changes |
+| **Polynomial functors** (Spivak and Niu) | The + bar as an interactive system: what it shows, what you answer, how a question narrows to a decision. A principled model of asking ("Plan?") | observations |
+| **Markov categories** (Fritz) | Probability that composes along the same diagrams as meaning: Ω7's Bayesian inference stated categorically, so uncertainty travels through a composed reading | observations |
+| **Cellular sheaves and sheaf Laplacians** (Hansen and Ghrist) | Sheaves over the record graph, not only over a line: checking that what records say agrees across links (a plan at one place, a moment from it at another), and spreading context along links | records; links |
+| **E-graphs and equality saturation** | Holding every equivalent reading of a line compactly, and choosing among them by cost: a practical step before homotopy type theory for "these parses mean the same" | the schema |
+| **Hypergraphs and simplicial complexes** | A moment with three people at a place is one relation among five, not ten pairs. Topological learning on such higher-order relations (the record is the hyperedge; its links are its members) | records; links |
+| **Box and hyperbolic embeddings** | Containment and hierarchy as geometry: a temple inside Hampi inside Karnataka, a charger in a bag, a thing's group | links (*in*) |
+| **Gromov–Wasserstein transport** | Matching the shape of what a line says (who, where, what, when) to the shape of your records, not only word to word | records; links |
+| **Hawkes processes and Gaussian processes on time** | Your rhythms: when you tend to spend, plan, write; which habits hold. Gentle predictions ("dinner around 8?") and better guesses of the day and time a line means | changes; records |
+| **Conformal risk control** | Asking only when needed, with a guaranteed bound on how often a silent guess is wrong | observations |
+| **Minimum description length** | Learning new phrasings from your corrections only when they truly compress what you write, so one-off lines teach nothing | observations |
+| **Formal concept analysis** | Discovering groups of things (and of places, of plans) from what they share, as a lattice of concepts: groups for packing, kinds of places | records; links |
+
 ## 5. A graph database?
 
 The data is a graph, so the question is right. The answer proposed is **a graph model, kept in an ordinary database**, not a graph database engine:
@@ -159,12 +191,13 @@ The repositories keep the engine behind one boundary, so moving to SQLite later 
 
 ## 6. The shape on the phone
 
-**Three stores in one database,** instead of twenty-two:
+**Four stores in one database,** instead of twenty-two:
 
 | Store | Holds | Key | Indexes |
 |---|---|---|---|
 | **`records`** | Every record of every kind | `id` | by owner (`[owner, kind]`): a journey's records in one read; by kind; by kind and day, for what needs a date order |
 | **`links`** | Every link | `[from, role, to]`: one link of a role between two records, never two | by target (`[to, role]`): what points here |
+| **`events`** | Observations of the reader and changes to records and links, appended (§4, *Ready for the reader's mathematics*) | `id` (time-ordered) | by subject (`[subject]`); by type |
 | **`settings`** | The few settings that travel with you (theme, sky look, moon names, default currency, the shortcut, the reader, grouping, learning) | `key` | none |
 
 - **Ids** are UUID version 7: unique on any device, sortable by when they were made. A record that must be unique by meaning gets an id made from it (a day kept is `habitId/2026-09-30`), so a duplicate cannot be written.
@@ -172,8 +205,8 @@ The repositories keep the engine behind one boundary, so moving to SQLite later 
 - **A journey opens in one read:** its records by owner, then the links touching them, then the library records they point at. The read model and everything shown are worked out from that, as today.
 - **Deleting** a record deletes what belongs to it and every link touching any of them, in one transaction.
 - **Search** (the + bar's index) and the read models stay in memory, rebuilt from the stores.
-- **Corrections** (what the reader learned) are records of their own kind, owned by nothing.
-- **Every record and link** carries when it last changed, and a deletion is remembered (which record, when) for combining checkpoints from several devices later (§8).
+- **Corrections** are observations in `events`, not records of their own.
+- **Every record and link** carries when it last changed and who made it (you, the reader, another device), and a deletion is remembered (which record, when) for combining checkpoints from several devices later (§8).
 
 ## 7. Every place data lives
 
@@ -181,14 +214,14 @@ One registry, checked by a test (Study Director's lesson), naming every surface 
 
 | Surface | Authority | Holds |
 |---|---|---|
-| IndexedDB `ayana`: `records`, `links`, `settings` | **Your data** | Everything you write, and the settings that travel |
+| IndexedDB `ayana`: `records`, `links`, `settings`, `events` | **Your data** | Everything you write, the settings that travel, and what the reader observed and what changed |
 | IndexedDB `ayana-checkpoints` | **Recovery** | Up to 12 whole copies, at idle moments |
 | localStorage | **This phone only** | Tips seen, location asked and on, and a copy of the theme for the first paint (a mirror of `settings`) |
 | sessionStorage | **This tab only** | Where the next screen opens |
 | Memory | **Worked out** | Read models, the sky, search, the hero's pictures |
 | Files with the app; later the world file (Cache Storage or OPFS) | **The same for everyone** | `app.js`, word meanings, fonts; land facts and the world's places |
 | OPFS (later) | **Your data, as bytes** | Photos and scans, described by records |
-| Backup file | **A copy you keep** | `records`, `links`, `settings` |
+| Backup file | **A copy you keep** | `records`, `links`, `settings`, `events` |
 
 ## 8. What it leaves room for
 
@@ -221,7 +254,7 @@ One registry, checked by a test (Study Director's lesson), naming every surface 
 Agreed on 4 October 2026, or defaults taken where the answer was left to judgement (marked *default*):
 
 - **From Study Director, taken:** one registry of every storage surface, checked by a test; a versioned schema and codec per kind of record; preferences in the database, travelling with backups, with a disposable copy in localStorage only for the first paint, and device-only choices (tips seen, location asked and on) staying in localStorage, as Study Director does; file bytes in OPFS with their description in IndexedDB. Its mistakes (§2) are avoided.
-- **A graph, kept in IndexedDB,** in three stores: `records`, `links`, `settings` (§6). One `records` store for every kind is deliberate: a journey opens in one read, and a link can point at any record. IndexedDB does not check links itself; the one write path does (§4's rules), so nothing can be written around it.
+- **A graph, kept in IndexedDB,** in `records` and `links`, with `settings` and an append-only `events` store beside them (§6). One `records` store for every kind is deliberate: a journey opens in one read, and a link can point at any record. IndexedDB does not check links itself; the one write path does (§4's rules), so nothing can be written around it.
 - **Links are optional,** and deleting a record never deletes what it links to (§4).
 - **One way to write each thing:** no free-text places, people or things in any record.
 - **Intentions** are a kind of task (until question 2 in §9 is decided).
