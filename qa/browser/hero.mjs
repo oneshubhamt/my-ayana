@@ -28,6 +28,37 @@ describe("the living sky", () => {
     assert.match(await page.evaluate(`document.querySelector(".hero .visually-hidden").textContent`), /^The sky over Kolkata now: daylight, the sun \d+° high/);
   });
 
+  test("the picture arrives in turns, on the app's beat, every time; with reduced motion it comes whole", async () => {
+    const { page, trip } = await journeyPage();
+    // which layers are drawn, the moment the journey page arrives and after its arrival has come to rest
+    const arriving = `(async () => {
+      location.hash = "#/trip/${trip.id}";
+      await new Promise((resolve) => { const look = () => document.querySelector('[data-screen="trip"] .hero') ? resolve() : requestAnimationFrame(look); look(); });
+      const shown = () => [...document.querySelectorAll(".hero .hero__layer")].filter((layer) => getComputedStyle(layer).display !== "none").length;
+      const first = shown(), all = document.querySelectorAll(".hero .hero__layer").length;
+      await new Promise((resolve) => setTimeout(resolve, 1400));
+      return { first, later: shown(), all };
+    })()`;
+    // moving within the app, as a person does, so the picture is kept between screens
+    const toThings = async () => {
+      await page.evaluate(`(location.hash = "#/trip/${trip.id}/things", true)`);
+      await page.waitFor(`document.querySelector('[data-screen="trip-section"]') && !document.querySelector('[data-screen="trip"]')`, "Things is on screen.");
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    };
+    await toThings();
+    const once = await page.evaluate(arriving);
+    assert.equal(once.first, 0, "the screen's first frame shows only the sky's colours behind the hero");
+    assert.equal(once.later, once.all, "every layer has come once the arrival is over");
+    assert.ok(once.all >= 5, "the picture is in layers");
+    // back again: the kept picture arrives the same way
+    await toThings();
+    assert.deepEqual(await page.evaluate(arriving), once);
+    await page.motion(false);
+    await toThings();
+    await page.evaluate(`(location.hash = "#/trip/${trip.id}", true)`);
+    await page.waitFor(`(() => { const layers = [...document.querySelectorAll('[data-screen="trip"] .hero .hero__layer')]; return layers.length > 0 && layers.every((layer) => getComputedStyle(layer).display !== "none"); })()`, "With reduced motion, the picture comes whole.");
+  });
+
   test("the sun opens its card, which takes the focus; Escape closes it and gives the focus back", async () => {
     const { page } = await journeyPage();
     await page.evaluate(`(() => { const sun = document.querySelector('.hero [data-hero-act="sun"]'); sun.focus(); sun.click(); return true; })()`);

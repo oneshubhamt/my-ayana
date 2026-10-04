@@ -27,9 +27,9 @@
 | `browser/data.mjs` | Reload, a backup file saved and restored, going back to a snapshot, Settings, unknown links |
 | `browser/devices.mjs` | Every main page fits phone, tablet and desktop; every control on every screen and sheet has a name; wider layouts; touch, mouse and keyboard; the shortcut |
 | `browser/motion.mjs` | Motion that explains: a tick springs (and only a tick), moves settle with a slight overshoot, a journey's cards arrive the first time it is entered from Home and within the page transition; none of it with reduced motion |
-| `browser/hero.mjs` | The hero: the sun and markers as buttons that say what they open, the sun's card by touch and keyboard (focus in, Escape, focus back), a marker opening its day, the fold into the slim card, the living and simpler skies chosen in Settings |
+| `browser/hero.mjs` | The hero: its arrival in turns on the app's beat (a kept picture too; whole with reduced motion), the sun and markers as buttons that say what they open, the sun's card by touch and keyboard (focus in, Escape, focus back), a marker opening its day, the fold into the slim card, the living and simpler skies chosen in Settings |
 | `browser/looks.mjs` | Reference screenshots of the scenes that carry Ayana's character |
-| `perf/budgets.mjs` | Performance with the CPU slowed 4×: taps, changing page, opening the app, and typing into the + bar on a journey of 1,000 records |
+| `perf/budgets.mjs` | Performance with the CPU slowed 4×: taps, changing page, opening the app, and typing into the + bar on a journey of 1,000 records (a keystroke, and its hint after a pause) |
 | `grouping.test.mjs` | Things grouped for you, against `reference/groups.json` (ours) and `reference/groups-heldout.json` (written blind): the starter groups, far more right than the keyword table, rarely wrong without asking; your groups first; neighbours; switched off. Runs of things cut into things; guesses checked and unsorted things sorted; the + bar one line |
 | `perf/reader.mjs` | The + bar's reader, a keystroke at a time, with 1,000 and 10,000 records |
 | `learn.mjs` | Not a test: fits the reader's cost table to the labelled lines (5-fold cross-validated) and calibrates it; `--write` ships it to `src/application/lattice/learned.ts` |

@@ -401,7 +401,7 @@ export function drawLand(scene: Scene): Land {
             const litRows = rows.filter(() => r() < floorsOn * (1 - haze * 0.5));
             if (litRows.length) p.push(`<path d="${litRows.map((y) => `M${f1(x + w * 0.12)} ${f1(y)} h${f1(w * 0.76)}`).join("")}" stroke="${isGlass && r() < 0.5 ? "#d6e6ff" : "#ffd58f"}" stroke-opacity="${memory ? 0.4 : 0.85}" stroke-width="${f1(1.5 * s)}" stroke-dasharray="${isGlass ? `${f1(2.6 * s)} ${f1(0.8 * s)}` : `${f1(1.3 * s)} ${f1(1.5 * s)}`}"/>`);
         }
-        if ((b.landmark || b.supertall) && night) p.push(`<circle cx="${f1(x + w / 2)}" cy="${f1(top - h * (b.supertall ? 0.6 : 0.13))}" r="${f1(1.1 * s)}" fill="#ff5b4a"${still ? "" : ` class="sk-redlight" style="animation-delay:${(-r() * 1.6).toFixed(2)}s"`}/>`);
+        if ((b.landmark || b.supertall) && night) p.push(`<circle cx="${f1(x + w / 2)}" cy="${f1(top - h * (b.supertall ? 0.6 : 0.13))}" r="${f1(1.1 * s)}" fill="#ff5b4a"${still ? "" : ` class="sk-redlight" style="--dl:${(-r() * 1.6).toFixed(2)}s"`}/>`);
         return p.join("");
     };
     const centresFor = (from: number, to: number, r: () => number) => {

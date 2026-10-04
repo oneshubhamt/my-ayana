@@ -1,10 +1,13 @@
 /**
- * What moves after the picture is drawn (HERO.md §7, §8, §12): the opening, once per visit; shooting
- * stars in a dark sky; and the calendar of life that comes and goes, each only where it is true.
+ * What moves after the picture is drawn (HERO.md §7, §8, §12): the arrival, every time a hero comes on
+ * screen, with the opening on a journey's first visit; shooting stars in a dark sky; and the calendar
+ * of life that comes and goes, each only where it is true.
  */
 import { Astronomy } from "../../application";
+import { MOTION, reducedMotion } from "../dom";
 import { bowGeometry } from "./bow";
 import { f1 } from "./colour";
+import { BEATS } from "./draw";
 import type { Scene } from "./scene";
 
 const DAY = 86400000;
@@ -12,30 +15,125 @@ const ease = (t: number) => 1 - (1 - t) ** 3;
 const NS = "http://www.w3.org/2000/svg";
 
 /**
- * The opening (1.2 s): the bow fills up to today and the traveller travels with it; the sun or moon
- * travels its real course from where it rose to where it is now; the stars settle in.
+ * The arrival (HERO.md §7), in the app's beat: the sky, the land, the sun and moon come with the screen;
+ * the words rise in on the first beat as the app's cards do, and the bow draws itself with the traveller;
+ * the night and the clouds on the second; life on the third. Things start in turn and come to rest
+ * together, on the sixth beat; on a journey's first visit, with the opening, on the tenth (1.2 s), as the
+ * sun or moon finishes its rise.
  */
-export function opening(el: HTMLElement, scene: Scene): void {
-    const { sky } = scene, { latitude: lat, longitude: lon } = sky.place, now = sky.at;
-    const bow = bowGeometry(scene);
+const BEAT = MOTION.beat;
+const REST = 6 * BEAT, OPENING = 10 * BEAT;
+
+interface Arrival { readonly t0: number; readonly end: number; readonly first: boolean; drawn: boolean }
+const arrivals = new WeakMap<HTMLElement, Arrival>();
+
+/** The beat an arrival is on: none before its picture's first frame; every layer's once it is over. */
+const beatOf = (el: HTMLElement) => {
+    const arrival = arrivals.get(el);
+    return !arrival ? Infinity : arrival.drawn ? Math.floor((performance.now() - arrival.t0) / BEAT) : -1;
+};
+
+/** After the frame that is painting now: the next one. */
+const nextFrame = (work: () => void) => requestAnimationFrame(() => requestAnimationFrame(work));
+
+/**
+ * Shows the layers whose beat has come. A layer shown later carries its drifts on from when it was built,
+ * so they are where the clock says; one shown in the arrival fades in, to rest with the rest.
+ */
+function show(el: HTMLElement, upTo: number, built: number, fade = false): void {
+    const end = arrivals.get(el)?.end ?? REST;
+    el.querySelectorAll<HTMLElement | SVGElement>(".hero__layer[data-at]:not([data-live-in])").forEach((layer) => {
+        const at = Number(layer.dataset.at);
+        if (at > upTo) return;
+        layer.style.setProperty("--late", `${Math.max(0, Date.now() - built) / 1000}s`);
+        layer.setAttribute("data-live-in", "");
+        if (fade) layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: end - at * BEAT, easing: MOTION.settle });
+    });
+}
+
+/** After a hero is drawn again in place: the layers whose beat has come, at once (all of them, once it has arrived). */
+export const showDue = (el: HTMLElement): void => show(el, beatOf(el), Date.now());
+
+/**
+ * A hero comes on screen. `built` is when its picture was drawn, for its drifts; `first`, a journey's
+ * first visit, plays the opening; `scene` gives the living sky's scene once it is known.
+ */
+export function arrive(el: HTMLElement, options: { readonly built: number; readonly first: boolean; readonly scene: () => Scene | undefined }): void {
+    if (reducedMotion()) {
+        // nothing moves: the picture comes whole in the frame after the screen's, so the screen comes sooner
+        nextFrame(() => show(el, Infinity, options.built));
+        return;
+    }
+    const arrival: Arrival = { t0: performance.now(), end: options.first ? OPENING : REST, first: options.first, drawn: false };
+    arrivals.set(el, arrival);
+    // the screen's own frame shows the sky's colours behind the hero; the picture comes in the next, as the screen fades in
+    nextFrame(() => { if (arrivals.get(el) !== arrival) return; arrival.drawn = true; show(el, 0, options.built); });
+    const { rise, duration } = MOTION.cascade;
+    el.querySelector(".hero__words, .hero__text")?.animate([{ opacity: 0, transform: `translateY(${rise}px)` }, { opacity: 1, transform: "none" }], { duration, delay: BEATS.words * BEAT, easing: MOTION.settle, fill: "backwards" });
+    const simple = el.dataset.look === "simple";
+    // the simple sky's traveller waits for its line, which draws on the bow's beat
+    if (simple) el.querySelector(".horizon__you")?.animate([{ opacity: 0 }, { opacity: 0 }], { duration: BEATS.bow * BEAT });
+    const beats = [...new Set(Object.values(BEATS))].sort((a, b) => a - b);
+    for (const beat of beats) {
+        window.setTimeout(() => {
+            if (arrivals.get(el) !== arrival) return;
+            show(el, beat, options.built, true);
+            if (beat === BEATS.bow) (simple ? drawHorizon : drawBow)(el, arrival, options.scene());
+            if (beat === BEATS.night && simple) el.querySelector(".stars")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: arrival.end - beat * BEAT, easing: MOTION.settle });
+        }, beat * BEAT);
+    }
+    window.setTimeout(() => { if (arrivals.get(el) === arrival) arrivals.delete(el); }, arrival.end);
+}
+
+/** The bow fills up to today from its start, and the traveller travels with it; in the sky of memories, the constellation traces itself. */
+function drawBow(el: HTMLElement, arrival: Arrival, scene: Scene | undefined): void {
+    if (!scene) return;
+    const bow = bowGeometry(scene), span = arrival.end - BEATS.bow * BEAT;
     const paths = [...el.querySelectorAll<SVGElement>(".sk-bow-done, .sk-bow-glow")];
     const traveller = el.querySelector<SVGElement>(".sk-traveller");
-    const sunLayer = [...el.querySelectorAll<HTMLElement>(".hero__sun > *")];
-    const moon = el.querySelector<SVGElement>(".sk-moon");
-    const stars = el.querySelector<SVGElement>(".sk-stars");
-    const sunFrom = scene.sunVisible ? Astronomy.sunEvents(now - DAY, now, lat, lon).filter((c) => c.rising).pop()?.at : undefined;
-    const moonFrom = moon && !scene.memory ? Astronomy.moonEvents(now - DAY, now, lat, lon).filter((c) => c.rising).pop()?.at : undefined;
-    const moonFinal = moon?.getAttribute("transform") ?? "";
-    const starsOpacity = stars?.getAttribute("opacity") ?? "1";
-    // in the sky of memories, the constellation traces itself and its stars appear in order
-    el.querySelector(".sk-constellation")?.animate([{ strokeDasharray: "0 1" }, { strokeDasharray: "1 0" }], { duration: 1500, easing: "ease-in-out", fill: "backwards", delay: 300 });
-    el.querySelectorAll(".sk-mstar").forEach((star, i) => star.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, delay: 300 + i * 200, fill: "backwards" }));
-    const start = performance.now(), duration = 1200;
+    const stars = [...el.querySelectorAll(".sk-mstar")], pop = Math.min(450, span / 2);
+    el.querySelector(".sk-constellation")?.animate([{ strokeDasharray: "0 1" }, { strokeDasharray: "1 0" }], { duration: span, easing: "ease-in-out" });
+    stars.forEach((star, i) => star.animate([{ opacity: 0 }, { opacity: 1 }], { duration: pop, delay: i * (span - pop) / Math.max(1, stars.length - 1), fill: "backwards" }));
+    const start = performance.now();
     const frame = (time: number) => {
-        const t = Math.min(1, (time - start) / duration), e = ease(t);
+        const t = Math.min(1, Math.max(0, time - start) / span), e = ease(t);
         for (const path of paths) path.setAttribute("stroke-dasharray", bow.dash(scene.progress * e));
         const p = bow.at(scene.progress * e);
         traveller?.setAttribute("transform", `translate(${f1(p.x)} ${f1(p.y)})`);
+        if (t < 1) requestAnimationFrame(frame);
+    };
+    // its first frame before it is painted: the bow starts empty
+    frame(start);
+}
+
+/** The simple sky's line draws up to today, its traveller riding it. */
+function drawHorizon(el: HTMLElement, arrival: Arrival): void {
+    const line = el.querySelector<SVGPathElement>(".horizon__done"), you = el.querySelector<SVGGElement>(".horizon__you");
+    const to = Number(/([\d.]+)/.exec(line?.style.strokeDasharray ?? "")?.[1] ?? 0) / 100;
+    if (!line || !(to > 0)) return;
+    const span = arrival.end - BEATS.bow * BEAT, timing = { duration: span, easing: MOTION.settle };
+    line.animate([{ strokeDasharray: "0 100" }, { strokeDasharray: `${(to * 100).toFixed(2)} 100` }], timing);
+    if (!you) return;
+    const length = line.getTotalLength();
+    const at = (k: number) => { const p = line.getPointAtLength(length * to * k); return { transform: `translate(${f1(p.x)}px, ${f1(p.y)}px)`, offset: k }; };
+    you.animate(Array.from({ length: 13 }, (_, i) => at(i / 12)), timing);
+}
+
+/**
+ * The opening (HERO.md §7), on a journey's first visit: the sun or moon travels its real course from
+ * where it rose to where it is now, coming to rest as the arrival does.
+ */
+export function opening(el: HTMLElement, scene: Scene): void {
+    const arrival = arrivals.get(el);
+    if (!arrival?.first) return;
+    const { sky } = scene, { latitude: lat, longitude: lon } = sky.place, now = sky.at;
+    const sunLayer = [...el.querySelectorAll<HTMLElement>(".hero__sun > *")];
+    const moon = el.querySelector<SVGElement>(".sk-moon");
+    const sunFrom = scene.sunVisible ? Astronomy.sunEvents(now - DAY, now, lat, lon).filter((c) => c.rising).pop()?.at : undefined;
+    const moonFrom = moon && !scene.memory ? Astronomy.moonEvents(now - DAY, now, lat, lon).filter((c) => c.rising).pop()?.at : undefined;
+    const moonFinal = moon?.getAttribute("transform") ?? "";
+    const frame = (time: number) => {
+        const t = Math.min(1, Math.max(0, time - arrival.t0) / arrival.end), e = ease(t);
         if (sunFrom !== undefined) {
             const sun = Astronomy.sunAt(sunFrom + (now - sunFrom) * e, lat, lon);
             const dx = scene.X(sun.hourAngle) - scene.sunPos.x, dy = scene.bodyY(sun.altitude, scene.sunR) - scene.sunPos.y;
@@ -45,10 +143,10 @@ export function opening(el: HTMLElement, scene: Scene): void {
             const m = Astronomy.moonAt(moonFrom + (now - moonFrom) * e, lat, lon);
             moon.setAttribute("transform", t < 1 ? `translate(${f1(scene.X(m.hourAngle))} ${f1(scene.bodyY(m.altitude, scene.moonR))})` : moonFinal);
         }
-        if (stars) stars.setAttribute("opacity", t < 1 ? (Number(starsOpacity) * e).toFixed(3) : starsOpacity);
         if (t < 1) requestAnimationFrame(frame);
     };
-    requestAnimationFrame(frame);
+    // where it rose, before it is painted
+    frame(performance.now());
 }
 
 /** Shooting stars per minute: about one on an ordinary dark night, three to seven on a shower's nights, ten at its peak. */

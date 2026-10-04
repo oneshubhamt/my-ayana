@@ -11,10 +11,14 @@ export function cityGlow(scene: Scene): number {
     return built ? { mega: 0.3, large: 0.26, city: 0.16, town: 0.08 }[built] : 0;
 }
 
-export function drawSky(scene: Scene): { readonly svg: string; readonly clouds: string } {
+/**
+ * The sky in three layers, each arriving in its turn (HERO.md §7): its colour and glows with the
+ * shared clip and the clouds' gradients; the night (stars, meteors, the moon's glow); and the clouds.
+ */
+export function drawSky(scene: Scene): { readonly svg: string; readonly night: string; readonly clouds: string } {
     const { W, H, yH, top, s, sky, colours, memory, id, journey } = scene;
     const sunAlt = sky.sun.altitude;
-    const out: string[] = [];
+    const out: string[] = [], night: string[] = [];
     out.push(`<defs><linearGradient id="${id("sky")}" x1="0" y1="0" x2="0" y2="${yH}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${rgb(colours.top)}"/><stop offset=".62" stop-color="${rgb(colours.mid)}"/><stop offset="1" stop-color="${rgb(colours.hor)}"/></linearGradient><clipPath id="${id("clip")}"><rect width="${W}" height="${yH}"/></clipPath></defs>`);
     out.push(`<rect width="${W}" height="${H}" fill="url(#${id("sky")})"/>`);
     // twilight on the horizon where the sun is, from 25° above to 16° below
@@ -37,7 +41,7 @@ export function drawSky(scene: Scene): { readonly svg: string; readonly clouds: 
         const pollution = 1 - glow * 1.8;
         // the still stars are a few shapes, one for each colour and brightness; only the twinkling third are their own
         const still = new Map<string, string>();
-        out.push(`<g class="sk-stars" opacity="${v.toFixed(3)}">`);
+        night.push(`<g class="sk-stars" opacity="${v.toFixed(3)}">`);
         ([[70, 0.45, 0.75, 0.55], [34, 0.8, 1.1, 0.75], [12, 1.2, 1.6, 0.95]] as const).forEach(([n, r0, r1, op], layer) => {
             const dim = (layer === 0 ? 1 - 0.6 * sky.moon.lit * scene.moonUp : 1) * (layer < 2 ? pollution : 1);
             for (let i = 0; i < n; i += 1) {
@@ -47,19 +51,19 @@ export function drawSky(scene: Scene): { readonly svg: string; readonly clouds: 
                 const d = (3 + r() * 6) * scene.tempo, dl = -r() * 8;
                 const alpha = (op * dim).toFixed(2);
                 if (scene.still || !twinkles) { const k = `${col}|${alpha}`; still.set(k, (still.get(k) ?? "") + circleD(x, y, size)); }
-                else out.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="${size.toFixed(2)}" fill="${col}" fill-opacity="${alpha}" class="sk-tw" style="--d:${d.toFixed(1)}s;--dl:${dl.toFixed(1)}s"/>`);
+                else night.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="${size.toFixed(2)}" fill="${col}" fill-opacity="${alpha}" class="sk-tw" style="--d:${d.toFixed(1)}s;--dl:${dl.toFixed(1)}s"/>`);
             }
         });
-        for (const [k, d] of still) { const [col, alpha] = k.split("|"); out.push(`<path d="${d}" fill="${col}" fill-opacity="${alpha}"/>`); }
-        out.push(`</g>`);
+        for (const [k, d] of still) { const [col, alpha] = k.split("|"); night.push(`<path d="${d}" fill="${col}" fill-opacity="${alpha}"/>`); }
+        night.push(`</g>`);
     }
-    out.push(`<g class="sk-meteors" clip-path="url(#${id("clip")})"></g>`);
+    night.push(`<g class="sk-meteors" clip-path="url(#${id("clip")})"></g>`);
     if (scene.moonUp && scene.moonVisible && scene.moonPos) {
-        out.push(`<defs><radialGradient id="${id("mg")}"><stop offset="0" stop-color="#c9d4ff" stop-opacity="${(0.22 * sky.moon.lit).toFixed(3)}"/><stop offset="1" stop-color="#c9d4ff" stop-opacity="0"/></radialGradient></defs><circle cx="${f1(scene.moonPos.x)}" cy="${f1(scene.moonPos.y)}" r="${f1(80 * s)}" fill="url(#${id("mg")})" clip-path="url(#${id("clip")})"/>`);
+        night.push(`<defs><radialGradient id="${id("mg")}"><stop offset="0" stop-color="#c9d4ff" stop-opacity="${(0.22 * sky.moon.lit).toFixed(3)}"/><stop offset="1" stop-color="#c9d4ff" stop-opacity="0"/></radialGradient></defs><circle cx="${f1(scene.moonPos.x)}" cy="${f1(scene.moonPos.y)}" r="${f1(80 * s)}" fill="url(#${id("mg")})" clip-path="url(#${id("clip")})"/>`);
     }
     const cloudLayer = memory ? { defs: "", html: "" } : clouds(scene);
     out.push(cloudLayer.defs);
-    return { svg: out.join(""), clouds: cloudLayer.html };
+    return { svg: out.join(""), night: night.join(""), clouds: cloudLayer.html };
 }
 
 /**

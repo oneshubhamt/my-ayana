@@ -105,10 +105,10 @@ function fold(hero: HTMLElement): void {
     hero.classList.toggle("is-stuck", k > 0);
     // the sky slides up, the land moves slower than the words, and the words fade
     const picture = hero.querySelector<HTMLElement>(".hero__scene, .hero__sky");
-    const front = hero.querySelector<HTMLElement>(".hero__front, .horizon");
+    const front = hero.querySelectorAll<HTMLElement>(".hero__front, .horizon");
     const words = hero.querySelector<HTMLElement>(".hero__words, .hero__text");
     if (picture) picture.style.transform = k ? `translateY(${f1(-k * full * 0.44)}px)` : "";
-    if (front) front.style.transform = k ? `translateY(${f1(k * full * 0.12)}px)` : "";
+    for (const layer of front) layer.style.transform = k ? `translateY(${f1(k * full * 0.12)}px)` : "";
     if (words) { words.style.opacity = k ? String(Math.max(0, 1 - k * 2.2)) : ""; words.style.transform = k ? `translateY(${f1(k * 12)}px)` : ""; }
     // the slim card fades in over the last part of the fold, and is the way back up
     const strip = hero.querySelector<HTMLElement>(".hero__strip");

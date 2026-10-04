@@ -48,7 +48,7 @@ export function hero(journey: JourneyModel, options: { size: "full" | "card"; hr
             ${title}
         </div>
         ${strip}`;
-    const style = `--hue:${tripHue(journey.trip.id)};height:${look.height}px`;
+    const style = `--hue:${tripHue(journey.trip.id)};height:${look.height}px;background:${look.backdrop}`;
     const tall = String(look.height);
     const data = `${options.size}:${journey.trip.id}`;
     return options.href

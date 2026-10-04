@@ -10,7 +10,7 @@ import { drawHero, type Hit } from "./draw";
 import { birdsFly, drifts } from "./life";
 import { buildScene, rng, type Scene } from "./scene";
 import { eyebrow } from "./words";
-import { darkEnough, flyerLayer, flyersNow, fly, meteorGap, opening, shootingStar } from "./motion";
+import { arrive, darkEnough, flyerLayer, flyersNow, fly, meteorGap, opening, shootingStar, showDue } from "./motion";
 import { foldAll, installTouch } from "./touch";
 import { refreshSimpleHero } from "../views/hero-simple";
 
@@ -21,18 +21,27 @@ const measured: Partial<Record<Size, number>> = {};
 const scenes = new WeakMap<HTMLElement, Scene>();
 const timers = new WeakMap<HTMLElement, number[]>();
 
+/**
+ * The window's width and which layout it is in, read once and again only when the window changes: reading
+ * them while a screen is being built would make the browser lay out the page before it is ready.
+ */
+let viewport: { readonly width: number; readonly tablet: boolean; readonly desktop: boolean } | undefined;
+function view(): NonNullable<typeof viewport> {
+    return viewport ??= { width: window.innerWidth || 390, tablet: !!window.matchMedia?.("(min-width: 760px)").matches, desktop: !!window.matchMedia?.("(min-width: 1100px)").matches };
+}
 /** The heights the hero is drawn at: a phone's card, a tablet's, a desktop's; Home's shorter card. */
 function baseHeight(size: Size): number {
     if (size === "card") return 260;
-    const wide = window.matchMedia?.("(min-width: 1100px)").matches ? 420 : window.matchMedia?.("(min-width: 760px)").matches ? 380 : 340;
-    return wide;
+    const { tablet, desktop } = view();
+    return desktop ? 420 : tablet ? 380 : 340;
 }
 
 /** The size to draw at: the card's measured width once known, else the page's width less its gutters. */
 function heroSize(size: Size): { readonly width: number; readonly height: number } {
-    const page = window.matchMedia?.("(min-width: 1100px)").matches ? 1120 : window.matchMedia?.("(min-width: 760px)").matches ? 1040 : 620;
-    const gutter = window.matchMedia?.("(min-width: 760px)").matches ? 24 : 18;
-    const estimate = Math.round(Math.min(window.innerWidth || 390, page + 2 * gutter) - 2 * gutter);
+    const { width, tablet, desktop } = view();
+    const page = desktop ? 1120 : tablet ? 1040 : 620;
+    const gutter = tablet ? 24 : 18;
+    const estimate = Math.round(Math.min(width, page + 2 * gutter) - 2 * gutter);
     return { width: measured[size] ?? estimate, height: baseHeight(size) };
 }
 
@@ -44,6 +53,8 @@ interface Look {
     readonly width: number;
     readonly height: number;
     readonly hits: readonly Hit[];
+    /** The hero's own background: the sky's colours, shown in the frame before its picture. */
+    readonly backdrop: string;
     /** The sky's colours for the slim card, and where across it the sun or moon is (0–1). */
     readonly strip: { readonly top: string; readonly mid: string; readonly hor: string; readonly ink: string; readonly body?: { readonly kind: "sun" | "moon"; readonly at: number } };
 }
@@ -78,7 +89,7 @@ function stripOf(scene: Scene): Look["strip"] {
 function draws(key: string, journey: JourneyModel, size: Size, width: number, height: number): Look & { readonly svg: string; readonly scene: Scene } {
     const base = baseHeight(size);
     const picture = drawHero(journey, { width, height, ...(height > base ? { skyHeight: Math.round(base * 0.6) } : {}), compact: size === "card", dark: document.documentElement.dataset.theme === "dark", still: reducedMotion() });
-    const look: Look = { sig: signature(journey, size, width, height), ink: picture.ink, ...(picture.shade ? { shade: picture.shade } : {}), s: picture.scene.s, width, height, hits: picture.hits, strip: stripOf(picture.scene) };
+    const look: Look = { sig: signature(journey, size, width, height), ink: picture.ink, ...(picture.shade ? { shade: picture.shade } : {}), s: picture.scene.s, width, height, hits: picture.hits, backdrop: picture.backdrop, strip: stripOf(picture.scene) };
     looks.set(key, look);
     return { ...look, svg: picture.svg, scene: picture.scene };
 }
@@ -88,7 +99,7 @@ function draws(key: string, journey: JourneyModel, size: Size, width: number, he
  * the page, left behind by a screen that has gone, or prepared ahead in an idle moment. A screen that
  * shows the same picture gets it back as it is: nothing is drawn, built or compared again.
  */
-const kept = new Map<string, { readonly sig: string; readonly scene: HTMLElement; readonly at: number }>();
+const kept = new Map<string, { readonly sig: string; readonly scene: HTMLElement; /** When it was built: its drifts are phased by the clock at that moment. */ readonly at: number }>();
 const KEEP = 8;
 
 function keep(key: string, sig: string, scene: HTMLElement, at = Date.now()): void {
@@ -111,7 +122,7 @@ export function heroLook(journey: JourneyModel, size: Size): Look & { readonly s
     const sig = signature(latest, size, width, height);
     if (last?.sig === sig && kept.get(key)?.sig === sig) return { ...last, journey: latest };
     const drawn = draws(key, latest, size, width, height);
-    return { sig: drawn.sig, ink: drawn.ink, ...(drawn.shade ? { shade: drawn.shade } : {}), s: drawn.s, width, height, hits: drawn.hits, strip: drawn.strip, svg: drawn.svg, journey: latest };
+    return { sig: drawn.sig, ink: drawn.ink, ...(drawn.shade ? { shade: drawn.shade } : {}), s: drawn.s, width, height, hits: drawn.hits, backdrop: drawn.backdrop, strip: drawn.strip, svg: drawn.svg, journey: latest };
 }
 
 /** Puts kept pictures into the empty places a screen left for them; called before the screen is painted. */
@@ -122,12 +133,14 @@ function restore(root: ParentNode): void {
         const entry = hero ? kept.get(hero.dataset.hero ?? "") : undefined;
         if (!hero || !entry || entry.scene === place) return;
         if (entry.sig !== place.dataset.sig) { draw(hero, false); return; }
-        place.replaceWith(entry.scene);
+        // its drifts were phased by the clock when it was built: carry them on to now, so nothing jumps later.
+        // One style value moves them all as they start (every drift's delay counts it), so nothing is looked up.
+        entry.scene.style.setProperty("--late", `${Math.max(0, Date.now() - entry.at) / 1000}s`);
         entry.scene.removeAttribute("data-morph-skip");
-        // its drifts were phased by the clock when it was built: carry them on to now, so nothing jumps later
-        const late = Date.now() - entry.at;
-        if (late > 0) for (const animation of entry.scene.getAnimations({ subtree: true })) animation.currentTime = Number(animation.currentTime ?? 0) + late;
-        keep(hero.dataset.hero ?? "", entry.sig, entry.scene);
+        // it arrives as a new picture does, each layer on its beat
+        entry.scene.querySelectorAll("[data-live-in]").forEach((layer) => layer.removeAttribute("data-live-in"));
+        place.replaceWith(entry.scene);
+        keep(hero.dataset.hero ?? "", entry.sig, entry.scene, entry.at);
     });
 }
 
@@ -202,6 +215,7 @@ function draw(el: HTMLElement, fresh: boolean): void {
         keep(key, drawn.sig, scene);
     }
     el.style.height = `${height}px`;
+    el.style.background = drawn.backdrop;
     el.dataset.h = String(height);
     el.dataset.w = String(width);
     if (words) {
@@ -254,13 +268,23 @@ function schedule(el: HTMLElement): void {
     }
 }
 
-/** The opening plays once per visit to a journey, and never with reduced motion. */
+/** The opening plays on a journey's first visit, never with reduced motion; the arrival, every time a hero comes on screen. */
 const opened = new Set<string>();
-function open(el: HTMLElement): void {
-    const key = el.dataset.hero ?? "", scene = scenes.get(el);
-    if (!key.startsWith("full:") || opened.has(key) || !scene || reducedMotion()) return;
+function firstVisit(el: HTMLElement): boolean {
+    const key = el.dataset.hero ?? "";
+    if (!key.startsWith("full:") || opened.has(key) || reducedMotion() || simple(el)) return false;
     opened.add(key);
-    opening(el, scene);
+    return true;
+}
+function open(el: HTMLElement): void {
+    const scene = scenes.get(el);
+    if (scene) opening(el, scene);
+}
+
+/** When the picture a hero shows was drawn: a kept one's own time, else now (its template was drawn just before). */
+function builtAt(el: HTMLElement): number {
+    const scene = el.querySelector(".hero__scene"), entry = kept.get(el.dataset.hero ?? "");
+    return entry && entry.scene === scene ? entry.at : Date.now();
 }
 
 const quiet = (el: HTMLElement) => !el.isConnected || el.classList.contains("is-still") || document.hidden || reducedMotion();
@@ -333,6 +357,7 @@ export function startHeroes(stage: HTMLElement): void {
     let queued = false;
     // Heroes are checked when they arrive or the window changes, never on every change elsewhere on the page.
     const checked = new WeakSet<HTMLElement>();
+    const arrived = new WeakSet<HTMLElement>();
     let refold = false;
     const scan = () => {
         queued = false;
@@ -359,21 +384,28 @@ export function startHeroes(stage: HTMLElement): void {
         if (refold) { refold = false; foldAll(stage); }
     };
     const rescan = () => { if (!queued) { queued = true; requestAnimationFrame(scan); } };
-    const touchesHero = (node: Node) => node instanceof Element && (!!node.closest(".hero") || !!node.querySelector(".hero"));
     // a screen arriving with places for kept pictures gets them before it is painted (mutation callbacks run first)
     new MutationObserver((records) => {
-        const heroes = records.filter((record) => touchesHero(record.target) || [...record.addedNodes].some(touchesHero));
-        if (!heroes.length) return;
-        restore(stage);
-        // a hero redrawn in place by its screen is checked again, and folded again if the page is scrolled
-        for (const record of heroes) {
-            const hero = record.target instanceof Element ? record.target.closest<HTMLElement>(".hero[data-hero]") : null;
-            if (hero) checked.delete(hero);
+        const heroes = stage.querySelectorAll<HTMLElement>(".hero[data-hero]");
+        let touched = false;
+        // a hero new to the page is checked; one redrawn in place by its screen is checked again
+        const redrawn: HTMLElement[] = [];
+        for (const hero of heroes) {
+            if (!checked.has(hero)) touched = true;
+            else if (records.some((record) => hero.contains(record.target))) { checked.delete(hero); redrawn.push(hero); touched = true; }
         }
-        if (window.scrollY > 0) refold = true;
+        if (!touched) return;
+        restore(stage);
+        // a hero new to the screen arrives; one drawn again in place shows what its arrival has reached
+        for (const hero of heroes) {
+            if (!arrived.has(hero)) { arrived.add(hero); arrive(hero, { built: builtAt(hero), first: firstVisit(hero), scene: () => scenes.get(hero) }); }
+        }
+        redrawn.forEach(showDue);
+        // and folded again for where the page is scrolled: looked at in the next frame, as reading it now would lay out a half-built screen
+        refold = true;
         rescan();
     }).observe(stage, { childList: true, subtree: true });
-    window.addEventListener("resize", () => { stage.querySelectorAll<HTMLElement>(".hero[data-hero]").forEach((el) => checked.delete(el)); refold = true; rescan(); });
+    window.addEventListener("resize", () => { viewport = undefined; stage.querySelectorAll<HTMLElement>(".hero[data-hero]").forEach((el) => checked.delete(el)); refold = true; rescan(); });
     new MutationObserver(() => stage.querySelectorAll<HTMLElement>(".hero[data-hero]").forEach((el) => draw(el, false))).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     // every minute, on the minute: the sky moves on
     const tick = () => {

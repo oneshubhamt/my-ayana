@@ -403,6 +403,8 @@ small { font-size: .8em; }
 .hero[data-look="living"].hero--full { min-height: 0; }
 .hero__scene { position: absolute; inset: 0; overflow: hidden; }
 .hero__picture { display: block; position: absolute; left: 0; top: 0; }
+/* A layer waits for its beat (HERO.md §7): until then it is not drawn at all, so the screen it arrives with is lighter. */
+.hero__layer[data-at]:not([data-live-in]) { display: none; }
 /* The clouds and the sun are their own layers, so the browser moves and breathes them without repainting the scene. */
 .hero__clouds, .hero__sun { position: absolute; left: 0; right: 0; top: 0; overflow: hidden; pointer-events: none; }
 .hero__cloud { position: absolute; overflow: visible; will-change: transform; }
@@ -446,37 +448,37 @@ small { font-size: .8em; }
 .hero__strip-body svg { display: block; width: 100%; height: 100%; }
 
 /* What moves in the sky, slowly; phased by the clock in the markup, so a redraw never jumps. */
-.sk-tw { animation: sk-twinkle var(--d, 5s) ease-in-out var(--dl, 0s) infinite alternate; }
+.sk-tw { animation: sk-twinkle var(--d, 5s) ease-in-out calc(var(--dl, 0s) - var(--late, 0s)) infinite alternate; }
 @keyframes sk-twinkle { to { opacity: .3; } }
-.sk-drift { animation: sk-drift var(--d, 140s) linear var(--dl, 0s) infinite; }
+.sk-drift { animation: sk-drift var(--d, 140s) linear calc(var(--dl, 0s) - var(--late, 0s)) infinite; }
 @keyframes sk-drift { from { transform: translateX(var(--from)); } to { transform: translateX(var(--to)); } }
-.sk-glint { animation: sk-glint var(--d, 1.6s) ease-in-out var(--dl, 0s) infinite alternate; }
+.sk-glint { animation: sk-glint var(--d, 1.6s) ease-in-out calc(var(--dl, 0s) - var(--late, 0s)) infinite alternate; }
 @keyframes sk-glint { from { opacity: .15; } to { opacity: .95; } }
-.sk-breathe { animation: sk-breathe 10s ease-in-out infinite; transform-origin: center; }
+.sk-breathe { animation: sk-breathe 10s ease-in-out calc(0s - var(--late, 0s)) infinite; transform-origin: center; }
 @keyframes sk-breathe { 50% { opacity: .78; transform: scale(1.06); } }
-.sk-sway { animation: sk-sway var(--d, 5s) ease-in-out var(--dl, 0s) infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
+.sk-sway { animation: sk-sway var(--d, 5s) ease-in-out calc(var(--dl, 0s) - var(--late, 0s)) infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
 @keyframes sk-sway { from { transform: rotate(calc(var(--a, 1.2deg) * -1)); } to { transform: rotate(var(--a, 1.2deg)); } }
-.sk-wander { animation: sk-wander var(--d, 9s) ease-in-out var(--dl, 0s) infinite; }
+.sk-wander { animation: sk-wander var(--d, 9s) ease-in-out calc(var(--dl, 0s) - var(--late, 0s)) infinite; }
 @keyframes sk-wander { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(var(--x1), var(--y1)); } 50% { transform: translate(var(--x2), var(--y2)); } 75% { transform: translate(var(--x3), var(--y3)); } }
-.sk-blink { animation: sk-blink var(--d, 2.4s) ease-in-out var(--dl, 0s) infinite; }
+.sk-blink { animation: sk-blink var(--d, 2.4s) ease-in-out calc(var(--dl, 0s) - var(--late, 0s)) infinite; }
 @keyframes sk-blink { 0%, 100% { opacity: 0; } 45%, 60% { opacity: 1; } }
-.sk-flap { animation: sk-flap var(--d, .4s) ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+.sk-flap { animation: sk-flap var(--d, .4s) ease-in-out calc(0s - var(--late, 0s)) infinite alternate; transform-box: fill-box; transform-origin: center; }
 @keyframes sk-flap { to { transform: scaleY(-.5); } }
-.sk-rise { animation: sk-rise var(--d, 8s) linear var(--dl, 0s) infinite; opacity: 0; }
+.sk-rise { animation: sk-rise var(--d, 8s) linear calc(var(--dl, 0s) - var(--late, 0s)) infinite; opacity: 0; }
 @keyframes sk-rise { 0% { transform: translate(0, 0); opacity: 0; } 25% { opacity: var(--o, .6); } 100% { transform: translate(var(--x1, 6px), var(--y1, -40px)); opacity: 0; } }
-.sk-swell { animation: sk-swell var(--d, 6s) ease-in-out var(--dl, 0s) infinite alternate; }
+.sk-swell { animation: sk-swell var(--d, 6s) ease-in-out calc(var(--dl, 0s) - var(--late, 0s)) infinite alternate; }
 @keyframes sk-swell { from { transform: translateX(calc(var(--a, 5px) * -1)); opacity: .35; } to { transform: translateX(var(--a, 5px)); opacity: 1; } }
 /* The foam laps the shore: in and out, brightening as it comes in. */
-.sk-lap { animation: sk-lap 6s ease-in-out infinite alternate; }
+.sk-lap { animation: sk-lap 6s ease-in-out calc(0s - var(--late, 0s)) infinite alternate; }
 @keyframes sk-lap { from { opacity: .45; transform: translateY(0); } to { opacity: 1; transform: translateY(1.2px); } }
-.sk-redlight { animation: sk-redlight 1.8s ease-in-out infinite; }
+.sk-redlight { animation: sk-redlight 1.8s ease-in-out calc(var(--dl, 0s) - var(--late, 0s)) infinite; }
 @keyframes sk-redlight { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
-.sk-mist { animation: sk-mist var(--d, 40s) ease-in-out var(--dl, 0s) infinite alternate; }
+.sk-mist { animation: sk-mist var(--d, 40s) ease-in-out calc(var(--dl, 0s) - var(--late, 0s)) infinite alternate; }
 @keyframes sk-mist { to { transform: translateX(var(--a, 20px)); } }
-.sk-mpulse { animation: sk-mpulse var(--d, 5s) ease-in-out var(--dl, 0s) infinite; transform-box: fill-box; transform-origin: center; }
+.sk-mpulse { animation: sk-mpulse var(--d, 5s) ease-in-out calc(var(--dl, 0s) - var(--late, 0s)) infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes sk-mpulse { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.3); } }
 .sk-mstar-core { transform-box: fill-box; transform-origin: center; }
-.sk-fall { animation: sk-fall var(--d, 1.5s) linear var(--dl, 0s) infinite; }
+.sk-fall { animation: sk-fall var(--d, 1.5s) linear calc(var(--dl, 0s) - var(--late, 0s)) infinite; }
 @keyframes sk-fall { from { transform: translate(0, 0); } to { transform: translate(var(--x1, -12px), var(--y1, 300px)); } }
 @media (prefers-reduced-motion: reduce) { [class*="sk-"] { animation: none !important; } }
 
