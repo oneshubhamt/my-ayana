@@ -569,7 +569,7 @@ This follows [ARCHITECTURE.md](ARCHITECTURE.md): pure rules inside, the browser 
   - The season and whether rain or snow falls today.
   - The land: its facts, or an imagined land and which.
   - For a finished journey, the moon of its last night.
-- **Records:** a new store for each journey's latest position, plus its landscape choice if it was ever changed (its whereabouts, §5). The schema version is 17, and backups include it; a backup from schema 16 is read as having none (stage 5).
+- **Records:** a new store for each journey's latest position, plus its landscape choice if it was ever changed (its whereabouts, §5). The schema version is 17, and backups include it (stage 5).
 - **Settings:** Location (§5) and Moon names (§6).
 - **Ayana's world:** built by scripts in `scripts/` from open sources into one file, shipped with the app and kept offline. Designed in [PLACES.md](PLACES.md).
 - **Views:** the hero is composed of separate pieces, each a pure function from the sky's model to SVG:
@@ -991,7 +991,7 @@ The conversation, round by round, so nothing is lost.
   - **The edit sheet moved Indian journeys to Abidjan.** Chrome lists India's time zone as *Asia/Calcutta*, not *Asia/Kolkata*, so a journey's own zone was missing from the list and saving any edit gave it the first zone there. The list now uses canonical names and always has the journey's own.
   - **A hero drawn again in place by its screen kept its old scene,** so its sun and moon cards could describe the previous sky. Its scene now follows its picture.
 - **Measured:** page changes and taps within their budgets as before (the controller reads the journeys once per screen change, off the screen's own work).
-- **Tests:** `qa/whereabouts.test.mjs` (the choice of position, keeping and redrawing, deleting with the journey, forgetting, landscapes, backups including one from schema 16), `qa/browser/location.mjs` (the question and *Not now*, allowed with the browser's own position emulation, blocked, switched off, forgetting, a landscape chosen and the zone kept).
+- **Tests:** `qa/whereabouts.test.mjs` (the choice of position, keeping and redrawing, deleting with the journey, forgetting, landscapes, backups), `qa/browser/location.mjs` (the question and *Not now*, allowed with the browser's own position emulation, blocked, switched off, forgetting, a landscape chosen and the zone kept).
 
 ## 18. Order of work, and later
 

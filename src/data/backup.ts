@@ -311,17 +311,7 @@ function validateRecord(
   }
 }
 
-/**
- * A backup from the schema before journeys had whereabouts (16) is the same but for that store: it is read
- * as having none, so a backup made before stage 5 still restores.
- */
-function upgradeBackup(value: unknown): unknown {
-  if (!isObject(value) || value.databaseSchemaVersion !== 16 || !isObject(value.data) || hasOwn(value.data, STORES.tripWhereabouts)) return value;
-  return { ...value, databaseSchemaVersion: DATABASE_VERSION, data: { ...value.data, [STORES.tripWhereabouts]: [] } };
-}
-
-function validateBackup(original: unknown): BackupEnvelope {
-  const value = upgradeBackup(original);
+function validateBackup(value: unknown): BackupEnvelope {
   if (!isObject(value)) {
     throw new BackupValidationError("Backup must be a JSON object.");
   }

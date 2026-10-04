@@ -117,16 +117,6 @@ describe("whereabouts in backups", () => {
     await again.backup.restoreBackup(text);
     assert.deepEqual(await everything(again), before);
   });
-  test("a backup made before journeys had whereabouts (schema 16) still restores", async () => {
-    const app = freshApp();
-    await livedInJourney(app);
-    const backup = JSON.parse(app.backup.encodeBackup(await app.backup.exportBackup("system")));
-    const { tripWhereabouts: _, ...older } = backup.data;
-    const again = freshApp();
-    await again.backup.restoreBackup(JSON.stringify({ ...backup, databaseSchemaVersion: 16, data: older }));
-    assert.equal((await everything(again)).tripWhereabouts.length, 0);
-    assert.equal((await everything(again)).trips.length, 1);
-  });
   test("a backup's whereabouts are checked: no part of a position, no landscape unknown, no journey missing", async () => {
     const app = freshApp();
     await livedInJourney(app);

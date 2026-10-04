@@ -1492,12 +1492,7 @@
       errors.push(`${store}[${index}] endDate is before startDate.`);
     }
   }
-  function upgradeBackup(value) {
-    if (!isObject(value) || value.databaseSchemaVersion !== 16 || !isObject(value.data) || hasOwn2(value.data, STORES.tripWhereabouts)) return value;
-    return { ...value, databaseSchemaVersion: DATABASE_VERSION, data: { ...value.data, [STORES.tripWhereabouts]: [] } };
-  }
-  function validateBackup(original) {
-    const value = upgradeBackup(original);
+  function validateBackup(value) {
     if (!isObject(value)) {
       throw new BackupValidationError("Backup must be a JSON object.");
     }
