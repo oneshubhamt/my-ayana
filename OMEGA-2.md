@@ -1,18 +1,19 @@
 # Ayana — Ω 2
 
-Additions to the experimental reader **Ω**, whose programme is in PARSER.md, Part 5, on the `claude/experimental-parser` branch (sheaves, category theory and operads, tensors, algebraic geometry, tropical geometry, advanced statistics, geometries). Ω is built much later, once the app is mature. This page records the further mathematics to explore, and **how much each candidate, Ω's own and these, is expected to do for the app's real uses**, so the data is shaped for what is worth building ([DATA.md](DATA.md) §1, *What the app asks of its data*; §4, *The shape is a category* and *Ready for the reader's mathematics*).
+The reader's mathematics for Ayana: further mathematics proposed for the experimental reader **Ω**, and how much each candidate, Ω's own and these, is expected to do for the app's real uses. Ω's programme is PARSER.md, Part 5, on the `claude/experimental-parser` branch (sheaves, category theory and operads, tensors, algebraic geometry, tropical geometry, advanced statistics, geometries); it is not on this branch, and the grades below are recorded here instead. Ω is built much later, once the app is mature. The data it will read is specified in [DATA.md](DATA.md); the reasoning that joins the two is in [DATA-LOG.md](DATA-LOG.md) §1.
 
 ## What the data gives Ω
 
-- **The schema of kinds, roles, values and actions, written once:** Ω's semantic sorts are made from DATA.md's schema module, not kept as a second list. Its typed compositions are DATA.md's roles (*with*: Intent → Person), values (*on*: Intent → Day) and actions (*move*: an intent to a new time). A reading is a small diagram of a record, its values and its links; saving it writes that diagram. Ω0's sorts (plan, task, payable and rhythm apart) predate the intent and money each being one kind, and are replaced when Ω resumes.
-- **Observations:** every reading kept with the line, the engine and version, the candidate readings with their scores, the records offered for each name and the one picked, the context, and what you did with it (`events`).
-- **Where each record and link came from,** **a record of changes**, and **merges** (`events`).
-- **The record graph itself** (`records`, `links`): typed nodes and edges, for sheaves, spectra, hypergraphs and transport over your data, not only over a line.
-- **Everything learned is derived,** rebuilt from the above, never stored as your data.
+All specified in DATA.md, so Ω arrives without reshaping anything:
+- **one schema** of kinds, roles, values and actions, from which Ω's sorts are generated one to one, its typed compositions being the roles (*with*: Intent → Person), values (*on*: Intent → Day) and actions (*move*: an intent to a new time); a reading is a small diagram of a record, its values and its links, and saving it writes that diagram (DATA.md §5);
+- **observations** of every reading: the line, the engine, the candidates with scores, which words gave what, the records offered and picked, the context, and what you did (DATA.md §6.5);
+- **who made each record and link,** a **record of changes**, and **merges** (DATA.md §4.3, §6.3, §6.5);
+- **the record graph itself** (`records`, `links`): typed nodes and edges, for sheaves, spectra, hypergraphs and transport over your data, not only over a line;
+- **everything learned derived,** rebuilt from the above, never stored as your data (DATA.md §6.2).
 
 ## How each candidate is graded
 
-By what it would do for what Ayana does with a line, every day (DATA.md §1): read it into a kind, its values and the records it names; decide whether to state it, offer an alternative or ask; act on what is already kept; learn from corrections. Agreed on 4 October 2026:
+By what it would do for what Ayana does with a line, every day (DATA.md §1, *What the app asks of its data*): read it into a kind, its values and the records it names; decide whether to state it, offer an alternative or ask; act on what is already kept; learn from corrections. Agreed on 4 October 2026:
 
 - **High:** does one of those jobs on every line. **Pursued.**
 - **Medium:** a plausible gain that a simpler method may match. **Pursued**, against that simpler baseline.
@@ -20,7 +21,7 @@ By what it would do for what Ayana does with a line, every day (DATA.md §1): re
 
 Every candidate that is pursued must still earn its place by measurement, as PARSER.md requires: one that fails its measured benefit is removed from the production design, however attractive its mathematics.
 
-The mathematics the app uses most (time, money, state, identity, combining devices) is not graded here: it belongs to the data layer and is decided (DATA.md §4, *The mathematics of everyday use*).
+The mathematics the app uses most (time, money, state, identity, combining devices) is not graded here: it belongs to the data layer, specified in DATA.md and reasoned in DATA-LOG.md §1.
 
 ## Ω's programme, graded
 
@@ -74,4 +75,4 @@ Each with its job in Ayana, its value, and what it reads from the data (DATA.md)
 - **DisCoCat** is the nearest existing work to Ω's own plan of category theory with tensors: grammar as a category, meaning in tensor spaces, composition along the grammar. Ω6 should start from it, and measure what it adds over it.
 - **Sheaves over the record graph** extend Ω1's sheaves over an utterance: the same gluing, applied to what records say about each other.
 - **Hawkes and Gaussian processes** serve the app beyond the reader: rhythms, gentle suggestions, the day and time a loose line means.
-- **Temporal reasoning** (intervals, clock times with their zone, repeat rules) is the mathematics the app uses most, and is absent from Ω's programme. It lives in the data layer (DATA.md §4); the reader reads lines into its value types rather than inventing its own.
+- **Temporal reasoning** (intervals, clock times with their zone, repeat rules) is the mathematics the app uses most, and is absent from Ω's programme. It lives in the data layer (DATA.md §4.1, §2.3); the reader reads lines into its value types rather than inventing its own.

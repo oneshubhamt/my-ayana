@@ -4,27 +4,27 @@ Work to come back to, so it isn't lost. Each item says only what is left to do; 
 
 ## Planned in the data programme
 
-Built as part of the data work (DATA.md §11), listed so they are not looked for here:
+Built as part of the data work (DATA.md §10), listed so they are not looked for here:
 
-- **Web Locks**, so tabs on one device take turns (phase 3). DATA.md §6.
-- **Photos, scans and PDFs** kept in OPFS, on documents, notes and journeys (phase 10). DATA.md §3, *Documents and files*.
-- **The Everyday page** for intents and sums with no journey; **side trips** as a seventh part inside the longer journey and as small still squares beside Home's hero; **the inbox on the shortcut**; how a sum was paid and where a thing was left, behind a tap (phase 11). DATA.md §3.
+- **Web Locks**, so tabs on one device take turns (phase 3). DATA.md §6.4.
+- **Photos, scans and PDFs** kept in OPFS, on documents, notes and journeys (phase 10). DATA.md §2.7.
+- **The Everyday page** for intents and sums with no journey; **side trips** as a seventh part inside the longer journey and as small still squares beside Home's hero; **the inbox on the shortcut**; how a sum was paid and where a thing was left, behind a tap (phase 11). DATA.md §9.
 
 ## Data and sync
 
-- **Sync between devices, by checkpoint handoff.** As Study Director does it: saves kept like a repository (backups as saves, for example in your Google Drive); one device active at a time for one profile; you finish on one and the next takes in its latest save. Not continuous sync with several devices writing at once. Study Director's conflict rules to be learned from its code. The data is shaped for it from the data programme's phase 3 (stamps, remembered deletions, name-based ids, merges remembered with where they went, each device's stamp of what it last took in), and combining two devices' saves is a join with a fixed repair, a real conflict kept as *two versions* for a quiet choice (DATA.md §6, §8). How many checkpoints, and the rules in full, are decided when it is built.
-- **Backups, as Study Director keeps them.** Its backup subsystem (chunked, compressed, optionally encrypted, carrying files) copied and adapted once the new data layer stands. Until then a plain backup of the stores keeps working (DATA.md §11, phase 3).
+- **Sync between devices, by checkpoint handoff.** As Study Director does it: saves kept like a repository (backups as saves, for example in your Google Drive); one device active at a time for one profile; you finish on one and the next takes in its latest save. Not continuous sync with several devices writing at once. Study Director's conflict rules to be learned from its code. The data is shaped for it from the data programme's phase 3 (stamps, remembered deletions, name-based ids, merges remembered with where they went, each device's stamp of what it last took in), and combining two devices' saves is a join with a fixed repair, a real conflict kept as *two versions* for a quiet choice (DATA.md §7). How many checkpoints, and the rules in full, are decided when it is built.
+- **Backups, as Study Director keeps them.** Its backup subsystem (chunked, compressed, optionally encrypted, carrying files) copied and adapted once the new data layer stands. Until then a plain backup of the stores keeps working (DATA.md §10, phase 3).
 
 ## Reminders
 
-The data holds a reminder on any intent, on a planned sum before its day and on a document before it expires, with snoozing; a reminder with no plan ("remind me at 6 to call home") is an intent with a time (DATA.md §3). Left:
+The data holds a reminder on any intent, on a planned sum before its day and on a document before it expires, with snoozing; a reminder with no plan ("remind me at 6 to call home") is an intent with a time (DATA.md §2.3, §2.5, §2.7). Left:
 - **To-dos with a due time** carry no reminder of their own today; in the data they can.
 - **Reaching you when Ayana is closed,** which a web app can do only with notifications and a service worker; and how and where a reminder shows while it is open.
 - **Snoozing and repeating reminders** on screen, and reading them from the + bar.
 
 ## Days as a calendar
 
-Plans from a time to a time, plans crossing time zones, and repeating plans with skips and moves are in the data (DATA.md §3, §4). Left, on screen:
+Plans from a time to a time, plans crossing time zones, and repeating plans with skips and moves are in the data (DATA.md §2.3, §4.1). Left, on screen:
 - **A calendar people already know** (Google Calendar is the reference): day, several-day and month views; moving a plan by dragging it to another time or day; resizing it to change how long it lasts; plans that overlap sitting side by side.
 - **The Days card at the top of a journey** (its ribbon of days, `daysCard`) is where the calendar begins: a glance at today's and the next days' plans and to-dos; a tap on a day opens it as a calendar (its hours, what is planned and due), and from there the week and the month. It stays a glance first.
 - **A + inside Days** (and on a day) to add a plan, a to-do, a reminder or money to pay at that day and time, alongside the + bar; each kept to one step where possible.
@@ -33,7 +33,7 @@ Plans from a time to a time, plans crossing time zones, and repeating plans with
 
 ## Links between records, on screen
 
-What links exist, and who can point at what, is decided (DATA.md §4), and the + bar makes them from what a line names in the data programme (phase 9), building on what it finds today (`links` on a reading: "call Sujan once I reach Hyderabad" names Sujan). Left: **which links to show, and how.** First find out which links people actually follow; show those quietly on a record's details (a plan's people and things, a person's plans and to-dos, a thing's plan and price), on both records, each opening the other; never a graph to manage. You can add or remove a link by hand.
+What links exist, and who can point at what, is decided (DATA.md §3), and the + bar makes them from what a line names in the data programme (phase 9), building on what it finds today (`links` on a reading: "call Sujan once I reach Hyderabad" names Sujan). Left: **which links to show, and how.** First find out which links people actually follow; show those quietly on a record's details (a plan's people and things, a person's plans and to-dos, a thing's plan and price), on both records, each opening the other; never a graph to manage. You can add or remove a link by hand.
 
 ## The + bar's surface
 
@@ -44,7 +44,7 @@ What links exist, and who can point at what, is decided (DATA.md §4), and the +
 
 **Reading what the data can now hold.** The data programme adds things the reader cannot yet read; each is measured on the labelled lines (`qa/reference/labelled.json`, their `gaps`) before it is built:
 - **Habits and intentions, read better.** Rhythm is the weakest kind left (78% of its lines right). It misses a habit with no cadence said (*take medicine*); an intention said in the negative or for a stretch (*no sugar this week*, *no one drives after drinks*); a habit kept said in the past before the habit exists (*did 10k steps today*, *today also I wrote diary*); a habit missed (*I couldn't go on my run today*).
-- **Repeat schedules of every kind** (every alternate day, twice a week, weekends, on given weekdays, monthly, on a date each month, several times a day, a number of times in a span, for a stretch, with exceptions) and what is due, now that the rule is in the data (DATA.md §3, *The intent*).
+- **Repeat schedules of every kind** (every alternate day, twice a week, weekends, on given weekdays, monthly, on a date each month, several times a day, a number of times in a span, for a stretch, with exceptions) and what is due, now that the rule is in the data (DATA.md §2.3).
 - **Budgets with a scope:** for a day ("total budget for today 10,000"), for a kind of spending ("spend 4000 on travel"), a limit ("can't spend more than 80k today"), and a change by a share ("increase it by 50%").
 - **Plans said in the negative:** "I won't be able to visit the museum on the 14th" cancels, or offers to; "deferring the meeting with Ankit" puts it off.
 - **To-dos due on arrival:** "call Sujan once I reach Hyderabad", due when the trail reaches the place.
@@ -73,8 +73,8 @@ What links exist, and who can point at what, is decided (DATA.md §4), and the +
 
 ## Money
 
-- **Spends sorted a little better.** A spend's category is already guessed from its words ("₹450 taxi" goes in travel). It can also learn from the categories you choose, as grouping learns your things. Kept small: no budget-tracking machinery, no long lists of names to learn. DATA.md §3, *Money and budgets*.
+- **Spends sorted a little better.** A spend's category is already guessed from its words ("₹450 taxi" goes in travel). It can also learn from the categories you choose, as grouping learns your things. Kept small: no budget-tracking machinery, no long lists of names to learn. DATA.md §2.5.
 
 ## The inbox
 
-- **Sorted for you.** Anything put in the inbox (a line, a plan, a sum, a photo, a file: any kind) gets a suggested kind from the + bar's reader, accepted or changed with a tap; you can also sort it yourself. DATA.md §3, *The inbox*.
+- **Sorted for you.** Anything put in the inbox (a line, a plan, a sum, a photo, a file: any kind) gets a suggested kind from the + bar's reader, accepted or changed with a tap; you can also sort it yourself. DATA.md §2.6.
