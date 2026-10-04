@@ -123,7 +123,13 @@ Following [qa/README.md](qa/README.md): laws over examples, examples where they 
 ## Part 4: Where it lives in Ayana
 
 - **A page of its own, reached from Settings**, beside People and Documents (decided). A route such as `#/panchang`.
-- **The place** comes from a location service Ayana will have later (decided); the panchang takes a place (latitude, longitude, height, time zone) as input and assumes nothing about where it comes from. Journeys today keep only a time zone, which isn't enough: sunrise varies by about an hour across India.
+- **The place** comes from Ayana's location (decided); the panchang takes a place (latitude, longitude, height, time zone) as input and assumes nothing about where it comes from. A time zone alone isn't enough: sunrise varies by about an hour across India.
+
+### What it builds on (from the hero's work, [HERO.md](HERO.md), [PLACES.md](PLACES.md))
+
+- **Location** (`src/presentation/location.ts`, `WhereaboutsService`, schema 17): the phone's position, once allowed, read while a journey is under way and kept on that journey; else where the journey last was; else its time zone's principal city, marked approximate (`whereFrom`, `skyPlace`, `zone-cities.ts`). Settings → Location shows its state.
+- **What the panchang still needs from it**: a place when no journey is under way (where you are now, or a home place), and a place chosen by hand (the place list in PLACES.md, not built yet). Reading the position outside a journey is a privacy decision, to be made with Location, not by the panchang.
+- **Astronomy** (`src/application/astronomy.ts`): the Sun and Moon, rise and set, and the tithi now, for the hero's sky. Accurate to about a minute, which is right for drawing a sky but not for a panchang: the Sun is Meeus's low-accuracy formula (about 0.01°, which moves a tithi's end by over a minute), the Moon's series is truncated, and ΔT is fixed at 69 s. The panchang's engine (Part 3) should replace it, so the sky and the panchang share one engine and can never disagree.
 - **Later, perhaps**: a quiet line on a journey's Days for the chosen day, festivals on the days they fall, questions in the + bar ("what's the tithi today"). Only if each earns its place.
 - **Fits the architecture.** The engine and reckonings are pure functions in the application layer, and nothing computed is stored. The only stored things are the user's choices (Part 2, layer 3).
 
