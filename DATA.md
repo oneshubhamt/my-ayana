@@ -55,10 +55,8 @@ The kinds of thing in a traveller's world that have an identity of their own (de
 | **Person** | Someone known: name and ways to reach them | nothing | `people` |
 | **Thing** | Something of yours: name, group, essential. A bag is a thing too (below) | nothing | `items` |
 | **Carried** | A thing on a journey: its state (need → packed → with me → home), how many | its journey | `tripItems` |
-| **Plan** | Something at a time, a day or several days: dinner, a train, a stay | its journey | `itineraryEvents` |
-| **Task** | Something to do: a to-do, something before leaving, or an intention | its journey | `workItems` |
-| **Habit** | A rhythm kept on a journey | its journey | `habits` |
-| **Day kept** | A day a habit was kept | its habit | `habitCheckIns` |
+| **Intent** | Anything you mean to do: a plan, a to-do, something before leaving, an intention, a habit. One kind, told apart by its facets (below) | its journey | `itineraryEvents`, `workItems`, `habits` |
+| **Kept** | One time a repeating intent was kept: when, and how much if it counts | its intent | `habitCheckIns` |
 | **Money** | One sum, going **out** (spending, paying) or **in** (received, a refund), and **planned** (to pay or to receive, perhaps by a date) or **done** (on a day). Paying a planned sum makes it done: the same record, its state changed. Amounts are always positive; direction and state say what it is. Money in is the rarer case and stays quiet in the app | its journey | `expenses`, `payables` |
 | **Category** | A kind of spending: stay, food, travel | nothing | `expenseCategories` |
 | **Document** | A passport, a ticket, a booking: its number, when it expires | its journey, or nothing when reusable | `documents` |
@@ -66,6 +64,30 @@ The kinds of thing in a traveller's world that have an identity of their own (de
 | **Note** | The journal: a note, a decision, a reflection, the final reflection. A note with no journey is in the **inbox** | its journey, or nothing | `journalEntries`, `inboxItems` |
 | **File** | A photo, a scan, a PDF: its bytes in OPFS, this record describing them (name, type, size, checksum) | nothing | (new) |
 | **Position** | Where the phone was, when: the latest one now, the trail later | its journey | part of `tripWhereabouts` |
+
+### The intent
+
+Everything you mean to do is one kind of record. What the app calls it, and where it shows it, follow from its facets, all optional:
+
+| Facet | Values | What it makes it |
+|---|---|---|
+| **When** | none; by a day; before leaving; at a time; on a day; over several days | none: a **to-do**. By a day, or before leaving: a to-do with a deadline. At a time, on a day or over days: a **plan**, on the calendar |
+| **Repeats** | a rule (below) | a **habit**, in Rhythm, with each time kept |
+| **End** | an action (the default), or an end state | an end state is an **intention**: reached or not, rather than done |
+| **Done** | not yet; done (when); for a repeating intent, its times kept | |
+| **Reminder** | before its time, by how long | |
+
+Nothing is ever converted: giving a to-do a time puts it on the calendar, making it repeat puts it in Rhythm, and taking either away puts it back. Its links (§4) say where, with whom, about what and for what, whatever it is called. Packing stays apart: a carried thing is a thing's state on a journey, not an action.
+
+**Repeating: the rule.** A habit is an intent with a rule, which is what makes it a rhythm and not chance, set as freely as an alarm and more (LATER.md's *repeat schedules of every kind*, now part of the design):
+
+- **How often:** every N days, weeks or months; on chosen weekdays ("Mondays and Thursdays"); on dates of the month; every alternate day.
+- **Within a day:** at given times ("8 am and 8 pm"), every N hours between two times ("water every 2 hours, 9 to 6"), or a number of times in the day ("8 glasses").
+- **A count in a span:** "3 times a week", "twice a day", kept whenever it suits.
+- **For how long:** from a day, until a day, or for a number of times ("daily for 21 days"); within its journey unless it says otherwise.
+- **Except:** days or dates left out ("except Sundays").
+
+Each time it is kept is a **kept** record (when, and how much if it counts), so several in a day are as natural as one in a week. What is due, what was kept and how a rhythm holds are worked out from the rule and the kept records, never stored.
 
 **A bag is a thing.** Your cabin bag is in your library like your charger. On a journey, a carried thing can be *in* a carried bag, and the bag itself is carried, packed and brought home like anything else. Nothing marks a thing as a bag: it is one because things are in it, so a pouch or a box works the same way.
 
@@ -77,7 +99,7 @@ Some things are **not** kinds, because they are worked out: a day (a date), a jo
 
 ### Two sorts of relationship
 
-- **Belongs to** (the third column above): a record that exists only inside something else. A journey's plans, tasks, sums, moments, notes, carried things and habits belong to it; a day kept belongs to its habit. Deleting the owner deletes what belongs to it, and asks first. This is how a journey's records are found together, in one read.
+- **Belongs to** (the third column above): a record that exists only inside something else. A journey's intents, sums, moments, notes and carried things belong to it; each time a repeating intent is kept belongs to that intent. Deleting the owner deletes what belongs to it, and asks first. This is how a journey's records are found together, in one read.
 - **Links:** every other relationship. A plan *at* a place *with* a person; a sum *for* a plan; a note that *mentions* anything. Links are many-to-many and **always optional**. Each is its own small record (from, role, to), readable from either end, so "everything at the Vittala temple" or "every plan with Meera" is one lookup.
 
 ### Missing, and deleted
@@ -85,7 +107,7 @@ Some things are **not** kinds, because they are worked out: a day (a date), a jo
 - **Missing information is normal.** Any link may be absent: a plan with no place, a sum with no category, a moment with nobody in it, a person with no place. Every record is whole without its links, and every screen draws it so; when a link is there, it is shown.
 - **Deleting one end deletes only the link, never the other record.** Delete Meera, and the dinner plan stays; it no longer says *with Meera*. Delete the dinner plan, and Meera stays, with her other plans and moments. "No dangling links" means only this: no link is left pointing at a record that is gone, a broken arrow. It never means a record needs its links.
 - **Deleting something used elsewhere says so first:** "Meera is in 3 plans and 2 moments. They stay, without her."
-- **Two links are part of what a record is,** and only these: a carried thing is always *about* its thing (it is that thing, on this journey), and a day kept belongs to its habit. A thing removed from your library leaves the journeys it was on, after asking.
+- **Two links are part of what a record is,** and only these: a carried thing is always *about* its thing (it is that thing, on this journey), and a time kept belongs to its intent. A thing removed from your library leaves the journeys it was on, after asking.
 
 ### The roles
 
@@ -93,11 +115,11 @@ A short, fixed vocabulary, so a link always says what it means:
 
 | Role | From → to | Example |
 |---|---|---|
-| **at** | a plan, task, sum, moment, carried thing or habit → a place | dinner *at* Mango Tree; spent *at* the market; kept *at* the hotel; yoga *at* the beach |
-| **with** | a plan, task, sum, moment or habit → a person | dinner *with* Meera; met Lakshmi; paid *with* Ravi; call the bank *with* Ravi |
-| **about** | a plan, task, sum or carried thing → a thing | buy sunscreen; a scarf bought; the carried charger is *about* the charger |
-| **for** | a task, sum or document → a plan or a task | book a table *for* dinner; the bill *for* dinner; the ticket *for* the train |
-| **from** | a moment → the plan it came from | met Meera *from* the dinner plan |
+| **at** | an intent, sum, moment or carried thing → a place | dinner *at* Mango Tree; spent *at* the market; kept *at* the hotel; yoga *at* the beach |
+| **with** | an intent, sum or moment → a person | dinner *with* Meera; met Lakshmi; paid *with* Ravi; call the bank *with* Ravi |
+| **about** | an intent, sum or carried thing → a thing | buy sunscreen; a scarf bought; the carried charger is *about* the charger |
+| **for** | an intent, sum or document → an intent | book a table *for* dinner; the bill *for* dinner; the ticket *for* the train |
+| **from** | a moment → the intent it came from | met Meera *from* the dinner plan |
 | **in** | a sum → a category; a carried thing → a carried bag; a place → a larger place | taxi *in* travel; the charger *in* the cabin bag; the temple *in* Hampi |
 | **to** | a journey → a place | Hampi & Badami *to* Hampi and *to* Badami |
 | **whose** | a document → a person | Meera's passport |
@@ -106,19 +128,17 @@ A short, fixed vocabulary, so a link always says what it means:
 
 ### Who can point at what
 
-| From ↓ · to → | Place | Person | Thing | Plan | Task | Category | Carried | Anything |
-|---|---|---|---|---|---|---|---|---|
-| **Journey** | to | | | | | | | |
-| **Plan** | at | with | about | | | | | |
-| **Task** | at | with | about | for | for | | | |
-| **Money** | at | with | about | for | for | in | | |
-| **Moment** | at | with | | from | | | | |
-| **Carried** | at | | about | | | | in (a bag) | |
-| **Habit** | at | with | | | | | | |
-| **Document** | | whose | | for | | | | |
-| **Place** | in | | | | | | | |
-| **Note** | | | | | | | | mentions |
-| **File** | | | | | | | | shows |
+| From ↓ · to → | Place | Person | Thing | Intent | Category | Carried | Anything |
+|---|---|---|---|---|---|---|---|
+| **Journey** | to | | | | | | |
+| **Intent** | at | with | about | for | | | |
+| **Money** | at | with | about | for | in | | |
+| **Moment** | at | with | | from | | | |
+| **Carried** | at | | about | | | in (a bag) | |
+| **Document** | | whose | | for | | | |
+| **Place** | in | | | | | | |
+| **Note** | | | | | | | mentions |
+| **File** | | | | | | | shows |
 
 A new cell later is a line in the vocabulary's rules, not a new store.
 
@@ -148,26 +168,9 @@ The experimental reader Ω is built much later, once the app is mature; the data
 
 These add one store to §6: **`events`**, append-only, holding observations and changes (corrections included). The design stays a graph in `records` and `links`, with `settings` and `events` beside it.
 
-### Mathematics proposed for Ω
+### Mathematics for the reader
 
-Additions to PARSER.md's Part 5.2 (on `claude/experimental-parser`), each with its job and what it reads from the data. Like every candidate there, each must earn its place by measurement.
-
-| Mathematics | Job in Ayana | Reads |
-|---|---|---|
-| **DisCoCat / DisCoCirc** (Coecke and others: categorical compositional distributional semantics) | The established meeting point of Ω's category theory and tensors: grammar as a category, meanings as tensors, composition as tensor contraction along the grammar's diagram. The natural backbone for Ω6, rather than inventing one | observations; the schema |
-| **String diagrams** | The working notation for Ω's typed compositions: a reading drawn as a diagram, which is also its explanation (*explainability is a proof object*) | the schema |
-| **Lenses and optics** | Two-way maps between a line and its records: editing the plan's time rewrites what the line meant; a correction updates both. The categorical account of "the screen and the data agree" | records; changes |
-| **Polynomial functors** (Spivak and Niu) | The + bar as an interactive system: what it shows, what you answer, how a question narrows to a decision. A principled model of asking ("Plan?") | observations |
-| **Markov categories** (Fritz) | Probability that composes along the same diagrams as meaning: Ω7's Bayesian inference stated categorically, so uncertainty travels through a composed reading | observations |
-| **Cellular sheaves and sheaf Laplacians** (Hansen and Ghrist) | Sheaves over the record graph, not only over a line: checking that what records say agrees across links (a plan at one place, a moment from it at another), and spreading context along links | records; links |
-| **E-graphs and equality saturation** | Holding every equivalent reading of a line compactly, and choosing among them by cost: a practical step before homotopy type theory for "these parses mean the same" | the schema |
-| **Hypergraphs and simplicial complexes** | A moment with three people at a place is one relation among five, not ten pairs. Topological learning on such higher-order relations (the record is the hyperedge; its links are its members) | records; links |
-| **Box and hyperbolic embeddings** | Containment and hierarchy as geometry: a temple inside Hampi inside Karnataka, a charger in a bag, a thing's group | links (*in*) |
-| **Gromov–Wasserstein transport** | Matching the shape of what a line says (who, where, what, when) to the shape of your records, not only word to word | records; links |
-| **Hawkes processes and Gaussian processes on time** | Your rhythms: when you tend to spend, plan, write; which habits hold. Gentle predictions ("dinner around 8?") and better guesses of the day and time a line means | changes; records |
-| **Conformal risk control** | Asking only when needed, with a guaranteed bound on how often a silent guess is wrong | observations |
-| **Minimum description length** | Learning new phrasings from your corrections only when they truly compress what you write, so one-off lines teach nothing | observations |
-| **Formal concept analysis** | Discovering groups of things (and of places, of plans) from what they share, as a lattice of concepts: groups for packing, kinds of places | records; links |
+The mathematics proposed for Ω, and what each reads from this shape, is in [OMEGA-2.md](OMEGA-2.md).
 
 ## 5. A graph database?
 
@@ -200,7 +203,7 @@ The repositories keep the engine behind one boundary, so moving to SQLite later 
 | **`events`** | Observations of the reader and changes to records and links, appended (§4, *Ready for the reader's mathematics*) | `id` (time-ordered) | by subject (`[subject]`); by type |
 | **`settings`** | The few settings that travel with you (theme, sky look, moon names, default currency, the shortcut, the reader, grouping, learning) | `key` | none |
 
-- **Ids** are UUID version 7: unique on any device, sortable by when they were made. A record that must be unique by meaning gets an id made from it (a day kept is `habitId/2026-09-30`), so a duplicate cannot be written.
+- **Ids** are UUID version 7: unique on any device, sortable by when they were made. A record that must be unique by meaning gets an id made from it, so a duplicate cannot be written.
 - **Every record** carries `id`, `kind`, its `owner` when it belongs to something, `createdAt`, `updatedAt`, and its kind's fields. Each kind has a versioned schema and a codec that checks it on every read and write (Study Director's lesson).
 - **A journey opens in one read:** its records by owner, then the links touching them, then the library records they point at. The read model and everything shown are worked out from that, as today.
 - **Deleting** a record deletes what belongs to it and every link touching any of them, in one transaction.
@@ -237,17 +240,6 @@ One registry, checked by a test (Study Director's lesson), naming every surface 
 ## 9. Open questions
 
 1. **The roles and the table (§4):** anything missing, or anything that should not be allowed?
-2. **One kind for everything you mean to do?** Today there are five: to-do, before leaving, intention (goal), plan, habit. Each is something you intend; they differ only in facets:
-
-   | Today | What it is, as facets of one *intent* |
-   |---|---|
-   | To-do | no time; done or not |
-   | Before leaving | due before the journey starts |
-   | Plan | at a time, a day or several days; often a place, people, a reminder |
-   | Intention (goal) | an end state rather than an action; reached or not |
-   | Habit | repeats (daily, weekly, flexible); its days kept |
-
-   Proposed: **one kind, the intent,** with these facets, all optional; the app's words (plan, to-do, intention, habit) and its views (Days, To-do, Rhythm) are drawn from the facets. Giving a to-do a time puts it on the calendar; making it repeat makes it a habit; nothing is converted. Simpler for you (one way to write what you mean to do) and for the reader, whose hardest choice today is between plan and to-do. Packing stays apart: a carried thing is a thing's state on a journey, not an action. To decide.
 
 ## 10. Decisions
 
@@ -257,7 +249,7 @@ Agreed on 4 October 2026, or defaults taken where the answer was left to judgeme
 - **A graph, kept in IndexedDB,** in `records` and `links`, with `settings` and an append-only `events` store beside them (§6). One `records` store for every kind is deliberate: a journey opens in one read, and a link can point at any record. IndexedDB does not check links itself; the one write path does (§4's rules), so nothing can be written around it.
 - **Links are optional,** and deleting a record never deletes what it links to (§4).
 - **One way to write each thing:** no free-text places, people or things in any record.
-- **Intentions** are a kind of task (until question 2 in §9 is decided).
+- **One kind for everything you mean to do:** plans, to-dos, before leaving, intentions and habits are one kind, the **intent**, told apart by its facets; a habit is an intent with a repeat rule of any frequency, within a day or across weeks, and each time it is kept is a record (§3).
 - **Money** has a direction (out or in) and a state (planned or done): spending, paying, receiving, refunds and money owed either way, in one kind. Money in stays a small part of the app.
 - **The schema of kinds and roles is written once,** shared by the data and the reader (§4, *The shape is a category*).
 - **Moment** is one kind for what happened: at a place, with people, both, or (as a note of something done) neither.
@@ -267,6 +259,7 @@ Agreed on 4 October 2026, or defaults taken where the answer was left to judgeme
 - **Photos, scans and PDFs** are planned for now, built later (LATER.md).
 - **Ayana will sync between devices,** by checkpoints as Study Director does; ids, change times and remembered deletions are in the shape from the start, the sync itself later.
 - **Ids** are UUID version 7 (*default*).
+- **A fourth store, `events`:** the reader's observations and the changes to records and links, appended (§4, §6).
 - **SQLite on OPFS** is a much later question, after the IndexedDB shape has matured.
 
 ## 11. Order of work
