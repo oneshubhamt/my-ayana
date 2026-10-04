@@ -4,7 +4,7 @@
 
 This page is the specification of Ayana's data: what exists in a traveller's world, how it connects, and how it is kept on the phone. It is designed and agreed; it is built in the phases of §10, on the branch `claude/funny-shannon-npjaz1`, and merged into the app's branch when done. Ayana has no one's data yet (ARCHITECTURE.md §1), so nothing is migrated and no older backup is read.
 
-**Companion pages.** [DATA-LOG.md](DATA-LOG.md): why each part is as it is (the mathematics, the alternatives turned down) and what each phase changed. [OMEGA-2.md](OMEGA-2.md): the reader's mathematics and which of it is pursued. [PLACES.md](PLACES.md) and [HERO.md](HERO.md): the atlas, the trail's drawing and the sky. How data is kept today: [ARCHITECTURE.md](ARCHITECTURE.md) §5–6, pictured in [*Ayana's data map*](https://claude.ai/artifact/Wb85N2EmQByuuo3WxhobTn).
+**Companion pages.** [DATA-LOG.md](DATA-LOG.md): why each part is as it is (the mathematics, the alternatives turned down) and what each phase changed. [OMEGA.md](OMEGA.md): the experimental reader Ω's programme. [OMEGA-2.md](OMEGA-2.md): the reader's further mathematics, and which of all of it is pursued. [PLACES.md](PLACES.md) and [HERO.md](HERO.md): the atlas, the trail's drawing and the sky. How data is kept today: [ARCHITECTURE.md](ARCHITECTURE.md) §5–6, pictured in [*Ayana's data map*](https://claude.ai/artifact/Wb85N2EmQByuuo3WxhobTn).
 
 ## Contents
 

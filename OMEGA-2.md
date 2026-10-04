@@ -1,6 +1,6 @@
 # Ayana — Ω 2
 
-The reader's mathematics for Ayana: further mathematics proposed for the experimental reader **Ω**, and how much each candidate, Ω's own and these, is expected to do for the app's real uses. Ω's programme is PARSER.md, Part 5, on the `claude/experimental-parser` branch (sheaves, category theory and operads, tensors, algebraic geometry, tropical geometry, advanced statistics, geometries); it is not on this branch, and the grades below are recorded here instead. Ω is built much later, once the app is mature. The data it will read is specified in [DATA.md](DATA.md); the reasoning that joins the two is in [DATA-LOG.md](DATA-LOG.md) §1.
+The reader's mathematics for Ayana: further mathematics proposed for the experimental reader **Ω**, and how much each candidate, Ω's own and these, is expected to do for the app's real uses. Ω's programme is PARSER.md, Part 5, on the `claude/experimental-parser` branch (sheaves, category theory and operads, tensors, algebraic geometry, tropical geometry, advanced statistics, geometries), copied onto this branch as [OMEGA.md](OMEGA.md); the grades below are recorded here. Ω is built much later, once the app is mature. The data it will read is specified in [DATA.md](DATA.md); the reasoning that joins the two is in [DATA-LOG.md](DATA-LOG.md) §1.
 
 ## What the data gives Ω
 
@@ -25,7 +25,7 @@ The mathematics the app uses most (time, money, state, identity, combining devic
 
 ## Ω's programme, graded
 
-The families of PARSER.md Part 5.2, on `claude/experimental-parser`. That page is unchanged; the grades are recorded here.
+The families of Ω's Part 5.2 ([OMEGA.md](OMEGA.md)); that page is unchanged, and the grades are recorded here.
 
 | Mathematics | Value | Why |
 |---|---|---|
@@ -35,7 +35,7 @@ The families of PARSER.md Part 5.2, on `claude/experimental-parser`. That page i
 | **Conformal prediction** | High | The decision to state, offer an alternative or ask, with a bound on how often a silent guess is wrong |
 | **Sheaf theory** over an utterance (Ω1) | Medium | Local-to-global gluing and explicit obstructions; must beat the lattice's paths on real lines |
 | **Tensor semantics, starting from DisCoCat** (Ω6) | Medium | Multi-way relations (action × record × person × day) composed along the grammar; must beat typed composition with the lattice's costs |
-| **Hierarchical Bayes** | Medium | Sharing what everyone writes with what you write, so a few corrections teach without overfitting; against MDL and plain counts |
+| **Hierarchical and nonparametric Bayes** | Medium | Sharing what everyone writes with what you write, so a few corrections teach without overfitting; against MDL and plain counts |
 | **Higher categories** | Low | No concrete problem in the app needs equivalences between derivations |
 | **Nonlinear and algebraic tensor varieties** | Low | Beyond DisCoCat's composition, no use in the app needs them |
 | **Algebraic geometry, Gröbner bases** | Low | The few choices a line allows are enumerated faster than they are eliminated |
