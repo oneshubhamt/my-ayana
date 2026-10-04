@@ -27,6 +27,9 @@ export function opening(el: HTMLElement, scene: Scene): void {
     const moonFrom = moon && !scene.memory ? Astronomy.moonEvents(now - DAY, now, lat, lon).filter((c) => c.rising).pop()?.at : undefined;
     const moonFinal = moon?.getAttribute("transform") ?? "";
     const starsOpacity = stars?.getAttribute("opacity") ?? "1";
+    // in the sky of memories, the constellation traces itself and its stars appear in order
+    el.querySelector(".sk-constellation")?.animate([{ strokeDasharray: "0 1" }, { strokeDasharray: "1 0" }], { duration: 1500, easing: "ease-in-out", fill: "backwards", delay: 300 });
+    el.querySelectorAll(".sk-mstar").forEach((star, i) => star.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, delay: 300 + i * 200, fill: "backwards" }));
     const start = performance.now(), duration = 1200;
     const frame = (time: number) => {
         const t = Math.min(1, (time - start) / duration), e = ease(t);

@@ -946,6 +946,15 @@ The conversation, round by round, so nothing is lost.
 - **Cost, kept to the rule of §16:** the flyers and drifting leaves are their own layers, and the controller looks at a hero only when it arrives or changes, never on every change elsewhere on the page. Page changes and taps measure as they did before stage 3, side by side on the same machine (which runs slower today than yesterday, and slower than the budgets for typing in the + bar, with or without the hero).
 - **Tests:** `qa/browser/hero.mjs` (the buttons and their words, the card by touch and keyboard, a marker opening its day, the fold, the choice in Settings and the simpler sky's shared touch).
 
+**Round 20: stage 4, the sky of memories from the real journal.**
+- **A finished journey carries its journal** in its model: every entry, placed along the journey by when it was written there (one written before the journey sits at its start; a reflection written at home, at its end).
+- **The constellation,** as the prototype drew it: a star for each entry up to fifteen; beyond, a star for each week (each month past about four months), brighter where more was written, with each entry as a faint dust along the way (one shape); the final reflection always its own star, last. The stars pulse slowly in the journey's light; hairlines join them in order.
+- **Each star is a button** that says what it holds (*A memory from Wednesday, Sep 23. Read it*; *The week from Sep 28: 4 entries. Read them*; *Your final reflection. Read it*). Tapping one brightens it for a moment and opens a card with the entry and when it was written (or a week's first three), and a link to the journal; the card takes the focus, Escape closes it, and the focus goes back to the star.
+- **The one-time hint,** *Tap a star to read that day*, shows until the first star is tapped, then never again in this browser.
+- **On opening,** the constellation traces itself and its stars appear in order, once per visit.
+- **The moon of the last night** was already in place (stage 1).
+- **Tests:** the grouping rules and the journal's placement (`qa/sky.test.mjs`), and the stars in the app (`qa/browser/hero.mjs`), from a seeded finished journey with six entries and a final reflection.
+
 ## 18. Order of work, and later
 
 The prototype has done its job: the look is chosen (round 14, §17). The hero is now built into the app in stages. Each stage is complete and tested on its own, and is shown in the real app before the next begins.
@@ -954,10 +963,10 @@ The prototype has done its job: the look is chosen (round 14, §17). The hero is
 1. **Astronomy.** *Built (round 17): `src/application/astronomy.ts`, `sky.ts` and `zone-cities.ts` (from `scripts/zones.mjs`), tested in `qa/sky.test.mjs`. Rise and set agree within a minute at seven places from the equator to Tromsø, in every season, and the moon's quarters to the minute, against reference times recorded from Astronomy Engine; the USNO's own tables are still to be checked against. A journey's sky costs about 3 ms.* The prototype's sun and moon move into a pure module, tested against published tables: rise and set to the minute, phases, tithi, polar day and night, both hemispheres. The zone cities table. The journey's read model gains its `sky`. Until location exists, the sky comes from the time zone's city, marked approximate.
 2. **The hero.** *Built (rounds 18 and 19), within the app's performance budgets: `src/presentation/hero/` (colour, scene, sky, bow, land with towns and cities, life with rain and snow, the sun and moon, the controller), drawn on the journey page and as Home's card, with imagined lands and seasons, recomputed each minute, still with reduced motion, and paused out of sight. `qa/hero-studies.mjs` draws the prototype's places with their facts given by hand, to compare with `prototypes/reference/`.* Rebuilt in the app's own code as separate pieces (§16): the sky, the sun and moon, the bow, the land, cities, seasons with their rain and snow, the prototype's life, the sky of memories. Built cheap from the start: still parts drawn once, only what moves updated each minute, paused off screen, reduced motion respected. The land uses the imagined lands until real data exists, so nothing is ever wrong. The Home card at about 260 px. Performance measured with the app's slowed-CPU budgets, and the numbers reported.
 3. **Motion and touch.** *Built (round 19), with the simpler sky as a choice in Settings (§13).* The opening, the fold into the slim card, the sun and moon cards, markers that open days and weeks, shooting stars, the rest of the calendar of life, the moon names setting, and keyboard and screen reader access in full (round 14).
-4. **Memories and long journeys.** The constellation from real journal entries, weekly and monthly grouping, the one-time hint, and the moon of the last night.
+4. **Memories and long journeys.** *Built (round 20).* The constellation from real journal entries, weekly and monthly grouping, the one-time hint, and the moon of the last night.
 5. **Location.** The one-time ask, each journey's latest position, Settings → Location in every state (§5), and the landscape override.
 6. **Ayana's world, first version** ([PLACES.md §10](PLACES.md#10-order-of-work)): the land facts at 5 km, the place list and the zone cities, with their size budgets. The hero then gets real land, real seasons with their rain and snow, and properly dense cities, everywhere on Earth, and finds a journey's place by its name before arrival.
-7. **Finish.** The readability sweep, every view in round 14's list checked, reference screenshots, performance and size budgets, and the guide, README, ARCHITECTURE, STYLE and this page describing what was built. Then **the prototype is retired**: `prototypes/` is deleted, and this page keeps the record.
+7. **Finish.** A last pass on the hero's speed and responsiveness, on both looks: opening a page, a tap, a minute's redraw, scrolling the fold, and the moving sky, measured on the slowed CPU and on real phones, and refined until each sits with a margin under its budget (merging the overlapping city buildings is the known next step, round 18). The readability sweep, every view in round 14's list checked, reference screenshots, performance and size budgets, and the guide, README, ARCHITECTURE, STYLE and this page describing what was built. Then **the prototype is retired**: `prototypes/` is deleted, and this page keeps the record.
 
 Seasons, with their rain and snow, are built in stage 2 from the climate type, and become real for each place in stage 6. Stages 1 to 4 give the whole experience with imagined lands; stages 5 and 6 make the land and its cities real.
 
@@ -1019,7 +1028,7 @@ Verify the build against this. Each line is a promise made in this page.
 **Phases**
 - [ ] Before: the real sky over the destination, the traveller at the start of the bow, a glow on the left horizon growing through the last month.
 - [ ] Away: live. Last day: the bow almost full, its home end glowing.
-- [ ] After: the sky of memories. It is still, warm and faded, with journal entries as stars along the journey joined in order and the final reflection brightest; long journeys grouped by week or month. Stars open their entries; the moon is the one that was over the journey on its last night, at its true phase, tilt and place.
+- [x] After: the sky of memories. It is still, warm and faded, with journal entries as stars along the journey joined in order and the final reflection brightest; long journeys grouped by week or month. Stars open their entries; the moon is the one that was over the journey on its last night, at its true phase, tilt and place.
 
 **Motion**
 - [x] Opening, once per visit, 1.2 s: the bow fills to today, the sun or moon travels its course from rise to now, the stars settle, the constellation traces itself.
@@ -1029,7 +1038,7 @@ Verify the build against this. Each line is a promise made in this page.
 - [x] Pauses off screen; reduced motion gives the true still frame.
 
 **Access**
-- [ ] The sun, moon, markers and stars are buttons with spoken words, opened with Enter or Space, in a sensible tab order (the sun or moon, then the markers in order, then the stars in order).
+- [x] The sun, moon, markers and stars are buttons with spoken words, opened with Enter or Space, in a sensible tab order (the sun or moon, then the markers in order, then the stars in order).
 - [x] Opening a card moves focus into it and announces it; Escape closes it; focus returns to what opened it.
 - [x] The hero has one short description; the drawing itself is hidden from screen readers. The slim card and the Home card are each one link with words.
 

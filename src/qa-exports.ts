@@ -8,3 +8,4 @@ export { inTurn } from "./presentation/anticipate";
 export { marksFor } from "./presentation/shortcut";
 export { springEasing } from "./presentation/dom";
 export { drawHero } from "./presentation/hero/draw";
+export { memoryStars } from "./presentation/hero/memories";

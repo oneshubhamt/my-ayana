@@ -84,3 +84,26 @@ describe("the simpler sky, chosen in Settings", () => {
     await page.waitFor(`document.querySelector(".hero").offsetHeight === 64`, "It folds into a slim card too.");
   });
 });
+
+describe("the sky of memories", () => {
+  test("each journal entry is a star that opens it; the hint steps aside after the first tap, for good", async () => {
+    const { memories } = await import("../support/seed.mjs");
+    const page = await pages.open();
+    const { data, trip } = await memories();
+    await page.seed(data, `#/trip/${trip.id}`, "trip");
+    await page.waitFor(`document.querySelectorAll('.hero [data-hero-act="star"]').length === 7`, "Six entries and the final reflection are seven stars.");
+    const names = await page.evaluate(`[...document.querySelectorAll('.hero [data-hero-act="star"]')].map((b) => b.getAttribute("aria-label"))`);
+    assert.match(names[0], /^A memory from \w+day, \w+ \d+\. Read it$/);
+    assert.equal(names[6], "Your final reflection. Read it");
+    assert.ok(await page.evaluate(`!!document.querySelector(".hero__hint")`), "the hint shows until a star is tapped");
+    await page.evaluate(`(() => { const star = document.querySelectorAll('.hero [data-hero-act="star"]')[1]; star.focus(); star.click(); return true; })()`);
+    await page.waitFor(`document.activeElement?.matches(".hero__card--memory")`, "The memory's card has the focus.");
+    assert.match(await page.evaluate(`document.querySelector(".hero__card").textContent`), /Sunrise from the hill\. Worth the climb\./);
+    assert.ok(await page.evaluate(`!document.querySelector(".hero__hint") && localStorage.getItem("ayana.tip.stars") === "seen"`), "the hint has stepped aside for good");
+    await page.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })) && true`);
+    await page.waitFor(`!document.querySelector(".hero__card") && document.activeElement?.dataset.heroAct === "star"`, "Escape gives the focus back to the star.");
+    await page.reload();
+    await page.waitFor(`document.querySelector('.hero [data-hero-act="star"]')`, "The sky of memories again.");
+    assert.ok(await page.evaluate(`!document.querySelector(".hero__hint")`), "and no hint");
+  });
+});

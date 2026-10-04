@@ -52,7 +52,8 @@ const looks = new Map<string, Look>();
 /** What the picture depends on: the same signature draws the same picture. */
 function signature(journey: JourneyModel, size: Size, width: number, height: number): string {
     const minute = Math.floor(journey.sky.at / 60000);
-    const parts = [size, journey.trip.id, width, height, minute, journey.phase, journey.dayNumber ?? "", journey.dayCount, journey.trip.startDate, journey.trip.endDate, document.documentElement.dataset.theme ?? "", reducedMotion()];
+    const journal = journey.memories ? `${journey.memories.length}:${journey.memories.map((m) => m.id + m.content.length).join(",")}` : "";
+    const parts = [size, journey.trip.id, width, height, minute, journey.phase, journey.dayNumber ?? "", journey.dayCount, journey.trip.startDate, journey.trip.endDate, document.documentElement.dataset.theme ?? "", reducedMotion(), journal];
     let hash = 2166136261;
     for (const ch of parts.join("|")) { hash ^= ch.charCodeAt(0); hash = Math.imul(hash, 16777619); }
     return (hash >>> 0).toString(36);
@@ -61,7 +62,7 @@ function signature(journey: JourneyModel, size: Size, width: number, height: num
 /** The newest sky known for a journey: a screen may be drawn from a model a minute older than the hero's. */
 function freshest(journey: JourneyModel, key: string): JourneyModel {
     const known = models.get(key);
-    if (known && known.sky.at > journey.sky.at && known.phase === journey.phase && known.trip.startDate === journey.trip.startDate && known.trip.endDate === journey.trip.endDate) {
+    if (known && known.sky.at > journey.sky.at && known.phase === journey.phase && known.memories === journey.memories && known.trip.startDate === journey.trip.startDate && known.trip.endDate === journey.trip.endDate) {
         return { ...journey, sky: known.sky, localHour: known.localHour, localMinute: known.localMinute };
     }
     return journey;

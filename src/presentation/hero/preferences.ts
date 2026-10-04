@@ -37,3 +37,14 @@ export const writeSkyStyle = (style: SkyStyle): void => write(SKY_KEY, style);
 export const writeMoonNames = (names: MoonNames): void => write(MOON_KEY, names);
 
 if (typeof window !== "undefined") window.addEventListener("storage", (event) => { if (event.key === SKY_KEY || event.key === MOON_KEY) remembered = undefined; });
+
+const HINT_KEY = "ayana.tip.stars";
+/** The one-time hint over the sky of memories (HERO.md §11): seen once a star has been tapped. */
+export function starHintSeen(): boolean {
+    try { return localStorage.getItem(HINT_KEY) === "seen"; }
+    catch { return false; }
+}
+export function seeStarHint(): void {
+    try { localStorage.setItem(HINT_KEY, "seen"); }
+    catch { /* It is seen for this visit. */ }
+}

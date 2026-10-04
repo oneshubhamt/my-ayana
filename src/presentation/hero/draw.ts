@@ -23,7 +23,7 @@ export interface HeroPicture {
 }
 
 export interface Hit {
-    readonly kind: "sun" | "moon" | "marker";
+    readonly kind: "sun" | "moon" | "marker" | "star";
     readonly x: number;
     readonly y: number;
     /** A finger-sized radius, whatever the size drawn. */
@@ -31,6 +31,8 @@ export interface Hit {
     /** For a marker: the first day it opens, and whether a day, week or month. */
     readonly date?: string;
     readonly unit?: 1 | 7 | 30;
+    /** For a memory star: which one. */
+    readonly star?: number;
 }
 
 const LIGHT_WORDS = "#fbf8f2", DARK_WORDS: Rgb = hex("#14202b");
@@ -54,6 +56,7 @@ export function drawHero(journey: JourneyModel, options: SceneOptions): HeroPict
         if (scene.moonVisible && scene.moonPos) hits.push({ kind: "moon", x: scene.moonPos.x, y: Math.min(scene.moonPos.y, scene.yH - 8), r: 24 });
         const spacing = bow.markers.length > 1 ? Math.abs((bow.markers[1]?.x ?? 0) - (bow.markers[0]?.x ?? 0)) : 40;
         for (const m of bow.markers) hits.push({ kind: "marker", x: m.x, y: m.y, r: Math.max(11, Math.min(16, spacing * 0.5)), date: m.date, unit: m.unit });
+        for (const p of bow.stars) hits.push({ kind: "star", x: p.x, y: p.y, r: 15, star: p.index });
         return {
             scene, svg, hits,
             ink: light ? LIGHT_WORDS : "#14202b",

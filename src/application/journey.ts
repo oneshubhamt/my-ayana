@@ -126,6 +126,8 @@ export interface JourneyModel {
     readonly localMinute: number;
     /** The real sky over the journey now (HERO.md §6): computed, never stored. */
     readonly sky: JourneySky;
+    /** Once the journey is over: every journal entry, placed along it, for the sky of memories (HERO.md §11). */
+    readonly memories?: JourneyMemory[];
     readonly packing: PackingCatalog;
     /** The mode that fits the moment; `things` may show another if the traveller chose it. */
     readonly suggestedMode: ThingsMode;
@@ -148,6 +150,31 @@ export interface JourneyModel {
     readonly glance: JourneyGlance;
     /** Sizes of the quieter layers, for their doorways. */
     readonly more: { readonly journal: number; readonly goals: number; readonly habits: number; readonly people: number; readonly places: number; readonly reflection: boolean };
+}
+
+/** A journal entry in the sky of memories: what was written, and how far into the journey. */
+export interface JourneyMemory {
+    readonly id: string;
+    readonly content: string;
+    readonly at: ISOInstant;
+    readonly final: boolean;
+    /** Days into the journey when it was written, the hour there as a fraction (0 is the first morning's midnight). */
+    readonly into: number;
+}
+
+/** The journal along a finished journey, in the order it was written. */
+export function selectMemories(entries: readonly JournalEntry[], trip: Pick<Trip, "startDate" | "endDate">, timeZone: string): JourneyMemory[] {
+    const days = Temporal.dayDistance(trip.startDate, trip.endDate) + 1;
+    return entries
+        .filter((entry) => entry.content.trim())
+        .map((entry): JourneyMemory => {
+            const when = new Date(entry.occurredAt), parts = Temporal.zonedParts(when, timeZone);
+            const day = Temporal.dayDistance(trip.startDate, Temporal.dateInTimeZone(when, timeZone));
+            // written before the journey began, it sits at its start; after it ended (a reflection at home), at its end
+            const into = Math.min(days, Math.max(0, day + (parts.hour + parts.minute / 60) / 24));
+            return { id: entry.id, content: entry.content, at: entry.occurredAt, final: entry.type === "final-reflection", into };
+        })
+        .sort((a, b) => a.into - b.into || a.at.localeCompare(b.at));
 }
 
 /** One day of the journey on the day ribbon. */
@@ -490,6 +517,7 @@ export function selectJourney(
         localHour: clock.hour,
         localMinute: clock.minute,
         sky: selectSky(trip, now, phase),
+        ...(phase === "after" ? { memories: selectMemories(snapshot.journalEntries, trip, timeZone) } : {}),
         packing,
         suggestedMode: suggestedMode(phase, packing.summary.counts),
         things: selectThings(packing, context.mode ?? suggestedMode(phase, packing.summary.counts)),

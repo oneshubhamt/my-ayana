@@ -3,7 +3,8 @@ import { html, trusted, type SafeHtml } from "../dom";
 import { heroLook, remember } from "../hero/live";
 import { eyebrow } from "../hero/words";
 import { moonNames, skyStyle } from "../hero/preferences";
-import { heroDescription, hitLabel } from "../hero/words";
+import { heroDescription, hitLabel, starLabel } from "../hero/words";
+import { starHintSeen } from "../hero/preferences";
 import { moonDisc, vecPA } from "../hero/bodies";
 import { simpleHero } from "./hero-simple";
 import { tripHue } from "../sky";
@@ -29,6 +30,7 @@ export function hero(journey: JourneyModel, options: { size: "full" | "card"; hr
     // what can be tapped: real buttons over the picture, in a sensible order (the sun or moon, then the markers)
     const hits = full ? look.hits.map((hit) => {
         const place = `left:${(hit.x - hit.r).toFixed(1)}px;top:${(hit.y - hit.r).toFixed(1)}px;width:${(2 * hit.r).toFixed(1)}px;height:${(2 * hit.r).toFixed(1)}px`;
+        if (hit.kind === "star") return html`<button class="hero__hit hero__hit--star" type="button" style="${place}" data-hero-act="star" data-star="${String(hit.star ?? 0)}" aria-label="${starLabel(look.journey, hit.star ?? 0)}"></button>`;
         const label = hitLabel(hit.kind, sky, names, memory, hit.date ? { date: hit.date, ...(hit.unit ? { unit: hit.unit } : {}) } : undefined);
         return hit.kind === "marker"
             ? html`<button class="hero__hit hero__hit--marker" type="button" style="${place}" data-act="day" data-date="${hit.date ?? ""}" data-from="hero" aria-label="${label}"></button>`
@@ -40,6 +42,7 @@ export function hero(journey: JourneyModel, options: { size: "full" | "card"; hr
         ${scene}
         <div class="hero__grain" aria-hidden="true"></div>
         ${full ? html`<p class="visually-hidden">${heroDescription(look.journey, names)}</p><div class="hero__hits">${hits}</div>` : ""}
+        ${full && memory && look.hits.some((hit) => hit.kind === "star") && !starHintSeen() ? html`<p class="hero__hint">Tap a star to read that day</p>` : ""}
         <div class="hero__words" style="${words}">
             <p class="hero__eyebrow">${brow}</p>
             ${title}

@@ -5,6 +5,7 @@
 import { Temporal } from "../../application";
 import { f1, rgb } from "./colour";
 import type { Point, Scene } from "./scene";
+import { drawConstellation, type Constellation } from "./memories";
 
 /** One marker per day up to two weeks, per week up to about four months, per month beyond. */
 export function markerUnit(days: number): 1 | 7 | 30 {
@@ -20,6 +21,8 @@ export interface Bow {
     readonly lineColour: string;
     /** Each marker, the current one (the traveller) included: where it is, and the first day it opens. */
     readonly markers: readonly Marker[];
+    /** In the sky of memories: the journal's stars, and where each is. */
+    readonly stars: Constellation["points"];
     /** The bow's own points, for the opening: dash patterns for the travelled part up to a progress. */
     readonly dash: (progress: number) => string;
 }
@@ -81,6 +84,8 @@ export function drawBow(scene: Scene): Bow {
     // the traveller: small, crisp and still, in the journey's hue
     const tr = 3.6 * Math.max(0.7, s);
     out.push(`<g class="sk-traveller" transform="translate(${f1(tp.x)} ${f1(tp.y)})" opacity="${memory ? 0.7 : 1}"><circle r="${f1(tr * 2.4)}" fill="${line}" fill-opacity=".16"/><circle r="${f1(tr)}" fill="${line}" stroke="${skyBright ? "#ffffff" : "#0b1024"}" stroke-width="${f1(1.2 * s)}"/></g>`);
-    out.push(`</g>`);
-    return { svg: out.join(""), at: (progress) => atT(jt(progress)), lineColour: line, markers, dash };
+    // in the sky of memories, the journal's constellation above the bow
+    const constellation = memory ? drawConstellation(scene, (t) => atT(jt(t))) : { svg: "", points: [] };
+    out.push(constellation.svg, `</g>`);
+    return { svg: out.join(""), at: (progress) => atT(jt(progress)), lineColour: line, markers, dash, stars: constellation.points };
 }

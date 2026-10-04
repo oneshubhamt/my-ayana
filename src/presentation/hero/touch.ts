@@ -6,7 +6,9 @@
 import { Astronomy, type JourneyModel } from "../../application";
 import { html } from "../dom";
 import { f1 } from "./colour";
-import { moonNames } from "./preferences";
+import { moonNames, seeStarHint } from "./preferences";
+import { memoryStars } from "./memories";
+import { Routes, Temporal } from "../../application";
 import type { Scene } from "./scene";
 import { moonCard, sunCard, type CardText } from "./words";
 
@@ -43,11 +45,39 @@ export function closeCard(hero: HTMLElement, giveFocusBack: boolean): void {
     if (giveFocusBack && opener?.isConnected) opener.focus();
 }
 
-function openCard(hero: HTMLElement, kind: "sun" | "moon", opener: HTMLElement, of: HeroOf): void {
+/** A memory star's card: its entry, or a week's or month's first few, and the way to the journal. */
+function starCard(journey: JourneyModel, index: number, id: string): string {
+    const memories = journey.memories ?? [], star = memoryStars(memories, journey.dayCount).stars[index];
+    if (!star) return "";
+    const zone = journey.trip.timeZone ?? journey.sky.place.timeZone;
+    const when = (at: string) => Temporal.formatTripDateTime(new Date(at), zone, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const link = html`<a class="hero__card-link" href="${Routes.tripSection(journey.trip.id, "journal")}">Open the journal</a>`;
+    if (star.group) {
+        const entries = star.entries.map((i) => memories[i]).filter((m): m is NonNullable<typeof m> => !!m);
+        const from = Temporal.formatTripDateTime(new Date(`${Temporal.addDays(journey.trip.startDate, star.group.index * star.group.days)}T12:00:00Z`), "UTC", { month: "short", day: "numeric" });
+        return html`<b id="${id}">${star.group.days === 7 ? "The week" : "The month"} from ${from}</b><span class="hero__card-line">${entries.length} ${entries.length === 1 ? "entry" : "entries"}</span>${entries.slice(0, 3).map((m) => html`<span class="hero__card-quote">“${m.content}”</span>`)}${link}`.value;
+    }
+    const memory = memories[star.entries[0] ?? 0];
+    if (!memory) return "";
+    return html`<b id="${id}" class="hero__card-entry">${memory.content}</b><span class="hero__card-line">${memory.final ? "Final reflection · " : ""}${when(memory.at)}</span>${link}`.value;
+}
+
+function openCard(hero: HTMLElement, kind: "sun" | "moon" | "star", opener: HTMLElement, of: HeroOf): void {
     const drawn = of(hero);
     if (!drawn) return;
     closeCard(hero, false);
     const { journey, scene } = drawn, sky = journey.sky, memory = journey.phase === "after";
+    if (kind === "star") {
+        const index = Number(opener.dataset.star ?? 0);
+        // the tapped star brightens for a moment; the hint steps aside for good
+        hero.querySelector<SVGElement>(`.sk-mstar[data-star="${index}"] .sk-mstar-core`)?.animate([{ transform: "scale(1)" }, { transform: "scale(2)" }, { transform: "scale(1)" }], { duration: 500, easing: "ease-out" });
+        seeStarHint();
+        hero.querySelector(".hero__hint")?.remove();
+        hero.insertAdjacentHTML("beforeend", `<div class="hero__card hero__card--memory" role="dialog" aria-labelledby="hero-card-star" tabindex="-1" style="left:12px">${starCard(journey, index, "hero-card-star")}<button class="hero__card-close" type="button" data-hero-act="close" aria-label="Close">×</button></div>`);
+        openers.set(hero, opener);
+        hero.querySelector<HTMLElement>(".hero__card")?.focus({ preventScroll: true });
+        return;
+    }
     const text = kind === "sun" ? sunCard(sky) : moonCard(sky, moonNames(), memory);
     // the card sits on the side away from what opened it
     const box = hero.getBoundingClientRect(), at = opener.getBoundingClientRect();
@@ -101,7 +131,7 @@ export function installTouch(stage: HTMLElement, of: HeroOf): void {
         if (!hero || !target) return;
         const action = target.closest<HTMLElement>("[data-hero-act]");
         const act = action?.dataset.heroAct;
-        if (act === "sun" || act === "moon") { openCard(hero, act, action as HTMLElement, of); return; }
+        if (act === "sun" || act === "moon" || act === "star") { openCard(hero, act, action as HTMLElement, of); return; }
         if (act === "close") { closeCard(hero, true); return; }
         if (act === "unfold") { window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); return; }
         if (!target.closest(".hero__card")) closeCard(hero, false);

@@ -2,7 +2,7 @@
 // the tithi; the zone cities; the journey's sky. Pure functions; no database.
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
-import { Application, snapshot, trip } from "./support/app.mjs";
+import { Application, at, snapshot, trip } from "./support/app.mjs";
 import { forAll } from "./support/property.mjs";
 
 const { Astronomy: A } = Application;
@@ -242,5 +242,40 @@ describe("the hero's picture", async () => {
     const now = new Date("2026-10-03T12:00:00Z");
     const journey = { trip: t, phase: "away", today: "2026-10-03", dayCount: 6, dayNumber: 2, localHour: 17, localMinute: 30, sky: Application.selectSky(t, now, "away") };
     assert.equal(drawHero(journey, { width: 354, height: 340, still: true }).svg, drawHero(journey, { width: 354, height: 340, still: true }).svg);
+  });
+});
+
+describe("the sky of memories", async () => {
+  const { memoryStars } = await import("./support/app.mjs").then((m) => m.runtime);
+  const memory = (into, final = false) => ({ id: `m${into}`, content: "x", at: "2026-10-01T00:00:00.000Z", final, into });
+
+  test("a star for each entry while there are fifteen or fewer, the final reflection brightest-placed last", () => {
+    const { stars, grouped } = memoryStars([memory(0.7), memory(1.2), memory(2.9), memory(6, true)], 6);
+    assert.equal(grouped, false);
+    assert.equal(stars.length, 4);
+    assert.ok(stars[3].final);
+  });
+
+  test("beyond fifteen, one star a week (a month past four months), brighter where more was written, the final reflection its own", () => {
+    const weeks = memoryStars([...Array.from({ length: 30 }, (_, i) => memory(i * 2 + 0.5)), memory(60, true)], 60);
+    assert.equal(weeks.grouped, true);
+    assert.ok(weeks.stars.every((star) => star.final || star.group?.days === 7));
+    assert.equal(weeks.stars.filter((star) => !star.final).reduce((sum, star) => sum + star.entries.length, 0), 30, "every entry is in a week");
+    assert.ok(weeks.stars.at(-1).final);
+    const months = memoryStars(Array.from({ length: 40 }, (_, i) => memory(i * 4)), 160);
+    assert.ok(months.stars.every((star) => star.group?.days === 30));
+  });
+
+  test("a finished journey's model carries its journal, placed along it in order", () => {
+    const t = trip({ startDate: "2026-09-01", endDate: "2026-09-06", timeZone: "Asia/Kolkata" });
+    const entries = [
+      { id: "b", tripId: t.id, type: "journal", content: "second", occurredAt: "2026-09-03T04:30:00.000Z", createdAt: at, updatedAt: at },
+      { id: "a", tripId: t.id, type: "journal", content: "first", occurredAt: "2026-09-01T12:30:00.000Z", createdAt: at, updatedAt: at },
+      { id: "c", tripId: t.id, type: "final-reflection", content: "home", occurredAt: "2026-09-20T12:30:00.000Z", createdAt: at, updatedAt: at },
+    ];
+    const memories = Application.selectMemories(entries, t, "Asia/Kolkata");
+    assert.deepEqual(memories.map((m) => m.content), ["first", "second", "home"]);
+    assert.ok(Math.abs(memories[0].into - (18 / 24)) < 0.01, "6 pm on the first day");
+    assert.equal(memories[2].into, 6, "a reflection written at home sits at the journey's end");
   });
 });

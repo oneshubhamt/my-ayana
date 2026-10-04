@@ -1,5 +1,6 @@
 import { Astronomy, Temporal as Time, type JourneyModel, type JourneySky } from "../../application";
 import type { MoonNames } from "./preferences";
+import { memoryStars } from "./memories";
 import { localClock } from "../format";
 
 /** The eyebrow over the title (HERO.md §13): where the journey is in time, and the time there. */
@@ -90,4 +91,19 @@ export function heroDescription(journey: JourneyModel, names: MoonNames): string
     const moon = sky.moon.altitude > 0 ? `, the moon up: ${moonName(sky, names)}` : "";
     const season = sky.season ? `. ${SEASONS[sky.season]}` : "";
     return `The sky ${where} now: ${(STAGES[sky.stage] ?? "").toLowerCase()}, ${sun}${moon}${season}.`;
+}
+
+/** A memory star's words, for a screen reader: an entry's day, or a week's or month's count. */
+export function starLabel(journey: JourneyModel, index: number): string {
+    const memories = journey.memories ?? [];
+    const star = memoryStars(memories, journey.dayCount).stars[index];
+    if (!star) return "A memory";
+    if (star.group) {
+        const from = Time.formatTripDateTime(new Date(`${Time.addDays(journey.trip.startDate, star.group.index * star.group.days)}T12:00:00Z`), "UTC", { month: "short", day: "numeric" });
+        return `${star.group.days === 7 ? "The week" : "The month"} from ${from}: ${star.entries.length} ${star.entries.length === 1 ? "entry" : "entries"}. Read them`;
+    }
+    const memory = memories[star.entries[0] ?? 0];
+    if (!memory) return "A memory";
+    const day = Time.formatTripDateTime(new Date(memory.at), journey.trip.timeZone ?? journey.sky.place.timeZone, { weekday: "long", month: "short", day: "numeric" });
+    return `${memory.final ? "Your final reflection" : `A memory from ${day}`}. Read it`;
 }
