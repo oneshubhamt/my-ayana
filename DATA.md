@@ -1,6 +1,6 @@
 # Ayana — Data
 
-How Ayana's data should be shaped: what exists in a traveller's world, how it all connects, and how that is kept on the phone. **A design in progress** (4 October 2026): nothing here is built yet. What is decided is in §10; what is still open, in §9. How data is kept today is in [ARCHITECTURE.md](ARCHITECTURE.md) §5–6 and pictured in [*Ayana's data map*](https://claude.ai/artifact/Wb85N2EmQByuuo3WxhobTn). The work goes on in its own branch, `claude/data-topology`, and is merged into the app's branch when done.
+How Ayana's data should be shaped: what exists in a traveller's world, how it all connects, and how that is kept on the phone. **A design in progress** (4 October 2026): nothing here is built yet. What is decided is in §10; what is still open, in §9. How data is kept today is in [ARCHITECTURE.md](ARCHITECTURE.md) §5–6 and pictured in [*Ayana's data map*](https://claude.ai/artifact/Wb85N2EmQByuuo3WxhobTn). The work goes on in its own branch, `claude/funny-shannon-npjaz1`, and is merged into the app's branch when done.
 
 Ayana is a new app with no one's data yet (ARCHITECTURE.md §1), so the shape can change freely: no migration, no bridge for older backups.
 
