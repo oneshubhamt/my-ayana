@@ -94,11 +94,18 @@ The kinds of thing in a traveller's world that have an identity of their own (de
 | **File** | A photo, a scan, a PDF: its bytes in OPFS, this record describing them (name, type, size, checksum) (below) | the record it was added to (a document, a note, a journey), or nothing | (new) |
 | **Trail** | One day of where the phone was on a journey: its points, packed together (below) | its journey | part of `tripWhereabouts` |
 
-**Outside a journey.** An intent or a sum can belong to no journey: a habit kept all year, renewing a passport at home, a loan repaid. Each is whole as it is. Belonging to no journey is not the same as being in the inbox (below). Where they are shown is open (§9). *Before leaving* needs a journey to leave on, so only an intent on a journey can have it.
+**Outside a journey.** An intent or a sum can belong to no journey: a habit kept all year, renewing a passport at home, a loan repaid. Each is whole as it is. Belonging to no journey is not the same as being in the inbox (below). They are shown the way the inbox is reached: a page of their own (working name *Everyday*), with a card on Home when something on it is due or open, a link in Settings, and later a place among the shortcut's choices (owner, 4 October 2026). *Before leaving* needs a journey to leave on, so only an intent on a journey can have it.
 
 **Names.** A person, a place or a thing has one name and may have other names it goes by ("Ravi", "Ravi bhaiya"; "Mango Tree", "the Mango Tree café"). The reader finds it by any of them, and a name typed for the first time can be added to one you already keep rather than making a second record (§4, *Identity*).
 
 **Roaming, and side trips.** Going to Hampi, Badami and Aihole on one trip is **one journey**: it goes *to* each place, its stay plans say which days are where (and so the order), and its trail draws the way between. A **side trip** is different: a journey of its own (its own things to pack, money, sky) taken from inside a longer one, such as a weekend in Hampi during six months in Bangalore. It is a journey *in* the longer journey (§4). Each keeps its own records; the longer journey's screens can include its side trips, worked out, never copied, and the sky follows the journey under way that is innermost.
+
+How side trips show (owner, 4 October 2026; built with the screens, LATER.md):
+- **Inside the longer journey:** a seventh part, *Side trips*, after the six, present only when the journey has any (empty parts stay quiet). Each side trip is a small strip: its own hero at its place, or one of its photos, and a tap opens it.
+- **On Home:** small squares beside the journey's hero, one per side trip, its hero or a photo, no name shown; they grow downward and leftward as side trips are added, and a tap opens one. On a phone they may line up along the hero's lower edge instead, if beside it crowds the sky.
+- **Still pictures:** only the main hero moves (STYLE.md: the sky is alive, everything else is still); the small ones are pictures the hero prepares ahead.
+- **Named for everyone:** each square carries its side trip's name for screen readers, and shows it when held or hovered.
+- **The data needs nothing new:** side trips are journeys *in* the longer one; a photo is a file belonging to the side trip or *showing* it.
 
 **A long note.** A note is not one day's entry: a journal can be one long note, written over many days and places and added to again and again. Each time it is written in is kept on it (when, and where the phone was if location is on): so it shows on each day it was written, and in the sky of memories on those days (HERO.md §11). Nothing about a note's place is ever asked: where it was written comes from the phone, when location is on, or not at all.
 
@@ -435,10 +442,9 @@ The shape serves both, and they change only in which records they read:
 
 ## 9. Open questions
 
-1. **Where an intent or a sum with no journey is shown** (§3, *Outside a journey*): on Home, on a page of its own, or both.
-2. **How a side trip shows** on Home and inside its longer journey (§3, *Roaming, and side trips*): decided with the screens, when built.
+None at present.
 
-Settled since, and recorded in §10: the roles table, with the owner's amendments; files when Ayana is opened as a file (as Study Director: files need Ayana served); photo size (as Study Director). **Backups** are set aside: Study Director's backup subsystem is adopted later, adapted, and until then backups may be switched off while the data layer is rebuilt (the owner's one exception to the red line).
+Settled since, and recorded in §10: where an intent or a sum with no journey is shown; how side trips show; the roles table, with the owner's amendments; files when Ayana is opened as a file (as Study Director: files need Ayana served); photo size (as Study Director). **Backups** are set aside: Study Director's backup subsystem is adopted later, adapted, and until then backups may be switched off while the data layer is rebuilt (the owner's one exception to the red line).
 
 ## 10. Decisions
 
@@ -502,6 +508,8 @@ Agreed with the owner's amendments, 4 October 2026:
 - **Files as Study Director:** photos and PDFs, the type read from the bytes, scaled down only beyond 4,096 px or 12 megapixels, in OPFS; they need Ayana served, which adds no regression since files are new (§2, §3).
 - **The inbox** joins the shortcut's choices (§3, LATER.md).
 - **Study Director's methods are reused,** and its code copied and adapted where cleanest, with its copyright holders' agreement (§2).
+- **Intents and sums with no journey** have a page of their own, reached as the inbox is: a Home card, a link in Settings, later the shortcut (working name *Everyday*, §3).
+- **Side trips** show as a seventh part inside the longer journey, present only when there are any, each a small strip of its hero or a photo; and on Home as small still squares beside the journey's hero, growing downward and leftward (§3, LATER.md).
 
 ## 11. Order of work
 
