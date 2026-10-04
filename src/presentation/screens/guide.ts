@@ -31,6 +31,7 @@ const PARTS: readonly Part[] = [
         points: [
             html`Each tile is one part of the journey; tap it to open the journey right there.`,
             html`On a journey, the row under the sky jumps to any part. The parts always keep the same order (days, people and places, money, things, rhythm, journal), and one card leads when it matters most: things before you go and on the last day, the journal once home.`,
+            html`The sky is the real one over the journey: tap the sun or the moon for its times. <strong>Allow location</strong> once, and on a journey under way it is the sky where you are, read on this phone while Ayana is open and never sent anywhere. Settings → Location turns it off, or forgets where journeys have been; the journey's edit sheet can change its landscape.`,
             html`Other journeys wait on the shelf. Ones happening at the same time come first, with their day and what's next.`,
             html`The button at the right of the bar is your <strong>shortcut</strong>: Things, People & places, or Journal & rhythm. <strong>Hold it</strong> and the three rise above it: slide onto one and let go to switch, or let go and tap one. Settings has the same choice. It opens the journey in focus at the moment that fits; its thin ring shows how far things or today's habits have come, and a dot means someone is expected today.`,
         ],

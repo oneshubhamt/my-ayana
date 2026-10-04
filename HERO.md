@@ -155,7 +155,7 @@ How many places the list holds, how it is packed and how the tier is chosen are 
 
 ### Asking, once, and getting it back
 
-- **First open:** Ayana shows its own calm card before anything else from the browser: *Let the sky follow your journey* (one line on why: the real sky, sunrise and the moon, where you are) with **Allow** and **Not now**.
+- **First open:** Ayana shows its own calm card before anything else from the browser: *Let the sky follow your journey* (one line on why: the real sky, sunrise and the moon, where you are) with **Allow** and **Not now**. It sits under the sky on Home and on the journey page, where the sky it is about is in view, until it is answered, and only while asking can still help (not once the browser has said no).
   - Only **Allow** brings up the browser's prompt. Browsers always show their own prompt the first time, and no web app can skip it.
   - Because the browser's prompt is shown only after Allow, **Not now** never uses it up, and the question can be asked again from Settings.
 - **After Allow:** automatic for good. There is never a button to press to update where you are.
@@ -167,9 +167,18 @@ How many places the list holds, how it is packed and how the tier is chosen are 
     - Safari on iPhone: aA → Website Settings → Location.
     - An installed app: the system settings.
     - Ayana notices when it changes, with no restart.
-  - **Allowed:** *On · updated 4 min ago · near Hosapete* (the nearest place, found offline in the same list).
+  - **Allowed:** *On · updated 4 min ago · near Hosapete* (the nearest known place within 30 km, found offline in the same list; until the place list arrives with Ayana's world, the places known are the time zones' cities, so most positions are not named yet).
   - **Forget where journeys have been:** deletes every stored position.
-- **The only reminder:** when the sky is not from your real position, the sun or moon card (§12) says where it comes from in one quiet line: *From the journey's name · Location is off* (linking to Settings). There is nothing else and no nagging.
+- **The only reminder:** when the sky is not from your real position, the sun or moon card (§12) says where it comes from in one quiet line: *From the journey's name · Location is off* (linking to Settings). There is nothing else and no nagging. The reason is given only for a journey under way, since before it the phone is at home and after it the journey keeps where it last was: *Location is off*, *Location is blocked*, *Location isn't on*, or *Finding where you are*.
+
+### How the position is read and used
+
+- **Reading** (`presentation/location.ts`): once allowed, with *Use my location* on, while Ayana is on screen and a journey is under way, the browser is asked to follow the position at low power (no satellite precision; a reading up to five minutes old will do). Ayana never brings the browser's prompt up by itself: only *Allow* does.
+- **Which journey:** the one under way that is on screen; else the one under way that began last.
+- **Kept** on that journey when it has moved 250 m since the last position kept, or ten minutes have passed, or the phone's time zone has changed. The time zone is kept by its canonical name (browsers still report some by an old one: *Asia/Calcutta*).
+- **Its sky** is drawn again when the position moves 1 km or more (sunrise moves by about a minute per 15–20 km), when the time zone changes, or when an old position becomes the phone's own again; not at every reading.
+- **The phone's, or where the journey last was:** a position seen in the last half hour is the phone's own, with exact times. An older one is *where the journey last was* (the sun card says when: *From where the journey last was, 3 h ago*), still with exact times, since it is a real position. Choosing between them is a pure function (`whereFrom`).
+- **The time zone of the sky** is the one the phone had at that position. The journey's own time zone, which its days and plans use, is not changed by a reading; it follows the place found by name with Ayana's world (stage 6).
 
 ### What is stored
 
@@ -177,7 +186,7 @@ How many places the list holds, how it is packed and how the tier is chosen are 
 - **Only for a journey under way.** While you are at home before a trip, your position is not saved to it.
 - **Overlapping journeys:** if two are under way at once, the position goes to the one in focus.
 - **Later, for the map ([PLACES.md §7](PLACES.md#7-the-trail)):** a thinned trail of positions along a journey, under the same rules: only on the phone, only for a journey under way, and deleted by *Forget where journeys have been*.
-- **Naming:** the record's name is to be settled in stage 5, because *place* and *location* already mean other things in Ayana (a place visited; where a thing is).
+- **Naming,** settled in stage 5: the record is a journey's **whereabouts** (`TripWhereabouts`, store `tripWhereabouts`), because *place* and *location* already mean other things in Ayana (a place visited; where a thing is). It holds the latest position (latitude, longitude, accuracy, when, and the phone's time zone then; all or none) and the landscape, if chosen. It is written only while its journey exists, and goes with it.
 
 ### Honest limits
 
@@ -408,7 +417,7 @@ Within its character, the exact ridgelines, dune crests or skyline come from the
 
 When no place is known (before stage 6, a journey whose name is not a place, or a journey with only a time zone), the land is **imagined**: beautiful rather than neutral, and never claimed as real (round 11). It is chosen from the journey's seed among six: green hills, a green meadow, alpine mountains, a palm coast, tea terraces, and dry boulder hills. Each carries a climate type for its seasons (green hills and meadow *Cfb*, alpine *Dfc* and high, palm coast *Am*, tea terraces *Cwb*, boulder hills *BSh*), with the hemisphere and latitude of the sky's position. The sun card says so: *The land is imagined*.
 
-**Automatic.** Choosing is never needed. For the rare mistake, the journey's edit sheet has *Landscape: Automatic*, with the characters to choose from, out of the way (stage 5).
+**Automatic.** Choosing is never needed. For the rare mistake, the journey's edit sheet has *Landscape: Automatic*, with the characters to choose from, under *More options* (built in stage 5): the six imagined lands (*Green hills*, *Meadow*, *Mountains*, *Palm coast*, *Tea terraces*, *Rocky hills*), a *Desert* of dunes (*BWh*) and a *City* (*Cfa*, a typical city of mid height). A chosen land carries its own climate for the seasons, as an imagined one does, and the sun card says *The land as you chose it*. With Ayana's world (stage 6), a choice may keep the real climate and change only the look; to decide then.
 
 ## 11. A mood for each phase
 
@@ -560,7 +569,7 @@ This follows [ARCHITECTURE.md](ARCHITECTURE.md): pure rules inside, the browser 
   - The season and whether rain or snow falls today.
   - The land: its facts, or an imagined land and which.
   - For a finished journey, the moon of its last night.
-- **Records:** a new store for each journey's latest position, plus its landscape choice if it was ever changed. The schema version is bumped, and backups include it (stage 5).
+- **Records:** a new store for each journey's latest position, plus its landscape choice if it was ever changed (its whereabouts, §5). The schema version is 17, and backups include it; a backup from schema 16 is read as having none (stage 5).
 - **Settings:** Location (§5) and Moon names (§6).
 - **Ayana's world:** built by scripts in `scripts/` from open sources into one file, shipped with the app and kept offline. Designed in [PLACES.md](PLACES.md).
 - **Views:** the hero is composed of separate pieces, each a pure function from the sky's model to SVG:
@@ -975,6 +984,15 @@ The conversation, round by round, so nothing is lost.
 - **Measured after,** alternating with main as before: Things → Journey ready in about 113 ms against main's 98, and painted in about 145 ms against 126 (the gap was 30 and 55 before the arrival, 70 before this round). The rest is the hero's words, buttons and slim card, and the screen's work around them: stage 7's speed pass picks it up. A single run of the page budget swings from about 85 to 210 ms on this machine, on main as on this branch, so both sometimes pass 160.
 - **The + bar's pause, in the same beat:** its hint reads on once typing pauses for 120 ms (and every three beats in a long run of typing), not at every key; grouping follows straight after, not a beat later. A keystroke now shows its letter in about 1 ms on the slowed CPU; the hint after a pause takes what a keystroke used to (about 10 ms). Enter, the chips and a tap always read the line as it is. Its budget test times the two apart.
 
+**Round 22: stage 5, knowing where.**
+- **Built as §5 describes:** Ayana's own question under the sky on Home and the journey page; the phone's position read at low power while a journey is under way and kept on it; the sky drawn from it (exact times, no ≈), or from where the journey last was; Settings → Location in every state (on with *updated … · near …*, off, not asked with *Allow location*, blocked with this browser's own steps, a browser that cannot share its position), with *Use my location* and *Forget where journeys have been*; the one quiet line in the sun and moon cards, with why, leading to Settings; and *Landscape* in the edit sheet.
+- **Decided along the way:** the record's name (*whereabouts*); the half hour that makes a position the phone's own; when a reading is kept (250 m, ten minutes, a new zone) and when the sky is drawn again (1 km); which journey a reading belongs to; the landscapes to choose from (the six imagined, a desert, a city); a position named only within 30 km of a known place. The journey's own time zone is left to the name lookup (stage 6).
+- **Two faults found and fixed:**
+  - **The edit sheet moved Indian journeys to Abidjan.** Chrome lists India's time zone as *Asia/Calcutta*, not *Asia/Kolkata*, so a journey's own zone was missing from the list and saving any edit gave it the first zone there. The list now uses canonical names and always has the journey's own.
+  - **A hero drawn again in place by its screen kept its old scene,** so its sun and moon cards could describe the previous sky. Its scene now follows its picture.
+- **Measured:** page changes and taps within their budgets as before (the controller reads the journeys once per screen change, off the screen's own work).
+- **Tests:** `qa/whereabouts.test.mjs` (the choice of position, keeping and redrawing, deleting with the journey, forgetting, landscapes, backups including one from schema 16), `qa/browser/location.mjs` (the question and *Not now*, allowed with the browser's own position emulation, blocked, switched off, forgetting, a landscape chosen and the zone kept).
+
 ## 18. Order of work, and later
 
 The prototype has done its job: the look is chosen (round 14, §17). The hero is now built into the app in stages. Each stage is complete and tested on its own, and is shown in the real app before the next begins.
@@ -984,7 +1002,7 @@ The prototype has done its job: the look is chosen (round 14, §17). The hero is
 2. **The hero.** *Built (rounds 18 and 19), within the app's performance budgets: `src/presentation/hero/` (colour, scene, sky, bow, land with towns and cities, life with rain and snow, the sun and moon, the controller), drawn on the journey page and as Home's card, with imagined lands and seasons, recomputed each minute, still with reduced motion, and paused out of sight. `qa/hero-studies.mjs` draws the prototype's places with their facts given by hand, to compare with `prototypes/reference/`.* Rebuilt in the app's own code as separate pieces (§16): the sky, the sun and moon, the bow, the land, cities, seasons with their rain and snow, the prototype's life, the sky of memories. Built cheap from the start: still parts drawn once, only what moves updated each minute, paused off screen, reduced motion respected. The land uses the imagined lands until real data exists, so nothing is ever wrong. The Home card at about 260 px. Performance measured with the app's slowed-CPU budgets, and the numbers reported.
 3. **Motion and touch.** *Built (round 19), with the simpler sky as a choice in Settings (§13).* The opening, the fold into the slim card, the sun and moon cards, markers that open days and weeks, shooting stars, the rest of the calendar of life, the moon names setting, and keyboard and screen reader access in full (round 14).
 4. **Memories and long journeys.** *Built (round 20).* The constellation from real journal entries, weekly and monthly grouping, the one-time hint, and the moon of the last night.
-5. **Location.** The one-time ask, each journey's latest position, Settings → Location in every state (§5), and the landscape override.
+5. **Location.** *Built (round 22).* The one-time ask, each journey's latest position, Settings → Location in every state (§5), and the landscape override.
 6. **Ayana's world, first version** ([PLACES.md §10](PLACES.md#10-order-of-work)): the land facts at 5 km, the place list and the zone cities, with their size budgets. The hero then gets real land, real seasons with their rain and snow, and properly dense cities, everywhere on Earth, and finds a journey's place by its name before arrival.
 7. **Finish.** A last pass on the hero's speed and responsiveness, on both looks: opening a page, a tap, a minute's redraw, scrolling the fold, and the moving sky, measured on the slowed CPU and on real phones, and refined until each sits with a margin under its budget (merging the overlapping city buildings is the known next step, round 18). The readability sweep, every view in round 14's list checked, reference screenshots, performance and size budgets, and the guide, README, ARCHITECTURE, STYLE and this page describing what was built. Then **the prototype is retired**: `prototypes/` is deleted, and this page keeps the record.
 
@@ -1014,13 +1032,13 @@ Verify the build against this. Each line is a promise made in this page.
 - [x] Astronomy tests pass against published tables, within a minute.
 
 **Where**
-- [ ] The phone's position is read automatically while a journey is under way and Ayana is open, at low power, and never sent anywhere.
-- [ ] Each journey remembers its latest position; positions are saved only to a journey under way.
+- [x] The phone's position is read automatically while a journey is under way and Ayana is open, at low power, and never sent anywhere.
+- [x] Each journey remembers its latest position; positions are saved only to a journey under way.
 - [ ] Before arrival, the place comes from the journey's name (and plans' places) via the place list, used only on a confident match, and gives the time zone.
 - [ ] The time zone follows the place; the editor's field is only a hidden correction.
-- [ ] The first open shows Ayana's own card before the browser prompt; *Not now* doesn't use up the prompt.
-- [ ] Settings → Location handles every state: not asked, dismissed, blocked (with steps for this browser), allowed (with *updated · near …*). It has the *Use my location* switch and *Forget where journeys have been*.
-- [ ] The only reminder is one line in the sun and moon cards.
+- [x] The first open shows Ayana's own card before the browser prompt; *Not now* doesn't use up the prompt.
+- [x] Settings → Location handles every state: not asked, dismissed, blocked (with steps for this browser), allowed (with *updated · near …*). It has the *Use my location* switch and *Forget where journeys have been*.
+- [x] The only reminder is one line in the sun and moon cards.
 
 **The picture**
 - [x] Layers are, back to front: sky, stars, clouds, bow, land, life and rain, sun and moon. Nothing covers the sun or moon.

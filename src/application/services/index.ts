@@ -14,3 +14,4 @@ export * from "./safety-net";
 export * from "./journey";
 export * from "./act";
 export * from "./corrections";
+export * from "./whereabouts";

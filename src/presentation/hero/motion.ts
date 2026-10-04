@@ -1,6 +1,6 @@
 /**
  * What moves after the picture is drawn (HERO.md §7, §8, §12): the arrival, every time a hero comes on
- * screen, with the opening on a journey's first visit; shooting stars in a dark sky; and the calendar
+ * screen, with the opening when a journey is opened; shooting stars in a dark sky; and the calendar
  * of life that comes and goes, each only where it is true.
  */
 import { Astronomy } from "../../application";

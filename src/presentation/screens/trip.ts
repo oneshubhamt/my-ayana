@@ -22,6 +22,7 @@ import { clock, money, plural, until } from "../format";
 import { icon } from "../icons";
 import { tripHue } from "../sky";
 import { emptyNote, openSheet, tip, toast } from "../ui";
+import { locationAsk } from "../location";
 import { hero } from "../views/hero";
 import { openItemSheet } from "../views/item-sheet";
 import { openLibrarySheet } from "../views/library-sheet";
@@ -302,6 +303,7 @@ export class TripScreen implements Screen {
             <div class="page trip" style="--hue:${tripHue(journey.trip.id)}">
                 ${this.topBar()}
                 ${hero(journey, { size: "full" })}
+                ${locationAsk()}
                 ${chapterIndex(journey, CHAPTERS)}
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey)}

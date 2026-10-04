@@ -31,11 +31,12 @@
 
   // src/data/schema.ts
   var DATABASE_NAME = "ayana";
-  var DATABASE_VERSION = 16;
+  var DATABASE_VERSION = 17;
   var DATA_LIMITS = Object.freeze({
     moneyAmount: 1e12,
     tripItemQuantity: 9999
   });
+  var LANDSCAPES = Object.freeze(["green hills", "meadow", "alpine", "palm coast", "tea terraces", "boulder hills", "desert", "city"]);
   var STORES = Object.freeze({
     trips: "trips",
     inboxItems: "inboxItems",
@@ -53,6 +54,7 @@
     places: "places",
     placeVisits: "placeVisits",
     tripMoneySettings: "tripMoneySettings",
+    tripWhereabouts: "tripWhereabouts",
     expenseCategories: "expenseCategories",
     categoryBudgets: "categoryBudgets",
     expenses: "expenses",
@@ -76,6 +78,7 @@
     STORES.journalEntries,
     STORES.placeVisits,
     STORES.tripMoneySettings,
+    STORES.tripWhereabouts,
     STORES.categoryBudgets,
     STORES.expenses,
     STORES.payables
@@ -133,6 +136,7 @@
       ]
     },
     { name: STORES.tripMoneySettings, options: { keyPath: "tripId" } },
+    { name: STORES.tripWhereabouts, options: { keyPath: "tripId" } },
     { name: STORES.expenseCategories, options: { keyPath: "id" } },
     {
       name: STORES.categoryBudgets,
@@ -223,12 +227,12 @@
       this.listenForOtherTabs();
       return this.changes;
     }
-    remembered(store, key3, read2) {
+    remembered(store, key3, read3) {
       this.listenForOtherTabs();
       const id = `${store}\0${key3}`;
       let pending = this.reads.get(id);
       if (!pending) {
-        pending = read2().then(deepFreeze);
+        pending = read3().then(deepFreeze);
         this.reads.set(id, pending);
         pending.catch(() => {
           if (this.reads.get(id) === pending) this.reads.delete(id);
@@ -264,9 +268,9 @@
       }
     }
     /** Runs a write, then forgets what it may have changed, whether it succeeded or not. */
-    async writing(stores, write2) {
+    async writing(stores, write3) {
       try {
-        return await write2();
+        return await write3();
       } finally {
         this.forget(stores);
       }
@@ -314,20 +318,20 @@
       return records2.slice();
     }
     async getRecord(storeName, key3) {
-      const read2 = async () => {
+      const read3 = async () => {
         const database = await this.open();
         const request2 = database.transaction(storeName, "readonly").objectStore(storeName).get(key3);
         return await this.requestToPromise(request2);
       };
-      return typeof key3 === "string" || typeof key3 === "number" ? this.remembered(storeName, `=${typeof key3}:${key3}`, read2) : read2();
+      return typeof key3 === "string" || typeof key3 === "number" ? this.remembered(storeName, `=${typeof key3}:${key3}`, read3) : read3();
     }
     async getAllFromIndex(storeName, indexName, query2) {
-      const read2 = async () => {
+      const read3 = async () => {
         const database = await this.open();
         const request2 = database.transaction(storeName, "readonly").objectStore(storeName).index(indexName).getAll(query2);
         return await this.requestToPromise(request2);
       };
-      const records2 = typeof query2 === "string" || typeof query2 === "number" ? await this.remembered(storeName, `${indexName}:${typeof query2}:${query2}`, read2) : await read2();
+      const records2 = typeof query2 === "string" || typeof query2 === "number" ? await this.remembered(storeName, `${indexName}:${typeof query2}:${query2}`, read3) : await read3();
       return records2.slice();
     }
     async putRecord(storeName, record) {
@@ -336,6 +340,30 @@
         return this.requestToPromise(
           database.transaction(storeName, "readwrite").objectStore(storeName).put(record)
         );
+      });
+    }
+    /**
+     * Puts a record that belongs to a journey only while the journey is there, in one transaction, so it can
+     * never outlive it. Whether it was kept.
+     */
+    async putIfTripExists(storeName, record, tripId) {
+      return this.writing([STORES.trips, storeName], async () => {
+        const database = await this.open();
+        const transaction = database.transaction([STORES.trips, storeName], "readwrite");
+        const completed = transactionCompletion(
+          transaction,
+          "IndexedDB transaction failed.",
+          "IndexedDB transaction was aborted."
+        );
+        let kept2 = false;
+        const trip = transaction.objectStore(STORES.trips).get(tripId);
+        trip.onsuccess = () => {
+          if (trip.result === void 0) return;
+          transaction.objectStore(storeName).put(record);
+          kept2 = true;
+        };
+        await completed;
+        return kept2;
       });
     }
     async deleteRecord(storeName, key3) {
@@ -450,6 +478,7 @@
       );
       try {
         transaction.objectStore(STORES.tripMoneySettings).delete(tripId);
+        transaction.objectStore(STORES.tripWhereabouts).delete(tripId);
         transaction.objectStore(STORES.trips).delete(tripId);
         await Promise.all([completed, ...indexedDeletes]);
       } catch (error) {
@@ -562,13 +591,13 @@
           transaction.error ?? new Error("IndexedDB health check was aborted.")
         );
         store.put({ key: key3, value: marker, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-        const read2 = store.get(key3);
-        read2.onsuccess = () => {
-          const result = read2.result;
+        const read3 = store.get(key3);
+        read3.onsuccess = () => {
+          const result = read3.result;
           matched = result?.value === marker;
           store.delete(key3);
         };
-        read2.onerror = () => {
+        read3.onerror = () => {
           try {
             transaction.abort();
           } catch {
@@ -613,6 +642,7 @@
     { name: "placeVisits.tripId→trips.id", fromStore: STORES.placeVisits, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "placeVisits.placeId→places.id", fromStore: STORES.placeVisits, fromField: "placeId", toStore: STORES.places, toField: "id" },
     { name: "tripMoneySettings.tripId→trips.id", fromStore: STORES.tripMoneySettings, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "tripWhereabouts.tripId→trips.id", fromStore: STORES.tripWhereabouts, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "categoryBudgets.tripId→trips.id", fromStore: STORES.categoryBudgets, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "categoryBudgets.categoryId→expenseCategories.id", fromStore: STORES.categoryBudgets, fromField: "categoryId", toStore: STORES.expenseCategories, toField: "id" },
     { name: "expenses.tripId→trips.id", fromStore: STORES.expenses, fromField: "tripId", toStore: STORES.trips, toField: "id" },
@@ -1092,6 +1122,22 @@
       record: PersistedRecordAdapters.toPersisted(storeName, record)
     };
   }
+  var TripWhereaboutsRepository = class extends EntityRepository {
+    constructor(database) {
+      super(database, STORES.tripWhereabouts);
+    }
+    /** Kept only while its journey is there: a position read as the journey is deleted is let go. */
+    keep(whereabouts) {
+      return this.database.putIfTripExists(STORES.tripWhereabouts, PersistedRecordAdapters.toPersisted(STORES.tripWhereabouts, whereabouts), whereabouts.tripId);
+    }
+    /** Several changed together (forgetting where journeys have been): all or none. */
+    replace(save, remove) {
+      return this.database.writeAtomically([
+        ...save.map((whereabouts) => persistedPut(STORES.tripWhereabouts, whereabouts)),
+        ...remove.map((tripId) => ({ kind: "delete", storeName: STORES.tripWhereabouts, key: tripId }))
+      ]);
+    }
+  };
   var TripMoneySettingsRepository = class {
     constructor(database) {
       this.database = database;
@@ -1280,6 +1326,7 @@
     [STORES.places]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
     [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] },
     [STORES.tripMoneySettings]: { key: "tripId", required: ["tripId", "currency", "createdAt", "updatedAt"], optional: ["budgetAmount"] },
+    [STORES.tripWhereabouts]: { key: "tripId", required: ["tripId", "createdAt", "updatedAt"], optional: ["latitude", "longitude", "accuracy", "seenAt", "timeZone", "landscape"] },
     [STORES.expenseCategories]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
     [STORES.categoryBudgets]: { key: "id", required: ["id", "tripId", "categoryId", "amount", "createdAt", "updatedAt"], optional: [] },
     [STORES.expenses]: { key: "id", required: ["id", "tripId", "amount", "occurredOn", "createdAt", "updatedAt"], optional: ["categoryId", "place", "note", "paymentMethod"] },
@@ -1359,7 +1406,11 @@
   };
   function fieldIsValid(store, field, value) {
     if (["id", "tripId", "habitId", "itemId", "personId", "placeId", "categoryId", "expenseId", "fromPlanId"].includes(field)) return isNonEmptyText(value);
-    if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt"].includes(field)) return isInstant(value);
+    if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt", "seenAt"].includes(field)) return isInstant(value);
+    if (field === "latitude") return isFiniteNumber(value) && Math.abs(value) <= 90;
+    if (field === "longitude") return isFiniteNumber(value) && Math.abs(value) <= 180;
+    if (field === "accuracy") return isFiniteNumber(value) && value >= 0 && value <= 1e6;
+    if (field === "landscape") return LANDSCAPES.includes(value);
     if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
     if (field === "timeZone") return isTimeZone(value);
     if (store === STORES.corrections && (field === "kind" || field === "guessed")) return isNonEmptyText(value);
@@ -1420,6 +1471,10 @@
         errors.push(`${store}[${index}] contains unsupported field ${field}.`);
       }
     }
+    if (store === STORES.tripWhereabouts) {
+      const position = ["latitude", "longitude", "accuracy", "seenAt", "timeZone"].filter((field) => hasOwn2(record, field) && record[field] !== void 0);
+      if (position.length !== 0 && position.length !== 5) errors.push(`${store}[${index}] has part of a position.`);
+    }
     if (store === STORES.documents) {
       if (record.reusable === false && !isNonEmptyText(record.tripId)) {
         errors.push(`${store}[${index}] trip-owned document requires tripId.`);
@@ -1437,7 +1492,12 @@
       errors.push(`${store}[${index}] endDate is before startDate.`);
     }
   }
-  function validateBackup(value) {
+  function upgradeBackup(value) {
+    if (!isObject(value) || value.databaseSchemaVersion !== 16 || !isObject(value.data) || hasOwn2(value.data, STORES.tripWhereabouts)) return value;
+    return { ...value, databaseSchemaVersion: DATABASE_VERSION, data: { ...value.data, [STORES.tripWhereabouts]: [] } };
+  }
+  function validateBackup(original) {
+    const value = upgradeBackup(original);
     if (!isObject(value)) {
       throw new BackupValidationError("Backup must be a JSON object.");
     }
@@ -2890,6 +2950,18 @@
     { name: "tea terraces", form: "hills", high: false, climate: "Cwb", dress: "tropical", sea: false, boulders: false, terraces: true },
     { name: "boulder hills", form: "hills", high: false, climate: "BSh", dress: "dry", sea: false, boulders: true, terraces: false }
   ];
+  var CHOOSABLE = {
+    desert: { form: "plains", high: false, climate: "BWh", dress: "desert", sea: false, boulders: false, terraces: false },
+    city: { form: "plains", high: false, climate: "Cfa", dress: "green", sea: false, built: "city", density: "typical", height: "mid", boulders: false, terraces: false }
+  };
+  function chosenLand(landscape) {
+    const imagined = IMAGINED.find((land) => land.name === landscape);
+    if (imagined) {
+      const { name: _name, ...facts } = imagined;
+      return { ...facts, neutral: false, chosen: landscape };
+    }
+    return { ...CHOOSABLE[landscape], neutral: false, chosen: landscape };
+  }
   function seedOf(text) {
     let hash = 2166136261;
     for (let index = 0; index < text.length; index += 1) {
@@ -2947,22 +3019,51 @@
   // src/application/sky.ts
   var zoneIndex;
   var aliasIndex;
+  function zones() {
+    zoneIndex ?? (zoneIndex = new Map(ZONE_TABLE.split(";").map((row) => {
+      const [zone = "", lat = "0", lon = "0"] = row.split("|");
+      return [zone, [Number(lat), Number(lon)]];
+    })));
+    aliasIndex ?? (aliasIndex = new Map(ZONE_ALIASES.split(";").map((row) => {
+      const [alias = "", zone = ""] = row.split("|");
+      return [alias, zone];
+    })));
+    return { zoneIndex, aliasIndex };
+  }
+  function canonicalZone(timeZone) {
+    const { zoneIndex: zoneIndex2, aliasIndex: aliasIndex2 } = zones();
+    return zoneIndex2.has(timeZone) ? timeZone : aliasIndex2.get(timeZone) ?? timeZone;
+  }
+  var cityName = (zone) => (zone.split("/").pop() ?? zone).replace(/_/g, " ");
   function zoneCity(timeZone) {
-    if (!zoneIndex || !aliasIndex) {
-      zoneIndex = new Map(ZONE_TABLE.split(";").map((row) => {
-        const [zone2 = "", lat = "0", lon = "0"] = row.split("|");
-        return [zone2, [Number(lat), Number(lon)]];
-      }));
-      aliasIndex = new Map(ZONE_ALIASES.split(";").map((row) => {
-        const [alias = "", zone2 = ""] = row.split("|");
-        return [alias, zone2];
-      }));
-    }
-    const zone = zoneIndex.has(timeZone) ? timeZone : aliasIndex.get(timeZone);
-    const place = zone ? zoneIndex.get(zone) : void 0;
+    const { zoneIndex: zoneIndex2, aliasIndex: aliasIndex2 } = zones();
+    const zone = zoneIndex2.has(timeZone) ? timeZone : aliasIndex2.get(timeZone);
+    const place = zone ? zoneIndex2.get(zone) : void 0;
     if (!zone || !place) return void 0;
-    const name = (zone.split("/").pop() ?? zone).replace(/_/g, " ");
-    return { latitude: place[0], longitude: place[1], name };
+    return { latitude: place[0], longitude: place[1], name: cityName(zone) };
+  }
+  function distanceKm(lat1, lon1, lat2, lon2) {
+    const rad = Math.PI / 180, dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+    return 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+  function nearPlace(latitude, longitude, withinKm = 30) {
+    let best;
+    for (const [zone, [lat, lon]] of zones().zoneIndex) {
+      const km = distanceKm(latitude, longitude, lat, lon);
+      if (km <= withinKm && (!best || km < best.km)) best = { name: cityName(zone), km };
+    }
+    return best?.name;
+  }
+  var FRESH_MS = 30 * 6e4;
+  function whereFrom(whereabouts, now2) {
+    const { latitude, longitude, seenAt, timeZone, landscape } = whereabouts ?? {};
+    const seen = seenAt === void 0 ? NaN : Date.parse(seenAt);
+    const place = latitude !== void 0 && longitude !== void 0 && Number.isFinite(seen) ? (() => {
+      const near = nearPlace(latitude, longitude);
+      return { latitude, longitude, source: now2.getTime() - seen <= FRESH_MS ? "phone" : "last", approximate: false, ...near ? { name: near } : {}, timeZone: Temporal.normalizeTimeZone(timeZone), seenAt: seen };
+    })() : void 0;
+    return { ...place ? { place } : {}, ...landscape ? { land: chosenLand(landscape) } : {} };
   }
   function skyPlace(trip) {
     const timeZone = Temporal.normalizeTimeZone(trip.timeZone);
@@ -2999,7 +3100,9 @@
     return best && best.moon.altitude > 2 ? best : void 0;
   }
   function selectSky(trip, now2, phase, known = {}) {
-    const memo2 = known.place || known.land ? void 0 : `${trip.id}|${trip.timeZone ?? ""}|${trip.endDate}|${phase}|${Math.floor(now2.getTime() / 6e4)}`;
+    const { place, land } = known;
+    const where = place ? `${place.latitude},${place.longitude},${place.source},${place.timeZone},${place.seenAt ?? ""}` : "";
+    const memo2 = `${trip.id}|${trip.timeZone ?? ""}|${trip.endDate}|${phase}|${Math.floor(now2.getTime() / 6e4)}|${where}|${land ? JSON.stringify(land) : ""}`;
     const remembered5 = memo2 ? skies.get(memo2) : void 0;
     if (remembered5) return remembered5;
     const sky = computeSky(trip, now2, phase, known);
@@ -3349,7 +3452,8 @@
       ...temporal === "past" ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {},
       localHour: clock2.hour,
       localMinute: clock2.minute,
-      sky: selectSky(trip, now2, phase),
+      sky: selectSky(trip, now2, phase, whereFrom(snapshot.whereabouts, now2)),
+      ...snapshot.whereabouts ? { whereabouts: snapshot.whereabouts } : {},
       ...phase === "after" ? { memories: selectMemories(snapshot.journalEntries, trip, timeZone) } : {},
       packing,
       suggestedMode: suggestedMode(phase, packing.summary.counts),
@@ -4410,10 +4514,10 @@
   }
   function findWhenAndUntil(text, context, options = {}) {
     const [primary, slipped] = slipReadings(text);
-    const reading = spanIn(primary, context, { ...options, words: options.words ?? text });
-    if (!reading.found || !slipped || reading.found.otherDate) return reading;
+    const reading2 = spanIn(primary, context, { ...options, words: options.words ?? text });
+    if (!reading2.found || !slipped || reading2.found.otherDate) return reading2;
     const other = spanIn(slipped, context, { ...options, words: options.words ?? text }).found;
-    return other && other.date !== reading.found.date ? { ...reading, found: { ...reading.found, otherDate: other.date } } : reading;
+    return other && other.date !== reading2.found.date ? { ...reading2, found: { ...reading2.found, otherDate: other.date } } : reading2;
   }
   function spanIn(fixed, context, options) {
     let body = fixed;
@@ -4437,9 +4541,9 @@
         body = `${body.slice(0, stay.index)} ${body.slice(stay.index + stay[0].length)}`;
       }
     }
-    const read2 = readWhen(tidy(body), context, options);
-    if (!read2) return { found: read2 };
-    const found = nights ? { ...read2, rest: tidy(read2.rest.replace(/(?:^|\s+)from\s*$/i, "")) } : read2;
+    const read3 = readWhen(tidy(body), context, options);
+    if (!read3) return { found: read3 };
+    const found = nights ? { ...read3, rest: tidy(read3.rest.replace(/(?:^|\s+)from\s*$/i, "")) } : read3;
     let until2;
     if (lastToken) {
       const from = { now: new Date(Temporal.localDateTimeToInstant(`${found.date}T12:00`, context.timeZone)), timeZone: context.timeZone };
@@ -6379,8 +6483,8 @@
   var PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
   var LONGEST_WHEN = 5;
   var remembered2 = memo(1e3);
-  function rememberedIn(kind, said, context, read2) {
-    return remembered2(`${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`, read2);
+  function rememberedIn(kind, said, context, read3) {
+    return remembered2(`${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`, read3);
   }
   var UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
   var CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
@@ -6741,7 +6845,7 @@
         return { spelling, features, cost: costOf(features, weights) };
       }).sort((a, b) => a.cost - b.cost);
     });
-    const reading = (choice) => ({
+    const reading2 = (choice) => ({
       tokens: tokens.map((token2, at) => {
         const each = options[at]?.[choice.get(at) ?? -1];
         return each ? { ...token2, lower: each.spelling.word, respelled: true } : token2;
@@ -6750,20 +6854,20 @@
     });
     const words2 = options.flatMap((each, at) => each.length ? [at] : []);
     const readings = [{ tokens, features: [] }];
-    if (words2.length) readings.push(reading(new Map(words2.map((at) => [at, 0]))));
+    if (words2.length) readings.push(reading2(new Map(words2.map((at) => [at, 0]))));
     const alone2 = words2.flatMap((at) => (options[at] ?? []).map((option, which) => ({ at, which, cost: option.cost }))).sort((a, b) => a.cost - b.cost);
     for (const { at, which } of alone2) {
       if (readings.length >= MOST_READINGS) break;
       if (words2.length === 1 && which === 0 && readings.length > 1) continue;
-      readings.push(reading(/* @__PURE__ */ new Map([[at, which]])));
+      readings.push(reading2(/* @__PURE__ */ new Map([[at, which]])));
     }
     return readings.slice(0, MOST_READINGS);
   }
   function meantLine(text, context) {
     return meant(`${context.meaning ? "m" : "-"}|${text}`, () => {
-      const reading = respellings(text, context).find((each) => each.features.length);
-      if (!reading) return void 0;
-      const { tokens } = reading;
+      const reading2 = respellings(text, context).find((each) => each.features.length);
+      if (!reading2) return void 0;
+      const { tokens } = reading2;
       return {
         line: spoken(text, tokens),
         // The tokens are the typed ones, one for one: the typed line ends where the token that begins past the point does.
@@ -7004,11 +7108,11 @@
   var CAPTURE_KINDS = ["thing", "task", "event", "expense", "person", "rhythm", "note", "journey", "document"];
 
   // src/application/reading/reading.ts
-  function settle(reading, candidates, picked) {
-    if (reading.as !== "act") return reading;
-    if (!candidates?.length) return reading.otherwise ? { as: "keep", intent: reading.otherwise } : { as: "nothing" };
+  function settle(reading2, candidates, picked) {
+    if (reading2.as !== "act") return reading2;
+    if (!candidates?.length) return reading2.otherwise ? { as: "keep", intent: reading2.otherwise } : { as: "nothing" };
     const chosen = candidates.length === 1 ? candidates[0] : picked !== void 0 ? candidates[picked] : void 0;
-    return { as: "act", act: reading.act, candidates, ...chosen ? { chosen } : {} };
+    return { as: "act", act: reading2.act, candidates, ...chosen ? { chosen } : {} };
   }
 
   // src/application/reading/kinds.ts
@@ -7063,8 +7167,8 @@
     });
   }
   function orElse(guess, other) {
-    const { alternative, ...reading } = other;
-    return { ...guess, alternative: reading };
+    const { alternative, ...reading2 } = other;
+    return { ...guess, alternative: reading2 };
   }
   function captureAs(input, kind, context) {
     const text = tidy(input);
@@ -7318,15 +7422,15 @@
   function remindable(intent) {
     return Boolean(intent?.hasTime && (intent.kind === "event" || intent.kind === "person" && intent.expected));
   }
-  function newKindOffer(read2, text, context) {
-    if (read2.kind !== "document" && DOCUMENT_WORD.test(text) && referenceIn(text)) return asDocument(text);
-    if (context.noJourney && read2.kind === "event" && read2.until && read2.when) return { kind: "journey", text: read2.text, when: read2.when.slice(0, 10), until: read2.until };
+  function newKindOffer(read3, text, context) {
+    if (read3.kind !== "document" && DOCUMENT_WORD.test(text) && referenceIn(text)) return asDocument(text);
+    if (context.noJourney && read3.kind === "event" && read3.until && read3.when) return { kind: "journey", text: read3.text, when: read3.when.slice(0, 10), until: read3.until };
     return void 0;
   }
-  function withNewKinds(read2, text, context) {
-    if (read2.alternative) return read2;
-    const offer = newKindOffer(read2, text, context);
-    return offer ? orElse(read2, offer) : read2;
+  function withNewKinds(read3, text, context) {
+    if (read3.alternative) return read3;
+    const offer = newKindOffer(read3, text, context);
+    return offer ? orElse(read3, offer) : read3;
   }
 
   // src/application/reading/corrections.ts
@@ -7674,28 +7778,28 @@
     const leading = cueAt >= 0 && path.pieces.slice(0, cueAt).every((piece2) => empty(piece2) || roles(piece2).length > 0);
     if (cue2 && leading) {
       const rest = wordsOf3(lattice, path.pieces.slice(cueAt + 1)).replace(/^(?:a|an|some|the|new)\s+/i, "");
-      const read3 = captureAs(rest || text, "thing", context);
-      return cueRole(cue2) === "bought" ? { ...read3, acquired: true } : { ...read3, toGet: true };
+      const read4 = captureAs(rest || text, "thing", context);
+      return cueRole(cue2) === "bought" ? { ...read4, acquired: true } : { ...read4, toGet: true };
     }
-    const read2 = captureAs(titled(wordsOf3(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
-    return runOfThings(read2, path, lattice, context) ?? read2;
+    const read3 = captureAs(titled(wordsOf3(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
+    return runOfThings(read3, path, lattice, context) ?? read3;
   }
   var knowledgeMade = memo(4);
   function knowledgeFor(things, records2) {
     return knowledgeMade(things, () => memo(4))(records2, () => itemKnowledge([...things ?? [], ...records2?.kept.filter((record) => record.kind === "thing").map((record) => record.name) ?? []]));
   }
-  function runOfThings(read2, path, lattice, context) {
+  function runOfThings(read3, path, lattice, context) {
     const knowledge = knowledgeFor(context.things, context.records);
     const cut = (words3) => words3.length >= 3 ? splitThings(words3, knowledge) : void 0;
-    if (read2.items?.length) {
-      let changed = false;
-      const items2 = read2.items.flatMap((item) => {
+    if (read3.items?.length) {
+      let changed2 = false;
+      const items2 = read3.items.flatMap((item) => {
         const parts3 = cut(item.name.split(/\s+/));
         if (!parts3) return [item];
-        changed = true;
+        changed2 = true;
         return parts3.map((part) => ({ name: sentence(part.name), ...part.quantity ? { quantity: part.quantity } : {} }));
       });
-      return changed ? { ...read2, text: items2.map((item) => item.name).join(", "), items: items2 } : void 0;
+      return changed2 ? { ...read3, text: items2.map((item) => item.name).join(", "), items: items2 } : void 0;
     }
     const first = path.pieces.findIndex((piece2) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !["pack", "buy", "bought"].includes(cueRole(piece2) ?? ""));
     const pieces = path.pieces.filter((piece2, at) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !(at < first && ["pack", "buy", "bought"].includes(cueRole(piece2) ?? "")));
@@ -7703,7 +7807,7 @@
     const parts2 = cut(words2);
     if (!parts2) return void 0;
     const items = parts2.map((part) => ({ name: sentence(part.name), ...part.quantity ? { quantity: part.quantity } : {} }));
-    const { quantity: _quantity, category: _category, ...rest } = read2;
+    const { quantity: _quantity, category: _category, ...rest } = read3;
     return { ...rest, text: items.map((item) => item.name).join(", "), items };
   }
   function detailsOf(text, kind, path, lattice, context) {
@@ -7733,7 +7837,7 @@
   function view(text, context) {
     const weights = context.weights ?? WEIGHTS;
     const readings = respellings(text, context);
-    const lattices = readings.map((reading) => scan(text, context, reading.tokens));
+    const lattices = readings.map((reading2) => scan(text, context, reading2.tokens));
     const lattice = lattices[0] ?? scan(text, context);
     const paths = lattices.flatMap((each, at) => {
       const features = readings[at]?.features ?? [];
@@ -7782,8 +7886,8 @@
     const reminder = reminderOf(text, context);
     if (reminder) {
       const head = decide(reminder.head, context);
-      const { reading } = head;
-      return reading.as === "keep" && remindable(reading.intent) ? { ...head, reading: { ...reading, intent: { ...reading.intent, remind: reminder.minutes } } } : head;
+      const { reading: reading2 } = head;
+      return reading2.as === "keep" && remindable(reading2.intent) ? { ...head, reading: { ...reading2, intent: { ...reading2.intent, remind: reminder.minutes } } } : head;
     }
     const first = precedence(text, context);
     if ("decided" in first) return first.decided;
@@ -7810,8 +7914,8 @@
     read: (text, context, options = {}) => decide(text, context, options).reading
   };
   function readIntent(text, context) {
-    const reading = latticeEngine.read(text, { journeys: [], ...context, inJourney: false });
-    return reading.as === "keep" ? reading.intent : reading.as === "act" ? reading.otherwise : void 0;
+    const reading2 = latticeEngine.read(text, { journeys: [], ...context, inJourney: false });
+    return reading2.as === "keep" ? reading2.intent : reading2.as === "act" ? reading2.otherwise : void 0;
   }
   function withLinks(intent, lattice) {
     const links = linksOf(lattice, intent);
@@ -7984,8 +8088,8 @@
     const text = tidy(input);
     const reminder = reminderIn(text);
     const reminded = reminder ? readCapture(reminder.head, context) : void 0;
-    const read2 = reminder && remindable(reminded) && reminded ? { ...reminded, remind: reminder.minutes } : reminded ?? readCapture(text, context);
-    return read2 && withNewKinds(read2, text, context);
+    const read3 = reminder && remindable(reminded) && reminded ? { ...reminded, remind: reminder.minutes } : reminded ?? readCapture(text, context);
+    return read3 && withNewKinds(read3, text, context);
   }
   function looksLikeList(text, context) {
     if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
@@ -8063,8 +8167,8 @@
   // src/application/snapshots.ts
   var TRIP_SNAPSHOT_PROFILES = Object.freeze({
     itinerary: ["itineraryEvents", "people", "documents", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"]
+    travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "whereabouts", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
+    journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "whereabouts", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"]
   });
   var TRIP_SNAPSHOT_SHARED_FIELDS = /* @__PURE__ */ new Set(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);
   var TripSnapshotLoader = class {
@@ -8100,6 +8204,7 @@
         places: [],
         documents: [],
         moneySettings: void 0,
+        whereabouts: void 0,
         expenseCategories: [],
         categoryBudgets: [],
         expenses: [],
@@ -8152,6 +8257,7 @@
       load("encounters", () => this.repositories.encounters.listForTrip(tripId));
       load("placeVisits", () => this.repositories.placeVisits.listForTrip(tripId));
       load("moneySettings", () => this.repositories.moneySettings.get(tripId));
+      load("whereabouts", () => this.repositories.whereabouts.get(tripId));
       load("categoryBudgets", () => this.repositories.categoryBudgets.listForTrip(tripId));
       load("expenses", () => this.repositories.expenses.listForTrip(tripId));
       load("payables", () => this.repositories.payables.listForTrip(tripId));
@@ -8508,9 +8614,9 @@
       const validState = this.validateState(state);
       const wanted = new Set(ids);
       const timestamp = Records.now();
-      const changed = (await this.tripItemRepository.listForTrip(tripId)).filter((tripItem) => wanted.has(tripItem.id) && tripItem.state !== validState).map((tripItem) => Records.patch(tripItem, { state: validState, ...gotten(validState), updatedAt: timestamp }));
-      await this.tripItemRepository.saveBatch([], changed);
-      return changed.length;
+      const changed2 = (await this.tripItemRepository.listForTrip(tripId)).filter((tripItem) => wanted.has(tripItem.id) && tripItem.state !== validState).map((tripItem) => Records.patch(tripItem, { state: validState, ...gotten(validState), updatedAt: timestamp }));
+      await this.tripItemRepository.saveBatch([], changed2);
+      return changed2.length;
     }
     async setState(id, state) {
       const existing = await this.requireTripItem(id);
@@ -8701,16 +8807,16 @@
         if (existing) {
           const unpacked = existing.state === "need" || existing.state === "ready";
           const toGet = draft.toGet && unpacked || void 0;
-          const changed = regrouped || existing.quantity !== quantity || Boolean(existing.maybe) !== Boolean(draft.maybe) || (existing.notes ?? "") !== (notes ?? "") || unpacked && Boolean(existing.toGet) !== Boolean(toGet);
-          if (changed) updated.push(item.name);
-          if (changed || existing.position !== position) {
+          const changed2 = regrouped || existing.quantity !== quantity || Boolean(existing.maybe) !== Boolean(draft.maybe) || (existing.notes ?? "") !== (notes ?? "") || unpacked && Boolean(existing.toGet) !== Boolean(toGet);
+          if (changed2) updated.push(item.name);
+          if (changed2 || existing.position !== position) {
             tripItemWrites.push(Records.patch(existing, {
               quantity,
               maybe: draft.maybe || void 0,
               notes,
               toGet: unpacked ? toGet : existing.toGet,
               position,
-              ...changed ? { updatedAt: at } : {}
+              ...changed2 ? { updatedAt: at } : {}
             }));
           }
           kept2.add(existing.id);
@@ -10866,6 +10972,69 @@
     }
   };
 
+  // src/application/services/whereabouts.ts
+  var MOVED_KM = 0.25;
+  var KEEP_EVERY_MS = 10 * 6e4;
+  var REDRAW_KM = 1;
+  var positionOf = (whereabouts) => whereabouts?.latitude !== void 0 && whereabouts.longitude !== void 0 && whereabouts.seenAt !== void 0 ? { latitude: whereabouts.latitude, longitude: whereabouts.longitude, seen: Date.parse(whereabouts.seenAt), timeZone: whereabouts.timeZone } : void 0;
+  var WhereaboutsService = class {
+    constructor(repository) {
+      this.repository = repository;
+    }
+    get(tripId) {
+      return this.repository.get(tripId);
+    }
+    /** The position kept most recently, for any journey (Settings → Location: *updated 4 min ago*). */
+    async latest() {
+      return (await this.repository.list()).filter((whereabouts) => positionOf(whereabouts)).sort((a, b) => (b.seenAt ?? "").localeCompare(a.seenAt ?? ""))[0];
+    }
+    /**
+     * A reading from the phone, for the journey under way (the caller chooses which). Kept when the journey
+     * has moved or time has passed; `redraw` says whether its sky has changed enough to draw it again.
+     */
+    async note(tripId, reading2) {
+      const { latitude, longitude, accuracy, at } = reading2;
+      if (![latitude, longitude, accuracy, at.getTime()].every(Number.isFinite) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy < 0) {
+        return { kept: false, redraw: false };
+      }
+      const existing = await this.repository.get(tripId);
+      const last = positionOf(existing);
+      const timeZone = canonicalZone(Temporal.normalizeTimeZone(reading2.timeZone));
+      const km = last ? distanceKm(last.latitude, last.longitude, latitude, longitude) : Infinity;
+      const since = last ? at.getTime() - last.seen : Infinity;
+      if (km < MOVED_KM && since < KEEP_EVERY_MS && last?.timeZone === timeZone) return { kept: false, redraw: false };
+      const timestamp = Records.now();
+      const next = Records.patch(
+        existing ?? { tripId, createdAt: timestamp, updatedAt: timestamp },
+        { latitude: round(latitude, 5), longitude: round(longitude, 5), accuracy: Math.min(1e6, Math.round(accuracy)), seenAt: at.toISOString(), timeZone, updatedAt: timestamp }
+      );
+      const kept2 = await this.repository.keep(next);
+      const wasFresh = last !== void 0 && at.getTime() - last.seen <= FRESH_MS;
+      return { kept: kept2, redraw: kept2 && (km >= REDRAW_KM || !wasFresh || last?.timeZone !== timeZone) };
+    }
+    /** The landscape its traveller chose for a journey, or none: back to Automatic. */
+    async chooseLandscape(tripId, landscape) {
+      if (landscape !== void 0 && !LANDSCAPES.includes(landscape)) throw new Error(`Unknown landscape ${String(landscape)}.`);
+      const existing = await this.repository.get(tripId);
+      if (!landscape && !positionOf(existing)) {
+        if (existing) await this.repository.delete(tripId);
+        return;
+      }
+      const timestamp = Records.now();
+      await this.repository.keep(Records.patch(existing ?? { tripId, createdAt: timestamp, updatedAt: timestamp }, { landscape, updatedAt: timestamp }));
+    }
+    /** Forgets where every journey has been: each position goes; a chosen landscape stays. How many were forgotten. */
+    async forgetPositions() {
+      const all = (await this.repository.list()).filter((whereabouts) => positionOf(whereabouts));
+      const timestamp = Records.now();
+      const keep2 = all.filter((whereabouts) => whereabouts.landscape).map((whereabouts) => Records.patch(whereabouts, { latitude: void 0, longitude: void 0, accuracy: void 0, seenAt: void 0, timeZone: void 0, updatedAt: timestamp }));
+      const remove = all.filter((whereabouts) => !whereabouts.landscape).map((whereabouts) => whereabouts.tripId);
+      await this.repository.replace(keep2, remove);
+      return all.length;
+    }
+  };
+  var round = (value, places) => Math.round(value * 10 ** places) / 10 ** places;
+
   // src/application/router.ts
   var SIMPLE_ROUTES = Object.freeze({
     "#/": "home",
@@ -11133,10 +11302,10 @@
     const { cards: most, step, duration, rise } = MOTION.cascade;
     cards.filter((card) => card.getBoundingClientRect().top < window.innerHeight).slice(0, most).forEach((card, index) => card.animate?.([{ opacity: 0, transform: `translateY(${rise}px)` }, { opacity: 1, transform: "none" }], { duration, delay: index * step, easing: MOTION.settle, fill: "backwards" }));
   }
-  function transition(update) {
+  function transition(update2) {
     const start = document.startViewTransition;
-    if (!start || reducedMotion()) return Promise.resolve(update());
-    return start.call(document, update).finished.catch(() => void 0);
+    if (!start || reducedMotion()) return Promise.resolve(update2());
+    return start.call(document, update2).finished.catch(() => void 0);
   }
   function closestAction(event, attribute = "data-act") {
     const target = event.target;
@@ -12466,24 +12635,26 @@
   function source(sky) {
     const lines = [];
     if (sky.place.source === "zone") lines.push(sky.place.name ? `From the time zone's city, ${sky.place.name}` : "From the time zone");
+    if (sky.place.source === "last" && sky.place.seenAt !== void 0) lines.push(`From where the journey last was, ${ago(new Date(sky.place.seenAt).toISOString(), new Date(sky.at))}`);
     if (sky.land.imagined) lines.push("The land is imagined");
+    if (sky.land.chosen) lines.push("The land as you chose it");
     return lines.length ? [lines.join(" · ")] : [];
   }
-  function sunCard(sky) {
+  function sunCard(sky, why) {
     const lines = [];
     if (sky.solarNoon !== void 0 && sky.noonAltitude !== void 0) lines.push(`Solar noon ${skyTime(sky, sky.solarNoon)} · ${Math.round(sky.noonAltitude)}° high`);
     lines.push(STAGES[sky.stage] ?? "");
     if (sky.season) lines.push(`${SEASONS[sky.season]}${sky.falling ? `, ${sky.falling === "rain" ? "rain" : "snow"} today` : ""}: the season, not a forecast`);
-    return { title: sunTimes(sky), lines, note: source(sky) };
+    return { title: sunTimes(sky), lines, note: source(sky), ...why ? { why } : {} };
   }
-  function moonCard(sky, names, memory) {
+  function moonCard(sky, names, memory, why) {
     if (memory && sky.lastNight) {
       return { title: moonName(sky, names, sky.lastNight.at, sky.lastNight.moon), lines: [`The moon on your last night there, ${skyTime(sky, sky.lastNight.at)}, ${dayOf(sky, sky.lastNight.at)}`], note: [] };
     }
     const until2 = names === "tithi" && sky.tithi.ends !== void 0 ? ` · until ${skyTime(sky, sky.tithi.ends)}` : "";
     const lines = [`Rises ${skyTime(sky, sky.moonrise)} · Sets ${skyTime(sky, sky.moonset)}`];
     if (sky.shower && sky.stage !== "day") lines.push(`${sky.shower.name} ${sky.shower.atPeak ? "at their peak tonight" : "tonight"}`);
-    return { title: `${moonName(sky, names)}${until2}`, lines, note: source(sky) };
+    return { title: `${moonName(sky, names)}${until2}`, lines, note: source(sky), ...why ? { why } : {} };
   }
   function hitLabel(kind, sky, names, memory, marker) {
     if (kind === "sun") return `The sun. ${sunTimes(sky)}`;
@@ -12494,7 +12665,7 @@
   function heroDescription(journey, names) {
     const sky = journey.sky;
     if (journey.phase === "after") return `The sky of memories over ${journey.trip.name}${sky.lastNight ? `, with the moon of your last night there, ${moonName(sky, names, sky.lastNight.at, sky.lastNight.moon)}` : ""}.`;
-    const where = sky.place.name ? `over ${sky.place.name}` : "there";
+    const where = sky.place.name ? `over ${sky.place.name}` : sky.place.source === "phone" ? "where you are" : "there";
     const sun = sky.polar === "day" ? "the sun up all day" : sky.polar === "night" ? "the sun down all day" : sky.sun.altitude > 0 ? `the sun ${Math.round(sky.sun.altitude)}° high` : "the sun below the horizon";
     const moon = sky.moon.altitude > 0 ? `, the moon up: ${moonName(sky, names)}` : "";
     const season = sky.season ? `. ${SEASONS[sky.season]}` : "";
@@ -12766,10 +12937,210 @@
     }
   }
 
+  // src/presentation/icons.ts
+  var PATHS = {
+    home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><path d="M10 19v-5h4v5"/>',
+    bag: '<path d="M5.5 8.5h13l-1 11h-11z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+    back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+    more: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
+    check: '<path d="m5.5 12.5 4 4 9-9.5"/>',
+    star: '<path d="m12 4.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3l-4.6 2.5.9-5.2L4.5 10l5.2-.7z"/>',
+    starFilled: '<path fill="currentColor" d="m12 4.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3l-4.6 2.5.9-5.2L4.5 10l5.2-.7z"/>',
+    arrow: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
+    close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
+    help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7"/><path d="M12 16.9v.2"/>',
+    calendar: '<rect x="4.5" y="6" width="15" height="13.5" rx="2.5"/><path d="M4.5 10.5h15M9 4v4M15 4v4"/>',
+    wallet: '<path d="M5 7.5h12.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2H16"/><circle cx="16" cy="13.5" r="1"/>',
+    note: '<path d="M6.5 4.5h8l3 3v12h-11z"/><path d="M9.5 11h5M9.5 14.5h5"/>',
+    task: '<circle cx="12" cy="12" r="7.5"/><path d="m9 12 2 2 4-4"/>',
+    sparkle: '<path d="M12 4.5c.6 3.7 2.8 5.9 6.5 6.5-3.7.6-5.9 2.8-6.5 6.5-.6-3.7-2.8-5.9-6.5-6.5 3.7-.6 5.9-2.8 6.5-6.5z"/>',
+    undo: '<path d="M8 8.5H14a4.5 4.5 0 0 1 0 9h-4"/><path d="M10.5 5.5 7.5 8.5l3 3"/>',
+    download: '<path d="M12 4.5v10M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+    upload: '<path d="M12 15.5v-10M7.5 9.5 12 5l4.5 4.5M5 19.5h14"/>',
+    clock: '<circle cx="12" cy="12" r="7.5"/><path d="M12 8v4.5l3 2"/>',
+    pin: '<path d="M12 20s6-5.4 6-10a6 6 0 0 0-12 0c0 4.6 6 10 6 10z"/><circle cx="12" cy="10" r="2"/>',
+    inbox: '<path d="M4.5 13.5 7 6.5h10l2.5 7v5h-15z"/><path d="M4.5 13.5h4l1 2h5l1-2h4"/>',
+    route: '<circle cx="6" cy="17.5" r="2"/><circle cx="18" cy="6.5" r="2"/><path d="M8 17.5h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>',
+    shield: '<path d="M12 4.5 18.5 7v4.5c0 4-2.8 7-6.5 8.5-3.7-1.5-6.5-4.5-6.5-8.5V7z"/>',
+    minus: '<path d="M6 12h12"/>',
+    edit: '<path d="M5 19l1-4L15.5 5.5l3 3L9 18z"/><path d="M13.5 7.5l3 3"/>',
+    leave: '<path d="M14 5.5h4.5v13H14"/><path d="M10.5 8.5 7 12l3.5 3.5M7 12h9"/>',
+    suitcase: '<rect x="4.5" y="7.5" width="15" height="11.5" rx="2"/><path d="M9.5 7.5V5.5h5v2M9 7.5v11.5M15 7.5v11.5"/>',
+    sun: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/>',
+    plug: '<path d="M9 4.5v4M15 4.5v4M7 8.5h10v3a5 5 0 0 1-10 0z"/><path d="M12 16.5v3"/>',
+    shirt: '<path d="M9 4.5 4.5 7l1.8 3.6 2.2-1v9.9h7v-9.9l2.2 1L19.5 7 15 4.5a3 3 0 0 1-6 0z"/>',
+    drop: '<path d="M12 4.5s5.5 5.8 5.5 9.6a5.5 5.5 0 0 1-11 0c0-3.8 5.5-9.6 5.5-9.6z"/>',
+    pill: '<rect x="4" y="9" width="16" height="7" rx="3.5" transform="rotate(-35 12 12.5)"/><path d="m10.2 8.6 3.9 5.6"/>',
+    passport: '<rect x="6" y="4" width="12" height="16" rx="2"/><circle cx="12" cy="11" r="2.8"/><path d="M9.5 16.5h5"/>',
+    moon: '<path d="M18.5 14.5A7 7 0 0 1 9.5 5.5a7 7 0 1 0 9 9z"/>',
+    bowl: '<path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M9 7.5c0-1 1-1.5 1-2.5M13 7.5c0-1 1-1.5 1-2.5"/>',
+    bed: '<path d="M3.5 18.5V6.5M3.5 14h17v4.5M20.5 14v-2.5a2.5 2.5 0 0 0-2.5-2.5h-7.5V14"/><circle cx="7" cy="11" r="1.6"/>'
+  };
+  function icon(name, className = "icon") {
+    return trusted(`<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name]}</svg>`);
+  }
+
+  // src/presentation/location.ts
+  var USE = "ayana.location";
+  var ASKED = "ayana.location.asked";
+  var READING = { enableHighAccuracy: false, maximumAge: 5 * 6e4, timeout: 2 * 6e4 };
+  var needs;
+  var permission = "unknown";
+  var watching;
+  var lastReading;
+  var listeners = /* @__PURE__ */ new Set();
+  var read2 = (key3) => {
+    try {
+      return localStorage.getItem(key3);
+    } catch {
+      return null;
+    }
+  };
+  var write2 = (key3, value) => {
+    try {
+      localStorage.setItem(key3, value);
+    } catch {
+    }
+  };
+  var canRead = () => typeof navigator !== "undefined" && "geolocation" in navigator;
+  var locationOn = () => read2(USE) !== "off";
+  function locationState() {
+    if (!canRead()) return "unavailable";
+    if (!locationOn()) return "off";
+    if (permission === "denied") return "blocked";
+    if (permission === "granted") return "on";
+    return lastReading !== void 0 ? "on" : "ask";
+  }
+  var shouldAsk = () => locationState() === "ask" && read2(ASKED) === null;
+  var lastReadingAt = () => lastReading;
+  function onLocationChange(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+  var changed = () => listeners.forEach((listener) => listener());
+  function notHereBecause() {
+    switch (locationState()) {
+      case "off":
+        return "Location is off";
+      case "blocked":
+        return "Location is blocked";
+      case "ask":
+        return "Location isn't on";
+      case "unavailable":
+        return "This browser can't share where it is";
+      case "on":
+        return "Finding where you are";
+    }
+  }
+  async function underWay() {
+    if (!needs) return void 0;
+    const now2 = /* @__PURE__ */ new Date();
+    const active = (await needs.trips.catalog("all")).items.filter((trip) => Temporal.classifyTrip(trip, Temporal.dateInTimeZone(now2, trip.timeZone)) === "active");
+    const focus = needs.focus();
+    return active.find((trip) => trip.id === focus) ?? [...active].sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+  }
+  var mayRead = () => canRead() && locationOn() && !document.hidden && (permission === "granted" || permission === "unknown" && read2(ASKED) === "yes");
+  async function update() {
+    const want = mayRead() && await underWay() !== void 0 && mayRead();
+    if (want && watching === void 0) watching = navigator.geolocation.watchPosition((position) => void reading(position), refused, READING);
+    if (!want && watching !== void 0) {
+      navigator.geolocation.clearWatch(watching);
+      watching = void 0;
+    }
+    changed();
+  }
+  async function reading(position) {
+    lastReading = Date.now();
+    if (permission === "unknown" || permission === "prompt") permission = "granted";
+    const trip = await underWay();
+    if (trip && needs) {
+      const { latitude, longitude, accuracy } = position.coords;
+      const { redraw } = await needs.whereabouts.note(trip.id, { latitude, longitude, accuracy, at: new Date(position.timestamp || Date.now()), timeZone: Temporal.systemTimeZone() });
+      if (redraw) needs.redraw();
+    }
+    changed();
+  }
+  function refused(error) {
+    if (error.code !== error.PERMISSION_DENIED) return;
+    permission = "denied";
+    void update();
+  }
+  function askLocation() {
+    write2(ASKED, "yes");
+    write2(USE, "on");
+    if (!canRead()) {
+      changed();
+      return;
+    }
+    navigator.geolocation.getCurrentPosition((position) => {
+      void reading(position).then(update);
+    }, refused, READING);
+    changed();
+  }
+  function askLater() {
+    write2(ASKED, "later");
+    changed();
+  }
+  function useLocation(on) {
+    write2(USE, on ? "on" : "off");
+    void update();
+  }
+  function startLocation(options) {
+    needs = options;
+    const permissions = typeof navigator !== "undefined" ? navigator.permissions : void 0;
+    permissions?.query({ name: "geolocation" }).then((status) => {
+      permission = status.state;
+      status.addEventListener("change", () => {
+        permission = status.state;
+        void update();
+      });
+      void update();
+    }, () => void update());
+    if (!permissions) void update();
+    document.addEventListener("visibilitychange", () => void update());
+    window.addEventListener("hashchange", () => void update());
+    document.addEventListener("click", (event) => {
+      const act = event.target instanceof Element ? event.target.closest('[data-act^="location-"]')?.dataset.act : void 0;
+      if (act === "location-allow") askLocation();
+      if (act === "location-later") askLater();
+      if (act === "location-allow" || act === "location-later") {
+        const card = event.target.closest(".location-ask");
+        card?.animate?.([{ opacity: 1 }, { opacity: 0, transform: "translateY(-4px)" }], { duration: 180, easing: "ease-in" }).finished.then(() => card.remove(), () => card.remove());
+        if (card && !card.animate) card.remove();
+      }
+    });
+  }
+  function locationAsk() {
+    if (!shouldAsk()) return html``;
+    return html`<aside class="location-ask" data-key="location-ask" aria-labelledby="location-ask-title">
+        ${icon("sun", "icon icon--sm")}
+        <div class="location-ask__body">
+            <p><strong id="location-ask-title">Let the sky follow your journey</strong> The real sky, sunrise and the moon, where you are. Read on this phone while Ayana is open, and never sent anywhere.</p>
+            <div class="location-ask__actions">
+                <button class="btn btn--primary btn--small" type="button" data-act="location-allow">Allow</button>
+                <button class="btn btn--quiet btn--small" type="button" data-act="location-later">Not now</button>
+            </div>
+        </div>
+    </aside>`;
+  }
+  function unblockSteps() {
+    const agent = navigator.userAgent, installed = matchMedia?.("(display-mode: standalone)").matches;
+    if (installed) return ["Open your phone's Settings", "Find Ayana (or the browser it was added from) under Apps", "Permissions → Location → Allow"];
+    if (/iPhone|iPad|iPod/.test(agent)) return ["Tap aA in the address bar", "Website Settings → Location → Allow", "If it still can't: Settings → Privacy & Security → Location Services → Safari Websites → While Using the App"];
+    if (/Android/.test(agent) && /Chrome\//.test(agent)) return ["Tap the icon left of the address", "Permissions → Location → Allow"];
+    if (/Firefox\//.test(agent)) return ["Click the icon left of the address", "Clear the blocked Location permission, then allow it when asked"];
+    if (/Chrome\/|Edg\//.test(agent)) return ["Click the icon left of the address", "Site settings → Location → Allow"];
+    if (/Safari\//.test(agent)) return ["Safari → Settings for This Website", "Location → Allow"];
+    return ["Open this browser's settings for this site", "Allow Location"];
+  }
+
   // src/presentation/hero/touch.ts
   var openers = /* @__PURE__ */ new WeakMap();
   function cardHtml(text, id) {
-    return html`<b id="${id}">${text.title}</b>${text.lines.map((line) => html`<span class="hero__card-line">${line}</span>`)}${text.note.map((line) => html`<span class="hero__card-note">${line}</span>`)}`.value;
+    return html`<b id="${id}">${text.title}</b>${text.lines.map((line) => html`<span class="hero__card-line">${line}</span>`)}${text.note.map((line) => html`<span class="hero__card-note">${line}</span>`)}${text.why ? html`<a class="hero__card-why" href="${Routes.settings}">${text.why}</a>` : ""}`.value;
   }
   function sunCourse(scene) {
     const { sky } = scene, { latitude: lat, longitude: lon } = sky.place, segs = [];
@@ -12830,7 +13201,8 @@
       hero2.querySelector(".hero__card")?.focus({ preventScroll: true });
       return;
     }
-    const text = kind === "sun" ? sunCard(sky) : moonCard(sky, moonNames(), memory);
+    const why = (journey.phase === "away" || journey.phase === "return") && sky.place.source !== "phone" ? notHereBecause() : void 0;
+    const text = kind === "sun" ? sunCard(sky, why) : moonCard(sky, moonNames(), memory, why);
     const box = hero2.getBoundingClientRect(), at = opener.getBoundingClientRect();
     const side = at.left + at.width / 2 - box.left < box.width / 2 ? "right" : "left";
     const id = `hero-card-${kind}`;
@@ -13047,7 +13419,9 @@
   function signature(journey, size, width, height) {
     const minute = Math.floor(journey.sky.at / 6e4);
     const journal = journey.memories ? `${journey.memories.length}:${journey.memories.map((m) => m.id + m.content.length).join(",")}` : "";
-    const parts2 = [size, journey.trip.id, width, height, minute, journey.phase, journey.dayNumber ?? "", journey.dayCount, journey.trip.startDate, journey.trip.endDate, document.documentElement.dataset.theme ?? "", reducedMotion(), journal];
+    const { place, land } = journey.sky;
+    const where = `${place.latitude.toFixed(3)},${place.longitude.toFixed(3)},${place.timeZone},${land.chosen ?? land.imagined ?? ""}`;
+    const parts2 = [size, journey.trip.id, width, height, minute, journey.phase, journey.dayNumber ?? "", journey.dayCount, journey.trip.startDate, journey.trip.endDate, document.documentElement.dataset.theme ?? "", reducedMotion(), journal, where];
     let hash = 2166136261;
     for (const ch of parts2.join("|")) {
       hash ^= ch.charCodeAt(0);
@@ -13057,7 +13431,7 @@
   }
   function freshest(journey, key3) {
     const known = models.get(key3);
-    if (known && known.sky.at > journey.sky.at && known.phase === journey.phase && known.memories === journey.memories && known.trip.startDate === journey.trip.startDate && known.trip.endDate === journey.trip.endDate) {
+    if (known && known.sky.at > journey.sky.at && known.phase === journey.phase && known.memories === journey.memories && known.whereabouts?.seenAt === journey.whereabouts?.seenAt && known.whereabouts?.landscape === journey.whereabouts?.landscape && known.trip.startDate === journey.trip.startDate && known.trip.endDate === journey.trip.endDate) {
       return { ...journey, sky: known.sky, localHour: known.localHour, localMinute: known.localMinute };
     }
     return journey;
@@ -13145,7 +13519,7 @@
   var simple = (el) => el.dataset.look === "simple";
   function now(journey) {
     const at = /* @__PURE__ */ new Date();
-    const sky = selectSky(journey.trip, at, journey.phase);
+    const sky = selectSky(journey.trip, at, journey.phase, whereFrom(journey.whereabouts, at));
     const clock2 = Temporal.zonedParts(at, sky.place.timeZone);
     return { ...journey, sky, localHour: clock2.hour, localMinute: clock2.minute };
   }
@@ -13188,6 +13562,7 @@
       if (brow) brow.textContent = eyebrow(journey);
     }
     scenes.set(el, drawn.scene);
+    adopted.set(el, drawn.sig);
     delete el.dataset.stale;
     schedule(el);
   }
@@ -13334,7 +13709,7 @@
         const words2 = el.querySelector(".hero__words");
         const crowded = !!words2 && words2.offsetHeight + 26 > el.clientHeight * 0.4 + 1;
         if (wrong || crowded) draw(el, false);
-        else if (first) adopt(el);
+        else if (first || adopted.get(el) !== el.querySelector(".hero__scene")?.dataset.sig) adopt(el);
         const scene = el.querySelector(".hero__scene");
         const key3 = el.dataset.hero ?? "";
         if (scene?.dataset.sig && kept.get(key3)?.scene !== scene) keep(key3, scene.dataset.sig, scene);
@@ -13402,58 +13777,14 @@
       });
     });
   }
+  var adopted = /* @__PURE__ */ new WeakMap();
   function adopt(el) {
     const key3 = el.dataset.hero ?? "", journey = models.get(key3);
     if (!journey) return;
+    adopted.set(el, el.querySelector(".hero__scene")?.dataset.sig ?? "");
     const size = key3.startsWith("card") ? "card" : "full";
     scenes.set(el, buildScene(journey, { width: Number(el.dataset.w), height: el.clientHeight || baseHeight(size), compact: size === "card", still: reducedMotion() }));
     schedule(el);
-  }
-
-  // src/presentation/icons.ts
-  var PATHS = {
-    home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><path d="M10 19v-5h4v5"/>',
-    bag: '<path d="M5.5 8.5h13l-1 11h-11z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>',
-    settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
-    back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
-    more: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
-    check: '<path d="m5.5 12.5 4 4 9-9.5"/>',
-    star: '<path d="m12 4.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3l-4.6 2.5.9-5.2L4.5 10l5.2-.7z"/>',
-    starFilled: '<path fill="currentColor" d="m12 4.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3l-4.6 2.5.9-5.2L4.5 10l5.2-.7z"/>',
-    arrow: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
-    close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
-    trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
-    help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7"/><path d="M12 16.9v.2"/>',
-    calendar: '<rect x="4.5" y="6" width="15" height="13.5" rx="2.5"/><path d="M4.5 10.5h15M9 4v4M15 4v4"/>',
-    wallet: '<path d="M5 7.5h12.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2H16"/><circle cx="16" cy="13.5" r="1"/>',
-    note: '<path d="M6.5 4.5h8l3 3v12h-11z"/><path d="M9.5 11h5M9.5 14.5h5"/>',
-    task: '<circle cx="12" cy="12" r="7.5"/><path d="m9 12 2 2 4-4"/>',
-    sparkle: '<path d="M12 4.5c.6 3.7 2.8 5.9 6.5 6.5-3.7.6-5.9 2.8-6.5 6.5-.6-3.7-2.8-5.9-6.5-6.5 3.7-.6 5.9-2.8 6.5-6.5z"/>',
-    undo: '<path d="M8 8.5H14a4.5 4.5 0 0 1 0 9h-4"/><path d="M10.5 5.5 7.5 8.5l3 3"/>',
-    download: '<path d="M12 4.5v10M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
-    upload: '<path d="M12 15.5v-10M7.5 9.5 12 5l4.5 4.5M5 19.5h14"/>',
-    clock: '<circle cx="12" cy="12" r="7.5"/><path d="M12 8v4.5l3 2"/>',
-    pin: '<path d="M12 20s6-5.4 6-10a6 6 0 0 0-12 0c0 4.6 6 10 6 10z"/><circle cx="12" cy="10" r="2"/>',
-    inbox: '<path d="M4.5 13.5 7 6.5h10l2.5 7v5h-15z"/><path d="M4.5 13.5h4l1 2h5l1-2h4"/>',
-    route: '<circle cx="6" cy="17.5" r="2"/><circle cx="18" cy="6.5" r="2"/><path d="M8 17.5h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>',
-    shield: '<path d="M12 4.5 18.5 7v4.5c0 4-2.8 7-6.5 8.5-3.7-1.5-6.5-4.5-6.5-8.5V7z"/>',
-    minus: '<path d="M6 12h12"/>',
-    edit: '<path d="M5 19l1-4L15.5 5.5l3 3L9 18z"/><path d="M13.5 7.5l3 3"/>',
-    leave: '<path d="M14 5.5h4.5v13H14"/><path d="M10.5 8.5 7 12l3.5 3.5M7 12h9"/>',
-    suitcase: '<rect x="4.5" y="7.5" width="15" height="11.5" rx="2"/><path d="M9.5 7.5V5.5h5v2M9 7.5v11.5M15 7.5v11.5"/>',
-    sun: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/>',
-    plug: '<path d="M9 4.5v4M15 4.5v4M7 8.5h10v3a5 5 0 0 1-10 0z"/><path d="M12 16.5v3"/>',
-    shirt: '<path d="M9 4.5 4.5 7l1.8 3.6 2.2-1v9.9h7v-9.9l2.2 1L19.5 7 15 4.5a3 3 0 0 1-6 0z"/>',
-    drop: '<path d="M12 4.5s5.5 5.8 5.5 9.6a5.5 5.5 0 0 1-11 0c0-3.8 5.5-9.6 5.5-9.6z"/>',
-    pill: '<rect x="4" y="9" width="16" height="7" rx="3.5" transform="rotate(-35 12 12.5)"/><path d="m10.2 8.6 3.9 5.6"/>',
-    passport: '<rect x="6" y="4" width="12" height="16" rx="2"/><circle cx="12" cy="11" r="2.8"/><path d="M9.5 16.5h5"/>',
-    moon: '<path d="M18.5 14.5A7 7 0 0 1 9.5 5.5a7 7 0 1 0 9 9z"/>',
-    bowl: '<path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M9 7.5c0-1 1-1.5 1-2.5M13 7.5c0-1 1-1.5 1-2.5"/>',
-    bed: '<path d="M3.5 18.5V6.5M3.5 14h17v4.5M20.5 14v-2.5a2.5 2.5 0 0 0-2.5-2.5h-7.5V14"/><circle cx="7" cy="11" r="1.6"/>'
-  };
-  function icon(name, className = "icon") {
-    return trusted(`<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name]}</svg>`);
   }
 
   // src/presentation/meaning-loader.ts
@@ -14258,16 +14589,16 @@
       });
     }
     /** The reading, settled against the records it may name; finding them starts here if it hasn't. */
-    settled(reading) {
-      if (reading.as !== "act") return settle(reading);
-      const key3 = this.actKey(reading.targets);
+    settled(reading2) {
+      if (reading2.as !== "act") return settle(reading2);
+      const key3 = this.actKey(reading2.targets);
       if (this.acting?.key !== key3) {
-        this.acting = { key: key3, act: reading.act };
-        void this.candidatesFor(key3, reading.act, reading.targets).then(() => {
+        this.acting = { key: key3, act: reading2.act };
+        void this.candidatesFor(key3, reading2.act, reading2.targets).then(() => {
           if (this.acting?.key === key3) this.paintHint();
         });
       }
-      return settle(reading, this.acting?.candidates, this.acting?.picked);
+      return settle(reading2, this.acting?.candidates, this.acting?.picked);
     }
     /** An act's records are found once per line, journey and the records the reader chose (which arrive with the journey's records). */
     actKey(targets) {
@@ -14638,9 +14969,9 @@
       });
     }
     async save() {
-      const reading = this.reading();
-      const candidates = reading.as === "act" ? await this.candidatesFor(this.actKey(reading.targets), reading.act, reading.targets) : void 0;
-      const settled = settle(reading, candidates, this.acting?.picked);
+      const reading2 = this.reading();
+      const candidates = reading2.as === "act" ? await this.candidatesFor(this.actKey(reading2.targets), reading2.act, reading2.targets) : void 0;
+      const settled = settle(reading2, candidates, this.acting?.picked);
       if (settled.as === "ask") {
         this.go(settled.ask);
         return;
@@ -15412,17 +15743,31 @@
   }
 
   // src/presentation/views/trip-editor.ts
-  var zones = null;
-  function timeZones() {
-    if (!zones) {
+  var zones2 = null;
+  function timeZones(including) {
+    if (!zones2) {
       const supported = Intl.supportedValuesOf;
-      zones = supported ? supported("timeZone") : [Temporal.systemTimeZone()];
+      zones2 = [...new Set((supported ? supported("timeZone") : [Temporal.systemTimeZone()]).map(canonicalZone))].sort();
     }
-    return zones;
+    return zones2.includes(including) ? zones2 : [...zones2, including].sort();
   }
+  var LANDSCAPE_WORDS = [
+    ["green hills", "Green hills"],
+    ["meadow", "Meadow"],
+    ["alpine", "Mountains"],
+    ["palm coast", "Palm coast"],
+    ["tea terraces", "Tea terraces"],
+    ["boulder hills", "Rocky hills"],
+    ["desert", "Desert"],
+    ["city", "City"]
+  ];
   function openTripEditor(context, existing, onSaved) {
+    if (existing) void context.deps.whereabouts.get(existing.id).then((whereabouts) => editor(context, existing, onSaved, whereabouts?.landscape), () => editor(context, existing, onSaved));
+    else editor(context, existing, onSaved);
+  }
+  function editor(context, existing, onSaved, landscape) {
     const today = Temporal.localIsoDate();
-    const zone = existing?.timeZone ?? Temporal.systemTimeZone();
+    const zone = canonicalZone(existing?.timeZone ?? Temporal.systemTimeZone());
     const body = (message = "") => html`
         <form class="form" data-trip-form novalidate>
             <label class="field field--hero">
@@ -15437,8 +15782,11 @@
                 <summary>More options</summary>
                 <label class="toggle"><input type="checkbox" name="extended" ${existing?.kind === "extended" ? "checked" : ""}><span>Extended stay (weeks or months)</span></label>
                 <label class="field"><span class="field__label">Local time zone</span>
-                    <select name="timeZone">${timeZones().map((name) => html`<option value="${name}" ${name === zone ? "selected" : ""}>${name.replace(/_/g, " ")}</option>`)}</select>
+                    <select name="timeZone">${timeZones(zone).map((name) => html`<option value="${name}" ${name === zone ? "selected" : ""}>${name.replace(/_/g, " ")}</option>`)}</select>
                 </label>
+                ${existing ? html`<label class="field"><span class="field__label">Landscape</span>
+                    <select name="landscape"><option value="" ${landscape ? "" : "selected"}>Automatic</option>${LANDSCAPE_WORDS.map(([value, words2]) => html`<option value="${value}" ${value === landscape ? "selected" : ""}>${words2}</option>`)}</select>
+                </label>` : ""}
             </details>
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
@@ -15460,6 +15808,8 @@
         try {
           if (existing) {
             const saved = await context.deps.trips.update(existing.id, input);
+            const chosen = formValue(form2, "landscape") || void 0;
+            if (chosen !== landscape) await context.deps.whereabouts.chooseLandscape(existing.id, chosen);
             context.changed();
             onSaved?.(saved);
             return true;
@@ -15552,6 +15902,7 @@
       return html`
             <h1 class="visually-hidden" tabindex="-1" data-focus-target>${journey.trip.name}</h1>
             ${hero(journey, { size: "card", href: Routes.trip(journey.trip.id) })}
+            ${locationAsk()}
             ${journey.reminders.map((entry) => html`<a class="reminder" href="${Routes.trip(journey.trip.id)}" data-key="reminder-${entry.id}">
                 <span class="reminder__pulse" aria-hidden="true"></span>
                 <span class="reminder__text"><small>${entry.at ? until(entry.at) || "now" : ""}${entry.location ? ` · ${entry.location}` : ""}</small><strong>${entry.title}</strong></span>
@@ -16157,11 +16508,11 @@
       onAction: (action) => action.dataset.act === "delete" ? removeWithUndo("this", () => context.deps.preparation.delete(id), context, done) : false
     });
   }
-  var zones2;
+  var zones3;
   function zoneOptions() {
     const intl = Intl;
-    zones2 ?? (zones2 = intl.supportedValuesOf?.("timeZone") ?? []);
-    return zones2;
+    zones3 ?? (zones3 = intl.supportedValuesOf?.("timeZone") ?? []);
+    return zones3;
   }
   async function openEventSheet(context, trip, id, done) {
     const [event, people, documents, moneyCatalog] = await Promise.all([
@@ -17076,6 +17427,7 @@
       this.snapshots = [];
       this.currency = "INR";
       this.corrections = [];
+      this.hasPositions = false;
     }
     async mount(root) {
       this.root = root;
@@ -17086,6 +17438,13 @@
       root.addEventListener("change", (event) => {
         void this.onChange(event);
       });
+      const stop = onLocationChange(() => {
+        if (!root.isConnected) {
+          stop();
+          return;
+        }
+        void this.refreshLocation();
+      });
       root.addEventListener("submit", (event) => {
         event.preventDefault();
         if (event.target instanceof HTMLFormElement) void this.saveCurrency(event.target);
@@ -17093,13 +17452,16 @@
       await this.refresh();
     }
     async refresh() {
-      const [status, snapshots, currency, storage, corrections] = await Promise.all([
+      const [status, snapshots, currency, storage, corrections, latest] = await Promise.all([
         this.context.deps.safety.status(),
         this.context.deps.safety.list(),
         this.context.deps.settings.getDefaultCurrency(),
         this.context.deps.storage.check().catch(() => ({ databaseOk: false, persistenceStatus: "unsupported" })),
-        this.context.deps.corrections.list()
+        this.context.deps.corrections.list(),
+        this.context.deps.whereabouts.latest()
       ]);
+      this.latest = latest;
+      this.hasPositions = latest !== void 0;
       this.corrections = corrections;
       this.storage = storage;
       this.status = status;
@@ -17137,6 +17499,8 @@
                     ${["tithi", "english"].map((value) => html`<button class="segmented__item ${moon === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${moon === value ? "true" : "false"}" data-act="moon-names" data-names="${value}">${value === "tithi" ? "Tithi" : "English"}</button>`)}
                 </div>
             </section>
+
+            ${this.locationCard()}
 
             <section class="card" aria-labelledby="shortcut-title">
                 <h2 class="card__title" id="shortcut-title">Shortcut in the bar</h2>
@@ -17254,6 +17618,28 @@
      * (the kinds you meant where it guessed another, and how often); the lines it remembers, each
      * to let go; and Forget, with Undo.
      */
+    async refreshLocation() {
+      this.latest = await this.context.deps.whereabouts.latest();
+      this.hasPositions = this.latest !== void 0;
+      this.paint();
+    }
+    /** Settings → Location (HERO.md §5): the state as it really is, and always a way forward. */
+    locationCard() {
+      const state = locationState(), on = locationOn(), latest = this.latest;
+      const seen = latest?.seenAt ?? (lastReadingAt() ? new Date(lastReadingAt() ?? 0).toISOString() : void 0);
+      const near = latest?.latitude !== void 0 && latest.longitude !== void 0 ? nearPlace(latest.latitude, latest.longitude) : void 0;
+      const status = state === "on" ? html`<p class="location__state is-on"><strong>On</strong>${seen ? ` · updated ${ago(seen)}` : " · read while a journey is under way"}${near ? ` · near ${near}` : ""}</p>` : state === "off" ? html`<p class="location__state"><strong>Off.</strong> Each journey's sky comes from where it last was, or its time zone.</p>` : state === "blocked" ? html`<div class="location__state is-blocked"><p><strong>Blocked in this browser.</strong> Browsers don't let a site ask again once it's blocked. To allow it:</p><ol class="location__steps">${unblockSteps().map((step) => html`<li>${step}</li>`)}</ol><p class="card__sub">Ayana notices as soon as it's allowed.</p></div>` : state === "unavailable" ? html`<p class="location__state">This browser can't share where it is. Each journey's sky comes from its time zone.</p>` : html`<div class="location__state"><p><strong>Not asked yet,</strong> or the browser's question was closed without an answer.</p><button class="btn btn--soft btn--small" type="button" data-act="location-ask">Allow location</button></div>`;
+      return html`<section class="card location" id="location" aria-labelledby="location-title">
+            <h2 class="card__title" id="location-title">Location</h2>
+            <p class="card__sub">Lets the sky follow your journey: the real sky, sunrise and the moon, where you are. Read on this phone, at low power, while Ayana is open and a journey is under way; kept on that journey and never sent anywhere.</p>
+            <p class="card__sub" id="location-use-title">Use my location</p>
+            <div class="segmented segmented--full" role="radiogroup" aria-labelledby="location-use-title">
+                ${[true, false].map((value) => html`<button class="segmented__item ${on === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${on === value ? "true" : "false"}" data-act="location-use" data-on="${value ? "yes" : "no"}">${value ? "On" : "Off"}</button>`)}
+            </div>
+            ${status}
+            ${this.hasPositions ? html`<button class="btn btn--quiet btn--small btn--danger-text" type="button" data-act="location-forget">Forget where journeys have been</button>` : ""}
+        </section>`;
+    }
     learningCard() {
       const on = learningChoice();
       const corrections = this.corrections;
@@ -17329,6 +17715,23 @@
             writeMoonNames(action.dataset.names === "english" ? "english" : "tithi");
             this.paint();
             return;
+          case "location-use":
+            haptic(4);
+            useLocation(action.dataset.on === "yes");
+            this.paint();
+            return;
+          case "location-ask":
+            askLocation();
+            this.paint();
+            return;
+          case "location-forget": {
+            const sure = await confirmSheet("Forget where journeys have been?", "Every journey's latest position is deleted from this phone. Their skies go back to their time zones until a journey under way is read again. Landscapes you chose stay.", "Forget", true);
+            if (!sure) return;
+            const forgotten = await deps.whereabouts.forgetPositions();
+            await this.refresh();
+            toast(`Forgot where ${plural2(forgotten, "journey has", "journeys have")} been`);
+            return;
+          }
           case "theme":
             kernel.setThemePreference(action.dataset.theme);
             this.paint();
@@ -17373,6 +17776,7 @@
       points: [
         html`Each tile is one part of the journey; tap it to open the journey right there.`,
         html`On a journey, the row under the sky jumps to any part. The parts always keep the same order (days, people and places, money, things, rhythm, journal), and one card leads when it matters most: things before you go and on the last day, the journal once home.`,
+        html`The sky is the real one over the journey: tap the sun or the moon for its times. <strong>Allow location</strong> once, and on a journey under way it is the sky where you are, read on this phone while Ayana is open and never sent anywhere. Settings → Location turns it off, or forgets where journeys have been; the journey's edit sheet can change its landscape.`,
         html`Other journeys wait on the shelf. Ones happening at the same time come first, with their day and what's next.`,
         html`The button at the right of the bar is your <strong>shortcut</strong>: Things, People & places, or Journal & rhythm. <strong>Hold it</strong> and the three rise above it: slide onto one and let go to switch, or let go and tap one. Settings has the same choice. It opens the journey in focus at the moment that fits; its thin ring shows how far things or today's habits have come, and a dot means someone is expected today.`
       ]
@@ -18472,8 +18876,8 @@
           context.changed();
           await onDone();
           haptic([6, 30, 10]);
-          const changed = result.added.length + result.updated.length + result.removed.length;
-          toast(changed ? summary(result) : "List kept as it was", void 0, "good");
+          const changed2 = result.added.length + result.updated.length + result.removed.length;
+          toast(changed2 ? summary(result) : "List kept as it was", void 0, "good");
           return true;
         } catch (error) {
           const note2 = sheet.element.querySelector(".page-form__changes");
@@ -18789,6 +19193,7 @@
             <div class="page trip" style="--hue:${tripHue(journey.trip.id)}">
                 ${this.topBar()}
                 ${hero(journey, { size: "full" })}
+                ${locationAsk()}
                 ${chapterIndex(journey, CHAPTERS)}
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey)}
@@ -19379,6 +19784,14 @@
       this.forKeyboardAndMouse();
       this.stillWhenHidden();
       startHeroes(this.stage);
+      startLocation({
+        whereabouts: this.deps.whereabouts,
+        trips: this.deps.trips,
+        focus: () => this.route && "tripId" in this.route ? this.route.tripId : void 0,
+        redraw: () => {
+          void this.screen?.refresh();
+        }
+      });
       this.deps.router.start((route) => {
         void this.show(route);
       });
@@ -19655,6 +20068,7 @@
     const journalRepository = new JournalRepository(database);
     const documentRepository = new DocumentRepository(database);
     const moneySettingsRepository = new TripMoneySettingsRepository(database);
+    const whereaboutsRepository = new TripWhereaboutsRepository(database);
     const appSettingsRepository = new AppSettingsRepository(database);
     const expenseCategoryRepository = new ExpenseCategoryRepository(database);
     const categoryBudgetRepository = new CategoryBudgetRepository(database);
@@ -19674,6 +20088,7 @@
       places: placeRepository,
       documents: documentRepository,
       moneySettings: moneySettingsRepository,
+      whereabouts: whereaboutsRepository,
       expenseCategories: expenseCategoryRepository,
       categoryBudgets: categoryBudgetRepository,
       expenses: expenseRepository,
@@ -19792,6 +20207,7 @@
       library: itemLibraryService,
       grouping,
       corrections: new CorrectionService(correctionRepository),
+      whereabouts: new WhereaboutsService(whereaboutsRepository),
       money: moneyService,
       itinerary: itineraryService,
       tasks: taskService,

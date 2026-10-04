@@ -3,7 +3,7 @@
  * every minute while on screen (every drift is phased by the clock, so nothing jumps), stops when out
  * of sight or hidden, grows for a long title, and lets birds and the season's leaves come and go.
  */
-import { selectSky, Temporal, type JourneyModel } from "../../application";
+import { selectSky, Temporal, whereFrom, type JourneyModel } from "../../application";
 import { reducedMotion } from "../dom";
 import { f1 } from "./colour";
 import { drawHero, type Hit } from "./draw";
@@ -64,7 +64,10 @@ const looks = new Map<string, Look>();
 function signature(journey: JourneyModel, size: Size, width: number, height: number): string {
     const minute = Math.floor(journey.sky.at / 60000);
     const journal = journey.memories ? `${journey.memories.length}:${journey.memories.map((m) => m.id + m.content.length).join(",")}` : "";
-    const parts = [size, journey.trip.id, width, height, minute, journey.phase, journey.dayNumber ?? "", journey.dayCount, journey.trip.startDate, journey.trip.endDate, document.documentElement.dataset.theme ?? "", reducedMotion(), journal];
+    // where the sky is from and its land: a new position, or a landscape chosen, is a new picture
+    const { place, land } = journey.sky;
+    const where = `${place.latitude.toFixed(3)},${place.longitude.toFixed(3)},${place.timeZone},${land.chosen ?? land.imagined ?? ""}`;
+    const parts = [size, journey.trip.id, width, height, minute, journey.phase, journey.dayNumber ?? "", journey.dayCount, journey.trip.startDate, journey.trip.endDate, document.documentElement.dataset.theme ?? "", reducedMotion(), journal, where];
     let hash = 2166136261;
     for (const ch of parts.join("|")) { hash ^= ch.charCodeAt(0); hash = Math.imul(hash, 16777619); }
     return (hash >>> 0).toString(36);
@@ -73,7 +76,7 @@ function signature(journey: JourneyModel, size: Size, width: number, height: num
 /** The newest sky known for a journey: a screen may be drawn from a model a minute older than the hero's. */
 function freshest(journey: JourneyModel, key: string): JourneyModel {
     const known = models.get(key);
-    if (known && known.sky.at > journey.sky.at && known.phase === journey.phase && known.memories === journey.memories && known.trip.startDate === journey.trip.startDate && known.trip.endDate === journey.trip.endDate) {
+    if (known && known.sky.at > journey.sky.at && known.phase === journey.phase && known.memories === journey.memories && known.whereabouts?.seenAt === journey.whereabouts?.seenAt && known.whereabouts?.landscape === journey.whereabouts?.landscape && known.trip.startDate === journey.trip.startDate && known.trip.endDate === journey.trip.endDate) {
         return { ...journey, sky: known.sky, localHour: known.localHour, localMinute: known.localMinute };
     }
     return journey;
@@ -188,7 +191,7 @@ const simple = (el: HTMLElement) => el.dataset.look === "simple";
 /** The journey with its sky as it is now. */
 function now(journey: JourneyModel): JourneyModel {
     const at = new Date();
-    const sky = selectSky(journey.trip, at, journey.phase);
+    const sky = selectSky(journey.trip, at, journey.phase, whereFrom(journey.whereabouts, at));
     const clock = Temporal.zonedParts(at, sky.place.timeZone);
     return { ...journey, sky, localHour: clock.hour, localMinute: clock.minute };
 }
@@ -226,6 +229,7 @@ function draw(el: HTMLElement, fresh: boolean): void {
         if (brow) brow.textContent = eyebrow(journey);
     }
     scenes.set(el, drawn.scene);
+    adopted.set(el, drawn.sig);
     delete el.dataset.stale;
     schedule(el);
 }
@@ -379,7 +383,8 @@ export function startHeroes(stage: HTMLElement): void {
             const words = el.querySelector<HTMLElement>(".hero__words");
             const crowded = !!words && words.offsetHeight + 26 > el.clientHeight * 0.4 + 1;
             if (wrong || crowded) draw(el, false);
-            else if (first) adopt(el);
+            // a hero new to the page, or drawn again by its screen with another picture: its life follows the picture
+            else if (first || adopted.get(el) !== el.querySelector<HTMLElement>(".hero__scene")?.dataset.sig) adopt(el);
             const scene = el.querySelector<HTMLElement>(".hero__scene");
             const key = el.dataset.hero ?? "";
             if (scene?.dataset.sig && kept.get(key)?.scene !== scene) keep(key, scene.dataset.sig, scene);
@@ -425,10 +430,14 @@ export function startHeroes(stage: HTMLElement): void {
     });
 }
 
+/** The picture each hero's scene was last built for. */
+const adopted = new WeakMap<HTMLElement, string>();
+
 /** A hero its template drew at the right size: only its life needs starting. */
 function adopt(el: HTMLElement): void {
     const key = el.dataset.hero ?? "", journey = models.get(key);
     if (!journey) return;
+    adopted.set(el, el.querySelector<HTMLElement>(".hero__scene")?.dataset.sig ?? "");
     const size: Size = key.startsWith("card") ? "card" : "full";
     scenes.set(el, buildScene(journey, { width: Number(el.dataset.w), height: el.clientHeight || baseHeight(size), compact: size === "card", still: reducedMotion() }));
     schedule(el);

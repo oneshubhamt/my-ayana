@@ -4,14 +4,15 @@ import { READER_CHOICES, readerChoice, writeReaderChoice } from "../reader-choic
 import { groupingChoice, writeGroupingChoice } from "../grouping-choice";
 import { KIND_WORDS } from "../kinds";
 import { learningChoice, writeLearningChoice } from "../learning-choice";
-import { READER_ENGINES, isKind, type CheckpointSummary, type SafetyStatus, type StorageStatus } from "../../application";
-import type { Correction, CorrectionId, ThemePreference } from "../../domain";
+import { READER_ENGINES, isKind, nearPlace, type CheckpointSummary, type SafetyStatus, type StorageStatus } from "../../application";
+import type { Correction, CorrectionId, ThemePreference, TripWhereabouts } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, haptic, errorMessage, formValue, html, morph } from "../dom";
 import { ago, plural } from "../format";
 import { icon } from "../icons";
 import { kernel } from "../kernel";
 import { confirmSheet, toast } from "../ui";
+import { askLocation, lastReadingAt, locationOn, locationState, onLocationChange, unblockSteps, useLocation } from "../location";
 
 export class SettingsScreen implements Screen {
     private root: HTMLElement | null = null;
@@ -20,6 +21,9 @@ export class SettingsScreen implements Screen {
     private currency = "INR";
     private storage: StorageStatus | undefined;
     private corrections: Correction[] = [];
+    /** The position kept most recently, on any journey. */
+    private latest: TripWhereabouts | undefined;
+    private hasPositions = false;
 
     constructor(private readonly context: ScreenContext) {}
 
@@ -28,6 +32,8 @@ export class SettingsScreen implements Screen {
         this.context.setCaptureTarget(undefined);
         root.addEventListener("click", (event) => { void this.onClick(event); });
         root.addEventListener("change", (event) => { void this.onChange(event); });
+        // the browser's answer, a reading, or the switch: shown as it changes, while Settings is on screen
+        const stop = onLocationChange(() => { if (!root.isConnected) { stop(); return; } void this.refreshLocation(); });
         root.addEventListener("submit", (event) => {
             event.preventDefault();
             if (event.target instanceof HTMLFormElement) void this.saveCurrency(event.target);
@@ -36,13 +42,16 @@ export class SettingsScreen implements Screen {
     }
 
     async refresh(): Promise<void> {
-        const [status, snapshots, currency, storage, corrections] = await Promise.all([
+        const [status, snapshots, currency, storage, corrections, latest] = await Promise.all([
             this.context.deps.safety.status(),
             this.context.deps.safety.list(),
             this.context.deps.settings.getDefaultCurrency(),
             this.context.deps.storage.check().catch((): StorageStatus => ({ databaseOk: false, persistenceStatus: "unsupported" })),
             this.context.deps.corrections.list(),
+            this.context.deps.whereabouts.latest(),
         ]);
+        this.latest = latest;
+        this.hasPositions = latest !== undefined;
         this.corrections = corrections;
         this.storage = storage;
         this.status = status;
@@ -81,6 +90,8 @@ export class SettingsScreen implements Screen {
                     ${(["tithi", "english"] as const).map((value) => html`<button class="segmented__item ${moon === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${moon === value ? "true" : "false"}" data-act="moon-names" data-names="${value}">${value === "tithi" ? "Tithi" : "English"}</button>`)}
                 </div>
             </section>
+
+            ${this.locationCard()}
 
             <section class="card" aria-labelledby="shortcut-title">
                 <h2 class="card__title" id="shortcut-title">Shortcut in the bar</h2>
@@ -205,6 +216,38 @@ export class SettingsScreen implements Screen {
      * (the kinds you meant where it guessed another, and how often); the lines it remembers, each
      * to let go; and Forget, with Undo.
      */
+    private async refreshLocation(): Promise<void> {
+        this.latest = await this.context.deps.whereabouts.latest();
+        this.hasPositions = this.latest !== undefined;
+        this.paint();
+    }
+
+    /** Settings → Location (HERO.md §5): the state as it really is, and always a way forward. */
+    private locationCard() {
+        const state = locationState(), on = locationOn(), latest = this.latest;
+        const seen = latest?.seenAt ?? (lastReadingAt() ? new Date(lastReadingAt() ?? 0).toISOString() : undefined);
+        const near = latest?.latitude !== undefined && latest.longitude !== undefined ? nearPlace(latest.latitude, latest.longitude) : undefined;
+        const status = state === "on"
+            ? html`<p class="location__state is-on"><strong>On</strong>${seen ? ` · updated ${ago(seen)}` : " · read while a journey is under way"}${near ? ` · near ${near}` : ""}</p>`
+            : state === "off"
+                ? html`<p class="location__state"><strong>Off.</strong> Each journey's sky comes from where it last was, or its time zone.</p>`
+                : state === "blocked"
+                    ? html`<div class="location__state is-blocked"><p><strong>Blocked in this browser.</strong> Browsers don't let a site ask again once it's blocked. To allow it:</p><ol class="location__steps">${unblockSteps().map((step) => html`<li>${step}</li>`)}</ol><p class="card__sub">Ayana notices as soon as it's allowed.</p></div>`
+                    : state === "unavailable"
+                        ? html`<p class="location__state">This browser can't share where it is. Each journey's sky comes from its time zone.</p>`
+                        : html`<div class="location__state"><p><strong>Not asked yet,</strong> or the browser's question was closed without an answer.</p><button class="btn btn--soft btn--small" type="button" data-act="location-ask">Allow location</button></div>`;
+        return html`<section class="card location" id="location" aria-labelledby="location-title">
+            <h2 class="card__title" id="location-title">Location</h2>
+            <p class="card__sub">Lets the sky follow your journey: the real sky, sunrise and the moon, where you are. Read on this phone, at low power, while Ayana is open and a journey is under way; kept on that journey and never sent anywhere.</p>
+            <p class="card__sub" id="location-use-title">Use my location</p>
+            <div class="segmented segmented--full" role="radiogroup" aria-labelledby="location-use-title">
+                ${[true, false].map((value) => html`<button class="segmented__item ${on === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${on === value ? "true" : "false"}" data-act="location-use" data-on="${value ? "yes" : "no"}">${value ? "On" : "Off"}</button>`)}
+            </div>
+            ${status}
+            ${this.hasPositions ? html`<button class="btn btn--quiet btn--small btn--danger-text" type="button" data-act="location-forget">Forget where journeys have been</button>` : ""}
+        </section>`;
+    }
+
     private learningCard() {
         const on = learningChoice();
         const corrections = this.corrections;
@@ -281,6 +324,23 @@ export class SettingsScreen implements Screen {
                     writeMoonNames(action.dataset.names === "english" ? "english" : "tithi");
                     this.paint();
                     return;
+                case "location-use":
+                    haptic(4);
+                    useLocation(action.dataset.on === "yes");
+                    this.paint();
+                    return;
+                case "location-ask":
+                    askLocation();
+                    this.paint();
+                    return;
+                case "location-forget": {
+                    const sure = await confirmSheet("Forget where journeys have been?", "Every journey's latest position is deleted from this phone. Their skies go back to their time zones until a journey under way is read again. Landscapes you chose stay.", "Forget", true);
+                    if (!sure) return;
+                    const forgotten = await deps.whereabouts.forgetPositions();
+                    await this.refresh();
+                    toast(`Forgot where ${plural(forgotten, "journey has", "journeys have")} been`);
+                    return;
+                }
                 case "theme":
                     kernel.setThemePreference(action.dataset.theme as ThemePreference);
                     this.paint();

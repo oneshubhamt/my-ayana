@@ -7,6 +7,7 @@ import { Astronomy, type JourneyModel } from "../../application";
 import { html } from "../dom";
 import { f1 } from "./colour";
 import { moonNames, seeStarHint } from "./preferences";
+import { notHereBecause } from "../location";
 import { memoryStars } from "./memories";
 import { Routes, Temporal } from "../../application";
 import type { Scene } from "./scene";
@@ -18,7 +19,7 @@ export type HeroOf = (hero: HTMLElement) => { readonly journey: JourneyModel; re
 const openers = new WeakMap<HTMLElement, HTMLElement>();
 
 function cardHtml(text: CardText, id: string): string {
-    return html`<b id="${id}">${text.title}</b>${text.lines.map((line) => html`<span class="hero__card-line">${line}</span>`)}${text.note.map((line) => html`<span class="hero__card-note">${line}</span>`)}`.value;
+    return html`<b id="${id}">${text.title}</b>${text.lines.map((line) => html`<span class="hero__card-line">${line}</span>`)}${text.note.map((line) => html`<span class="hero__card-note">${line}</span>`)}${text.why ? html`<a class="hero__card-why" href="${Routes.settings}">${text.why}</a>` : ""}`.value;
 }
 
 /** Today's course of the sun, drawn faintly while its card is open. */
@@ -78,7 +79,9 @@ function openCard(hero: HTMLElement, kind: "sun" | "moon" | "star", opener: HTML
         hero.querySelector<HTMLElement>(".hero__card")?.focus({ preventScroll: true });
         return;
     }
-    const text = kind === "sun" ? sunCard(sky) : moonCard(sky, moonNames(), memory);
+    // under way, a sky not from the phone says why not, once, leading to Settings
+    const why = (journey.phase === "away" || journey.phase === "return") && sky.place.source !== "phone" ? notHereBecause() : undefined;
+    const text = kind === "sun" ? sunCard(sky, why) : moonCard(sky, moonNames(), memory, why);
     // the card sits on the side away from what opened it
     const box = hero.getBoundingClientRect(), at = opener.getBoundingClientRect();
     const side = at.left + at.width / 2 - box.left < box.width / 2 ? "right" : "left";

@@ -230,6 +230,29 @@ export interface TripMoneySettings extends TimestampedRecord {
   readonly budgetAmount?: number;
 }
 
+/** The landscapes a journey's land can be chosen as, when the automatic one is wrong (HERO.md §10). */
+export type Landscape = "green hills" | "meadow" | "alpine" | "palm coast" | "tea terraces" | "boulder hills" | "desert" | "city";
+
+/**
+ * A journey's whereabouts (HERO.md §5): where it last was, read from the phone while it was under way,
+ * and the landscape its traveller chose, if the automatic one was wrong. One per journey, only once
+ * there is something to keep. Named so, because a place (one visited) and a location (where a thing
+ * is) already mean other things in Ayana.
+ */
+export interface TripWhereabouts extends TimestampedRecord {
+  readonly tripId: TripId;
+  /** The latest position: all four together, or none. */
+  readonly latitude?: number;
+  readonly longitude?: number;
+  /** How far off the phone said it might be, in metres. */
+  readonly accuracy?: number;
+  /** When the phone gave it. */
+  readonly seenAt?: ISOInstant;
+  /** The phone's time zone then. */
+  readonly timeZone?: IanaTimeZone;
+  readonly landscape?: Landscape;
+}
+
 export interface ExpenseCategory extends TimestampedRecord {
   readonly id: ExpenseCategoryId;
   readonly name: string;

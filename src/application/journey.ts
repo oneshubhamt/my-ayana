@@ -1,9 +1,9 @@
-import type { ISODate, ISOInstant, Item, JournalEntry, Trip, TripId, TripItem, TripItemState } from "../domain";
+import type { ISODate, ISOInstant, Item, JournalEntry, Trip, TripId, TripItem, TripItemState, TripWhereabouts } from "../domain";
 import type { TripSnapshot } from "./contracts";
 import { writeThing } from "./things/lines";
 import { Temporal } from "./foundation";
 import { habitStatuses, reminderWindow, selectMoneySummary, selectPacking, selectTripStatus } from "./selectors";
-import { selectSky, type JourneySky } from "./sky";
+import { selectSky, whereFrom, type JourneySky } from "./sky";
 import type { HabitStatus, MoneyCatalog, PackingCatalog, PackingEntry, TripStatusModel, TripTemporalStatus } from "./services/models";
 
 /** Where the traveller is in the journey. */
@@ -126,6 +126,8 @@ export interface JourneyModel {
     readonly localMinute: number;
     /** The real sky over the journey now (HERO.md §6): computed, never stored. */
     readonly sky: JourneySky;
+    /** Where the journey last was and its chosen landscape, which the sky is drawn from (HERO.md §5). */
+    readonly whereabouts?: TripWhereabouts;
     /** Once the journey is over: every journal entry, placed along it, for the sky of memories (HERO.md §11). */
     readonly memories?: JourneyMemory[];
     readonly packing: PackingCatalog;
@@ -516,7 +518,8 @@ export function selectJourney(
         ...(temporal === "past" ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {}),
         localHour: clock.hour,
         localMinute: clock.minute,
-        sky: selectSky(trip, now, phase),
+        sky: selectSky(trip, now, phase, whereFrom(snapshot.whereabouts, now)),
+        ...(snapshot.whereabouts ? { whereabouts: snapshot.whereabouts } : {}),
         ...(phase === "after" ? { memories: selectMemories(snapshot.journalEntries, trip, timeZone) } : {}),
         packing,
         suggestedMode: suggestedMode(phase, packing.summary.counts),

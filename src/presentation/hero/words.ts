@@ -1,7 +1,7 @@
 import { Astronomy, Temporal as Time, type JourneyModel, type JourneySky } from "../../application";
 import type { MoonNames } from "./preferences";
 import { memoryStars } from "./memories";
-import { localClock } from "../format";
+import { ago, localClock } from "../format";
 
 /** The eyebrow over the title (HERO.md §13): where the journey is in time, and the time there. */
 export function eyebrow(journey: JourneyModel): string {
@@ -48,30 +48,36 @@ export function sunTimes(sky: JourneySky): string {
 function source(sky: JourneySky): string[] {
     const lines: string[] = [];
     if (sky.place.source === "zone") lines.push(sky.place.name ? `From the time zone's city, ${sky.place.name}` : "From the time zone");
+    if (sky.place.source === "last" && sky.place.seenAt !== undefined) lines.push(`From where the journey last was, ${ago(new Date(sky.place.seenAt).toISOString(), new Date(sky.at))}`);
     if (sky.land.imagined) lines.push("The land is imagined");
+    if (sky.land.chosen) lines.push("The land as you chose it");
     return lines.length ? [lines.join(" · ")] : [];
 }
 
-export interface CardText { readonly title: string; readonly lines: readonly string[]; readonly note: readonly string[] }
+/**
+ * A card's words. `why`, on a journey under way whose sky is not from the phone: why not, in a few words,
+ * leading to Settings → Location (the only reminder there is, HERO.md §5).
+ */
+export interface CardText { readonly title: string; readonly lines: readonly string[]; readonly note: readonly string[]; readonly why?: string }
 
 /** The sun's card: today's times, noon, the stage of the sky, the season, and where the sky comes from. */
-export function sunCard(sky: JourneySky): CardText {
+export function sunCard(sky: JourneySky, why?: string): CardText {
     const lines: string[] = [];
     if (sky.solarNoon !== undefined && sky.noonAltitude !== undefined) lines.push(`Solar noon ${skyTime(sky, sky.solarNoon)} · ${Math.round(sky.noonAltitude)}° high`);
     lines.push(STAGES[sky.stage] ?? "");
     if (sky.season) lines.push(`${SEASONS[sky.season]}${sky.falling ? `, ${sky.falling === "rain" ? "rain" : "snow"} today` : ""}: the season, not a forecast`);
-    return { title: sunTimes(sky), lines, note: source(sky) };
+    return { title: sunTimes(sky), lines, note: source(sky), ...(why ? { why } : {}) };
 }
 
 /** The moon's card: its name and when the tithi ends, its rising and setting, a shower; in memories, the last night. */
-export function moonCard(sky: JourneySky, names: MoonNames, memory: boolean): CardText {
+export function moonCard(sky: JourneySky, names: MoonNames, memory: boolean, why?: string): CardText {
     if (memory && sky.lastNight) {
         return { title: moonName(sky, names, sky.lastNight.at, sky.lastNight.moon), lines: [`The moon on your last night there, ${skyTime(sky, sky.lastNight.at)}, ${dayOf(sky, sky.lastNight.at)}`], note: [] };
     }
     const until = names === "tithi" && sky.tithi.ends !== undefined ? ` · until ${skyTime(sky, sky.tithi.ends)}` : "";
     const lines = [`Rises ${skyTime(sky, sky.moonrise)} · Sets ${skyTime(sky, sky.moonset)}`];
     if (sky.shower && sky.stage !== "day") lines.push(`${sky.shower.name} ${sky.shower.atPeak ? "at their peak tonight" : "tonight"}`);
-    return { title: `${moonName(sky, names)}${until}`, lines, note: source(sky) };
+    return { title: `${moonName(sky, names)}${until}`, lines, note: source(sky), ...(why ? { why } : {}) };
 }
 
 /** What each button says, for a screen reader. */
@@ -86,7 +92,7 @@ export function hitLabel(kind: "sun" | "moon" | "marker", sky: JourneySky, names
 export function heroDescription(journey: JourneyModel, names: MoonNames): string {
     const sky = journey.sky;
     if (journey.phase === "after") return `The sky of memories over ${journey.trip.name}${sky.lastNight ? `, with the moon of your last night there, ${moonName(sky, names, sky.lastNight.at, sky.lastNight.moon)}` : ""}.`;
-    const where = sky.place.name ? `over ${sky.place.name}` : "there";
+    const where = sky.place.name ? `over ${sky.place.name}` : sky.place.source === "phone" ? "where you are" : "there";
     const sun = sky.polar === "day" ? "the sun up all day" : sky.polar === "night" ? "the sun down all day" : sky.sun.altitude > 0 ? `the sun ${Math.round(sky.sun.altitude)}° high` : "the sun below the horizon";
     const moon = sky.moon.altitude > 0 ? `, the moon up: ${moonName(sky, names)}` : "";
     const season = sky.season ? `. ${SEASONS[sky.season]}` : "";

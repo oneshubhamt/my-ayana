@@ -4,6 +4,7 @@ import { AppDatabase } from "./database";
 import {
   DATA_LIMITS,
   DATABASE_VERSION,
+  LANDSCAPES,
   STORES,
   USER_STORES,
   type UserData,
@@ -57,6 +58,7 @@ const BACKUP_RECORD_SCHEMAS: Readonly<Record<UserStoreName, RecordSchema>> =
     [STORES.places]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
     [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] },
     [STORES.tripMoneySettings]: { key: "tripId", required: ["tripId", "currency", "createdAt", "updatedAt"], optional: ["budgetAmount"] },
+    [STORES.tripWhereabouts]: { key: "tripId", required: ["tripId", "createdAt", "updatedAt"], optional: ["latitude", "longitude", "accuracy", "seenAt", "timeZone", "landscape"] },
     [STORES.expenseCategories]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
     [STORES.categoryBudgets]: { key: "id", required: ["id", "tripId", "categoryId", "amount", "createdAt", "updatedAt"], optional: [] },
     [STORES.expenses]: { key: "id", required: ["id", "tripId", "amount", "occurredOn", "createdAt", "updatedAt"], optional: ["categoryId", "place", "note", "paymentMethod"] },
@@ -187,7 +189,11 @@ function fieldIsValid(
   value: unknown,
 ): boolean {
   if (["id", "tripId", "habitId", "itemId", "personId", "placeId", "categoryId", "expenseId", "fromPlanId"].includes(field)) return isNonEmptyText(value);
-  if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt"].includes(field)) return isInstant(value);
+  if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt", "seenAt"].includes(field)) return isInstant(value);
+  if (field === "latitude") return isFiniteNumber(value) && Math.abs(value) <= 90;
+  if (field === "longitude") return isFiniteNumber(value) && Math.abs(value) <= 180;
+  if (field === "accuracy") return isFiniteNumber(value) && value >= 0 && value <= 1_000_000;
+  if (field === "landscape") return (LANDSCAPES as readonly unknown[]).includes(value);
   if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
   if (field === "timeZone") return isTimeZone(value);
   // A correction's kinds are words the app reads (it ignores any it doesn't know), not flags.
@@ -271,6 +277,12 @@ function validateRecord(
     }
   }
 
+  // a journey's latest position is whole or absent: where, how sure, when and in which zone
+  if (store === STORES.tripWhereabouts) {
+    const position = ["latitude", "longitude", "accuracy", "seenAt", "timeZone"].filter((field) => hasOwn(record, field) && record[field] !== undefined);
+    if (position.length !== 0 && position.length !== 5) errors.push(`${store}[${index}] has part of a position.`);
+  }
+
   if (store === STORES.documents) {
     if (record.reusable === false && !isNonEmptyText(record.tripId)) {
       errors.push(`${store}[${index}] trip-owned document requires tripId.`);
@@ -299,7 +311,17 @@ function validateRecord(
   }
 }
 
-function validateBackup(value: unknown): BackupEnvelope {
+/**
+ * A backup from the schema before journeys had whereabouts (16) is the same but for that store: it is read
+ * as having none, so a backup made before stage 5 still restores.
+ */
+function upgradeBackup(value: unknown): unknown {
+  if (!isObject(value) || value.databaseSchemaVersion !== 16 || !isObject(value.data) || hasOwn(value.data, STORES.tripWhereabouts)) return value;
+  return { ...value, databaseSchemaVersion: DATABASE_VERSION, data: { ...value.data, [STORES.tripWhereabouts]: [] } };
+}
+
+function validateBackup(original: unknown): BackupEnvelope {
+  const value = upgradeBackup(original);
   if (!isObject(value)) {
     throw new BackupValidationError("Backup must be a JSON object.");
   }

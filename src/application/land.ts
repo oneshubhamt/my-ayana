@@ -4,6 +4,8 @@
  * one of six beautiful lands chosen by the journey, each with a climate so its seasons are true to it.
  */
 
+import type { Landscape } from "../domain";
+
 export type LandForm = "plains" | "hills" | "mountains";
 export type LandDress = "desert" | "dry" | "green" | "tropical" | "cold";
 export type Built = "town" | "city" | "large" | "mega";
@@ -30,6 +32,8 @@ export interface LandFacts {
     readonly neutral: boolean;
     /** Which imagined land, when no place is known. */
     readonly imagined?: ImaginedLand;
+    /** The landscape its traveller chose, when the automatic one was wrong. */
+    readonly chosen?: Landscape;
 }
 
 /** The dress of the land, from its climate type (HERO.md §10). */
@@ -56,6 +60,25 @@ const IMAGINED: readonly (Omit<LandFacts, "imagined" | "neutral"> & { readonly n
     { name: "tea terraces", form: "hills", high: false, climate: "Cwb", dress: "tropical", sea: false, boulders: false, terraces: true },
     { name: "boulder hills", form: "hills", high: false, climate: "BSh", dress: "dry", sea: false, boulders: true, terraces: false },
 ];
+
+/** The landscapes beyond the imagined ones a traveller can choose: a desert's dunes, and a city. */
+const CHOOSABLE: Readonly<Record<Exclude<Landscape, ImaginedLand>, Omit<LandFacts, "neutral">>> = {
+    desert: { form: "plains", high: false, climate: "BWh", dress: "desert", sea: false, boulders: false, terraces: false },
+    city: { form: "plains", high: false, climate: "Cfa", dress: "green", sea: false, built: "city", density: "typical", height: "mid", boulders: false, terraces: false },
+};
+
+/**
+ * The land as its traveller chose it (HERO.md §10): one of the imagined lands, a desert or a city, with
+ * its climate for the seasons, as an imagined land has. Shapes still come from the journey.
+ */
+export function chosenLand(landscape: Landscape): LandFacts {
+    const imagined = IMAGINED.find((land) => land.name === landscape);
+    if (imagined) {
+        const { name: _name, ...facts } = imagined;
+        return { ...facts, neutral: false, chosen: landscape };
+    }
+    return { ...CHOOSABLE[landscape as Exclude<Landscape, ImaginedLand>], neutral: false, chosen: landscape };
+}
 
 /** A 32-bit FNV-1a hash: the seed every free choice of a journey grows from. */
 export function seedOf(text: string): number {

@@ -436,6 +436,7 @@ small { font-size: .8em; }
 .hero__hint { position: absolute; top: 12px; left: 12px; z-index: 3; margin: 0; padding: 6px 10px; border-radius: 99px; font-size: .76rem; color: #eef1ff; background: rgb(255 255 255 / .12); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); pointer-events: none; animation: hero-card-in .6s var(--ease-out) 1.6s backwards; }
 .hero__card-entry { font-style: italic; }
 .hero__card-quote { color: var(--ink-2); font-style: italic; }
+.hero__card-why { margin-top: 2px; color: var(--ink-3); font-size: .76rem; text-decoration: underline; text-underline-offset: 2px; }
 .hero__card-link { margin-top: 4px; color: var(--accent, inherit); font-weight: 600; font-size: .8rem; }
 /* The fold: on the journey page the hero stays at the top and shortens to a slim card of the same shape. */
 .trip .hero--full[data-hero] { position: sticky; top: max(8px, env(safe-area-inset-top)); z-index: 6; }
@@ -821,13 +822,24 @@ small { font-size: .8em; }
 .guide__part { scroll-margin-top: 16px; }
 
 /* A tip, shown once where a hidden gesture lives. */
-.tip {
+.tip, .location-ask {
   display: flex; align-items: flex-start; gap: 10px; padding: 12px 8px 12px 14px; border-radius: 16px;
   background: var(--accent-soft); color: var(--accent-ink); font-size: .9rem; line-height: 1.45;
   animation: hint-in .4s var(--ease-out);
 }
-.tip > .icon { flex: none; margin-top: 2px; }
+.tip > .icon, .location-ask > .icon { flex: none; margin-top: 2px; }
 .tip p { flex: 1; }
+/* Ayana's own question before the browser's (HERO.md §5): a tip with two answers. */
+.location-ask { padding-right: 14px; }
+.location-ask__body { flex: 1; display: grid; gap: 10px; }
+.location-ask__body strong { display: block; margin-bottom: 2px; }
+.location-ask__actions { display: flex; gap: 8px; }
+/* Settings → Location */
+.location__state { margin: 12px 0 0; font-size: .9rem; line-height: 1.45; }
+.location__state p { margin: 0 0 8px; }
+.location__state.is-on strong { color: var(--good, inherit); }
+.location__steps { margin: 0 0 8px; padding-left: 1.3em; display: grid; gap: 4px; }
+.location .btn--danger-text { margin-top: 12px; }
 .tip a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .tip .icon-btn { margin: -6px 0; color: inherit; }
 
