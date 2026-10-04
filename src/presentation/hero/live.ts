@@ -268,13 +268,15 @@ function schedule(el: HTMLElement): void {
     }
 }
 
-/** The opening plays on a journey's first visit, never with reduced motion; the arrival, every time a hero comes on screen. */
-const opened = new Set<string>();
-function firstVisit(el: HTMLElement): boolean {
+/**
+ * The opening plays each time a journey is opened, from anywhere outside it (Home, the list, another journey,
+ * Settings, the app starting); not on moving between its own panes. Never with reduced motion.
+ */
+const tripOf = (url: string) => /#\/trip\/([^/?#]+)/.exec(url)?.[1];
+let cameFrom: string | undefined;
+function opensJourney(el: HTMLElement): boolean {
     const key = el.dataset.hero ?? "";
-    if (!key.startsWith("full:") || opened.has(key) || reducedMotion() || simple(el)) return false;
-    opened.add(key);
-    return true;
+    return key.startsWith("full:") && cameFrom !== key.slice("full:".length) && !reducedMotion() && !simple(el);
 }
 function open(el: HTMLElement): void {
     const scene = scenes.get(el);
@@ -342,6 +344,8 @@ function makeGrain(): void {
 /** Starts the heroes' life on a page: called once, for the stage the screens draw into. */
 export function startHeroes(stage: HTMLElement): void {
     makeGrain();
+    // where each screen comes from: heard before the router draws the screen it goes to
+    window.addEventListener("hashchange", (event) => { cameFrom = tripOf(event.oldURL); });
     installTouch(stage, (hero) => {
         const journey = models.get(hero.dataset.hero ?? "");
         const scene = scenes.get(hero);
@@ -398,7 +402,7 @@ export function startHeroes(stage: HTMLElement): void {
         restore(stage);
         // a hero new to the screen arrives; one drawn again in place shows what its arrival has reached
         for (const hero of heroes) {
-            if (!arrived.has(hero)) { arrived.add(hero); arrive(hero, { built: builtAt(hero), first: firstVisit(hero), scene: () => scenes.get(hero) }); }
+            if (!arrived.has(hero)) { arrived.add(hero); arrive(hero, { built: builtAt(hero), first: opensJourney(hero), scene: () => scenes.get(hero) }); }
         }
         redrawn.forEach(showDue);
         // and folded again for where the page is scrolled: looked at in the next frame, as reading it now would lay out a half-built screen

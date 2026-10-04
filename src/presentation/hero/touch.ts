@@ -109,6 +109,8 @@ function fold(hero: HTMLElement): void {
     const words = hero.querySelector<HTMLElement>(".hero__words, .hero__text");
     if (picture) picture.style.transform = k ? `translateY(${f1(-k * full * 0.44)}px)` : "";
     for (const layer of front) layer.style.transform = k ? `translateY(${f1(k * full * 0.12)}px)` : "";
+    // scrolling as the hero arrives: the words' rise gives way to the fold at once
+    if (words && k > 0) for (const animation of words.getAnimations()) animation.finish();
     if (words) { words.style.opacity = k ? String(Math.max(0, 1 - k * 2.2)) : ""; words.style.transform = k ? `translateY(${f1(k * 12)}px)` : ""; }
     // the slim card fades in over the last part of the fold, and is the way back up
     const strip = hero.querySelector<HTMLElement>(".hero__strip");

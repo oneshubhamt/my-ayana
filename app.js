@@ -12856,6 +12856,7 @@
     const words2 = hero2.querySelector(".hero__words, .hero__text");
     if (picture) picture.style.transform = k ? `translateY(${f1(-k * full * 0.44)}px)` : "";
     for (const layer of front) layer.style.transform = k ? `translateY(${f1(k * full * 0.12)}px)` : "";
+    if (words2 && k > 0) for (const animation of words2.getAnimations()) animation.finish();
     if (words2) {
       words2.style.opacity = k ? String(Math.max(0, 1 - k * 2.2)) : "";
       words2.style.transform = k ? `translateY(${f1(k * 12)}px)` : "";
@@ -13230,12 +13231,11 @@
       list.push(window.setTimeout(cross, 6e3 + Math.random() * 1e4));
     }
   }
-  var opened = /* @__PURE__ */ new Set();
-  function firstVisit(el) {
+  var tripOf = (url) => /#\/trip\/([^/?#]+)/.exec(url)?.[1];
+  var cameFrom;
+  function opensJourney(el) {
     const key3 = el.dataset.hero ?? "";
-    if (!key3.startsWith("full:") || opened.has(key3) || reducedMotion() || simple(el)) return false;
-    opened.add(key3);
-    return true;
+    return key3.startsWith("full:") && cameFrom !== key3.slice("full:".length) && !reducedMotion() && !simple(el);
   }
   function open(el) {
     const scene = scenes.get(el);
@@ -13293,6 +13293,9 @@
   }
   function startHeroes(stage) {
     makeGrain();
+    window.addEventListener("hashchange", (event) => {
+      cameFrom = tripOf(event.oldURL);
+    });
     installTouch(stage, (hero2) => {
       const journey = models.get(hero2.dataset.hero ?? "");
       const scene = scenes.get(hero2);
@@ -13368,7 +13371,7 @@
       for (const hero2 of heroes) {
         if (!arrived.has(hero2)) {
           arrived.add(hero2);
-          arrive(hero2, { built: builtAt(hero2), first: firstVisit(hero2), scene: () => scenes.get(hero2) });
+          arrive(hero2, { built: builtAt(hero2), first: opensJourney(hero2), scene: () => scenes.get(hero2) });
         }
       }
       redrawn.forEach(showDue);

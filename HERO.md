@@ -455,7 +455,8 @@ Every motion explains something:
   - **Third beat:** life fades in.
   - Everything comes to rest on the sixth beat (720 ms). The starts are staggered and the ending is shared: one tempo, with each thing taking the time its weight needs, reads as natural; everything at once reads as a cut, and every timing different reads as scattered.
   - A kept picture (§16) arrives the same way, so arriving looks the same every time.
-- **Opening** (a journey's first visit, never with reduced motion): the arrival above, stretched to come to rest on the tenth beat (1.2 s), as:
+  - Nothing waits on it: the sun, moon and markers can be tapped from the first frame, and scrolling folds the hero at once (the words' rise gives way to the fold).
+- **Opening** (each time a journey is opened from outside it: Home, the list of journeys, another journey, Settings, the app starting; not on moving between its own panes; never with reduced motion): the arrival above, stretched to come to rest on the tenth beat (1.2 s), as:
   - The sun or moon travels its real course from where it rose to where it is now, which shows today's path and so the season.
   - In the sky of memories, the constellation traces itself and its stars appear in order.
 - **Live:** recomputed every minute (§16). Every drift is phased by the clock, so the new minute's picture continues exactly where the last one was: nothing jumps.
@@ -970,7 +971,7 @@ The conversation, round by round, so nothing is lost.
   - The picture itself, styled and painted in the screen's first frame: about 40 ms.
 - **What changed:**
   - A kept picture's drifts carry on with one style value that every drift's delay counts (`--late`), with nothing looked up; the window's size is read once and again only when it changes; the scroll is read in the next frame, when the page is laid out anyway; the controller's check on each change is a cheaper one.
-  - **The arrival** (§12): the picture is in layers that come in the app's beat, the screen's first frame showing only the sky's colours behind the hero. It is the progressive drawing asked for, and it looks it: the land first, then the words and the bow, then the night and the clouds, then life, all coming to rest together. It plays every time, a kept picture too, so arriving always looks the same; the sun's rise from where it rose stays the first visit's opening.
+  - **The arrival** (§12): the picture is in layers that come in the app's beat, the screen's first frame showing only the sky's colours behind the hero. It is the progressive drawing asked for, and it looks it: the land first, then the words and the bow, then the night and the clouds, then life, all coming to rest together. It plays every time, a kept picture too, so arriving always looks the same; the sun's rise from where it rose is the opening, played each time a journey is opened from outside it, not on moving between its own panes.
 - **Measured after,** alternating with main as before: Things → Journey ready in about 113 ms against main's 98, and painted in about 145 ms against 126 (the gap was 30 and 55 before the arrival, 70 before this round). The rest is the hero's words, buttons and slim card, and the screen's work around them: stage 7's speed pass picks it up. A single run of the page budget swings from about 85 to 210 ms on this machine, on main as on this branch, so both sometimes pass 160.
 - **The + bar's pause, in the same beat:** its hint reads on once typing pauses for 120 ms (and every three beats in a long run of typing), not at every key; grouping follows straight after, not a beat later. A keystroke now shows its letter in about 1 ms on the slowed CPU; the hint after a pause takes what a keystroke used to (about 10 ms). Enter, the chips and a tap always read the line as it is. Its budget test times the two apart.
 
@@ -1051,7 +1052,7 @@ Verify the build against this. Each line is a promise made in this page.
 
 **Motion**
 - [x] Arrival, every time, in the app's beat: the sky, land, sun and moon at once; the words and the bow on the first beat; the night and clouds on the second; life on the third; all at rest on the sixth. Both looks.
-- [x] Opening, on a journey's first visit, 1.2 s: the arrival stretched, the sun or moon travelling its course from rise to now, the constellation tracing itself.
+- [x] Opening, each time a journey is opened from outside it (not between its own panes), 1.2 s: the arrival stretched, the sun or moon travelling its course from rise to now, the constellation tracing itself.
 - [x] Scrolling: the hero stays and folds into a slim card of the same shape, with the sky's colour, a tiny true sun or moon at its place, the title and the day; unfolding the same way.
 - [x] Tapping the sun or moon: times, tithi, shower, season, where the sky comes from, and today's sun course drawn faintly.
 - [x] Every drift is phased by the clock: nothing jumps when the minute's picture replaces the last.

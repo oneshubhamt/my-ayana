@@ -31,13 +31,16 @@ describe("the living sky", () => {
   test("the picture arrives in turns, on the app's beat, every time; with reduced motion it comes whole", async () => {
     const { page, trip } = await journeyPage();
     // which layers are drawn, the moment the journey page arrives and after its arrival has come to rest
+    // and whether the sun rises from where it rose (the opening)
     const arriving = `(async () => {
       location.hash = "#/trip/${trip.id}";
       await new Promise((resolve) => { const look = () => document.querySelector('[data-screen="trip"] .hero') ? resolve() : requestAnimationFrame(look); look(); });
       const shown = () => [...document.querySelectorAll(".hero .hero__layer")].filter((layer) => getComputedStyle(layer).display !== "none").length;
       const first = shown(), all = document.querySelectorAll(".hero .hero__layer").length;
-      await new Promise((resolve) => setTimeout(resolve, 1400));
-      return { first, later: shown(), all };
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const rising = [...document.querySelectorAll('[data-screen="trip"] .hero__sun > *')].some((part) => part.style.transform);
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      return { first, later: shown(), all, rising };
     })()`;
     // moving within the app, as a person does, so the picture is kept between screens
     const toThings = async () => {
@@ -50,9 +53,15 @@ describe("the living sky", () => {
     assert.equal(once.first, 0, "the screen's first frame shows only the sky's colours behind the hero");
     assert.equal(once.later, once.all, "every layer has come once the arrival is over");
     assert.ok(once.all >= 5, "the picture is in layers");
+    assert.equal(once.rising, false, "moving between the journey's own panes: no opening");
     // back again: the kept picture arrives the same way
     await toThings();
     assert.deepEqual(await page.evaluate(arriving), once);
+    // opened from Home, the journey plays its opening: the sun rises from where it rose
+    await page.evaluate(`(location.hash = "#/", true)`);
+    await page.waitFor(`document.querySelector('[data-screen="home"]') && !document.querySelector('[data-screen="trip-section"]')`, "Home is on screen.");
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    assert.equal((await page.evaluate(arriving)).rising, true, "opening the journey from Home plays its opening");
     await page.motion(false);
     await toThings();
     await page.evaluate(`(location.hash = "#/trip/${trip.id}", true)`);

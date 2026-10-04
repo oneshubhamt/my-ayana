@@ -18,7 +18,7 @@ const NS = "http://www.w3.org/2000/svg";
  * The arrival (HERO.md §7), in the app's beat: the sky, the land, the sun and moon come with the screen;
  * the words rise in on the first beat as the app's cards do, and the bow draws itself with the traveller;
  * the night and the clouds on the second; life on the third. Things start in turn and come to rest
- * together, on the sixth beat; on a journey's first visit, with the opening, on the tenth (1.2 s), as the
+ * together, on the sixth beat; when a journey is opened, with the opening, on the tenth (1.2 s), as the
  * sun or moon finishes its rise.
  */
 const BEAT = MOTION.beat;
@@ -55,8 +55,8 @@ function show(el: HTMLElement, upTo: number, built: number, fade = false): void 
 export const showDue = (el: HTMLElement): void => show(el, beatOf(el), Date.now());
 
 /**
- * A hero comes on screen. `built` is when its picture was drawn, for its drifts; `first`, a journey's
- * first visit, plays the opening; `scene` gives the living sky's scene once it is known.
+ * A hero comes on screen. `built` is when its picture was drawn, for its drifts; `first`, the journey
+ * being opened (not moved within), plays the opening; `scene` gives the living sky's scene once it is known.
  */
 export function arrive(el: HTMLElement, options: { readonly built: number; readonly first: boolean; readonly scene: () => Scene | undefined }): void {
     if (reducedMotion()) {
@@ -120,7 +120,7 @@ function drawHorizon(el: HTMLElement, arrival: Arrival): void {
 }
 
 /**
- * The opening (HERO.md §7), on a journey's first visit: the sun or moon travels its real course from
+ * The opening (HERO.md §12), when a journey is opened: the sun or moon travels its real course from
  * where it rose to where it is now, coming to rest as the arrival does.
  */
 export function opening(el: HTMLElement, scene: Scene): void {
