@@ -143,9 +143,10 @@ test("opening the app puts the first screen on stage quickly", async () => {
   budget("Open the app: first screen on stage", opened, 900, "ms");
 });
 
-// A keystroke is read and its hint drawn in one task (the input event's), so its time is that task's.
-// On an ordinary phone a frame is 16.7 ms: the median keystroke fits one, the 95th percentile about one and a half.
-test("typing in the + bar: each keystroke is read and its hint drawn, on a journey of 1,000 records", async () => {
+// A keystroke shows its letter in its own task (the input event's); the hint is read and drawn once typing
+// pauses for a beat, in a task of its own, so each is timed alone. On an ordinary phone a frame is 16.7 ms:
+// the median hint fits one, the 95th percentile about one and a half; a keystroke takes next to nothing.
+test("typing in the + bar: a keystroke shows at once, and its hint after a pause fits a frame, on a journey of 1,000 records", async () => {
   const page = await pages.open({ instrument });
   const { data, trip } = await heavy();
   await page.seed(data, `#/trip/${trip.id}`, "trip");
@@ -160,21 +161,32 @@ test("typing in the + bar: each keystroke is read and its hint drawn, on a journ
     "meet Ravi at the station friday 5pm, remind me 30 min before", "Toiletries: toothbrush, paste, razor?",
     "okay so I need to pack three shirts two pairs of jeans my charger and the power bank", "hope to see the sunrise",
   ];
-  // Each keystroke as the browser delivers it: the line so far, and its input event, which reads it and draws the hint.
-  const times = await page.evaluate(`(() => {
+  // Each keystroke as the browser delivers it: the line so far and its input event; then, as if typing paused
+  // there, the hint it waits to draw (held back from the timer it would wait on, and run at once).
+  const { keys, hints } = await page.evaluate(`(() => {
     const input = document.querySelector("[data-capture-input]");
-    const times = [];
-    for (const line of ${JSON.stringify(lines)}) {
-      for (let end = 1; end <= line.length; end += 1) {
-        input.value = line.slice(0, end);
-        const start = performance.now();
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        times.push(performance.now() - start);
+    const keys = [], hints = [], waiting = [], timer = window.setTimeout;
+    window.setTimeout = (work, wait, ...rest) => (wait > 0 && wait <= 400 ? waiting.push(() => work(...rest)) : timer(work, wait, ...rest));
+    try {
+      for (const line of ${JSON.stringify(lines)}) {
+        for (let end = 1; end <= line.length; end += 1) {
+          input.value = line.slice(0, end);
+          waiting.length = 0;
+          let start = performance.now();
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          keys.push(performance.now() - start);
+          const paint = waiting.pop();
+          waiting.length = 0;
+          start = performance.now();
+          paint?.();
+          hints.push(performance.now() - start);
+        }
       }
-    }
-    return times.sort((a, b) => a - b);
+    } finally { window.setTimeout = timer; }
+    return { keys: keys.sort((a, b) => a - b), hints: hints.sort((a, b) => a - b) };
   })()`);
-  const at = (share) => Math.round(times[Math.min(times.length - 1, Math.floor(share * times.length))] * 10) / 10;
-  budget(`A keystroke, median (of ${times.length})`, at(0.5), 10, "ms");
-  budget("A keystroke, 95th percentile", at(0.95), 25, "ms");
+  const at = (times, share) => Math.round(times[Math.min(times.length - 1, Math.floor(share * times.length))] * 10) / 10;
+  budget(`A keystroke, 95th percentile (of ${keys.length})`, at(keys, 0.95), 2, "ms");
+  budget(`Its hint after a pause, median`, at(hints, 0.5), 10, "ms");
+  budget("Its hint after a pause, 95th percentile", at(hints, 0.95), 25, "ms");
 });

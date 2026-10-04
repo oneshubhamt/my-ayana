@@ -26,6 +26,7 @@ import {
   TripAggregateRepository,
   TripItemRepository,
   TripMoneySettingsRepository,
+  TripWhereaboutsRepository,
   TripRepository,
   WorkItemRepository,
   IndexedDbCheckpointRepository,
@@ -36,6 +37,7 @@ import {
   ActService,
   CaptureService,
   CorrectionService,
+  WhereaboutsService,
   ThingGrouping,
   DocumentService,
   GoalsHabitsService,
@@ -90,6 +92,7 @@ export function composeServices(themePreference: () => ThemePreference = () => k
   const journalRepository = new JournalRepository(database);
   const documentRepository = new DocumentRepository(database);
   const moneySettingsRepository = new TripMoneySettingsRepository(database);
+  const whereaboutsRepository = new TripWhereaboutsRepository(database);
   const appSettingsRepository = new AppSettingsRepository(database);
   const expenseCategoryRepository = new ExpenseCategoryRepository(database);
   const categoryBudgetRepository = new CategoryBudgetRepository(database);
@@ -110,6 +113,7 @@ export function composeServices(themePreference: () => ThemePreference = () => k
     places: placeRepository,
     documents: documentRepository,
     moneySettings: moneySettingsRepository,
+    whereabouts: whereaboutsRepository,
     expenseCategories: expenseCategoryRepository,
     categoryBudgets: categoryBudgetRepository,
     expenses: expenseRepository,
@@ -233,6 +237,7 @@ export function composeServices(themePreference: () => ThemePreference = () => k
     library: itemLibraryService,
     grouping,
     corrections: new CorrectionService(correctionRepository),
+    whereabouts: new WhereaboutsService(whereaboutsRepository),
     money: moneyService,
     itinerary: itineraryService,
     tasks: taskService,

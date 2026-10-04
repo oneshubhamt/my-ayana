@@ -8,8 +8,8 @@ import type {
 
 const TRIP_SNAPSHOT_PROFILES: Readonly<Record<TripSnapshotProfile, readonly TripSnapshotField[]>> = Object.freeze({
     itinerary: ["itineraryEvents", "people", "documents", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
-    journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
+    travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "whereabouts", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
+    journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "whereabouts", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
 });
 const TRIP_SNAPSHOT_SHARED_FIELDS = new Set<TripSnapshotField>(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);
 export class TripSnapshotLoader {
@@ -47,6 +47,7 @@ export class TripSnapshotLoader {
             places: [],
             documents: [],
             moneySettings: undefined,
+            whereabouts: undefined,
             expenseCategories: [],
             categoryBudgets: [],
             expenses: [],
@@ -95,6 +96,7 @@ export class TripSnapshotLoader {
         load("encounters", () => this.repositories.encounters.listForTrip(tripId));
         load("placeVisits", () => this.repositories.placeVisits.listForTrip(tripId));
         load("moneySettings", () => this.repositories.moneySettings.get(tripId));
+        load("whereabouts", () => this.repositories.whereabouts.get(tripId));
         load("categoryBudgets", () => this.repositories.categoryBudgets.listForTrip(tripId));
         load("expenses", () => this.repositories.expenses.listForTrip(tripId));
         load("payables", () => this.repositories.payables.listForTrip(tripId));

@@ -304,7 +304,7 @@ Your words are matched to your records (things, spending, payments, plans, to-do
 
 **How many that is.** A two-week trip kept closely is about 150–250 records: 40–80 things to pack, 40–60 expenses (three or four a day), 20–30 plans, 10–20 to-dos, 10–20 notes, a few people and habits. A month away is about 300–500. A three-month journey kept every day, about 800–1,000. *1,000 records* is therefore the **heavy journey**. And the app must hold far more: *10,000 records* is about 30 months of heavy use (some 330 records a month), and the reader is held to a budget there too, as a capability the app must keep.
 
-**What a millisecond means here.** The reader runs on every keystroke: the hint under the bar is read again as each letter is typed. A screen draws a frame every 16.7 ms (60 Hz); a keystroke feels instant when its work fits in a frame with room for the drawing. The figures below are on one core of a 2.1 GHz server processor; an ordinary mid-range phone runs the same JavaScript about 4–6 times slower (the app's browser budgets slow the CPU 4× to stand in for one). So 2 ms here is about 8–12 ms on a phone: inside the frame.
+**What a millisecond means here.** The reader runs as you type: the hint under the bar is read again each time typing pauses (once a letter at a time until 4 October, see below). A screen draws a frame every 16.7 ms (60 Hz); a keystroke feels instant when its work fits in a frame with room for the drawing. The figures below are on one core of a 2.1 GHz server processor; an ordinary mid-range phone runs the same JavaScript about 4–6 times slower (the app's browser budgets slow the CPU 4× to stand in for one). So 2 ms here is about 8–12 ms on a phone: inside the frame.
 
 **The budget**, with word meanings loaded, typing a line letter by letter (`qa/perf/reader.mjs`, run by `npm run qa:perf`):
 
@@ -328,6 +328,8 @@ Measured over 13,228 keystrokes (a third of the labelled lines, long dumps of th
 - the setting for reduced motion is asked once, not at every redraw.
 
 Typing the same twelve lines took 21% less time in all; side by side on one machine, the median keystroke went from 15.8–18.9 ms to 8.3–11.5 ms. The reader itself: a line's last word that is the start of a known word ("remin") is no slip, since it can't be told from a word still being typed (no line reads otherwise; the speller's share of a keystroke, about a fifth, a little less). Keeping fewer respelled readings (three, not five) measured no faster and was not taken. Two overlaps were measured and kept: the verbs' own slip reader (a cheaper reading of a verb's slip; without it, a point of the deciding-word slips is lost) and the days' (the kinds chosen by hand and the first reader read days through it).
+
+**The hint after a pause** (4 October, with the hero's arrival; HERO.md round 21). A guess that changes at every letter mostly flickers through half-typed words, so the hint now reads on once typing pauses for the app's beat (120 ms, the beat the hero arrives in), and every three beats in a long run of typing; a new name's group follows straight after, in its own task. A keystroke shows its letter in about 1 ms on the slowed CPU; the reading and the hint happen once per pause and take what a keystroke used to. Enter, a chip and a tap always read the line as it is now. The real-app budget times the two apart: a keystroke (95th percentile ≤ 2 ms) and its hint after a pause (the budgets above).
 
 ### Laws the tests will state
 

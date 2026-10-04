@@ -230,12 +230,14 @@ export class Page {
   }
 
   /** Types into the + bar, without sending it. */
+  /** Types a line into the + bar, and waits as a person would for its hint, which reads on once typing pauses. */
   type(text) {
-    return this.evaluate(`(() => {
+    return this.evaluate(`(async () => {
       const input = document.querySelector("[data-capture-input]");
       input.focus();
       input.value = ${js(text)};
       input.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 200));
       return true;
     })()`);
   }

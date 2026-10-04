@@ -93,6 +93,19 @@ export function away() {
   });
 }
 
+/** A journey that ended three days ago, with a journal written along it and a final reflection: the sky of memories. */
+export function memories() {
+  return build(async (app) => {
+    const trip = await app.trips.create({ name: "Hampi", kind: "short", startDate: day(-8), endDate: day(-3), timeZone: zone });
+    for (const [offset, time, content] of [
+      [-8, "17:36", "Arrived as the light went gold."], [-7, "06:18", "Sunrise from the hill. Worth the climb."], [-7, "19:24", "The boulders glow at dusk."],
+      [-6, "10:30", "Coracle ride across the river; the boatman sang."], [-5, "13:12", "Lunch with Meera. Stories of the old bazaar."], [-4, "21:24", "On the roof: more stars than I have seen in years."],
+    ]) await app.remember.createJournalEntry(trip.id, { type: "journal", content, occurredAtLocal: `${day(offset)}T${time}` });
+    await app.remember.saveFinalReflection(trip.id, "Slower days, fuller ones. I want to come back.");
+    return { trip };
+  });
+}
+
 /**
  * The journey under way, kept closely for three months: about 1,000 records (things, spending, plans,
  * to-dos), named from ordinary words, commoner ones likelier, the same every run. The heavy journey

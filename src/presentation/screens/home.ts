@@ -7,6 +7,7 @@ import { clock, dateRange, plural, until } from "../format";
 import { icon } from "../icons";
 import { skyFor, tripHue } from "../sky";
 import { tip, toast } from "../ui";
+import { locationAsk } from "../location";
 import { FOCUS_CHAPTER_KEY, homeTiles } from "../views/chapters";
 import { hero } from "../views/hero";
 import { openSweep } from "../views/sweep";
@@ -77,6 +78,7 @@ export class HomeScreen implements Screen {
         return html`
             <h1 class="visually-hidden" tabindex="-1" data-focus-target>${journey.trip.name}</h1>
             ${hero(journey, { size: "card", href: Routes.trip(journey.trip.id) })}
+            ${locationAsk()}
             ${journey.reminders.map((entry) => html`<a class="reminder" href="${Routes.trip(journey.trip.id)}" data-key="reminder-${entry.id}">
                 <span class="reminder__pulse" aria-hidden="true"></span>
                 <span class="reminder__text"><small>${entry.at ? until(entry.at) || "now" : ""}${entry.location ? ` · ${entry.location}` : ""}</small><strong>${entry.title}</strong></span>

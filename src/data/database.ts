@@ -236,6 +236,35 @@ export class AppDatabase {
     });
   }
 
+  /**
+   * Puts a record that belongs to a journey only while the journey is there, in one transaction, so it can
+   * never outlive it. Whether it was kept.
+   */
+  async putIfTripExists<K extends UserStoreName>(
+    storeName: K,
+    record: DatabaseRecordMap[K],
+    tripId: TripId,
+  ): Promise<boolean> {
+    return this.writing([STORES.trips, storeName], async () => {
+      const database = await this.open();
+      const transaction = database.transaction([STORES.trips, storeName], "readwrite");
+      const completed = transactionCompletion(
+        transaction,
+        "IndexedDB transaction failed.",
+        "IndexedDB transaction was aborted.",
+      );
+      let kept = false;
+      const trip = transaction.objectStore(STORES.trips).get(tripId);
+      trip.onsuccess = () => {
+        if (trip.result === undefined) return;
+        transaction.objectStore(storeName).put(record);
+        kept = true;
+      };
+      await completed;
+      return kept;
+    });
+  }
+
   async deleteRecord(
     storeName: StoreName,
     key: IDBValidKey,
@@ -377,6 +406,7 @@ export class AppDatabase {
 
     try {
       transaction.objectStore(STORES.tripMoneySettings).delete(tripId);
+      transaction.objectStore(STORES.tripWhereabouts).delete(tripId);
       transaction.objectStore(STORES.trips).delete(tripId);
       await Promise.all([completed, ...indexedDeletes]);
     } catch (error) {
