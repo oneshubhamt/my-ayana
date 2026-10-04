@@ -6,10 +6,13 @@
 import { selectSky, Temporal, type JourneyModel } from "../../application";
 import { reducedMotion } from "../dom";
 import { f1 } from "./colour";
-import { drawHero } from "./draw";
+import { drawHero, type Hit } from "./draw";
 import { birdsFly, drifts } from "./life";
 import { buildScene, rng, type Scene } from "./scene";
 import { eyebrow } from "./words";
+import { darkEnough, flyerLayer, flyersNow, fly, meteorGap, opening, shootingStar } from "./motion";
+import { foldAll, installTouch } from "./touch";
+import { refreshSimpleHero } from "../views/hero-simple";
 
 type Size = "full" | "card";
 
@@ -40,6 +43,9 @@ interface Look {
     readonly s: number;
     readonly width: number;
     readonly height: number;
+    readonly hits: readonly Hit[];
+    /** The sky's colours for the slim card, and where across it the sun or moon is (0–1). */
+    readonly strip: { readonly top: string; readonly mid: string; readonly hor: string; readonly ink: string; readonly body?: { readonly kind: "sun" | "moon"; readonly at: number } };
 }
 const looks = new Map<string, Look>();
 
@@ -61,10 +67,17 @@ function freshest(journey: JourneyModel, key: string): JourneyModel {
     return journey;
 }
 
+/** The slim card's sky (HERO.md §12): the sky's colours of the moment, and the sun or moon at its place across. */
+function stripOf(scene: Scene): Look["strip"] {
+    const c = scene.colours, css = (v: readonly number[]) => `rgb(${v.map((x) => Math.round(x)).join(" ")})`;
+    const body = scene.sunVisible ? { kind: "sun" as const, at: scene.sunPos.x / scene.W } : scene.moonVisible && scene.moonPos ? { kind: "moon" as const, at: scene.moonPos.x / scene.W } : undefined;
+    return { top: css(c.top), mid: css(c.mid), hor: css(c.hor), ink: scene.skyBright ? "#14202b" : "#fbf8f2", ...(body ? { body: { ...body, at: Math.min(0.96, Math.max(0.04, body.at)) } } : {}) };
+}
+
 function draws(key: string, journey: JourneyModel, size: Size, width: number, height: number): Look & { readonly svg: string; readonly scene: Scene } {
     const base = baseHeight(size);
     const picture = drawHero(journey, { width, height, ...(height > base ? { skyHeight: Math.round(base * 0.6) } : {}), compact: size === "card", dark: document.documentElement.dataset.theme === "dark", still: reducedMotion() });
-    const look: Look = { sig: signature(journey, size, width, height), ink: picture.ink, ...(picture.shade ? { shade: picture.shade } : {}), s: picture.scene.s, width, height };
+    const look: Look = { sig: signature(journey, size, width, height), ink: picture.ink, ...(picture.shade ? { shade: picture.shade } : {}), s: picture.scene.s, width, height, hits: picture.hits, strip: stripOf(picture.scene) };
     looks.set(key, look);
     return { ...look, svg: picture.svg, scene: picture.scene };
 }
@@ -97,7 +110,7 @@ export function heroLook(journey: JourneyModel, size: Size): Look & { readonly s
     const sig = signature(latest, size, width, height);
     if (last?.sig === sig && kept.get(key)?.sig === sig) return { ...last, journey: latest };
     const drawn = draws(key, latest, size, width, height);
-    return { sig: drawn.sig, ink: drawn.ink, ...(drawn.shade ? { shade: drawn.shade } : {}), s: drawn.s, width, height, svg: drawn.svg, journey: latest };
+    return { sig: drawn.sig, ink: drawn.ink, ...(drawn.shade ? { shade: drawn.shade } : {}), s: drawn.s, width, height, hits: drawn.hits, strip: drawn.strip, svg: drawn.svg, journey: latest };
 }
 
 /** Puts kept pictures into the empty places a screen left for them; called before the screen is painted. */
@@ -151,6 +164,13 @@ function prepareCounterpart(key: string): void {
     idle(() => prepare(other));
 }
 
+/** Remembers the journey a hero was drawn from (the simple look draws itself; the living one through heroLook). */
+export function remember(journey: JourneyModel, size: Size): void {
+    models.set(`${size}:${journey.trip.id}`, freshest(journey, `${size}:${journey.trip.id}`));
+}
+
+const simple = (el: HTMLElement) => el.dataset.look === "simple";
+
 /** The journey with its sky as it is now. */
 function now(journey: JourneyModel): JourneyModel {
     const at = new Date();
@@ -165,6 +185,7 @@ function draw(el: HTMLElement, fresh: boolean): void {
     let journey = models.get(key);
     if (!journey) return;
     if (fresh) { journey = now(journey); models.set(key, journey); }
+    if (simple(el)) { if (fresh) refreshSimpleHero(el, journey); delete el.dataset.stale; return; }
     const width = Math.round(el.clientWidth) || heroSize(size).width;
     measured[size] = width;
     const base = baseHeight(size);
@@ -180,6 +201,7 @@ function draw(el: HTMLElement, fresh: boolean): void {
         keep(key, drawn.sig, scene);
     }
     el.style.height = `${height}px`;
+    el.dataset.h = String(height);
     el.dataset.w = String(width);
     if (words) {
         words.style.color = drawn.ink;
@@ -209,20 +231,48 @@ function schedule(el: HTMLElement): void {
         const drop = () => { drifter(el, season); list.push(window.setTimeout(drop, 7000 + Math.random() * 7000)); };
         list.push(window.setTimeout(drop, 1500));
     }
+    // shooting stars in a dark sky: the first within half a minute, then by the night's rate
+    if (darkEnough(scene)) {
+        const meteor = () => {
+            const now = scenes.get(el);
+            if (now && darkEnough(now) && !quiet(el)) shootingStar(el, now);
+            list.push(window.setTimeout(meteor, now ? meteorGap(now) : 60000));
+        };
+        list.push(window.setTimeout(meteor, 4000 + Math.random() * 18000));
+    }
+    // the calendar of life: now and then one crossing, only of those true here and now
+    const flyers = flyersNow(scene);
+    if (flyers.length) {
+        const cross = () => {
+            const now = scenes.get(el), kinds = now ? flyersNow(now) : [];
+            const kind = kinds[Math.floor(Math.random() * kinds.length)];
+            if (now && kind && !quiet(el)) fly(el, now, kind);
+            list.push(window.setTimeout(cross, 25000 + Math.random() * 20000));
+        };
+        list.push(window.setTimeout(cross, 6000 + Math.random() * 10000));
+    }
+}
+
+/** The opening plays once per visit to a journey, and never with reduced motion. */
+const opened = new Set<string>();
+function open(el: HTMLElement): void {
+    const key = el.dataset.hero ?? "", scene = scenes.get(el);
+    if (!key.startsWith("full:") || opened.has(key) || !scene || reducedMotion()) return;
+    opened.add(key);
+    opening(el, scene);
 }
 
 const quiet = (el: HTMLElement) => !el.isConnected || el.classList.contains("is-still") || document.hidden || reducedMotion();
 
 function birds(el: HTMLElement): void {
-    const scene = scenes.get(el), life = el.querySelector(".sk-life");
-    if (!scene || !life || quiet(el)) return;
+    const scene = scenes.get(el);
+    if (!scene || quiet(el)) return;
     const { W, yH, s, skyBright } = scene, r = rng((Math.random() * 2 ** 32) >>> 0);
     const n = 3 + Math.floor(r() * 4), y0 = yH * (0.3 + r() * 0.35), right = r() < 0.5;
-    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
     let inner = "";
     for (let i = 0; i < n; i += 1) inner += `<g transform="translate(${f1((i % 2 ? -1 : 1) * i * 7 * s)} ${f1(i * 4 * s * (r() * 0.6 + 0.7))})"><path class="sk-flap" style="--d:${(0.32 + r() * 0.12).toFixed(2)}s" d="M${f1(-4 * s)} 0 Q${f1(-2 * s)} ${f1(-2.4 * s)} 0 0 Q${f1(2 * s)} ${f1(-2.4 * s)} ${f1(4 * s)} 0" fill="none" stroke="${skyBright ? "#2b2f3a" : "#0d1020"}" stroke-opacity=".75" stroke-width="${f1(0.9 * s)}" stroke-linecap="round"/></g>`;
-    g.innerHTML = inner;
-    life.appendChild(g);
+    const g = flyerLayer(el, inner);
+    if (!g) return;
     const flight = g.animate([
         { transform: `translate(${right ? -30 : W + 30}px, ${y0}px)` },
         { transform: `translate(${W / 2}px, ${y0 - 14 * s}px)` },
@@ -232,13 +282,12 @@ function birds(el: HTMLElement): void {
 }
 
 function drifter(el: HTMLElement, season: "autumn" | "spring"): void {
-    const scene = scenes.get(el), life = el.querySelector(".sk-life");
-    if (!scene || !life || quiet(el)) return;
+    const scene = scenes.get(el);
+    if (!scene || quiet(el)) return;
     const { W, yH, s } = scene;
-    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
     const col = season === "autumn" ? ["#c4733a", "#d99a35", "#a8432a"][Math.floor(Math.random() * 3)] : "#f6c3d4";
-    g.innerHTML = season === "autumn" ? `<path d="M0 -4 C3 -3 4 1 0 4 C-4 1 -3 -3 0 -4Z" fill="${col}" transform="scale(${f1(s)})"/>` : `<ellipse rx="${f1(2.2 * s)}" ry="${f1(1.5 * s)}" fill="${col}"/>`;
-    life.appendChild(g);
+    const g = flyerLayer(el, season === "autumn" ? `<path d="M0 -4 C3 -3 4 1 0 4 C-4 1 -3 -3 0 -4Z" fill="${col}" transform="scale(${f1(s)})"/>` : `<ellipse rx="${f1(2.2 * s)}" ry="${f1(1.5 * s)}" fill="${col}"/>`);
+    if (!g) return;
     const y0 = yH * (0.25 + Math.random() * 0.4), fromRight = Math.random() < 0.4;
     const xs = fromRight ? [W + 12, W * 0.7, W * 0.38, -12] : [-12, W * 0.3, W * 0.62, W + 12];
     const fall = g.animate(xs.map((x, i) => ({ transform: `translate(${x}px, ${y0 + i * 18 * s + (i % 2 ? -8 : 6) * s}px) rotate(${i * 150}deg)` })), { duration: 9000 + Math.random() * 3000, easing: "ease-in-out" });
@@ -268,6 +317,11 @@ function makeGrain(): void {
 /** Starts the heroes' life on a page: called once, for the stage the screens draw into. */
 export function startHeroes(stage: HTMLElement): void {
     makeGrain();
+    installTouch(stage, (hero) => {
+        const journey = models.get(hero.dataset.hero ?? "");
+        const scene = scenes.get(hero);
+        return journey ? { journey: scene?.journey ?? journey, ...(scene ? { scene } : {}) } : undefined;
+    });
     const seen = new WeakSet<HTMLElement>();
     const visible = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
         for (const entry of entries) {
@@ -276,33 +330,55 @@ export function startHeroes(stage: HTMLElement): void {
         }
     }) : undefined;
     let queued = false;
+    // Heroes are checked when they arrive or the window changes, never on every change elsewhere on the page.
+    const checked = new WeakSet<HTMLElement>();
+    let refold = false;
     const scan = () => {
         queued = false;
         stage.querySelectorAll<HTMLElement>(".hero[data-hero]").forEach((el) => {
+            if (checked.has(el)) return;
+            checked.add(el);
+            const first = !seen.has(el);
+            if (first) { seen.add(el); visible?.observe(el); }
+            if (simple(el)) {
+                if (!el.dataset.h) { el.style.height = ""; el.dataset.h = String(el.offsetHeight); }
+                return;
+            }
             const width = Math.round(el.clientWidth);
             const wrong = Math.abs(width - Number(el.dataset.w)) > 1;
             const words = el.querySelector<HTMLElement>(".hero__words");
             const crowded = !!words && words.offsetHeight + 26 > el.clientHeight * 0.4 + 1;
-            const first = !seen.has(el);
-            if (first) { seen.add(el); visible?.observe(el); }
             if (wrong || crowded) draw(el, false);
             else if (first) adopt(el);
             const scene = el.querySelector<HTMLElement>(".hero__scene");
             const key = el.dataset.hero ?? "";
             if (scene?.dataset.sig && kept.get(key)?.scene !== scene) keep(key, scene.dataset.sig, scene);
-            if (first) prepareCounterpart(key);
+            if (first) { prepareCounterpart(key); open(el); }
         });
+        if (refold) { refold = false; foldAll(stage); }
     };
     const rescan = () => { if (!queued) { queued = true; requestAnimationFrame(scan); } };
+    const touchesHero = (node: Node) => node instanceof Element && (!!node.closest(".hero") || !!node.querySelector(".hero"));
     // a screen arriving with places for kept pictures gets them before it is painted (mutation callbacks run first)
-    new MutationObserver(() => { restore(stage); rescan(); }).observe(stage, { childList: true, subtree: true });
-    window.addEventListener("resize", rescan);
+    new MutationObserver((records) => {
+        const heroes = records.filter((record) => touchesHero(record.target) || [...record.addedNodes].some(touchesHero));
+        if (!heroes.length) return;
+        restore(stage);
+        // a hero redrawn in place by its screen is checked again, and folded again if the page is scrolled
+        for (const record of heroes) {
+            const hero = record.target instanceof Element ? record.target.closest<HTMLElement>(".hero[data-hero]") : null;
+            if (hero) checked.delete(hero);
+        }
+        if (window.scrollY > 0) refold = true;
+        rescan();
+    }).observe(stage, { childList: true, subtree: true });
+    window.addEventListener("resize", () => { stage.querySelectorAll<HTMLElement>(".hero[data-hero]").forEach((el) => checked.delete(el)); refold = true; rescan(); });
     new MutationObserver(() => stage.querySelectorAll<HTMLElement>(".hero[data-hero]").forEach((el) => draw(el, false))).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     // every minute, on the minute: the sky moves on
     const tick = () => {
         stage.querySelectorAll<HTMLElement>(".hero[data-hero]").forEach((el) => {
             if (document.hidden || el.classList.contains("is-still")) el.dataset.stale = "1";
-            else { draw(el, true); prepareCounterpart(el.dataset.hero ?? ""); }
+            else { draw(el, true); if (!simple(el)) prepareCounterpart(el.dataset.hero ?? ""); }
         });
         window.setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
     };

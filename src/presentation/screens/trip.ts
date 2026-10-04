@@ -294,7 +294,7 @@ export class TripScreen implements Screen {
         }
         const order = chapterOrder(journey);
         // The rail follows the best day until one is chosen, and lets go of a chosen day once it has passed.
-        if (!this.dayChosen || !ribbonDays(journey).some((day) => day.date === this.day)) {
+        if (!this.dayChosen || !ribbonDays(journey, this.day).some((day) => day.date === this.day)) {
             this.day = defaultDay(journey);
             this.dayChosen = false;
         }
@@ -732,6 +732,8 @@ export class TripScreen implements Screen {
                     this.dayChosen = true;
                     haptic(4);
                     this.paint();
+                    // a marker on the hero's bow opens its day in Days
+                    if (action.dataset.from === "hero") this.root?.querySelector("#chapter-days")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
                     return;
                 case "chapter":
                     haptic(4);

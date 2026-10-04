@@ -293,7 +293,29 @@ export function drawLand(scene: Scene): Land {
             const y = heightAt(layer.pts, it.x) + it.dy, wall = urban(1, r), roof = lit(pick(ROOFS, r), 1);
             parts.push(building(it.x, y - (it.tower ? it.h * 2.6 : it.h), it.tower ? it.w * 0.55 : it.w, y + 2 * s, wall, it.tower ? "spire" : "gable", r, { window: 0.6, roof }));
         }
+        // chimney smoke from a few houses, where it is cold (round 11)
+        if ((f.dress === "cold" || snow) && !memory && !still) {
+            const sm = seeded(scene, "smoke");
+            for (const it of items.filter((x) => !x.tower).slice(0, 3)) {
+                const y = heightAt(layer.pts, it.x) + it.dy - it.h - it.w * 0.45;
+                for (let k = 0; k < 3; k += 1) {
+                    const d = 6 + sm() * 3;
+                    parts.push(`<circle cx="${f1(it.x + it.w * 0.7)}" cy="${f1(y)}" r="${f1((1.4 + sm()) * s)}" fill="#e8ecf0" class="sk-rise" style="--d:${d.toFixed(1)}s;--dl:${(-k * d / 3).toFixed(1)}s;--o:.45;--x1:${f1((6 + sm() * 6) * s)}px;--y1:${f1(-(14 + sm() * 8) * s)}px"/>`);
+                }
+            }
+        }
         out.push(parts.join(""));
+    };
+    /** Where a ridge peaks: the highest points between its neighbours. */
+    const crests = (pts: Pts, n: number) => pts.filter((p, i) => i > 0 && i < pts.length - 1 && p[1] < pts[i - 1]![1] && p[1] <= pts[i + 1]![1] && p[0] > 4 && p[0] < W - 4).sort((a, b) => a[1] - b[1]).slice(0, n);
+    /** Wisps blown off the crests: spindrift off snowy peaks, sand off dunes (round 11). */
+    const wisps = (pts: Pts, colour: string, alpha: number) => {
+        if (memory || still || sunAlt < 0) return;
+        const w = seeded(scene, "wisps");
+        out.push(crests(pts, 3).map(([x, y]) => {
+            const d = 5 + w() * 4;
+            return `<ellipse cx="${f1(x)}" cy="${f1(y - 1.5 * s)}" rx="${f1(6 * s)}" ry="${f1(1.6 * s)}" fill="${colour}" class="sk-rise" style="--d:${d.toFixed(1)}s;--dl:${(-w() * d).toFixed(1)}s;--o:${alpha};--x1:${f1((18 + w() * 14) * s)}px;--y1:${f1(-(3 + w() * 4) * s)}px"/>`;
+        }).join(""));
     };
     const lightsAlong = (y: number, from: number, to: number, cars: boolean) => {
         if (!night || s < 0.45) return;
@@ -566,6 +588,7 @@ export function drawLand(scene: Scene): Land {
         near = inlandCity();
     } else {
         const far = ridgeLayer("far", farKind, yH, amp);
+        if (snow && f.form === "mountains") wisps(far.pts, "#f4f7fa", 0.55);
         // a haze along the horizon: deeper, softer distance
         out.push(`<defs><linearGradient id="${id("hz")}" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(yH - 6 * s)}" x2="0" y2="${f1(yH + 30 * s)}"><stop offset="0" stop-color="${rgb(sky.hor)}" stop-opacity="0"/><stop offset=".35" stop-color="${rgb(sky.hor)}" stop-opacity="${(0.32 + 0.1 * L).toFixed(2)}"/><stop offset="1" stop-color="${rgb(sky.hor)}" stop-opacity="0"/></linearGradient></defs><rect x="0" y="${f1(yH - 6 * s)}" width="${W}" height="${f1(36 * s)}" fill="url(#${id("hz")})"/>`);
         if (kind === "conifer" && f.form === "mountains") treesAlong(far, 0.45, 2, 4);
@@ -578,7 +601,7 @@ export function drawLand(scene: Scene): Land {
         const ground = ridgeLayer("near", dunes ? "dunes" : f.form === "plains" || f.neutral ? "plains" : "hills", yH + 60 * s, 18 * s);
         if (f.form === "plains" && !dunes && !f.neutral) fields(ground);
         if (f.terraces) terraces(ground);
-        if (dunes) ripples(ground);
+        if (dunes) { ripples(ground); wisps(ground.pts, rgb(mix(ground.col, WHITE, 0.3)), 0.5); }
         if (f.boulders) boulders(ground, 4);
         if (kind) treesAlong(ground, kind === "acacia" ? 0.25 : 0.5, 12, 20, true);
         near = ground.col;

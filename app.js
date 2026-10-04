@@ -223,12 +223,12 @@
       this.listenForOtherTabs();
       return this.changes;
     }
-    remembered(store, key3, read) {
+    remembered(store, key3, read2) {
       this.listenForOtherTabs();
       const id = `${store}\0${key3}`;
       let pending = this.reads.get(id);
       if (!pending) {
-        pending = read().then(deepFreeze);
+        pending = read2().then(deepFreeze);
         this.reads.set(id, pending);
         pending.catch(() => {
           if (this.reads.get(id) === pending) this.reads.delete(id);
@@ -264,9 +264,9 @@
       }
     }
     /** Runs a write, then forgets what it may have changed, whether it succeeded or not. */
-    async writing(stores, write) {
+    async writing(stores, write2) {
       try {
-        return await write();
+        return await write2();
       } finally {
         this.forget(stores);
       }
@@ -314,20 +314,20 @@
       return records2.slice();
     }
     async getRecord(storeName, key3) {
-      const read = async () => {
+      const read2 = async () => {
         const database = await this.open();
         const request2 = database.transaction(storeName, "readonly").objectStore(storeName).get(key3);
         return await this.requestToPromise(request2);
       };
-      return typeof key3 === "string" || typeof key3 === "number" ? this.remembered(storeName, `=${typeof key3}:${key3}`, read) : read();
+      return typeof key3 === "string" || typeof key3 === "number" ? this.remembered(storeName, `=${typeof key3}:${key3}`, read2) : read2();
     }
     async getAllFromIndex(storeName, indexName, query2) {
-      const read = async () => {
+      const read2 = async () => {
         const database = await this.open();
         const request2 = database.transaction(storeName, "readonly").objectStore(storeName).index(indexName).getAll(query2);
         return await this.requestToPromise(request2);
       };
-      const records2 = typeof query2 === "string" || typeof query2 === "number" ? await this.remembered(storeName, `${indexName}:${typeof query2}:${query2}`, read) : await read();
+      const records2 = typeof query2 === "string" || typeof query2 === "number" ? await this.remembered(storeName, `${indexName}:${typeof query2}:${query2}`, read2) : await read2();
       return records2.slice();
     }
     async putRecord(storeName, record) {
@@ -562,13 +562,13 @@
           transaction.error ?? new Error("IndexedDB health check was aborted.")
         );
         store.put({ key: key3, value: marker, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-        const read = store.get(key3);
-        read.onsuccess = () => {
-          const result = read.result;
+        const read2 = store.get(key3);
+        read2.onsuccess = () => {
+          const result = read2.result;
           matched = result?.value === marker;
           store.delete(key3);
         };
-        read.onerror = () => {
+        read2.onerror = () => {
           try {
             transaction.abort();
           } catch {
@@ -683,10 +683,10 @@
         seen.add(key3);
       }
     }
-    const checkCanonicalLabels = (name, source, keyFor) => {
+    const checkCanonicalLabels = (name, source2, keyFor) => {
       const seen = /* @__PURE__ */ new Set();
       counts[name] = 0;
-      for (const record of source) {
+      for (const record of source2) {
         const key3 = keyFor(record);
         if (!key3) {
           continue;
@@ -1603,13 +1603,13 @@
     }
     open() {
       this.database ?? (this.database = new Promise((resolve, reject) => {
-        const opening = indexedDB.open(this.name, 1);
-        opening.onupgradeneeded = () => {
-          if (!opening.result.objectStoreNames.contains(CHECKPOINT_STORE))
-            opening.result.createObjectStore(CHECKPOINT_STORE, { keyPath: "id" });
+        const opening2 = indexedDB.open(this.name, 1);
+        opening2.onupgradeneeded = () => {
+          if (!opening2.result.objectStoreNames.contains(CHECKPOINT_STORE))
+            opening2.result.createObjectStore(CHECKPOINT_STORE, { keyPath: "id" });
         };
-        opening.onsuccess = () => resolve(opening.result);
-        opening.onerror = () => reject(opening.error ?? new Error("Checkpoint storage failed to open."));
+        opening2.onsuccess = () => resolve(opening2.result);
+        opening2.onerror = () => reject(opening2.error ?? new Error("Checkpoint storage failed to open."));
       }));
       return this.database;
     }
@@ -3000,8 +3000,8 @@
   }
   function selectSky(trip, now2, phase, known = {}) {
     const memo2 = known.place || known.land ? void 0 : `${trip.id}|${trip.timeZone ?? ""}|${trip.endDate}|${phase}|${Math.floor(now2.getTime() / 6e4)}`;
-    const remembered4 = memo2 ? skies.get(memo2) : void 0;
-    if (remembered4) return remembered4;
+    const remembered5 = memo2 ? skies.get(memo2) : void 0;
+    if (remembered5) return remembered5;
     const sky = computeSky(trip, now2, phase, known);
     if (memo2) {
       skies.set(memo2, sky);
@@ -3323,9 +3323,9 @@
     const packing = selectPacking(snapshot);
     const timeline = selectTimeline(snapshot, trip, now2, phase);
     const nowIso = now2.toISOString();
-    const open = (entry) => !entry.done && entry.at !== void 0 && (entry.kind !== "event" || entry.allDay || (entry.at ?? "") >= nowIso);
-    const nextGroup = timeline.find((group) => group.entries.some(open));
-    const nextEntries = nextGroup?.entries.filter(open) ?? [];
+    const open2 = (entry) => !entry.done && entry.at !== void 0 && (entry.kind !== "event" || entry.allDay || (entry.at ?? "") >= nowIso);
+    const nextGroup = timeline.find((group) => group.entries.some(open2));
+    const nextEntries = nextGroup?.entries.filter(open2) ?? [];
     const next = nextEntries.find((entry) => !entry.allDay) ?? nextEntries[0];
     const clock2 = Temporal.zonedParts(now2, timeZone);
     const habits = habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active");
@@ -4427,9 +4427,9 @@
         body = `${body.slice(0, stay.index)} ${body.slice(stay.index + stay[0].length)}`;
       }
     }
-    const read = readWhen(tidy(body), context, options);
-    if (!read) return { found: read };
-    const found = nights ? { ...read, rest: tidy(read.rest.replace(/(?:^|\s+)from\s*$/i, "")) } : read;
+    const read2 = readWhen(tidy(body), context, options);
+    if (!read2) return { found: read2 };
+    const found = nights ? { ...read2, rest: tidy(read2.rest.replace(/(?:^|\s+)from\s*$/i, "")) } : read2;
     let until2;
     if (lastToken) {
       const from = { now: new Date(Temporal.localDateTimeToInstant(`${found.date}T12:00`, context.timeZone)), timeZone: context.timeZone };
@@ -5695,8 +5695,8 @@
       const entry = groups.get(name) ?? { examples: [], yours: [] };
       groups.set(name, { ...entry, examples: [...entry.examples, ...examples] });
     }
-    const remembered4 = memo(2e3);
-    const groupFor = (name) => remembered4(name.toLowerCase(), () => {
+    const remembered5 = memo(2e3);
+    const groupFor = (name) => remembered5(name.toLowerCase(), () => {
       const words2 = wordsOf(name);
       let guess;
       const score = (byMeaning) => [...groups.entries()].map(([group, { examples, yours: own }]) => {
@@ -5837,8 +5837,8 @@
       const bones = skeleton(key3);
       if (bones.replace(/[aeiou]/g, "").length >= 3) bySkeleton.set(bones, [...bySkeleton.get(bones) ?? [], word]);
     }
-    const remembered4 = memo(2e3);
-    const meets = (word) => remembered4(word, () => {
+    const remembered5 = memo(2e3);
+    const meets = (word) => remembered5(word, () => {
       const found2 = /* @__PURE__ */ new Map();
       const offer = (other, level, cost) => {
         const best = found2.get(other);
@@ -6350,15 +6350,15 @@
     const n = tokens.length;
     const firstWord = tokens.findIndex((token2) => !token2.mark && !grammarOf(token2.lower).every((role) => role === "filler") || !token2.mark && !grammarOf(token2.lower).length);
     const packsAt = (from) => from >= 0 && [1, 2, 3].some((length) => rolesOf(tokens.slice(from, from + length).map((token2) => token2.lower).join(" ")).includes("pack"));
-    let opening = Math.max(firstWord, 0);
+    let opening2 = Math.max(firstWord, 0);
     const opens = (token2) => Boolean(token2 && (token2.mark || grammarOf(token2.lower).some((role) => role === "subject" || role === "helper" || role === "filler" || role === "preposition" || role === "determiner") || /^(?:trip|journey|holiday|vacation|stay|travel)$/.test(token2.lower)));
-    while (opening < n && opening - firstWord < 6 && opens(tokens[opening])) opening += 1;
-    if (opening < n && !packsAt(opening) && !/^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "")) opening = Math.max(firstWord, 0);
-    const introduced = opening > firstWord && firstWord >= 0;
-    const packing = packsAt(firstWord) || introduced && (packsAt(opening) || (tokens[opening - 1]?.lower === "to" ? false : packsAt(opening - 1)));
-    const needing = introduced && /^(?:need|want|have|got)$/.test(tokens[opening - 1]?.lower ?? "") && opening < n && onlyNames(tokens.slice(opening));
+    while (opening2 < n && opening2 - firstWord < 6 && opens(tokens[opening2])) opening2 += 1;
+    if (opening2 < n && !packsAt(opening2) && !/^(?:need|want|have|got)$/.test(tokens[opening2 - 1]?.lower ?? "")) opening2 = Math.max(firstWord, 0);
+    const introduced = opening2 > firstWord && firstWord >= 0;
+    const packing = packsAt(firstWord) || introduced && (packsAt(opening2) || (tokens[opening2 - 1]?.lower === "to" ? false : packsAt(opening2 - 1)));
+    const needing = introduced && /^(?:need|want|have|got)$/.test(tokens[opening2 - 1]?.lower ?? "") && opening2 < n && onlyNames(tokens.slice(opening2));
     const listed = writtenAsList(tokens) || packing || needing || onlyNames(tokens);
-    return { listed, ...(packing || needing) && introduced ? { opening: { from: firstWord, to: opening } } : {} };
+    return { listed, ...(packing || needing) && introduced ? { opening: { from: firstWord, to: opening2 } } : {} };
   }
 
   // src/application/lattice/scan.ts
@@ -6369,8 +6369,8 @@
   var PRECISE_TIME = /\b(?:am|pm|a\.m|p\.m|noon|midday|midnight)\b|\d[:.]\d\d|\d\s*[ap]\.?m\b/i;
   var LONGEST_WHEN = 5;
   var remembered2 = memo(1e3);
-  function rememberedIn(kind, said, context, read) {
-    return remembered2(`${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`, read);
+  function rememberedIn(kind, said, context, read2) {
+    return remembered2(`${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 6e4)}|${said}`, read2);
   }
   var UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
   var CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
@@ -6458,7 +6458,7 @@
       }
       return false;
     });
-    const { listed, opening } = listing(tokens);
+    const { listed, opening: opening2 } = listing(tokens);
     const caselessLine = /\p{Lu}/u.test(text) && text === text.toUpperCase();
     const today = Temporal.dateInTimeZone(context.now, context.timeZone);
     const judgesHere = (at) => {
@@ -6503,7 +6503,7 @@
         ...exclaims2 ? { exclaims: true } : {},
         ...listed ? { listed: true } : {},
         // The clause that introduces a list ("I need to …", "we need …") belongs to the list.
-        ...opening && from2 >= opening.from && from2 < opening.to ? { opens: true } : {},
+        ...opening2 && from2 >= opening2.from && from2 < opening2.to ? { opens: true } : {},
         ...judgesHere(from2) ? { judges: true } : {}
       }, filler ? ["filler"] : [
         "word",
@@ -7308,15 +7308,15 @@
   function remindable(intent) {
     return Boolean(intent?.hasTime && (intent.kind === "event" || intent.kind === "person" && intent.expected));
   }
-  function newKindOffer(read, text, context) {
-    if (read.kind !== "document" && DOCUMENT_WORD.test(text) && referenceIn(text)) return asDocument(text);
-    if (context.noJourney && read.kind === "event" && read.until && read.when) return { kind: "journey", text: read.text, when: read.when.slice(0, 10), until: read.until };
+  function newKindOffer(read2, text, context) {
+    if (read2.kind !== "document" && DOCUMENT_WORD.test(text) && referenceIn(text)) return asDocument(text);
+    if (context.noJourney && read2.kind === "event" && read2.until && read2.when) return { kind: "journey", text: read2.text, when: read2.when.slice(0, 10), until: read2.until };
     return void 0;
   }
-  function withNewKinds(read, text, context) {
-    if (read.alternative) return read;
-    const offer = newKindOffer(read, text, context);
-    return offer ? orElse(read, offer) : read;
+  function withNewKinds(read2, text, context) {
+    if (read2.alternative) return read2;
+    const offer = newKindOffer(read2, text, context);
+    return offer ? orElse(read2, offer) : read2;
   }
 
   // src/application/reading/corrections.ts
@@ -7326,9 +7326,9 @@
     return text.toLowerCase().replace(/[’]/g, "'").split(/[^\p{L}\p{N}'₹$€£¥]+/u).filter(Boolean).map((word) => /\d/.test(word) ? "#" : DAYS.has(word) ? "@" : word).join(" ");
   }
   function rememberCorrections(corrections) {
-    const remembered4 = /* @__PURE__ */ new Map();
-    for (const { text, kind } of corrections) if (isKind(kind)) remembered4.set(lineShape(text), kind);
-    return remembered4;
+    const remembered5 = /* @__PURE__ */ new Map();
+    for (const { text, kind } of corrections) if (isKind(kind)) remembered5.set(lineShape(text), kind);
+    return remembered5;
   }
 
   // src/application/reading/ask.ts
@@ -7664,28 +7664,28 @@
     const leading = cueAt >= 0 && path.pieces.slice(0, cueAt).every((piece2) => empty(piece2) || roles(piece2).length > 0);
     if (cue2 && leading) {
       const rest = wordsOf3(lattice, path.pieces.slice(cueAt + 1)).replace(/^(?:a|an|some|the|new)\s+/i, "");
-      const read2 = captureAs(rest || text, "thing", context);
-      return cueRole(cue2) === "bought" ? { ...read2, acquired: true } : { ...read2, toGet: true };
+      const read3 = captureAs(rest || text, "thing", context);
+      return cueRole(cue2) === "bought" ? { ...read3, acquired: true } : { ...read3, toGet: true };
     }
-    const read = captureAs(titled(wordsOf3(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
-    return runOfThings(read, path, lattice, context) ?? read;
+    const read2 = captureAs(titled(wordsOf3(lattice, path.pieces.filter((piece2) => !empty(piece2)))) || text, "thing", context);
+    return runOfThings(read2, path, lattice, context) ?? read2;
   }
   var knowledgeMade = memo(4);
   function knowledgeFor(things, records2) {
     return knowledgeMade(things, () => memo(4))(records2, () => itemKnowledge([...things ?? [], ...records2?.kept.filter((record) => record.kind === "thing").map((record) => record.name) ?? []]));
   }
-  function runOfThings(read, path, lattice, context) {
+  function runOfThings(read2, path, lattice, context) {
     const knowledge = knowledgeFor(context.things, context.records);
     const cut = (words3) => words3.length >= 3 ? splitThings(words3, knowledge) : void 0;
-    if (read.items?.length) {
+    if (read2.items?.length) {
       let changed = false;
-      const items2 = read.items.flatMap((item) => {
+      const items2 = read2.items.flatMap((item) => {
         const parts3 = cut(item.name.split(/\s+/));
         if (!parts3) return [item];
         changed = true;
         return parts3.map((part) => ({ name: sentence(part.name), ...part.quantity ? { quantity: part.quantity } : {} }));
       });
-      return changed ? { ...read, text: items2.map((item) => item.name).join(", "), items: items2 } : void 0;
+      return changed ? { ...read2, text: items2.map((item) => item.name).join(", "), items: items2 } : void 0;
     }
     const first = path.pieces.findIndex((piece2) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !["pack", "buy", "bought"].includes(cueRole(piece2) ?? ""));
     const pieces = path.pieces.filter((piece2, at) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !(at < first && ["pack", "buy", "bought"].includes(cueRole(piece2) ?? "")));
@@ -7693,7 +7693,7 @@
     const parts2 = cut(words2);
     if (!parts2) return void 0;
     const items = parts2.map((part) => ({ name: sentence(part.name), ...part.quantity ? { quantity: part.quantity } : {} }));
-    const { quantity: _quantity, category: _category, ...rest } = read;
+    const { quantity: _quantity, category: _category, ...rest } = read2;
     return { ...rest, text: items.map((item) => item.name).join(", "), items };
   }
   function detailsOf(text, kind, path, lattice, context) {
@@ -7974,8 +7974,8 @@
     const text = tidy(input);
     const reminder = reminderIn(text);
     const reminded = reminder ? readCapture(reminder.head, context) : void 0;
-    const read = reminder && remindable(reminded) && reminded ? { ...reminded, remind: reminder.minutes } : reminded ?? readCapture(text, context);
-    return read && withNewKinds(read, text, context);
+    const read2 = reminder && remindable(reminded) && reminded ? { ...reminded, remind: reminder.minutes } : reminded ?? readCapture(text, context);
+    return read2 && withNewKinds(read2, text, context);
   }
   function looksLikeList(text, context) {
     if (!/,|;|\s[-–—]\s|:/.test(text)) return false;
@@ -8482,9 +8482,9 @@
     /** Brings over everything from another trip, with its quantities, as fresh "to pack" items. */
     async copyFromTrip(tripId, sourceTripId) {
       if (tripId === sourceTripId) return 0;
-      const [source, current] = await Promise.all([this.tripItemRepository.listForTrip(sourceTripId), this.tripItemRepository.listForTrip(tripId)]);
+      const [source2, current] = await Promise.all([this.tripItemRepository.listForTrip(sourceTripId), this.tripItemRepository.listForTrip(tripId)]);
       const onTrip = new Set(current.map((tripItem) => tripItem.itemId));
-      const chosen = source.filter((tripItem) => !tripItem.acquiredDuringTrip && !onTrip.has(tripItem.itemId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      const chosen = source2.filter((tripItem) => !tripItem.acquiredDuringTrip && !onTrip.has(tripItem.itemId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       const times = stamps(chosen.length);
       const additions = chosen.map((tripItem, index) => Records.patch(
         this.createTripItem(tripId, tripItem.itemId, tripItem.quantity, false, times[index]),
@@ -10334,12 +10334,12 @@
       case "left":
         return { kind: "left", mode: journey.things.mode, names: journey.things.pending.map((entry) => entry.item.name), total: journey.things.total };
       case "owed": {
-        const open = money2.payables.filter(({ payable }) => !payable.paid);
+        const open2 = money2.payables.filter(({ payable }) => !payable.paid);
         return {
           kind: "owed",
           currency: money2.settings.currency,
-          total: open.reduce((sum2, { payable }) => sum2 + (payable.amount ?? 0), 0),
-          entries: open.map(({ payable }) => ({ title: payable.title, ...payable.amount !== void 0 ? { amount: payable.amount } : {}, ...payable.dueDate ? { dueDate: payable.dueDate } : {} }))
+          total: open2.reduce((sum2, { payable }) => sum2 + (payable.amount ?? 0), 0),
+          entries: open2.map(({ payable }) => ({ title: payable.title, ...payable.amount !== void 0 ? { amount: payable.amount } : {}, ...payable.dueDate ? { dueDate: payable.dueDate } : {} }))
         };
       }
       case "todo": {
@@ -10357,7 +10357,7 @@
     return counts;
   }
   var CaptureService = class {
-    constructor(trips, packing, library, money2, itinerary, tasks, preparation, remember, inbox, goalsHabits, people, documents, travel) {
+    constructor(trips, packing, library, money2, itinerary, tasks, preparation, remember2, inbox, goalsHabits, people, documents, travel) {
       this.trips = trips;
       this.packing = packing;
       this.library = library;
@@ -10365,7 +10365,7 @@
       this.itinerary = itinerary;
       this.tasks = tasks;
       this.preparation = preparation;
-      this.remember = remember;
+      this.remember = remember2;
       this.inbox = inbox;
       this.goalsHabits = goalsHabits;
       this.people = people;
@@ -11286,16 +11286,21 @@
     return days <= 14 ? 1 : days <= 120 ? 7 : 30;
   }
   var shortDate = (date) => Temporal.formatter("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(/* @__PURE__ */ new Date(`${date}T12:00:00Z`));
-  function drawBow(scene) {
-    const { W, yH, s, skyBright, skyInk, hueC, memory, journey, compact } = scene;
+  function bowGeometry(scene) {
+    const { W, yH, s } = scene;
     const x0 = -W * 0.04, x1 = W * 1.04;
     const peak = (yH - 16 * s) * 0.26, cy = yH - 2 * peak, y0 = yH - 1;
     const atT = (t) => ({ x: (1 - t) ** 2 * x0 + 2 * (1 - t) * t * (W / 2) + t * t * x1, y: (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y0 });
-    const t0 = 0.08, t1 = 0.92, jt = (p2) => t0 + (t1 - t0) * p2;
-    const d = `M${f1(x0)} ${y0} Q${f1(W / 2)} ${f1(cy)} ${f1(x1)} ${y0}`;
+    const jt = (p) => 0.08 + 0.84 * p;
+    const dash = (to) => `0 ${f1(jt(0) * 1e3)} ${f1((jt(to) - jt(0)) * 1e3)} 3000`;
+    return { at: (p) => atT(jt(p)), dash, atT, jt, d: `M${f1(x0)} ${y0} Q${f1(W / 2)} ${f1(cy)} ${f1(x1)} ${y0}`, y0 };
+  }
+  function drawBow(scene) {
+    const { yH, s, skyBright, skyInk, hueC, memory, journey, compact } = scene;
+    const { atT, jt, dash, d } = bowGeometry(scene);
+    const t0 = 0.08, t1 = 0.92;
     const p = scene.progress, tp = atT(jt(p));
     const line = rgb(skyBright ? hueC(42, 58) : hueC(72, 70)), ink = rgb(skyInk), q = 0.78;
-    const dash = (to) => `0 ${f1(jt(0) * 1e3)} ${f1((jt(to) - jt(0)) * 1e3)} 3000`;
     const whole = `0 ${f1(t0 * 1e3)} ${f1((t1 - t0) * 1e3)} 3000`;
     const out = [`<g class="sk-bow" opacity="${memory ? 0.6 : 1}">`];
     out.push(`<path d="${d}" fill="none" stroke="${ink}" stroke-opacity=".06" stroke-width="${f1(4.5 * s)}" pathLength="1000" stroke-dasharray="${whole}" stroke-linecap="round"/>`);
@@ -11304,13 +11309,15 @@
       out.push(`<path class="sk-bow-glow" d="${d}" fill="none" stroke="${line}" stroke-opacity="${(0.22 * q * q).toFixed(2)}" stroke-width="${f1(4.5 * s)}" stroke-linecap="round" pathLength="1000" stroke-dasharray="${dash(p)}"/>`);
       out.push(`<path class="sk-bow-done" d="${d}" fill="none" stroke="${line}" stroke-opacity="${(0.95 * q).toFixed(2)}" stroke-width="${f1(1.6 * s)}" stroke-linecap="round" pathLength="1000" stroke-dasharray="${dash(p)}"/>`);
     }
+    const markers = [];
     if (!compact) {
       const days = journey.dayCount, unit = markerUnit(days), units = Math.ceil(days / unit);
       const nowUnit = journey.phase === "before" ? -1 : journey.phase === "after" ? units : Math.floor(((journey.dayNumber ?? days) - 1) / unit);
       const r = (units > 10 ? 1.5 : 1.9) * Math.max(0.7, s) * 0.85;
       for (let i = 0; i < units; i += 1) {
-        if (i === nowUnit) continue;
         const mid = Math.min(days, (i + 0.5) * unit) / days, pt = atT(jt(Math.min(mid, 1)));
+        markers.push({ x: pt.x, y: pt.y, unit, date: Temporal.addDays(journey.trip.startDate, i * unit), current: i === nowUnit });
+        if (i === nowUnit) continue;
         const past = i < nowUnit;
         out.push(`<circle cx="${f1(pt.x)}" cy="${f1(pt.y)}" r="${f1(r)}" fill="${past ? line : ink}" fill-opacity="${past ? 0.85 * q : 0.3 * q}"/>`);
       }
@@ -11323,7 +11330,7 @@
     const tr = 3.6 * Math.max(0.7, s);
     out.push(`<g class="sk-traveller" transform="translate(${f1(tp.x)} ${f1(tp.y)})" opacity="${memory ? 0.7 : 1}"><circle r="${f1(tr * 2.4)}" fill="${line}" fill-opacity=".16"/><circle r="${f1(tr)}" fill="${line}" stroke="${skyBright ? "#ffffff" : "#0b1024"}" stroke-width="${f1(1.2 * s)}"/></g>`);
     out.push(`</g>`);
-    return { svg: out.join(""), at: (progress) => atT(jt(progress)), lineColour: line };
+    return { svg: out.join(""), at: (progress) => atT(jt(progress)), lineColour: line, markers, dash };
   }
 
   // src/presentation/sky.ts
@@ -11745,7 +11752,26 @@
         const y = heightAt(layer.pts, it.x) + it.dy, wall = urban(1, r), roof = lit(pick(ROOFS, r), 1);
         parts2.push(building(it.x, y - (it.tower ? it.h * 2.6 : it.h), it.tower ? it.w * 0.55 : it.w, y + 2 * s, wall, it.tower ? "spire" : "gable", r, { window: 0.6, roof }));
       }
+      if ((f.dress === "cold" || snow) && !memory && !still) {
+        const sm = seeded(scene, "smoke");
+        for (const it of items.filter((x) => !x.tower).slice(0, 3)) {
+          const y = heightAt(layer.pts, it.x) + it.dy - it.h - it.w * 0.45;
+          for (let k = 0; k < 3; k += 1) {
+            const d = 6 + sm() * 3;
+            parts2.push(`<circle cx="${f1(it.x + it.w * 0.7)}" cy="${f1(y)}" r="${f1((1.4 + sm()) * s)}" fill="#e8ecf0" class="sk-rise" style="--d:${d.toFixed(1)}s;--dl:${(-k * d / 3).toFixed(1)}s;--o:.45;--x1:${f1((6 + sm() * 6) * s)}px;--y1:${f1(-(14 + sm() * 8) * s)}px"/>`);
+          }
+        }
+      }
       out.push(parts2.join(""));
+    };
+    const crests = (pts, n2) => pts.filter((p, i) => i > 0 && i < pts.length - 1 && p[1] < pts[i - 1][1] && p[1] <= pts[i + 1][1] && p[0] > 4 && p[0] < W - 4).sort((a, b) => a[1] - b[1]).slice(0, n2);
+    const wisps = (pts, colour2, alpha) => {
+      if (memory || still || sunAlt < 0) return;
+      const w = seeded(scene, "wisps");
+      out.push(crests(pts, 3).map(([x, y]) => {
+        const d = 5 + w() * 4;
+        return `<ellipse cx="${f1(x)}" cy="${f1(y - 1.5 * s)}" rx="${f1(6 * s)}" ry="${f1(1.6 * s)}" fill="${colour2}" class="sk-rise" style="--d:${d.toFixed(1)}s;--dl:${(-w() * d).toFixed(1)}s;--o:${alpha};--x1:${f1((18 + w() * 14) * s)}px;--y1:${f1(-(3 + w() * 4) * s)}px"/>`;
+      }).join(""));
     };
     const lightsAlong = (y, from, to, cars) => {
       if (!night || s < 0.45) return;
@@ -12022,6 +12048,7 @@
       near = inlandCity();
     } else {
       const far = ridgeLayer("far", farKind, yH, amp);
+      if (snow && f.form === "mountains") wisps(far.pts, "#f4f7fa", 0.55);
       out.push(`<defs><linearGradient id="${id("hz")}" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(yH - 6 * s)}" x2="0" y2="${f1(yH + 30 * s)}"><stop offset="0" stop-color="${rgb(sky.hor)}" stop-opacity="0"/><stop offset=".35" stop-color="${rgb(sky.hor)}" stop-opacity="${(0.32 + 0.1 * L).toFixed(2)}"/><stop offset="1" stop-color="${rgb(sky.hor)}" stop-opacity="0"/></linearGradient></defs><rect x="0" y="${f1(yH - 6 * s)}" width="${W}" height="${f1(36 * s)}" fill="url(#${id("hz")})"/>`);
       if (kind === "conifer" && f.form === "mountains") treesAlong(far, 0.45, 2, 4);
       if ((f.form === "hills" || f.form === "mountains") && (season === "wet" || sunAlt > -6 && sunAlt < 9 || f.terraces)) mist(yH + 18 * s);
@@ -12033,7 +12060,10 @@
       const ground = ridgeLayer("near", dunes ? "dunes" : f.form === "plains" || f.neutral ? "plains" : "hills", yH + 60 * s, 18 * s);
       if (f.form === "plains" && !dunes && !f.neutral) fields(ground);
       if (f.terraces) terraces(ground);
-      if (dunes) ripples(ground);
+      if (dunes) {
+        ripples(ground);
+        wisps(ground.pts, rgb(mix(ground.col, WHITE, 0.3)), 0.5);
+      }
       if (f.boulders) boulders(ground, 4);
       if (kind) treesAlong(ground, kind === "acacia" ? 0.25 : 0.5, 12, 20, true);
       near = ground.col;
@@ -12065,6 +12095,13 @@
       for (let i = 0; i < 9; i += 1) {
         const x = clamp(scene.sunPos.x + (r() - 0.5) * W * 0.6, 0, W), y = yH - r() * 60 * s, d = 7 + r() * 6;
         html2.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1((0.5 + r() * 0.7) * s)}" fill="#fff8e0" class="sk-rise" style="--d:${d.toFixed(1)}s;--dl:${(-r() * d).toFixed(1)}s;--o:${(0.35 + r() * 0.4).toFixed(2)};--x1:${f1((r() - 0.3) * 20 * s)}px;--y1:${f1(-(20 + r() * 40) * s)}px"/>`);
+      }
+    }
+    const summer = (sky.place.latitude >= 0 ? [5, 6, 7, 8] : [11, 12, 1, 2]).includes(scene.month);
+    if (sunAlt > 8 && summer && f.dress === "green" && !f.built) {
+      for (let i = 0; i < 5; i += 1) {
+        const x = W * (0.2 + r() * 0.7), y = yH - (10 + r() * 50) * s, d = 16 + r() * 10;
+        html2.push(`<g transform="translate(${f1(x)} ${f1(y)})"><circle r="${f1(0.9 * s)}" fill="#fffdf4" fill-opacity=".85" ${wander(80 * s, 30 * s, d)}/></g>`);
       }
     }
     if (season === "snow" && sunAlt > 3) {
@@ -12224,13 +12261,19 @@
       const land = drawLand(scene);
       const veil = scene.dark ? `<rect width="${scene.W}" height="${scene.H}" fill="#000" fill-opacity=".09"/>` : "";
       const box = `viewBox="0 0 ${scene.W} ${scene.H}" width="${scene.W}" height="${scene.H}" aria-hidden="true" focusable="false"`;
-      const svg = `<svg class="hero__picture" ${box}>${sky.svg}</svg><div class="hero__clouds" style="height:${scene.yH}px">${sky.clouds}</div><svg class="hero__picture hero__front" ${box}>${bow.svg}${land.svg}${veil}${drawLife(scene)}${drawBodies(scene)}</svg>${drawSun(scene)}`;
+      const svg = `<svg class="hero__picture" ${box}>${sky.svg}</svg><div class="hero__clouds" style="height:${scene.yH}px">${sky.clouds}</div><svg class="hero__picture hero__front" ${box}>${bow.svg}${land.svg}${veil}${drawLife(scene)}${drawBodies(scene)}</svg><div class="hero__flyers"></div>${drawSun(scene)}`;
       const ground = land.nearColour;
       const light = contrast(WHITE, ground) >= contrast(DARK_WORDS, ground);
       const best = Math.max(contrast(WHITE, ground), contrast(DARK_WORDS, ground));
+      const hits = [];
+      if (scene.sunVisible) hits.push({ kind: "sun", x: scene.sunPos.x, y: Math.min(scene.sunPos.y, scene.yH - 8), r: 24 });
+      if (scene.moonVisible && scene.moonPos) hits.push({ kind: "moon", x: scene.moonPos.x, y: Math.min(scene.moonPos.y, scene.yH - 8), r: 24 });
+      const spacing = bow.markers.length > 1 ? Math.abs((bow.markers[1]?.x ?? 0) - (bow.markers[0]?.x ?? 0)) : 40;
+      for (const m of bow.markers) hits.push({ kind: "marker", x: m.x, y: m.y, r: Math.max(11, Math.min(16, spacing * 0.5)), date: m.date, unit: m.unit });
       return {
         scene,
         svg,
+        hits,
         ink: light ? LIGHT_WORDS : "#14202b",
         ...best < 4.5 ? { shade: light ? "0 1px 12px rgb(0 0 0 / .5)" : "0 1px 12px rgb(255 255 255 / .55)" } : {}
       };
@@ -12325,6 +12368,454 @@
         return journey.daysSince === 1 ? "Back since yesterday" : `Back ${journey.daysSince ?? 0} days`;
     }
   }
+  var STAGES = { day: "Daylight", golden: "Golden hour", civil: "Civil twilight", nautical: "Nautical twilight", astronomical: "Astronomical twilight", night: "Night" };
+  var SEASONS = { wet: "The wet season", snow: "The snowy season", hot: "The hot season", autumn: "Autumn", spring: "Spring" };
+  function skyTime(sky, ms) {
+    if (ms === void 0) return "—";
+    return `${sky.place.approximate ? "≈ " : ""}${Temporal.formatTripDateTime(new Date(ms), sky.place.timeZone, { hour: "numeric", minute: "2-digit" })}`;
+  }
+  var dayOf = (sky, ms) => Temporal.formatTripDateTime(new Date(ms), sky.place.timeZone, { month: "short", day: "numeric" });
+  function moonName(sky, names, at = sky.at, moon = sky.moon) {
+    if (names === "tithi") return at === sky.at ? sky.tithi.name : astronomy_exports.tithiAt(at).name;
+    const phase = astronomy_exports.englishPhase(moon);
+    return `${phase.name} · ${phase.percent} % lit`;
+  }
+  function sunTimes(sky) {
+    if (sky.polar) return sky.polar === "day" ? "The sun doesn't set today" : "The sun doesn't rise today";
+    return `Sunrise ${skyTime(sky, sky.sunrise)} · Sunset ${skyTime(sky, sky.sunset)}`;
+  }
+  function source(sky) {
+    const lines = [];
+    if (sky.place.source === "zone") lines.push(sky.place.name ? `From the time zone's city, ${sky.place.name}` : "From the time zone");
+    if (sky.land.imagined) lines.push("The land is imagined");
+    return lines.length ? [lines.join(" · ")] : [];
+  }
+  function sunCard(sky) {
+    const lines = [];
+    if (sky.solarNoon !== void 0 && sky.noonAltitude !== void 0) lines.push(`Solar noon ${skyTime(sky, sky.solarNoon)} · ${Math.round(sky.noonAltitude)}° high`);
+    lines.push(STAGES[sky.stage] ?? "");
+    if (sky.season) lines.push(`${SEASONS[sky.season]}${sky.falling ? `, ${sky.falling === "rain" ? "rain" : "snow"} today` : ""}: the season, not a forecast`);
+    return { title: sunTimes(sky), lines, note: source(sky) };
+  }
+  function moonCard(sky, names, memory) {
+    if (memory && sky.lastNight) {
+      return { title: moonName(sky, names, sky.lastNight.at, sky.lastNight.moon), lines: [`The moon on your last night there, ${skyTime(sky, sky.lastNight.at)}, ${dayOf(sky, sky.lastNight.at)}`], note: [] };
+    }
+    const until2 = names === "tithi" && sky.tithi.ends !== void 0 ? ` · until ${skyTime(sky, sky.tithi.ends)}` : "";
+    const lines = [`Rises ${skyTime(sky, sky.moonrise)} · Sets ${skyTime(sky, sky.moonset)}`];
+    if (sky.shower && sky.stage !== "day") lines.push(`${sky.shower.name} ${sky.shower.atPeak ? "at their peak tonight" : "tonight"}`);
+    return { title: `${moonName(sky, names)}${until2}`, lines, note: source(sky) };
+  }
+  function hitLabel(kind, sky, names, memory, marker) {
+    if (kind === "sun") return `The sun. ${sunTimes(sky)}`;
+    if (kind === "moon") return `The moon. ${memory && sky.lastNight ? moonName(sky, names, sky.lastNight.at, sky.lastNight.moon) : moonName(sky, names)}`;
+    const date = Temporal.formatTripDateTime(/* @__PURE__ */ new Date(`${marker?.date ?? ""}T12:00:00Z`), "UTC", { weekday: "long", month: "short", day: "numeric" });
+    return marker?.unit === 7 ? `Open the week from ${date} in Days` : marker?.unit === 30 ? `Open the month from ${date} in Days` : `Open ${date} in Days`;
+  }
+  function heroDescription(journey, names) {
+    const sky = journey.sky;
+    if (journey.phase === "after") return `The sky of memories over ${journey.trip.name}${sky.lastNight ? `, with the moon of your last night there, ${moonName(sky, names, sky.lastNight.at, sky.lastNight.moon)}` : ""}.`;
+    const where = sky.place.name ? `over ${sky.place.name}` : "there";
+    const sun = sky.polar === "day" ? "the sun up all day" : sky.polar === "night" ? "the sun down all day" : sky.sun.altitude > 0 ? `the sun ${Math.round(sky.sun.altitude)}° high` : "the sun below the horizon";
+    const moon = sky.moon.altitude > 0 ? `, the moon up: ${moonName(sky, names)}` : "";
+    const season = sky.season ? `. ${SEASONS[sky.season]}` : "";
+    return `The sky ${where} now: ${(STAGES[sky.stage] ?? "").toLowerCase()}, ${sun}${moon}${season}.`;
+  }
+
+  // src/presentation/hero/motion.ts
+  var DAY3 = 864e5;
+  var ease = (t) => 1 - (1 - t) ** 3;
+  var NS = "http://www.w3.org/2000/svg";
+  function opening(el, scene) {
+    const { sky } = scene, { latitude: lat, longitude: lon } = sky.place, now2 = sky.at;
+    const bow = bowGeometry(scene);
+    const paths = [...el.querySelectorAll(".sk-bow-done, .sk-bow-glow")];
+    const traveller = el.querySelector(".sk-traveller");
+    const sunLayer = [...el.querySelectorAll(".hero__sun > *")];
+    const moon = el.querySelector(".sk-moon");
+    const stars = el.querySelector(".sk-stars");
+    const sunFrom = scene.sunVisible ? astronomy_exports.sunEvents(now2 - DAY3, now2, lat, lon).filter((c) => c.rising).pop()?.at : void 0;
+    const moonFrom = moon && !scene.memory ? astronomy_exports.moonEvents(now2 - DAY3, now2, lat, lon).filter((c) => c.rising).pop()?.at : void 0;
+    const moonFinal = moon?.getAttribute("transform") ?? "";
+    const starsOpacity = stars?.getAttribute("opacity") ?? "1";
+    const start = performance.now(), duration = 1200;
+    const frame2 = (time) => {
+      const t = Math.min(1, (time - start) / duration), e = ease(t);
+      for (const path of paths) path.setAttribute("stroke-dasharray", bow.dash(scene.progress * e));
+      const p = bow.at(scene.progress * e);
+      traveller?.setAttribute("transform", `translate(${f1(p.x)} ${f1(p.y)})`);
+      if (sunFrom !== void 0) {
+        const sun = astronomy_exports.sunAt(sunFrom + (now2 - sunFrom) * e, lat, lon);
+        const dx = scene.X(sun.hourAngle) - scene.sunPos.x, dy = scene.bodyY(sun.altitude, scene.sunR) - scene.sunPos.y;
+        for (const part of sunLayer) part.style.transform = t < 1 ? `translate(${f1(dx)}px, ${f1(dy)}px)` : "";
+      }
+      if (moon && moonFrom !== void 0) {
+        const m = astronomy_exports.moonAt(moonFrom + (now2 - moonFrom) * e, lat, lon);
+        moon.setAttribute("transform", t < 1 ? `translate(${f1(scene.X(m.hourAngle))} ${f1(scene.bodyY(m.altitude, scene.moonR))})` : moonFinal);
+      }
+      if (stars) stars.setAttribute("opacity", t < 1 ? (Number(starsOpacity) * e).toFixed(3) : starsOpacity);
+      if (t < 1) requestAnimationFrame(frame2);
+    };
+    requestAnimationFrame(frame2);
+  }
+  function meteorGap(scene) {
+    const shower = scene.sky.shower;
+    const rate = shower ? shower.atPeak ? 10 : 3 + 4 * shower.strength : 1.2;
+    return Math.max(3500, -Math.log(1 - Math.random()) / rate * 6e4);
+  }
+  var darkEnough = (scene) => !scene.memory && !scene.still && scene.sky.sun.altitude < -12;
+  function shootingStar(el, scene) {
+    const g = el.querySelector(".sk-meteors");
+    if (!g) return;
+    const { W, yH, s, sky } = scene, r = Math.random;
+    const x = W * (0.15 + r() * 0.7), y = yH * (0.12 + r() * 0.4);
+    let angle = (20 + r() * 50) * (r() < 0.5 ? 1 : -1) + 90;
+    if (sky.shower) {
+      const radiant = astronomy_exports.radiantAt(sky.shower, sky.at, sky.place.latitude, sky.place.longitude);
+      if (radiant.altitude > 0) angle = Math.atan2(y - scene.Y(radiant.altitude), x - scene.X(radiant.hourAngle)) * 180 / Math.PI;
+    }
+    const len = (60 + r() * 60) * s, dx = Math.cos(angle * Math.PI / 180), dy = Math.sin(angle * Math.PI / 180);
+    const id = `meteor${Math.floor(r() * 1e9).toString(36)}`;
+    const streak = document.createElementNS(NS, "g");
+    streak.innerHTML = `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f1(x)}" y1="${f1(y)}" x2="${f1(x + dx * len)}" y2="${f1(y + dy * len)}"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".85" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><line x1="${f1(x)}" y1="${f1(y)}" x2="${f1(x + dx * len)}" y2="${f1(y + dy * len)}" stroke="url(#${id})" stroke-width="${f1(1.6 * s)}" stroke-linecap="round" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100"/>`;
+    g.appendChild(streak);
+    const line = streak.querySelector("line");
+    const run = line?.animate([{ strokeDashoffset: 100, opacity: 1 }, { strokeDashoffset: 0, opacity: 1, offset: 0.55 }, { strokeDashoffset: -100, opacity: 0 }], { duration: 750, easing: "cubic-bezier(.3,.6,.4,1)" });
+    if (run) run.onfinish = () => streak.remove();
+    else streak.remove();
+  }
+  function flyerLayer(el, inner) {
+    const layer = el.querySelector(".hero__flyers");
+    if (!layer) return null;
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "hero__flyer");
+    svg.setAttribute("width", "1");
+    svg.setAttribute("height", "1");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = inner;
+    layer.appendChild(svg);
+    return svg;
+  }
+  function flyersNow(scene) {
+    if (scene.memory || scene.still) return [];
+    const { facts: f, season, sky } = scene, alt = sky.sun.altitude;
+    const day = alt > 4, dusk = alt > -8 && alt < 2, night = alt < -6;
+    const summer = (sky.place.latitude >= 0 ? [5, 6, 7, 8] : [11, 12, 1, 2]).includes(scene.month);
+    const list = [];
+    if (day && f.dress === "desert") list.push("hawk");
+    if (day && f.form === "mountains") list.push("eagle");
+    if (day && f.dress === "dry" && (season === "hot" || alt > 30)) list.push("kite");
+    if (day && f.sea) list.push("gull");
+    if (dusk && f.dress !== "cold" && season !== "snow" && season !== "autumn") list.push("bat");
+    if (day && f.dress === "green" && summer && !f.built) list.push("swallow");
+    if (day && season === "snow") list.push("crow");
+    if (night && f.built && f.built !== "town") list.push("aircraft");
+    return list;
+  }
+  function fly(el, scene, kind) {
+    const { W, yH, s, skyBright } = scene, r = Math.random;
+    const dark = skyBright ? "#2b2f3a" : "#0d1020";
+    const g = { innerHTML: "" };
+    const wing = (span, lift, colour, width) => `<path class="sk-flap" style="--d:${(0.3 + r() * 0.3).toFixed(2)}s" d="M${f1(-span * s)} 0 Q${f1(-span * s / 2)} ${f1(-lift * s)} 0 0 Q${f1(span * s / 2)} ${f1(-lift * s)} ${f1(span * s)} 0" fill="none" stroke="${colour}" stroke-width="${f1(width * s)}" stroke-linecap="round"/>`;
+    let frames, duration;
+    if (kind === "hawk" || kind === "eagle" || kind === "kite") {
+      const count = kind === "kite" ? 2 : 1, span = kind === "eagle" ? 7 : 5.5;
+      g.innerHTML = Array.from({ length: count }, (_, i) => `<g transform="translate(${f1(i * 26 * s)} ${f1(i * 9 * s)})"><path d="M${f1(-span * s)} 0 Q${f1(-span * s / 2)} ${f1(-1.6 * s)} 0 0 Q${f1(span * s / 2)} ${f1(-1.6 * s)} ${f1(span * s)} 0" fill="none" stroke="${dark}" stroke-opacity=".8" stroke-width="${f1(1.1 * s)}" stroke-linecap="round"/></g>`).join("");
+      const cx = W * (0.25 + r() * 0.5), cy = yH * (0.2 + r() * 0.2), R = (24 + r() * 16) * s;
+      frames = Array.from({ length: 17 }, (_, i) => ({ transform: `translate(${f1(cx + R * Math.cos(i / 8 * Math.PI))}px, ${f1(cy + R * 0.45 * Math.sin(i / 8 * Math.PI))}px)` }));
+      frames.push({ transform: `translate(${f1(r() < 0.5 ? -40 : W + 40)}px, ${f1(cy - 20 * s)}px)` });
+      duration = 26e3;
+    } else if (kind === "gull") {
+      g.innerHTML = [0, 1].map((i) => `<g transform="translate(${f1(i * 22 * s)} ${f1(i * 6 * s)})">${wing(5, 2.2, "#f4f2ee", 1.2)}</g>`).join("");
+      const y0 = yH * (0.45 + r() * 0.3), right = r() < 0.5;
+      frames = [{ transform: `translate(${right ? -40 : W + 40}px, ${f1(y0)}px)` }, { transform: `translate(${f1(W / 2)}px, ${f1(y0 - 10 * s)}px)` }, { transform: `translate(${right ? W + 50 : -50}px, ${f1(y0 - 2 * s)}px)` }];
+      duration = 22e3;
+    } else if (kind === "bat") {
+      g.innerHTML = [0, 1, 2].map((i) => `<g transform="translate(${f1(i * 14 * s)} ${f1(i % 2 * 8 * s)})">${wing(2.6, 2, "#14121c", 1)}</g>`).join("");
+      const y0 = yH * (0.4 + r() * 0.35), right = r() < 0.5;
+      frames = Array.from({ length: 7 }, (_, i) => ({ transform: `translate(${f1((right ? -30 : W + 30) + (right ? 1 : -1) * (W + 60) * (i / 6))}px, ${f1(y0 + (r() - 0.5) * 30 * s)}px)` }));
+      duration = 7e3;
+    } else if (kind === "swallow") {
+      g.innerHTML = [0, 1].map((i) => `<g transform="translate(${f1(i * 18 * s)} ${f1(i * 5 * s)})"><path d="M${f1(-4 * s)} ${f1(-1 * s)} L0 0 L${f1(4 * s)} ${f1(-1 * s)} M0 0 L${f1(-2 * s)} ${f1(2.5 * s)} M0 0 L${f1(2 * s)} ${f1(2.5 * s)}" fill="none" stroke="${dark}" stroke-opacity=".8" stroke-width="${f1(0.9 * s)}" stroke-linecap="round"/></g>`).join("");
+      const y0 = yH * (0.5 + r() * 0.3), right = r() < 0.5;
+      frames = Array.from({ length: 5 }, (_, i) => ({ transform: `translate(${f1((right ? -30 : W + 30) + (right ? 1 : -1) * (W + 60) * (i / 4))}px, ${f1(y0 + (i % 2 ? -18 : 6) * s)}px)` }));
+      duration = 5500;
+    } else if (kind === "crow") {
+      g.innerHTML = [0, 1, 2].map((i) => `<g transform="translate(${f1(i * 16 * s)} ${f1(i % 2 * 6 * s)})">${wing(4.5, 2.6, "#1a1a1f", 1.3)}</g>`).join("");
+      const y0 = yH * (0.6 + r() * 0.25), right = r() < 0.5;
+      frames = [{ transform: `translate(${right ? -50 : W + 50}px, ${f1(y0)}px)` }, { transform: `translate(${right ? W + 60 : -60}px, ${f1(y0 - 12 * s)}px)` }];
+      duration = 15e3;
+    } else {
+      g.innerHTML = `<circle r="${f1(0.9 * s)}" fill="#fff" fill-opacity=".9"/><circle cx="${f1(3 * s)}" r="${f1(0.9 * s)}" fill="#ff5b4a" class="sk-redlight"/>`;
+      const y0 = yH * (0.1 + r() * 0.25), right = r() < 0.5;
+      frames = [{ transform: `translate(${right ? -10 : W + 10}px, ${f1(y0)}px)` }, { transform: `translate(${right ? W + 10 : -10}px, ${f1(y0 + (r() - 0.5) * 30 * s)}px)` }];
+      duration = 45e3;
+    }
+    const layer = flyerLayer(el, g.innerHTML);
+    if (!layer) return;
+    const flight = layer.animate(frames, { duration, easing: kind === "bat" || kind === "swallow" ? "ease-in-out" : "linear" });
+    flight.onfinish = () => layer.remove();
+  }
+
+  // src/presentation/hero/preferences.ts
+  var SKY_KEY = "ayana.sky";
+  var MOON_KEY = "ayana.moon-names";
+  var HERO_PREFERENCE_EVENT = "ayana:heropreference";
+  function read(key3, values, fallback) {
+    try {
+      const value = localStorage.getItem(key3);
+      return values.find((option) => option === value) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  function write(key3, value) {
+    try {
+      localStorage.setItem(key3, value);
+    } catch {
+    }
+    remembered3 = void 0;
+    window.dispatchEvent(new CustomEvent(HERO_PREFERENCE_EVENT));
+  }
+  var remembered3;
+  var choices = () => remembered3 ?? (remembered3 = { sky: read(SKY_KEY, ["living", "simple"], "living"), moon: read(MOON_KEY, ["tithi", "english"], "tithi") });
+  var skyStyle = () => choices().sky;
+  var moonNames = () => choices().moon;
+  var writeSkyStyle = (style) => write(SKY_KEY, style);
+  var writeMoonNames = (names) => write(MOON_KEY, names);
+  if (typeof window !== "undefined") window.addEventListener("storage", (event) => {
+    if (event.key === SKY_KEY || event.key === MOON_KEY) remembered3 = void 0;
+  });
+
+  // src/presentation/hero/touch.ts
+  var openers = /* @__PURE__ */ new WeakMap();
+  function cardHtml(text, id) {
+    return html`<b id="${id}">${text.title}</b>${text.lines.map((line) => html`<span class="hero__card-line">${line}</span>`)}${text.note.map((line) => html`<span class="hero__card-note">${line}</span>`)}`.value;
+  }
+  function sunCourse(scene) {
+    const { sky } = scene, { latitude: lat, longitude: lon } = sky.place, segs = [];
+    let seg = "", lastX;
+    for (let t = sky.day.start; t <= sky.day.end; t += 5 * 6e4) {
+      const sun = astronomy_exports.sunAt(t, lat, lon);
+      if (!scene.visible(sun.altitude)) {
+        if (seg) segs.push(seg);
+        seg = "";
+        lastX = void 0;
+        continue;
+      }
+      const x = scene.X(sun.hourAngle), y = Math.min(scene.bodyY(sun.altitude, scene.sunR), scene.yH);
+      if (lastX !== void 0 && Math.abs(x - lastX) > scene.W / 2) {
+        segs.push(seg);
+        seg = "";
+      }
+      seg += `${seg ? "L" : "M"}${f1(x)} ${f1(y)}`;
+      lastX = x;
+    }
+    if (seg) segs.push(seg);
+    return `<svg class="hero__course" viewBox="0 0 ${scene.W} ${scene.H}" width="${scene.W}" height="${scene.H}" aria-hidden="true"><path d="${segs.join("")}" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.2" stroke-dasharray="2 4" stroke-linecap="round"/></svg>`;
+  }
+  function closeCard(hero2, giveFocusBack) {
+    hero2.querySelector(".hero__card")?.remove();
+    hero2.querySelector(".hero__course")?.remove();
+    const opener = openers.get(hero2);
+    openers.delete(hero2);
+    if (giveFocusBack && opener?.isConnected) opener.focus();
+  }
+  function openCard(hero2, kind, opener, of) {
+    const drawn = of(hero2);
+    if (!drawn) return;
+    closeCard(hero2, false);
+    const { journey, scene } = drawn, sky = journey.sky, memory = journey.phase === "after";
+    const text = kind === "sun" ? sunCard(sky) : moonCard(sky, moonNames(), memory);
+    const box = hero2.getBoundingClientRect(), at = opener.getBoundingClientRect();
+    const side = at.left + at.width / 2 - box.left < box.width / 2 ? "right" : "left";
+    const id = `hero-card-${kind}`;
+    hero2.insertAdjacentHTML("beforeend", `${kind === "sun" && scene ? sunCourse(scene) : ""}<div class="hero__card" role="dialog" aria-labelledby="${id}" tabindex="-1" style="${side}:12px">${cardHtml(text, id)}<button class="hero__card-close" type="button" data-hero-act="close" aria-label="Close">×</button></div>`);
+    openers.set(hero2, opener);
+    hero2.querySelector(".hero__card")?.focus({ preventScroll: true });
+  }
+  var SLIM = 64;
+  function fold(hero2) {
+    const full = Number(hero2.dataset.h) || hero2.offsetHeight;
+    const k = Math.max(0, Math.min(1, window.scrollY / (full - SLIM)));
+    const state = `${k.toFixed(4)}|${full}`;
+    if (hero2.dataset.fold === state && (k === 0 || hero2.style.height)) return;
+    hero2.dataset.fold = state;
+    const height = full - (full - SLIM) * k;
+    hero2.style.height = k > 0 ? `${height.toFixed(1)}px` : hero2.dataset.look === "simple" ? "" : `${full}px`;
+    hero2.style.minHeight = k > 0 ? "0px" : "";
+    hero2.style.marginBottom = k > 0 ? `${(full - height).toFixed(1)}px` : "";
+    hero2.classList.toggle("is-folded", k > 0.3);
+    hero2.classList.toggle("is-stuck", k > 0);
+    const picture = hero2.querySelector(".hero__scene, .hero__sky");
+    const front = hero2.querySelector(".hero__front, .horizon");
+    const words2 = hero2.querySelector(".hero__words, .hero__text");
+    if (picture) picture.style.transform = k ? `translateY(${f1(-k * full * 0.44)}px)` : "";
+    if (front) front.style.transform = k ? `translateY(${f1(k * full * 0.12)}px)` : "";
+    if (words2) {
+      words2.style.opacity = k ? String(Math.max(0, 1 - k * 2.2)) : "";
+      words2.style.transform = k ? `translateY(${f1(k * 12)}px)` : "";
+    }
+    const strip = hero2.querySelector(".hero__strip");
+    if (strip) {
+      const shown = Math.max(0, Math.min(1, (k - 0.6) / 0.3));
+      strip.style.opacity = String(shown);
+      const usable = shown > 0.9;
+      strip.tabIndex = usable ? 0 : -1;
+      strip.setAttribute("aria-hidden", usable ? "false" : "true");
+      strip.style.pointerEvents = usable ? "auto" : "none";
+    }
+    if (k > 0.3) closeCard(hero2, false);
+  }
+  var foldAll = (stage) => stage.querySelectorAll(".hero--full[data-hero]").forEach(fold);
+  function installTouch(stage, of) {
+    stage.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const hero2 = target?.closest(".hero[data-hero]");
+      if (!hero2 || !target) return;
+      const action = target.closest("[data-hero-act]");
+      const act = action?.dataset.heroAct;
+      if (act === "sun" || act === "moon") {
+        openCard(hero2, act, action, of);
+        return;
+      }
+      if (act === "close") {
+        closeCard(hero2, true);
+        return;
+      }
+      if (act === "unfold") {
+        window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        return;
+      }
+      if (!target.closest(".hero__card")) closeCard(hero2, false);
+    });
+    stage.addEventListener("keydown", (event) => {
+      const shape = event.target instanceof SVGElement && event.target.matches("[data-hero-act]") ? event.target : null;
+      if (shape && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        shape.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        return;
+      }
+      if (event.key !== "Escape") return;
+      const hero2 = event.target instanceof Element ? event.target.closest(".hero[data-hero]") : null;
+      if (hero2?.querySelector(".hero__card")) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeCard(hero2, true);
+      }
+    });
+    let queued = false;
+    window.addEventListener("scroll", () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        foldAll(stage);
+      });
+    }, { passive: true });
+  }
+
+  // src/presentation/device.ts
+  var query = (media) => typeof window !== "undefined" ? window.matchMedia?.(media) : void 0;
+  var MOUSE = query("(hover: hover) and (pointer: fine)");
+  var TABLET = query("(min-width: 760px)");
+  var DESKTOP = query("(min-width: 1100px)");
+  function mouseFirst() {
+    return MOUSE?.matches ?? false;
+  }
+  function wideScreen() {
+    return TABLET?.matches ?? false;
+  }
+  function spreadColumns() {
+    return DESKTOP?.matches ? 4 : TABLET?.matches ? 3 : 2;
+  }
+  function whenLayoutChanges(root, repaint) {
+    const lists = [MOUSE, TABLET, DESKTOP].filter((list) => Boolean(list));
+    const listener = () => {
+      if (!root.isConnected) {
+        lists.forEach((list) => list.removeEventListener("change", listener));
+        return;
+      }
+      repaint();
+    };
+    lists.forEach((list) => list.addEventListener("change", listener));
+  }
+
+  // src/presentation/views/hero-simple.ts
+  function simpleSky(sunAltitude, hourAngle) {
+    const morning = hourAngle < 0;
+    if (sunAltitude < -8) return "night";
+    if (sunAltitude < 4) return morning ? "dawn" : "dusk";
+    if (sunAltitude < 15) return morning ? "morning" : "golden";
+    return "day";
+  }
+  var STARS = trusted(Array.from({ length: 18 }, (_, index) => {
+    const x = index * 53 % 100;
+    const y = x < 62 ? 34 + index * 29 % 24 : index * 29 % 55;
+    const size = index % 3 === 0 ? 2 : 1.2;
+    return `<i style="left:${x}%;top:${y}%;width:${size}px;height:${size}px;animation-delay:${index % 6 * 0.7}s"></i>`;
+  }).join(""));
+  function arcPoint(progress, width) {
+    const t = Math.min(1, Math.max(0, progress)), end = width - 16, middle = width / 2;
+    return { x: (1 - t) * (1 - t) * 16 + 2 * (1 - t) * t * middle + t * t * end, y: (1 - t) * (1 - t) * 104 + 2 * (1 - t) * t * -28 + t * t * 104 };
+  }
+  function horizon(journey, night, interactive) {
+    const progress = journeyProgress(journey.dayNumber, journey.dayCount, journey.phase, journey.localHour + journey.localMinute / 60);
+    const width = wideScreen() ? 640 : 320;
+    const point = arcPoint(progress, width);
+    const path = `M16 104 Q${width / 2} -28 ${width - 16} 104`;
+    return html`<svg class="horizon" viewBox="0 0 ${width} 120" role="img" aria-label="${Math.round(progress * 100)}% of the way through the journey">
+        <path class="horizon__ground" d="M0 110 H${width}"/>
+        <path class="horizon__ahead" d="${path}" pathLength="100"/>
+        <path class="horizon__done" d="${path}" pathLength="100" style="stroke-dasharray:${(progress * 100).toFixed(2)} 100"/>
+        <circle class="horizon__stop" cx="16" cy="104" r="3.5"/>
+        <circle class="horizon__stop" cx="${width - 16}" cy="104" r="3.5"/>
+        <g class="horizon__you" style="transform:translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px)"${interactive ? html` role="button" tabindex="0" data-hero-act="${night ? "moon" : "sun"}" aria-label="${hitLabel(night ? "moon" : "sun", journey.sky, moonNames(), journey.phase === "after")}"` : ""}>
+            <circle class="horizon__glow" r="18"/>
+            <circle class="horizon__body ${night ? "is-moon" : ""}" r="8"/>
+        </g>
+    </svg>`;
+  }
+  function simpleHero(journey, options) {
+    const sky = simpleSky(journey.sky.sun.altitude, journey.sky.sun.hourAngle);
+    const full = options.size === "full";
+    const title = full ? html`<h1 class="hero__title" tabindex="-1" data-focus-target>${journey.trip.name}</h1>` : html`<h2 class="hero__title">${journey.trip.name}</h2>`;
+    const brow = eyebrow(journey);
+    const inner = html`
+        <div class="hero__sky" aria-hidden="true">${sky === "night" ? html`<div class="stars">${STARS}</div>` : ""}</div>
+        ${full ? html`<p class="visually-hidden">${heroDescription(journey, moonNames())}</p>` : ""}
+        <div class="hero__text">
+            <p class="hero__eyebrow">${brow}</p>
+            ${title}
+            <p class="hero__meta">${dateRange(journey.trip.startDate, journey.trip.endDate)}${journey.trip.kind === "extended" ? " · extended stay" : ""}</p>
+        </div>
+        ${horizon(journey, sky === "night", full)}
+        ${full ? simpleStrip(journey, sky === "night", brow) : ""}`;
+    const style = `--hue:${tripHue(journey.trip.id)}`;
+    const data = `${options.size}:${journey.trip.id}`;
+    return options.href ? html`<a class="hero hero--${options.size}" data-look="simple" data-hero="${data}" data-sky="${sky}" style="${style}" href="${options.href}">${inner}</a>` : html`<section class="hero hero--${options.size}" data-look="simple" data-hero="${data}" data-sky="${sky}" style="${style}">${inner}</section>`;
+  }
+  function simpleStrip(journey, night, brow) {
+    const progress = journeyProgress(journey.dayNumber, journey.dayCount, journey.phase, journey.localHour + journey.localMinute / 60);
+    const at = Math.min(0.96, Math.max(0.04, 0.05 + 0.9 * progress));
+    const day = brow.split(" · ")[0] ?? "";
+    return html`<button class="hero__strip" type="button" data-hero-act="unfold" tabindex="-1" aria-hidden="true" style="color:var(--sky-ink);background:linear-gradient(180deg, var(--sky-top), var(--sky-mid) 70%, var(--sky-low))" aria-label="${journey.trip.name}, ${day}. Show the whole sky">
+        <span class="hero__strip-body" style="left:${(at * 100).toFixed(1)}%"><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11" fill="var(--sun-glow)"/><circle r="6" fill="var(--sun)"${night ? ' stroke="rgb(0 0 0 / .1)"' : ""}/></svg></span>
+        <span class="hero__strip-title">${journey.trip.name}</span><span class="hero__strip-day">${day}</span>
+    </button>`;
+  }
+  function refreshSimpleHero(el, journey) {
+    const sky = simpleSky(journey.sky.sun.altitude, journey.sky.sun.hourAngle), full = el.classList.contains("hero--full");
+    el.dataset.sky = sky;
+    const back = el.querySelector(".hero__sky");
+    if (back) back.innerHTML = sky === "night" ? `<div class="stars">${STARS.value}</div>` : "";
+    const brow = el.querySelector(".hero__eyebrow");
+    if (brow) brow.textContent = eyebrow(journey);
+    const said = el.querySelector(".visually-hidden");
+    if (said) said.textContent = heroDescription(journey, moonNames());
+    const arc = el.querySelector(".horizon");
+    if (arc) arc.outerHTML = horizon(journey, sky === "night", full).value;
+  }
 
   // src/presentation/hero/live.ts
   var models = /* @__PURE__ */ new Map();
@@ -12360,10 +12851,15 @@
     }
     return journey;
   }
+  function stripOf(scene) {
+    const c = scene.colours, css = (v) => `rgb(${v.map((x) => Math.round(x)).join(" ")})`;
+    const body = scene.sunVisible ? { kind: "sun", at: scene.sunPos.x / scene.W } : scene.moonVisible && scene.moonPos ? { kind: "moon", at: scene.moonPos.x / scene.W } : void 0;
+    return { top: css(c.top), mid: css(c.mid), hor: css(c.hor), ink: scene.skyBright ? "#14202b" : "#fbf8f2", ...body ? { body: { ...body, at: Math.min(0.96, Math.max(0.04, body.at)) } } : {} };
+  }
   function draws(key3, journey, size, width, height) {
     const base = baseHeight(size);
     const picture = drawHero(journey, { width, height, ...height > base ? { skyHeight: Math.round(base * 0.6) } : {}, compact: size === "card", dark: document.documentElement.dataset.theme === "dark", still: reducedMotion() });
-    const look = { sig: signature(journey, size, width, height), ink: picture.ink, ...picture.shade ? { shade: picture.shade } : {}, s: picture.scene.s, width, height };
+    const look = { sig: signature(journey, size, width, height), ink: picture.ink, ...picture.shade ? { shade: picture.shade } : {}, s: picture.scene.s, width, height, hits: picture.hits, strip: stripOf(picture.scene) };
     looks.set(key3, look);
     return { ...look, svg: picture.svg, scene: picture.scene };
   }
@@ -12384,7 +12880,7 @@
     const sig = signature(latest, size, width, height);
     if (last?.sig === sig && kept.get(key3)?.sig === sig) return { ...last, journey: latest };
     const drawn = draws(key3, latest, size, width, height);
-    return { sig: drawn.sig, ink: drawn.ink, ...drawn.shade ? { shade: drawn.shade } : {}, s: drawn.s, width, height, svg: drawn.svg, journey: latest };
+    return { sig: drawn.sig, ink: drawn.ink, ...drawn.shade ? { shade: drawn.shade } : {}, s: drawn.s, width, height, hits: drawn.hits, strip: drawn.strip, svg: drawn.svg, journey: latest };
   }
   function restore(root) {
     root.querySelectorAll(".hero__scene[data-kept]").forEach((place) => {
@@ -12432,6 +12928,10 @@
     if (!models.has(other)) models.set(other, journey);
     idle(() => prepare(other));
   }
+  function remember(journey, size) {
+    models.set(`${size}:${journey.trip.id}`, freshest(journey, `${size}:${journey.trip.id}`));
+  }
+  var simple = (el) => el.dataset.look === "simple";
   function now(journey) {
     const at = /* @__PURE__ */ new Date();
     const sky = selectSky(journey.trip, at, journey.phase);
@@ -12447,6 +12947,11 @@
       journey = now(journey);
       models.set(key3, journey);
     }
+    if (simple(el)) {
+      if (fresh) refreshSimpleHero(el, journey);
+      delete el.dataset.stale;
+      return;
+    }
     const width = Math.round(el.clientWidth) || heroSize(size).width;
     measured[size] = width;
     const base = baseHeight(size);
@@ -12461,6 +12966,7 @@
       keep(key3, drawn.sig, scene);
     }
     el.style.height = `${height}px`;
+    el.dataset.h = String(height);
     el.dataset.w = String(width);
     if (words2) {
       words2.style.color = drawn.ink;
@@ -12494,18 +13000,42 @@
       };
       list.push(window.setTimeout(drop, 1500));
     }
+    if (darkEnough(scene)) {
+      const meteor = () => {
+        const now2 = scenes.get(el);
+        if (now2 && darkEnough(now2) && !quiet(el)) shootingStar(el, now2);
+        list.push(window.setTimeout(meteor, now2 ? meteorGap(now2) : 6e4));
+      };
+      list.push(window.setTimeout(meteor, 4e3 + Math.random() * 18e3));
+    }
+    const flyers = flyersNow(scene);
+    if (flyers.length) {
+      const cross = () => {
+        const now2 = scenes.get(el), kinds = now2 ? flyersNow(now2) : [];
+        const kind = kinds[Math.floor(Math.random() * kinds.length)];
+        if (now2 && kind && !quiet(el)) fly(el, now2, kind);
+        list.push(window.setTimeout(cross, 25e3 + Math.random() * 2e4));
+      };
+      list.push(window.setTimeout(cross, 6e3 + Math.random() * 1e4));
+    }
+  }
+  var opened = /* @__PURE__ */ new Set();
+  function open(el) {
+    const key3 = el.dataset.hero ?? "", scene = scenes.get(el);
+    if (!key3.startsWith("full:") || opened.has(key3) || !scene || reducedMotion()) return;
+    opened.add(key3);
+    opening(el, scene);
   }
   var quiet = (el) => !el.isConnected || el.classList.contains("is-still") || document.hidden || reducedMotion();
   function birds(el) {
-    const scene = scenes.get(el), life = el.querySelector(".sk-life");
-    if (!scene || !life || quiet(el)) return;
+    const scene = scenes.get(el);
+    if (!scene || quiet(el)) return;
     const { W, yH, s, skyBright } = scene, r = rng(Math.random() * 2 ** 32 >>> 0);
     const n = 3 + Math.floor(r() * 4), y0 = yH * (0.3 + r() * 0.35), right = r() < 0.5;
-    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
     let inner = "";
     for (let i = 0; i < n; i += 1) inner += `<g transform="translate(${f1((i % 2 ? -1 : 1) * i * 7 * s)} ${f1(i * 4 * s * (r() * 0.6 + 0.7))})"><path class="sk-flap" style="--d:${(0.32 + r() * 0.12).toFixed(2)}s" d="M${f1(-4 * s)} 0 Q${f1(-2 * s)} ${f1(-2.4 * s)} 0 0 Q${f1(2 * s)} ${f1(-2.4 * s)} ${f1(4 * s)} 0" fill="none" stroke="${skyBright ? "#2b2f3a" : "#0d1020"}" stroke-opacity=".75" stroke-width="${f1(0.9 * s)}" stroke-linecap="round"/></g>`;
-    g.innerHTML = inner;
-    life.appendChild(g);
+    const g = flyerLayer(el, inner);
+    if (!g) return;
     const flight = g.animate([
       { transform: `translate(${right ? -30 : W + 30}px, ${y0}px)` },
       { transform: `translate(${W / 2}px, ${y0 - 14 * s}px)` },
@@ -12514,13 +13044,12 @@
     flight.onfinish = () => g.remove();
   }
   function drifter(el, season) {
-    const scene = scenes.get(el), life = el.querySelector(".sk-life");
-    if (!scene || !life || quiet(el)) return;
+    const scene = scenes.get(el);
+    if (!scene || quiet(el)) return;
     const { W, yH, s } = scene;
-    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
     const col = season === "autumn" ? ["#c4733a", "#d99a35", "#a8432a"][Math.floor(Math.random() * 3)] : "#f6c3d4";
-    g.innerHTML = season === "autumn" ? `<path d="M0 -4 C3 -3 4 1 0 4 C-4 1 -3 -3 0 -4Z" fill="${col}" transform="scale(${f1(s)})"/>` : `<ellipse rx="${f1(2.2 * s)}" ry="${f1(1.5 * s)}" fill="${col}"/>`;
-    life.appendChild(g);
+    const g = flyerLayer(el, season === "autumn" ? `<path d="M0 -4 C3 -3 4 1 0 4 C-4 1 -3 -3 0 -4Z" fill="${col}" transform="scale(${f1(s)})"/>` : `<ellipse rx="${f1(2.2 * s)}" ry="${f1(1.5 * s)}" fill="${col}"/>`);
+    if (!g) return;
     const y0 = yH * (0.25 + Math.random() * 0.4), fromRight = Math.random() < 0.4;
     const xs = fromRight ? [W + 12, W * 0.7, W * 0.38, -12] : [-12, W * 0.3, W * 0.62, W + 12];
     const fall = g.animate(xs.map((x, i) => ({ transform: `translate(${x}px, ${y0 + i * 18 * s + (i % 2 ? -8 : 6) * s}px) rotate(${i * 150}deg)` })), { duration: 9e3 + Math.random() * 3e3, easing: "ease-in-out" });
@@ -12545,6 +13074,11 @@
   }
   function startHeroes(stage) {
     makeGrain();
+    installTouch(stage, (hero2) => {
+      const journey = models.get(hero2.dataset.hero ?? "");
+      const scene = scenes.get(hero2);
+      return journey ? { journey: scene?.journey ?? journey, ...scene ? { scene } : {} } : void 0;
+    });
     const seen = /* @__PURE__ */ new WeakSet();
     const visible = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
       for (const entry of entries) {
@@ -12553,25 +13087,43 @@
       }
     }) : void 0;
     let queued = false;
+    const checked = /* @__PURE__ */ new WeakSet();
+    let refold = false;
     const scan2 = () => {
       queued = false;
       stage.querySelectorAll(".hero[data-hero]").forEach((el) => {
-        const width = Math.round(el.clientWidth);
-        const wrong = Math.abs(width - Number(el.dataset.w)) > 1;
-        const words2 = el.querySelector(".hero__words");
-        const crowded = !!words2 && words2.offsetHeight + 26 > el.clientHeight * 0.4 + 1;
+        if (checked.has(el)) return;
+        checked.add(el);
         const first = !seen.has(el);
         if (first) {
           seen.add(el);
           visible?.observe(el);
         }
+        if (simple(el)) {
+          if (!el.dataset.h) {
+            el.style.height = "";
+            el.dataset.h = String(el.offsetHeight);
+          }
+          return;
+        }
+        const width = Math.round(el.clientWidth);
+        const wrong = Math.abs(width - Number(el.dataset.w)) > 1;
+        const words2 = el.querySelector(".hero__words");
+        const crowded = !!words2 && words2.offsetHeight + 26 > el.clientHeight * 0.4 + 1;
         if (wrong || crowded) draw(el, false);
         else if (first) adopt(el);
         const scene = el.querySelector(".hero__scene");
         const key3 = el.dataset.hero ?? "";
         if (scene?.dataset.sig && kept.get(key3)?.scene !== scene) keep(key3, scene.dataset.sig, scene);
-        if (first) prepareCounterpart(key3);
+        if (first) {
+          prepareCounterpart(key3);
+          open(el);
+        }
       });
+      if (refold) {
+        refold = false;
+        foldAll(stage);
+      }
     };
     const rescan = () => {
       if (!queued) {
@@ -12579,18 +13131,30 @@
         requestAnimationFrame(scan2);
       }
     };
-    new MutationObserver(() => {
+    const touchesHero = (node) => node instanceof Element && (!!node.closest(".hero") || !!node.querySelector(".hero"));
+    new MutationObserver((records2) => {
+      const heroes = records2.filter((record) => touchesHero(record.target) || [...record.addedNodes].some(touchesHero));
+      if (!heroes.length) return;
       restore(stage);
+      for (const record of heroes) {
+        const hero2 = record.target instanceof Element ? record.target.closest(".hero[data-hero]") : null;
+        if (hero2) checked.delete(hero2);
+      }
+      if (window.scrollY > 0) refold = true;
       rescan();
     }).observe(stage, { childList: true, subtree: true });
-    window.addEventListener("resize", rescan);
+    window.addEventListener("resize", () => {
+      stage.querySelectorAll(".hero[data-hero]").forEach((el) => checked.delete(el));
+      refold = true;
+      rescan();
+    });
     new MutationObserver(() => stage.querySelectorAll(".hero[data-hero]").forEach((el) => draw(el, false))).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     const tick = () => {
       stage.querySelectorAll(".hero[data-hero]").forEach((el) => {
         if (document.hidden || el.classList.contains("is-still")) el.dataset.stale = "1";
         else {
           draw(el, true);
-          prepareCounterpart(el.dataset.hero ?? "");
+          if (!simple(el)) prepareCounterpart(el.dataset.hero ?? "");
         }
       });
       window.setTimeout(tick, 6e4 - Date.now() % 6e4 + 50);
@@ -12868,15 +13432,15 @@
     const days = ribbonDays(journey);
     return days.find((day) => day.isToday)?.date ?? days.find((day) => day.count > 0)?.date ?? days[0]?.date ?? journey.today;
   }
-  function ribbonDays(journey) {
-    const ahead = journey.glance.days.filter((day) => !day.isPast);
+  function ribbonDays(journey, chosen) {
+    const ahead = journey.glance.days.filter((day) => !day.isPast || day.date === chosen);
     const known = new Set(ahead.map((day) => day.date));
     const extra = journey.timeline.filter((group) => group.key === "day" && group.date && !known.has(group.date)).map((group) => ({ date: group.date ?? journey.today, count: group.entries.length, spent: 0, isToday: group.date === journey.today, isPast: false }));
     const days = [...ahead, ...extra].sort((a, b) => a.date.localeCompare(b.date));
     return days.length ? days : journey.glance.days.slice(-1);
   }
   function daysCard(journey, selected) {
-    const days = ribbonDays(journey);
+    const days = ribbonDays(journey, selected);
     const currency = journey.money.settings.currency;
     const dayGroup = journey.timeline.find((group) => group.key === "day" && group.date === selected);
     const loose = (key3) => journey.timeline.find((group) => group.key === key3);
@@ -13700,12 +14264,12 @@
       }
     }
     /** The + opens the bar; while it's open the + turns into ×, to clear and close. */
-    paintPlus(open) {
+    paintPlus(open2) {
       const plus = this.form.querySelector('[data-act="plus"]');
       const form2 = this.form;
       if (!plus) return;
-      form2.classList.toggle("is-open", open);
-      plus.setAttribute("aria-label", open ? "Clear and close" : "Add something");
+      form2.classList.toggle("is-open", open2);
+      plus.setAttribute("aria-label", open2 ? "Clear and close" : "Add something");
     }
     closeCapture() {
       this.acting = void 0;
@@ -13886,18 +14450,18 @@
       localStorage.setItem(KEY3, choice);
     } catch {
     }
-    remembered3 = choice;
+    remembered4 = choice;
     window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: choice }));
   }
-  var remembered3;
+  var remembered4;
   function shortcut() {
-    remembered3 ?? (remembered3 = readShortcut());
-    return remembered3;
+    remembered4 ?? (remembered4 = readShortcut());
+    return remembered4;
   }
   if (typeof window !== "undefined") {
     window.addEventListener("storage", (event) => {
       if (event.key !== KEY3) return;
-      remembered3 = void 0;
+      remembered4 = void 0;
       window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: shortcut() }));
     });
   }
@@ -13908,29 +14472,6 @@
       ...journey.temporal === "active" && habits.length ? { habits: { done: habits.filter(({ status }) => status.satisfied).length, total: habits.length } } : {},
       expectedToday: journey.glance.company.expected.some((person2) => person2.isToday)
     };
-  }
-
-  // src/presentation/device.ts
-  var query = (media) => typeof window !== "undefined" ? window.matchMedia?.(media) : void 0;
-  var MOUSE = query("(hover: hover) and (pointer: fine)");
-  var TABLET = query("(min-width: 760px)");
-  var DESKTOP = query("(min-width: 1100px)");
-  function mouseFirst() {
-    return MOUSE?.matches ?? false;
-  }
-  function spreadColumns() {
-    return DESKTOP?.matches ? 4 : TABLET?.matches ? 3 : 2;
-  }
-  function whenLayoutChanges(root, repaint) {
-    const lists = [MOUSE, TABLET, DESKTOP].filter((list) => Boolean(list));
-    const listener = () => {
-      if (!root.isConnected) {
-        lists.forEach((list) => list.removeEventListener("change", listener));
-        return;
-      }
-      repaint();
-    };
-    lists.forEach((list) => list.addEventListener("change", listener));
   }
 
   // src/presentation/switcher.ts
@@ -13970,7 +14511,7 @@
         haptic(4);
       }
     };
-    const open = (focus) => {
+    const open2 = (focus) => {
       if (!menu.hidden) return;
       dismissTip("shortcut");
       document.querySelector(".switcher-tip")?.remove();
@@ -14003,7 +14544,7 @@
       if (!holding && menu.hidden) {
         window.clearTimeout(timer);
         pointer = void 0;
-        open(true);
+        open2(true);
       }
     });
     button.addEventListener("dragstart", (event) => event.preventDefault());
@@ -14019,7 +14560,7 @@
           button.setPointerCapture(event.pointerId);
         } catch {
         }
-        open(false);
+        open2(false);
       }, HOLD_MS);
     });
     button.addEventListener("pointermove", (event) => {
@@ -14059,7 +14600,7 @@
     button.addEventListener("keydown", (event) => {
       if (event.key === "ArrowUp" || event.key === "ArrowDown") {
         event.preventDefault();
-        open(true);
+        open2(true);
       }
     });
     menu.addEventListener("click", (event) => {
@@ -14364,20 +14905,47 @@
 
   // src/presentation/views/hero.ts
   function hero(journey, options) {
+    if (skyStyle() === "simple") {
+      remember(journey, options.size);
+      return simpleHero(journey, options);
+    }
     const look = heroLook(journey, options.size);
     const title = options.size === "full" ? html`<h1 class="hero__title" tabindex="-1" data-focus-target>${journey.trip.name}</h1>` : html`<h2 class="hero__title">${journey.trip.name}</h2>`;
     const words2 = `color:${look.ink};--title:${(42 * look.s).toFixed(1)}px${look.shade ? `;text-shadow:${look.shade}` : ""}`;
     const scene = look.svg === void 0 ? html`<div class="hero__scene" aria-hidden="true" data-sig="${look.sig}" data-kept data-morph-skip></div>` : html`<div class="hero__scene" aria-hidden="true" data-sig="${look.sig}">${trusted(look.svg)}</div>`;
+    const full = options.size === "full";
+    const names = moonNames(), memory = journey.phase === "after", sky = look.journey.sky;
+    const hits = full ? look.hits.map((hit) => {
+      const place = `left:${(hit.x - hit.r).toFixed(1)}px;top:${(hit.y - hit.r).toFixed(1)}px;width:${(2 * hit.r).toFixed(1)}px;height:${(2 * hit.r).toFixed(1)}px`;
+      const label2 = hitLabel(hit.kind, sky, names, memory, hit.date ? { date: hit.date, ...hit.unit ? { unit: hit.unit } : {} } : void 0);
+      return hit.kind === "marker" ? html`<button class="hero__hit hero__hit--marker" type="button" style="${place}" data-act="day" data-date="${hit.date ?? ""}" data-from="hero" aria-label="${label2}"></button>` : html`<button class="hero__hit" type="button" style="${place}" data-hero-act="${hit.kind}" aria-label="${label2}"></button>`;
+    }) : [];
+    const brow = eyebrow(look.journey);
+    const strip = full ? stripCard(look, journey, brow) : "";
     const inner = html`
         ${scene}
         <div class="hero__grain" aria-hidden="true"></div>
+        ${full ? html`<p class="visually-hidden">${heroDescription(look.journey, names)}</p><div class="hero__hits">${hits}</div>` : ""}
         <div class="hero__words" style="${words2}">
-            <p class="hero__eyebrow">${eyebrow(look.journey)}</p>
+            <p class="hero__eyebrow">${brow}</p>
             ${title}
-        </div>`;
+        </div>
+        ${strip}`;
     const style = `--hue:${tripHue(journey.trip.id)};height:${look.height}px`;
+    const tall = String(look.height);
     const data = `${options.size}:${journey.trip.id}`;
-    return options.href ? html`<a class="hero hero--${options.size}" data-hero="${data}" data-w="${look.width}" style="${style}" href="${options.href}">${inner}</a>` : html`<section class="hero hero--${options.size}" data-hero="${data}" data-w="${look.width}" style="${style}">${inner}</section>`;
+    return options.href ? html`<a class="hero hero--${options.size}" data-look="living" data-hero="${data}" data-w="${look.width}" data-h="${tall}" style="${style}" href="${options.href}">${inner}</a>` : html`<section class="hero hero--${options.size}" data-look="living" data-hero="${data}" data-w="${look.width}" data-h="${tall}" style="${style}">${inner}</section>`;
+  }
+  function stripCard(look, journey, brow) {
+    const strip = look.strip, sky = look.journey.sky;
+    const moon = journey.phase === "after" ? sky.lastNight?.moon : sky.moon;
+    const icon2 = strip.body?.kind === "sun" ? `<svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11" fill="#ffd27a" fill-opacity=".35"/><circle r="5.5" fill="#ffc35a"/></svg>` : strip.body?.kind === "moon" && moon ? `<svg viewBox="-12 -12 24 24" aria-hidden="true">${moonDisc(`strip${journey.trip.id.slice(-6)}`, 8, moon.lit, vecPA(moon.brightLimb, moon.parallactic), vecPA(0, moon.parallactic), vecPA(270, moon.parallactic), { darkAlpha: 0.6 })}</svg>` : "";
+    const day = brow.split(" · ")[0] ?? "";
+    const style = `color:${strip.ink};background:linear-gradient(180deg, ${strip.top}, ${strip.mid} 70%, ${strip.hor})`;
+    return html`<button class="hero__strip" type="button" data-hero-act="unfold" tabindex="-1" aria-hidden="true" style="${style}" aria-label="${journey.trip.name}, ${day}. Show the whole sky">
+        ${icon2 && strip.body ? html`<span class="hero__strip-body" style="left:${(strip.body.at * 100).toFixed(1)}%">${trusted(icon2)}</span>` : ""}
+        <span class="hero__strip-title">${journey.trip.name}</span><span class="hero__strip-day">${day}</span>
+    </button>`;
   }
 
   // src/presentation/views/sweep.ts
@@ -15021,7 +15589,7 @@
       if (!rhythm || !rhythm.habits.length && !rhythm.goals.length) return html``;
       const days = this.journey?.glance.days ?? [];
       const reached = rhythm.goals.filter((goal) => goal.done);
-      const open = rhythm.goals.filter((goal) => !goal.done);
+      const open2 = rhythm.goals.filter((goal) => !goal.done);
       return html`<section class="card chapter look-back" id="look-back" aria-labelledby="look-back-title">
             <header class="chapter__head">
                 <span class="chapter__medal" aria-hidden="true">${icon("sparkle", "icon icon--sm")}</span>
@@ -15029,7 +15597,7 @@
             </header>
             ${rhythm.habits.length ? html`<ul class="habit-rows" role="list">${rhythm.habits.map(({ status, days: marks2 }) => habitRow(status, marks2, days, false))}</ul>` : ""}
             ${reached.length ? html`<ul class="achieved" role="list">${reached.map((goal) => html`<li data-key="reached-${goal.id}">${icon("check", "icon icon--sm")}<span>${goal.title}</span><small>${goal.completedAt ? this.dayOfJourney(goal.completedAt, today) : ""}</small></li>`)}</ul>` : ""}
-            ${open.length ? html`<p class="muted small">Not this time: ${open.map((goal) => goal.title).join(" · ")}</p>` : ""}
+            ${open2.length ? html`<p class="muted small">Not this time: ${open2.map((goal) => goal.title).join(" · ")}</p>` : ""}
         </section>`;
     }
     /** "Day 3 · Tuesday": when something happened, in the journey's own days. */
@@ -15051,7 +15619,7 @@
         const date = Temporal.instantToTripLocal(entry.occurredAt, trip.timeZone).slice(0, 10);
         byDay.set(date, [...byDay.get(date) ?? [], entry]);
       }
-      const dayOf = (date) => {
+      const dayOf2 = (date) => {
         const number = Temporal.dayDistance(trip.startDate, date) + 1;
         return number >= 1 && date <= trip.endDate ? `Day ${number}` : date < trip.startDate ? "Before" : "After";
       };
@@ -15061,7 +15629,7 @@
                 ${pinned.map((entry) => this.memory(entry, today))}
             </section>` : ""}
             ${[...byDay.entries()].map(([date, dayEntries]) => html`<section class="journal-day" data-key="day-${date}">
-                <h2 class="journal-day__title"><small>${dayOf(date)}</small>${dayName(date, today)}</h2>
+                <h2 class="journal-day__title"><small>${dayOf2(date)}</small>${dayName(date, today)}</h2>
                 ${dayEntries.map((entry) => this.memory(entry, today, false))}
             </section>`)}
         </div>`;
@@ -16280,6 +16848,7 @@
       if (!this.root || !this.status) return;
       const theme = kernel.themePreference();
       const chosen = shortcut();
+      const sky = skyStyle(), moon = moonNames();
       const status = this.status;
       morph(this.root, html`<div class="page settings">
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
@@ -16295,6 +16864,14 @@
                 <h2 class="card__title">Look</h2>
                 <div class="segmented segmented--full" role="radiogroup" aria-label="Theme">
                     ${["system", "light", "dark"].map((value) => html`<button class="segmented__item ${theme === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${theme === value ? "true" : "false"}" data-act="theme" data-theme="${value}">${value === "system" ? "Automatic" : value === "light" ? "Light" : "Dark"}</button>`)}
+                </div>
+                <p class="card__sub" id="sky-style-title">The sky over a journey</p>
+                <div class="segmented segmented--full" role="radiogroup" aria-labelledby="sky-style-title">
+                    ${["living", "simple"].map((value) => html`<button class="segmented__item ${sky === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${sky === value ? "true" : "false"}" data-act="sky-style" data-style="${value}">${value === "living" ? "Living" : "Simple"}</button>`)}
+                </div>
+                <p class="card__sub" id="moon-names-title">Moon names</p>
+                <div class="segmented segmented--full" role="radiogroup" aria-labelledby="moon-names-title">
+                    ${["tithi", "english"].map((value) => html`<button class="segmented__item ${moon === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${moon === value ? "true" : "false"}" data-act="moon-names" data-names="${value}">${value === "tithi" ? "Tithi" : "English"}</button>`)}
                 </div>
             </section>
 
@@ -16479,6 +17056,14 @@
           case "shortcut":
             haptic(4);
             writeShortcut(action.dataset.choice);
+            this.paint();
+            return;
+          case "sky-style":
+            writeSkyStyle(action.dataset.style === "simple" ? "simple" : "living");
+            this.paint();
+            return;
+          case "moon-names":
+            writeMoonNames(action.dataset.names === "english" ? "english" : "tithi");
             this.paint();
             return;
           case "theme":
@@ -17933,7 +18518,7 @@
         return;
       }
       const order2 = chapterOrder(journey);
-      if (!this.dayChosen || !ribbonDays(journey).some((day) => day.date === this.day)) {
+      if (!this.dayChosen || !ribbonDays(journey, this.day).some((day) => day.date === this.day)) {
         this.day = defaultDay(journey);
         this.dayChosen = false;
       }
@@ -18130,7 +18715,7 @@
             <div class="quickstart__options">
                 <button class="option" type="button" data-act="page">${icon("edit")}<span><strong>Write your list</strong><small>A line per group, the way you'd jot it in notes</small></span></button>
                 ${essentials ? html`<button class="option" type="button" data-act="essentials">${icon("starFilled")}<span><strong>Your essentials</strong><small>${plural2(essentials, "thing")} you always bring</small></span></button>` : ""}
-                ${this.sources.map((source) => html`<button class="option" type="button" data-act="copy" data-id="${source.trip.id}" style="--hue:${tripHue(source.trip.id)}">${icon("route")}<span><strong>Same as ${source.trip.name}</strong><small>${plural2(source.itemCount, "thing")}</small></span></button>`)}
+                ${this.sources.map((source2) => html`<button class="option" type="button" data-act="copy" data-id="${source2.trip.id}" style="--hue:${tripHue(source2.trip.id)}">${icon("route")}<span><strong>Same as ${source2.trip.name}</strong><small>${plural2(source2.itemCount, "thing")}</small></span></button>`)}
                 ${!essentials && this.sources.length === 0 ? html`<button class="option" type="button" data-act="starter">${icon("sparkle")}<span><strong>Common travel things</strong><small>Passport, charger, toothbrush… edit freely</small></span></button>` : ""}
             </div>
             <p class="quickstart__hint">Or type anything into the <strong>+</strong> bar below: <em>charger</em>, <em>3 t-shirts</em>…</p>
@@ -18342,6 +18927,7 @@
             this.dayChosen = true;
             haptic(4);
             this.paint();
+            if (action.dataset.from === "hero") this.root?.querySelector("#chapter-days")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
             return;
           case "chapter":
             haptic(4);

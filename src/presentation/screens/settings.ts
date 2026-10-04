@@ -1,4 +1,5 @@
 import { SHORTCUTS, shortcut, writeShortcut, type ShortcutChoice } from "../shortcut";
+import { moonNames, skyStyle, writeMoonNames, writeSkyStyle } from "../hero/preferences";
 import { READER_CHOICES, readerChoice, writeReaderChoice } from "../reader-choice";
 import { groupingChoice, writeGroupingChoice } from "../grouping-choice";
 import { KIND_WORDS } from "../kinds";
@@ -54,6 +55,7 @@ export class SettingsScreen implements Screen {
         if (!this.root || !this.status) return;
         const theme = kernel.themePreference();
         const chosen = shortcut();
+        const sky = skyStyle(), moon = moonNames();
         const status = this.status;
         morph(this.root, html`<div class="page settings">
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
@@ -69,6 +71,14 @@ export class SettingsScreen implements Screen {
                 <h2 class="card__title">Look</h2>
                 <div class="segmented segmented--full" role="radiogroup" aria-label="Theme">
                     ${(["system", "light", "dark"] as const).map((value) => html`<button class="segmented__item ${theme === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${theme === value ? "true" : "false"}" data-act="theme" data-theme="${value}">${value === "system" ? "Automatic" : value === "light" ? "Light" : "Dark"}</button>`)}
+                </div>
+                <p class="card__sub" id="sky-style-title">The sky over a journey</p>
+                <div class="segmented segmented--full" role="radiogroup" aria-labelledby="sky-style-title">
+                    ${(["living", "simple"] as const).map((value) => html`<button class="segmented__item ${sky === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${sky === value ? "true" : "false"}" data-act="sky-style" data-style="${value}">${value === "living" ? "Living" : "Simple"}</button>`)}
+                </div>
+                <p class="card__sub" id="moon-names-title">Moon names</p>
+                <div class="segmented segmented--full" role="radiogroup" aria-labelledby="moon-names-title">
+                    ${(["tithi", "english"] as const).map((value) => html`<button class="segmented__item ${moon === value ? "is-on" : ""}" type="button" role="radio" aria-checked="${moon === value ? "true" : "false"}" data-act="moon-names" data-names="${value}">${value === "tithi" ? "Tithi" : "English"}</button>`)}
                 </div>
             </section>
 
@@ -261,6 +271,14 @@ export class SettingsScreen implements Screen {
                 case "shortcut":
                     haptic(4);
                     writeShortcut(action.dataset.choice as ShortcutChoice);
+                    this.paint();
+                    return;
+                case "sky-style":
+                    writeSkyStyle(action.dataset.style === "simple" ? "simple" : "living");
+                    this.paint();
+                    return;
+                case "moon-names":
+                    writeMoonNames(action.dataset.names === "english" ? "english" : "tithi");
                     this.paint();
                     return;
                 case "theme":

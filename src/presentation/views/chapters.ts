@@ -92,8 +92,9 @@ export function defaultDay(journey: JourneyModel): string {
 }
 
 /** The journey's days still ahead, plus any other day with something on it (a call to make before leaving). */
-export function ribbonDays(journey: JourneyModel): DayMark[] {
-    const ahead = journey.glance.days.filter((day) => !day.isPast);
+export function ribbonDays(journey: JourneyModel, chosen?: string): DayMark[] {
+    // the days ahead, and a past day too when one was chosen (from a marker on the hero's bow)
+    const ahead = journey.glance.days.filter((day) => !day.isPast || day.date === chosen);
     const known = new Set(ahead.map((day) => day.date));
     const extra = journey.timeline
         .filter((group) => group.key === "day" && group.date && !known.has(group.date))
@@ -103,7 +104,7 @@ export function ribbonDays(journey: JourneyModel): DayMark[] {
 }
 
 export function daysCard(journey: JourneyModel, selected: string): SafeHtml {
-    const days = ribbonDays(journey);
+    const days = ribbonDays(journey, selected);
     const currency = journey.money.settings.currency;
     const dayGroup = journey.timeline.find((group) => group.key === "day" && group.date === selected);
     const loose = (key: TimelineGroup["key"]) => journey.timeline.find((group) => group.key === key);

@@ -35,6 +35,14 @@ export function drawLife(scene: Scene): string {
             html.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1((0.5 + r() * 0.7) * s)}" fill="#fff8e0" class="sk-rise" style="--d:${d.toFixed(1)}s;--dl:${(-r() * d).toFixed(1)}s;--o:${(0.35 + r() * 0.4).toFixed(2)};--x1:${f1((r() - 0.3) * 20 * s)}px;--y1:${f1(-(20 + r() * 40) * s)}px"/>`);
         }
     }
+    // seeds drifting on a temperate summer's day (round 11)
+    const summer = (sky.place.latitude >= 0 ? [5, 6, 7, 8] : [11, 12, 1, 2]).includes(scene.month);
+    if (sunAlt > 8 && summer && f.dress === "green" && !f.built) {
+        for (let i = 0; i < 5; i += 1) {
+            const x = W * (0.2 + r() * 0.7), y = yH - (10 + r() * 50) * s, d = 16 + r() * 10;
+            html.push(`<g transform="translate(${f1(x)} ${f1(y)})"><circle r="${f1(0.9 * s)}" fill="#fffdf4" fill-opacity=".85" ${wander(80 * s, 30 * s, d)}/></g>`);
+        }
+    }
     // snow sparkling in the sun
     if (season === "snow" && sunAlt > 3) {
         for (let i = 0; i < 16; i += 1) html.push(`<circle cx="${f1(r() * W)}" cy="${f1(yH + (4 + r() * 70) * s)}" r="${f1(0.8 * s)}" fill="#fff" class="sk-tw" style="--d:${(1 + r() * 2).toFixed(1)}s;--dl:${(-r() * 3).toFixed(1)}s"/>`);

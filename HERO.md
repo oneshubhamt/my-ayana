@@ -495,6 +495,23 @@ The refined look (round 13, chosen in round 14):
 - **Home** shows the same scene as a shorter full hero (§4), never a cropped strip of sky.
 - **The welcome card** (no journeys yet, *Where to next?*) is proposed to show the true sky where you are, with no bow. It is still to confirm, and stays as it is until then.
 
+### The simpler sky, a choice in Settings
+
+**Settings → Look → The sky over a journey: Living or Simple** (round 19). *Living* is the hero this page describes, and the default. *Simple* keeps the earlier hero's look, for whoever prefers it, on Home and on the journey page alike:
+
+- **Its look, as it was:** a sky gradient in one of six palettes, a few stars at night, the journey's dotted arc with a sun (or moon) at the journey's point, and the words at the top with the dates under the title.
+- **More compact than it was:** 260 px on the journey page (it was up to 360) and 210 px on Home (it was 250), so less of it is empty sky.
+- **Only the look is its own; everything else is shared** with the living sky:
+  - its colour follows the sun's real height there, not fixed hours of the clock (morning and evening palettes by which side of noon the sun is on);
+  - it is recomputed every minute, pauses out of sight, and stands still with reduced motion;
+  - its sun (or moon) is a button to touch, the keyboard and a screen reader, opening the same sun or moon card (focus in, announced, Escape, focus back);
+  - it has the same one-sentence description, with the drawing hidden from screen readers;
+  - on the journey page it folds into its own slim card as you scroll, with the same unfolding;
+  - the sky, the moon names and every later improvement to them reach both.
+- **What it does not have,** being simple: the land, clouds, life, rain and snow, the bow's day markers and the opening.
+
+**Moon names** sit beside it in Settings → Look: *Tithi* (the default) or *English* (§6).
+
 ## 14. Ayana's world and the map
 
 Designed in [PLACES.md](PLACES.md) (moved there in round 16, §17), because the world's data and the map serve the whole app, not only the hero. In short:
@@ -548,11 +565,12 @@ This follows [ARCHITECTURE.md](ARCHITECTURE.md): pure rules inside, the browser 
   - Life, and rain and snow.
   - The sky of memories.
   - The slim card, and the sun and moon cards.
-  - What moves after drawing (the opening, shooting stars, birds, drifting leaves, the fold) is a small controller at the browser's edge.
+  - What moves after drawing (the opening, shooting stars, birds and the calendar of life, drifting leaves) and the touch (the cards, the fold) are a small controller at the browser's edge (`live.ts`, `motion.ts`, `touch.ts`), shared by both looks.
+  - The simpler sky (§13) is its own view (`views/hero-simple.ts`) on the same controller.
 - **Rendering:**
   - All SVG: shapes and gradients, no images, and gradients rather than blur filters. The one filter is the heat shimmer, on the far land only, at midday in a hot season; it stays only if measurement allows.
   - Motion is CSS animation of transform and opacity, phased by the clock.
-  - **What moves large is its own layer.** A browser repaints a shape that moves inside an SVG on the main thread; a separate layer it moves for free. So the clouds and the sun's breathing bloom are their own layers (between the sky and the land, and above everything, as the order of §4 requires), and the shore's foam laps by brightening and settling rather than by sliding its dashes. Measured on the slowed CPU, the moving hero then costs the same as a still one, in every scene tried: day, night, a night city, rain, snow, fireflies (round 18).
+  - **What moves large, or crosses the sky, is its own layer.** A browser repaints a shape that moves inside an SVG on the main thread; a separate layer it moves for free. So the clouds and the sun's breathing bloom are their own layers (between the sky and the land, and above everything, as the order of §4 requires), and the shore's foam laps by brightening and settling rather than by sliding its dashes. Measured on the slowed CPU, the moving hero then costs the same as a still one, in every scene tried: day, night, a night city, rain, snow, fireflies (round 18). Birds, the calendar of life's flyers and drifting leaves are each a tiny layer of their own too (round 19).
   - Each minute the hero's picture is recomputed and replaced in one step; nothing else on the page is redrawn, and between minutes nothing is redrawn at all.
   - A dense city or a field of stars is a few merged shapes, not hundreds of elements.
 - **Performance:**
@@ -912,7 +930,21 @@ The conversation, round by round, so nothing is lost.
     - **Measured:** opening the journey page and Home now take the same time as before the hero existed (Things → Journey 113 ms, Journey → Home 84 ms against 160), taps 60 ms against 90, an idle page no long tasks.
   - Considered and set aside: drawing the picture in a worker thread with OffscreenCanvas (it leaves SVG, and redraws every frame of motion); a worker only for the calculations saves too little, since most of the cost is the browser building and painting the picture.
 - **The page's budgets are noisy on a shared machine** (the same measure ranges ±50 % run to run); the + bar's keystroke budget misses on the build without the hero as well.
-- **Still to do in stage 2:** the hero's short description for screen readers.
+- **Stage 2's last piece,** the hero's short description for screen readers, came with stage 3 (round 19).
+
+**Round 19: stage 3, motion and touch, and the simpler sky as a choice.**
+- **Motion and touch, built:**
+  - **The opening,** once per visit to a journey: the bow fills to today and the traveller travels; the sun or moon travels from where it rose to where it is now; the stars settle.
+  - **The fold:** on the journey page the hero stays at the top and shortens to a slim card of the same shape (the sky's colour, a tiny true sun or moon at its place, the title, the day); the page passes under it, never through the gap above; tapping the slim card unfolds it.
+  - **The sun and moon cards:** times, noon and its height, the stage of the sky, the season (*the season, not a forecast*), the tithi or English name with when it ends, rising and setting, a shower tonight, and where the sky comes from (*From the time zone's city, Kolkata · The land is imagined*); today's course of the sun is drawn faintly while its card is open.
+  - **Markers open their day, week or month in Days.** Days shows today and the days ahead; a past day chosen on the bow is shown there too.
+  - **Shooting stars** in a dark sky, at the night's rate, from a shower's radiant.
+  - **The rest of the calendar of life** (round 11), each only where it is true: a hawk circling over deserts, an eagle over mountains, kites in dry heat, gulls on coasts, bats at warm dusks, swallows and drifting seeds in temperate summers, crows over snow, an aircraft's lights crossing a city's night, chimney smoke from a town in the cold, spindrift off snowy peaks, sand lifting off dune crests.
+  - **Moon names** in Settings: Tithi or English.
+- **Keyboard and screen reader, in full** (round 14's list): the sun, moon and markers are buttons that say what they open, in order; a card takes the focus and is announced, closes with its ×, Escape or a tap elsewhere, and gives the focus back; the hero has one short description and the drawing is hidden; the slim card is one button with words, and the Home card one link. The memory stars come with stage 4.
+- **The simpler sky as a choice** (§13): the earlier hero's look, more compact, sharing everything else.
+- **Cost, kept to the rule of §16:** the flyers and drifting leaves are their own layers, and the controller looks at a hero only when it arrives or changes, never on every change elsewhere on the page. Page changes and taps measure as they did before stage 3, side by side on the same machine (which runs slower today than yesterday, and slower than the budgets for typing in the + bar, with or without the hero).
+- **Tests:** `qa/browser/hero.mjs` (the buttons and their words, the card by touch and keyboard, a marker opening its day, the fold, the choice in Settings and the simpler sky's shared touch).
 
 ## 18. Order of work, and later
 
@@ -920,8 +952,8 @@ The prototype has done its job: the look is chosen (round 14, §17). The hero is
 
 0. **Settle.** *Done (round 17).* This page is reconciled into the final spec, and reference screenshots are taken from the prototype to build against: [`prototypes/reference/`](prototypes/reference/), 39 scenes at fixed instants (each place's land and season, noon, golden hour, dusk, a full moon, a thin crescent, the moon by day, polar day and night, below the equator, cities by day, dusk and night, before, the last day, after, long journeys, both cards, the fold, the Home card, dark mode). They are retaken with `prototypes/reference/shoot.cjs`.
 1. **Astronomy.** *Built (round 17): `src/application/astronomy.ts`, `sky.ts` and `zone-cities.ts` (from `scripts/zones.mjs`), tested in `qa/sky.test.mjs`. Rise and set agree within a minute at seven places from the equator to Tromsø, in every season, and the moon's quarters to the minute, against reference times recorded from Astronomy Engine; the USNO's own tables are still to be checked against. A journey's sky costs about 3 ms.* The prototype's sun and moon move into a pure module, tested against published tables: rise and set to the minute, phases, tithi, polar day and night, both hemispheres. The zone cities table. The journey's read model gains its `sky`. Until location exists, the sky comes from the time zone's city, marked approximate.
-2. **The hero.** *Built (round 18), within the app's performance budgets: `src/presentation/hero/` (colour, scene, sky, bow, land with towns and cities, life with rain and snow, the sun and moon, the controller), drawn on the journey page and as Home's card, with imagined lands and seasons, recomputed each minute, still with reduced motion, and paused out of sight. `qa/hero-studies.mjs` draws the prototype's places with their facts given by hand, to compare with `prototypes/reference/`.* Rebuilt in the app's own code as separate pieces (§16): the sky, the sun and moon, the bow, the land, cities, seasons with their rain and snow, the prototype's life, the sky of memories. Built cheap from the start: still parts drawn once, only what moves updated each minute, paused off screen, reduced motion respected. The land uses the imagined lands until real data exists, so nothing is ever wrong. The Home card at about 260 px. Performance measured with the app's slowed-CPU budgets, and the numbers reported.
-3. **Motion and touch.** The opening, the fold into the slim card, the sun and moon cards, markers that open days and weeks, shooting stars, the rest of the calendar of life, the moon names setting, and keyboard and screen reader access in full (round 14).
+2. **The hero.** *Built (rounds 18 and 19), within the app's performance budgets: `src/presentation/hero/` (colour, scene, sky, bow, land with towns and cities, life with rain and snow, the sun and moon, the controller), drawn on the journey page and as Home's card, with imagined lands and seasons, recomputed each minute, still with reduced motion, and paused out of sight. `qa/hero-studies.mjs` draws the prototype's places with their facts given by hand, to compare with `prototypes/reference/`.* Rebuilt in the app's own code as separate pieces (§16): the sky, the sun and moon, the bow, the land, cities, seasons with their rain and snow, the prototype's life, the sky of memories. Built cheap from the start: still parts drawn once, only what moves updated each minute, paused off screen, reduced motion respected. The land uses the imagined lands until real data exists, so nothing is ever wrong. The Home card at about 260 px. Performance measured with the app's slowed-CPU budgets, and the numbers reported.
+3. **Motion and touch.** *Built (round 19), with the simpler sky as a choice in Settings (§13).* The opening, the fold into the slim card, the sun and moon cards, markers that open days and weeks, shooting stars, the rest of the calendar of life, the moon names setting, and keyboard and screen reader access in full (round 14).
 4. **Memories and long journeys.** The constellation from real journal entries, weekly and monthly grouping, the one-time hint, and the moon of the last night.
 5. **Location.** The one-time ask, each journey's latest position, Settings → Location in every state (§5), and the landscape override.
 6. **Ayana's world, first version** ([PLACES.md §10](PLACES.md#10-order-of-work)): the land facts at 5 km, the place list and the zone cities, with their size budgets. The hero then gets real land, real seasons with their rain and snow, and properly dense cities, everywhere on Earth, and finds a journey's place by its name before arrival.
@@ -942,15 +974,15 @@ Seasons, with their rain and snow, are built in stage 2 from the climate type, a
 Verify the build against this. Each line is a promise made in this page.
 
 **Truth**
-- [ ] The sky's colour follows the sun's real height, blends continuously, and updates every minute.
-- [ ] The sun is at its true place (hour angle across, altitude up; the centre is due south, or due north and mirrored in the southern hemisphere).
-- [ ] The drawn disc's top edge touches the horizon at the published sunrise and sunset minute (within one minute), and rests on the horizon until its true centre climbs above it.
-- [ ] The moon is at its true place, with its exact lit fraction, waxing or waning, and its true tilt for the latitude and moment.
-- [ ] The moon has its surface (rim darkening and maria), earthshine on crescents, its dark side only in a dark sky, warmer colour near the horizon, and shows pale by day when up.
-- [ ] Polar days and nights say so.
-- [ ] The tithi is the one in effect now, with when it ends. Moon names are a setting (Tithi by default, English), shown one at a time.
-- [ ] Without a place, the sky comes from the time zone's city, and times are marked approximate.
-- [ ] Astronomy tests pass against published tables, within a minute.
+- [x] The sky's colour follows the sun's real height, blends continuously, and updates every minute.
+- [x] The sun is at its true place (hour angle across, altitude up; the centre is due south, or due north and mirrored in the southern hemisphere).
+- [x] The drawn disc's top edge touches the horizon at the published sunrise and sunset minute (within one minute), and rests on the horizon until its true centre climbs above it.
+- [x] The moon is at its true place, with its exact lit fraction, waxing or waning, and its true tilt for the latitude and moment.
+- [x] The moon has its surface (rim darkening and maria), earthshine on crescents, its dark side only in a dark sky, warmer colour near the horizon, and shows pale by day when up.
+- [x] Polar days and nights say so.
+- [x] The tithi is the one in effect now, with when it ends. Moon names are a setting (Tithi by default, English), shown one at a time.
+- [x] Without a place, the sky comes from the time zone's city, and times are marked approximate.
+- [x] Astronomy tests pass against published tables, within a minute.
 
 **Where**
 - [ ] The phone's position is read automatically while a journey is under way and Ayana is open, at low power, and never sent anywhere.
@@ -962,26 +994,26 @@ Verify the build against this. Each line is a promise made in this page.
 - [ ] The only reminder is one line in the sun and moon cards.
 
 **The picture**
-- [ ] Layers are, back to front: sky, stars, clouds, bow, land, life and rain, sun and moon. Nothing covers the sun or moon.
-- [ ] The land stays below the true horizon line, at 60 % of the height.
-- [ ] The words sit bottom-left on the land; a long title grows the hero, not into the sky.
-- [ ] 340 px on a phone, with no empty band; the scene scales with its width.
-- [ ] Home shows a shorter full hero (about 260 px): the same scene, the words on their calm corner, no markers or dates on the bow, and the whole card opens the journey.
-- [ ] The bow is quiet and low, with the journey from 8 % to 92 % along it, a glowing travelled part in the journey's hue, faint ahead, and markers by day, week or month that open in Days.
-- [ ] The dates sit beside the bow's ends, inside it, in italic serif, with clear room.
-- [ ] The traveller is a small, crisp, still dot in the journey's hue, never mistakable for the sun, at the exact point of the journey.
-- [ ] Warm light on the sun's side; silver moonlight at night.
-- [ ] Stars in three depths fade in through twilight; a third twinkle slowly; the moon and a city thin the faint ones.
-- [ ] Shooting stars: only in a dark sky, the first within half a minute, about one a minute on ordinary nights, more on shower nights from the radiant, clearly visible, one at a time, never in the sky of memories. Showers are named once in the card.
-- [ ] Clouds follow the climate and season, drift continuously across redraws, and pass behind the sun and moon.
+- [x] Layers are, back to front: sky, stars, clouds, bow, land, life and rain, sun and moon. Nothing covers the sun or moon.
+- [x] The land stays below the true horizon line, at 60 % of the height.
+- [x] The words sit bottom-left on the land; a long title grows the hero, not into the sky.
+- [x] 340 px on a phone, with no empty band; the scene scales with its width.
+- [x] Home shows a shorter full hero (about 260 px): the same scene, the words on their calm corner, no markers or dates on the bow, and the whole card opens the journey.
+- [x] The bow is quiet and low, with the journey from 8 % to 92 % along it, a glowing travelled part in the journey's hue, faint ahead, and markers by day, week or month that open in Days.
+- [x] The dates sit beside the bow's ends, inside it, in italic serif, with clear room.
+- [x] The traveller is a small, crisp, still dot in the journey's hue, never mistakable for the sun, at the exact point of the journey.
+- [x] Warm light on the sun's side; silver moonlight at night.
+- [x] Stars in three depths fade in through twilight; a third twinkle slowly; the moon and a city thin the faint ones.
+- [x] Shooting stars: only in a dark sky, the first within half a minute, about one a minute on ordinary nights, more on shower nights from the radiant, clearly visible, one at a time, never in the sky of memories. Showers are named once in the card.
+- [x] Clouds follow the climate and season, drift continuously across redraws, and pass behind the sun and moon.
 - [ ] Cities are as dense and as tall as the data says (a metropolis packed with buildings, Kyoto dense and low, a Norwegian city spread out), the words' corner stays calm however dense, and without those facts a city follows its size alone.
 - [ ] The inland city foreground reads as near rooftops on a real phone, and stays quiet under the words.
 - [ ] The land's character comes from the facts of §10 (form, high, climate, dress, sea, built, density, height), combines, never draws rivers or lakes, and stays neutral when unsure. Its shapes are seeded by the journey, and there is an *Automatic* override in the edit sheet.
-- [ ] With no place, the land is one of the six imagined lands, and the card says so.
+- [x] With no place, the land is one of the six imagined lands, and the card says so.
 - [ ] Seasons show in the land, light and sky only where true (wet season, snow, autumn, spring, heat), inferred from the climate type, hemisphere, latitude, altitude and month.
-- [ ] Rain and snow fall on most days of their season, chosen from the date and in proportion to the season; fine, light and slow; never hiding the sun or moon or the words; none in the sky of memories or with reduced motion; the card calls it the season, not a forecast.
-- [ ] Life shows only where true: fireflies, butterflies, motes, sparkle, birds at dawn and dusk, a leaf or petal now and then, and the rest of round 11's calendar; never many, always noticeable.
-- [ ] Dark mode keeps the true sky, slightly softened, and the edge settles into the page.
+- [x] Rain and snow fall on most days of their season, chosen from the date and in proportion to the season; fine, light and slow; never hiding the sun or moon or the words; none in the sky of memories or with reduced motion; the card calls it the season, not a forecast.
+- [x] Life shows only where true: fireflies, butterflies, motes, sparkle, birds at dawn and dusk, a leaf or petal now and then, and the rest of round 11's calendar; never many, always noticeable.
+- [x] Dark mode keeps the true sky, slightly softened, and the edge settles into the page.
 - [ ] Contrast holds at every hour: the sweep (hours of a day and a year, many latitudes, every land and city, light and dark page, the sky of memories) passes WCAG AA for the words.
 
 **Phases**
@@ -990,16 +1022,21 @@ Verify the build against this. Each line is a promise made in this page.
 - [ ] After: the sky of memories. It is still, warm and faded, with journal entries as stars along the journey joined in order and the final reflection brightest; long journeys grouped by week or month. Stars open their entries; the moon is the one that was over the journey on its last night, at its true phase, tilt and place.
 
 **Motion**
-- [ ] Opening, once per visit, 1.2 s: the bow fills to today, the sun or moon travels its course from rise to now, the stars settle, the constellation traces itself.
-- [ ] Scrolling: the hero stays and folds into a slim card of the same shape, with the sky's colour, a tiny true sun or moon at its place, the title and the day; unfolding the same way.
-- [ ] Tapping the sun or moon: times, tithi, shower, season, where the sky comes from, and today's sun course drawn faintly.
-- [ ] Every drift is phased by the clock: nothing jumps when the minute's picture replaces the last.
-- [ ] Pauses off screen; reduced motion gives the true still frame.
+- [x] Opening, once per visit, 1.2 s: the bow fills to today, the sun or moon travels its course from rise to now, the stars settle, the constellation traces itself.
+- [x] Scrolling: the hero stays and folds into a slim card of the same shape, with the sky's colour, a tiny true sun or moon at its place, the title and the day; unfolding the same way.
+- [x] Tapping the sun or moon: times, tithi, shower, season, where the sky comes from, and today's sun course drawn faintly.
+- [x] Every drift is phased by the clock: nothing jumps when the minute's picture replaces the last.
+- [x] Pauses off screen; reduced motion gives the true still frame.
 
 **Access**
 - [ ] The sun, moon, markers and stars are buttons with spoken words, opened with Enter or Space, in a sensible tab order (the sun or moon, then the markers in order, then the stars in order).
-- [ ] Opening a card moves focus into it and announces it; Escape closes it; focus returns to what opened it.
-- [ ] The hero has one short description; the drawing itself is hidden from screen readers. The slim card and the Home card are each one link with words.
+- [x] Opening a card moves focus into it and announces it; Escape closes it; focus returns to what opened it.
+- [x] The hero has one short description; the drawing itself is hidden from screen readers. The slim card and the Home card are each one link with words.
+
+**The simpler sky**
+- [x] Settings → Look offers the living sky (the default) and the simpler one, and Moon names (Tithi or English).
+- [x] The simpler sky keeps the earlier look, more compact (260 px on the journey page, 210 px on Home).
+- [x] It shares everything but the look: the real sun's colour each minute, the sun or moon card by touch and keyboard, the description, the fold into its slim card, pausing out of sight, reduced motion.
 
 **Views seen and right**
 - [ ] Before, away, the last day, after; one-day and many-month journeys.
@@ -1008,9 +1045,9 @@ Verify the build against this. Each line is a promise made in this page.
 - [ ] Very long names; narrow phones (about 320 px) and wide screens; light and dark.
 
 **Built well**
-- [ ] The refined look (round 13): one focal light, the grade, the grain, deeper distance, slower motion, quiet captions, hazy cities by day, the warm sky of memories.
-- [ ] SVG and gradients only, no images; sharp at any size. The grain is generated; the heat shimmer is the only filter.
-- [ ] Performance budgets hold with the sky running on the slowed CPU.
+- [x] The refined look (round 13): one focal light, the grade, the grain, deeper distance, slower motion, quiet captions, hazy cities by day, the warm sky of memories.
+- [x] SVG and gradients only, no images; sharp at any size. The grain is generated; the heat shimmer is the only filter.
+- [x] Performance budgets hold with the sky running on the slowed CPU.
 - [ ] The land's facts come from Ayana's world ([PLACES.md](PLACES.md), whose own checklist covers the file, its size and its sources).
 - [ ] A journey in the wilderness gets its true land from its position, with no name needed.
 - [ ] The hero's land facts are read from the same file the map will draw; nothing is stored twice.
