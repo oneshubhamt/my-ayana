@@ -127,3 +127,12 @@ All on 4 October 2026, in conversation with the owner:
 - LATER.md consolidated: grouped by area, each item saying only what is left, duplicates merged, what moved into the programme pointed to.
 - DATA.md rewritten as a clean specification: each decision stated once where it belongs, defaults in one list (DATA.md §11), the reasoning moved here. OMEGA-2.md trimmed to the reader's side.
 - Study Director read for preferences, files and photo sizes; OPFS checked in Chromium.
+
+### Phase 1: the regression net (4 October 2026)
+
+- `qa/regression.test.mjs`: DATA.md §12 as a checklist, every row mapped to the tests that prove it (services, read models or the real app; never the storage, so the proofs survive the rebuild). One test keeps the checklist row for row with §12, read from the page itself; another fails if a named test does not exist.
+- Gaps found and filled, each written and read back through the services: a long stay and a journey's changes; a to-do's importance, due time and note; habit cadences; a plan's documents, spending, place and notes; a meeting's place, subject, notes and follow-up; a place visit's why and notes; a person's every contact; a sum's place, note and how it was paid; a document's kind, number, link and notes, library or journey; a journal entry's type, day, pin and "important until"; the default currency seeding journeys.
+- Two new browser tests: a second tab sees what the first saves without a reload (proved to fail when the cross-tab notice is removed), and Settings says whether the browser keeps the data for good. `qa/support/browser.mjs` gained `tab()`, a second tab sharing storage.
+- Measured: `npm run qa` green: 428 unit and integration tests, coverage 90.1% of functions (floor 86%), 83 browser tests, 7 speed budgets. The reader untouched.
+- For running the browser tests here, `CHROME_BIN` points at the installed Chromium.
+

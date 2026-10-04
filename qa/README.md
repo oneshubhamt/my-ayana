@@ -20,6 +20,7 @@
 | `sky.test.mjs` | The real sky: rise and set against an almanac to the minute, the moon's quarters, the laws (rise before noon before set, a smooth lit fraction, the tithi always advancing), every time zone's city, polar day and night, the moon of the last night |
 | `whereabouts.test.mjs` | Knowing where: which position a journey's sky is from (the phone's, where it last was, its time zone's city), when a reading is kept and the sky drawn again, deleting with the journey, forgetting where journeys have been, chosen landscapes, and whereabouts in backups |
 | `services.test.mjs` | What you do, through the real services: the + bar's lines landing where they belong, filling and ticking things, the written list (a round trip), plans and people, money, the inbox and home, adding and removing (16 kinds), and what is refused |
+| `regression.test.mjs` | The red line of DATA.md: every store, field, surface and feature kept today (DATA.md §12) mapped to the tests that prove it through the services or the real app; the map kept row for row with §12, every test it names existing, and the details no other test touched written and read back |
 | `data.test.mjs` | Keeping data safe: the database's shape, all-or-nothing writes under injected failures, deleting a journey, remembered reads, backups (any journey restores exactly; damaged files change nothing), the safety net |
 | `screens.test.mjs` | Helpers the screens rely on: saves in turn, links, the spring's easing |
 | `architecture.test.mjs` | Layer boundaries (and the reader's own layers, with the first reader isolated), strictness, the direct-file contract |
@@ -43,6 +44,7 @@
 - A rule about **words, dates, amounts or states**, computable from records: a law (or example) in `capture`, `journey`, or `screens`.
 - Something **you do** that changes what is stored: `services.test.mjs`, through `freshApp()`.
 - Anything about **keeping data**: `data.test.mjs`.
+- A **new field or feature** kept: a row in DATA.md §12 and in `regression.test.mjs`'s checklist, with the tests that prove it; the checklist test fails until both agree.
 - Something only a **browser** shows (layout, a gesture, the page's own storage): a scenario in `browser/`, starting from a seed (`seed.mjs`) rather than clicking its way there. Check what is stored with `page.stored()` where it matters.
 - A change to **how Ayana looks**: the reference screenshots will say so; accept it deliberately.
 - A change to **how a line is read**: `reference/phrases.json` will say so, phrase by phrase; accept it deliberately with `AYANA_UPDATE_REFERENCES=1 npm test` and read the diff. A new phrase worth keeping goes in the file with only its words.

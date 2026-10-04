@@ -85,6 +85,14 @@ export async function openBrowser() {
       await page.start(options);
       return page;
     },
+    /** Another tab beside `of`, sharing its storage, as a second tab of the same app would. */
+    async tab(of, options = {}) {
+      const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId: of.contextId });
+      const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+      const page = new Page(send, sessionId, of.contextId, listeners);
+      await page.start(options);
+      return page;
+    },
     async close() {
       try { socket.close(); } catch { /* Closing anyway. */ }
       // Stop the whole group, wait until Chrome has really gone (it keeps writing to its
@@ -443,6 +451,12 @@ export function browserFor({ before, after, afterEach }) {
   return {
     async open(options) {
       const page = await browser.page(options);
+      opened.push(page);
+      return page;
+    },
+    /** A second tab beside `of`, sharing its storage. */
+    async tab(of, options) {
+      const page = await browser.tab(of, options);
       opened.push(page);
       return page;
     },

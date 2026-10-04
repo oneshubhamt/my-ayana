@@ -23,6 +23,29 @@ describe("keeping your data", () => {
     assert.deepEqual(await page.stored(), saved);
   });
 
+  test("a second tab sees what the first one saves, without a reload", async () => {
+    const first = await pages.open();
+    const { data, trip } = await away();
+    await first.seed(data, `#/trip/${trip.id}`, "trip");
+    const second = await pages.tab(first);
+    await second.go(`#/trip/${trip.id}`, "trip");
+    const spent = `document.querySelector(".capture-hint__guess")?.dataset.ask === "spent" ? document.querySelector(".capture-hint__what strong")?.textContent ?? "" : ""`;
+    await second.type("how much did I spend");
+    const before = await second.waitFor(spent, "The second tab answers what was spent.");
+    await first.say("₹80 lassi");
+    await first.until(async () => (await first.stored()).expenses.some((expense) => expense.amount === 80), "The first tab saves the spending.");
+    await second.type("what's tomorrow");
+    await second.type("how much did I spend");
+    await second.waitFor(`(${spent}) !== "" && (${spent}) !== ${JSON.stringify(before)}`, "The second tab's answer includes what the first tab saved, with no reload.");
+  });
+
+  test("Ayana asks the browser to keep its data for good, and Settings says whether it will", async () => {
+    const page = await pages.open();
+    const { data } = await away();
+    await page.seed(data, "#/settings", "settings");
+    await page.waitFor(`["This browser has promised to keep it", "This browser may clear it if space runs low"].some((said) => document.body.textContent.includes(said))`, "Settings says whether the browser keeps Ayana's data for good.");
+  });
+
   test("a backup file restores exactly what it saved, and nothing added since", async () => {
     const page = await pages.open();
     const { data, trip } = await away();
