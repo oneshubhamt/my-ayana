@@ -1,6 +1,6 @@
 # Ayana — Data
 
-How Ayana's data should be shaped: what exists in a traveller's world, how it all connects, and how that is kept on the phone. **A draft for discussion** (4 October 2026): nothing here is built or decided yet. Decisions are recorded in §10 as they are made. How data is kept today is in [ARCHITECTURE.md](ARCHITECTURE.md) §5–6 and pictured in the *Ayana's data map* page.
+How Ayana's data should be shaped: what exists in a traveller's world, how it all connects, and how that is kept on the phone. **A design in progress** (4 October 2026): nothing here is built yet. What is decided is in §10; what is still open, in §9. How data is kept today is in [ARCHITECTURE.md](ARCHITECTURE.md) §5–6 and pictured in the *Ayana's data map* page.
 
 Ayana is a new app with no one's data yet (ARCHITECTURE.md §1), so the shape can change freely: no migration, no bridge for older backups.
 
@@ -46,26 +46,31 @@ Study Director (read-only, its `main` branch; its data layer only) keeps six Ind
 
 ## 3. What exists
 
-The kinds of thing in a traveller's world that have an identity of their own. Proposed, with what each replaces today:
+The kinds of thing in a traveller's world that have an identity of their own (decided, §10):
 
-| Kind | What it is | Today |
-|---|---|---|
-| **Journey** | A trip: name, dates, time zone, kind; its landscape if chosen | `trips`, part of `tripWhereabouts` |
-| **Place** | Anywhere: a town, a temple, a café, a homestay, a station. A name, and when known a position and its place in the world's list (PLACES.md) | `places`, and five free-text fields |
-| **Person** | Someone known: name and ways to reach them | `people` |
-| **Thing** | Something of yours, in your library: name, group, essential | `items` |
-| **Carried** | A thing on a journey: its state (need → packed → with me → home), how many, which bag | `tripItems` |
-| **Plan** | Something at a time, a day or several days: dinner, a train, a stay | `itineraryEvents` |
-| **Task** | Something to do: a to-do, something before leaving, or an intention | `workItems` |
-| **Habit** | A rhythm kept on a journey; its **days kept** belong to it | `habits`, `habitCheckIns` |
-| **Money** | One sum: planned (to pay, by a date) or spent (on a day) | `expenses` and `payables` |
-| **Category** | A kind of spending: stay, food, travel | `expenseCategories` |
-| **Document** | A passport, a ticket, a booking | `documents` |
-| **Moment** | Something that happened: you met someone, you went somewhere, or both at once | `encounters` and `placeVisits` |
-| **Note** | The journal: a note, a decision, a reflection, the final reflection; an inbox line is a note not yet given a journey | `journalEntries`, `inboxItems` |
-| **Position** | Where the phone was, when: the latest one now, the trail later | part of `tripWhereabouts` |
+| Kind | What it is | Belongs to | Today |
+|---|---|---|---|
+| **Journey** | A trip: name, dates, time zone, kind; its landscape if chosen | nothing | `trips`, part of `tripWhereabouts` |
+| **Place** | Anywhere: a town, a temple, a café, a homestay, a station. A name; when known, a position and its entry in the atlas (PLACES.md). Shared by every journey: Mango Tree is one place, however often you go | nothing | `places`, and five free-text fields |
+| **Person** | Someone known: name and ways to reach them | nothing | `people` |
+| **Thing** | Something of yours: name, group, essential. A bag is a thing too (below) | nothing | `items` |
+| **Carried** | A thing on a journey: its state (need → packed → with me → home), how many | its journey | `tripItems` |
+| **Plan** | Something at a time, a day or several days: dinner, a train, a stay | its journey | `itineraryEvents` |
+| **Task** | Something to do: a to-do, something before leaving, or an intention | its journey | `workItems` |
+| **Habit** | A rhythm kept on a journey | its journey | `habits` |
+| **Day kept** | A day a habit was kept | its habit | `habitCheckIns` |
+| **Money** | One sum, **planned** (to pay, perhaps by a date) or **spent** (on a day). Paying a planned sum turns it into a spent one: the same record, its state changed. Amounts are always positive; the state says which it is | its journey | `expenses`, `payables` |
+| **Category** | A kind of spending: stay, food, travel | nothing | `expenseCategories` |
+| **Document** | A passport, a ticket, a booking: its number, when it expires | its journey, or nothing when reusable | `documents` |
+| **Moment** | Something that happened: you went somewhere, you met someone, or both. Each is optional: a temple visited alone is a moment *at* a place; meeting Ravi is a moment *with* him; "met Ravi at the temple" is one moment with both. Its words come from what it has | its journey | `encounters`, `placeVisits` |
+| **Note** | The journal: a note, a decision, a reflection, the final reflection. A note with no journey is in the **inbox** | its journey, or nothing | `journalEntries`, `inboxItems` |
+| **File** | A photo, a scan, a PDF: its bytes in OPFS, this record describing them (name, type, size, checksum) | nothing | (new) |
+| **Position** | Where the phone was, when: the latest one now, the trail later | its journey | part of `tripWhereabouts` |
+| **Correction** | A line the + bar read as one kind and you kept as another | nothing | `corrections` |
 
-Three merges are proposed, each to be decided (§9): **Money** (to pay and spent are one sum at two moments), **Moment** ("met Ravi at the temple" is one thing that happened, not a meeting and a visit), and **Note** (an inbox line is a note waiting for a home).
+**A bag is a thing.** Your cabin bag is in your library like your charger. On a journey, a carried thing can be *in* a carried bag, and the bag itself is carried, packed and brought home like anything else. Nothing marks a thing as a bag: it is one because things are in it, so a pouch or a box works the same way.
+
+**The inbox** is where anything goes when it has no home yet. Today it holds lines typed with no journey in view, each sent somewhere by a tap. As notes with no journey, it can later take photos and files too, and the + bar's reader can suggest what each one is (a plan, a thing, a sum) for you to accept or change, so sorting it is a tap. That classifier is later work (LATER.md).
 
 Some things are **not** kinds, because they are worked out: a day (a date), a journey's phase, status, readiness, totals, who is expected, the sky.
 
@@ -73,8 +78,15 @@ Some things are **not** kinds, because they are worked out: a day (a date), a jo
 
 ### Two sorts of relationship
 
-- **Belongs to.** A record that exists only inside something else: a plan, a task, a money sum, a moment, a note, a carried thing, a habit belong to their journey; a day kept belongs to its habit. Deleting the owner deletes them. This is how a journey's records are found together, in one read. A record belongs to one owner at most; your library (things, people, places, categories, reusable documents) belongs to no journey.
-- **Links.** Everything else: a plan *at* a place *with* a person; a sum *for* a plan; a note that *mentions* anything. Links are many-to-many, optional and typed. Each is its own small record (from, role, to), readable from either end, so "everything at the Vittala temple" or "every plan with Meera" is one lookup.
+- **Belongs to** (the third column above): a record that exists only inside something else. A journey's plans, tasks, sums, moments, notes, carried things and habits belong to it; a day kept belongs to its habit. Deleting the owner deletes what belongs to it, and asks first. This is how a journey's records are found together, in one read.
+- **Links:** every other relationship. A plan *at* a place *with* a person; a sum *for* a plan; a note that *mentions* anything. Links are many-to-many and **always optional**. Each is its own small record (from, role, to), readable from either end, so "everything at the Vittala temple" or "every plan with Meera" is one lookup.
+
+### Missing, and deleted
+
+- **Missing information is normal.** Any link may be absent: a plan with no place, a sum with no category, a moment with nobody in it, a person with no place. Every record is whole without its links, and every screen draws it so; when a link is there, it is shown.
+- **Deleting one end deletes only the link, never the other record.** Delete Meera, and the dinner plan stays; it no longer says *with Meera*. Delete the dinner plan, and Meera stays, with her other plans and moments. "No dangling links" means only this: no link is left pointing at a record that is gone, a broken arrow. It never means a record needs its links.
+- **Deleting something used elsewhere says so first:** "Meera is in 3 plans and 2 moments. They stay, without her."
+- **Two links are part of what a record is,** and only these: a carried thing is always *about* its thing (it is that thing, on this journey), and a day kept belongs to its habit. A thing removed from your library leaves the journeys it was on, after asking.
 
 ### The roles
 
@@ -82,39 +94,42 @@ A short, fixed vocabulary, so a link always says what it means:
 
 | Role | From → to | Example |
 |---|---|---|
-| **at** | anything that happens → a place | dinner *at* Mango Tree; spent *at* the market; kept *at* the hotel drawer |
-| **with** | anything that happens → a person | dinner *with* Meera; met *with* Lakshmi; paid *with* Ravi |
-| **about** | a task, a sum, a plan, a carried thing → a thing | buy sunscreen *about* sunscreen; a scarf bought; carried *about* (the thing itself) |
-| **for** | a task, a sum, a document → a plan or a task | book a table *for* dinner; the bill *for* dinner; the ticket *for* the train |
-| **from** | a moment, a sum → the plan it came from | met Meera *from* the dinner plan; spent *from* to pay |
-| **in** | a sum → a category; a carried thing → a bag (a thing); a place → a larger place | taxi *in* travel; the charger *in* the cabin bag; the temple *in* Hampi |
-| **to** | a journey → a place | Hampi & Badami *to* Hampi, *to* Badami |
+| **at** | a plan, task, sum, moment, carried thing or habit → a place | dinner *at* Mango Tree; spent *at* the market; kept *at* the hotel; yoga *at* the beach |
+| **with** | a plan, task, sum, moment or habit → a person | dinner *with* Meera; met Lakshmi; paid *with* Ravi; call the bank *with* Ravi |
+| **about** | a plan, task, sum or carried thing → a thing | buy sunscreen; a scarf bought; the carried charger is *about* the charger |
+| **for** | a task, sum or document → a plan or a task | book a table *for* dinner; the bill *for* dinner; the ticket *for* the train |
+| **from** | a moment → the plan it came from | met Meera *from* the dinner plan |
+| **in** | a sum → a category; a carried thing → a carried bag; a place → a larger place | taxi *in* travel; the charger *in* the cabin bag; the temple *in* Hampi |
+| **to** | a journey → a place | Hampi & Badami *to* Hampi and *to* Badami |
+| **whose** | a document → a person | Meera's passport |
 | **mentions** | a note → anything | "the boulders glow at dusk" *mentions* Hampi |
+| **shows** | a file → anything | a photo *shows* the temple, Meera, the dinner |
 
 ### Who can point at what
 
-| From ↓ · to → | Place | Person | Thing | Plan | Task | Category | Document |
-|---|---|---|---|---|---|---|---|
-| **Journey** | to | | | | | | |
-| **Plan** | at | with | about | | | | |
-| **Task** | at | with | about | for | for | | |
-| **Money** | at | with | about | for · from | for | in | |
-| **Moment** | at | with | | from | | | |
-| **Carried** | at | | about · in | | | | |
-| **Habit** | at | with | | | | | |
-| **Document** | | about (whose) | | for | | | |
-| **Place** | in | | | | | | |
-| **Note** | mentions anything: places, people, things, plans, tasks, sums, moments, documents, other notes | | | | | | |
+| From ↓ · to → | Place | Person | Thing | Plan | Task | Category | Carried | Anything |
+|---|---|---|---|---|---|---|---|---|
+| **Journey** | to | | | | | | | |
+| **Plan** | at | with | about | | | | | |
+| **Task** | at | with | about | for | for | | | |
+| **Money** | at | with | about | for | for | in | | |
+| **Moment** | at | with | | from | | | | |
+| **Carried** | at | | about | | | | in (a bag) | |
+| **Habit** | at | with | | | | | | |
+| **Document** | | whose | | for | | | | |
+| **Place** | in | | | | | | | |
+| **Note** | | | | | | | | mentions |
+| **File** | | | | | | | | shows |
 
-Each cell is a proposal; adding one later is a new row in the vocabulary's rules, not a new store.
+A new cell later is a line in the vocabulary's rules, not a new store.
 
 ### The rules
 
-1. **A link is never required.** Every screen draws a record whole without its links, and draws its links when there are some.
-2. **A link goes when either end goes,** in the same transaction. Nothing ever points at nothing.
+1. **A link is never required,** except the two that are part of what a record is (above).
+2. **Deleting a record deletes its links and what belongs to it, never what it links to,** in one transaction.
 3. **One way to write each thing.** There are no free-text places, people or things inside records. When you type "dinner at Mango Tree", the + bar finds Mango Tree among your places (by spelling, sound and meaning, as it finds things today) or makes it, and links it.
-4. **Links are made where words are read:** the + bar, the forms and the journal all make them from what you write, and you can add, change or remove one by hand.
-5. **Links carry no meaning of their own beyond their role.** Anything that needs more (an amount, a state) belongs on a record.
+4. **Links are made where words are read:** the + bar, the forms and the journal make them from what you write, and you can add, change or remove one by hand.
+5. **A link carries nothing but its role.** Anything that needs more (an amount, a state) belongs on a record.
 
 ## 5. A graph database?
 
@@ -152,6 +167,7 @@ The repositories keep the engine behind one boundary, so moving to SQLite later 
 - **Deleting** a record deletes what belongs to it and every link touching any of them, in one transaction.
 - **Search** (the + bar's index) and the read models stay in memory, rebuilt from the stores.
 - **Corrections** (what the reader learned) are records of their own kind, owned by nothing.
+- **Every record and link** carries when it last changed, and a deletion is remembered (which record, when) for combining checkpoints from several devices later (§8).
 
 ## 7. Every place data lives
 
@@ -170,36 +186,45 @@ One registry, checked by a test (Study Director's lesson), naming every surface 
 
 ## 8. What it leaves room for
 
-- **The trail and geotags (PLACES.md §7–8):** positions are records owned by their journey; a geotag is an *at* link to a place made from a position.
-- **The world's places (PLACES.md §4):** a place record can hold the id of its entry in the world file, so "Hampi" the place you went is also Hampi on the map. The world file's list is called **the atlas**, so *places* keeps meaning the places you have been.
-- **Photos and documents' scans:** bytes in OPFS, a record describing each, links from it like any other record.
-- **More than one device, someday:** ids made on any device never collide, every record and link knows when it changed, so two copies can be merged record by record. Deletion marks would be added then.
-- **New kinds and new roles** are a new schema and a new line in the vocabulary, with no new store.
+- **Several devices** (decided, §10), as Study Director does it: each device saves checkpoints of the whole data set, and another device brings one in and combines it with its own. For that, from the start: ids made on any device never collide; every record and link knows when it last changed; a deletion is remembered (which record, when) so combining knows *deleted there* from *never seen here*. Fewer checkpoints than Study Director's fifteen may do; how many is decided when sync is built.
+- **Photos, scans and PDFs** (decided, §10): bytes in OPFS, a file record describing each, written only once read back and checked; linked to anything with *shows*, or a document's own file.
+- **The trail and geotags (PLACES.md §7–8):** positions belong to their journey; a geotag is an *at* link to a place made from a position.
+- **The world's places (PLACES.md §4):** a place can hold the id of its entry in the world file, so the Hampi you went to is also Hampi on the map. The world file's list is called **the atlas**, so *places* keeps meaning the places you have been.
+- **The inbox, sorted for you:** the reader suggests a kind for each line, photo or file; you accept or change it.
+- **New kinds and new roles** are a new schema and a line in the vocabulary, with no new store.
 - **A place's page, a person's page, a thing's history** are each one lookup in `links`.
+- **SQLite on OPFS,** much later, once the IndexedDB shape has matured, if a need appears (full-text search over years of journals). Not before.
 
 ## 9. Open questions
 
-1. **Money:** one sum, planned or spent, instead of *to pay* and *spending*?
-2. **Moments:** one record for what happened (met, went, both), instead of meetings and visits?
-3. **Inbox:** a note without a journey, or its own kind?
-4. **Places shared across journeys:** is Mango Tree the same place on every journey to Hampi (proposed: yes)?
-5. **Bags:** is a bag a thing (proposed: yes, with carried things *in* it)?
-6. **Intentions:** a kind of task (as now), or their own kind?
-7. **The roles and the matrix (§4):** what is missing, and what should not be allowed?
-8. **Which settings travel with backups,** and which stay on this phone?
-9. **Photos:** to plan for now, or later?
-10. **Several devices:** ever, or never?
+1. **The roles and the table (§4):** anything missing, or anything that should not be allowed?
+2. **Intentions:** a kind of task (as now, proposed), or their own kind?
+3. **Money other than spending:** a refund, money received, a debt someone owes you. Not now; a direction on money when it is wanted.
 
 ## 10. Decisions
 
-None yet.
+Agreed on 4 October 2026, or defaults taken where the answer was left to judgement (marked *default*):
+
+- **From Study Director, taken:** one registry of every storage surface, checked by a test; a versioned schema and codec per kind of record; preferences in the database, travelling with backups, with a disposable copy in localStorage only for the first paint, and device-only choices (tips seen, location asked and on) staying in localStorage, as Study Director does; file bytes in OPFS with their description in IndexedDB. Its mistakes (§2) are avoided.
+- **A graph, kept in IndexedDB,** in three stores: `records`, `links`, `settings` (§6). One `records` store for every kind is deliberate: a journey opens in one read, and a link can point at any record. IndexedDB does not check links itself; the one write path does (§4's rules), so nothing can be written around it.
+- **Links are optional,** and deleting a record never deletes what it links to (§4).
+- **One way to write each thing:** no free-text places, people or things in any record.
+- **Money** is one kind, planned or spent, told apart by its state, not by a sign.
+- **Moment** is one kind for what happened: at a place, with people, both, or (as a note of something done) neither.
+- **The inbox** is notes with no journey; a classifier for it comes later.
+- **Places are shared** across journeys, and a place can be *in* a larger place (*default*).
+- **A bag is a thing;** carried things can be *in* a carried bag.
+- **Photos, scans and PDFs** are planned for now, built later (LATER.md).
+- **Ayana will sync between devices,** by checkpoints as Study Director does; ids, change times and remembered deletions are in the shape from the start, the sync itself later.
+- **Ids** are UUID version 7 (*default*).
+- **SQLite on OPFS** is a much later question, after the IndexedDB shape has matured.
 
 ## 11. Order of work
 
-1. **Agree what exists and how it connects** (§3, §4, §9): this discussion.
+1. **Agree what exists and how it connects** (§3, §4, §9).
 2. **Agree the shape** (§6, §7): stores, ids, codecs, the surface registry.
 3. **Build the data layer anew** behind the same services, with nothing to migrate.
-4. **Move each part onto it:** things, plans, money, people and places, the journal, rhythm, the sky; the + bar making links as it reads.
+4. **Move each part onto it:** things, plans, money, people and places, moments, the journal, rhythm, the sky; the + bar making links as it reads.
 5. **Show the web:** a place's page, a person's page, what a note mentions.
 
 Then PLACES.md's world file (the hero's stage 6), on the new shape.
