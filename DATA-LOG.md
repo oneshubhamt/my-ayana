@@ -127,7 +127,7 @@ All on 4 October 2026, in conversation with the owner:
 - LATER.md consolidated: grouped by area, each item saying only what is left, duplicates merged, what moved into the programme pointed to.
 - DATA.md rewritten as a clean specification: each decision stated once where it belongs, defaults in one list (DATA.md §11), the reasoning moved here. OMEGA-2.md trimmed to the reader's side.
 - Study Director read for preferences, files and photo sizes; OPFS checked in Chromium.
-- OMEGA.md: Ω's programme (PARSER.md Part 5 on `claude/experimental-parser`, commit `8f77cc3`) copied onto this branch, its opening formulas repaired (backslashes lost in the original), with a note that Ω0's sort list is superseded by DATA.md §5; the original kept verbatim in old-docs/.
+- OMEGA.md: Ω's programme (PARSER.md Part 5 on `claude/experimental-parser`, commit `8f77cc3`) copied onto this branch, its opening formulas repaired (backslashes lost in the original), with a note that Ω0's sort list is superseded by DATA.md §5; a copy, with the same corrections, kept in old-docs/.
 
 ### Phase 1: the regression net (4 October 2026)
 

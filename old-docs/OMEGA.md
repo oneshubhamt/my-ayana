@@ -6,22 +6,22 @@ Ayana Ω has one end goal: **materially better natural-language understanding in
 
 The working conception changes from:
 
-[
-	ext{words} ightarrow 	ext{candidate pieces} ightarrow 	ext{weighted paths} ightarrow argmin
-]
+\[
+\text{words} \rightarrow \text{candidate pieces} \rightarrow \text{weighted paths} \rightarrow \arg\min
+\]
 
 to:
 
-[
-	ext{words}
-ightarrow 	ext{local observations}
-ightarrow 	ext{local semantic possibilities}
-ightarrow 	ext{typed composition}
-ightarrow 	ext{compatibility and gluing}
-ightarrow 	ext{global semantic sections}
-ightarrow 	ext{stability and uncertainty}
-ightarrow 	ext{executable Ayana meaning}.
-]
+\[
+\text{words}
+\rightarrow \text{local observations}
+\rightarrow \text{local semantic possibilities}
+\rightarrow \text{typed composition}
+\rightarrow \text{compatibility and gluing}
+\rightarrow \text{global semantic sections}
+\rightarrow \text{stability and uncertainty}
+\rightarrow \text{executable Ayana meaning}.
+\]
 
 Practical Dijkstra is not discarded. Its scanner, language knowledge, record matching and tropical/min-plus inference are assets. Ω must reuse or generalise what is genuinely useful rather than rewriting working code merely to look new.
 
