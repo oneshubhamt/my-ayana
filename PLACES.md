@@ -160,6 +160,8 @@ These are orders of magnitude. The build measures the real sizes before anything
 
 ## 7. The trail
 
+How the trail is kept (one record per journey per day, its points packed together) is in [DATA.md](DATA.md) §3, *Where*.
+
 **Why:** a journey keeps only its latest position, which is all the hero needs ([HERO.md §5](HERO.md#5-knowing-where)). A line on the map needs points along the way. Built after the map's first version.
 
 **What a web app can know:** the position can be read only while Ayana is open. There is no tracking in the background, so the trail is made from what can honestly be known:
@@ -178,6 +180,8 @@ These are orders of magnitude. The build measures the real sizes before anything
 - *Forget where journeys have been* (Settings → Location) deletes it all.
 
 ## 8. Geotags, people and places
+
+How geotags are kept (a position on the note, sum or moment, named from the place list) is in [DATA.md](DATA.md) §3, *Where*.
 
 Later, each as its own decision, built on the same position and the same place list:
 - **Geotags:** where a note was written and where money was spent, named from the place list (*near Hosapete*).
