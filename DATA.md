@@ -1,5 +1,7 @@
 # Ayana — Data
 
+> **The red line: no regression.** Nothing Ayana does today may be lost, weakened or made harder by this work: no feature, no behaviour, no detail a record can hold, no speed, no way of opening the app. Every field and feature kept today is listed in §12 with where it goes in the new shape, and the existing tests must pass unchanged in what they check before any part moves over. The one exception, made by the owner: backups may be switched off while the data layer is rebuilt, since no one's data exists yet (§9).
+
 How Ayana's data should be shaped: what exists in a traveller's world, how it all connects, and how that is kept on the phone. **A design in progress** (4 October 2026): nothing here is built yet. What is decided is in §10; what is still open, in §9. How data is kept today is in [ARCHITECTURE.md](ARCHITECTURE.md) §5–6 and pictured in [*Ayana's data map*](https://claude.ai/artifact/Wb85N2EmQByuuo3WxhobTn). The work goes on in its own branch, `claude/funny-shannon-npjaz1`, and is merged into the app's branch when done.
 
 Ayana is a new app with no one's data yet (ARCHITECTURE.md §1), so the shape can change freely: no migration, no bridge for older backups.
@@ -17,6 +19,7 @@ Ayana is a new app with no one's data yet (ARCHITECTURE.md §1), so the shape ca
 9. [Open questions](#9-open-questions)
 10. [Decisions](#10-decisions)
 11. [Order of work](#11-order-of-work)
+12. [What is kept today, and where it goes](#12-what-is-kept-today-and-where-it-goes)
 
 ## 1. The aim
 
@@ -27,6 +30,9 @@ The measure is **CLEER**: clean, lean, efficient, elegant and reliable.
 - **Nothing breaks when a link is missing.** A relationship is always welcome and never required: a plan with no place, a note that mentions nobody, a spending with no category are whole as they are.
 - **Minimal and lasting.** As few kinds of record and stores as the world needs; room for what comes later (the trail, geotags, photos, perhaps several devices) without reshaping again.
 - **Fast and robust.** A journey opens in one read; every write is all or nothing; every record is checked when it is read; nothing derived is ever stored.
+- **Never a form.** Almost everything is optional: each kind needs only what makes it that thing (below), and every other detail can be left empty. Rarely wanted details (how a sum was paid, the exact spot a thing was left) sit behind a tap, shown only to those who want them. People record what matters to them, and nothing more is asked.
+
+**What each kind needs, and nothing more:** a journey, a place, a person, a thing, a group or a category: a name. An intent: what it is. A sum or a budget: an amount. A document: what it is. A note: words or a file. A moment: one of a place, a person, a thing or words. A carried thing: its thing. A file: its bytes. Everything else, dates included, is optional (*default* for a journey's dates, which are required today: a journey can now be kept before it is dated, and what needs dates says so).
 
 ### What the app asks of its data
 
@@ -58,26 +64,33 @@ Study Director (read-only, its `main` branch; its data layer only) keeps six Ind
 - **Machinery for problems Ayana does not have.** Leases, scrubs, journals and reconciliation exist for incremental backups to Google Drive and a device folder, kept by several devices. Ayana keeps none of that and should not carry its weight until it does.
 - **Documents too large to query across.** A day holds its tasks inside it, so "every task in this area" means reading every day; a derived store of summaries was added to make up for it.
 
+**How Study Director does the parts Ayana takes** (read from its code, 4 October 2026):
+- **Preferences, in three tiers.** *Portable* preferences (name, theme, presentation, sounds, reminders) are one typed, versioned record (`PortablePreferences.v2`) in IndexedDB, checked by its codec and carried by backups. *Startup mirrors* (theme, presentation, font size) are disposable copies in localStorage for the first paint, repaired from the portable record once it is read; a contract test fails if a mirror is ever treated as the real value. *Device-only* choices (keep the screen awake, the install notice seen, system alerts) stay in localStorage. Ayana does the same, with one refinement: each setting is its own entry with its own change stamp (§6), so two devices changing different settings both keep their change when combined, where one record with one stamp would keep only the later.
+- **Files.** Bytes in OPFS, one file per attachment with an opaque name; the description in IndexedDB (type, size, name, SHA-256); the type is read from the file's own first bytes, never trusted from its name. Images: PNG, JPEG, GIF, WebP, AVIF; and PDF. An image is kept as it is unless it is larger than 4,096 px on a side or 12 megapixels, when a worker scales it down; an image may be up to 12 MiB. **When `index.html` is opened directly as a file, it refuses attachments** and says to use its launcher or hosted address, because browsers do not allow OPFS there (checked for Ayana in Chromium on 4 October 2026: opened as a file, IndexedDB works and OPFS is refused; on `localhost`, both work).
+- **Backups** are a large subsystem of their own (chunked, compressed, optionally encrypted, with files). Ayana adopts it later, adapted (§9).
+
+**Reusing it.** Study Director's methods are reused freely. Its code may also be copied and adapted where that is the cleanest path (its storage registry and test, its codecs, its OPFS file store, its preference mirrors, later its backups), with its copyright holders' agreement: its licence is source-available, all rights reserved, not open source. Its machinery for problems Ayana does not have stays behind.
+
 ## 3. What exists
 
 The kinds of thing in a traveller's world that have an identity of their own (decided, §10):
 
 | Kind | What it is | Belongs to | Today |
 |---|---|---|---|
-| **Journey** | A trip: name, dates, time zone, kind, home currency; its landscape if chosen | nothing | `trips`, `tripMoneySettings`, part of `tripWhereabouts` |
+| **Journey** | A trip: name, dates, time zone, kind (short or long stay), home currency; its landscape if chosen. A side trip can be *in* a longer journey (below) | nothing | `trips`, `tripMoneySettings`, part of `tripWhereabouts` |
 | **Place** | Anywhere: a town, a temple, a café, a homestay, a station. A name and other names; when known, a position and its entry in the atlas (PLACES.md). Shared by every journey: Mango Tree is one place, however often you go | nothing | `places`, and five free-text fields |
-| **Person** | Someone known: name, other names, and ways to reach them | nothing | `people` |
+| **Person** | Someone known: name, other names, ways to reach them (phone, email, another contact, a link), a note | nothing | `people` |
 | **Thing** | Something of yours: name, other names, essential, how many by default. A bag is a thing too (below) | nothing | `items` |
-| **Group** | A group of things: Toiletries, Electronics, your own "Pantry". A record, so renaming it is one change | nothing | a name on each thing (`items.category`) |
-| **Carried** | A thing on a journey: its state (need → packed → with me → home), how many, maybe, still to get; where exactly, when it is left somewhere ("desk") | its journey | `tripItems` |
+| **Group** | A heading your things are sorted under: Toiletries, Electronics, your own "Pantry"; one of the spread's pouches. It sorts your list; it is not a bag (below). A record, so renaming it is one change | nothing | a name on each thing (`items.category`) |
+| **Carried** | A thing on a journey: its state (need → packed → with me → home), how many, maybe, still to get, got on the journey, its place in the written list, a note; the exact spot it was left ("desk"), behind a tap | its journey | `tripItems` |
 | **Intent** | Anything you mean to do: a plan, a to-do, something before leaving, an intention, a habit. One kind, told apart by its facets (below) | its journey, or nothing | `itineraryEvents`, `workItems`, `habits` |
 | **Kept** | One time a repeating intent was kept: when, and how much if it counts | its intent | `habitCheckIns` |
 | **Money** | One sum, going **out** (spending, paying) or **in** (received, a refund), and **planned** (to pay or to receive, perhaps by a date) or **done** (on a day). Paying a planned sum makes it done: the same record, its state changed. Amounts are always positive, each in its own currency (§4, *Values*); direction and state say what it is. How it was paid (cash, card, UPI) is a value, picked from those used before. Money in is the rarer case and stays quiet in the app | its journey, or nothing | `expenses`, `payables` |
 | **Budget** | How much you mean to spend: on a journey, or over a span (a month), in all or *in* one category | its journey, or nothing (with a span) | `tripMoneySettings.budgetAmount`, `categoryBudgets` |
 | **Category** | A kind of spending: stay, food, travel | nothing | `expenseCategories` |
-| **Document** | A passport, a ticket, a booking: its number, when it expires. Kept once, where it belongs (below) | its journey, or nothing (the library) | `documents` |
-| **Moment** | Something that happened: you went somewhere, you met someone, or both. Each is optional: a temple visited alone is a moment *at* a place; meeting Ravi is a moment *with* him; "met Ravi at the temple" is one moment with both. Its words come from what it has | its journey | `encounters`, `placeVisits` |
-| **Note** | The journal: a note, a decision, a reflection, the final reflection; or a line kept before anyone knows what it is | its journey, or nothing | `journalEntries`, `inboxItems` |
+| **Document** | A passport, a ticket, a booking, insurance, a visa: what it is, its number, a link, when it expires, a note; its photos and PDFs. Kept once, where it belongs (below) | its journey, or nothing (the library) | `documents` |
+| **Moment** | Something that happened, as an intent is something you mean to do: you went somewhere, you met someone, something befell a thing (lost, broken, given), or a mix. Each is optional: a temple visited alone is a moment *at* a place; meeting Ravi is a moment *with* him; "met Ravi at the temple" is one moment with both. Its words come from what it has | its journey | `encounters`, `placeVisits` |
+| **Note** | The journal: a note, a decision, a reflection, the final reflection; or a line kept before anyone knows what it is. One note can be a long journal written over many days and places (below); it can be pinned to today or kept important until a day | its journey, or nothing | `journalEntries`, `inboxItems` |
 | **File** | A photo, a scan, a PDF: its bytes in OPFS, this record describing them (name, type, size, checksum) (below) | the record it was added to (a document, a note, a journey), or nothing | (new) |
 | **Trail** | One day of where the phone was on a journey: its points, packed together (below) | its journey | part of `tripWhereabouts` |
 
@@ -85,16 +98,23 @@ The kinds of thing in a traveller's world that have an identity of their own (de
 
 **Names.** A person, a place or a thing has one name and may have other names it goes by ("Ravi", "Ravi bhaiya"; "Mango Tree", "the Mango Tree café"). The reader finds it by any of them, and a name typed for the first time can be added to one you already keep rather than making a second record (§4, *Identity*).
 
+**Roaming, and side trips.** Going to Hampi, Badami and Aihole on one trip is **one journey**: it goes *to* each place, its stay plans say which days are where (and so the order), and its trail draws the way between. A **side trip** is different: a journey of its own (its own things to pack, money, sky) taken from inside a longer one, such as a weekend in Hampi during six months in Bangalore. It is a journey *in* the longer journey (§4). Each keeps its own records; the longer journey's screens can include its side trips, worked out, never copied, and the sky follows the journey under way that is innermost.
+
+**A long note.** A note is not one day's entry: a journal can be one long note, written over many days and places and added to again and again. Each time it is written in is kept on it (when, and where the phone was if location is on): so it shows on each day it was written, and in the sky of memories on those days (HERO.md §11). Nothing about a note's place is ever asked: where it was written comes from the phone, when location is on, or not at all.
+
+**Money and budgets.** A budget is not a sum: it is a limit set over many sums, never itself spent or paid. Folded into money, every total and every "still to pay" would have to step around it, so it stays a small kind of its own beside money and categories. Like today, a sum's category is guessed from its words when it is read ("₹450 taxi" goes in travel); learning your own choices so spends sort themselves better is later work, kept small, and never a budget-tracking app (LATER.md). How a sum was paid is kept only if you want it, behind a tap.
+
 ### The intent
 
 Everything you mean to do is one kind of record. What the app calls it, and where it shows it, follow from its facets, all optional:
 
 | Facet | Values | What it makes it |
 |---|---|---|
-| **When** | none; by a day; before leaving; at a time; on a day; over several days | none: a **to-do**. By a day, or before leaving: a to-do with a deadline. At a time, on a day or over days: a **plan**, on the calendar. *Before leaving* points at its journey's start rather than copying the date, so moving the journey moves it |
+| **When** | none; by a day (or a time on it); before leaving; at a time; on a day; over several days | none: a **to-do**. By a day, or before leaving: a to-do with a deadline. At a time, on a day or over days: a **plan**, on the calendar. *Before leaving* points at its journey's start rather than copying the date, so moving the journey moves it |
 | **Repeats** | a schedule or a quota (below) | a **habit**, in Rhythm, with each time kept |
 | **End** | an action (the default), or an end state | an end state is an **intention**: reached or not, rather than done |
 | **Done** | not yet; done (when); for a repeating intent, its times kept | |
+| **Important** | marked important, or not | shown first, as today's important to-dos are |
 | **Reminder** | before its time, by how long | |
 
 Nothing is ever converted: giving a to-do a time puts it on the calendar, making it repeat puts it in Rhythm, and taking either away puts it back. Its links (§4) say where, with whom, about what and for what, whatever it is called. Packing stays apart: a carried thing is a thing's state on a journey, not an action.
@@ -105,7 +125,7 @@ Nothing is ever converted: giving a to-do a time puts it on the calendar, making
   - **How often:** every N days, weeks or months; on chosen weekdays ("Mondays and Thursdays"); on dates of the month; every alternate day.
   - **Within a day:** at given times ("8 am and 8 pm"), or every N hours between two times ("water every 2 hours, 9 to 6").
   - Its form follows the calendar standard's repeat rule (RFC 5545's `RRULE`), the part of it Ayana needs, so it is well defined and well tested elsewhere.
-- **A quota** names how many times in a span, kept whenever it suits: "8 glasses a day", "3 times a week", "twice a day".
+- **A quota** names how many times in a span, kept whenever it suits: "8 glasses a day", "3 times a week", "twice a day"; or no count at all, kept whenever it suits (today's *flexible* habit).
 
 Either can have:
 - **For how long:** from a day, until a day, or for a number of times ("daily for 21 days"); within its journey unless it says otherwise, or for as long as you keep it when it has no journey.
@@ -113,13 +133,16 @@ Either can have:
 
 Each time it is kept is a **kept** record (when, and how much if it counts), so several in a day are as natural as one in a week. What is due, what was kept and how a rhythm holds are worked out from the rule and the kept records, never stored: a schedule's due times are counted out from the rule; a quota's progress is the kept records counted in the current span.
 
-**A bag is a thing.** Your cabin bag is in your library like your charger. On a journey, a carried thing can be *in* a carried bag, and the bag itself is carried, packed and brought home like anything else. Nothing marks a thing as a bag: it is one because things are in it, so a pouch or a box works the same way.
+**A bag is a thing.** Your cabin bag is in your library like your charger. On a journey, a carried thing can be *in* a carried bag, and the bag itself is carried, packed and brought home like anything else. Nothing marks a thing as a bag: it is one because things are in it, so a pouch or a box works the same way, and a pouch can be in a backpack (never in itself, or in something inside it).
+
+**A group is not a bag.** A group is a heading your things are sorted under in your library and on the page: the charger is under *Electronics*. A bag holds things on a journey: the charger is *in* the cabin bag. The charger has one group, and on this journey sits in one bag; a group holds any number of things, and so does a bag. Today a group is only a name written on each thing, so renaming *Toiletries* means rewriting every thing under it, and two spellings make two groups; as a record, a group is renamed once (the lesson in §2).
 
 **The inbox** is a place to drop anything, of any kind, to sort later: a line not yet understood, a plan, a sum, a thing, a person, a photo, a PDF. It is not a kind of record but a mark any record can carry: **waiting to be sorted**. So an intent or a sum can be in the inbox (dropped there to sort later) or simply belong to no journey (whole as it is): the mark tells them apart, not the missing journey.
 
 - **What goes in:** anything kept with no journey in view, unless it already has its home (a person you add goes to your people, as now); anything you send there yourself; a file added with nothing around it. A line not yet understood is kept as a note with its words.
 - **Sorting** gives it a home (a journey, or none), confirms or changes what it is, and takes the mark off, as one action with an Undo. Changing what it is (the note "pay the guide 800" becoming a sum) reads its words again as the kind you choose; the new record takes its place, keeps its links where the new kind allows them, and the line is kept as an observation.
 - **Later,** the + bar's reader suggests what each one is (a plan, a thing, a sum) for you to accept or change, so sorting is a tap. That classifier is later work (LATER.md).
+- **Easy to reach:** the inbox becomes one of the shortcut's choices beside *Things*, *People & places* and *Journal & rhythm*, as well as Home's card when something waits and the link in Settings, as today (LATER.md).
 
 Some things are **not** kinds, because they are worked out: a day (a date), a journey's phase, status, readiness, totals, who is expected, the sky, the latest position and where you stayed (from the trail), the places you have been (from moments, notes and sums at them, and the trail).
 
@@ -132,16 +155,24 @@ Today *where* is written six ways, and *places* will mean two things (§1; [*Aya
 | A place visited; a meeting's place | A moment *at* a place |
 | A plan's location | An intent *at* a place |
 | A spending's place | A sum *at* a place |
-| Where a thing is kept | A carried thing *at* a place, *with* a person, or *in* a bag; the exact spot ("desk", "reception") a short value on it, so drawers and counters never become places |
+| Where a thing is kept | A carried thing *at* a place, *with* a person, or *in* a bag, each optional; the exact spot ("desk", "reception") a short value on it, behind a tap, so drawers and counters never become places |
 | A journey's position (`tripWhereabouts`) | The journey's **trail** |
-| (new) Where a note was written, a sum spent, a moment happened | A **position** value on it, its geotag (PLACES.md §8) |
+| (new) Where a note was written, a sum spent, a moment happened | A **position** on it, its geotag (PLACES.md §8): one for a sum or a moment, where it was kept; one for each time a note was written in (*A long note*) |
 | (new) The world's places, in the world file | **The atlas**; a place of yours can hold its atlas id |
 
 - **A place** is one you know: a name, other names, a position when known, its atlas id when it matches, and *in* one larger place, so places form a tree (the temple in Hampi in Karnataka).
-- **The trail** (PLACES.md §7) is kept as **one record per journey per day**, holding that day's points packed together (when, latitude, longitude, accuracy: about 16 bytes a point, as PLACES.md budgets). A record for each point would cost ten times as much. Points are facts, never edited, so combining two devices' trails is putting their points together. The latest position is the last point, and where you stayed (the map's rings) is worked out from the points; neither is stored. *Forget where journeys have been* deletes the trail records.
+- **The trail** (PLACES.md §7) is kept as **one record per journey per day**, holding that day's points packed together (when, latitude, longitude, accuracy: about 16 bytes a point, as PLACES.md budgets). A record for each point would cost ten times as much. Points are facts, never edited, so combining two devices' trails is putting their points together. The latest position is the last point, and where you stayed (the map's rings) is worked out from the points; neither is stored. Checked for what could go wrong:
+  - **Two devices, the same day:** a day's record has an id made from its journey and day, so both devices write the same record, and combining joins their points rather than keeping one device's (the one exception to "the latest change wins", §6).
+  - **Which day:** the day is the UTC date of its points, so a day never depends on a time zone crossed mid-flight; "a day's trail" in local time is worked out from the points, and may read two records.
+  - **A long day of travel:** 500 km in a day is a few hundred points, a few KB. A day's record is capped (a set number of points, measured when built) and a second one is started beyond it.
+  - **Two tabs:** adding a point reads and rewrites the day's record in one transaction, so two tabs never lose each other's points.
+  - **Two journeys under way** (a side trip inside a long stay): a point goes to the innermost.
+  - **Forgetting:** *Forget this journey's trail* in a journey, and *Forget where journeys have been* in Settings, delete the trail records.
 - **A geotag** keeps the position itself, and its name (*near Hosapete*) is worked out from the atlas, never stored. A link *at* one of your places is made only when you name one, or when the reader suggests one of yours nearby and you accept it, so places are never made behind your back.
 - **The order of a journey's places** comes from the days of its plans and stays, not from the links, which carry nothing but their role.
 - **The map** draws a journey from its trail, and places it by the places it goes *to* when there is no trail yet (PLACES.md §6).
+
+**The atlas** is the world file of PLACES.md (land facts in 5 km squares, the world's places, the zone cities, later the map's shapes): about 2 MB for the whole world, and later region files of 100–300 KB each at 1 km for the regions your journeys go to (PLACES.md §9; the whole world at 1 km, 10–40 MB, is not planned). Its nature decides its home: it is the same for everyone, never edited, binary, read a square or a place at a time, and fetched again if lost. That is what OPFS is for: large binary files read in parts without loading them whole, kept across sessions, outside your data and its backups. So **the atlas lives in OPFS** (`atlas/`), copied there from the app's files on first use, and region files are kept there as they arrive. When Ayana is opened directly from `index.html`, where browsers refuse OPFS, it is read from the app's files into memory instead, as the word meanings are today, so the hero's land keeps working however Ayana is opened (no regression). Its exact contents and sizes are measured when it is built (the hero's stage 6).
 
 ### Documents and files
 
@@ -149,15 +180,18 @@ Today *where* is written six ways, and *places* will mean two things (§1; [*Aya
 - **A library document** (a passport, insurance, a licence, a visa used on several trips) belongs to nothing. A journey that needs it points at it: the journey *uses* it. Deleting the journey deletes only that link.
 - **A journey's document** (a ticket, a booking) belongs to its journey and goes with it.
 - **Making a journey's document reusable** is one action: it moves to the library, and the journey keeps a *uses* link to it. Today's `reusable` flag goes: who it belongs to says it.
-- A document is *whose* (Meera's passport), *for* a plan (the ticket for the train), *at* a place (the booking for the homestay); when it expires is a value, and a reminder of it is worked out.
+- A document is *whose* (Meera's passport), *for* a plan (the ticket for the train), *at* a place (the booking for the homestay); an intent can be *about* it ("renew the passport"); when it expires is a value, and a reminder of it is worked out.
 
-**Photos, scans and PDFs, as Study Director keeps them:**
+**Photos, scans and PDFs, as Study Director keeps them** (§2):
+- **What can be kept:** photos and pictures (JPEG, PNG, WebP, AVIF, GIF) and PDFs: a photo you took of a ticket or a passport, a screenshot, a PDF you saved. The type is read from the file's own first bytes, never from its name. An iPhone's camera writes HEIC, which most browsers cannot show; iOS usually hands a browser a JPEG when a photo is picked, and a HEIC that arrives as it is will be refused with a clear word until browsers can show it. Other formats (a Wallet pass, an email) are not kept; a PDF or a screenshot of them is.
 - **The bytes go to OPFS, their description to IndexedDB:** a file record with its name, type, size, checksum (SHA-256), and for an image its width and height. The bytes are saved first, read back and checked against the checksum, and only then is the record written. A record never points at bytes that are not there.
+- **Photo size, as Study Director:** a photo is kept as it is, unless it is larger than 4,096 px on a side or 12 megapixels, when it is scaled down to fit in a background worker; an image may be up to 12 MiB, a PDF more (its limit set when built).
 - **A file belongs to the record it was added to:** a passport's scans to the passport, a ticket's PDF to the ticket, a photo to its note or its journey. Deleting the record deletes its files, after asking. A file added with nothing around it waits in the inbox.
 - **A file can also *show* anything:** the temple, Meera, the dinner. A receipt shows its sum.
 - **Thumbnails are worked out** and kept in a cache that can be rebuilt (§7).
 - **Nothing is left behind:** bytes in OPFS that no record names are removed, and a record whose bytes are missing says so rather than breaking.
-- Whether OPFS can be used when Ayana is opened from `index.html` with no server, how backups carry files, and whether a photo is kept whole or resized, are open (§9).
+- **Files need Ayana served,** from `localhost` or its own site, as Study Director's do: browsers refuse OPFS when `index.html` is opened directly (§2). There, adding a file says so plainly, and everything else works as it does today. Files are new, so nothing is lost (no regression). The browser tests that touch files run on `localhost`.
+- **Backups with files** come with Study Director's backup subsystem, adopted later (§9).
 
 ## 4. How it connects
 
@@ -175,46 +209,48 @@ Today *where* is written six ways, and *places* will mean two things (§1; [*Aya
 
 ### The roles
 
-A short, fixed vocabulary, so a link always says what it means. Each role also says **how many** links of it one record may have; any number of records may point at the same one (many plans at Mango Tree). Reviewed on 4 October 2026 against every field the app keeps today and against how people travel; what the review added is marked *new*, and the whole table is to be confirmed (§9):
+A short, fixed vocabulary, so a link always says what it means. Each role also says **how many** links of it one record may have. **How many is counted from the record that points:** the charger is *with* at most one person, while Ravi can have any number of your things; a follow-up comes *from* at most one meeting, while one meeting can lead to any number of follow-ups. Any number of records may point at the same one (many plans at Mango Tree). Reviewed on 4 October 2026 against every field the app keeps today and against how people travel, then amended with the owner; added roles and uses are marked *new*:
 
 | Role | From → to | How many from one record | Example |
 |---|---|---|---|
-| **at** | an intent, sum, moment, carried thing, note or document → a place; a person → where they live | at most one | dinner *at* Mango Tree; spent *at* the market; the charger left *at* the homestay; written *at* the fort (*new*); the booking *at* the homestay (*new*); Meera, *at* Bangalore (*new*) |
-| **with** | an intent, sum or moment → a person; a journey → who travels with you; a carried thing → who has it | any; a carried thing at most one | dinner *with* Meera; met Lakshmi; owe Ravi 500; Goa *with* Meera and Ravi (*new*); the charger is *with* Ravi (*new*) |
-| **about** | an intent, sum, moment or carried thing → a thing | any; a carried thing exactly one | buy sunscreen; a scarf bought; lost my sunglasses (*new*); the carried charger is *about* the charger |
+| **at** | an intent, sum, moment, carried thing or document → a place; a person → where they live | at most one | dinner *at* Mango Tree; spent *at* the market; the charger left *at* the homestay; the booking *at* the homestay (*new*); Meera, *at* Bangalore (*new*) |
+| **with** | an intent, sum or moment → a person; a journey → who travels with you; a carried thing → who has it | any; a carried thing at most one (a person can have any number of things) | dinner *with* Meera; met Lakshmi; owe Ravi 500; Goa *with* Meera and Ravi (*new*); the charger is *with* Ravi (*new*) |
+| **about** | an intent, sum, moment or carried thing → a thing; an intent or sum → a document | any; a carried thing exactly one | buy sunscreen; a scarf bought; lost my sunglasses (*new*); renew the passport (*new*); the visa fee (*new*); the carried charger is *about* the charger |
 | **for** | an intent, sum or document → an intent; a sum → a sum | at most one | book a table *for* dinner; the bill *for* dinner; the ticket *for* the train; the refund *for* the cancelled ticket (*new*) |
 | **from** | a moment → the intent it came from; an intent → the moment it came from | at most one | met Meera *from* the dinner plan; follow up with Lakshmi *from* meeting her (*new*) |
-| **in** | a sum or budget → a category; a thing → its group; a carried thing → a carried bag; a place → a larger place | at most one | taxi *in* travel; ₹5,000 for food (*new*); the charger *in* Electronics (*new*); the charger *in* the cabin bag; the temple *in* Hampi |
+| **in** | a sum or budget → a category; a thing → its group; a carried thing → a carried bag; a place → a larger place; a journey → the longer journey it is a side trip of | at most one | taxi *in* travel; ₹5,000 for food (*new*); the charger *in* Electronics (*new*); the charger *in* the cabin bag; the temple *in* Hampi; Hampi weekend *in* Bangalore stay (*new*) |
 | **to** | a journey → a place | any | Hampi & Badami *to* Hampi and *to* Badami |
 | **uses** | a journey → a library document (*new*) | any | Goa *uses* my passport |
 | **whose** | a document → a person | at most one | Meera's passport |
+| **knows** | a person → a person (*new*) | any | Meera *knows* Arjun; how (her husband, a colleague) is a few words in the person's note |
 | **mentions** | a note → anything | any | "the boulders glow at dusk" *mentions* Hampi |
 | **shows** | a file → anything | any | a photo *shows* the temple, Meera, the dinner; a receipt *shows* its sum |
 
-*At most one* serves the data and the reader alike. A place is in one larger place, so places form a tree, and "everything in Karnataka" is a walk down it. "Put the charger in the day bag" must take it out of the cabin bag, and the schema says so rather than a rule written for that line.
+*At most one* serves the data and the reader alike. A place is in one larger place, so places form a tree, and "everything in Karnataka" is a walk down it. "Put the charger in the day bag" must take it out of the cabin bag, and the schema says so rather than a rule written for that line. *In* never makes a loop: a bag is never in itself or in something inside it, nor a place, nor a journey.
+
+**Where a note was written is not a link.** A note can be one long journal written in many places, so it keeps a position for each time it was written in (§3, *A long note*), never one place; the places it is about are what it *mentions*.
 
 **Left out on purpose,** as not worth their weight now (each is a line in the vocabulary later, not a reshaping):
-- **People's ties to each other** (Meera's husband).
-- **A journey within a journey** (a side trip inside a long stay).
 - **Splitting a bill in a group.** *With* on a sum is the other party (who paid you, whom you paid, whom you owe); sharing costs among friends is a group-expense app's work.
-- **Order on links.** The order of a journey's places comes from its plans' days (§3, *Where*).
+- **Order on links.** The order of a journey's places comes from its plans' days (§3, *Roaming*).
+- **Kinds of tie between people** as roles of their own (*husband*, *colleague*): one *knows*, with the words in a note, covers it without a growing vocabulary.
 
 ### Who can point at what
 
-| From ↓ · to → | Place | Person | Thing | Group | Intent | Moment | Money | Category | Carried | Document | Anything |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| **Journey** | to | with | | | | | | | | uses | |
-| **Intent** | at | with | about | | for | from | | | | | |
-| **Money** | at | with | about | | for | | for | in | | | |
-| **Budget** | | | | | | | | in | | | |
-| **Moment** | at | with | about | | from | | | | | | |
-| **Carried** | at | with | about | | | | | | in (a bag) | | |
-| **Thing** | | | | in | | | | | | | |
-| **Document** | at | whose | | | for | | | | | | |
-| **Place** | in | | | | | | | | | | |
-| **Person** | at | | | | | | | | | | |
-| **Note** | at | | | | | | | | | | mentions |
-| **File** | | | | | | | | | | | shows |
+| From ↓ · to → | Place | Person | Thing | Group | Journey | Intent | Moment | Money | Category | Carried | Document | Anything |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **Journey** | to | with | | | in | | | | | | uses | |
+| **Intent** | at | with | about | | | for | from | | | | about | |
+| **Money** | at | with | about | | | for | | for | in | | about | |
+| **Budget** | | | | | | | | | in | | | |
+| **Moment** | at | with | about | | | from | | | | | | |
+| **Carried** | at | with | about | | | | | | | in (a bag) | | |
+| **Thing** | | | | in | | | | | | | | |
+| **Document** | at | whose | | | | for | | | | | | |
+| **Place** | in | | | | | | | | | | | |
+| **Person** | at | knows | | | | | | | | | | |
+| **Note** | | | | | | | | | | | | mentions |
+| **File** | | | | | | | | | | | | shows |
 
 A new cell later is a line in the vocabulary's rules, not a new store.
 
@@ -347,7 +383,7 @@ The repositories keep the engine behind one boundary, so moving to SQLite later 
 | **`records`** | Every record of every kind | `id` | by owner (`[owner, kind]`): a journey's records in one read; by kind, which also finds what belongs to nothing (an index leaves out a record without the key); by kind and day, for what needs a date order; **the inbox**: records marked waiting to be sorted, in one read (only those carry the mark, so the index holds only them) |
 | **`links`** | Every link | `[from, role, to]`: one link of a role between two records, never two | by target (`[to, role]`): what points here |
 | **`events`** | Observations of the reader and changes to records and links, appended (§4, *Ready for the reader's mathematics*) | `id` (time-ordered) | by subject (`[subject]`); by type |
-| **`settings`** | The few settings that travel with you (theme, sky look, moon names, default currency, the shortcut, the reader, grouping, learning) | `key` | none |
+| **`settings`** | The settings that travel with you, one entry each, checked by the schema (theme, sky look, moon names, default currency, the shortcut, the reader, grouping, learning from corrections): Study Director's portable preferences (§2) | `key` | none |
 
 - **Ids** are UUID version 7: unique on any device, sortable by when they were made. A record that must be unique by meaning gets an id made from it, so a duplicate cannot be written.
 - **Every record** carries `id`, `kind`, its `owner` when it belongs to something, `createdAt`, `updatedAt`, and its kind's fields. Each kind has a versioned schema and a codec that checks it on every read and write (Study Director's lesson).
@@ -357,7 +393,7 @@ The repositories keep the engine behind one boundary, so moving to SQLite later 
 - **Corrections** are observations in `events`, not records of their own.
 - **Every record and link** carries when it last changed and who made it (you, the reader, another device), and a deletion is remembered (which record or link, when) for combining checkpoints from several devices later (§8).
 - **When it last changed** is a **hybrid logical clock**: the time, a counter for changes in the same millisecond, and the device. Two devices' stamps can always be ordered, even when their clocks disagree.
-- **Combining checkpoints** is then exact: for each record the latest stamp wins; links, which carry nothing but their role, are a set, each added or removed by its latest stamp. Combining in any order, or the same checkpoint twice, gives the same result (a join: commutative, associative, idempotent). This costs a few fields now and saves a rebuild later.
+- **Combining checkpoints** is then exact: for each record and each setting the latest stamp wins; links, which carry nothing but their role, are a set, each added or removed by its latest stamp; a trail's day record joins the points of both (§3, *Where*). Combining in any order, or the same checkpoint twice, gives the same result (a join: commutative, associative, idempotent). This costs a few fields now and saves a rebuild later.
 
 ## 7. Every place data lives
 
@@ -367,11 +403,12 @@ One registry, checked by a test (Study Director's lesson), naming every surface 
 |---|---|---|
 | IndexedDB `ayana`: `records`, `links`, `settings`, `events` | **Your data** | Everything you write, the settings that travel, and what the reader observed and what changed |
 | IndexedDB `ayana-checkpoints` | **Recovery** | Up to 12 whole copies of the records, at idle moments. File bytes are not copied: they never change once saved, and a checkpoint names the ones it needs, so the sweep keeps any byte a checkpoint names |
-| localStorage | **This phone only** | Tips seen, location asked and on, when this phone last saved a backup, and a copy of the theme for the first paint (a mirror of `settings`) |
+| localStorage | **This phone only** | Choices that belong to this phone: tips and hints seen, location asked and on, when this phone last saved a backup. **Startup mirrors:** a disposable copy of the theme (and any other setting the first paint needs), repaired from `settings` once it is read; a test fails if a mirror is ever read as the real value (Study Director's three tiers, §2) |
 | sessionStorage | **This tab only** | Where the next screen opens |
 | Memory | **Worked out** | Read models, the sky, search, the hero's pictures |
-| Files with the app | **The same for everyone** | `app.js`, word meanings, fonts; later the world file (land facts and the atlas), shipped and loaded the same way as the word meanings (`meaning.js`) |
-| OPFS `files/` | **Your data, as bytes** | Photos, scans and PDFs, one file per record, named by its id |
+| Files with the app | **The same for everyone** | `app.js`, word meanings, fonts; the atlas as shipped (read from here into memory when Ayana is opened directly from `index.html`) |
+| OPFS `files/` | **Your data, as bytes** | Photos, scans and PDFs, one file per record, named by its id. Only when Ayana is served (`localhost` or its site) |
+| OPFS `atlas/` | **The same for everyone** | The atlas (the world file) and the region files as they arrive; fetched again if lost; never in backups (§3, *The atlas*) |
 | OPFS `thumbnails/` | **Worked out** | Small pictures of photos and first pages, rebuilt from `files/` when missing |
 | Backup file | **A copy you keep** | `records`, `links`, `settings`, `events`; how it carries file bytes is open (§9) |
 
@@ -392,17 +429,16 @@ The shape serves both, and they change only in which records they read:
 
 - **The hero's sky** (HERO.md §5–6) reads a journey's latest **position** (the last point of its trail, replacing `tripWhereabouts`), else its destination: the place it goes *to*, found by name in the atlas (stage 6), else its time zone's city, as now. The **landscape** chosen is a value on the journey.
 - **The sky of memories** (HERO.md §11) reads the journey's **notes**, as it reads journal entries now.
-- **The atlas** (PLACES.md §2–4, the world file) is static, the same for everyone: it ships with the app's files and is loaded as the word meanings are (*default*, §7), never in your data; OPFS is kept for your own bytes. A **place** of yours can hold the id of its atlas entry.
+- **The atlas** (PLACES.md §2–4, the world file) is static, the same for everyone: it lives in OPFS (`atlas/`), copied there from the app's files on first use, read from the app's files into memory when Ayana is opened directly from `index.html` (§3, *The atlas*), named in the surface registry (§7), never in your data. A **place** of yours can hold the id of its atlas entry.
 - **The trail** (PLACES.md §7) is the journey's day records of points; **geotags** (PLACES.md §8) are positions kept on notes, sums and moments, named from the atlas; the **map** draws a journey from its trail, else places it by its *to* places (§3, *Where*).
 - **Names:** *places* are the places you know (records); *the atlas* is the world's list. HERO.md and PLACES.md describe today's stores (`tripWhereabouts`, `places`) and are updated when this design is built.
 
 ## 9. Open questions
 
-1. **The roles and the table (§4), reviewed:** confirm the additions marked *new* (who travels with you, a journey *uses* a library document, where a person lives, who has a carried thing, a moment *about* a thing, where a note was written, a booking *at* a place, a follow-up *from* a meeting, a refund *for* a sum, groups and budgets *in*), each role's *how many*, and what is left out on purpose. The review also added two kinds, **Budget** and **Group** (§3).
-2. **Where an intent or a sum with no journey is shown** (§3, *Outside a journey*): on Home, on a page of its own, or both.
-3. **OPFS when Ayana is opened from `index.html`** with no server: browsers may refuse OPFS there. Untested. The first step of the data layer tests it in Chromium and Safari; if it is refused, file bytes are kept as Blobs in IndexedDB behind the same boundary, and nothing else changes.
-4. **Backups with files:** today's backup is one JSON file, and photos would make it very large. It probably becomes a bundle (the JSON and the files), or the files are left out and saved separately.
-5. **Photos whole or resized:** a phone photo is 3–5 MB. Keep a resized copy by default (about 2,048 px on the long side), the original, or let you choose.
+1. **Where an intent or a sum with no journey is shown** (§3, *Outside a journey*): on Home, on a page of its own, or both.
+2. **How a side trip shows** on Home and inside its longer journey (§3, *Roaming, and side trips*): decided with the screens, when built.
+
+Settled since, and recorded in §10: the roles table, with the owner's amendments; files when Ayana is opened as a file (as Study Director: files need Ayana served); photo size (as Study Director). **Backups** are set aside: Study Director's backup subsystem is adopted later, adapted, and until then backups may be switched off while the data layer is rebuilt (the owner's one exception to the red line).
 
 ## 10. Decisions
 
@@ -430,7 +466,7 @@ Agreed later on 4 October 2026, from asking what the app needs of its data (§1,
 - **The shape is reasoned from the app's use;** the mathematics of everyday use is part of the data layer, and the reader's mathematics is graded by its value to that use (§4; OMEGA-2.md).
 - **An intent or a sum can belong to no journey** (§3, *Outside a journey*).
 - **A schema with attributes:** links, values and actions are three different things, declared in one schema module with every value type, state and role (§4).
-- **Each role says how many** links of it one record may have; the write path keeps it (§4; the numbers are part of §9).
+- **Each role says how many** links of it one record may have, counted from the record that points; the write path keeps it (§4).
 - **Time has value types of its own:** days, clock times kept with their zone, instants, durations; *before leaving* points at the journey's start; a repeat rule is a schedule (in the calendar standard's form) or a quota (§3, §4).
 - **Money is whole smallest units with a currency on each sum;** a journey has a home currency for its totals (*default*); totals are per currency and conversion is worked out (§4).
 - **Identity:** other names for a person, place or thing; merging as an undoable action the reader learns from (§3, §4).
@@ -448,11 +484,28 @@ Agreed later still on 4 October 2026, checking the design against *Ayana's data 
 - **The trail is kept in day records** of packed points; the latest position and the stays are worked out (*default*, §3).
 - **Each document is kept once:** in the library, used by journeys through *uses*, or in its journey (§3, *Documents and files*).
 - **Photos, scans and PDFs in OPFS, as Study Director keeps them:** bytes saved and checked before their record is written; a file belongs to the record it was added to and can show anything; thumbnails worked out (§3, §7).
-- **The world file ships with the app's files,** loaded as the word meanings are; OPFS holds only your own bytes (*default*, §7, §8).
+- **The world file ships with the app's files,** loaded as the word meanings are; OPFS holds only your own bytes (*default*, §7, §8). Replaced below: the atlas lives in OPFS.
 - **When this phone last saved a backup** lives in localStorage, named in the registry (§7).
+
+Agreed with the owner's amendments, 4 October 2026:
+
+- **The red line: no regression** (top of this page; §12 lists what is kept today and where it goes). The one exception: backups may be off during the rebuild.
+- **Never a form:** each kind needs only what makes it that thing; every other detail is optional, and rare details sit behind a tap (§1). A journey's dates become optional (*default*).
+- **Preferences in Study Director's three tiers:** portable settings in `settings`, one entry each with its own stamp; startup mirrors in localStorage, disposable; device-only choices in localStorage (§2, §7).
+- **The roles table, amended:** a carried thing is *with* at most one person (a person can have any number of things); where a note was written is not a link but a position for each time it was written in; an intent or a sum can be *about* a document; people *know* each other; a side trip is a journey *in* a longer journey; splitting bills and order on links stay out (§4).
+- **A long note:** one note can be written over many days and places, each writing kept with when and where (§3).
+- **Budget** stays a small kind beside money: a limit over sums, not a sum. A spend's category is still guessed from its words; learning to sort spends better is later and kept small (§3, LATER.md).
+- **Important** is a facet of the intent, as to-dos can be important today (§3).
+- **Group** is a heading things are sorted under, not a bag; renamed once (§3).
+- **The trail's day records,** checked for two devices, days, long days, two tabs, side trips and forgetting; it can be forgotten per journey or all at once (§3).
+- **The atlas** keeps its name and lives in OPFS, read from the app's files when Ayana is opened directly (§3, §7).
+- **Files as Study Director:** photos and PDFs, the type read from the bytes, scaled down only beyond 4,096 px or 12 megapixels, in OPFS; they need Ayana served, which adds no regression since files are new (§2, §3).
+- **The inbox** joins the shortcut's choices (§3, LATER.md).
+- **Study Director's methods are reused,** and its code copied and adapted where cleanest, with its copyright holders' agreement (§2).
 
 ## 11. Order of work
 
+0. **The regression inventory** (§12) becomes a checklist and a test before anything moves: every feature and field of today, where it goes, and the test that proves it still works.
 1. **Agree what exists and how it connects** (§3, §4, §9).
 2. **Agree the shape** (§4, §6, §7): stores, ids, the schema module (kinds, roles and how many, values, states, actions), codecs, clocks, the surface registry.
 3. **Build the data layer anew** behind the same services, with nothing to migrate: the schema module first, then the value types and their mathematics (time, repeat rules, money, states), then the stores, the one write path, merging and combining; files in OPFS (testing first whether OPFS works when Ayana is opened from `index.html`, §9).
@@ -460,3 +513,64 @@ Agreed later still on 4 October 2026, checking the design against *Ayana's data 
 5. **Show the web:** a place's page, a person's page, what a note mentions.
 
 Then PLACES.md's world file (the hero's stage 6), on the new shape.
+
+## 12. What is kept today, and where it goes
+
+The red line made concrete: every store and field kept today (schema 17, `src/domain/records.ts`), and every surface and behaviour around them, with its place in the new shape. Nothing here may be lost. When the data layer is built, this becomes the checklist and its test (§11, step 0).
+
+### Records
+
+| Today | Fields | In the new shape |
+|---|---|---|
+| `trips` | name, kind (short or long stay), start and end dates, time zone | **Journey**: the same values (dates optional) |
+| `tripMoneySettings` | currency, budget | the journey's home currency; a **budget** for the journey |
+| `categoryBudgets` | a category, an amount | a **budget** *in* that category |
+| `tripWhereabouts` | latest position (latitude, longitude, accuracy, when, time zone), landscape | the journey's **trail** (its last point); landscape a value on the journey |
+| `items` | name, group, essential, how many by default, group guessed (`?`) | **Thing** *in* a **group**; essential and how many by default as values; *guessed* a value, until moved or confirmed |
+| `tripItems` | its thing, state, how many, got on the journey, bag, where it is, note, maybe, still to get, place in the written list | **Carried**: *about* its thing, *in* its bag, *at* where it is (and the spot behind a tap); every other field a value |
+| `workItems` (before leaving) | title, done | **Intent**, when *before leaving*, done |
+| `workItems` (task) | title, done, important, due, note | **Intent**, when *by a day (or a time)*, done, important, a note |
+| `workItems` (goal) | title, done, reached when | **Intent** with an end state: reached, and when |
+| `habits` | title, cadence: daily, weekly, flexible | **Intent** with a repeat rule: a daily schedule; once a week; kept whenever (a quota with no count) |
+| `habitCheckIns` | the habit, the day | **Kept**, belonging to its intent |
+| `itineraryEvents` | title, start, all day, last day, its time zone, location, reminder, people, documents, spending, done, notes | **Intent** with a when (a clock time with its zone, a day, or days), a reminder; *at* a place, *with* people; documents *for* it; sums *for* it; done; a note |
+| `encounters` | person, when, place (text), what about, notes, follow-up, the plan it came from | **Moment** *with* the person, *at* a place, *from* the plan; what about and notes as words; the follow-up an **intent** *from* the moment |
+| `placeVisits` | place, when, why, notes | **Moment** *at* the place; why and notes as words |
+| `places` | name | **Place** (with other names, a position, its atlas id when known) |
+| `people` | name, phone, email, other contact, link, notes | **Person**: the same values |
+| `expenses` | amount, day, category, place (text), note, how paid | **Money**: out, done, on its day, *in* its category, *at* a place; note; how paid behind a tap |
+| `payables` | title, amount, category, due day, paid, notes, the spending it became | **Money**: out, planned (by its day) until paid, then done: the same record, so the link to "the spending it became" is no longer needed |
+| `expenseCategories` | name | **Category** |
+| `documents` | title, kind, number, link, notes, reusable or its journey | **Document**: the same values; in the library (belonging to nothing, *used* by journeys) or its journey's |
+| `journalEntries` | type (journal, note, decision, reflection, final reflection), words, when, pinned to today, important until | **Note**: the same values; when it was written in, each time |
+| `inboxItems` | words | a **note** marked waiting to be sorted |
+| `corrections` | the line, the kind kept, the kind guessed | an **observation** in `events` |
+| `appMeta` | default currency; when the last backup was saved | default currency in `settings`; the last backup in localStorage |
+
+### Around the records
+
+| Today | In the new shape |
+|---|---|
+| Settings in localStorage: theme, sky look, moon names, the shortcut, the reader, grouping, learning from corrections | `settings`, travelling with backups; the theme mirrored for the first paint |
+| Location asked and on; tips and hints seen | localStorage, this phone only |
+| `sessionStorage`: where the next screen opens | the same |
+| Safety snapshots (`ayana-checkpoints`, up to 12, at idle moments) | the same, of the new stores |
+| Backup file: save and restore, with the theme and default currency | Study Director's backups, later; may be off during the rebuild (the owner's exception) |
+| The database kept for good (`navigator.storage.persist`) | the same |
+| Tabs told of each other's writes (`BroadcastChannel` "ayana.database") | the same |
+| Writes all or nothing; reads remembered until a write touches them | the same: one transaction per action; remembered reads per store |
+| Opened directly from `index.html`, offline, no server | the same: everything works there except adding files, which are new; the atlas is read from the app's files there |
+
+### What the app does with them
+
+Each must still work, whatever the data underneath (README.md, *How it works*):
+
+- **Home:** the journey that matters now under its sky; tiles that open its parts; the shelf of other journeys; the inbox card.
+- **A journey:** its six parts in order (days, people & places, money, things, rhythm, journal), the index, the leading card.
+- **Things:** the four moments (Pack, Away, Return, Home) and their one-tap ticks with undo; the spread (ticking, pouches, holding for details, renaming a group, dragging between groups); grouping for you (your groups first, the seventeen starter groups, the faint `?`, *Check guesses*, *Sort unsorted*, switching it off); the page written as text (`?` maybe, quantities, `(…)` notes, `buy …` still to get, the diff before saving, keeping each thing's place); where a thing is right now; the sweep; the last day; your things; starred things joining new journeys; starting a journey as a copy of an earlier one.
+- **Plans and people:** one timeline of plans, to-dos and money to pay; whole-day and several-day plans; reminders; the people, documents and cost of a plan; someone expected, and *Met*.
+- **Journal and rhythm:** intentions and habits before leaving; today's habits and words while away; the reflection, each habit across the journey and every intention with its day once home.
+- **The + bar:** every kind it keeps, acts on what is kept (with before → after, a choice when several match, and Undo), questions and jumps, the inbox when no journey is in view, learning from corrections, and the reader's measured quality and speed.
+- **The shortcut,** with its ring and its dot; **phone, tablet and desktop** manners; **help** and the one-time tips; **people** and **documents** across journeys.
+- **The hero:** the sky over the journey's place (position, else destination, else time zone), its landscape, the sky of memories, the simpler sky.
+
