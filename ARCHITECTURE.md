@@ -76,6 +76,8 @@ A view loads one snapshot of just the stores it needs, and pure functions derive
 
 ## 5. Persistence
 
+*Being rebuilt:* the data's new shape (a typed graph in four stores) is designed in [DATA.md](DATA.md), with its reasoning in [DATA-LOG.md](DATA-LOG.md); this section describes the data as it is today until each part moves over.
+
 - IndexedDB database `ayana`, schema version 17. Opening an older database reconciles it to the current schema (adds what is missing, removes what is obsolete, keeps the data). There is no migration history: the current schema is the contract.
 - Writes that must happen together happen in one transaction, and a failure part-way leaves the database exactly as it was: deleting a journey with everything it owns, a habit with its check-ins, a place visit with its place, spending with a category it creates, paying something owed with the spending it records, writing out a list, and restoring a backup.
 - Journey-owned records are deleted with their journey; your things, people, places, spending categories, reusable documents and the inbox are not.

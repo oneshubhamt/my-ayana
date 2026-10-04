@@ -1,6 +1,6 @@
 # Ayana — Data
 
-> **The red line: no regression.** Nothing Ayana does today may be lost, weakened or made harder by this work: no feature, no behaviour, no detail a record can hold, no speed, no way of opening the app. Every field and feature kept today is listed in §12 with where it goes in the new shape, and the existing tests must pass unchanged in what they check before any part moves over. The one exception, made by the owner: backups may be switched off while the data layer is rebuilt, since no one's data exists yet (§9).
+> **The red line: no regression.** Nothing Ayana does today may be lost, weakened or made harder by this work: no feature, no behaviour, no detail a record can hold, no speed, no way of opening the app. Every field and feature kept today is listed in §12 with where it goes in the new shape, and the existing tests must pass unchanged in what they check before any part moves over. Backups stay working throughout, as a plain copy of whatever stores exist, until Study Director's backups replace them (the owner allowed switching them off; it is not needed).
 
 How Ayana's data should be shaped: what exists in a traveller's world, how it all connects, and how that is kept on the phone. **A design in progress** (4 October 2026): nothing here is built yet. What is decided is in §10; what is still open, in §9. How data is kept today is in [ARCHITECTURE.md](ARCHITECTURE.md) §5–6 and pictured in [*Ayana's data map*](https://claude.ai/artifact/Wb85N2EmQByuuo3WxhobTn). The work goes on in its own branch, `claude/funny-shannon-npjaz1`, and is merged into the app's branch when done.
 
@@ -69,7 +69,7 @@ Study Director (read-only, its `main` branch; its data layer only) keeps six Ind
 - **Files.** Bytes in OPFS, one file per attachment with an opaque name; the description in IndexedDB (type, size, name, SHA-256); the type is read from the file's own first bytes, never trusted from its name. Images: PNG, JPEG, GIF, WebP, AVIF; and PDF. An image is kept as it is unless it is larger than 4,096 px on a side or 12 megapixels, when a worker scales it down; an image may be up to 12 MiB. **When `index.html` is opened directly as a file, it refuses attachments** and says to use its launcher or hosted address, because browsers do not allow OPFS there (checked for Ayana in Chromium on 4 October 2026: opened as a file, IndexedDB works and OPFS is refused; on `localhost`, both work).
 - **Backups** are a large subsystem of their own (chunked, compressed, optionally encrypted, with files). Ayana adopts it later, adapted (§9).
 
-**Reusing it.** Study Director's methods are reused freely. Its code may also be copied and adapted where that is the cleanest path (its storage registry and test, its codecs, its OPFS file store, its preference mirrors, later its backups), with its copyright holders' agreement: its licence is source-available, all rights reserved, not open source. Its machinery for problems Ayana does not have stays behind.
+**Reusing it.** Study Director's methods are reused freely, and its code is copied and adapted wherever that is the cleanest path (the owner has full permission to copy anything from it): its storage registry and test, its codecs, its preference mirrors, its Web Locks, its OPFS file store and image worker, later its backups and checkpoints. Each copy is noted in [DATA-LOG.md](DATA-LOG.md) with what was changed. Its machinery for problems Ayana does not have stays behind.
 
 ## 3. What exists
 
@@ -79,17 +79,16 @@ The kinds of thing in a traveller's world that have an identity of their own (de
 |---|---|---|---|
 | **Journey** | A trip: name, dates, time zone, kind (short or long stay), home currency; its landscape if chosen. A side trip can be *in* a longer journey (below) | nothing | `trips`, `tripMoneySettings`, part of `tripWhereabouts` |
 | **Place** | Anywhere: a town, a temple, a café, a homestay, a station. A name and other names; when known, a position and its entry in the atlas (PLACES.md). Shared by every journey: Mango Tree is one place, however often you go | nothing | `places`, and five free-text fields |
-| **Person** | Someone known: name, other names, ways to reach them (phone, email, another contact, a link), a note | nothing | `people` |
+| **Person** | Someone known: name, other names, ways to reach them (phones, emails, other contacts, links: any number of each), a note | nothing | `people` |
 | **Thing** | Something of yours: name, other names, essential, how many by default. A bag is a thing too (below) | nothing | `items` |
 | **Group** | A heading your things are sorted under: Toiletries, Electronics, your own "Pantry"; one of the spread's pouches. It sorts your list; it is not a bag (below). A record, so renaming it is one change | nothing | a name on each thing (`items.category`) |
-| **Carried** | A thing on a journey: its state (need → packed → with me → home), how many, maybe, still to get, got on the journey, its place in the written list, a note; the exact spot it was left ("desk"), behind a tap | its journey | `tripItems` |
+| **Carried** | A thing on a journey: which thing it is, its state (need → packed → with me → home, or lost), how many, maybe, still to get, got on the journey, its place in the written list, a note; the exact spot it was left ("desk"), behind a tap | its journey | `tripItems` |
 | **Intent** | Anything you mean to do: a plan, a to-do, something before leaving, an intention, a habit. One kind, told apart by its facets (below) | its journey, or nothing | `itineraryEvents`, `workItems`, `habits` |
-| **Kept** | One time a repeating intent was kept: when, and how much if it counts | its intent | `habitCheckIns` |
 | **Money** | One sum, going **out** (spending, paying) or **in** (received, a refund), and **planned** (to pay or to receive, perhaps by a date) or **done** (on a day). Paying a planned sum makes it done: the same record, its state changed. Amounts are always positive, each in its own currency (§4, *Values*); direction and state say what it is. How it was paid (cash, card, UPI) is a value, picked from those used before. Money in is the rarer case and stays quiet in the app | its journey, or nothing | `expenses`, `payables` |
 | **Budget** | How much you mean to spend: on a journey, or over a span (a month), in all or *in* one category | its journey, or nothing (with a span) | `tripMoneySettings.budgetAmount`, `categoryBudgets` |
 | **Category** | A kind of spending: stay, food, travel | nothing | `expenseCategories` |
-| **Document** | A passport, a ticket, a booking, insurance, a visa: what it is, its number, a link, when it expires, a note; its photos and PDFs. Kept once, where it belongs (below) | its journey, or nothing (the library) | `documents` |
-| **Moment** | Something that happened, as an intent is something you mean to do: you went somewhere, you met someone, something befell a thing (lost, broken, given), or a mix. Each is optional: a temple visited alone is a moment *at* a place; meeting Ravi is a moment *with* him; "met Ravi at the temple" is one moment with both. Its words come from what it has | its journey | `encounters`, `placeVisits` |
+| **Document** | A passport, a ticket, a booking, insurance, a visa: what it is, its number, a link, when it expires (and a reminder before, if wanted), a note; its photos and PDFs. Kept once, where it belongs (below) | its journey, or nothing (the library) | `documents` |
+| **Moment** | Something that happened, as an intent is something you mean to do: you went somewhere, you met someone, something befell a thing (lost, broken, given), a habit was kept, or a mix. Each is optional: a temple visited alone is a moment *at* a place; meeting Ravi is a moment *with* him; "met Ravi at the temple" is one moment with both; "did yoga at the beach" is a moment *from* the yoga habit, with how much when it counts (3 glasses). Its words come from what it has | its journey, or nothing (a time kept of a habit with no journey) | `encounters`, `placeVisits`, `habitCheckIns` |
 | **Note** | The journal: a note, a decision, a reflection, the final reflection; or a line kept before anyone knows what it is. One note can be a long journal written over many days and places (below); it can be pinned to today or kept important until a day | its journey, or nothing | `journalEntries`, `inboxItems` |
 | **File** | A photo, a scan, a PDF: its bytes in OPFS, this record describing them (name, type, size, checksum) (below) | the record it was added to (a document, a note, a journey), or nothing | (new) |
 | **Trail** | One day of where the phone was on a journey: its points, packed together (below) | its journey | part of `tripWhereabouts` |
@@ -107,9 +106,9 @@ How side trips show (owner, 4 October 2026; built with the screens, LATER.md):
 - **Named for everyone:** each square carries its side trip's name for screen readers, and shows it when held or hovered.
 - **The data needs nothing new:** side trips are journeys *in* the longer one; a photo is a file belonging to the side trip or *showing* it.
 
-**A long note.** A note is not one day's entry: a journal can be one long note, written over many days and places and added to again and again. Each time it is written in is kept on it (when, and where the phone was if location is on): so it shows on each day it was written, and in the sky of memories on those days (HERO.md §11). Nothing about a note's place is ever asked: where it was written comes from the phone, when location is on, or not at all.
+**A long note.** A note is not one day's entry: a journal can be one long note, written over many days and places and added to again and again. Each time it is written in is kept on it (when, and where the phone was if location is on), edits on one day at one place joined into one entry so the list stays short: so it shows on each day it was written, and in the sky of memories on those days (HERO.md §11). Nothing about a note's place is ever asked: where it was written comes from the phone, when location is on, or not at all.
 
-**Money and budgets.** A budget is not a sum: it is a limit set over many sums, never itself spent or paid. Folded into money, every total and every "still to pay" would have to step around it, so it stays a small kind of its own beside money and categories. Like today, a sum's category is guessed from its words when it is read ("₹450 taxi" goes in travel); learning your own choices so spends sort themselves better is later work, kept small, and never a budget-tracking app (LATER.md). How a sum was paid is kept only if you want it, behind a tap.
+**Money and budgets.** A budget is not a sum: it is a limit set over many sums, never itself spent or paid. Folded into money, every total and every "still to pay" would have to step around it, so it stays a small kind of its own beside money and categories; it can cover a journey, a span (a day, a month) or one category, and works as a limit. Like today, a sum's category is guessed from its words when it is read ("₹450 taxi" goes in travel); learning your own choices so spends sort themselves better is later work, kept small, and never a budget-tracking app (LATER.md). How a sum was paid is kept only if you want it, behind a tap. A planned sum can carry a reminder before its day. **Exchange rates are yours to give:** Ayana is offline and asks no one, so no rate can be fetched. A journey can keep the rates you set, and a sum can keep what it cost in your home currency ("₹2,270 on the card"); with them, a converted total in your preferred currency is shown, marked as converted; without them, each currency is totalled on its own.
 
 ### The intent
 
@@ -117,14 +116,14 @@ Everything you mean to do is one kind of record. What the app calls it, and wher
 
 | Facet | Values | What it makes it |
 |---|---|---|
-| **When** | none; by a day (or a time on it); before leaving; at a time; on a day; over several days | none: a **to-do**. By a day, or before leaving: a to-do with a deadline. At a time, on a day or over days: a **plan**, on the calendar. *Before leaving* points at its journey's start rather than copying the date, so moving the journey moves it |
-| **Repeats** | a schedule or a quota (below) | a **habit**, in Rhythm, with each time kept |
+| **When** | none; by a day (or a time on it); before leaving; at a time, or from a time to a time; on a day; over several days; on arriving at a place | none: a **to-do**. By a day, or before leaving: a to-do with a deadline. At a time, on a day or over days: a **plan**, on the calendar. On arriving: a to-do due when you reach its place ("call Sujan once I reach Hyderabad"), known from the trail. *Before leaving* points at its journey's start rather than copying the date, so moving the journey moves it. An end time is optional, offered only if wanted |
+| **Repeats** | a schedule or a quota (below) | a **habit**, in Rhythm, with each time kept; with a when as well, a **repeating plan**, on the calendar on each day it is due and in Rhythm |
 | **End** | an action (the default), or an end state | an end state is an **intention**: reached or not, rather than done |
-| **Done** | not yet; done (when); for a repeating intent, its times kept | |
+| **Done** | not yet; done (when); cancelled (kept, struck through: "I won't make the museum on the 14th"); for a repeating intent, its times kept, as moments | |
 | **Important** | marked important, or not | shown first, as today's important to-dos are |
-| **Reminder** | before its time, by how long | |
+| **Reminder** | before its time, by how long; snoozed until, when put off | a reminder at a time with no plan ("remind me at 6 to call home") is an intent with that time and a reminder |
 
-Nothing is ever converted: giving a to-do a time puts it on the calendar, making it repeat puts it in Rhythm, and taking either away puts it back. Its links (§4) say where, with whom, about what and for what, whatever it is called. Packing stays apart: a carried thing is a thing's state on a journey, not an action.
+**Facets combine; nothing is ever converted.** Each facet puts the intent somewhere, independently: a when puts it on the calendar, a repeat in Rhythm, both in both. Giving a to-do a time puts it on the calendar, making it repeat puts it in Rhythm, and taking either away puts it back. Its links (§4) say where, with whom, about what and for what, whatever it is called. Packing stays apart: a carried thing is a thing's state on a journey, not an action.
 
 **Repeating: the rule.** A habit is an intent with a rule, which is what makes it a rhythm and not chance, set as freely as an alarm and more (LATER.md's *repeat schedules of every kind*, now part of the design). A rule is one of two things, because each is worked out differently:
 
@@ -136,9 +135,9 @@ Nothing is ever converted: giving a to-do a time puts it on the calendar, making
 
 Either can have:
 - **For how long:** from a day, until a day, or for a number of times ("daily for 21 days"); within its journey unless it says otherwise, or for as long as you keep it when it has no journey.
-- **Except:** days or dates left out ("except Sundays").
+- **Except, and also on:** days or dates left out ("except Sundays", "skip yoga today"), and dates added or moved to ("this week's class on Thursday"), as the calendar standard does.
 
-Each time it is kept is a **kept** record (when, and how much if it counts), so several in a day are as natural as one in a week. What is due, what was kept and how a rhythm holds are worked out from the rule and the kept records, never stored: a schedule's due times are counted out from the rule; a quota's progress is the kept records counted in the current span.
+Each time it is kept is a **moment** *from* the intent (when, how much if it counts, and where and with whom if you like: "ran with Meera on the beach"), so several in a day are as natural as one in a week. An intent is what you mean to do and a moment is what happened; *from* joins them, as a ticked plan already gives the meeting. What is due, what was kept, what was **missed** and how a rhythm holds are worked out from the rule and its moments, never stored: a schedule's due times are counted out from the rule; a quota's progress is the moments counted in the current span; a due time with no moment is missed. Deleting a habit asks whether to keep its moments.
 
 **A bag is a thing.** Your cabin bag is in your library like your charger. On a journey, a carried thing can be *in* a carried bag, and the bag itself is carried, packed and brought home like anything else. Nothing marks a thing as a bag: it is one because things are in it, so a pouch or a box works the same way, and a pouch can be in a backpack (never in itself, or in something inside it).
 
@@ -147,7 +146,7 @@ Each time it is kept is a **kept** record (when, and how much if it counts), so 
 **The inbox** is a place to drop anything, of any kind, to sort later: a line not yet understood, a plan, a sum, a thing, a person, a photo, a PDF. It is not a kind of record but a mark any record can carry: **waiting to be sorted**. So an intent or a sum can be in the inbox (dropped there to sort later) or simply belong to no journey (whole as it is): the mark tells them apart, not the missing journey.
 
 - **What goes in:** anything kept with no journey in view, unless it already has its home (a person you add goes to your people, as now); anything you send there yourself; a file added with nothing around it. A line not yet understood is kept as a note with its words.
-- **Sorting** gives it a home (a journey, or none), confirms or changes what it is, and takes the mark off, as one action with an Undo. Changing what it is (the note "pay the guide 800" becoming a sum) reads its words again as the kind you choose; the new record takes its place, keeps its links where the new kind allows them, and the line is kept as an observation.
+- **Sorting** gives it a home (a journey, or none), confirms or changes what it is, and takes the mark off, as one action with an Undo. Changing what it is (the note "pay the guide 800" becoming a sum) reads its words again as the kind you choose; **the record keeps its id**, so nothing pointing at it breaks; any link the new kind cannot hold is dropped and comes back with Undo; and the reading is kept as an observation.
 - **Later,** the + bar's reader suggests what each one is (a plan, a thing, a sum) for you to accept or change, so sorting is a tap. That classifier is later work (LATER.md).
 - **Easy to reach:** the inbox becomes one of the shortcut's choices beside *Things*, *People & places* and *Journal & rhythm*, as well as Home's card when something waits and the link in Settings, as today (LATER.md).
 
@@ -204,7 +203,7 @@ Today *where* is written six ways, and *places* will mean two things (§1; [*Aya
 
 ### Two sorts of relationship
 
-- **Belongs to** (the third column above): a record that exists only inside something else. A journey's intents, sums, budgets, moments, notes, documents, carried things and trail belong to it; each time a repeating intent is kept belongs to that intent; a file belongs to the record it was added to. Deleting the owner deletes what belongs to it, and asks first. This is how a journey's records are found together, in one read.
+- **Belongs to** (the third column above): a record that exists only inside something else. A journey's intents, sums, budgets, moments, notes, documents, carried things and trail belong to it; a file belongs to the record it was added to. Deleting the owner deletes what belongs to it, and asks first. This is how a journey's records are found together, in one read.
 - **Links:** every other relationship. A plan *at* a place *with* a person; a sum *for* a plan; a note that *mentions* anything. Links are many-to-many, unless a role allows only one (*The roles*), and **always optional**. Each is its own small record (from, role, to), readable from either end, so "everything at the Vittala temple" or "every plan with Meera" is one lookup.
 
 ### Missing, and deleted
@@ -212,7 +211,7 @@ Today *where* is written six ways, and *places* will mean two things (§1; [*Aya
 - **Missing information is normal.** Any link may be absent: a plan with no place, a sum with no category, a moment with nobody in it, a person with no place. Every record is whole without its links, and every screen draws it so; when a link is there, it is shown.
 - **Deleting one end deletes only the link, never the other record.** Delete Meera, and the dinner plan stays; it no longer says *with Meera*. Delete the dinner plan, and Meera stays, with her other plans and moments. "No dangling links" means only this: no link is left pointing at a record that is gone, a broken arrow. It never means a record needs its links.
 - **Deleting something used elsewhere says so first:** "Meera is in 3 plans and 2 moments. They stay, without her."
-- **Two links are part of what a record is,** and only these: a carried thing is always *about* its thing (it is that thing, on this journey), and a time kept belongs to its intent. A thing removed from your library leaves the journeys it was on, after asking.
+- **One reference is part of what a record is,** and is kept on the record itself, not as a link: which thing a carried thing is (it is that thing, on this journey). A thing removed from your library leaves the journeys it was on, after asking. (A time a habit was kept is a moment *from* it, an ordinary link; §3.)
 
 ### The roles
 
@@ -222,8 +221,8 @@ A short, fixed vocabulary, so a link always says what it means. Each role also s
 |---|---|---|---|
 | **at** | an intent, sum, moment, carried thing or document → a place; a person → where they live | at most one | dinner *at* Mango Tree; spent *at* the market; the charger left *at* the homestay; the booking *at* the homestay (*new*); Meera, *at* Bangalore (*new*) |
 | **with** | an intent, sum or moment → a person; a journey → who travels with you; a carried thing → who has it | any; a carried thing at most one (a person can have any number of things) | dinner *with* Meera; met Lakshmi; owe Ravi 500; Goa *with* Meera and Ravi (*new*); the charger is *with* Ravi (*new*) |
-| **about** | an intent, sum, moment or carried thing → a thing; an intent or sum → a document | any; a carried thing exactly one | buy sunscreen; a scarf bought; lost my sunglasses (*new*); renew the passport (*new*); the visa fee (*new*); the carried charger is *about* the charger |
-| **for** | an intent, sum or document → an intent; a sum → a sum | at most one | book a table *for* dinner; the bill *for* dinner; the ticket *for* the train; the refund *for* the cancelled ticket (*new*) |
+| **about** | an intent, sum, moment or carried thing → a thing; an intent or sum → a document | any | buy sunscreen; a scarf bought; lost my sunglasses (*new*); renew the passport (*new*); the visa fee (*new*). A carried thing's own thing is kept on it, not as a link (above) |
+| **for** | an intent, sum or document → an intent; a sum → a sum; a carried thing → the intent it is needed for | at most one; a carried thing any | book a table *for* dinner; the bill *for* dinner; the ticket *for* the train; the refund *for* the cancelled ticket (*new*); boots *for* the trek (*new*) |
 | **from** | a moment → the intent it came from; an intent → the moment it came from | at most one | met Meera *from* the dinner plan; follow up with Lakshmi *from* meeting her (*new*) |
 | **in** | a sum or budget → a category; a thing → its group; a carried thing → a carried bag; a place → a larger place; a journey → the longer journey it is a side trip of | at most one | taxi *in* travel; ₹5,000 for food (*new*); the charger *in* Electronics (*new*); the charger *in* the cabin bag; the temple *in* Hampi; Hampi weekend *in* Bangalore stay (*new*) |
 | **to** | a journey → a place | any | Hampi & Badami *to* Hampi and *to* Badami |
@@ -251,7 +250,7 @@ A short, fixed vocabulary, so a link always says what it means. Each role also s
 | **Money** | at | with | about | | | for | | for | in | | about | |
 | **Budget** | | | | | | | | | in | | | |
 | **Moment** | at | with | about | | | from | | | | | | |
-| **Carried** | at | with | about | | | | | | | in (a bag) | | |
+| **Carried** | at | with | | | | for | | | | in (a bag) | | |
 | **Thing** | | | | in | | | | | | | | |
 | **Document** | at | whose | | | | for | | | | | | |
 | **Place** | in | | | | | | | | | | | |
@@ -263,12 +262,12 @@ A new cell later is a line in the vocabulary's rules, not a new store.
 
 ### The rules
 
-1. **A link is never required,** except the two that are part of what a record is (above).
+1. **A link is never required.** A carried thing's thing is not a link but part of the record (above).
 2. **Deleting a record deletes its links and what belongs to it, never what it links to,** in one transaction.
 3. **One way to write each thing.** There are no free-text places, people or things inside records. When you type "dinner at Mango Tree", the + bar finds Mango Tree among your places (by spelling, sound and meaning, as it finds things today) or makes it, and links it.
 4. **Links are made where words are read:** the + bar, the forms and the journal make them from what you write, and you can add, change or remove one by hand.
 5. **A link carries nothing but its role.** Anything that needs more (an amount, a state) belongs on a record.
-6. **A role's how many is kept by the write path:** a second link where only one is allowed replaces the first, in the same transaction, and says so where it matters ("the charger moves from the cabin bag to the day bag").
+6. **A role's how many is kept by the write path, and by how links are keyed:** a role allowed only once is keyed by its record and role (*the charger in*), not by its target, so there is one slot and a new link replaces the old in the same transaction, saying so where it matters ("the charger moves from the cabin bag to the day bag"). A role allowed many times is keyed by record, role and target. This is what keeps *at most one* true when two devices are combined (§6): a role allowed once is a partial function, a role allowed many times a relation, and each is stored as what it is.
 
 ### The shape is a category
 
@@ -291,18 +290,20 @@ Every value on a record has one of a few types, each defined once in the schema 
 | Type | What it is | Kept as |
 |---|---|---|
 | **Day** | A calendar day, the same wherever you are | the date (`2026-10-12`) |
-| **Clock time** | A time on a day by a place's clock: dinner at 8 in Kyoto stays 8 pm in Kyoto, wherever the phone is | the local date and time, and the time zone (IANA) |
+| **Clock time** | A time on a day by a place's clock: dinner at 8 in Kyoto stays 8 pm in Kyoto, wherever the phone is | the local date and time, and the time zone (IANA), as meant; computed on the UTC instant it stands for |
 | **Instant** | When something happened or was written | milliseconds since 1970 (UTC), and the phone's time zone then |
-| **When** | An intent's time (§3): none, by a day, before leaving, at a clock time, on a day, over days | one of these; *before leaving* points at the journey's start |
+| **When** | An intent's time (§3): none, by a day (or a time), before leaving, at a clock time or from one to another, on a day, over days, on arriving at a place | one of these; an interval's two ends each keep their own zone (a flight leaves 10:00 in Delhi, lands 14:00 in Dubai); *before leaving* points at the journey's start |
 | **Duration** | How long: a reminder's lead, a stay's nights | minutes or days |
-| **Repeat** | A schedule or a quota (§3) | the rule's parts |
+| **Repeat** | A schedule or a quota (§3), with its except and also-on dates | the rule's parts, after the calendar standard (RFC 5545) |
 | **Amount** | A sum of money | a whole number of the currency's smallest unit (paise, cents; yen have none), and the currency (ISO 4217). Never a fraction, so sums add exactly |
 | **Count** | How many | a whole number above zero |
 | **Position** | A point on Earth: a place's, a geotag, a trail's point | latitude and longitude, and how far off it may be (metres) |
 | **Text** | Words: a name, a note, the exact spot a thing was left | a string, trimmed and bounded |
 | **State** | Where a record stands (below) | one of its kind's states |
 
-**Currency belongs to each sum,** not to the journey: a stopover in Dubai on a journey paid in rupees keeps its dirhams as dirhams. A journey keeps a **home currency** it is totalled in by default. Totals are summed per currency; a total in one currency is worked out from rates, never stored, and says when it is a conversion. (ARCHITECTURE.md §8's one currency per journey and two-decimal amounts are today's app; this replaces them when built.)
+**Time is kept as you meant it, and computed in one standard.** A clock time keeps its local time and zone, after the model of JavaScript's standard date-time API (Temporal): plain dates, local date-times with their zone, instants, durations, and its rule for a clock time skipped or repeated when clocks change for daylight saving (the earlier of two, or the time just after a gap). Every comparison, ordering, overlap and duration is worked on the UTC instant a value stands for, so the arithmetic is one standard with no zones in it; local time is for meaning and display only. A plain day is placed on the time line by its journey's zone when it needs to be.
+
+**Currency belongs to each sum,** not to the journey: a stopover in Dubai on a journey paid in rupees keeps its dirhams as dirhams. A journey keeps a **home currency** it is totalled in by default. Totals are summed per currency. **Rates are data, not worked out:** offline, with no service to ask, a rate exists only if you give it (a journey's rates) or a sum carries what it cost in your home currency; from those, a converted total is shown and marked as converted; without them, each currency stands on its own. (ARCHITECTURE.md §8's one currency per journey and two-decimal amounts are today's app; this replaces them when built.)
 
 ### State
 
@@ -310,8 +311,8 @@ A record that moves through stages has a small, fixed set of states and the move
 
 | Kind | States | Moves |
 |---|---|---|
-| **Carried** | need, ready, packed, with me, packed for home, home | one step on, or back (tapping again undoes) |
-| **Intent** | not yet, done; for an intention, reached | done and back; a repeating intent is never done, its times are kept |
+| **Carried** | need, ready, packed, with me, packed for home, home; lost | one step on, or back (tapping again undoes); lost from any state, and found back to where it was; a lost thing is never asked to be packed for home |
+| **Intent** | not yet, done, cancelled; for an intention, reached | done and back; cancelled and back (kept, struck through); a repeating intent is never done, its times are kept as moments |
 | **Money** | planned, done | paying (or receiving) makes it done; undo takes it back |
 
 ### Identity
@@ -319,7 +320,7 @@ A record that moves through stages has a small, fixed set of states and the move
 "One way to write each thing" holds only if a mistake can be put right:
 
 - **Other names** (§3, *Names*) let one record answer to several spellings, so a second record is rarely needed.
-- **Merging** two records into one is an action of its own: every link and owned record of one moves to the other (where a role allows only one, the kept record's link stays), its names join the other's names, the duplicate is deleted and remembered, and it is undone as one step. Merging is what a quotient is: two records declared the same, and every arrow into either now arriving at one.
+- **Merging** two records into one is an action of its own: every link and owned record of one moves to the other (where a role allows only one, the kept record's link stays), its names join the other's names, the duplicate is deleted and remembered **with the id it was merged into**, so a link made to it on another device follows it when devices are combined; it is undone as one step. Merging is what a quotient is: two records declared the same, and every arrow into either now arriving at one.
 - **The reader learns from merges** as it learns from corrections: they are observations of which names mean the same record (*Ready for the reader's mathematics*).
 
 ### The mathematics of everyday use
@@ -328,11 +329,11 @@ The mathematics the app uses most is not the reader's. It belongs to the data la
 
 | Use | Mathematics | Where |
 |---|---|---|
-| **Time** | Intervals on a time line (Allen's interval relations: before, during, overlaps) for plans, stays and journeys; clock times with their zone; repeat rules counted out from the calendar standard's form | *Values*; §3, *The intent* |
+| **Time** | Values kept as meant (a clock time with its zone), computed on UTC instants; intervals on a time line (Allen's interval relations: before, during, overlaps) for plans, stays and journeys; repeat rules generating the dates something is due, with except and also-on dates | *Values*; §3, *The intent* |
 | **Money** | Exact sums per currency, in whole smallest units (the sums of one currency form a group: they add, subtract and cancel exactly); conversion worked out, never stored | *Values* |
 | **State** | Small finite state machines, checked by the codec | *State* |
 | **Identity** | Merging as a quotient; finding a record by any of its names | *Identity* |
-| **Several devices** | Combining checkpoints as a join (a merge that is commutative, associative and idempotent), using hybrid logical clocks | §6, §8 |
+| **Several devices** | Combining checkpoints as a join followed by a fixed repair (commutative and idempotent), using hybrid logical clocks; *at most one* kept by how links are keyed | §6, §8 |
 | **The web** | A typed graph, links indexed both ways: one- and two-step lookups | §6 |
 
 The reader's mathematics, and which of it is pursued, is in OMEGA-2.md.
@@ -344,6 +345,7 @@ The experimental reader Ω is built much later, once the app is mature; the data
 - **Observations, not only conclusions** (PARSER.md: *reuse observations, not conclusions*). Every reading the + bar makes is kept as an **observation** (corrections become one case of it):
   - the line as typed, when, and the engine and its version;
   - **the candidate readings with their scores** (the best few, not only the winner and the runner-up), and how sure the bar was (entropy, margin);
+  - **which words gave what:** for the reading kept, the span of words behind each value and link ("at 8" gave the time, "Ravi" gave *with*), so a line and its record can be edited each from the other (OMEGA-2.md's lenses), and the reader learns from parts of lines, not only whole ones;
   - **for each name in the line, the records offered and the one picked**, or that a new one was made;
   - **the context:** the journey in view, the screen, and what the bar showed (the guess alone, an alternative, a question);
   - what you did with it: kept it, changed the kind, picked another reading or record, undid it.
@@ -351,7 +353,7 @@ The experimental reader Ω is built much later, once the app is mature; the data
   Calibration needs the score of the reading you finally kept, wherever it ranked; resolving names needs what was offered and what was chosen; both need the context. Learning, conformal calibration, Bayesian updating and every blind comparison between engines need exactly this record of what was read and what was meant; it cannot be rebuilt afterwards.
 - **Where each record and link came from:** made by you, suggested by the reader, or brought in from another device. A link the reader suggests can be shown as a suggestion and confirmed with a tap.
 - **A record of changes:** each change to a record or link (what, when, by whom: you, the reader, sync) appended. It serves the reader's learning (how you correct things), undo, merging, and any later study of how a journey unfolds over time. **Compaction is fixed from the start** (*default*): changes are kept whole for a year; older ones fold into each record's first and latest state, and a deleted record keeps only that it was deleted and when. Observations are kept whole; if they ever outgrow a set size, the oldest readings kept as guessed go first, and corrections and merges are never dropped.
-- **The schema as data** (*The shape is a category*): kinds, roles, which kinds each role joins and how many, each kind's values and states, and the actions, versioned, in one module both the data layer and the reader import. A later change of schema is then a map between schemas (in categorical terms, a functor: Spivak's data migrations), not hand-written conversion.
+- **The schema as data** (*The shape is a category*): kinds, roles, which kinds each role joins and how many, each kind's values and states, and the actions, versioned, in one module both the data layer and the reader import. A later change of schema is then a map between schemas (in categorical terms, a functor: Spivak's data migrations), not hand-written conversion. The reader's sorts are generated from it one to one: kinds become entity sorts; Day, Days, Clock time, Duration, Amount, Count and Text become Ω0's date, date-span, time, duration, amount, quantity and text; actions become its action sort.
 - **Everything learned is derived:** vectors, embeddings, graph spectra, per-person statistics live in memory or a rebuildable cache, never as your data, and each names what it is rebuilt from (Study Director's lesson).
 
 These add one store to §6: **`events`**, append-only, holding observations and changes (corrections included). The design stays a graph in `records` and `links`, with `settings` and `events` beside it.
@@ -388,19 +390,20 @@ The repositories keep the engine behind one boundary, so moving to SQLite later 
 | Store | Holds | Key | Indexes |
 |---|---|---|---|
 | **`records`** | Every record of every kind | `id` | by owner (`[owner, kind]`): a journey's records in one read; by kind, which also finds what belongs to nothing (an index leaves out a record without the key); by kind and day, for what needs a date order; **the inbox**: records marked waiting to be sorted, in one read (only those carry the mark, so the index holds only them) |
-| **`links`** | Every link | `[from, role, to]`: one link of a role between two records, never two | by target (`[to, role]`): what points here |
+| **`links`** | Every link | a role allowed many times: `[from, role, to]`, one link of a role between two records, never two; a role allowed once: `[from, role]`, one slot (§4, rule 6) | by target (`[to, role]`): what points here |
 | **`events`** | Observations of the reader and changes to records and links, appended (§4, *Ready for the reader's mathematics*) | `id` (time-ordered) | by subject (`[subject]`); by type |
 | **`settings`** | The settings that travel with you, one entry each, checked by the schema (theme, sky look, moon names, default currency, the shortcut, the reader, grouping, learning from corrections): Study Director's portable preferences (§2) | `key` | none |
 
-- **Ids** are UUID version 7: unique on any device, sortable by when they were made. A record that must be unique by meaning gets an id made from it, so a duplicate cannot be written.
+- **Ids** are UUID version 7: unique on any device, sortable by when they were made. A record that is unique by its meaning (a trail's day, a setting's key, one date of a repeating intent) gets a name-based UUID (version 5) made from that meaning, so two devices make the same id and a duplicate cannot be written.
 - **Every record** carries `id`, `kind`, its `owner` when it belongs to something, `createdAt`, `updatedAt`, and its kind's fields. Each kind has a versioned schema and a codec that checks it on every read and write (Study Director's lesson).
 - **A journey opens in one read:** its records by owner, then the links touching them, then the library records they point at. The read model and everything shown are worked out from that, as today.
 - **Deleting** a record deletes what belongs to it and every link touching any of them, in one transaction.
 - **Search** (the + bar's index) and the read models stay in memory, rebuilt from the stores.
 - **Corrections** are observations in `events`, not records of their own.
 - **Every record and link** carries when it last changed and who made it (you, the reader, another device), and a deletion is remembered (which record or link, when) for combining checkpoints from several devices later (§8).
-- **When it last changed** is a **hybrid logical clock**: the time, a counter for changes in the same millisecond, and the device. Two devices' stamps can always be ordered, even when their clocks disagree.
-- **Combining checkpoints** is then exact: for each record and each setting the latest stamp wins; links, which carry nothing but their role, are a set, each added or removed by its latest stamp; a trail's day record joins the points of both (§3, *Where*). Combining in any order, or the same checkpoint twice, gives the same result (a join: commutative, associative, idempotent). This costs a few fields now and saves a rebuild later.
+- **When it last changed** is a **hybrid logical clock**: the time, a counter for changes in the same millisecond, and the device. Two devices' stamps can always be ordered, even when their clocks disagree. Each device also keeps the stamp of what it last took in from each other device, so combining can tell a change made since from one already seen.
+- **Combining checkpoints** is a join followed by a fixed repair. The join: for each record, setting and link slot the latest stamp wins; links allowed many times are a set, each added or removed by its latest stamp; a trail's day record joins the points of both (§3, *Where*). The repair, the same whatever the order: a link to a record deleted elsewhere is dropped; a record whose owner was deleted elsewhere goes to the inbox, not away; a loop made by two *in* links is broken by dropping the older; a link to a merged record follows it. Because the repair depends only on the joined state, combining in any order, or the same checkpoint twice, gives the same result. **A real conflict gets a quiet choice, never a question:** when both devices changed what the same record says since they last met (a note's words, a plan's time), the later version shows and the other is kept beside it; a calm *two versions* item in the inbox offers keep this, keep that, or keep both, whenever you get to it. Nothing is lost silently, and nothing blocks you.
+- **Tabs take turns, with Web Locks:** each write action (read, decide, write) holds a Web Lock for its span, so two tabs never interleave halfway through an action, and only one tab records the trail at a time. Both tabs keep working as today; they take turns, nothing goes read-only (Study Director's locks, adapted).
 
 ## 7. Every place data lives
 
@@ -421,7 +424,7 @@ One registry, checked by a test (Study Director's lesson), naming every surface 
 
 ## 8. What it leaves room for
 
-- **Several devices** (decided, §10), as Study Director does it: each device saves checkpoints of the whole data set, and another device brings one in and combines it with its own. For that, from the start: ids made on any device never collide; every record and link knows when it last changed, by a hybrid logical clock; a deletion is remembered (which record, when) so combining knows *deleted there* from *never seen here*; and combining is a join, so order and repetition do not matter (§6). Fewer checkpoints than Study Director's fifteen may do; how many is decided when sync is built.
+- **Several devices** (decided, §10), as Study Director does it: a **checkpoint handoff**, not continuous sync. Saves are kept like a repository (backups as saves, for example in your Google Drive), and **one device is active at a time** for one profile: you finish on one, and the next takes in its latest save. Conflicts arise only if the handoff is skipped (two devices used offline), and combining (§6) is the safety net for that. For it, from the start: ids that never collide and name-based ids for what is unique by meaning; every record and link stamped by a hybrid logical clock; deletions remembered, merges with the id they went into; each device's stamp of what it last took in. Fewer checkpoints than Study Director's fifteen may do; how many, and its conflict rules in full, are decided when sync is built (LATER.md).
 - **Photos, scans and PDFs** (decided, §10): bytes in OPFS, a file record describing each, written only once read back and checked; belonging to the record they were added to, and showing anything (§3, *Documents and files*).
 - **The trail and geotags (PLACES.md §7–8):** the trail in day records belonging to their journey; a geotag a position kept on the note, sum or moment, named from the atlas (§3, *Where*).
 - **The world's places (PLACES.md §4):** a place can hold the id of its entry in the world file, so the Hampi you went to is also Hampi on the map. The world file's list is called **the atlas**, so *places* keeps meaning the places you have been.
@@ -444,7 +447,7 @@ The shape serves both, and they change only in which records they read:
 
 None at present.
 
-Settled since, and recorded in §10: where an intent or a sum with no journey is shown; how side trips show; the roles table, with the owner's amendments; files when Ayana is opened as a file (as Study Director: files need Ayana served); photo size (as Study Director). **Backups** are set aside: Study Director's backup subsystem is adopted later, adapted, and until then backups may be switched off while the data layer is rebuilt (the owner's one exception to the red line).
+Settled since, and recorded in §10: where an intent or a sum with no journey is shown; how side trips show; the roles table, with the owner's amendments; files when Ayana is opened as a file (as Study Director: files need Ayana served); photo size (as Study Director). **Backups** stay working through the rebuild as a plain copy of whatever stores exist (phase 3), and Study Director's backup subsystem replaces it later, copied and adapted.
 
 ## 10. Decisions
 
@@ -463,7 +466,7 @@ Agreed on 4 October 2026, or defaults taken where the answer was left to judgeme
 - **A bag is a thing;** carried things can be *in* a carried bag.
 - **Photos, scans and PDFs** are supported by the data layer from the start (file records, bytes in OPFS); the screens to add and see them follow (below; LATER.md).
 - **Ayana will sync between devices,** by checkpoints as Study Director does; ids, change times and remembered deletions are in the shape from the start, the sync itself later.
-- **Ids** are UUID version 7 (*default*).
+- **Ids** are UUID version 7 (*default*); records unique by meaning get name-based UUIDs (version 5).
 - **A fourth store, `events`:** the reader's observations and the changes to records and links, appended (§4, §6).
 - **SQLite on OPFS** is a much later question, after the IndexedDB shape has matured.
 
@@ -495,7 +498,7 @@ Agreed later still on 4 October 2026, checking the design against *Ayana's data 
 
 Agreed with the owner's amendments, 4 October 2026:
 
-- **The red line: no regression** (top of this page; §12 lists what is kept today and where it goes). The one exception: backups may be off during the rebuild.
+- **The red line: no regression** (top of this page; §12 lists what is kept today and where it goes). Backups stay working throughout (§11).
 - **Never a form:** each kind needs only what makes it that thing; every other detail is optional, and rare details sit behind a tap (§1). A journey's dates become optional (*default*).
 - **Preferences in Study Director's three tiers:** portable settings in `settings`, one entry each with its own stamp; startup mirrors in localStorage, disposable; device-only choices in localStorage (§2, §7).
 - **The roles table, amended:** a carried thing is *with* at most one person (a person can have any number of things); where a note was written is not a link but a position for each time it was written in; an intent or a sum can be *about* a document; people *know* each other; a side trip is a journey *in* a longer journey; splitting bills and order on links stay out (§4).
@@ -511,20 +514,50 @@ Agreed with the owner's amendments, 4 October 2026:
 - **Intents and sums with no journey** have a page of their own, reached as the inbox is: a Home card, a link in Settings, later the shortcut (working name *Everyday*, §3).
 - **Side trips** show as a seventh part inside the longer journey, present only when there are any, each a small strip of its hero or a photo; and on Home as small still squares beside the journey's hero, growing downward and leftward (§3, LATER.md).
 
+Agreed on 4 October 2026, after checking the design from first principles and against the reader's mathematics (reasons in [DATA-LOG.md](DATA-LOG.md)):
+
+- **At most one, kept by keying** (R1): a role allowed once is keyed by record and role, one slot; a role allowed many times by record, role and target. A carried thing's thing is a field, not a link (§4).
+- **Combining is a join and a fixed repair** (R2): dangling links dropped, orphans to the inbox, loops broken by the older link, merges followed; a real conflict kept as *two versions* for a quiet choice, never a question (§6).
+- **Sync is a checkpoint handoff,** one device active at a time per profile, as Study Director does it; designed for now, built later (R2a; §8, LATER.md).
+- **Tabs take turns with Web Locks** (R2b; §6).
+- **Rates are data you give;** a converted total only when there are rates, else each currency on its own (R3; §3, §4).
+- **Time kept as meant, computed in UTC,** after Temporal's model; an interval's ends each keep their zone; an end time optional (R4; §4).
+- **An intent's facets combine:** a when and a repeat make a repeating plan; except and also-on dates hold skips and moves; missed is worked out (R5; §3).
+- **A kept time is a moment *from* its intent;** the *kept* kind goes; deleting a habit asks whether to keep its moments (R6; §3).
+- **Sorting an inbox item into another kind keeps its id** (R7; §3).
+- **Name-based ids** (UUID version 5) for what is unique by meaning (R8; §6).
+- **A long note's writing sessions are joined** per day and place (R9; §3).
+- **Observations keep which words gave what** (R10; §4); **the reader's sorts are generated from the schema** one to one (R11; §4).
+- **From LATER.md, folded in now:** reminders on intents, planned sums and documents' expiry, with snoozing; a plan from a time to a time, across zones; repeating plans, skips, moves and missed times; a *cancelled* intent; *on arriving at* a place; a carried thing *for* a plan; any number of phones and emails; a *lost* carried thing; budgets for a day, a category or as a limit (§3, §4).
+- **Places stay in your library** when their last visit goes; "places you've been" is worked out from moments, so it still shows only where you went (a change, not a loss; §12).
+- **Backups keep working through the rebuild** as a plain copy of whatever stores exist, until Study Director's backups replace them; the owner's exception is not needed (§9, §11).
+- **Study Director's code may be copied freely** (the owner has full permission), each copy noted in DATA-LOG.md (§2).
+
 ## 11. Order of work
 
-0. **The regression inventory** (§12) becomes a checklist and a test before anything moves: every feature and field of today, where it goes, and the test that proves it still works.
-1. **Agree what exists and how it connects** (§3, §4, §9).
-2. **Agree the shape** (§4, §6, §7): stores, ids, the schema module (kinds, roles and how many, values, states, actions), codecs, clocks, the surface registry.
-3. **Build the data layer anew** behind the same services, with nothing to migrate: the schema module first, then the value types and their mathematics (time, repeat rules, money, states), then the stores, the one write path, merging and combining; files in OPFS (testing first whether OPFS works when Ayana is opened from `index.html`, §9).
-4. **Move each part onto it:** things and groups, plans, money and budgets, people and places, moments, the journal, rhythm, documents, the inbox, the sky and its trail; the + bar making links as it reads, and keeping observations.
-5. **Show the web:** a place's page, a person's page, what a note mentions.
+Thirteen phases, agreed on 4 October 2026. **The approach is a gradual swap:** schema 18 adds the four new stores beside today's ones, in the same database, and each area then moves over completely (its domain types, its repository on the new store, its services) before its old store is removed. The services already sit behind repository interfaces (`src/application/contracts.ts`), so no throwaway adapter layer is needed. The reader keeps its kinds (plan, to-do, habit…), which map onto the intent's facets where it saves. After every phase `npm test` and `npm run qa` pass, the reader's readings (`npm run qa:reader`) do not move, and the owner reviews before the next begins. What each phase decided and why goes in [DATA-LOG.md](DATA-LOG.md).
 
-Then PLACES.md's world file (the hero's stage 6), on the new shape.
+| # | Phase | What it delivers |
+|---|---|---|
+| 0 | **Design amendments** (documents only) | This page brought up to date; LATER.md consolidated; DATA-LOG.md begun |
+| 1 | **The regression net** | §12 as a checklist test: every row proved through the services or the real app, never the storage, so it survives the move; gaps filled with tests of today's behaviour |
+| 2 | **Foundations** (pure code, no screens) | The schema module (kinds, roles and how many, values, states, actions) and codecs; the value types and their mathematics (time after Temporal's model, intervals, repeat rules with except and also-on dates, sums per currency, positions) with property tests; UUID version 7 and name-based ids; the hybrid logical clock; the storage registry and its test (§7) |
+| 3 | **The new store beside the old** | Schema 18; the one write path (transactions, codecs, slots for *at most one*, cascades, no loops, links cleaned up, the inbox index); Web Locks; a journey in one read and "what points here"; remembered reads and tab messages as today; snapshots of the new stores; the fields sync will need; **settings move first**, in three tiers; a plain backup of the stores |
+| 4 | **The library** | Places, people, things and groups, categories, documents |
+| 5 | **Journeys, carried things, the trail** | Journeys (dates optional, landscape, side trips *in*); carried things (states with *lost*, bags in bags, *at*, *with*, the spot, *for*); the trail replacing `tripWhereabouts`, the hero reading its last point |
+| 6 | **The intent** (the largest) | Plans, to-dos, before leaving, intentions and habits as one kind: the when, the repeat rule, important, cancelled, reminders, on arriving; kept times as moments *from* intents; Days, to-dos and Rhythm reading intents |
+| 7 | **Money and budgets** | Spending and money to pay as one kind (direction, state, currency in whole smallest units, how paid, home-currency cost); rates; budgets |
+| 8 | **Moments, notes, the inbox, observations** | Meetings and visits as moments, follow-ups *from* them; the journal as notes (long notes, writing sessions); the inbox as a mark on any record, sorting keeping the id; Everyday's data; corrections as observations (candidates, spans, context) |
+| 9 | **The + bar writes links** | No free-text *where* left; the records a line names saved as links (*at*, *with*, *about*, *for*, *mentions*); other names; merging, undoable |
+| 10 | **Files** | Photos and PDFs in OPFS (saved, read back and checked; type from the bytes; Study Director's sizes), thumbnails, the sweep; on documents, notes and journeys; a plain word when Ayana is opened as a file |
+| 11 | **The new surfaces** | The Everyday page; side trips (the seventh part, Home's squares); the inbox on the shortcut; how paid and the spot behind a tap; cancelled, lost and on-arriving shown simply |
+| 12 | **Close-out** | The old stores gone, four remaining; ARCHITECTURE.md, README.md, HERO.md and PLACES.md brought up to date; speed budgets held; the full `npm run qa`; §12 signed off |
+
+Phases 6 and 9 are the largest. **After the programme, each its own work:** Study Director's backups; sync by checkpoint handoff; the atlas (the hero's stage 6, PLACES.md's world file, on the new shape); reminders that reach a closed app; the calendar views; Ω.
 
 ## 12. What is kept today, and where it goes
 
-The red line made concrete: every store and field kept today (schema 17, `src/domain/records.ts`), and every surface and behaviour around them, with its place in the new shape. Nothing here may be lost. When the data layer is built, this becomes the checklist and its test (§11, step 0).
+The red line made concrete: every store and field kept today (schema 17, `src/domain/records.ts`), and every surface and behaviour around them, with its place in the new shape. Nothing here may be lost. When the data layer is built, this becomes the checklist and its test (§11, phase 1).
 
 ### Records
 
@@ -540,12 +573,12 @@ The red line made concrete: every store and field kept today (schema 17, `src/do
 | `workItems` (task) | title, done, important, due, note | **Intent**, when *by a day (or a time)*, done, important, a note |
 | `workItems` (goal) | title, done, reached when | **Intent** with an end state: reached, and when |
 | `habits` | title, cadence: daily, weekly, flexible | **Intent** with a repeat rule: a daily schedule; once a week; kept whenever (a quota with no count) |
-| `habitCheckIns` | the habit, the day | **Kept**, belonging to its intent |
+| `habitCheckIns` | the habit, the day | a **moment** *from* the habit, on that day |
 | `itineraryEvents` | title, start, all day, last day, its time zone, location, reminder, people, documents, spending, done, notes | **Intent** with a when (a clock time with its zone, a day, or days), a reminder; *at* a place, *with* people; documents *for* it; sums *for* it; done; a note |
 | `encounters` | person, when, place (text), what about, notes, follow-up, the plan it came from | **Moment** *with* the person, *at* a place, *from* the plan; what about and notes as words; the follow-up an **intent** *from* the moment |
 | `placeVisits` | place, when, why, notes | **Moment** *at* the place; why and notes as words |
-| `places` | name | **Place** (with other names, a position, its atlas id when known) |
-| `people` | name, phone, email, other contact, link, notes | **Person**: the same values |
+| `places` | name; deleted with its last visit | **Place** (with other names, a position, its atlas id when known); it now stays in your library when its last visit goes, and "places you've been" is worked out from moments, so it still shows only where you went |
+| `people` | name, phone, email, other contact, link, notes | **Person**: the same values, each way to reach them now a list |
 | `expenses` | amount, day, category, place (text), note, how paid | **Money**: out, done, on its day, *in* its category, *at* a place; note; how paid behind a tap |
 | `payables` | title, amount, category, due day, paid, notes, the spending it became | **Money**: out, planned (by its day) until paid, then done: the same record, so the link to "the spending it became" is no longer needed |
 | `expenseCategories` | name | **Category** |
@@ -563,7 +596,7 @@ The red line made concrete: every store and field kept today (schema 17, `src/do
 | Location asked and on; tips and hints seen | localStorage, this phone only |
 | `sessionStorage`: where the next screen opens | the same |
 | Safety snapshots (`ayana-checkpoints`, up to 12, at idle moments) | the same, of the new stores |
-| Backup file: save and restore, with the theme and default currency | Study Director's backups, later; may be off during the rebuild (the owner's exception) |
+| Backup file: save and restore, with the theme and default currency | a plain backup of the stores through the rebuild (phase 3), Study Director's backups later |
 | The database kept for good (`navigator.storage.persist`) | the same |
 | Tabs told of each other's writes (`BroadcastChannel` "ayana.database") | the same |
 | Writes all or nothing; reads remembered until a write touches them | the same: one transaction per action; remembered reads per store |
