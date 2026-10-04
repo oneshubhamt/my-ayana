@@ -1,3 +1,4 @@
+import type { Landscape } from "../domain";
 import type { PersistedUserRecordMap } from "./records";
 
 /**
@@ -5,12 +6,18 @@ import type { PersistedUserRecordMap } from "./records";
  * by the main app in the same browser. Move data across with a JSON backup.
  */
 export const DATABASE_NAME = "ayana";
-export const DATABASE_VERSION = 16;
+export const DATABASE_VERSION = 17;
 
 export const DATA_LIMITS = Object.freeze({
   moneyAmount: 1_000_000_000_000,
   tripItemQuantity: 9_999,
 });
+
+/** Every landscape a journey's land can be chosen as; the type checks the list is whole. */
+export const LANDSCAPES = Object.freeze(["green hills", "meadow", "alpine", "palm coast", "tea terraces", "boulder hills", "desert", "city"] as const satisfies readonly Landscape[]);
+type MissingLandscape = Exclude<Landscape, (typeof LANDSCAPES)[number]>;
+const everyLandscape: [MissingLandscape] extends [never] ? true : MissingLandscape = true;
+void everyLandscape;
 
 export const STORES = Object.freeze({
   trips: "trips",
@@ -29,6 +36,7 @@ export const STORES = Object.freeze({
   places: "places",
   placeVisits: "placeVisits",
   tripMoneySettings: "tripMoneySettings",
+  tripWhereabouts: "tripWhereabouts",
   expenseCategories: "expenseCategories",
   categoryBudgets: "categoryBudgets",
   expenses: "expenses",
@@ -71,6 +79,7 @@ export const TRIP_AGGREGATE_STORES = Object.freeze([
   STORES.journalEntries,
   STORES.placeVisits,
   STORES.tripMoneySettings,
+  STORES.tripWhereabouts,
   STORES.categoryBudgets,
   STORES.expenses,
   STORES.payables,
@@ -142,6 +151,7 @@ const STORE_DEFINITIONS: readonly StoreDefinition[] = [
     ],
   },
   { name: STORES.tripMoneySettings, options: { keyPath: "tripId" } },
+  { name: STORES.tripWhereabouts, options: { keyPath: "tripId" } },
   { name: STORES.expenseCategories, options: { keyPath: "id" } },
   {
     name: STORES.categoryBudgets,

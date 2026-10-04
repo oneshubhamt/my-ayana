@@ -18,6 +18,7 @@ import type {
   Trip,
   TripItem,
   TripMoneySettings,
+  TripWhereabouts,
   WorkItem,
 } from "./records";
 
@@ -38,6 +39,7 @@ export interface DomainEntityMap {
   readonly places: Place;
   readonly placeVisits: PlaceVisit;
   readonly tripMoneySettings: TripMoneySettings;
+  readonly tripWhereabouts: TripWhereabouts;
   readonly expenseCategories: ExpenseCategory;
   readonly categoryBudgets: CategoryBudget;
   readonly expenses: Expense;

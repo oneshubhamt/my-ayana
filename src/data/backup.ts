@@ -4,6 +4,7 @@ import { AppDatabase } from "./database";
 import {
   DATA_LIMITS,
   DATABASE_VERSION,
+  LANDSCAPES,
   STORES,
   USER_STORES,
   type UserData,
@@ -57,6 +58,7 @@ const BACKUP_RECORD_SCHEMAS: Readonly<Record<UserStoreName, RecordSchema>> =
     [STORES.places]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
     [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] },
     [STORES.tripMoneySettings]: { key: "tripId", required: ["tripId", "currency", "createdAt", "updatedAt"], optional: ["budgetAmount"] },
+    [STORES.tripWhereabouts]: { key: "tripId", required: ["tripId", "createdAt", "updatedAt"], optional: ["latitude", "longitude", "accuracy", "seenAt", "timeZone", "landscape"] },
     [STORES.expenseCategories]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
     [STORES.categoryBudgets]: { key: "id", required: ["id", "tripId", "categoryId", "amount", "createdAt", "updatedAt"], optional: [] },
     [STORES.expenses]: { key: "id", required: ["id", "tripId", "amount", "occurredOn", "createdAt", "updatedAt"], optional: ["categoryId", "place", "note", "paymentMethod"] },
@@ -187,7 +189,11 @@ function fieldIsValid(
   value: unknown,
 ): boolean {
   if (["id", "tripId", "habitId", "itemId", "personId", "placeId", "categoryId", "expenseId", "fromPlanId"].includes(field)) return isNonEmptyText(value);
-  if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt"].includes(field)) return isInstant(value);
+  if (["createdAt", "updatedAt", "startsAt", "dueAt", "occurredAt", "completedAt", "seenAt"].includes(field)) return isInstant(value);
+  if (field === "latitude") return isFiniteNumber(value) && Math.abs(value) <= 90;
+  if (field === "longitude") return isFiniteNumber(value) && Math.abs(value) <= 180;
+  if (field === "accuracy") return isFiniteNumber(value) && value >= 0 && value <= 1_000_000;
+  if (field === "landscape") return (LANDSCAPES as readonly unknown[]).includes(value);
   if (["startDate", "endDate", "date", "importantUntil", "occurredOn", "dueDate"].includes(field)) return isDate(value);
   if (field === "timeZone") return isTimeZone(value);
   // A correction's kinds are words the app reads (it ignores any it doesn't know), not flags.
@@ -269,6 +275,12 @@ function validateRecord(
     if (!allowed.has(field)) {
       errors.push(`${store}[${index}] contains unsupported field ${field}.`);
     }
+  }
+
+  // a journey's latest position is whole or absent: where, how sure, when and in which zone
+  if (store === STORES.tripWhereabouts) {
+    const position = ["latitude", "longitude", "accuracy", "seenAt", "timeZone"].filter((field) => hasOwn(record, field) && record[field] !== undefined);
+    if (position.length !== 0 && position.length !== 5) errors.push(`${store}[${index}] has part of a position.`);
   }
 
   if (store === STORES.documents) {

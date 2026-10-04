@@ -72,6 +72,7 @@ const REFERENCE_RELATIONSHIPS: readonly ReferenceRelationship[] =
     { name: "placeVisits.tripId→trips.id", fromStore: STORES.placeVisits, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "placeVisits.placeId→places.id", fromStore: STORES.placeVisits, fromField: "placeId", toStore: STORES.places, toField: "id" },
     { name: "tripMoneySettings.tripId→trips.id", fromStore: STORES.tripMoneySettings, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "tripWhereabouts.tripId→trips.id", fromStore: STORES.tripWhereabouts, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "categoryBudgets.tripId→trips.id", fromStore: STORES.categoryBudgets, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "categoryBudgets.categoryId→expenseCategories.id", fromStore: STORES.categoryBudgets, fromField: "categoryId", toStore: STORES.expenseCategories, toField: "id" },
     { name: "expenses.tripId→trips.id", fromStore: STORES.expenses, fromField: "tripId", toStore: STORES.trips, toField: "id" },

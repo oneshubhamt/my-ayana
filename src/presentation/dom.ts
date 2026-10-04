@@ -49,9 +49,10 @@ const keyOf = (node: Node): string | null => node instanceof Element ? node.getA
 const sameKind = (a: Node, b: Node): boolean =>
     a.nodeType === b.nodeType && (!(a instanceof Element) || (b instanceof Element && a.tagName === b.tagName));
 
+/** Attributes named data-live-… belong to what lives on the page (a hero's arrival), not to the template, and stay. */
 function patchAttributes(current: Element, next: Element): void {
     for (const { name } of [...current.attributes]) {
-        if (!next.hasAttribute(name) && !(name === "open" && current.hasAttribute("data-keep-open"))) current.removeAttribute(name);
+        if (!next.hasAttribute(name) && !name.startsWith("data-live-") && !(name === "open" && current.hasAttribute("data-keep-open"))) current.removeAttribute(name);
     }
     for (const { name, value } of [...next.attributes]) {
         if (name === "open" && current.hasAttribute("data-keep-open")) continue;
@@ -156,6 +157,8 @@ export const MOTION = {
     move: 420,
     pop: { duration: 190, scale: 1.14 },
     cascade: { cards: 4, step: 30, duration: 260, rise: 12 },
+    /** The app's one beat: a pause in typing before the + bar reads on, and the steps a hero arrives in. */
+    beat: 120,
 } as const;
 
 type Offset = { readonly x: number; readonly y: number };

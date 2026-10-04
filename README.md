@@ -80,6 +80,8 @@ The source is TypeScript under `src/`; `app.js` is generated from it and checked
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how Ayana is built: the model, its rules, the layers, persistence, and the engineering contract.
 - [qa/README.md](qa/README.md) — how it is tested: principles, layout, and where a new test goes.
 - [STYLE.md](STYLE.md) — what makes Ayana feel like Ayana: voice, design and code, in principles.
+- [HERO.md](HERO.md) — the sky over a journey: the hero's design, agreed and being built.
+- [PLACES.md](PLACES.md) — Ayana's world, the place list and the map: the design of everything that knows where.
 - [PARSER.md](PARSER.md) — the + bar's lattice reader: its principles, mathematics, engineering and plan, and what is built so far.
 - [LATER.md](LATER.md) — things to come back to.
 

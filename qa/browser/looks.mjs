@@ -49,8 +49,8 @@ async function compare(page, actual, expected) {
 }
 
 async function scene(name, { device, theme = "light", hash }) {
-  // First-visit tips come and go; they aren't how Ayana looks, so they are already seen.
-  const seen = ["home", "journey", "welcome", "shortcut"].map((id) => `localStorage.setItem("ayana.tip.${id}", "seen");`).join("");
+  // First-visit tips and the location question come and go; they aren't how Ayana looks, so they are already answered.
+  const seen = ["home", "journey", "welcome", "shortcut"].map((id) => `localStorage.setItem("ayana.tip.${id}", "seen");`).join("") + `localStorage.setItem("ayana.location.asked", "later");`;
   const page = await pages.open({ device, reducedMotion: true, instrument: `try { ${seen}${theme === "dark" ? `localStorage.setItem("ayana.theme", "dark");` : ""} } catch {}` });
   const { data, trip } = await away();
   await page.seed(data, hash(trip), hash(trip).includes("/things") ? "trip-section" : hash(trip).startsWith("#/trip") ? "trip" : "home");

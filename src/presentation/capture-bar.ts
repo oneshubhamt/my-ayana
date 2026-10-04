@@ -1,6 +1,6 @@
 import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, indexRecords, latticeEngine, rememberCorrections, settle, type Act, type Kept, type Meaning, type RecordsIndex, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type SettledReading } from "../application";
 import type { AppDependencies, CaptureTarget } from "./contracts";
-import { closestAction, errorMessage, haptic, html, morph, reducedMotion, type SafeHtml } from "./dom";
+import { MOTION, closestAction, errorMessage, haptic, html, morph, reducedMotion, type SafeHtml } from "./dom";
 import { dateRange, dayName, localClock } from "./format";
 import { icon } from "./icons";
 import { loadMeaning } from "./meaning-loader";
@@ -12,8 +12,12 @@ import { actView, pickList, todayIn } from "./views/acts";
 import { KIND_WORDS } from "./kinds";
 import { toast } from "./ui";
 
-/** How long typing pauses before a new thing's group is worked out for the hint. */
-const GROUPING_PAUSE_MS = 120;
+/**
+ * The hint reads on once typing pauses for the app's beat, not at every key: the letter shows at once, and
+ * the guess, which a half-typed word would only flicker through, follows. A long run of typing still sees
+ * it every few beats. Enter, a chip or a tap always reads the line as it is now.
+ */
+const PAUSE_MS = MOTION.beat, LONGEST_WAIT_MS = 3 * MOTION.beat;
 
 const EXAMPLES = ["charger", "3 t-shirts", "₹450 taxi", "dinner 8pm tomorrow", "meet Ravi friday 5pm", "stretch daily"];
 
@@ -51,6 +55,11 @@ export class CaptureBar {
     /** The groups lines worked out, for your things as they were, and the one last shown; and the pending one. */
     private grouped: { examples: readonly unknown[]; lines: Map<string, string | undefined>; shown: string | undefined } = { examples: [], lines: new Map(), shown: undefined };
     private grouping = 0;
+    /** The hint's next reading, waiting for a pause in typing, and when the typing it waits on began. */
+    private pending = 0;
+    private typingSince: number | undefined;
+    /** Painting after a real pause: a new thing's group is worked out straight after, not a beat later still. */
+    private paused = false;
     /** The kind whose chip was last scrolled into view. */
     private inView: CaptureKind | undefined;
     /** Their names, made once as they arrive, so the reader's knowledge of them is made once too. */
@@ -271,14 +280,15 @@ export class CaptureBar {
         if (this.grouped.examples !== this.examples) this.grouped = { examples: this.examples, lines: new Map(), shown: undefined };
         const { lines } = this.grouped;
         if (lines.has(key)) return (this.grouped.shown = lines.get(key));
-        // A name not grouped before (a word still being typed, most often) is grouped once typing pauses, off the
-        // keystroke: placing it means weighing it against every example. Until then the line shows where things last went.
+        // A name not grouped before is grouped once typing pauses, in a task of its own: placing it means weighing it
+        // against every example. After the pause the hint waited for, that is straight after it, not a beat later
+        // still. Until then the line shows where things last went.
         window.clearTimeout(this.grouping);
         this.grouping = window.setTimeout(() => {
             if (lines.size > 500) lines.clear();
             lines.set(key, this.groupsOf(drafts));
             if (this.input.value.trim()) this.paintHint();
-        }, GROUPING_PAUSE_MS);
+        }, this.paused ? 0 : PAUSE_MS);
         return this.grouped.shown;
     }
 
@@ -356,7 +366,24 @@ export class CaptureBar {
         return intent?.kind === "thing" ? "Your things" : "Inbox";
     }
 
+    /** The hint after a pause in typing (or, in a long run of it, every few beats). */
+    private paintSoon(): void {
+        const now = performance.now();
+        this.typingSince ??= now;
+        window.clearTimeout(this.pending);
+        const longest = this.typingSince + LONGEST_WAIT_MS - now;
+        const paused = PAUSE_MS <= longest;
+        this.pending = window.setTimeout(() => {
+            this.paused = paused;
+            try { this.paintHint(); }
+            finally { this.paused = false; }
+        }, Math.max(0, Math.min(PAUSE_MS, longest)));
+    }
+
     private paintHint(): void {
+        // Painted now: nothing waits any more.
+        window.clearTimeout(this.pending);
+        this.typingSince = undefined;
         if (!this.hint) return;
         const focused = document.activeElement === this.input;
         this.paintPlus(focused || Boolean(this.input.value));
@@ -478,8 +505,9 @@ export class CaptureBar {
     private bind(): void {
         const form = this.form;
         this.input.addEventListener("input", () => {
-            if (!this.input.value.trim()) this.forcedKind = undefined;
-            this.paintHint();
+            // An empty line clears at once; words wait for a pause.
+            if (!this.input.value.trim()) { this.forcedKind = undefined; this.paintHint(); }
+            else this.paintSoon();
         });
         // The bar is one line. A list pasted from notes would have its breaks dropped and its lines run
         // together ("…3 shirtsToiletries"), so each break becomes a comma: one line, its things apart.

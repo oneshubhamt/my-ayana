@@ -82,6 +82,8 @@ export async function livedInJourney(app) {
   await app.remember.createPlaceVisit(trip.id, { name: "Vittala temple", context: "at sunset" });
   await app.documents.create({ title: "Passport", kind: "passport", reusable: true, referenceNumber: "Z123" });
   await app.corrections.record({ text: "museum 2 tomorrow", kind: "expense", guessed: "event" });
+  await app.whereabouts.note(trip.id, { latitude: 15.335, longitude: 76.46, accuracy: 40, at: now, timeZone: "Asia/Calcutta" });
+  await app.whereabouts.chooseLandscape(trip.id, "boulder hills");
   const dinner = (await app.itinerary.catalog(trip.id)).entries.find((entry) => entry.event.title === "Dinner with Meera");
   await app.itinerary.setCompleted(dinner.event.id, true);
   const [goal] = (await app.goalsHabits.catalog(trip.id)).goals;

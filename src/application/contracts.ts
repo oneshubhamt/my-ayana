@@ -19,6 +19,7 @@ import type {
   TripId,
   TripItem,
   TripMoneySettings,
+  TripWhereabouts,
 } from "../domain";
 import type {
   AppSettingsRepository,
@@ -38,6 +39,7 @@ import type {
   PlaceVisitRepository,
   TripItemRepository,
   TripMoneySettingsRepository,
+  TripWhereaboutsRepository,
   WorkItemRepository,
 } from "../data";
 
@@ -65,6 +67,8 @@ export interface TripSnapshot {
   places: Place[];
   documents: Document[];
   moneySettings: TripMoneySettings | undefined;
+  /** Where the journey last was, and its landscape if chosen (HERO.md §5). */
+  whereabouts: TripWhereabouts | undefined;
   expenseCategories: ExpenseCategory[];
   categoryBudgets: CategoryBudget[];
   expenses: Expense[];
@@ -88,6 +92,7 @@ export interface TripSnapshotRepositories {
   places: Pick<PlaceRepository, "list">;
   documents: Pick<DocumentRepository, "list">;
   moneySettings: Pick<TripMoneySettingsRepository, "get">;
+  whereabouts: Pick<TripWhereaboutsRepository, "get">;
   expenseCategories: Pick<ExpenseCategoryRepository, "list">;
   categoryBudgets: Pick<CategoryBudgetRepository, "listForTrip">;
   expenses: Pick<ExpenseRepository, "listForTrip">;

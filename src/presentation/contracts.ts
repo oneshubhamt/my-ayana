@@ -3,6 +3,7 @@ import type {
   BackupService,
   CaptureService,
   CorrectionService,
+  WhereaboutsService,
   DocumentService,
   GoalsHabitsService,
   PeopleService,
@@ -44,6 +45,8 @@ export interface AppDependencies {
     readonly inbox: InboxService;
     /** Your corrections of the + bar, for *Learn from my corrections*. */
     readonly corrections: CorrectionService;
+    /** Where each journey last was, and its landscape if chosen (HERO.md §5). */
+    readonly whereabouts: WhereaboutsService;
     readonly backup: BackupService;
     readonly backupDestination: BackupDestination;
     readonly safety: SafetyNetService;

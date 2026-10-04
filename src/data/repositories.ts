@@ -14,6 +14,7 @@ import type {
   PlaceVisit,
   TripId,
   TripMoneySettings,
+  TripWhereabouts,
   StorageHealthProvider,
   Item,
   TripItem,
@@ -366,6 +367,26 @@ function persistedPut<K extends UserStoreName>(
     storeName,
     record: PersistedRecordAdapters.toPersisted(storeName, record),
   };
+}
+
+/** Each journey's whereabouts (HERO.md §5): its latest position and its landscape, if chosen. */
+export class TripWhereaboutsRepository extends EntityRepository<typeof STORES.tripWhereabouts> {
+  constructor(database: AppDatabase) {
+    super(database, STORES.tripWhereabouts);
+  }
+
+  /** Kept only while its journey is there: a position read as the journey is deleted is let go. */
+  keep(whereabouts: TripWhereabouts): Promise<boolean> {
+    return this.database.putIfTripExists(STORES.tripWhereabouts, PersistedRecordAdapters.toPersisted(STORES.tripWhereabouts, whereabouts) as DatabaseRecordMap[typeof STORES.tripWhereabouts], whereabouts.tripId);
+  }
+
+  /** Several changed together (forgetting where journeys have been): all or none. */
+  replace(save: readonly TripWhereabouts[], remove: readonly TripId[]): Promise<void> {
+    return this.database.writeAtomically([
+      ...save.map((whereabouts) => persistedPut(STORES.tripWhereabouts, whereabouts)),
+      ...remove.map((tripId): AtomicWrite => ({ kind: "delete", storeName: STORES.tripWhereabouts, key: tripId })),
+    ]);
+  }
 }
 
 export class TripMoneySettingsRepository {

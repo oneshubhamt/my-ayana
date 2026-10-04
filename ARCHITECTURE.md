@@ -2,6 +2,8 @@
 
 How Ayana is built, as it is today. What it does for someone using it is in the [README](README.md); how it is tested is in [qa/README.md](qa/README.md). History lives in Git, not here.
 
+**A new app, with no one's data yet.** Ayana is in development and has no users: there is no stored data anywhere, and no backup file, that must be carried forward. A change to the data's shape needs no migration path, no reading of older backups and no bridge between versions: the schema version moves on and the old shape is gone. This holds until Ayana is first released, when it is to be decided again.
+
 ## 1. Model
 
 **Journeys and belongings.** Ayana is organised around journeys (`Trip`) and what travels on them. A permanent `Item` (in *Your things*) goes on a journey as a `TripItem`, which carries that journey's state, quantity and details.
@@ -25,7 +27,8 @@ How Ayana is built, as it is today. What it does for someone using it is in the 
 - Permanent things stay separate from a journey's records of them: Item → TripItem, Person → Encounter, Place → PlaceVisit. A place goes when its last visit does; people and your things outlive any journey.
 - Ids are identity; names are labels. The + bar finds a person by name, whatever the case, before adding a new one.
 - To-dos come in four kinds, one store (`workItems`): preparation (before leaving), task, goal (an *intention*; `completedAt` records when it was reached and is cleared if reopened) and, separately, habits with their check-ins (one per habit per day).
-- What can be computed is never stored: status, readiness, progress, expected people, what's still open, money summaries.
+- What can be computed is never stored: status, readiness, progress, expected people, what's still open, money summaries, the sky.
+- A journey's whereabouts (`TripWhereabouts`, one per journey, keyed by it): its latest position, read from the phone only while the journey is under way, and the landscape its traveller chose, if any (HERO.md §5, §10). It is written only while its journey exists (`putIfTripExists`), goes with it, and *Forget where journeys have been* deletes every position and keeps the landscapes. Named so because a *place* (one visited) and a *location* (where a thing is) already mean other things.
 - Whatever can be added can be removed without a trace.
 
 ## 3. Layers
@@ -73,7 +76,7 @@ A view loads one snapshot of just the stores it needs, and pure functions derive
 
 ## 5. Persistence
 
-- IndexedDB database `ayana`, schema version 16. Opening an older database reconciles it to the current schema (adds what is missing, removes what is obsolete, keeps the data). There is no migration history: the current schema is the contract.
+- IndexedDB database `ayana`, schema version 17. Opening an older database reconciles it to the current schema (adds what is missing, removes what is obsolete, keeps the data). There is no migration history: the current schema is the contract.
 - Writes that must happen together happen in one transaction, and a failure part-way leaves the database exactly as it was: deleting a journey with everything it owns, a habit with its check-ins, a place visit with its place, spending with a category it creates, paying something owed with the spending it records, writing out a list, and restoring a backup.
 - Journey-owned records are deleted with their journey; your things, people, places, spending categories, reusable documents and the inbox are not.
 
@@ -107,6 +110,7 @@ Plain TypeScript, no framework.
 - `capture-bar.ts` — the + bar: the line read as you type, its hint (the guess, the "or", the kinds, a question's answer, an act's records), and Enter, which does what the hint says.
 - `screens/` — home, a journey (`trip.ts`, with its Things page), journeys, the journal, rhythm and people pages, the people and documents directories, the inbox, settings and the guide.
 - `views/` — the parts' cards (`chapters.ts`), the sky (`hero.ts`, `sky.ts`: time-of-day skies and each journey's hue, which tints the app while it is on screen), the spread, suitcase and page (`spread.ts`), the sweep, and sheets for a thing, plans, money, Your things and a journey.
+- `location.ts` — the phone's position (HERO.md §5): Ayana's own question before the browser's, the browser's answer (the Permissions API, followed as it changes), reading at low power while Ayana is open and a journey is under way, each reading kept on the journey in focus (`WhereaboutsService.note`), and the state for Settings → Location and the sun and moon cards. The hero itself (`hero/`) is described in HERO.md §16.
 - `shortcut.ts`, `switcher.ts` — the shortcut in the bar (a per-device choice), its marks, and holding it to switch.
 - `device.ts` — screen and pointer: layouts widen at 760px and 1100px; with a mouse, words become click / right-click / drag and dragging needs no hold. Every hold has a mouse and keyboard equivalent, and the click that ends a hold or drag is swallowed (`swallowNextClick`) so it never lands on what the hold opened.
 - `ui.ts` — sheets (native modal dialogs), confirmations, toasts, one-time tips; `kernel.ts` — theme; `format.ts`, `icons.ts`.
