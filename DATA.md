@@ -59,7 +59,7 @@ The kinds of thing in a traveller's world that have an identity of their own (de
 | **Task** | Something to do: a to-do, something before leaving, or an intention | its journey | `workItems` |
 | **Habit** | A rhythm kept on a journey | its journey | `habits` |
 | **Day kept** | A day a habit was kept | its habit | `habitCheckIns` |
-| **Money** | One sum, **planned** (to pay, perhaps by a date) or **spent** (on a day). Paying a planned sum turns it into a spent one: the same record, its state changed. Amounts are always positive; the state says which it is | its journey | `expenses`, `payables` |
+| **Money** | One sum, going **out** (spending, paying) or **in** (received, a refund), and **planned** (to pay or to receive, perhaps by a date) or **done** (on a day). Paying a planned sum makes it done: the same record, its state changed. Amounts are always positive; direction and state say what it is. Money in is the rarer case and stays quiet in the app | its journey | `expenses`, `payables` |
 | **Category** | A kind of spending: stay, food, travel | nothing | `expenseCategories` |
 | **Document** | A passport, a ticket, a booking: its number, when it expires | its journey, or nothing when reusable | `documents` |
 | **Moment** | Something that happened: you went somewhere, you met someone, or both. Each is optional: a temple visited alone is a moment *at* a place; meeting Ravi is a moment *with* him; "met Ravi at the temple" is one moment with both. Its words come from what it has | its journey | `encounters`, `placeVisits` |
@@ -131,6 +131,12 @@ A new cell later is a line in the vocabulary's rules, not a new store.
 4. **Links are made where words are read:** the + bar, the forms and the journal make them from what you write, and you can add, change or remove one by hand.
 5. **A link carries nothing but its role.** Anything that needs more (an amount, a state) belongs on a record.
 
+### The shape is a category
+
+The kinds (§3) and the roles (§4) form a **typed schema**: each kind is an object, each role a typed arrow (*with*: Plan → Person, *at*: Moment → Place), and the data is an assignment of records and links to them. In category theory this is exactly a database schema as a category, with the data as a functor from it to sets (Spivak's categorical databases and ologs). The experimental reader Ω (`claude/experimental-parser`, PARSER.md Part 5.2) models meaning the same way: semantic sorts with typed compositions such as Plan ⊗ Person → Plan.
+
+So the reader and the data share one vocabulary: **the schema of kinds and roles is written once, and both use it.** A reading the reader composes ("dinner with Ravi at Mango Tree") is a small diagram of a record and its links; saving it writes that diagram. Whatever mathematics the reader grows into (sheaves gluing local meanings, operads composing several inputs, tensors carrying multi-way relations), what it produces lands as records and typed links, which this shape holds without change. The mathematics must still earn its place by measurement, as PARSER.md requires of every candidate.
+
 ## 5. A graph database?
 
 The data is a graph, so the question is right. The answer proposed is **a graph model, kept in an ordinary database**, not a graph database engine:
@@ -198,8 +204,17 @@ One registry, checked by a test (Study Director's lesson), naming every surface 
 ## 9. Open questions
 
 1. **The roles and the table (§4):** anything missing, or anything that should not be allowed?
-2. **Intentions:** a kind of task (as now, proposed), or their own kind?
-3. **Money other than spending:** a refund, money received, a debt someone owes you. Not now; a direction on money when it is wanted.
+2. **One kind for everything you mean to do?** Today there are five: to-do, before leaving, intention (goal), plan, habit. Each is something you intend; they differ only in facets:
+
+   | Today | What it is, as facets of one *intent* |
+   |---|---|
+   | To-do | no time; done or not |
+   | Before leaving | due before the journey starts |
+   | Plan | at a time, a day or several days; often a place, people, a reminder |
+   | Intention (goal) | an end state rather than an action; reached or not |
+   | Habit | repeats (daily, weekly, flexible); its days kept |
+
+   Proposed: **one kind, the intent,** with these facets, all optional; the app's words (plan, to-do, intention, habit) and its views (Days, To-do, Rhythm) are drawn from the facets. Giving a to-do a time puts it on the calendar; making it repeat makes it a habit; nothing is converted. Simpler for you (one way to write what you mean to do) and for the reader, whose hardest choice today is between plan and to-do. Packing stays apart: a carried thing is a thing's state on a journey, not an action. To decide.
 
 ## 10. Decisions
 
@@ -209,7 +224,9 @@ Agreed on 4 October 2026, or defaults taken where the answer was left to judgeme
 - **A graph, kept in IndexedDB,** in three stores: `records`, `links`, `settings` (§6). One `records` store for every kind is deliberate: a journey opens in one read, and a link can point at any record. IndexedDB does not check links itself; the one write path does (§4's rules), so nothing can be written around it.
 - **Links are optional,** and deleting a record never deletes what it links to (§4).
 - **One way to write each thing:** no free-text places, people or things in any record.
-- **Money** is one kind, planned or spent, told apart by its state, not by a sign.
+- **Intentions** are a kind of task (until question 2 in §9 is decided).
+- **Money** has a direction (out or in) and a state (planned or done): spending, paying, receiving, refunds and money owed either way, in one kind. Money in stays a small part of the app.
+- **The schema of kinds and roles is written once,** shared by the data and the reader (§4, *The shape is a category*).
 - **Moment** is one kind for what happened: at a place, with people, both, or (as a note of something done) neither.
 - **The inbox** is notes with no journey; a classifier for it comes later.
 - **Places are shared** across journeys, and a place can be *in* a larger place (*default*).
