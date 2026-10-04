@@ -1,6 +1,6 @@
 # Ayana — Data
 
-How Ayana's data should be shaped: what exists in a traveller's world, how it all connects, and how that is kept on the phone. **A design in progress** (4 October 2026): nothing here is built yet. What is decided is in §10; what is still open, in §9. How data is kept today is in [ARCHITECTURE.md](ARCHITECTURE.md) §5–6 and pictured in the *Ayana's data map* page.
+How Ayana's data should be shaped: what exists in a traveller's world, how it all connects, and how that is kept on the phone. **A design in progress** (4 October 2026): nothing here is built yet. What is decided is in §10; what is still open, in §9. How data is kept today is in [ARCHITECTURE.md](ARCHITECTURE.md) §5–6 and pictured in [*Ayana's data map*](https://claude.ai/artifact/Wb85N2EmQByuuo3WxhobTn). The work goes on in its own branch, `claude/data-topology`, and is merged into the app's branch when done.
 
 Ayana is a new app with no one's data yet (ARCHITECTURE.md §1), so the shape can change freely: no migration, no bridge for older backups.
 
@@ -19,6 +19,8 @@ Ayana is a new app with no one's data yet (ARCHITECTURE.md §1), so the shape ca
 11. [Order of work](#11-order-of-work)
 
 ## 1. The aim
+
+The measure is **CLEER**: clean, lean, efficient, elegant and reliable.
 
 - **One way to write each thing.** A place is written once, as a place, and everything that happened there points at it. The same for a person, a thing, a plan. Today *where* is written six ways (a place visited, a meeting's place, a plan's location, a spending's place, where a thing is kept, a journey's position), and none of them meet.
 - **A web of relationships.** People, places, things, plans, to-dos, intentions, money and the journal can each be connected to the others, in as many ways as life connects them. The journal can point at anything.
@@ -177,6 +179,7 @@ The mathematics proposed for Ω, and what each reads from this shape, is in [OME
 The data is a graph, so the question is right. The answer proposed is **a graph model, kept in an ordinary database**, not a graph database engine:
 
 - **The size is small.** A heavy traveller has thousands of records over years, tens of thousands at most. Every question Ayana asks is one or two steps away ("plans with Meera", "everything in Hampi", "what this note mentions"). At this size, a link store indexed both ways answers each in a millisecond or two, and a graph held in memory walks in microseconds.
+- **Neo4j,** the best-known graph database, runs as a server (Java) and cannot run inside a phone's browser, offline.
 - **Kùzu and its fork LadybugDB are open (MIT) and could be used or changed,** and LadybugDB is alive (its browser package, `@ladybugdb/wasm-core` 0.21.2, was published on 1 October 2026). Kùzu itself was archived when Apple bought its company in October 2025. As the store of Ayana's data, LadybugDB does not fit today:
   - **Weight:** its browser build is 14.7 MB of WebAssembly (3.6 MB compressed), in a 24 MB worker script; all of Ayana's code is 1 MB. It must be downloaded, compiled and started before the first screen can show a journey.
   - **Durability:** in the browser it keeps its files in memory and copies them to IndexedDB only when asked (`syncfs`), whole files at a time. A write is not safe when it returns; a phone that closes a tab in the background loses what was not yet copied. IndexedDB keeps each write when its transaction completes.
@@ -236,6 +239,16 @@ One registry, checked by a test (Study Director's lesson), naming every surface 
 - **New kinds and new roles** are a new schema and a line in the vocabulary, with no new store.
 - **A place's page, a person's page, a thing's history** are each one lookup in `links`.
 - **SQLite on OPFS,** much later, once the IndexedDB shape has matured, if a need appears (full-text search over years of journals). Not before.
+
+### With HERO.md and PLACES.md
+
+The shape serves both, and they change only in which records they read:
+
+- **The hero's sky** (HERO.md §5–6) reads a journey's latest **position** (a record owned by the journey, replacing `tripWhereabouts`), else its destination: the place it goes *to*, found by name in the atlas (stage 6), else its time zone's city, as now. The **landscape** chosen is a facet of the journey.
+- **The sky of memories** (HERO.md §11) reads the journey's **notes**, as it reads journal entries now.
+- **The atlas** (PLACES.md §2–4, the world file) is static, the same for everyone: it lives in Cache Storage or OPFS (decided at the hero's stage 6), named in the surface registry (§7), never in your data. A **place** of yours can hold the id of its atlas entry.
+- **The trail** (PLACES.md §7) is the journey's positions; **geotags** (PLACES.md §8) are *at* links made from a position; the **map** places a journey by its *to* places and its positions.
+- **Names:** *places* are the places you have been (records); *the atlas* is the world's list. HERO.md and PLACES.md describe today's stores (`tripWhereabouts`, `places`) and are updated when this design is built.
 
 ## 9. Open questions
 
