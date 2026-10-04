@@ -28,6 +28,18 @@ The measure is **CLEER**: clean, lean, efficient, elegant and reliable.
 - **Minimal and lasting.** As few kinds of record and stores as the world needs; room for what comes later (the trail, geotags, photos, perhaps several devices) without reshaping again.
 - **Fast and robust.** A journey opens in one read; every write is all or nothing; every record is checked when it is read; nothing derived is ever stored.
 
+### What the app asks of its data
+
+The shape is chosen for how Ayana is used, and the mathematics for what that use needs: the data, and what operates on it, are reasoned from the app up, not from the mathematics down. What Ayana asks of its data, on every screen:
+
+- **Reading a line.** The + bar turns a line into a kind, its values (a day, a sum, how many) and references to what you already keep: "dinner with Ravi at Mango Tree" finds Ravi and Mango Tree rather than making them again.
+- **Time, everywhere.** The days, deadlines, before leaving, reminders, rhythm, a journey's phase and the sky are all drawn along time. It is the axis most of the app is laid out on.
+- **State.** A carried thing goes from need to home; an intent is done; a planned sum is paid.
+- **Money.** Sums, totals by category and by day, what is still to pay or to receive.
+- **Short questions across the web.** "Plans with Meera", "everything in Hampi": one or two steps, over thousands of records.
+
+The shape is built to be best at these. The mathematics of everyday use (time, money, state, identity, combining devices) is part of the data layer (§4, *The mathematics of everyday use*); the mathematics of reading belongs to the reader, each candidate graded by what it would do for these uses (OMEGA-2.md).
+
 ## 2. What Study Director teaches
 
 Study Director (read-only, its `main` branch; its data layer only) keeps six IndexedDB stores (`dailyRecords` by date, `dailySummaries`, `areaNotes`, `activeSessions`, `appMeta`, `assets`), attachment bytes in OPFS, and a little in localStorage and sessionStorage. Each record is a large document: a whole day, with its tasks and timings inside it.
@@ -57,9 +69,9 @@ The kinds of thing in a traveller's world that have an identity of their own (de
 | **Person** | Someone known: name and ways to reach them | nothing | `people` |
 | **Thing** | Something of yours: name, group, essential. A bag is a thing too (below) | nothing | `items` |
 | **Carried** | A thing on a journey: its state (need → packed → with me → home), how many | its journey | `tripItems` |
-| **Intent** | Anything you mean to do: a plan, a to-do, something before leaving, an intention, a habit. One kind, told apart by its facets (below) | its journey | `itineraryEvents`, `workItems`, `habits` |
+| **Intent** | Anything you mean to do: a plan, a to-do, something before leaving, an intention, a habit. One kind, told apart by its facets (below) | its journey, or nothing | `itineraryEvents`, `workItems`, `habits` |
 | **Kept** | One time a repeating intent was kept: when, and how much if it counts | its intent | `habitCheckIns` |
-| **Money** | One sum, going **out** (spending, paying) or **in** (received, a refund), and **planned** (to pay or to receive, perhaps by a date) or **done** (on a day). Paying a planned sum makes it done: the same record, its state changed. Amounts are always positive; direction and state say what it is. Money in is the rarer case and stays quiet in the app | its journey | `expenses`, `payables` |
+| **Money** | One sum, going **out** (spending, paying) or **in** (received, a refund), and **planned** (to pay or to receive, perhaps by a date) or **done** (on a day). Paying a planned sum makes it done: the same record, its state changed. Amounts are always positive, each in its own currency (§4, *Values*); direction and state say what it is. Money in is the rarer case and stays quiet in the app | its journey, or nothing | `expenses`, `payables` |
 | **Category** | A kind of spending: stay, food, travel | nothing | `expenseCategories` |
 | **Document** | A passport, a ticket, a booking: its number, when it expires | its journey, or nothing when reusable | `documents` |
 | **Moment** | Something that happened: you went somewhere, you met someone, or both. Each is optional: a temple visited alone is a moment *at* a place; meeting Ravi is a moment *with* him; "met Ravi at the temple" is one moment with both. Its words come from what it has | its journey | `encounters`, `placeVisits` |
@@ -67,29 +79,37 @@ The kinds of thing in a traveller's world that have an identity of their own (de
 | **File** | A photo, a scan, a PDF: its bytes in OPFS, this record describing them (name, type, size, checksum) | nothing | (new) |
 | **Position** | Where the phone was, when: the latest one now, the trail later | its journey | part of `tripWhereabouts` |
 
+**Outside a journey.** An intent or a sum can belong to no journey: a habit kept all year, renewing a passport at home, a loan repaid. Each is whole as it is, not waiting to be sorted, so it is not in the inbox (the inbox holds notes). Where they are shown is open (§9). *Before leaving* needs a journey to leave on, so only an intent on a journey can have it.
+
+**Names.** A person, a place or a thing has one name and may have other names it goes by ("Ravi", "Ravi bhaiya"; "Mango Tree", "the Mango Tree café"). The reader finds it by any of them, and a name typed for the first time can be added to one you already keep rather than making a second record (§4, *Identity*).
+
 ### The intent
 
 Everything you mean to do is one kind of record. What the app calls it, and where it shows it, follow from its facets, all optional:
 
 | Facet | Values | What it makes it |
 |---|---|---|
-| **When** | none; by a day; before leaving; at a time; on a day; over several days | none: a **to-do**. By a day, or before leaving: a to-do with a deadline. At a time, on a day or over days: a **plan**, on the calendar |
-| **Repeats** | a rule (below) | a **habit**, in Rhythm, with each time kept |
+| **When** | none; by a day; before leaving; at a time; on a day; over several days | none: a **to-do**. By a day, or before leaving: a to-do with a deadline. At a time, on a day or over days: a **plan**, on the calendar. *Before leaving* points at its journey's start rather than copying the date, so moving the journey moves it |
+| **Repeats** | a schedule or a quota (below) | a **habit**, in Rhythm, with each time kept |
 | **End** | an action (the default), or an end state | an end state is an **intention**: reached or not, rather than done |
 | **Done** | not yet; done (when); for a repeating intent, its times kept | |
 | **Reminder** | before its time, by how long | |
 
 Nothing is ever converted: giving a to-do a time puts it on the calendar, making it repeat puts it in Rhythm, and taking either away puts it back. Its links (§4) say where, with whom, about what and for what, whatever it is called. Packing stays apart: a carried thing is a thing's state on a journey, not an action.
 
-**Repeating: the rule.** A habit is an intent with a rule, which is what makes it a rhythm and not chance, set as freely as an alarm and more (LATER.md's *repeat schedules of every kind*, now part of the design):
+**Repeating: the rule.** A habit is an intent with a rule, which is what makes it a rhythm and not chance, set as freely as an alarm and more (LATER.md's *repeat schedules of every kind*, now part of the design). A rule is one of two things, because each is worked out differently:
 
-- **How often:** every N days, weeks or months; on chosen weekdays ("Mondays and Thursdays"); on dates of the month; every alternate day.
-- **Within a day:** at given times ("8 am and 8 pm"), every N hours between two times ("water every 2 hours, 9 to 6"), or a number of times in the day ("8 glasses").
-- **A count in a span:** "3 times a week", "twice a day", kept whenever it suits.
-- **For how long:** from a day, until a day, or for a number of times ("daily for 21 days"); within its journey unless it says otherwise.
+- **A schedule** names the times it is due:
+  - **How often:** every N days, weeks or months; on chosen weekdays ("Mondays and Thursdays"); on dates of the month; every alternate day.
+  - **Within a day:** at given times ("8 am and 8 pm"), or every N hours between two times ("water every 2 hours, 9 to 6").
+  - Its form follows the calendar standard's repeat rule (RFC 5545's `RRULE`), the part of it Ayana needs, so it is well defined and well tested elsewhere.
+- **A quota** names how many times in a span, kept whenever it suits: "8 glasses a day", "3 times a week", "twice a day".
+
+Either can have:
+- **For how long:** from a day, until a day, or for a number of times ("daily for 21 days"); within its journey unless it says otherwise, or for as long as you keep it when it has no journey.
 - **Except:** days or dates left out ("except Sundays").
 
-Each time it is kept is a **kept** record (when, and how much if it counts), so several in a day are as natural as one in a week. What is due, what was kept and how a rhythm holds are worked out from the rule and the kept records, never stored.
+Each time it is kept is a **kept** record (when, and how much if it counts), so several in a day are as natural as one in a week. What is due, what was kept and how a rhythm holds are worked out from the rule and the kept records, never stored: a schedule's due times are counted out from the rule; a quota's progress is the kept records counted in the current span.
 
 **A bag is a thing.** Your cabin bag is in your library like your charger. On a journey, a carried thing can be *in* a carried bag, and the bag itself is carried, packed and brought home like anything else. Nothing marks a thing as a bag: it is one because things are in it, so a pouch or a box works the same way.
 
@@ -102,7 +122,7 @@ Some things are **not** kinds, because they are worked out: a day (a date), a jo
 ### Two sorts of relationship
 
 - **Belongs to** (the third column above): a record that exists only inside something else. A journey's intents, sums, moments, notes and carried things belong to it; each time a repeating intent is kept belongs to that intent. Deleting the owner deletes what belongs to it, and asks first. This is how a journey's records are found together, in one read.
-- **Links:** every other relationship. A plan *at* a place *with* a person; a sum *for* a plan; a note that *mentions* anything. Links are many-to-many and **always optional**. Each is its own small record (from, role, to), readable from either end, so "everything at the Vittala temple" or "every plan with Meera" is one lookup.
+- **Links:** every other relationship. A plan *at* a place *with* a person; a sum *for* a plan; a note that *mentions* anything. Links are many-to-many, unless a role allows only one (*The roles*), and **always optional**. Each is its own small record (from, role, to), readable from either end, so "everything at the Vittala temple" or "every plan with Meera" is one lookup.
 
 ### Missing, and deleted
 
@@ -113,20 +133,22 @@ Some things are **not** kinds, because they are worked out: a day (a date), a jo
 
 ### The roles
 
-A short, fixed vocabulary, so a link always says what it means:
+A short, fixed vocabulary, so a link always says what it means. Each role also says **how many** links of it one record may have (proposed, part of §9); any number of records may point at the same one (many plans at Mango Tree):
 
-| Role | From → to | Example |
-|---|---|---|
-| **at** | an intent, sum, moment or carried thing → a place | dinner *at* Mango Tree; spent *at* the market; kept *at* the hotel; yoga *at* the beach |
-| **with** | an intent, sum or moment → a person | dinner *with* Meera; met Lakshmi; paid *with* Ravi; call the bank *with* Ravi |
-| **about** | an intent, sum or carried thing → a thing | buy sunscreen; a scarf bought; the carried charger is *about* the charger |
-| **for** | an intent, sum or document → an intent | book a table *for* dinner; the bill *for* dinner; the ticket *for* the train |
-| **from** | a moment → the intent it came from | met Meera *from* the dinner plan |
-| **in** | a sum → a category; a carried thing → a carried bag; a place → a larger place | taxi *in* travel; the charger *in* the cabin bag; the temple *in* Hampi |
-| **to** | a journey → a place | Hampi & Badami *to* Hampi and *to* Badami |
-| **whose** | a document → a person | Meera's passport |
-| **mentions** | a note → anything | "the boulders glow at dusk" *mentions* Hampi |
-| **shows** | a file → anything | a photo *shows* the temple, Meera, the dinner |
+| Role | From → to | How many from one record | Example |
+|---|---|---|---|
+| **at** | an intent, sum, moment or carried thing → a place | at most one | dinner *at* Mango Tree; spent *at* the market; kept *at* the hotel; yoga *at* the beach |
+| **with** | an intent, sum or moment → a person | any | dinner *with* Meera; met Lakshmi; paid *with* Ravi; call the bank *with* Ravi |
+| **about** | an intent, sum or carried thing → a thing | any; a carried thing exactly one | buy sunscreen; a scarf bought; the carried charger is *about* the charger |
+| **for** | an intent, sum or document → an intent | at most one | book a table *for* dinner; the bill *for* dinner; the ticket *for* the train |
+| **from** | a moment → the intent it came from | at most one | met Meera *from* the dinner plan |
+| **in** | a sum → a category; a carried thing → a carried bag; a place → a larger place | at most one | taxi *in* travel; the charger *in* the cabin bag; the temple *in* Hampi |
+| **to** | a journey → a place | any | Hampi & Badami *to* Hampi and *to* Badami |
+| **whose** | a document → a person | at most one | Meera's passport |
+| **mentions** | a note → anything | any | "the boulders glow at dusk" *mentions* Hampi |
+| **shows** | a file → anything | any | a photo *shows* the temple, Meera, the dinner |
+
+*At most one* serves the data and the reader alike. A place is in one larger place, so places form a tree, and "everything in Karnataka" is a walk down it. "Put the charger in the day bag" must take it out of the cabin bag, and the schema says so rather than a rule written for that line.
 
 ### Who can point at what
 
@@ -151,28 +173,96 @@ A new cell later is a line in the vocabulary's rules, not a new store.
 3. **One way to write each thing.** There are no free-text places, people or things inside records. When you type "dinner at Mango Tree", the + bar finds Mango Tree among your places (by spelling, sound and meaning, as it finds things today) or makes it, and links it.
 4. **Links are made where words are read:** the + bar, the forms and the journal make them from what you write, and you can add, change or remove one by hand.
 5. **A link carries nothing but its role.** Anything that needs more (an amount, a state) belongs on a record.
+6. **A role's how many is kept by the write path:** a second link where only one is allowed replaces the first, in the same transaction, and says so where it matters ("the charger moves from the cabin bag to the day bag").
 
 ### The shape is a category
 
-The kinds (§3) and the roles (§4) form a **typed schema**: each kind is an object, each role a typed arrow (*with*: Plan → Person, *at*: Moment → Place), and the data is an assignment of records and links to them. In category theory this is exactly a database schema as a category, with the data as a functor from it to sets (Spivak's categorical databases and ologs). The experimental reader Ω (`claude/experimental-parser`, PARSER.md Part 5.2) models meaning the same way: semantic sorts with typed compositions such as Plan ⊗ Person → Plan.
+The kinds (§3) and the roles (§4) form a **typed schema**: each kind is an object, each role a typed arrow (*with*: Intent → Person, *at*: Moment → Place), and the data is an assignment of records and links to them. In category theory this is exactly a database schema as a category, with the data as a functor from it to sets (Spivak's categorical databases and ologs). Because records also carry typed values (a day, a sum), the precise form is a schema **with attributes** (an attributed C-set): objects and arrows for kinds and links, and attributes from each kind to a small set of value types. The experimental reader Ω (`claude/experimental-parser`, PARSER.md Part 5.2) models meaning the same way: semantic sorts with typed compositions such as Plan ⊗ Person → Plan.
 
-So the reader and the data share one vocabulary: **the schema of kinds and roles is written once, and both use it.** A reading the reader composes ("dinner with Ravi at Mango Tree") is a small diagram of a record and its links; saving it writes that diagram. Whatever mathematics the reader grows into (sheaves gluing local meanings, operads composing several inputs, tensors carrying multi-way relations), what it produces lands as records and typed links, which this shape holds without change. The mathematics must still earn its place by measurement, as PARSER.md requires of every candidate.
+The schema keeps apart three things that a reading can produce, which Ω0's first signature mixes (`plan.withPerson`, `plan.onDate`, `action.movePlan`):
+
+| | What it is | Example | Where it lives |
+|---|---|---|---|
+| **A link** | An arrow between two records, by a role | dinner *with* Ravi | `links` |
+| **A value** | A typed value on one record (below) | dinner *on* Friday; a sum *of* ₹450 | the record |
+| **An action** | A change from one state of the data to the next: a typed edit | *move* dinner to 9 pm; *pay* the homestay | applied to records and links, kept in `events` |
+
+So the reader and the data share one vocabulary: **the schema of kinds, roles, values and actions is written once, in one module, and both use it.** The reader's sorts are made from it, not kept as a second list: Ω0's sorts still name plan, task, payable and rhythm apart, from before the intent and money were each made one kind, and are generated from the schema when Ω resumes. A reading the reader composes ("dinner with Ravi at Mango Tree") is a small diagram of a record, its values and its links; saving it writes that diagram. An action is an edit the reading names; the edit and the line agree in both directions, which is what OMEGA-2.md's lenses describe. Whatever mathematics the reader grows into, what it produces lands as records, values, typed links and actions, which this shape holds without change. The mathematics must still earn its place by measurement, as PARSER.md requires of every candidate.
+
+### Values
+
+Every value on a record has one of a few types, each defined once in the schema with its codec:
+
+| Type | What it is | Kept as |
+|---|---|---|
+| **Day** | A calendar day, the same wherever you are | the date (`2026-10-12`) |
+| **Clock time** | A time on a day by a place's clock: dinner at 8 in Kyoto stays 8 pm in Kyoto, wherever the phone is | the local date and time, and the time zone (IANA) |
+| **Instant** | When something happened or was written | milliseconds since 1970 (UTC), and the phone's time zone then |
+| **When** | An intent's time (§3): none, by a day, before leaving, at a clock time, on a day, over days | one of these; *before leaving* points at the journey's start |
+| **Duration** | How long: a reminder's lead, a stay's nights | minutes or days |
+| **Repeat** | A schedule or a quota (§3) | the rule's parts |
+| **Amount** | A sum of money | a whole number of the currency's smallest unit (paise, cents; yen have none), and the currency (ISO 4217). Never a fraction, so sums add exactly |
+| **Count** | How many | a whole number above zero |
+| **Text** | Words: a name, a note | a string, trimmed and bounded |
+| **State** | Where a record stands (below) | one of its kind's states |
+
+**Currency belongs to each sum,** not to the journey: a stopover in Dubai on a journey paid in rupees keeps its dirhams as dirhams. A journey keeps a **home currency** it is totalled in by default. Totals are summed per currency; a total in one currency is worked out from rates, never stored, and says when it is a conversion. (ARCHITECTURE.md §8's one currency per journey and two-decimal amounts are today's app; this replaces them when built.)
+
+### State
+
+A record that moves through stages has a small, fixed set of states and the moves between them, declared in the schema; the codec refuses any other move, and each move is an action in `events`:
+
+| Kind | States | Moves |
+|---|---|---|
+| **Carried** | need, ready, packed, with me, packed for home, home | one step on, or back (tapping again undoes) |
+| **Intent** | not yet, done; for an intention, reached | done and back; a repeating intent is never done, its times are kept |
+| **Money** | planned, done | paying (or receiving) makes it done; undo takes it back |
+
+### Identity
+
+"One way to write each thing" holds only if a mistake can be put right:
+
+- **Other names** (§3, *Names*) let one record answer to several spellings, so a second record is rarely needed.
+- **Merging** two records into one is an action of its own: every link and owned record of one moves to the other (where a role allows only one, the kept record's link stays), its names join the other's names, the duplicate is deleted and remembered, and it is undone as one step. Merging is what a quotient is: two records declared the same, and every arrow into either now arriving at one.
+- **The reader learns from merges** as it learns from corrections: they are observations of which names mean the same record (*Ready for the reader's mathematics*).
+
+### The mathematics of everyday use
+
+The mathematics the app uses most is not the reader's. It belongs to the data layer, is decided now, and is ordinary, well-proven work, not research:
+
+| Use | Mathematics | Where |
+|---|---|---|
+| **Time** | Intervals on a time line (Allen's interval relations: before, during, overlaps) for plans, stays and journeys; clock times with their zone; repeat rules counted out from the calendar standard's form | *Values*; §3, *The intent* |
+| **Money** | Exact sums per currency, in whole smallest units (the sums of one currency form a group: they add, subtract and cancel exactly); conversion worked out, never stored | *Values* |
+| **State** | Small finite state machines, checked by the codec | *State* |
+| **Identity** | Merging as a quotient; finding a record by any of its names | *Identity* |
+| **Several devices** | Combining checkpoints as a join (a merge that is commutative, associative and idempotent), using hybrid logical clocks | §6, §8 |
+| **The web** | A typed graph, links indexed both ways: one- and two-step lookups | §6 |
+
+The reader's mathematics, and which of it is pursued, is in OMEGA-2.md.
 
 ### Ready for the reader's mathematics
 
 The experimental reader Ω is built much later, once the app is mature; the data is shaped now so that it can arrive without reshaping anything. What it needs from the data:
 
-- **Observations, not only conclusions** (PARSER.md: *reuse observations, not conclusions*). Every reading the + bar makes is kept as an **observation**: the line as typed, when, the engine and its version, the reading chosen, the runner-up and how sure it was (entropy, margin), and what you did with it (kept, changed the kind, picked the other reading, undid it). Corrections become one case of this. Learning, calibration (conformal sets), Bayesian updating and every blind comparison between engines need exactly this record of what was read and what was meant; it cannot be rebuilt afterwards.
+- **Observations, not only conclusions** (PARSER.md: *reuse observations, not conclusions*). Every reading the + bar makes is kept as an **observation** (corrections become one case of it):
+  - the line as typed, when, and the engine and its version;
+  - **the candidate readings with their scores** (the best few, not only the winner and the runner-up), and how sure the bar was (entropy, margin);
+  - **for each name in the line, the records offered and the one picked**, or that a new one was made;
+  - **the context:** the journey in view, the screen, and what the bar showed (the guess alone, an alternative, a question);
+  - what you did with it: kept it, changed the kind, picked another reading or record, undid it.
+
+  Calibration needs the score of the reading you finally kept, wherever it ranked; resolving names needs what was offered and what was chosen; both need the context. Learning, conformal calibration, Bayesian updating and every blind comparison between engines need exactly this record of what was read and what was meant; it cannot be rebuilt afterwards.
 - **Where each record and link came from:** made by you, suggested by the reader, or brought in from another device. A link the reader suggests can be shown as a suggestion and confirmed with a tap.
-- **A record of changes:** each change to a record or link (what, when, by whom: you, the reader, sync) appended, compacted over time. It serves the reader's learning (how you correct things), sync (combining checkpoints), undo, and any later study of how a journey unfolds over time.
-- **The schema as data** (*The shape is a category*): kinds, roles, which kinds each role joins, and each kind's facets, versioned, in one module both the data layer and the reader import. A later change of schema is then a map between schemas (in categorical terms, a functor: Spivak's data migrations), not hand-written conversion.
+- **A record of changes:** each change to a record or link (what, when, by whom: you, the reader, sync) appended. It serves the reader's learning (how you correct things), undo, merging, and any later study of how a journey unfolds over time. **Compaction is fixed from the start** (*default*): changes are kept whole for a year; older ones fold into each record's first and latest state, and a deleted record keeps only that it was deleted and when. Observations are kept whole; if they ever outgrow a set size, the oldest readings kept as guessed go first, and corrections and merges are never dropped.
+- **The schema as data** (*The shape is a category*): kinds, roles, which kinds each role joins and how many, each kind's values and states, and the actions, versioned, in one module both the data layer and the reader import. A later change of schema is then a map between schemas (in categorical terms, a functor: Spivak's data migrations), not hand-written conversion.
 - **Everything learned is derived:** vectors, embeddings, graph spectra, per-person statistics live in memory or a rebuildable cache, never as your data, and each names what it is rebuilt from (Study Director's lesson).
 
 These add one store to §6: **`events`**, append-only, holding observations and changes (corrections included). The design stays a graph in `records` and `links`, with `settings` and `events` beside it.
 
 ### Mathematics for the reader
 
-The mathematics proposed for Ω, and what each reads from this shape, is in [OMEGA-2.md](OMEGA-2.md).
+The mathematics proposed for Ω, what each reads from this shape, and how much each is expected to do for the app's real uses, is in [OMEGA-2.md](OMEGA-2.md). The high and medium value candidates are the ones to build and measure; the low value ones are noted, not built.
 
 ## 5. A graph database?
 
@@ -201,7 +291,7 @@ The repositories keep the engine behind one boundary, so moving to SQLite later 
 
 | Store | Holds | Key | Indexes |
 |---|---|---|---|
-| **`records`** | Every record of every kind | `id` | by owner (`[owner, kind]`): a journey's records in one read; by kind; by kind and day, for what needs a date order |
+| **`records`** | Every record of every kind | `id` | by owner (`[owner, kind]`): a journey's records in one read; by kind, which also finds what belongs to nothing (an index leaves out a record without the key); by kind and day, for what needs a date order |
 | **`links`** | Every link | `[from, role, to]`: one link of a role between two records, never two | by target (`[to, role]`): what points here |
 | **`events`** | Observations of the reader and changes to records and links, appended (§4, *Ready for the reader's mathematics*) | `id` (time-ordered) | by subject (`[subject]`); by type |
 | **`settings`** | The few settings that travel with you (theme, sky look, moon names, default currency, the shortcut, the reader, grouping, learning) | `key` | none |
@@ -212,7 +302,9 @@ The repositories keep the engine behind one boundary, so moving to SQLite later 
 - **Deleting** a record deletes what belongs to it and every link touching any of them, in one transaction.
 - **Search** (the + bar's index) and the read models stay in memory, rebuilt from the stores.
 - **Corrections** are observations in `events`, not records of their own.
-- **Every record and link** carries when it last changed and who made it (you, the reader, another device), and a deletion is remembered (which record, when) for combining checkpoints from several devices later (§8).
+- **Every record and link** carries when it last changed and who made it (you, the reader, another device), and a deletion is remembered (which record or link, when) for combining checkpoints from several devices later (§8).
+- **When it last changed** is a **hybrid logical clock**: the time, a counter for changes in the same millisecond, and the device. Two devices' stamps can always be ordered, even when their clocks disagree.
+- **Combining checkpoints** is then exact: for each record the latest stamp wins; links, which carry nothing but their role, are a set, each added or removed by its latest stamp. Combining in any order, or the same checkpoint twice, gives the same result (a join: commutative, associative, idempotent). This costs a few fields now and saves a rebuild later.
 
 ## 7. Every place data lives
 
@@ -231,7 +323,7 @@ One registry, checked by a test (Study Director's lesson), naming every surface 
 
 ## 8. What it leaves room for
 
-- **Several devices** (decided, §10), as Study Director does it: each device saves checkpoints of the whole data set, and another device brings one in and combines it with its own. For that, from the start: ids made on any device never collide; every record and link knows when it last changed; a deletion is remembered (which record, when) so combining knows *deleted there* from *never seen here*. Fewer checkpoints than Study Director's fifteen may do; how many is decided when sync is built.
+- **Several devices** (decided, §10), as Study Director does it: each device saves checkpoints of the whole data set, and another device brings one in and combines it with its own. For that, from the start: ids made on any device never collide; every record and link knows when it last changed, by a hybrid logical clock; a deletion is remembered (which record, when) so combining knows *deleted there* from *never seen here*; and combining is a join, so order and repetition do not matter (§6). Fewer checkpoints than Study Director's fifteen may do; how many is decided when sync is built.
 - **Photos, scans and PDFs** (decided, §10): bytes in OPFS, a file record describing each, written only once read back and checked; linked to anything with *shows*, or a document's own file.
 - **The trail and geotags (PLACES.md §7–8):** positions belong to their journey; a geotag is an *at* link to a place made from a position.
 - **The world's places (PLACES.md §4):** a place can hold the id of its entry in the world file, so the Hampi you went to is also Hampi on the map. The world file's list is called **the atlas**, so *places* keeps meaning the places you have been.
@@ -252,7 +344,8 @@ The shape serves both, and they change only in which records they read:
 
 ## 9. Open questions
 
-1. **The roles and the table (§4):** anything missing, or anything that should not be allowed?
+1. **The roles and the table (§4):** anything missing, or anything that should not be allowed? And each role's *how many* (proposed in §4's table).
+2. **Where an intent or a sum with no journey is shown** (§3, *Outside a journey*): on Home, on a page of its own, or both.
 
 ## 10. Decisions
 
@@ -264,7 +357,7 @@ Agreed on 4 October 2026, or defaults taken where the answer was left to judgeme
 - **One way to write each thing:** no free-text places, people or things in any record.
 - **One kind for everything you mean to do:** plans, to-dos, before leaving, intentions and habits are one kind, the **intent**, told apart by its facets; a habit is an intent with a repeat rule of any frequency, within a day or across weeks, and each time it is kept is a record (§3).
 - **Money** has a direction (out or in) and a state (planned or done): spending, paying, receiving, refunds and money owed either way, in one kind. Money in stays a small part of the app.
-- **The schema of kinds and roles is written once,** shared by the data and the reader (§4, *The shape is a category*).
+- **The schema of kinds and roles is written once,** shared by the data and the reader (§4, *The shape is a category*); since extended to values and actions (below).
 - **Moment** is one kind for what happened: at a place, with people, both, or (as a note of something done) neither.
 - **The inbox** is notes with no journey; a classifier for it comes later.
 - **Places are shared** across journeys, and a place can be *in* a larger place (*default*).
@@ -275,12 +368,28 @@ Agreed on 4 October 2026, or defaults taken where the answer was left to judgeme
 - **A fourth store, `events`:** the reader's observations and the changes to records and links, appended (§4, §6).
 - **SQLite on OPFS** is a much later question, after the IndexedDB shape has matured.
 
+Agreed later on 4 October 2026, from asking what the app needs of its data (§1, *What the app asks of its data*):
+
+- **The shape is reasoned from the app's use;** the mathematics of everyday use is part of the data layer, and the reader's mathematics is graded by its value to that use (§4; OMEGA-2.md).
+- **An intent or a sum can belong to no journey** (§3, *Outside a journey*).
+- **A schema with attributes:** links, values and actions are three different things, declared in one schema module with every value type, state and role (§4).
+- **Each role says how many** links of it one record may have; the write path keeps it (§4; the numbers are part of §9).
+- **Time has value types of its own:** days, clock times kept with their zone, instants, durations; *before leaving* points at the journey's start; a repeat rule is a schedule (in the calendar standard's form) or a quota (§3, §4).
+- **Money is whole smallest units with a currency on each sum;** a journey has a home currency for its totals (*default*); totals are per currency and conversion is worked out (§4).
+- **Identity:** other names for a person, place or thing; merging as an undoable action the reader learns from (§3, §4).
+- **Observations keep what calibration needs:** the candidate readings with scores, the records offered for each name and the one picked, and the context (§4).
+- **Changes stay in `events`, with compaction fixed from the start:** a year whole, then each record's first and latest state (*default*, §4).
+- **Hybrid logical clocks and remembered deletions,** so combining devices is a join (§6, §8).
+- **States and their moves** are declared and checked (§4).
+- **The reader's sorts are generated from the schema:** Ω0's separate plan, task, payable and rhythm sorts are replaced when Ω resumes (§4).
+- **The reader's mathematics:** the high and medium value candidates are pursued, each still measured and removed if it fails; the low value ones are noted, not built (OMEGA-2.md).
+
 ## 11. Order of work
 
 1. **Agree what exists and how it connects** (§3, §4, §9).
-2. **Agree the shape** (§6, §7): stores, ids, codecs, the surface registry.
-3. **Build the data layer anew** behind the same services, with nothing to migrate.
-4. **Move each part onto it:** things, plans, money, people and places, moments, the journal, rhythm, the sky; the + bar making links as it reads.
+2. **Agree the shape** (§4, §6, §7): stores, ids, the schema module (kinds, roles and how many, values, states, actions), codecs, clocks, the surface registry.
+3. **Build the data layer anew** behind the same services, with nothing to migrate: the schema module first, then the value types and their mathematics (time, repeat rules, money, states), then the stores, the one write path, merging and combining.
+4. **Move each part onto it:** things, plans, money, people and places, moments, the journal, rhythm, the sky; the + bar making links as it reads, and keeping observations.
 5. **Show the web:** a place's page, a person's page, what a note mentions.
 
 Then PLACES.md's world file (the hero's stage 6), on the new shape.
