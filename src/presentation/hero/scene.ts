@@ -192,3 +192,8 @@ export function heightAt(pts: Pts, x: number): number {
 export function footGlow(id: string, x: number, y: number, reach: number, colour: string, alpha: number, W: number): string {
     return `<defs><radialGradient id="${id}" cx="${f1(x)}" cy="${f1(y)}" r="${f1(reach * 0.45)}" gradientUnits="userSpaceOnUse" gradientTransform="translate(${f1(x)} ${f1(y)}) scale(1 .55) translate(${f1(-x)} ${f1(-y)})"><stop offset="0" stop-color="${colour}" stop-opacity="${alpha.toFixed(3)}"/><stop offset="1" stop-color="${colour}" stop-opacity="0"/></radialGradient></defs><rect width="${f1(W)}" height="${f1(y)}" fill="url(#${id})"/>`;
 }
+
+/** A circle as path data, so many circles of one paint can be one shape. */
+export const circleD = (cx: number, cy: number, r: number): string => `M${f1(cx - r)} ${f1(cy)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0`;
+/** A rectangle as path data. */
+export const rectD = (x: number, y: number, w: number, h: number): string => `M${f1(x)} ${f1(y)}h${f1(w)}v${f1(h)}h${f1(-w)}Z`;

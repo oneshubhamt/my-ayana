@@ -70,8 +70,22 @@ function draws(key: string, journey: JourneyModel, size: Size, width: number, he
 }
 
 /**
- * The hero for a screen's template: its picture, unless the same picture is already on the page
- * (then `svg` is undefined, and the page keeps what it has), with its words' colour and its size.
+ * Pictures kept between screens: each hero's latest drawn picture, as a built element, whether it is on
+ * the page, left behind by a screen that has gone, or prepared ahead in an idle moment. A screen that
+ * shows the same picture gets it back as it is: nothing is drawn, built or compared again.
+ */
+const kept = new Map<string, { readonly sig: string; readonly scene: HTMLElement; readonly at: number }>();
+const KEEP = 8;
+
+function keep(key: string, sig: string, scene: HTMLElement, at = Date.now()): void {
+    kept.delete(key);
+    kept.set(key, { sig, scene, at });
+    while (kept.size > KEEP) kept.delete(kept.keys().next().value ?? "");
+}
+
+/**
+ * The hero for a screen's template: its picture, or (when the same picture is kept) an empty place
+ * that the kept one fills as the screen arrives, with its words' colour and its size.
  */
 export function heroLook(journey: JourneyModel, size: Size): Look & { readonly svg?: string; readonly journey: JourneyModel } {
     const key = `${size}:${journey.trip.id}`;
@@ -81,10 +95,60 @@ export function heroLook(journey: JourneyModel, size: Size): Look & { readonly s
     const last = looks.get(key);
     const height = last && last.width === width ? last.height : baseHeight(size);
     const sig = signature(latest, size, width, height);
-    const onPage = last?.sig === sig && document.querySelector(`.hero[data-hero="${CSS.escape(key)}"] .hero__scene[data-sig="${sig}"]`);
-    if (onPage && last) return { ...last, journey: latest };
+    if (last?.sig === sig && kept.get(key)?.sig === sig) return { ...last, journey: latest };
     const drawn = draws(key, latest, size, width, height);
     return { sig: drawn.sig, ink: drawn.ink, ...(drawn.shade ? { shade: drawn.shade } : {}), s: drawn.s, width, height, svg: drawn.svg, journey: latest };
+}
+
+/** Puts kept pictures into the empty places a screen left for them; called before the screen is painted. */
+function restore(root: ParentNode): void {
+    root.querySelectorAll<HTMLElement>(".hero__scene[data-kept]").forEach((place) => {
+        place.removeAttribute("data-kept");
+        const hero = place.closest<HTMLElement>(".hero[data-hero]");
+        const entry = hero ? kept.get(hero.dataset.hero ?? "") : undefined;
+        if (!hero || !entry || entry.scene === place) return;
+        if (entry.sig !== place.dataset.sig) { draw(hero, false); return; }
+        place.replaceWith(entry.scene);
+        entry.scene.removeAttribute("data-morph-skip");
+        // its drifts were phased by the clock when it was built: carry them on to now, so nothing jumps later
+        const late = Date.now() - entry.at;
+        if (late > 0) for (const animation of entry.scene.getAnimations({ subtree: true })) animation.currentTime = Number(animation.currentTime ?? 0) + late;
+        keep(hero.dataset.hero ?? "", entry.sig, entry.scene);
+    });
+}
+
+/** Draws a hero's picture ahead, in an idle moment, so the screen that shows it next has it ready. */
+function prepare(key: string): void {
+    const journey = models.get(key);
+    if (!journey) return;
+    const size: Size = key.startsWith("card") ? "card" : "full";
+    const { width } = heroSize(size);
+    const last = looks.get(key);
+    const height = last && last.width === width ? last.height : baseHeight(size);
+    const sig = signature(journey, size, width, height);
+    if (kept.get(key)?.sig === sig) return;
+    const drawn = draws(key, journey, size, width, height);
+    const scene = document.createElement("div");
+    scene.className = "hero__scene";
+    scene.setAttribute("aria-hidden", "true");
+    scene.dataset.sig = drawn.sig;
+    scene.innerHTML = drawn.svg;
+    keep(key, drawn.sig, scene);
+}
+
+const idle = (work: () => void) => {
+    const w = window as unknown as { requestIdleCallback?: (f: () => void, o: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(work, { timeout: 3000 });
+    else window.setTimeout(work, 300);
+};
+
+/** The other size of the same journey's hero: Home's card for the journey page, and the journey page for the card. */
+function prepareCounterpart(key: string): void {
+    const journey = models.get(key);
+    if (!journey) return;
+    const other = key.startsWith("card") ? `full:${journey.trip.id}` : `card:${journey.trip.id}`;
+    if (!models.has(other)) models.set(other, journey);
+    idle(() => prepare(other));
 }
 
 /** The journey with its sky as it is now. */
@@ -113,6 +177,7 @@ function draw(el: HTMLElement, fresh: boolean): void {
         scene.removeAttribute("data-morph-skip");
         scene.innerHTML = drawn.svg;
         scene.dataset.sig = drawn.sig;
+        keep(key, drawn.sig, scene);
     }
     el.style.height = `${height}px`;
     el.dataset.w = String(width);
@@ -222,17 +287,22 @@ export function startHeroes(stage: HTMLElement): void {
             if (first) { seen.add(el); visible?.observe(el); }
             if (wrong || crowded) draw(el, false);
             else if (first) adopt(el);
+            const scene = el.querySelector<HTMLElement>(".hero__scene");
+            const key = el.dataset.hero ?? "";
+            if (scene?.dataset.sig && kept.get(key)?.scene !== scene) keep(key, scene.dataset.sig, scene);
+            if (first) prepareCounterpart(key);
         });
     };
     const rescan = () => { if (!queued) { queued = true; requestAnimationFrame(scan); } };
-    new MutationObserver(rescan).observe(stage, { childList: true, subtree: true });
+    // a screen arriving with places for kept pictures gets them before it is painted (mutation callbacks run first)
+    new MutationObserver(() => { restore(stage); rescan(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener("resize", rescan);
     new MutationObserver(() => stage.querySelectorAll<HTMLElement>(".hero[data-hero]").forEach((el) => draw(el, false))).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     // every minute, on the minute: the sky moves on
     const tick = () => {
         stage.querySelectorAll<HTMLElement>(".hero[data-hero]").forEach((el) => {
             if (document.hidden || el.classList.contains("is-still")) el.dataset.stale = "1";
-            else draw(el, true);
+            else { draw(el, true); prepareCounterpart(el.dataset.hero ?? ""); }
         });
         window.setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
     };

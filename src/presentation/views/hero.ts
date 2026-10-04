@@ -15,9 +15,9 @@ export function hero(journey: JourneyModel, options: { size: "full" | "card"; hr
         ? html`<h1 class="hero__title" tabindex="-1" data-focus-target>${journey.trip.name}</h1>`
         : html`<h2 class="hero__title">${journey.trip.name}</h2>`;
     const words = `color:${look.ink};--title:${(42 * look.s).toFixed(1)}px${look.shade ? `;text-shadow:${look.shade}` : ""}`;
-    // the picture already on the page is kept as it is: nothing is drawn or compared again
+    // the same picture is kept, on the page or ready: an empty place it fills, and nothing is drawn or compared again
     const scene = look.svg === undefined
-        ? html`<div class="hero__scene" aria-hidden="true" data-sig="${look.sig}" data-morph-skip></div>`
+        ? html`<div class="hero__scene" aria-hidden="true" data-sig="${look.sig}" data-kept data-morph-skip></div>`
         : html`<div class="hero__scene" aria-hidden="true" data-sig="${look.sig}">${trusted(look.svg)}</div>`;
     const inner = html`
         ${scene}

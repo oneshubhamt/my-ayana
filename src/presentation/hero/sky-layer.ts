@@ -3,7 +3,7 @@
  * of anticipation and homecoming, the stars, the moon's glow, and the clouds.
  */
 import { clamp, f1, hex, rgb, smooth } from "./colour";
-import { clockDelay, footGlow, seeded, type Scene } from "./scene";
+import { circleD, clockDelay, footGlow, seeded, type Scene } from "./scene";
 
 /** How much a city lights its own sky at night, by its size. */
 export function cityGlow(scene: Scene): number {
@@ -35,7 +35,8 @@ export function drawSky(scene: Scene): { readonly svg: string; readonly clouds: 
     if (v > 0.01) {
         const r = seeded(scene, "stars");
         const pollution = 1 - glow * 1.8;
-        const faint: string[] = [];
+        // the still stars are a few shapes, one for each colour and brightness; only the twinkling third are their own
+        const still = new Map<string, string>();
         out.push(`<g class="sk-stars" opacity="${v.toFixed(3)}">`);
         ([[70, 0.45, 0.75, 0.55], [34, 0.8, 1.1, 0.75], [12, 1.2, 1.6, 0.95]] as const).forEach(([n, r0, r1, op], layer) => {
             const dim = (layer === 0 ? 1 - 0.6 * sky.moon.lit * scene.moonUp : 1) * (layer < 2 ? pollution : 1);
@@ -44,13 +45,13 @@ export function drawSky(scene: Scene): { readonly svg: string; readonly clouds: 
                 const tint = r(), col = tint < 0.2 ? "#dfe8ff" : tint > 0.88 ? "#fff0d8" : "#fff";
                 const twinkles = r() < 0.35;
                 const d = (3 + r() * 6) * scene.tempo, dl = -r() * 8;
-                const dot = `<circle cx="${f1(x)}" cy="${f1(y)}" r="${size.toFixed(2)}" fill="${col}" fill-opacity="${(op * dim).toFixed(2)}"`;
-                // the still stars are one group of circles; only a third carry their own slow twinkle
-                if (scene.still || !twinkles) faint.push(`${dot}/>`);
-                else out.push(`${dot} class="sk-tw" style="--d:${d.toFixed(1)}s;--dl:${dl.toFixed(1)}s"/>`);
+                const alpha = (op * dim).toFixed(2);
+                if (scene.still || !twinkles) { const k = `${col}|${alpha}`; still.set(k, (still.get(k) ?? "") + circleD(x, y, size)); }
+                else out.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="${size.toFixed(2)}" fill="${col}" fill-opacity="${alpha}" class="sk-tw" style="--d:${d.toFixed(1)}s;--dl:${dl.toFixed(1)}s"/>`);
             }
         });
-        out.push(faint.join(""), `</g>`);
+        for (const [k, d] of still) { const [col, alpha] = k.split("|"); out.push(`<path d="${d}" fill="${col}" fill-opacity="${alpha}"/>`); }
+        out.push(`</g>`);
     }
     out.push(`<g class="sk-meteors" clip-path="url(#${id("clip")})"></g>`);
     if (scene.moonUp && scene.moonVisible && scene.moonPos) {

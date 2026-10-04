@@ -126,6 +126,21 @@ export function selectSky(
     /** A known position and its land, once there is one (the phone, the journey's name, Ayana's world). */
     known: { readonly place?: SkyPlace; readonly land?: LandFacts } = {},
 ): JourneySky {
+    // The same journey's sky within the same minute is the same sky: computed once (the screens ask often).
+    const memo = known.place || known.land ? undefined : `${trip.id}|${trip.timeZone ?? ""}|${trip.endDate}|${phase}|${Math.floor(now.getTime() / 60000)}`;
+    const remembered = memo ? skies.get(memo) : undefined;
+    if (remembered) return remembered;
+    const sky = computeSky(trip, now, phase, known);
+    if (memo) {
+        skies.set(memo, sky);
+        if (skies.size > 24) skies.delete(skies.keys().next().value ?? "");
+    }
+    return sky;
+}
+
+const skies = new Map<string, JourneySky>();
+
+function computeSky(trip: Pick<Trip, "id" | "timeZone" | "endDate">, now: Date, phase: JourneyPhase, known: { readonly place?: SkyPlace; readonly land?: LandFacts }): JourneySky {
     const place = known.place ?? skyPlace(trip);
     const { latitude: lat, longitude: lon } = place;
     const at = now.getTime();

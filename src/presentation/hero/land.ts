@@ -4,7 +4,7 @@
  * character comes from the land's facts; its exact shapes from the journey's seed.
  */
 import { BLACK, clamp, f1, hex, mix, rgb, smooth, WHITE, type Rgb } from "./colour";
-import { clockDelay, heightAt, linePath, ridge, seeded, smoothPath, type Pts, type Scene } from "./scene";
+import { circleD, clockDelay, heightAt, linePath, rectD, ridge, seeded, smoothPath, type Pts, type Scene } from "./scene";
 
 const DRESS: Record<string, readonly [string, string, string]> = {
     desert: ["#e6c38e", "#d6a466", "#b07a45"], dry: ["#ccb48c", "#b08b5c", "#80603b"], green: ["#8fa996", "#5f8466", "#3a5a40"],
@@ -183,7 +183,7 @@ export function drawLand(scene: Scene): Land {
                 + `<circle cx="0" cy="${f1(-h * 0.62)}" r="${f1(R)}" fill="${c}"/><circle cx="${f1(-R * 0.7)}" cy="${f1(-h * 0.5)}" r="${f1(R * 0.75)}" fill="${c}"/><circle cx="${f1(R * 0.7)}" cy="${f1(-h * 0.52)}" r="${f1(R * 0.8)}" fill="${c}"/>`
                 + `<circle cx="${f1(shade * R * 0.45)}" cy="${f1(-h * 0.55)}" r="${f1(R * 0.8)}" fill="#000" fill-opacity=".12"/>`;
         }
-        return `<g transform="translate(${f1(x)} ${f1(y)})"><g${sway}>${g}</g></g>`;
+        return sway ? `<g transform="translate(${f1(x)} ${f1(y)})"><g${sway}>${g}</g></g>` : `<g transform="translate(${f1(x)} ${f1(y)})">${g}</g>`;
     };
     const treesAlong = (layer: Layer, density: number, hMin: number, hMax: number, avoidWords = false) => {
         if (!kind || f.built === "large" || f.built === "mega") return;
@@ -221,7 +221,9 @@ export function drawLand(scene: Scene): Land {
             parts.push(`<path d="M-4 ${f1(y)} Q${f1(W / 2)} ${f1(y + tilt)} ${f1(W + 4)} ${f1(y - tilt * 0.5)} L${f1(W + 4)} ${f1(y + h)} Q${f1(W / 2)} ${f1(y + h + tilt)} -4 ${f1(y + h)}Z" fill="${rgb(fill)}"/>`);
             if (k > 0 && kind) {
                 parts.push(`<path d="M-4 ${f1(y)} Q${f1(W / 2)} ${f1(y + tilt)} ${f1(W + 4)} ${f1(y - tilt * 0.5)}" stroke="${hedge}" stroke-width="${f1(1.1 * s + k * 0.3)}" fill="none" stroke-opacity=".7"/>`);
-                for (let x = r() * 20; x < W; x += (14 + r() * 26) * s) if (r() < 0.5) parts.push(`<circle cx="${f1(x)}" cy="${f1(y - (1 + k * 0.6) * s)}" r="${f1((1.5 + k * 0.7) * s)}" fill="${hedge}"/>`);
+                let bushes = "";
+                for (let x = r() * 20; x < W; x += (14 + r() * 26) * s) if (r() < 0.5) bushes += circleD(x, y - (1 + k * 0.6) * s, (1.5 + k * 0.7) * s);
+                if (bushes) parts.push(`<path d="${bushes}" fill="${hedge}"/>`);
             }
             y += h;
         }
@@ -267,12 +269,17 @@ export function drawLand(scene: Scene): Land {
         else svg += `<path d="M${f1(x + w * 0.3)} ${f1(topY)} L${f1(x + w / 2)} ${f1(topY - w * 1.4)} L${f1(x + w * 0.7)} ${f1(topY)}Z" fill="${rgb(col)}"/>`;
         if (windowsOn > 0.01 && s > 0.45) {
             const ws = opts.window ?? 1;
+            // the lit windows of a house: one shape for the warm ones, one for the cool (they never overlap)
+            let warmD = "", coolD = "";
             for (let wy = topY + 2.5 * s * ws; wy < Math.min(base - 2 * s, H - 2); wy += 3.8 * s * ws) {
                 for (let wx = x + 1.6 * s * ws; wx < x + w - 1.6 * s * ws; wx += 3.1 * s * ws) {
-                    if (r() < windowsOn) svg += `<rect x="${f1(wx)}" y="${f1(wy)}" width="${f1(1.3 * s * ws)}" height="${f1(1.8 * s * ws)}" fill="${r() < 0.12 ? "#cfe4ff" : "#ffd58f"}" fill-opacity="${memory ? 0.45 : 0.9}"/>`;
+                    if (r() < windowsOn) { const d = rectD(wx, wy, 1.3 * s * ws, 1.8 * s * ws); if (r() < 0.12) coolD += d; else warmD += d; }
                     else { r(); }
                 }
             }
+            const alpha = memory ? 0.45 : 0.9;
+            if (warmD) svg += `<path d="${warmD}" fill="#ffd58f" fill-opacity="${alpha}"/>`;
+            if (coolD) svg += `<path d="${coolD}" fill="#cfe4ff" fill-opacity="${alpha}"/>`;
         }
         return svg;
     };
@@ -337,14 +344,24 @@ export function drawLand(scene: Scene): Land {
         if (h <= 0 || top >= H) return "";
         const isGlass = b.kind === "glass", lightRight = lightX > x + w / 2;
         const col = mix(lit(b.mat, ri), sky.hor, haze), body = isGlass ? `url(#${glass()})` : rgb(col);
-        const p = [`<rect x="${f1(x)}" y="${f1(top)}" width="${f1(w + 0.4)}" height="${f1(h)}" fill="${body}"/>`];
+        // the body and its setbacks or crown are one shape: the same paint, drawn one after the other
+        let bodyD = rectD(x, top, w + 0.4, h);
+        const p: string[] = [];
         // crowns: setbacks, a landmark's spire, a water tank, a pitched roof
         if (b.supertall) {
-            for (let k = 1; k <= 3; k += 1) { const inset = w * 0.13 * k, hh = h * 0.12; p.push(`<rect x="${f1(x + inset)}" y="${f1(top - hh * k)}" width="${f1(w - 2 * inset)}" height="${f1(hh + 0.5)}" fill="${body}"/>`); }
+            for (let k = 1; k <= 3; k += 1) { const inset = w * 0.13 * k, hh = h * 0.12; bodyD += rectD(x + inset, top - hh * k, w - 2 * inset, hh + 0.5); }
+            p.push(`<path d="${bodyD}" fill="${body}"/>`);
             p.push(`<line x1="${f1(x + w / 2)}" y1="${f1(top - h * 0.36)}" x2="${f1(x + w / 2)}" y2="${f1(top - h * 0.6)}" stroke="${rgb(col)}" stroke-width="${f1(0.9 * s)}"/>`);
         } else if (b.kind === "tower" || isGlass) {
-            p.push(`<rect x="${f1(x + w * 0.18)}" y="${f1(top - h * 0.06)}" width="${f1(w * 0.64)}" height="${f1(h * 0.06 + 0.5)}" fill="${body}"/>`);
+            bodyD += rectD(x + w * 0.18, top - h * 0.06, w * 0.64, h * 0.06 + 0.5);
+            p.push(`<path d="${bodyD}" fill="${body}"/>`);
             if (b.landmark) p.push(`<line x1="${f1(x + w / 2)}" y1="${f1(top - h * 0.06)}" x2="${f1(x + w / 2)}" y2="${f1(top - h * 0.13)}" stroke="${rgb(col)}" stroke-width="${f1(0.8 * s)}"/>`);
+        } else {
+            p.push(`<path d="${bodyD}" fill="${body}"/>`);
+        }
+        const crowned = b.supertall || b.kind === "tower" || isGlass;
+        if (crowned) {
+            // its crown is part of its body, above
         } else if (b.kind === "low" && pitchedLow) {
             p.push(`<path d="M${f1(x - 0.4)} ${f1(top)} L${f1(x + w / 2)} ${f1(top - w * 0.3)} L${f1(x + w + 0.8)} ${f1(top)}Z" fill="${rgb(mix(lit(b.roof, ri), sky.hor, haze))}"/>`);
         } else if (tanks && r() < 0.6) {
@@ -447,15 +464,18 @@ export function drawLand(scene: Scene): Land {
         out.push(`<path d="${smoothPath(wall)} L${W + 4} ${H} L-4 ${H}Z" fill="url(#${gid})"/>`);
         const rail = rgb(mix(stone, BLACK, 0.4));
         out.push(`<path d="${smoothPath(wall.map(([x, y]) => [x, y - 4 * s] as const))}" fill="none" stroke="${rail}" stroke-opacity=".7" stroke-width="${f1(0.8 * s)}"/>`);
-        let posts = "", lamps = "";
+        let posts = "", lamps = "", glows = "", bulbs = "";
         for (let x = 2; x < W; x += 7 * s) posts += `M${f1(x)} ${f1(wallY(x) - 4 * s)} V${f1(wallY(x))}`;
         out.push(`<path d="${posts}" stroke="${rail}" stroke-opacity=".55" stroke-width="${f1(0.6 * s)}"/>`);
+        // the lamps: their posts one shape, their glows another, their bulbs a third (the lamps stand apart)
         for (let x = W * 0.12; x < W; x += 46 * s) {
             const y = wallY(x);
-            lamps += `<line x1="${f1(x)}" y1="${f1(y)}" x2="${f1(x)}" y2="${f1(y - 15 * s)}" stroke="${rail}" stroke-width="${f1(0.9 * s)}"/><path d="M${f1(x)} ${f1(y - 15 * s)} q${f1(2.5 * s)} 0 ${f1(3 * s)} ${f1(2 * s)}" fill="none" stroke="${rail}" stroke-width="${f1(0.9 * s)}"/>`;
-            if (night) lamps += `<circle cx="${f1(x + 3 * s)}" cy="${f1(y - 12.6 * s)}" r="${f1(4.5 * s)}" fill="#ffd08a" fill-opacity="${memory ? 0.06 : 0.14}"/><circle cx="${f1(x + 3 * s)}" cy="${f1(y - 12.6 * s)}" r="${f1(1 * s)}" fill="#fff1cf" fill-opacity="${memory ? 0.5 : 0.95}"/>`;
+            lamps += `M${f1(x)} ${f1(y)}V${f1(y - 15 * s)}M${f1(x)} ${f1(y - 15 * s)}q${f1(2.5 * s)} 0 ${f1(3 * s)} ${f1(2 * s)}`;
+            glows += circleD(x + 3 * s, y - 12.6 * s, 4.5 * s);
+            bulbs += circleD(x + 3 * s, y - 12.6 * s, 1 * s);
         }
-        out.push(lamps);
+        out.push(`<path d="${lamps}" fill="none" stroke="${rail}" stroke-width="${f1(0.9 * s)}"/>`);
+        if (night) out.push(`<path d="${glows}" fill="#ffd08a" fill-opacity="${memory ? 0.06 : 0.14}"/><path d="${bulbs}" fill="#fff1cf" fill-opacity="${memory ? 0.5 : 0.95}"/>`);
         return stone;
     };
     const inlandCity = (): Rgb => {

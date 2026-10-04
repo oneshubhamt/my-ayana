@@ -1805,12 +1805,12 @@
     }
   }
   function memo(limit) {
-    const kept = /* @__PURE__ */ new Map();
+    const kept2 = /* @__PURE__ */ new Map();
     return (key3, make) => {
-      if (kept.has(key3)) return kept.get(key3);
+      if (kept2.has(key3)) return kept2.get(key3);
       const value = make();
-      if (kept.size >= limit) kept.clear();
-      kept.set(key3, value);
+      if (kept2.size >= limit) kept2.clear();
+      kept2.set(key3, value);
       return value;
     };
   }
@@ -2999,6 +2999,18 @@
     return best && best.moon.altitude > 2 ? best : void 0;
   }
   function selectSky(trip, now2, phase, known = {}) {
+    const memo2 = known.place || known.land ? void 0 : `${trip.id}|${trip.timeZone ?? ""}|${trip.endDate}|${phase}|${Math.floor(now2.getTime() / 6e4)}`;
+    const remembered4 = memo2 ? skies.get(memo2) : void 0;
+    if (remembered4) return remembered4;
+    const sky = computeSky(trip, now2, phase, known);
+    if (memo2) {
+      skies.set(memo2, sky);
+      if (skies.size > 24) skies.delete(skies.keys().next().value ?? "");
+    }
+    return sky;
+  }
+  var skies = /* @__PURE__ */ new Map();
+  function computeSky(trip, now2, phase, known) {
     const place = known.place ?? skyPlace(trip);
     const { latitude: lat, longitude: lon } = place;
     const at = now2.getTime();
@@ -3114,7 +3126,7 @@
     for (const name of budgets.keys()) if (name && !byCategory.has(name)) byCategory.set(name, 0);
     const lastDay = today < trip.startDate ? void 0 : today > trip.endDate ? trip.endDate : today;
     const soFar = lastDay ? dates.filter((date) => date <= lastDay) : [];
-    const kept = (habitId, date) => snapshot.habitCheckIns.some((checkIn) => checkIn.habitId === habitId && checkIn.date === date);
+    const kept2 = (habitId, date) => snapshot.habitCheckIns.some((checkIn) => checkIn.habitId === habitId && checkIn.date === date);
     const peopleById = new Map(snapshot.people.map((person2) => [person2.id, person2]));
     const placesById = new Map(snapshot.places.map((place) => [place.id, place]));
     const seenPeople = /* @__PURE__ */ new Set();
@@ -3129,7 +3141,7 @@
       },
       rhythm: {
         goals: snapshot.goals.map((goal) => ({ id: goal.id, title: goal.title, done: goal.completed, ...goal.completedAt ? { completedAt: goal.completedAt } : {} })),
-        habits: habits.map((status) => ({ status, days: soFar.map((date) => kept(status.habit.id, date)) }))
+        habits: habits.map((status) => ({ status, days: soFar.map((date) => kept2(status.habit.id, date)) }))
       },
       company: {
         people: [...snapshot.encounters].sort((a, b) => (b.occurredAt ?? b.createdAt).localeCompare(a.occurredAt ?? a.createdAt)).flatMap((encounter) => {
@@ -4446,9 +4458,9 @@
     let minute = 0;
     let evening = false;
     let loose = false;
-    const take = (pattern, keep = () => "") => {
+    const take = (pattern, keep2 = () => "") => {
       const match = pattern.exec(rest);
-      if (match) rest = `${rest.slice(0, match.index)} ${keep(match)} ${rest.slice(match.index + match[0].length)}`;
+      if (match) rest = `${rest.slice(0, match.index)} ${keep2(match)} ${rest.slice(match.index + match[0].length)}`;
       return match;
     };
     const on = (day, from = "named") => {
@@ -5765,16 +5777,16 @@
      * no group fits, or for every thing when grouping is switched off. Your things in Miscellaneous
      * are no example of a group: that is where things wait to be sorted.
      */
-    groupsFor(names, kept) {
+    groupsFor(names, kept2) {
       if (!this.automaticChoice) return names.map(() => void 0);
-      if (this.last?.kept === kept) return this.last.made.groupLine(names);
-      const library = kept.flatMap((item) => {
+      if (this.last?.kept === kept2) return this.last.made.groupLine(names);
+      const library = kept2.flatMap((item) => {
         const group = item.category?.trim() ?? "";
         return group && group.toLowerCase() !== "miscellaneous" ? [{ name: item.name, group }] : [];
       });
       const key3 = library.map((example) => `${example.name}\0${example.group}`).join("");
       const made = this.made(key3, () => grouper({ library, ...this.meaning ? { meaning: this.meaning } : {} }));
-      this.last = { kept, made };
+      this.last = { kept: kept2, made };
       return made.groupLine(names);
     }
   };
@@ -5784,10 +5796,10 @@
   var SHORTEST_START = 4;
   var MEANING_NEAR = 0.6;
   var LEVELS = ["exact", "spelling", "sound", "meaning"];
-  function indexRecords(kept, meaning) {
-    const names = kept.map((record) => ({ record, words: [...new Set(contentWords(record.name))] })).filter((entry) => entry.words.length);
+  function indexRecords(kept2, meaning) {
+    const names = kept2.map((record) => ({ record, words: [...new Set(contentWords(record.name))] })).filter((entry) => entry.words.length);
     const surface = /* @__PURE__ */ new Map();
-    for (const record of kept) for (const word of record.name.toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
+    for (const record of kept2) for (const word of record.name.toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
     const meant2 = (word) => [word, surface.get(word)].filter((each) => Boolean(each && meaning?.has(each)));
     const meaningful2 = [];
     const documents = /* @__PURE__ */ new Map();
@@ -5855,7 +5867,7 @@
     });
     const found = memo(2e3);
     return {
-      kept,
+      kept: kept2,
       knows: (word) => documents.has(stem(word)),
       resembles: (word) => [...meets(stem(word.toLowerCase())).values()].some(({ level }) => level !== "meaning"),
       // Typing reads the same words again at every keystroke: what they name is remembered (the index doesn't change).
@@ -7230,12 +7242,12 @@
     if (!context.habits?.length) return void 0;
     const found = findWhen(text, context);
     const words2 = found?.dayFrom ? found.rest : text;
-    const kept = KEPT.exec(words2);
-    const said = tidy(kept?.[1] ?? kept?.[2] ?? words2).toLowerCase().replace(/^(?:my|the|some)\s+/, "");
+    const kept2 = KEPT.exec(words2);
+    const said = tidy(kept2?.[1] ?? kept2?.[2] ?? words2).toLowerCase().replace(/^(?:my|the|some)\s+/, "");
     const habit = context.habits.find((title) => {
       const name = title.toLowerCase();
       const same2 = said === name || said.startsWith(`${name} `) || name.startsWith(`${said} `);
-      return kept ? same2 : pastOf(said, name);
+      return kept2 ? same2 : pastOf(said, name);
     });
     if (!habit) return void 0;
     const day = found?.dayFrom ? dayGone(found, context) : void 0;
@@ -7768,20 +7780,20 @@
     const { own, parted } = first;
     const model = own ? void 0 : modelReading(text, parted, context);
     if (model && "ask" in model) return { reading: { as: "ask", ask: model.ask }, why: model.why };
-    const keep = own ?? model?.intent ?? { kind: "note", text };
+    const keep2 = own ?? model?.intent ?? { kind: "note", text };
     const why = model ? model.why : { by: "own words" };
     const meant2 = context.inJourney ? meantLine(withoutFillers(text), context) : void 0;
     const act = context.inJourney ? parseAct(parted, context) ?? (meant2 ? parseAct(meant2.line, context) : void 0) : void 0;
     const index = context.inJourney ? context.records : void 0;
     if (act && index) {
       const targets = actTargets(act, index);
-      if (targets.ids.length) return { reading: { as: "act", act, otherwise: keep, targets: targets.ids }, why: { by: "act" } };
-    } else if (act) return { reading: { as: "act", act, otherwise: keep }, why: { by: "act" } };
+      if (targets.ids.length) return { reading: { as: "act", act, otherwise: keep2, targets: targets.ids }, why: { by: "act" } };
+    } else if (act) return { reading: { as: "act", act, otherwise: keep2 }, why: { by: "act" } };
     else if (index) {
       const done = doneByItsVerb(parted, index) ?? (meant2 ? doneByItsVerb(meant2.line, index) : void 0);
-      if (done) return { reading: { as: "act", act: done.act, otherwise: keep, targets: done.targets.ids }, why: { by: "act" } };
+      if (done) return { reading: { as: "act", act: done.act, otherwise: keep2, targets: done.targets.ids }, why: { by: "act" } };
     }
-    return { reading: { as: "keep", intent: keep, ...keep.unsure ? { unsure: true } : {} }, why };
+    return { reading: { as: "keep", intent: keep2, ...keep2.unsure ? { unsure: true } : {} }, why };
   }
   var latticeEngine = {
     name: "lattice",
@@ -7804,8 +7816,8 @@
     const yours = context.remembered?.get(lineShape(text));
     if (yours && first) {
       const mine = kinds.find((kind) => kind.kind === yours);
-      const kept = withLinks(mine ? render(text, mine, context) : captureAs(text, yours, context), mine?.best.lattice ?? lattice);
-      const intent2 = first.kind === yours ? kept : { ...kept, alternative: alone(render(text, first, context)) };
+      const kept2 = withLinks(mine ? render(text, mine, context) : captureAs(text, yours, context), mine?.best.lattice ?? lattice);
+      const intent2 = first.kind === yours ? kept2 : { ...kept2, alternative: alone(render(text, first, context)) };
       return { intent: intent2, why: { by: "remembered", view: seen } };
     }
     const question = seen.kinds[0];
@@ -7821,9 +7833,9 @@
     return { intent: unsure ? { ...intent, unsure: true } : intent, why: { by: "model", view: seen } };
   }
   function keptOnly(kinds) {
-    const kept = kinds.filter((kind) => kind.kind !== "ask");
-    const total = kept.reduce((sum2, kind) => sum2 + kind.probability, 0);
-    return total > 0 && kept.length < kinds.length ? kept.map((kind) => ({ ...kind, probability: kind.probability / total })) : kept;
+    const kept2 = kinds.filter((kind) => kind.kind !== "ask");
+    const total = kept2.reduce((sum2, kind) => sum2 + kind.probability, 0);
+    return total > 0 && kept2.length < kinds.length ? kept2.map((kind) => ({ ...kind, probability: kind.probability / total })) : kept2;
   }
   function linksOf(lattice, intent) {
     const own = new Set((intent.names ?? []).map((name) => name.toLowerCase()));
@@ -7857,10 +7869,10 @@
       if (options.kind) return { as: "keep", intent: captureAs(text, options.kind, context) };
       const ask = parseAsk(text, context);
       if (ask) return { as: "ask", ask };
-      const keep = parseCapture(text, context);
+      const keep2 = parseCapture(text, context);
       const act = context.inJourney ? parseAct(text, context) : void 0;
-      if (act) return { as: "act", act, ...keep ? { otherwise: keep } : {} };
-      return keep ? { as: "keep", intent: keep } : { as: "nothing" };
+      if (act) return { as: "act", act, ...keep2 ? { otherwise: keep2 } : {} };
+      return keep2 ? { as: "keep", intent: keep2 } : { as: "nothing" };
     }
   };
   var ASKING = /^(?:how|what|what's|whats|when|where|who|who's|whos|which|any|anything|do|did|open|go|show|take me|jump|switch)\b/i;
@@ -8652,7 +8664,7 @@
       const times = stamps(wanted.size);
       const itemWrites = /* @__PURE__ */ new Map();
       const tripItemWrites = [];
-      const kept = /* @__PURE__ */ new Set();
+      const kept2 = /* @__PURE__ */ new Set();
       const added = [];
       const updated = [];
       let position = 0;
@@ -8691,7 +8703,7 @@
               ...changed ? { updatedAt: at } : {}
             }));
           }
-          kept.add(existing.id);
+          kept2.add(existing.id);
         } else {
           tripItemWrites.push(Records.patch(this.createTripItem(tripId, item.id, quantity, false, at), {
             maybe: draft.maybe || void 0,
@@ -8703,7 +8715,7 @@
         }
         position += 1;
       }
-      const removed = tripItems.filter((tripItem) => !kept.has(tripItem.id));
+      const removed = tripItems.filter((tripItem) => !kept2.has(tripItem.id));
       if (!preview) await this.tripItemRepository.saveBatch([...itemWrites.values()], tripItemWrites, removed.map((tripItem) => tripItem.id));
       return { added, updated, removed: removed.map((tripItem) => itemsById.get(tripItem.itemId)?.name ?? "something") };
     }
@@ -9900,8 +9912,8 @@
     /** Someone's phone number or email, kept with them: someone known is found again, anyone new is added. */
     async keepContact(name, contact, detail) {
       const [id] = await this.idsFor([name]);
-      const { id: _, createdAt: __, updatedAt: ___, ...kept } = await Records.require(this.people.get(id), "Person not found.");
-      return this.update(id, { ...kept, ...contact, ...detail && !kept.notes ? { notes: detail } : {} });
+      const { id: _, createdAt: __, updatedAt: ___, ...kept2 } = await Records.require(this.people.get(id), "Person not found.");
+      return this.update(id, { ...kept2, ...contact, ...detail && !kept2.notes ? { notes: detail } : {} });
     }
     async update(id, input) {
       const existing = await Records.require(this.people.get(id), "Person not found.");
@@ -11458,6 +11470,8 @@
   function footGlow(id, x, y, reach, colour, alpha, W) {
     return `<defs><radialGradient id="${id}" cx="${f1(x)}" cy="${f1(y)}" r="${f1(reach * 0.45)}" gradientUnits="userSpaceOnUse" gradientTransform="translate(${f1(x)} ${f1(y)}) scale(1 .55) translate(${f1(-x)} ${f1(-y)})"><stop offset="0" stop-color="${colour}" stop-opacity="${alpha.toFixed(3)}"/><stop offset="1" stop-color="${colour}" stop-opacity="0"/></radialGradient></defs><rect width="${f1(W)}" height="${f1(y)}" fill="url(#${id})"/>`;
   }
+  var circleD = (cx, cy, r) => `M${f1(cx - r)} ${f1(cy)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0`;
+  var rectD = (x, y, w, h) => `M${f1(x)} ${f1(y)}h${f1(w)}v${f1(h)}h${f1(-w)}Z`;
 
   // src/presentation/hero/land.ts
   var DRESS = {
@@ -11620,7 +11634,7 @@
         const R = h * 0.3, c = rgb(canopy);
         g = `<rect x="${f1(-h * 0.04)}" y="${f1(-h * 0.45)}" width="${f1(h * 0.08)}" height="${f1(h * 0.45)}" fill="${rgb(trunk)}"/><circle cx="0" cy="${f1(-h * 0.62)}" r="${f1(R)}" fill="${c}"/><circle cx="${f1(-R * 0.7)}" cy="${f1(-h * 0.5)}" r="${f1(R * 0.75)}" fill="${c}"/><circle cx="${f1(R * 0.7)}" cy="${f1(-h * 0.52)}" r="${f1(R * 0.8)}" fill="${c}"/><circle cx="${f1(shade * R * 0.45)}" cy="${f1(-h * 0.55)}" r="${f1(R * 0.8)}" fill="#000" fill-opacity=".12"/>`;
       }
-      return `<g transform="translate(${f1(x)} ${f1(y)})"><g${sway}>${g}</g></g>`;
+      return sway ? `<g transform="translate(${f1(x)} ${f1(y)})"><g${sway}>${g}</g></g>` : `<g transform="translate(${f1(x)} ${f1(y)})">${g}</g>`;
     };
     const treesAlong = (layer, density, hMin, hMax, avoidWords = false) => {
       if (!kind || f.built === "large" || f.built === "mega") return;
@@ -11658,7 +11672,9 @@
         parts2.push(`<path d="M-4 ${f1(y)} Q${f1(W / 2)} ${f1(y + tilt)} ${f1(W + 4)} ${f1(y - tilt * 0.5)} L${f1(W + 4)} ${f1(y + h)} Q${f1(W / 2)} ${f1(y + h + tilt)} -4 ${f1(y + h)}Z" fill="${rgb(fill)}"/>`);
         if (k > 0 && kind) {
           parts2.push(`<path d="M-4 ${f1(y)} Q${f1(W / 2)} ${f1(y + tilt)} ${f1(W + 4)} ${f1(y - tilt * 0.5)}" stroke="${hedge}" stroke-width="${f1(1.1 * s + k * 0.3)}" fill="none" stroke-opacity=".7"/>`);
-          for (let x = r() * 20; x < W; x += (14 + r() * 26) * s) if (r() < 0.5) parts2.push(`<circle cx="${f1(x)}" cy="${f1(y - (1 + k * 0.6) * s)}" r="${f1((1.5 + k * 0.7) * s)}" fill="${hedge}"/>`);
+          let bushes = "";
+          for (let x = r() * 20; x < W; x += (14 + r() * 26) * s) if (r() < 0.5) bushes += circleD(x, y - (1 + k * 0.6) * s, (1.5 + k * 0.7) * s);
+          if (bushes) parts2.push(`<path d="${bushes}" fill="${hedge}"/>`);
         }
         y += h;
       }
@@ -11702,14 +11718,21 @@
       else svg += `<path d="M${f1(x + w * 0.3)} ${f1(topY)} L${f1(x + w / 2)} ${f1(topY - w * 1.4)} L${f1(x + w * 0.7)} ${f1(topY)}Z" fill="${rgb(col)}"/>`;
       if (windowsOn > 0.01 && s > 0.45) {
         const ws = opts.window ?? 1;
+        let warmD = "", coolD = "";
         for (let wy = topY + 2.5 * s * ws; wy < Math.min(base - 2 * s, H - 2); wy += 3.8 * s * ws) {
           for (let wx = x + 1.6 * s * ws; wx < x + w - 1.6 * s * ws; wx += 3.1 * s * ws) {
-            if (r() < windowsOn) svg += `<rect x="${f1(wx)}" y="${f1(wy)}" width="${f1(1.3 * s * ws)}" height="${f1(1.8 * s * ws)}" fill="${r() < 0.12 ? "#cfe4ff" : "#ffd58f"}" fill-opacity="${memory ? 0.45 : 0.9}"/>`;
-            else {
+            if (r() < windowsOn) {
+              const d = rectD(wx, wy, 1.3 * s * ws, 1.8 * s * ws);
+              if (r() < 0.12) coolD += d;
+              else warmD += d;
+            } else {
               r();
             }
           }
         }
+        const alpha = memory ? 0.45 : 0.9;
+        if (warmD) svg += `<path d="${warmD}" fill="#ffd58f" fill-opacity="${alpha}"/>`;
+        if (coolD) svg += `<path d="${coolD}" fill="#cfe4ff" fill-opacity="${alpha}"/>`;
       }
       return svg;
     };
@@ -11774,16 +11797,24 @@
       if (h <= 0 || top >= H) return "";
       const isGlass = b.kind === "glass", lightRight = lightX > x + w / 2;
       const col = mix(lit(b.mat, ri), sky.hor, haze), body = isGlass ? `url(#${glass()})` : rgb(col);
-      const p = [`<rect x="${f1(x)}" y="${f1(top)}" width="${f1(w + 0.4)}" height="${f1(h)}" fill="${body}"/>`];
+      let bodyD = rectD(x, top, w + 0.4, h);
+      const p = [];
       if (b.supertall) {
         for (let k = 1; k <= 3; k += 1) {
           const inset = w * 0.13 * k, hh = h * 0.12;
-          p.push(`<rect x="${f1(x + inset)}" y="${f1(top - hh * k)}" width="${f1(w - 2 * inset)}" height="${f1(hh + 0.5)}" fill="${body}"/>`);
+          bodyD += rectD(x + inset, top - hh * k, w - 2 * inset, hh + 0.5);
         }
+        p.push(`<path d="${bodyD}" fill="${body}"/>`);
         p.push(`<line x1="${f1(x + w / 2)}" y1="${f1(top - h * 0.36)}" x2="${f1(x + w / 2)}" y2="${f1(top - h * 0.6)}" stroke="${rgb(col)}" stroke-width="${f1(0.9 * s)}"/>`);
       } else if (b.kind === "tower" || isGlass) {
-        p.push(`<rect x="${f1(x + w * 0.18)}" y="${f1(top - h * 0.06)}" width="${f1(w * 0.64)}" height="${f1(h * 0.06 + 0.5)}" fill="${body}"/>`);
+        bodyD += rectD(x + w * 0.18, top - h * 0.06, w * 0.64, h * 0.06 + 0.5);
+        p.push(`<path d="${bodyD}" fill="${body}"/>`);
         if (b.landmark) p.push(`<line x1="${f1(x + w / 2)}" y1="${f1(top - h * 0.06)}" x2="${f1(x + w / 2)}" y2="${f1(top - h * 0.13)}" stroke="${rgb(col)}" stroke-width="${f1(0.8 * s)}"/>`);
+      } else {
+        p.push(`<path d="${bodyD}" fill="${body}"/>`);
+      }
+      const crowned = b.supertall || b.kind === "tower" || isGlass;
+      if (crowned) {
       } else if (b.kind === "low" && pitchedLow) {
         p.push(`<path d="M${f1(x - 0.4)} ${f1(top)} L${f1(x + w / 2)} ${f1(top - w * 0.3)} L${f1(x + w + 0.8)} ${f1(top)}Z" fill="${rgb(mix(lit(b.roof, ri), sky.hor, haze))}"/>`);
       } else if (tanks && r() < 0.6) {
@@ -11889,15 +11920,17 @@
       out.push(`<path d="${smoothPath(wall)} L${W + 4} ${H} L-4 ${H}Z" fill="url(#${gid})"/>`);
       const rail2 = rgb(mix(stone, BLACK, 0.4));
       out.push(`<path d="${smoothPath(wall.map(([x, y]) => [x, y - 4 * s]))}" fill="none" stroke="${rail2}" stroke-opacity=".7" stroke-width="${f1(0.8 * s)}"/>`);
-      let posts = "", lamps = "";
+      let posts = "", lamps = "", glows = "", bulbs = "";
       for (let x = 2; x < W; x += 7 * s) posts += `M${f1(x)} ${f1(wallY(x) - 4 * s)} V${f1(wallY(x))}`;
       out.push(`<path d="${posts}" stroke="${rail2}" stroke-opacity=".55" stroke-width="${f1(0.6 * s)}"/>`);
       for (let x = W * 0.12; x < W; x += 46 * s) {
         const y = wallY(x);
-        lamps += `<line x1="${f1(x)}" y1="${f1(y)}" x2="${f1(x)}" y2="${f1(y - 15 * s)}" stroke="${rail2}" stroke-width="${f1(0.9 * s)}"/><path d="M${f1(x)} ${f1(y - 15 * s)} q${f1(2.5 * s)} 0 ${f1(3 * s)} ${f1(2 * s)}" fill="none" stroke="${rail2}" stroke-width="${f1(0.9 * s)}"/>`;
-        if (night) lamps += `<circle cx="${f1(x + 3 * s)}" cy="${f1(y - 12.6 * s)}" r="${f1(4.5 * s)}" fill="#ffd08a" fill-opacity="${memory ? 0.06 : 0.14}"/><circle cx="${f1(x + 3 * s)}" cy="${f1(y - 12.6 * s)}" r="${f1(1 * s)}" fill="#fff1cf" fill-opacity="${memory ? 0.5 : 0.95}"/>`;
+        lamps += `M${f1(x)} ${f1(y)}V${f1(y - 15 * s)}M${f1(x)} ${f1(y - 15 * s)}q${f1(2.5 * s)} 0 ${f1(3 * s)} ${f1(2 * s)}`;
+        glows += circleD(x + 3 * s, y - 12.6 * s, 4.5 * s);
+        bulbs += circleD(x + 3 * s, y - 12.6 * s, 1 * s);
       }
-      out.push(lamps);
+      out.push(`<path d="${lamps}" fill="none" stroke="${rail2}" stroke-width="${f1(0.9 * s)}"/>`);
+      if (night) out.push(`<path d="${glows}" fill="#ffd08a" fill-opacity="${memory ? 0.06 : 0.14}"/><path d="${bulbs}" fill="#fff1cf" fill-opacity="${memory ? 0.5 : 0.95}"/>`);
       return stone;
     };
     const inlandCity = () => {
@@ -12094,7 +12127,7 @@
     if (v > 0.01) {
       const r = seeded(scene, "stars");
       const pollution = 1 - glow * 1.8;
-      const faint = [];
+      const still = /* @__PURE__ */ new Map();
       out.push(`<g class="sk-stars" opacity="${v.toFixed(3)}">`);
       [[70, 0.45, 0.75, 0.55], [34, 0.8, 1.1, 0.75], [12, 1.2, 1.6, 0.95]].forEach(([n, r0, r1, op], layer) => {
         const dim = (layer === 0 ? 1 - 0.6 * sky.moon.lit * scene.moonUp : 1) * (layer < 2 ? pollution : 1);
@@ -12103,12 +12136,18 @@
           const tint = r(), col = tint < 0.2 ? "#dfe8ff" : tint > 0.88 ? "#fff0d8" : "#fff";
           const twinkles = r() < 0.35;
           const d = (3 + r() * 6) * scene.tempo, dl = -r() * 8;
-          const dot = `<circle cx="${f1(x)}" cy="${f1(y)}" r="${size.toFixed(2)}" fill="${col}" fill-opacity="${(op * dim).toFixed(2)}"`;
-          if (scene.still || !twinkles) faint.push(`${dot}/>`);
-          else out.push(`${dot} class="sk-tw" style="--d:${d.toFixed(1)}s;--dl:${dl.toFixed(1)}s"/>`);
+          const alpha = (op * dim).toFixed(2);
+          if (scene.still || !twinkles) {
+            const k = `${col}|${alpha}`;
+            still.set(k, (still.get(k) ?? "") + circleD(x, y, size));
+          } else out.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="${size.toFixed(2)}" fill="${col}" fill-opacity="${alpha}" class="sk-tw" style="--d:${d.toFixed(1)}s;--dl:${dl.toFixed(1)}s"/>`);
         }
       });
-      out.push(faint.join(""), `</g>`);
+      for (const [k, d] of still) {
+        const [col, alpha] = k.split("|");
+        out.push(`<path d="${d}" fill="${col}" fill-opacity="${alpha}"/>`);
+      }
+      out.push(`</g>`);
     }
     out.push(`<g class="sk-meteors" clip-path="url(#${id("clip")})"></g>`);
     if (scene.moonUp && scene.moonVisible && scene.moonPos) {
@@ -12328,6 +12367,13 @@
     looks.set(key3, look);
     return { ...look, svg: picture.svg, scene: picture.scene };
   }
+  var kept = /* @__PURE__ */ new Map();
+  var KEEP = 8;
+  function keep(key3, sig, scene, at = Date.now()) {
+    kept.delete(key3);
+    kept.set(key3, { sig, scene, at });
+    while (kept.size > KEEP) kept.delete(kept.keys().next().value ?? "");
+  }
   function heroLook(journey, size) {
     const key3 = `${size}:${journey.trip.id}`;
     const latest = freshest(journey, key3);
@@ -12336,10 +12382,55 @@
     const last = looks.get(key3);
     const height = last && last.width === width ? last.height : baseHeight(size);
     const sig = signature(latest, size, width, height);
-    const onPage = last?.sig === sig && document.querySelector(`.hero[data-hero="${CSS.escape(key3)}"] .hero__scene[data-sig="${sig}"]`);
-    if (onPage && last) return { ...last, journey: latest };
+    if (last?.sig === sig && kept.get(key3)?.sig === sig) return { ...last, journey: latest };
     const drawn = draws(key3, latest, size, width, height);
     return { sig: drawn.sig, ink: drawn.ink, ...drawn.shade ? { shade: drawn.shade } : {}, s: drawn.s, width, height, svg: drawn.svg, journey: latest };
+  }
+  function restore(root) {
+    root.querySelectorAll(".hero__scene[data-kept]").forEach((place) => {
+      place.removeAttribute("data-kept");
+      const hero2 = place.closest(".hero[data-hero]");
+      const entry = hero2 ? kept.get(hero2.dataset.hero ?? "") : void 0;
+      if (!hero2 || !entry || entry.scene === place) return;
+      if (entry.sig !== place.dataset.sig) {
+        draw(hero2, false);
+        return;
+      }
+      place.replaceWith(entry.scene);
+      entry.scene.removeAttribute("data-morph-skip");
+      const late = Date.now() - entry.at;
+      if (late > 0) for (const animation of entry.scene.getAnimations({ subtree: true })) animation.currentTime = Number(animation.currentTime ?? 0) + late;
+      keep(hero2.dataset.hero ?? "", entry.sig, entry.scene);
+    });
+  }
+  function prepare(key3) {
+    const journey = models.get(key3);
+    if (!journey) return;
+    const size = key3.startsWith("card") ? "card" : "full";
+    const { width } = heroSize(size);
+    const last = looks.get(key3);
+    const height = last && last.width === width ? last.height : baseHeight(size);
+    const sig = signature(journey, size, width, height);
+    if (kept.get(key3)?.sig === sig) return;
+    const drawn = draws(key3, journey, size, width, height);
+    const scene = document.createElement("div");
+    scene.className = "hero__scene";
+    scene.setAttribute("aria-hidden", "true");
+    scene.dataset.sig = drawn.sig;
+    scene.innerHTML = drawn.svg;
+    keep(key3, drawn.sig, scene);
+  }
+  var idle = (work) => {
+    const w = window;
+    if (w.requestIdleCallback) w.requestIdleCallback(work, { timeout: 3e3 });
+    else window.setTimeout(work, 300);
+  };
+  function prepareCounterpart(key3) {
+    const journey = models.get(key3);
+    if (!journey) return;
+    const other = key3.startsWith("card") ? `full:${journey.trip.id}` : `card:${journey.trip.id}`;
+    if (!models.has(other)) models.set(other, journey);
+    idle(() => prepare(other));
   }
   function now(journey) {
     const at = /* @__PURE__ */ new Date();
@@ -12367,6 +12458,7 @@
       scene.removeAttribute("data-morph-skip");
       scene.innerHTML = drawn.svg;
       scene.dataset.sig = drawn.sig;
+      keep(key3, drawn.sig, scene);
     }
     el.style.height = `${height}px`;
     el.dataset.w = String(width);
@@ -12475,6 +12567,10 @@
         }
         if (wrong || crowded) draw(el, false);
         else if (first) adopt(el);
+        const scene = el.querySelector(".hero__scene");
+        const key3 = el.dataset.hero ?? "";
+        if (scene?.dataset.sig && kept.get(key3)?.scene !== scene) keep(key3, scene.dataset.sig, scene);
+        if (first) prepareCounterpart(key3);
       });
     };
     const rescan = () => {
@@ -12483,13 +12579,19 @@
         requestAnimationFrame(scan2);
       }
     };
-    new MutationObserver(rescan).observe(stage, { childList: true, subtree: true });
+    new MutationObserver(() => {
+      restore(stage);
+      rescan();
+    }).observe(stage, { childList: true, subtree: true });
     window.addEventListener("resize", rescan);
     new MutationObserver(() => stage.querySelectorAll(".hero[data-hero]").forEach((el) => draw(el, false))).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     const tick = () => {
       stage.querySelectorAll(".hero[data-hero]").forEach((el) => {
         if (document.hidden || el.classList.contains("is-still")) el.dataset.stale = "1";
-        else draw(el, true);
+        else {
+          draw(el, true);
+          prepareCounterpart(el.dataset.hero ?? "");
+        }
       });
       window.setTimeout(tick, 6e4 - Date.now() % 6e4 + 50);
     };
@@ -12877,8 +12979,8 @@
   function rhythmCard(journey) {
     const { habits, goals } = journey.glance.rhythm;
     const active = journey.temporal === "active";
-    const kept = habits.filter((habit) => habit.status.satisfied).length;
-    const sub = habits.length || goals.length ? [habits.length ? `${kept} of ${plural2(habits.length, "habit")} ${active ? "today" : ""}`.trim() : "", goals.length ? `${goals.filter((goal) => goal.done).length}/${goals.length} goals` : ""].filter(Boolean).join(" · ") : "A goal to reach, a habit to keep";
+    const kept2 = habits.filter((habit) => habit.status.satisfied).length;
+    const sub = habits.length || goals.length ? [habits.length ? `${kept2} of ${plural2(habits.length, "habit")} ${active ? "today" : ""}`.trim() : "", goals.length ? `${goals.filter((goal) => goal.done).length}/${goals.length} goals` : ""].filter(Boolean).join(" · ") : "A goal to reach, a habit to keep";
     return html`<section class="card chapter chapter--rhythm" id="chapter-rhythm" aria-labelledby="chapter-rhythm-title">
         ${chapterHead("rhythm", "Rhythm", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "rhythm")}" aria-label="Open rhythm">${icon("arrow", "icon icon--sm")}</a>`)}
         ${habits.length ? html`<ul class="beats" role="list">${habits.map(({ status, days }) => html`<li class="beat ${status.satisfied ? "is-kept" : ""}" data-key="beat-${status.habit.id}">
@@ -12915,7 +13017,7 @@
     const sweepFor = { pack: "Pack one by one", away: "Leaving? Check", return: "Pack for home", home: "Unpack" };
     const sweepLabel = sweepFor[things.mode];
     const showSweep = journey.packing.entries.length > 0 && (things.mode === "away" || things.pending.length > 0);
-    const kept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
+    const kept2 = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
     const latest = journey.pinned[0] ?? journey.notes[0];
     const next = journey.next;
     const tiles = {
@@ -12945,7 +13047,7 @@
       ),
       rhythm: tile(
         "rhythm",
-        g.rhythm.habits.length ? `${kept}/${g.rhythm.habits.length}` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length}` : "Rhythm",
+        g.rhythm.habits.length ? `${kept2}/${g.rhythm.habits.length}` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length}` : "Rhythm",
         g.rhythm.habits.length ? "habits today" : g.rhythm.goals.length ? "goals" : "Goals & habits",
         g.rhythm.habits.length ? html`<span class="tile__dots">${g.rhythm.habits.map((habit) => html`<i class="${habit.status.satisfied ? "is-on" : ""}"></i>`)}</span>` : ""
       ),
@@ -13288,10 +13390,10 @@
     }
     /** The journey's records, indexed once for as long as they and the word meanings stay the same. */
     recordsIndex(tripId) {
-      const kept = this.kept.get(tripId);
-      if (!kept) return void 0;
-      if (this.indexed?.key !== tripId || this.indexed.kept !== kept || this.indexed.meaning !== this.meaning) {
-        this.indexed = { key: tripId, kept, meaning: this.meaning, index: indexRecords(kept, this.meaning) };
+      const kept2 = this.kept.get(tripId);
+      if (!kept2) return void 0;
+      if (this.indexed?.key !== tripId || this.indexed.kept !== kept2 || this.indexed.meaning !== this.meaning) {
+        this.indexed = { key: tripId, kept: kept2, meaning: this.meaning, index: indexRecords(kept2, this.meaning) };
       }
       return this.indexed.index;
     }
@@ -13313,8 +13415,8 @@
         if (this.input.value.trim()) this.paintHint();
       }, () => void 0);
       if (!target) return;
-      void this.deps.acts.kept(target.id).then((kept) => {
-        this.kept.set(target.id, kept);
+      void this.deps.acts.kept(target.id).then((kept2) => {
+        this.kept.set(target.id, kept2);
         this.recordsIndex(target.id);
         if (this.input.value.trim()) this.paintHint();
       }, () => void 0);
@@ -13457,11 +13559,11 @@
     groupsOf(drafts) {
       const names = drafts.map((draft) => draft.name);
       const automatic = this.deps.grouping.automatic;
-      const kept = new Map(this.examples.map((item) => [item.name.toLocaleLowerCase(), item.category]));
+      const kept2 = new Map(this.examples.map((item) => [item.name.toLocaleLowerCase(), item.category]));
       const guesses2 = this.deps.grouping.groupsFor(names, this.examples);
       const groups = [];
       names.forEach((name, index) => {
-        const own = kept.get(name.toLocaleLowerCase());
+        const own = kept2.get(name.toLocaleLowerCase());
         const guess = guesses2[index];
         const fallback = automatic ? drafts[index]?.category : void 0;
         const group = own?.trim() || (guess ? `${guess.group}${guess.sure ? "" : "?"}` : fallback);
@@ -14265,7 +14367,7 @@
     const look = heroLook(journey, options.size);
     const title = options.size === "full" ? html`<h1 class="hero__title" tabindex="-1" data-focus-target>${journey.trip.name}</h1>` : html`<h2 class="hero__title">${journey.trip.name}</h2>`;
     const words2 = `color:${look.ink};--title:${(42 * look.s).toFixed(1)}px${look.shade ? `;text-shadow:${look.shade}` : ""}`;
-    const scene = look.svg === void 0 ? html`<div class="hero__scene" aria-hidden="true" data-sig="${look.sig}" data-morph-skip></div>` : html`<div class="hero__scene" aria-hidden="true" data-sig="${look.sig}">${trusted(look.svg)}</div>`;
+    const scene = look.svg === void 0 ? html`<div class="hero__scene" aria-hidden="true" data-sig="${look.sig}" data-kept data-morph-skip></div>` : html`<div class="hero__scene" aria-hidden="true" data-sig="${look.sig}">${trusted(look.svg)}</div>`;
     const inner = html`
         ${scene}
         <div class="hero__grain" aria-hidden="true"></div>
@@ -14323,14 +14425,14 @@
       const percent = Math.round(done / queue.length * 100);
       if (!entry) {
         const missing = decisions.filter((decision) => !decision.kept).map((decision) => decision.entry);
-        const kept = decisions.length - missing.length;
+        const kept2 = decisions.length - missing.length;
         morph(dialog, html`
                 <div class="sweep__top">
                     <button class="icon-btn" type="button" data-act="close" aria-label="Close">${icon("close")}</button>
                 </div>
                 <div class="sweep__end">
                     <div class="sweep__seal ${missing.length ? "is-partial" : ""}" aria-hidden="true">${icon(missing.length ? "sparkle" : "check", "icon icon--xl")}</div>
-                    <h2 class="sweep__headline">${missing.length ? copy.done(kept) : copy.allDone}</h2>
+                    <h2 class="sweep__headline">${missing.length ? copy.done(kept2) : copy.allDone}</h2>
                     ${missing.length ? html`
                         <p class="sweep__lead">Not with you: ${missing.map((item) => item.item.name).join(", ")}.</p>
                         ${mode === "pack" ? "" : html`<button class="btn btn--quiet" type="button" data-act="remind">Remind me to find ${missing.length === 1 ? "it" : "them"}</button>`}` : ""}
@@ -14370,18 +14472,18 @@
             <p class="sweep__hint">Swipe right if you have it, left if you don't.</p>`);
       dialog.querySelector("[data-act=yes]")?.focus({ preventScroll: true });
     };
-    const decide2 = async (kept) => {
+    const decide2 = async (kept2) => {
       const entry = current();
       if (!entry) return;
       const card = dialog.querySelector("[data-card]");
-      decisions.push({ entry, kept, previous: entry.tripItem.state });
-      haptic(kept ? 10 : [6, 40, 6]);
-      if (kept && entry.tripItem.state !== copy.target) {
+      decisions.push({ entry, kept: kept2, previous: entry.tripItem.state });
+      haptic(kept2 ? 10 : [6, 40, 6]);
+      if (kept2 && entry.tripItem.state !== copy.target) {
         await context.deps.packing.setState(entry.tripItem.id, copy.target).catch(() => void 0);
       }
       if (card && !reducedMotion()) {
         await card.animate(
-          [{ transform: card.style.transform || "none", opacity: 1 }, { transform: `translateX(${kept ? 120 : -120}%) rotate(${kept ? 12 : -12}deg)`, opacity: 0 }],
+          [{ transform: card.style.transform || "none", opacity: 1 }, { transform: `translateX(${kept2 ? 120 : -120}%) rotate(${kept2 ? 12 : -12}deg)`, opacity: 0 }],
           { duration: 260, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" }
         ).finished.catch(() => void 0);
       }
@@ -14900,11 +15002,11 @@
       const habits = this.journey?.glance.rhythm.habits ?? [];
       if (!habits.length) return html``;
       const active = this.journey?.temporal === "active";
-      const kept = habits.filter(({ status }) => status.satisfied).length;
+      const kept2 = habits.filter(({ status }) => status.satisfied).length;
       return html`<section class="card chapter" id="today-rhythm" aria-labelledby="today-rhythm-title">
             <header class="chapter__head">
                 <span class="chapter__medal" aria-hidden="true">${icon("sparkle", "icon icon--sm")}</span>
-                <div class="chapter__titles"><h2 class="card__title" id="today-rhythm-title">Today's rhythm</h2><p class="card__sub">${kept} of ${habits.length} kept</p></div>
+                <div class="chapter__titles"><h2 class="card__title" id="today-rhythm-title">Today's rhythm</h2><p class="card__sub">${kept2} of ${habits.length} kept</p></div>
             </header>
             <ul class="beats" role="list">${habits.map(({ status, days }) => html`<li class="beat ${status.satisfied ? "is-kept" : ""}" data-key="beat-${status.habit.id}">
                 <button class="moment__tick" type="button" data-act="check" data-id="${status.habit.id}" data-done="${status.satisfied ? "1" : "0"}" aria-pressed="${status.satisfied ? "true" : "false"}" ${active ? "" : "disabled"} aria-label="${status.periodLabel}: ${status.habit.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
@@ -15714,10 +15816,10 @@
             <span class="chapter__medal" aria-hidden="true">${icon(glyph, "icon icon--sm")}</span>
             <div class="chapter__titles"><h2 class="card__title">${title}</h2><p class="card__sub">${sub}</p></div>
         </header>`;
-      const kept = this.statuses.filter((status) => status.satisfied).length;
+      const kept2 = this.statuses.filter((status) => status.satisfied).length;
       morph(this.root, sectionFrame(trip, "Rhythm", "A few habits to keep and goals to reach while you're away.", html`
             <section class="card chapter">
-                ${head("sparkle", "Habits", this.statuses.length ? `${kept} of ${this.statuses.length} kept ${active ? "today" : ""}`.trim() : "End a line with daily or weekly")}
+                ${head("sparkle", "Habits", this.statuses.length ? `${kept2} of ${this.statuses.length} kept ${active ? "today" : ""}`.trim() : "End a line with daily or weekly")}
                 ${this.statuses.length ? html`<ul class="habit-rows" role="list">${this.statuses.map((status) => habitRow(status, this.glance?.rhythm.habits.find((habit) => habit.status.habit.id === status.habit.id)?.days ?? [], days, active))}</ul>
                     ${active ? "" : html`<p class="muted small">Check-ins open once the journey starts.</p>`}` : html`<p class="muted">For example <em>meditate daily</em>, <em>call home weekly</em>.</p>`}
                 ${adder("habit", "Walk 5 km daily", "Add a habit")}
