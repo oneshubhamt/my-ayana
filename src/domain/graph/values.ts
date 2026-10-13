@@ -60,7 +60,7 @@ export function position(value: unknown): Position {
     if (typeof latitude !== "number" || !Number.isFinite(latitude) || Math.abs(latitude) > 90
         || typeof longitude !== "number" || !Number.isFinite(longitude) || Math.abs(longitude) > 180
         || typeof accuracy !== "number" || !Number.isFinite(accuracy) || accuracy < 0) throw new ContractError("Invalid position.");
-    return Object.freeze({ latitude, longitude, accuracy });
+    return Object.freeze({ latitude: latitude === 0 ? 0 : latitude, longitude: longitude === 0 ? 0 : longitude, accuracy: accuracy === 0 ? 0 : accuracy });
 }
 
 export function currency(value: unknown): string {
