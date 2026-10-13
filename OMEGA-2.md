@@ -6,7 +6,7 @@ The reader's mathematics for Ayana: further mathematics proposed for the experim
 
 All specified in DATA.md, so Ω arrives without reshaping anything:
 - **one schema** of kinds, roles, values and actions, from which Ω's sorts are generated one to one, its typed compositions being the roles (*with*: Intent → Person), values (*on*: Intent → Day) and actions (*move*: an intent to a new time); a reading is a small diagram of a record, its values and its links, and saving it writes that diagram (DATA.md §5);
-- **observations** of every reading: the line, the engine, the candidates with scores, which words gave what, the records offered and picked, the context, and what you did (DATA.md §6.5);
+- **opt-in observations** of committed interpretations and explicit feedback (transient keystrokes remain in memory): the line, the engine, the candidates with scores, which words gave what, the records offered and picked, the context, and what you did (DATA.md §6.5);
 - **who made each record and link,** a **record of changes**, and **merges** (DATA.md §4.3, §6.3, §6.5);
 - **the record graph itself** (`records`, `links`): typed nodes and edges, for sheaves, spectra, hypergraphs and transport over your data, not only over a line;
 - **everything learned derived,** rebuilt from the above, never stored as your data (DATA.md §6.2).
@@ -15,7 +15,7 @@ All specified in DATA.md, so Ω arrives without reshaping anything:
 
 By what it would do for what Ayana does with a line, every day (DATA.md §1, *What the app asks of its data*): read it into a kind, its values and the records it names; decide whether to state it, offer an alternative or ask; act on what is already kept; learn from corrections. Agreed on 4 October 2026:
 
-- **High:** does one of those jobs on every line. **Pursued.**
+- **High:** directly relevant to a core job. Prioritised for a bounded experiment, not established as beneficial.
 - **Medium:** a plausible gain that a simpler method may match. **Pursued**, against that simpler baseline.
 - **Low:** not worth its weight for this app as it is: the record graph is small and sparse, containment is stored explicitly, and simpler methods cover the need. **Noted, not built.** A low candidate is reconsidered only if a measured shortfall points at it.
 
@@ -32,7 +32,7 @@ The families of Ω's Part 5.2 ([OMEGA.md](OMEGA.md)); that page is unchanged, an
 | **Category theory** (typed composition over the shared schema) | High | Rejects impossible readings for a reason, on every line; the schema is shared with the data. Operads only where several inputs combine more cleanly than as typed functions |
 | **Tropical / min-plus** | High | The lattice reader's working core, and the fast shadow any richer reader must project to |
 | **Bayesian structured inference** | High | Above all for **finding the record a name means**: spelling, sound and meaning, weighed by context (the journey in view, what was recent, who is often together) |
-| **Conformal prediction** | High | The decision to state, offer an alternative or ask, with a bound on how often a silent guess is wrong |
+| **Conformal prediction** | High | The decision to state, offer an alternative or ask, with coverage under explicit assumptions; silent-guess error is a separate selective-risk objective |
 | **Sheaf theory** over an utterance (Ω1) | Medium | Local-to-global gluing and explicit obstructions; must beat the lattice's paths on real lines |
 | **Tensor semantics, starting from DisCoCat** (Ω6) | Medium | Multi-way relations (action × record × person × day) composed along the grammar; must beat typed composition with the lattice's costs |
 | **Hierarchical and nonparametric Bayes** | Medium | Sharing what everyone writes with what you write, so a few corrections teach without overfitting; against MDL and plain counts |
@@ -55,8 +55,8 @@ Each with its job in Ayana, its value, and what it reads from the data (DATA.md)
 
 | Mathematics | Value | Job in Ayana | Reads |
 |---|---|---|---|
-| **Lenses and optics** | High | Two-way maps between a line and its records: editing the plan's time rewrites what the line meant; a correction updates both. The categorical account of "the screen and the data agree", and of actions as typed edits | records; changes |
-| **Conformal risk control** | High | Asking only when needed, with a guaranteed bound on how often a silent guess is wrong | observations |
+| **Lenses and optics** | High | Lawful structured edits; prose round-tripping needs retained source information or a canonical rendering and an explicit equivalence relation. Historical observations remain immutable | records; changes |
+| **Conformal risk control** | High | Measure risk among accepted guesses separately from overall coverage; state the calibration assumptions and finite-sample guarantee actually established | observations |
 | **Minimum description length** | High | Learning new phrasings from your corrections only when they truly compress what you write, so one-off lines teach nothing | observations |
 | **DisCoCat / DisCoCirc** (Coecke and others: categorical compositional distributional semantics) | Medium | The established meeting point of Ω's category theory and tensors: grammar as a category, meanings as tensors, composition as tensor contraction along the grammar's diagram. The natural backbone for Ω6, rather than inventing one | observations; the schema |
 | **String diagrams** | Medium | The working notation for Ω's typed compositions: a reading drawn as a diagram, which is also its explanation (*explainability is a proof object*) | the schema |
@@ -76,3 +76,13 @@ Each with its job in Ayana, its value, and what it reads from the data (DATA.md)
 - **Sheaves over the record graph** extend Ω1's sheaves over an utterance: the same gluing, applied to what records say about each other.
 - **Hawkes and Gaussian processes** serve the app beyond the reader: rhythms, gentle suggestions, the day and time a loose line means.
 - **Temporal reasoning** (intervals, clock times with their zone, repeat rules) is the mathematics the app uses most, and is absent from Ω's programme. It lives in the data layer (DATA.md §4.1, §2.3); the reader reads lines into its value types rather than inventing its own.
+
+## Contracts tightened on funny-shannon-2
+
+The rankings are research priorities, not evidence of benefit. The schema constrains complete interpretations (kind, values, identities, links and actions); confidence only over kinds is insufficient when two readings name different records or dates.
+
+- **Conformal methods:** marginal prediction-set coverage does not imply a bound on errors conditional on silent acceptance. Define the loss, acceptance rule, calibration sample and assumptions before claiming selective risk control. Accepted guesses are not ground truth; correction logs are selectively labelled. Separate training, calibration and final blind evaluation.
+- **Sheaves:** specify the underlying regions/site, restrictions and gluing laws. A presheaf or general constraint system can fail gluing; calling it a sheaf requires the relevant existence and uniqueness laws. Compare useful ambiguity/obstruction behaviour against a finite constraint or factor-graph baseline first.
+- **Typed composition:** the data's relation is not itself the reader's enrichment operation. Reify relations or otherwise state the categorical encoding; do not identify partial or many-valued links with ordinary total functions without a construction.
+- **Lenses:** structured editing is the first candidate. A record edit must not mutate the historical utterance/feedback that trained or evaluated a reader.
+- **Tensors and geometry:** remain optional, measured experiments. Nothing in the data implementation depends on their adoption.

@@ -16,7 +16,7 @@ Why Ayana's data layer is as it is, and what each phase of the data programme ch
 
 **Reasoned from the app up.** The shape is chosen for what the app asks of its data (DATA.md §1), and the mathematics for what those uses need. The mathematics the app uses most (time, money, state, identity, combining devices) is ordinary and well proven, and belongs to the data layer; the reader's more ambitious mathematics is graded in OMEGA-2.md by what it would do for these same uses.
 
-**The schema is a category with attributes.** Kinds are objects, roles are arrows, values are attributes into a few value types; the data is an instance of that schema (Spivak's categorical databases and ologs; an *attributed C-set*). *Why:* it is the smallest structure that holds what the app does (short questions over a few thousand records, a journey in one read, many-to-many relations, relations of three or more parts held as records), and it is the structure the reader composes meanings in (Ω's sorts and typed compositions such as Plan ⊗ Person → Plan), so one schema serves both. A reading is a small diagram of a record, its values and its links; saving it writes that diagram. Whatever mathematics the reader grows into, its results land as records, values, links and actions. A later change of schema is a map between schemas (a functor), not hand-written conversion.
+**The schema has a categorical interpretation.** Entity kinds and typed relationships give a useful schema for both storage and the reader. An attributed C-set representation needs relationship objects with source/target functions for many-valued relations, and an explicit representation of optionality: partial functions and arbitrary relations are not automatically total arrows in Set. This interpretation clarifies composition; the executable schema and graph invariants remain the contract. A schema mapping does not itself implement a data transformation or prove preservation of application behaviour. A reading proposes records, values, links and actions against that contract.
 
 **Links, values and actions are different things.** Ω0's first signature mixed them (`plan.withPerson`, `plan.onDate`, `action.movePlan`): a link is an arrow between records, a value an attribute of one record, an action an edit from one state of the data to the next. The schema keeps them apart (DATA.md §5).
 
@@ -26,25 +26,25 @@ Why Ayana's data layer is as it is, and what each phase of the data programme ch
 
 **Merging is a quotient.** Merging two Ravis declares two nodes the same: every arrow into either now arrives at one. The merged-away record is remembered with the id it went into, so arrows made elsewhere follow it.
 
-**Combining devices is a join, then a fixed repair.** Each record, setting and slot is a register (the latest stamp wins); each many-role link is an element of a set (added or removed by its latest stamp). These merge as a join-semilattice: commutative, associative, idempotent. Some rules the join alone can break (a link to a deleted record; an owner deleted elsewhere; a loop made by two *in* links), so a repair follows: drop the dangling link, move the orphan to the inbox, break the loop at the older link, follow merges. The repair reads only the joined state, so combining stays order-free and idempotent. A real conflict (both devices changed what the same record says) is kept as two versions for a quiet choice. *Stamps* are hybrid logical clocks (physical time, a counter, the device), which order events across devices even when their clocks disagree (Kulkarni and others, 2014).
+**Combining devices joins retained facts, then projects a valid graph.** Register/set joins need to satisfy commutativity, associativity and idempotence; a deterministic destructive repair does not preserve those laws automatically. A cycle suppressed after two saves may cease to exist when a third save supersedes one edge. Keep the information needed to recompute the projection; do not merge repaired views as if they were raw state. Deletions, aliases, conflicts and compaction need explicit causal/retention rules. Hybrid logical clocks supply an ordering compatible with observed causality, not a detector of concurrency. Sync is deferred until these laws pass three-device and interrupted-handoff tests.
 
 **Sums form a group per currency.** Amounts are whole numbers of a currency's smallest unit, so adding is exact; the sums of one currency form a group (they add, subtract, cancel). Several currencies form a direct sum, one coordinate per currency, so totals are per currency. Conversion needs a rate, and offline a rate is data you give, never something worked out.
 
-**Time: kept as meant, computed in UTC.** A clock time keeps its local time and zone (what you meant: dinner at 8 in Kyoto); all arithmetic (order, overlap, length) is on the UTC instant it stands for. The model is Temporal's: plain date, zoned date-time, instant, duration, with its rule for times skipped or repeated at daylight-saving changes. Intervals relate as in Allen's interval algebra (before, meets, overlaps, during…).
+**Time: calendar meaning and elapsed time are different algebras.** A local date is not an instant. Generate calendar days and recurring local times before resolving their zone; compare instants and measure elapsed durations in UTC. Across daylight-saving transitions a calendar day need not last 24 hours. A nominal recurrence identity survives moving that occurrence. Intervals need explicit endpoint inclusion and DST disambiguation rules.
 
 **A repeat rule generates a set of dates.** A schedule is a subset of RFC 5545's `RRULE`: a function from a rule and a window to the dates something is due, its except dates removed and also-on dates added. A quota is a count over a span. What is due, kept and missed are worked out from the rule and the moments; nothing about them is stored.
 
 **State is a small finite machine,** declared per kind and checked by the codec: carried things, intents, money (DATA.md §4.2).
 
-**Intent and moment are duals.** An intent is what you mean to do; a moment is what happened; *from* joins a moment to the intent it fulfilled. A ticked plan gives a meeting, a kept habit gives a moment, a follow-up comes from a meeting. One relation covers what a separate *kept* kind would have done.
+**Intent and moment are complementary domain concepts.** An intent is what you mean to do; a moment is what happened; *from* joins a moment to the intent it fulfilled. A ticked plan gives a meeting, a kept habit gives a moment, a follow-up comes from a meeting. One relation covers what a separate *kept* kind would have done.
 
 **Identity by meaning.** A record unique by what it is (a trail's day, a setting, one date of a repeating intent) gets a name-based UUID (version 5) made from that meaning; every other record a UUID version 7 (random, ordered by time). Two devices making "the same" record make the same id, and the join meets it once.
 
-**Lenses: a line and its record, both ways.** A reading maps a line to a record and its links; editing the record should rewrite what the line meant, and a correction should update both. Lenses (get and put, with their laws) are the account of that; they need to know which words gave which value, so observations keep those spans.
+**Lenses are a candidate for structured edits.** Arbitrary natural-language parsing is lossy and many-to-one; source spans alone cannot guarantee lens round-trip laws. Preserve an immutable original observation, and either retain enough source/format information or define canonical rendering and the intended equivalence relation. Editing a record creates a new change; it does not rewrite the historical evidence of what the person typed.
 
 **The trail is a set of points.** Points are facts (a time and a position), never edited, so two devices' trails combine by union. They are kept in one record per journey per day, packed (about 16 bytes a point; a record per point would cost about ten times as much), the day being the points' UTC date; the latest position and the stays are worked out.
 
-**The web is a typed graph,** links indexed from both ends, so every question the app asks is one or two indexed lookups.
+**The web is a typed graph,** links indexed from both ends, so common questions use bounded indexed traversals. A whole journey is one coherent snapshot operation, not necessarily one IndexedDB request; descendants, referenced library records and cache invalidation must be measured.
 
 ## 2. Why IndexedDB, not a graph database
 
@@ -84,7 +84,7 @@ Study Director (its `main` branch, data layer) keeps six IndexedDB stores (`dail
 | A typed graph in IndexedDB, four stores | A graph database engine, SQLite or Postgres (§2) |
 | One `records` store for every kind | A store per kind: tidier indexes, but a journey would need many reads and a link could not point at any record simply |
 | A role allowed once keyed by slot | One key for all links: combining devices could leave two targets where one is allowed |
-| Join and repair, a quiet *two versions* for real conflicts | Asking at every conflict (tiresome); last-writer-wins alone (loses a version silently) |
+| Join of retained facts and a visible projection, a quiet *two versions* for real conflicts | Asking at every conflict (tiresome); last-writer-wins alone (loses a version silently) |
 | Sync as a checkpoint handoff, one device active | Continuous sync with several devices writing: machinery Ayana does not need, and conflicts far more often |
 | Web Locks around each write action | One tab owning the database and others read-only: a regression for anyone with two tabs open |
 | One intent kind with facets | Plans, to-dos, intentions and habits apart: the same thing in four shapes, converted back and forth, and the reader's hardest choice (plan or to-do) |
@@ -116,7 +116,11 @@ All on 4 October 2026, in conversation with the owner:
 
 ## 6. Implementation notes
 
-*(Filled in as each phase is built: the key layouts, the write path's order of checks, how the trail's day records join, and each piece copied from Study Director with what was changed.)*
+- Pass 2a adds `src/domain/graph/`: a closed vocabulary of 15 kinds and 12 roles, ownership rules, value codecs, and a pure topology transaction planner. `GraphNode` describes identity/relationships only; it is deliberately not a full persisted record codec.
+- Topology snapshots are detached, frozen and sorted. Edits validate the complete resulting topology; replacing a single-valued slot is explicit, stale edge removal cannot remove its replacement, and retyping checks incoming edges too. Deletion follows ownership and the intrinsic Thing → Carried dependency, never ordinary links. A child explicitly rehomed in the same edit survives. Kind-specific payloads, database transactions and undo remain to be integrated.
+- Calendar-day arithmetic uses UTC only as a Gregorian day ordinal, not as a claim that a local day is 24 hours. Money parses decimal text into safe integers and accumulates signed currency totals with BigInt before a checked conversion back to JSON-safe integers.
+- Currency metadata is pinned to `datasets/currency-codes` commit `7cdc784a3090d253721a1f00cfd5843b46a4dc64` (public-domain dataset derived from SIX tables); current rows with numeric minor units. Browser display defaults are unsuitable: e.g. CLDR can display AFN without decimals although its ISO minor unit is 2. No runtime network or dependency is added. Direct access to SIX returned HTTP 403; the pinned public dataset records the source and preparation method.
+- No Study Director code was copied in this pass.
 
 ## 7. Phases
 
@@ -137,3 +141,12 @@ All on 4 October 2026, in conversation with the owner:
 - Measured: `npm run qa` green: 428 unit and integration tests, coverage 90.1% of functions (floor 86%), 83 browser tests, 7 speed budgets. The reader untouched.
 - For running the browser tests here, `CHROME_BIN` points at the installed Chromium.
 
+
+### Pass 2a: graph and value contracts (13 October 2026)
+
+- Created `funny-shannon-2` from `ce232d8a1309e6ddbcd5f6758cab21d1c5893ca1`; the earlier funny-shannon branch is preserved. The owner authorised flexible implementation and accepted the contract corrections without migration/compatibility requirements.
+- Revised DATA.md and the Ω notes: retained merge facts versus visible projection; clocks versus causality; calendar versus elapsed time; unknown planned money; moment-based packing transitions; whole-graph retyping/deletion; opt-in committed observations, forgetting and calibration; coherent snapshots and cache dependencies; file-complete recovery and cross-store crash handling. These are contracts for subsequent work, not claims that sync, recurrence, files or Ω have been implemented.
+- Built the pure value and topology foundation described in §6. No application persistence or screen was moved in this pass. `app.js` rebuilt byte-for-byte identically to the branch base; no runtime dependency was added.
+- Validation on Node v26.11.1: all 24 new graph/value tests passed, including generated inverse/order/idempotence laws; the complete unit/integration suite passed, with the final code rerun by `npm run qa:coverage`. Function coverage is 90.3% overall (floor 86%), and 100% for the topology and value modules. Architecture and regression-checklist checks passed; `git diff --check` passed.
+- Browser and performance suites were not rerun: no shipped browser code changed, and this environment's Chromium policy blocks the suites' direct-file URL. That restriction remains an integration gate; it is not recorded as a passing browser run.
+- Next pass: persisted record envelopes and kind-specific field codecs, identity and causal metadata, then the storage registry and the first transactional storage slice. Zoned instants, recurrence, state actions, merge/projection, undo and query-specific caching are still outstanding. The topology planner is a reference for graph laws, not a claim of persistent atomicity or production write-performance readiness.

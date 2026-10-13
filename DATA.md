@@ -1,8 +1,10 @@
 # Ayana — Data
 
-> **The red line: no regression.** Nothing Ayana does today may be lost, weakened or made harder by this work: no feature, no behaviour, no detail a record can hold, no speed, no way of opening the app. §12 lists every field and feature kept today with where it goes, and the existing tests must pass unchanged in what they check before any part moves over. Backups keep working throughout.
+> **The product contract: preserve what is useful, change deliberately.** §12 records today’s capabilities and the regression net. It is evidence, not a requirement to preserve primitive internals or accidental behaviour. Intentional changes are named and tested in each pass; useful existing behaviour, responsiveness, direct-file use and backups remain defaults. This is an unreleased app: no migration, legacy reader or compatibility layer is required.
 
-This page is the specification of Ayana's data: what exists in a traveller's world, how it connects, and how it is kept on the phone. It is designed and agreed; it is built in the phases of §10, on the branch `claude/funny-shannon-npjaz1`, and merged into the app's branch when done. Ayana has no one's data yet (ARCHITECTURE.md §1), so nothing is migrated and no older backup is read.
+This page is the specification of Ayana's data: what exists in a traveller's world, how it connects, and how it is kept on the phone. It is designed and agreed; it is built in the phases of §10, on `funny-shannon-2`, starting from `claude/funny-shannon-npjaz1` at `ce232d8a1309e6ddbcd5f6758cab21d1c5893ca1`. The original branch is preserved. Implementation passes may refine this design when the reason and resulting contract are recorded. Ayana has no one's data yet (ARCHITECTURE.md §1), so nothing is migrated and no older backup is read.
+
+**Current implementation:** phase 1 is complete; pass 2a adds pure value codecs, a shared kind/role vocabulary and atomic topology planning under `src/domain/graph/`. It is exercised by QA; the app still uses schema 17. Full record codecs, persistent graph writes, identity/clocks, recurrence and the storage registry remain subsequent passes.
 
 **Companion pages.** [DATA-LOG.md](DATA-LOG.md): why each part is as it is (the mathematics, the alternatives turned down) and what each phase changed. [OMEGA.md](OMEGA.md): the experimental reader Ω's programme. [OMEGA-2.md](OMEGA-2.md): the reader's further mathematics, and which of all of it is pursued. [PLACES.md](PLACES.md) and [HERO.md](HERO.md): the atlas, the trail's drawing and the sky. How data is kept today: [ARCHITECTURE.md](ARCHITECTURE.md) §5–6, pictured in [*Ayana's data map*](https://claude.ai/artifact/Wb85N2EmQByuuo3WxhobTn).
 
@@ -29,10 +31,10 @@ The measure is **CLEER**: clean, lean, efficient, elegant and reliable.
 - **A web of relationships.** People, places, things, plans, money and the journal can each point at the others, as life connects them; the journal can point at anything.
 - **Nothing breaks when a link is missing.** A link is always welcome and never required: a plan with no place, a note that mentions nobody, a sum with no category are whole as they are.
 - **Minimal and lasting.** As few kinds and stores as the world needs, with room for what comes later (the trail, geotags, photos, several devices) without reshaping.
-- **Fast and robust.** A journey opens in one read; every write is all or nothing; every record is checked when read; nothing worked out is ever stored.
+- **Fast and robust.** A journey opens from one coherent snapshot; every write is all or nothing; every record is checked when read; nothing worked out is ever stored.
 - **Never a form.** Each kind needs only what makes it that thing (below); every other detail can be left empty. Rarely wanted details (how a sum was paid, the exact spot a thing was left) sit behind a tap. People record what matters to them, and nothing more is asked.
 
-**What each kind needs, and nothing more:** a journey, place, person, thing, group or category: a name. An intent: what it is. A sum or a budget: an amount. A document: what it is. A note: words or a file. A moment: one of a place, a person, a thing or words. A carried thing: its thing. A file: its bytes. Everything else is optional, a journey's dates included (§11).
+**What each kind needs, and nothing more:** a journey, place, person, thing, group or category: a name. An intent: what it is. A planned sum: what is owed or expected, with an amount optional until known; a recorded sum or a budget: an amount. A document: what it is. A note: words or a file. A new moment: one of a place, a person, a thing or words. These are creation requirements, not grounds to delete an existing moment when its last linked entity is removed: its identity and occurrence survive, displayed as “Moment” if necessary. A carried thing: its thing. A file: its bytes. Everything else is optional, a journey's dates included (§11).
 
 **What the app asks of its data**, on every screen, and so what the shape is built to be best at:
 - **Reading a line:** the + bar turns a line into a kind, its values and references to what you already keep ("dinner with Ravi at Mango Tree" finds Ravi and Mango Tree).
@@ -108,6 +110,7 @@ A moment is something that happened, as an intent is something you mean to do. E
 
 ### 2.5 Money
 
+- **An unknown amount stays unknown:** planned money can have no amount, as today’s payable can. It is never treated as zero; summaries distinguish known totals from sums not yet known. A done sum needs a positive known amount.
 - **One sum, one record:** going **out** (spending, paying) or **in** (received, a refund), and **planned** (to pay or receive, perhaps by a day, with a reminder if wanted) or **done** (on a day). Paying a planned sum makes it done: the same record. Amounts are always positive, in the sum's own currency; direction and state say what it is. Money in is the rarer case and stays quiet in the app.
 - **How it was paid** (cash, card, UPI) is kept only if you want it, behind a tap, picked from those used before.
 - **Its category** is guessed from its words when read ("₹450 taxi" goes in travel), as today.
@@ -118,7 +121,7 @@ A moment is something that happened, as an intent is something you mean to do. E
 
 - **A long note.** A note is not one day's entry: a journal can be one long note written over many days and places. Each time it is written in is kept on it (when, and where the phone was if location is on; edits on one day at one place joined into one entry), so it shows on each day it was written and in the sky of memories on those days. Nothing about where a note was written is ever asked.
 - **The inbox is a mark, not a kind:** any record can be **waiting to be sorted**: a line not yet understood (kept as a note), a plan, a sum, a thing, a photo, a PDF. What goes in: anything kept with no journey in view, unless it already has its home (a person goes to your people); anything you send there; a file added with nothing around it.
-- **Sorting** gives it a home (a journey, or none), confirms or changes what it is, and takes the mark off, as one action with Undo. Changing what it is reads its words again as the chosen kind; **the record keeps its id**, so nothing pointing at it breaks; links the new kind cannot hold are dropped and come back with Undo; the reading is kept as an observation. Later the reader suggests what each one is (LATER.md).
+- **Sorting** gives it a home (a journey, or none), confirms or changes what it is, and takes the mark off, as one action with Undo. Changing what it is reads its words again as the chosen kind; **the record keeps its id**, so nothing pointing at it breaks; incoming and outgoing links, ownership and intrinsic references are revalidated together; incompatible links are shown in the preview and removed explicitly, and come back with Undo; the reading is kept as an observation. Later the reader suggests what each one is (LATER.md).
 
 ### 2.7 Documents and files
 
@@ -130,10 +133,11 @@ A moment is something that happened, as an intent is something you mean to do. E
 
 **Files: photos, scans and PDFs**, kept as Study Director keeps them:
 - **What can be kept:** images (JPEG, PNG, WebP, AVIF, GIF) and PDFs: a photo of a ticket, a screenshot, a saved PDF. The type is read from the file's first bytes, never its name. iOS usually hands a browser a JPEG for a picked photo; a HEIC that arrives as it is is refused with a clear word. A Wallet pass or an email is not kept; a PDF or screenshot of it is.
-- **Saved safely:** the bytes go to OPFS first, are read back and checked against their SHA-256, and only then is the file record written (name, type, size, checksum; an image's width and height). A record never points at missing bytes.
+- **Saved safely:** the bytes go to OPFS first, are read back and checked against their SHA-256, and only then is the file record written (name, type, size, checksum; an image's width and height). The creation protocol never commits a file record before its bytes have been checked. OPFS and IndexedDB do not share a transaction: interruption can leave orphan bytes; later eviction or damage can leave missing bytes. Recovery must distinguish these cases and never discard referenced bytes.
 - **Size:** an image is kept as it is unless larger than 4,096 px on a side or 12 megapixels, when a background worker scales it down; up to 12 MiB an image; a PDF's limit set when built.
-- **A file belongs to the record it was added to** (a passport's scans to the passport, a photo to its note or journey); deleting the record deletes its files, after asking. It can also *show* anything (the temple, Meera; a receipt shows its sum).
+- **A file belongs to the record it was added to** (a passport's scans to the passport, a photo to its note or journey); deleting the record deletes its file records, after asking; unreferenced bytes are reclaimed only after checking snapshots. A file cannot own another file. It can also *show* anything (the temple, Meera; a receipt shows its sum).
 - **Kept tidy:** thumbnails are worked out and cached; bytes no record (and no snapshot) names are removed; a record whose bytes are missing says so.
+- **File-complete recovery ships with files.** Adding attachments cannot ship before export/import and safety snapshots account for their bytes. Deletion sweeps consider live records and every retained snapshot, and serialize with file creation and snapshot publication.
 - **Files need Ayana served** (`localhost` or its own site): browsers refuse OPFS when `index.html` is opened directly. There, adding a file says so plainly and everything else works as today. Files are new, so nothing regresses.
 
 ### 2.8 Where: places, the trail, geotags and the atlas
@@ -246,17 +250,17 @@ Every value on a record has one of a few types, each defined once with its codec
 | **Text** | Words: a name, a note, the exact spot | a string, trimmed and bounded |
 | **State** | Where a record stands (§4.2) | one of its kind's states |
 
-**Time is kept as meant and computed in UTC.** A clock time keeps its local time and zone, after the model of JavaScript's Temporal (plain dates, zoned date-times, instants, durations), including its rule for times skipped or repeated at daylight-saving changes (the earlier of two; the time just after a gap). Every comparison, ordering, overlap and duration is worked on the UTC instant a value stands for; local time is for meaning and display only. A plain day is placed on the time line by its journey's zone when needed.
+**Time is kept as meant and computed in UTC.** A clock time keeps its local time and zone, after the model of JavaScript's Temporal (plain dates, zoned date-times, instants, durations), including its rule for times skipped or repeated at daylight-saving changes (the earlier of two; the time just after a gap). Instant comparison and elapsed duration use UTC. Calendar arithmetic and recurrence generation operate on local dates and times first, then resolve each occurrence in its zone. “Tomorrow at 8” is not “24 hours later”; adding a calendar month is not adding a fixed duration. The supported DST disambiguation is explicit. A repeating occurrence has a stable nominal identity separate from a moved occurrence’s actual time. A plain day is placed on the time line by its journey's zone when needed.
 
-**Sums add exactly.** Whole smallest units, per currency; a total in another currency only from your rates (§2.5). This replaces today's one currency per journey and two-decimal amounts (ARCHITECTURE.md §8).
+**Sums add exactly.** Whole smallest units, per currency, from a pinned ISO 4217 minor-unit table (not browser display rounding); inputs and persisted totals stay within the safe-integer range, intermediate accumulation is exact and order-independent; a total in another currency only from your rates (§2.5). This replaces today's one currency per journey and two-decimal amounts (ARCHITECTURE.md §8).
 
 ### 4.2 States
 
-A record that moves through stages has a fixed set of states and moves, declared in the schema; the codec refuses any other move, and each move is an action kept in `events`.
+A record that moves through stages has a fixed set of states and moves, declared in the schema; the value codec checks the state; the action validator checks a move against its before-state, and each move is an action kept in `events`.
 
 | Kind | States | Moves |
 |---|---|---|
-| **Carried** | need, ready, packed, with me, packed for home, home; lost | one step on, or back (tapping again undoes); lost from any state, and found back to where it was; a lost thing is never asked to be packed for home |
+| **Carried** | need, ready, packed, with me, packed for home, home; lost | the existing moment-specific target and undo moves (for example need → packed in Pack), not adjacent ordinal steps; lost from any state, with its previous state retained, and found back to that state; a lost thing is never asked to be packed for home |
 | **Intent** | not yet, done, cancelled; for an intention, reached | done and back; cancelled and back; a repeating intent is never done: its times are moments |
 | **Money** | planned, done | paying or receiving makes it done; Undo takes it back |
 
@@ -279,7 +283,7 @@ A record that moves through stages has a fixed set of states and moves, declared
 
 - **Each kind has a versioned codec** that checks and bounds every record on every read and write.
 - **The reader's sorts are generated from it, one to one:** kinds become entity sorts; Day, Days, Clock time, Duration, Amount, Count and Text become Ω's date, date-span, time, duration, amount, quantity and text; actions become its action sort. Ω0's own list (plan, task, payable, rhythm apart) is replaced when Ω resumes.
-- **A later change of schema** is a map between schemas, not hand-written conversion. **New kinds and roles** are lines in the module, never a new store.
+- **Schema changes** declare their semantic mapping explicitly. A categorical description can clarify that mapping but does not implement conversions or prove that behaviour is preserved. This unreleased app requires no legacy-data conversion. **New kinds and roles** are lines in the module, never a new store.
 
 ## 6. Storage
 
@@ -289,7 +293,7 @@ The engine is **IndexedDB**: built in, nothing to download, saved on commit, pro
 
 | Store | Holds | Key | Indexes |
 |---|---|---|---|
-| **`records`** | Every record of every kind | `id` | by owner (`[owner, kind]`): a journey's records in one read; by kind, which also finds what belongs to nothing; by kind and day, for date order; **the inbox**, holding only records marked waiting to be sorted |
+| **`records`** | Every record of every kind | `id` | by owner (`[owner, kind]`): a journey’s direct records; by kind, which also finds what belongs to nothing; by kind and day, for date order; **the inbox**, holding only records marked waiting to be sorted |
 | **`links`** | Every link | a role allowed once: `[from, role]`; a role allowed many times: `[from, role, to]` (§3.5, rule 6) | by target (`[to, role]`): what points here |
 | **`events`** | Observations and changes, appended (§6.5) | `id` (time-ordered) | by subject; by type |
 | **`settings`** | The settings that travel with you, one entry each, checked by the schema: theme, sky look, moon names, default currency, the shortcut, the reader, grouping, learning from corrections | `key` | none |
@@ -298,29 +302,29 @@ The engine is **IndexedDB**: built in, nothing to download, saved on commit, pro
 
 - **Every record** carries `id`, `kind`, its `owner` when it has one, `createdAt`, its change stamp (§6.4), who made it (you, the reader, another device), and its kind's fields.
 - **Ids** are UUID version 7 (unique anywhere, ordered by time). A record unique by its meaning (a trail's day, a setting, one date of a repeating intent) gets a **name-based UUID (version 5)** from that meaning, so two devices make the same id.
-- **A journey opens in one read:** its records by owner, the links touching them, the library records they point at. Read models are worked out from that, as today.
+- **A journey opens from one coherent repository snapshot:** its records, relevant owned descendants, incoming and outgoing links, and referenced library records. This may need several indexed requests within a consistent read transaction; it is not a one-request guarantee. Bound loaded records and measure latency. Consolidating stores must not invalidate every cached journey after an unrelated write: cache dependencies name affected records, owners or query ranges.
 - **Search** (the + bar's index) and the read models live in memory, rebuilt from the stores. Everything learned (vectors, embeddings, statistics) is likewise derived, in memory or a rebuildable cache, never stored as your data, and each names what it is rebuilt from.
 
 ### 6.3 The one write path
 
 Every write goes through one path, in one transaction, so nothing is written around it:
 - each record checked by its codec, each state move checked;
-- links checked against the roles and how many (one slot where allowed once); no loop through *in*;
+- the resulting graph checked against endpoint kinds, ownership, intrinsic references and cardinality (one slot where allowed once); no loop through ownership or *in*; a carried bag and its contents share a journey, and a thing is carried at most once per journey;
 - deleting a record deletes what it owns and every link touching any of them;
 - the change stamped, with who made it, and appended to `events`; a deletion remembered (which record or link, when).
 
 Who made a record or link (you, the reader, another device) is kept on it, so a link the reader only suggests can be shown as a suggestion and confirmed with a tap.
 
-IndexedDB does not check links itself; this path does.
+IndexedDB does not check links itself; this path does. Validation is against the complete result of an action, including incoming relationships when retyping or merging. A pure topology planner publishes nothing on failure; persistent values, relationships and change events must then commit together. Undo is a new validated action and must not overwrite unrelated intervening changes.
 
 ### 6.4 Clocks, tabs and the fields sync needs
 
-- **Change stamps are hybrid logical clocks:** the time, a counter for the same millisecond, and the device, so two devices' stamps always order. Each device also keeps the stamp of what it last took in from each other device.
+- **Change stamps are hybrid logical clocks:** the time, a counter for the same millisecond, and the device, with a defined tie-break so stamps have a total order. Clock order does not prove causality: conflict detection requires retained causal context or explicit revision ancestry, separate from the clock. Each device also keeps the stamp of what it last took in from each other device.
 - **Tabs take turns, with Web Locks:** each write action (read, decide, write) holds a Web Lock for its span, so two tabs never interleave halfway through an action; one tab records the trail at a time. Both tabs keep working as today (Study Director's locks, adapted). Tabs still tell each other of writes over `BroadcastChannel`.
 
 ### 6.5 Events: observations and changes
 
-**Observations.** Every reading the + bar makes is kept (corrections become one case of it), with:
+**Observations.** Transient keystroke previews stay in memory. With learning enabled, one observation is kept for a committed interpretation, plus explicit feedback referring to it (a correction, record choice, undo or merge). The opt-in and its deletion controls apply to observations and derived learning together. Accepted guesses are not ground-truth labels. Each observation records:
 - the line as typed, when, and the engine and its version;
 - the candidate readings with their scores (the best few), and how sure the bar was (entropy, margin);
 - which words gave what: for the reading kept, the span behind each value and link ("at 8" gave the time; "Ravi" gave *with*);
@@ -330,7 +334,7 @@ IndexedDB does not check links itself; this path does.
 
 These cannot be rebuilt afterwards; learning, calibration and every fair comparison between readers need them (OMEGA-2.md).
 
-**Changes:** each change to a record or link (what, when, by whom: you, the reader, another device), serving undo, merging, learning and any later study of a journey. **Compaction** (§11): changes kept whole for a year, then folded into each record's first and latest state; a deleted record keeps only that it was deleted, and when. Observations are kept whole; if they ever outgrow a set size, the oldest readings kept as guessed go first; corrections and merges are never dropped.
+**Changes:** each change to a record or link (what, when, by whom: you, the reader, another device), serving undo, merging, learning and any later study of a journey. **Compaction** (§11): changes kept whole for a year, then folded into each record's first and latest state; a deleted record keeps only that it was deleted, and when. Observations have a bounded retention policy, with sampling rules and model/schema versions recorded. Corrections can be prioritised, but a correction-heavy sample is not an unbiased calibration set. Forgetting learning removes the relevant observations and derived models; operational change events must not reintroduce forgotten learning. Calibration data, training data and the final blind comparison are distinct. Operational tombstones and conflict ancestry have their own retention contract; an arbitrary one-year cutoff must not resurrect deleted data on another device.
 
 ### 6.6 Settings, in three tiers
 
@@ -362,12 +366,12 @@ The database is kept for good (`navigator.storage.persist`), as today.
 
 **Sync is a checkpoint handoff, not continuous sync,** as Study Director does it: saves kept like a repository (backups as saves, for example in your Google Drive), and **one device active at a time** for one profile: you finish on one, and the next takes in its latest save. It is built after this programme (LATER.md); the data is ready for it from phase 3 (§6.2, §6.4).
 
-**Combining two saves** happens only if the handoff was skipped (two devices used offline). It is a join followed by a fixed repair:
+**Combining two saves** happens only if the handoff was skipped (two devices used offline). It is a join of retained facts followed by a deterministic visible projection. The projection is never fed back as a destructive replacement for the merge state:
 - **The join:** for each record, setting and link slot, the latest stamp wins; links allowed many times are a set, each added or removed by its latest stamp; a trail's day record joins the points of both.
-- **The repair**, the same whatever the order: a link to a record deleted elsewhere is dropped; a record whose owner was deleted elsewhere goes to the inbox, not away; a loop made by two *in* links is broken at the older; a link to a merged record follows it.
+- **The projection**, computed from the complete retained merge state: a link to a record deleted elsewhere is dropped; a record whose owner was deleted elsewhere goes to the inbox, not away; a loop made by two *in* links is broken at the older; a link to a merged record follows it.
 - **A real conflict gets a quiet choice, never a question:** when both devices changed what the same record says since they last met, the later version shows and the other is kept beside it; a calm *two versions* item in the inbox offers keep this, keep that, or keep both, whenever you get to it.
 
-Combining in any order, or the same save twice, gives the same result. How many checkpoints, and Study Director's conflict rules in full, are settled when sync is built.
+The retained merge state must satisfy associativity, commutativity and idempotence; deterministic projection alone does not prove these laws. For example, `A in B` (older) and `B in A` (newer) form a cycle; discarding the older link during an intermediate merge loses information if a third save later replaces `B in A` with `B in C`. Keeping raw facts permits the valid `A in B` to reappear in the projection. Three-device permutations, deletion/recreation, merges and compaction are required test cases before sync can claim these laws. How many checkpoints, and Study Director's conflict rules in full, are settled when sync is built.
 
 ## 8. With HERO.md and PLACES.md
 
@@ -391,7 +395,7 @@ Built in phase 11 (unless noted), each kept calm:
 
 ## 10. Order of work
 
-Thirteen phases. **A gradual swap:** schema 18 adds the four stores beside today's, in the same database, and each area moves over completely (domain types, repository on the new store, services) before its old store is removed. The services already sit behind repository interfaces (`src/application/contracts.ts`), so no throwaway adapter layer is needed. The reader keeps its kinds (plan, to-do, habit…), mapped onto intent facets where it saves. **After every phase:** `npm test` and `npm run qa` pass; the reader's readings (`npm run qa:reader`) do not move; DATA-LOG.md gains its entry; the owner reviews before the next begins.
+Thirteen milestones, split into smaller implementation passes where useful. **A gradual swap:** schema 18 adds the four stores beside today's, in the same database, and each area moves over completely (domain types, repository on the new store, services) before its old store is removed. The services offer useful seams, but their contracts still name the old feature-specific records. Each vertical pass must explicitly move its service/read-model contract and preserve one authoritative representation; no speculative legacy compatibility layer is required. The reader keeps its kinds (plan, to-do, habit…), mapped onto intent facets where it saves. **After every pass:** run the checks appropriate to the changed behaviour, record actual results and blockers in DATA-LOG.md, and preserve the reader baseline unless deliberately changing it. Full browser and performance QA gates integration into the app. Do not repeatedly inspect blind evaluation data while developing Ω. The owner reviews each completed pass; passes may be regrouped under the current authorisation.
 
 | # | Phase | What it delivers |
 |---|---|---|
