@@ -1,5 +1,4 @@
 import { ContractError, integer, member, object } from "./codec";
-import { clockWall } from "./identity";
 
 declare const zoneBrand: unique symbol;
 export type TimeZone = string & { readonly [zoneBrand]: true };
@@ -17,7 +16,9 @@ export interface RecordedInstant { readonly milliseconds: number; readonly zone:
 
 export function recordedInstant(value: unknown): RecordedInstant {
     const fields = object(value, ["milliseconds", "zone"]);
-    return Object.freeze({ milliseconds: clockWall(fields["milliseconds"]), zone: timeZone(fields["zone"]) });
+    const milliseconds = integer(fields["milliseconds"], "instant milliseconds", -62_135_596_800_000);
+    if (milliseconds > 253_402_300_799_999) throw new ContractError("Instant is outside years 0001–9999.");
+    return Object.freeze({ milliseconds, zone: timeZone(fields["zone"]) });
 }
 
 export const CARRIED_STATES = ["need", "ready", "packed", "with-me", "packed-for-home", "home"] as const;

@@ -65,7 +65,7 @@ Phone first, at home everywhere. On wider screens the journey's parts flow in tw
 
 ## Development
 
-Requires Node.js 22+.
+Requires Node.js 26+ (the graph's temporal contracts use native Temporal).
 
 ~~~bash
 npm ci

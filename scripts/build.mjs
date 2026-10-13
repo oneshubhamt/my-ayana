@@ -23,7 +23,7 @@ await Promise.all([
     bundle: true,
     platform: "node",
     format: "esm",
-    target: ["node20"],
+    target: ["node26"],
     outfile: ".build/qa-runtime.mjs",
     legalComments: "none",
     minify: false,

@@ -137,11 +137,14 @@ const data = {
   budget: { limit: { minor: 0, currency: "INR" } },
   category: { name: "Travel" },
   document: { name: "Passport", type: "passport" },
+  intent: { name: "Call home", end: "action", status: { state: "open" }, important: false },
+  moment: {},
+  note: { type: "note", text: "A thought", pinned: false, sessions: [] },
 };
 
 function rawRecord(kind, changes = {}) {
   return {
-    schema: 1, version: 1, id: id(10), kind,
+    schema: 1, version: kind === "money" ? 2 : 1, id: id(10), kind,
     ...(["carried", "budget"].includes(kind) ? { owner: id(11) } : {}),
     createdAt: { milliseconds: 1000, zone: "Asia/Kolkata" }, stamp: stamp(), revision: [entry(A, 1)],
     provenance: { source: "user", device: A }, inbox: false,
@@ -170,7 +173,7 @@ describe("versioned persisted records", () => {
   });
 
   test("unimplemented kinds and unknown schema versions fail before accepting opaque data", () => {
-    for (const kind of ["intent", "moment", "note", "file", "trail", "unknown"]) assert.throws(() => G.graphRecord(rawRecord(kind)), G.ContractError);
+    for (const kind of ["file", "trail", "unknown"]) assert.throws(() => G.graphRecord(rawRecord(kind)), G.ContractError);
     for (const changes of [{ version: 0 }, { version: 2 }, { schema: 2 }, { version: "1" }, { id: DNS }, { extra: true }, { data: { ...data.thing, group: id(15) } }]) {
       assert.throws(() => G.graphRecord(rawRecord("thing", changes)), G.ContractError);
     }
@@ -182,7 +185,7 @@ describe("versioned persisted records", () => {
       { createdAt: { milliseconds: 1000, zone: "Mars/Olympus" } }, { inbox: "false" },
       { provenance: { source: "reader", device: A } }, { provenance: { source: "sync", device: A } },
       { provenance: { source: "user", device: A, engine: "fake" } },
-      { owner: id(11) }, { createdAt: { milliseconds: -1, zone: "UTC" } },
+      { owner: id(11) }, { createdAt: { milliseconds: -Infinity, zone: "UTC" } },
     ]) assert.throws(() => G.graphRecord(rawRecord("thing", changes)), G.ContractError);
     assert.throws(() => G.graphRecord(rawRecord("carried", { owner: undefined })), G.ContractError);
     assert.throws(() => G.graphRecord(rawRecord("carried", { owner: id(10) })), G.ContractError);

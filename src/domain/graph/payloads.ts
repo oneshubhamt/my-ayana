@@ -3,6 +3,8 @@ import { recordId } from "./identity";
 import { carriedState, count, timeZone, webUrl } from "./record-values";
 import { amount, currency, day, daySpan, moneyValue, position } from "./values";
 import type { Kind } from "./schema";
+import { intentData, momentData, noteData } from "./temporal-payloads";
+import { clockTime, reminder } from "./time";
 
 const name = (value: unknown) => text(value, "name", 500);
 const notes = (value: unknown) => text(value, "notes", 100_000);
@@ -86,14 +88,18 @@ function carriedData(value: unknown) {
 }
 
 function moneyData(value: unknown) {
-    const fields = object(value, ["name", "value", "on", "due", "method", "homeAmount", "position", "notes"]);
+    const fields = object(value, ["name", "value", "on", "due", "dueAt", "reminder", "method", "homeAmount", "position", "notes"]);
     const sum = moneyValue(fields["value"]);
     if (sum.state === "done" && fields["due"] !== undefined) throw new ContractError("A recorded sum has an occurrence day, not a deadline.");
     if (sum.state === "planned" && fields["on"] !== undefined) throw new ContractError("A planned sum has not happened yet.");
+    if (fields["due"] !== undefined && fields["dueAt"] !== undefined) throw new ContractError("A payment deadline is a day or a clock time, not both.");
+    if (sum.state === "done" && (fields["dueAt"] !== undefined || fields["reminder"] !== undefined)) throw new ContractError("A recorded sum has no pending deadline or reminder.");
+    if (fields["reminder"] !== undefined && fields["dueAt"] === undefined) throw new ContractError("A payment reminder needs an explicit clock deadline.");
     const home = optional("homeAmount", fields["homeAmount"], amount);
     if (home.homeAmount && (!sum.amount || home.homeAmount.minor === 0 || home.homeAmount.currency === sum.amount.currency)) throw new ContractError("A home amount needs a known sum in a different currency.");
     return Object.freeze({ name: name(fields["name"]), value: sum,
         ...(sum.state === "done" ? { on: day(fields["on"]) } : optional("due", fields["due"], day)),
+        ...optional("dueAt", fields["dueAt"], clockTime), ...optional("reminder", fields["reminder"], reminder),
         ...optional("method", fields["method"], (raw) => text(raw, "payment method", 100)), ...home,
         ...optional("position", fields["position"], position), ...optional("notes", fields["notes"], notes),
     });
@@ -124,10 +130,13 @@ export const RECORD_CODECS = Object.freeze({
     thing: Object.freeze({ version: 1, decode: thingData }),
     group: Object.freeze({ version: 1, decode: headingData }),
     carried: Object.freeze({ version: 1, decode: carriedData }),
-    money: Object.freeze({ version: 1, decode: moneyData }),
+    money: Object.freeze({ version: 2, decode: moneyData }),
     budget: Object.freeze({ version: 1, decode: budgetData }),
     category: Object.freeze({ version: 1, decode: headingData }),
     document: Object.freeze({ version: 1, decode: documentData }),
+    intent: Object.freeze({ version: 1, decode: intentData }),
+    moment: Object.freeze({ version: 1, decode: momentData }),
+    note: Object.freeze({ version: 1, decode: noteData }),
 } satisfies Partial<Record<Kind, PayloadCodec>>);
 
 export type RecordKind = keyof typeof RECORD_CODECS;

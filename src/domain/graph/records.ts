@@ -5,6 +5,7 @@ import { RECORD_CODECS, type RecordData, type RecordKind } from "./payloads";
 import { recordedInstant, type RecordedInstant } from "./record-values";
 import { GRAPH_SCHEMA_VERSION, KINDS, OWNERSHIP } from "./schema";
 import { topology, type GraphNode, type Link } from "./topology";
+import { validateIntentContext } from "./temporal-payloads";
 
 export type Provenance =
     | { readonly source: "user" | "import"; readonly device: UUID }
@@ -76,6 +77,10 @@ export function recordGraph(value: unknown): RecordGraph {
     const checked = topology({ nodes: records.map(graphNode), links });
     const byId = new Map(records.map((record) => [record.id, record]));
     for (const record of records) {
+        if (record.kind === "intent") {
+            const owner = record.owner ? byId.get(record.owner) : undefined;
+            validateIntentContext(record.data, owner?.kind === "journey" ? owner.data : undefined);
+        }
         if (record.kind !== "money" || !record.owner || !record.data.homeAmount) continue;
         const journey = byId.get(record.owner);
         if (journey?.kind === "journey" && record.data.homeAmount.currency !== journey.data.currency) throw new ContractError("A home amount must use its journey's home currency.");
