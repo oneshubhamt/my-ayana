@@ -1,8 +1,9 @@
 import type { AppSettingsRepository, BackupEnvelope } from "../../data";
-import type { Checkpoint, CheckpointRepository, ISOInstant, ThemePreference } from "../../domain";
+import type { Checkpoint, CheckpointRepository, ISOInstant } from "../../domain";
 import { Records } from "../foundation";
 import type { BackupService } from "./backup";
 import type { BackupRestoreResult } from "./models";
+import { isLive } from "../../domain/graph/persistence";
 
 export interface CheckpointPayload {
     readonly fingerprint: string;
@@ -56,7 +57,6 @@ export class SafetyNetService {
         private readonly backups: BackupService,
         private readonly checkpoints: CheckpointRepository<CheckpointPayload>,
         private readonly settings: AppSettingsRepository,
-        private readonly themePreference: () => ThemePreference,
         /** A number that changes whenever stored data does; lets an unchanged capture skip all work. */
         private readonly changes?: () => number,
     ) {}
@@ -73,11 +73,11 @@ export class SafetyNetService {
     }
 
     private async captureNow(now: Date): Promise<CaptureResult> {
-        const envelope = await this.backups.exportBackup(this.themePreference());
+        const envelope = await this.backups.exportBackup();
         const recordCount = countRecords(envelope);
         if (recordCount === 0)
             return "empty";
-        const print = fingerprint(JSON.stringify(envelope.data));
+        const print = fingerprint(JSON.stringify([envelope.data, envelope.graph]));
         const latest = await this.checkpoints.latest();
         if (latest?.payload.fingerprint === print)
             return "unchanged";
@@ -132,7 +132,7 @@ export class SafetyNetService {
 }
 
 function countRecords(envelope: BackupEnvelope): number {
-    return Object.values(envelope.data).reduce((total, records) => total + records.length, 0);
+    return Object.values(envelope.data).reduce((total, records) => total + records.length, 0) + envelope.graph.records.filter(isLive).length + envelope.graph.settings.length;
 }
 
 function summarize(checkpoint: Checkpoint<CheckpointPayload>): CheckpointSummary {

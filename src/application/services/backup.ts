@@ -1,5 +1,6 @@
-import type { AppSettingsRepository, BackupEnvelope, BackupRepository } from "../../data";
-import type { BackupCodec, ThemePreference } from "../../domain";
+import type { BackupEnvelope, BackupRepository } from "../../data";
+import type { BackupCodec } from "../../domain";
+import { isLive } from "../../domain/graph/persistence";
 import { Records, normalizeTwoDecimalCurrencyCode } from "../foundation";
 import type { BackupInspection, BackupRestoreResult } from "./models";
 
@@ -7,21 +8,22 @@ import type { BackupInspection, BackupRestoreResult } from "./models";
 export class BackupService {
     constructor(
         private readonly backupRepository: BackupRepository,
-        private readonly settings: AppSettingsRepository,
         private readonly codec: BackupCodec<BackupEnvelope>,
     ) {}
     summary(): ReturnType<BackupRepository["summary"]> {
         return this.backupRepository.summary();
     }
-    async exportBackup(themePreference: ThemePreference): Promise<BackupEnvelope> {
+    async exportBackup(): Promise<BackupEnvelope> {
         const contract = this.backupRepository.backupContract();
+        const snapshot = await this.backupRepository.exportSnapshot();
+        const setting = (key: "theme" | "defaultCurrency") => snapshot.graph.settings.find((item) => item.key === key)?.value ?? (key === "theme" ? "system" : "INR");
         return {
             format: contract.format,
             formatVersion: contract.formatVersion,
             databaseSchemaVersion: this.backupRepository.databaseVersion() as BackupEnvelope["databaseSchemaVersion"],
             exportedAt: Records.now(),
-            settings: { themePreference, defaultCurrency: await this.settings.getDefaultCurrency() },
-            data: await this.backupRepository.exportData(),
+            settings: { themePreference: setting("theme") as BackupEnvelope["settings"]["themePreference"], defaultCurrency: setting("defaultCurrency") },
+            ...snapshot,
         };
     }
     encodeBackup(backup: BackupEnvelope): string {
@@ -37,7 +39,7 @@ export class BackupService {
         const backup = this.parse(text);
         const defaultCurrency = normalizeTwoDecimalCurrencyCode(backup.settings.defaultCurrency);
         if (!defaultCurrency) throw new Error("Backup default currency is not supported by the current two-decimal Money model.");
-        const recordCount = Object.values(backup.data).reduce((total, records) => total + records.length, 0);
+        const recordCount = Object.values(backup.data).reduce((total, records) => total + records.length, 0) + backup.graph.records.filter(isLive).length;
         return {
             backup,
             recordCount,
@@ -49,7 +51,7 @@ export class BackupService {
     }
     async restoreBackup(text: string): Promise<BackupRestoreResult> {
         const { backup, ...result } = this.inspectBackup(text);
-        await this.backupRepository.restoreData(backup.data, result.defaultCurrency);
+        await this.backupRepository.restoreData(backup.data, backup.graph);
         return result;
     }
 }

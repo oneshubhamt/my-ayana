@@ -1,4 +1,5 @@
 import type { Place, TripId } from "../domain";
+import { STORAGE } from "../domain/storage";
 import type { PersistedUserRecordMap } from "./records";
 import {
   DATABASE_NAME,
@@ -64,7 +65,7 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-const CACHE_CHANNEL = "ayana.database";
+const CACHE_CHANNEL = STORAGE.channel;
 
 export class AppDatabase {
   public db: IDBDatabase | null = null;
@@ -81,6 +82,14 @@ export class AppDatabase {
     return this.changes;
   }
   private channel: BroadcastChannel | null | undefined;
+  private readonly listeners = new Set<(stores: readonly string[] | "all") => void>();
+  onChange(listener: (stores: readonly string[] | "all") => void): () => void {
+    this.listenForOtherTabs();
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  /** Publish only after the graph transaction commits; dependent legacy read models refresh too. */
+  graphCommitted(): void { this.listenForOtherTabs(); this.forget("all"); }
 
   private remembered<T>(store: StoreName, key: string, read: () => Promise<T>): Promise<T> {
     this.listenForOtherTabs();
@@ -100,6 +109,7 @@ export class AppDatabase {
     for (const id of [...this.reads.keys()]) {
       if (!names || names.has(id.slice(0, id.indexOf("\u0000")))) this.reads.delete(id);
     }
+    for (const listener of this.listeners) { try { listener(names ? [...names] : "all"); } catch { /* A view cannot invalidate a committed write. */ } }
     if (tell) {
       try { this.channel?.postMessage(names ? [...names] : "all"); }
       catch { /* Other tabs re-read on their next load. */ }
@@ -532,7 +542,7 @@ export class AppDatabase {
   private async healthCheckNow(): Promise<boolean> {
     const database = await this.open();
     const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const key = `foundation-health:${marker}`;
+    const key = `${STORAGE.healthPrefix}${marker}`;
     const transaction = database.transaction(STORES.appMeta, "readwrite");
     const store = transaction.objectStore(STORES.appMeta);
 

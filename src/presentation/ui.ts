@@ -1,3 +1,4 @@
+import { STORAGE } from "../domain/storage";
 import { closestAction, html, morph, reducedMotion, type SafeHtml } from "./dom";
 import { icon } from "./icons";
 
@@ -128,7 +129,7 @@ export function confirmSheet(title: string, message: string, confirmLabel: strin
 
 // ---------------------------------------------------------------- shared bits of markup
 
-const TIP_PREFIX = "ayana.tip.";
+const TIP_PREFIX = STORAGE.local.tip;
 
 function tipSeen(id: string): boolean {
     try { return localStorage.getItem(TIP_PREFIX + id) === "seen"; }

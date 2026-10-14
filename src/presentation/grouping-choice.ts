@@ -1,3 +1,4 @@
+import { STORAGE } from "../domain/storage";
 import type { ThingGrouping } from "../application";
 
 /**
@@ -5,7 +6,7 @@ import type { ThingGrouping } from "../application";
  * into the group you name, or Miscellaneous; your own grouping works the same either way. A choice
  * for this device, like the reader.
  */
-const KEY = "ayana.grouping";
+const KEY = STORAGE.local.grouping;
 
 export function groupingChoice(): boolean {
     try { return localStorage.getItem(KEY) !== "off"; }

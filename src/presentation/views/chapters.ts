@@ -1,3 +1,4 @@
+import { STORAGE } from "../../domain/storage";
 import { Routes, Temporal, type DayMark, type JourneyModel, type TimelineEntry, type TimelineGroup } from "../../application";
 import { html, type SafeHtml } from "../dom";
 import { clock, dayName, money, plural, until } from "../format";
@@ -256,9 +257,9 @@ export function rhythmCard(journey: JourneyModel): SafeHtml {
 // ------------------------------------------------------------------ home tiles
 
 /** Opening a journey at one of its parts: remembered for the page to scroll to. */
-export const FOCUS_CHAPTER_KEY = "ayana.focus-chapter";
+export const FOCUS_CHAPTER_KEY = STORAGE.session.chapter;
 /** Opening the full Things page at one group, chosen from its compartment. */
-export const FOCUS_GROUP_KEY = "ayana.focus-group";
+export const FOCUS_GROUP_KEY = STORAGE.session.group;
 
 /**
  * Home: every part of the journey as an equal tile. Each shows its one telling thing:

@@ -1,3 +1,4 @@
+import { kernel } from "./kernel";
 import { Routes, type ResolvedRoute } from "../application";
 import { startHeroes } from "./hero/live";
 import { startLocation } from "./location";
@@ -62,6 +63,18 @@ export class AppShell {
     }
 
     mount(): void {
+        // The startup mirror is disposable: the durable preference repairs it on load
+        // and after committed writes in this or another tab.
+        let preferenceRead = 0;
+        const repairTheme = async () => {
+            const request = ++preferenceRead;
+            try {
+                const theme = await this.deps.settings.getTheme();
+                if (request === preferenceRead) kernel.setThemePreference(theme);
+            } catch { /* Storage errors are exposed by Settings' health check. */ }
+        };
+        this.deps.settings.onChange(() => { void repairTheme(); });
+        void repairTheme();
         const root = document.querySelector<HTMLElement>("#app");
         if (!root) throw new Error("Missing #app root.");
         morph(root, html`

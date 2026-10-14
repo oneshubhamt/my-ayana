@@ -1,3 +1,4 @@
+import { STORAGE } from "../domain/storage";
 import type { JourneyModel } from "../application";
 import type { IconName } from "./icons";
 
@@ -19,7 +20,7 @@ export const SHORTCUTS: ReadonlyArray<{
     { choice: "journal", label: "Journal & rhythm", icon: "note", hint: "Today's words and habits" },
 ];
 
-const KEY = "ayana.shortcut";
+const KEY = STORAGE.local.shortcut;
 export const SHORTCUT_EVENT = "ayana:shortcutchange";
 
 function readShortcut(): ShortcutChoice {

@@ -1,7 +1,8 @@
+import { STORAGE } from "../domain/storage";
 import type { ThemePreference } from "../domain";
 
 const DEFAULT_THEME_PREFERENCE: ThemePreference = "system";
-const THEME_STORAGE_KEY = "ayana.theme";
+const THEME_STORAGE_KEY = STORAGE.local.theme;
 
 class PresentationKernel {
     declare private mediaQuery: MediaQueryList | null;

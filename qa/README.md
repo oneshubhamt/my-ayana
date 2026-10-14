@@ -22,6 +22,9 @@
 | `services.test.mjs` | What you do, through the real services: the + bar's lines landing where they belong, filling and ticking things, the written list (a round trip), plans and people, money, the inbox and home, adding and removing (16 kinds), and what is refused |
 | `regression.test.mjs` | The red line of DATA.md: every store, field, surface and feature kept today (DATA.md §12) mapped to the tests that prove it through the services or the real app; the map kept row for row with §12, every test it names existing, and the details no other test touched written and read back |
 | `data.test.mjs` | Keeping data safe: the database's shape, all-or-nothing writes under injected failures, deleting a journey, remembered reads, backups (any journey restores exactly; damaged files change nothing), the safety net |
+| `graph-storage.test.mjs` | Persistent graph actions, stale writes, state moves, retyping, rollback of all stores and clock state, tombstones, conflict-safe undo, coherent backups and fresh restore identities |
+| `storage-registry.test.mjs` | Database names, stores and browser preference keys come from the shared registry |
+| `browser/graph.mjs` | Real IndexedDB and Web Locks across tabs; authoritative theme settings repair the startup mirror and synchronize after commit |
 | `screens.test.mjs` | Helpers the screens rely on: saves in turn, links, the spring's easing |
 | `architecture.test.mjs` | Layer boundaries (and the reader's own layers, with the first reader isolated), strictness, the direct-file contract |
 | `browser/things.mjs` | Your things and a journey's belongings: library, taps, holds and carrying, the written page, the sweep, setting off |
@@ -63,4 +66,5 @@ npm run qa             # all of it, as CI runs it
 - `AYANA_SEED=7 AYANA_RUNS=20 npm test` explores the laws with another seed and twenty times the cases.
 - `AYANA_UPDATE_REFERENCES=1 npm run qa:browser` accepts an intended change to how Ayana looks. On a mismatch, the new screenshot and a diff are in `qa/reference/changed/` (and uploaded by CI).
 - The coverage floor is a ratchet: raise it as tests grow; never lower it.
+- `AYANA_QA_HTTP=1` runs browser and performance checks against the same app on a temporary localhost server. Use it when a managed Chromium policy blocks direct-file navigation; the default direct-file path stays intact. A hosted run does not prove direct-file browser behavior.
 - Performance budgets are exact (frames, transactions, things out of place) or timed (milliseconds, long tasks). Timed ones get slack on a shared runner: `AYANA_PERF_SLACK`, 3 when `CI` is set.

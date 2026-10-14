@@ -75,6 +75,8 @@ npm run qa      # all of it, as CI runs it: coverage, the app in Chromium, perfo
 npm run qa:reader  # how the + bar's readers read every labelled line
 ~~~
 
+For managed Chromium environments that block direct-file navigation, `AYANA_QA_HTTP=1 npm run qa` serves the same app on an ephemeral localhost port. The default continues to test opening `index.html` directly.
+
 The source is TypeScript under `src/`; `app.js` is generated from it and checked in so `index.html` opens without a build. Never edit `app.js` by hand; CI checks it matches the source. `meaning.js` holds the word meanings the + bar's reader loads when it is first used; it is built from open GloVe vectors by `scripts/meaning.mjs` (see its header) and checked in too.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how Ayana is built: the model, its rules, the layers, persistence, and the engineering contract.

@@ -54,7 +54,7 @@ describe("keeping your data", () => {
     const backup = JSON.parse(fs.readFileSync(file, "utf8"));
     assert.equal(backup.format, "ayana.backup");
     const atBackup = await page.stored();
-    for (const [store, records] of Object.entries(atBackup)) assert.deepEqual(backup.data[store] ?? [], records, `the file holds every ${store} record`);
+    for (const [store, records] of Object.entries(atBackup)) assert.deepEqual(backup.data[store] ?? backup.graph[store] ?? [], records, `the file holds every ${store} record`);
 
     await page.go(`#/trip/${trip.id}`, "trip");
     await page.say("kite");

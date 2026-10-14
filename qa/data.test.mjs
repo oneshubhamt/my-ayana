@@ -166,7 +166,8 @@ describe("backups", () => {
     const source = freshApp();
     await livedInJourney(source);
     const written = await everything(source);
-    const file = source.backup.encodeBackup(await source.backup.exportBackup("dark"));
+    await source.settings.setTheme("dark");
+    const file = source.backup.encodeBackup(await source.backup.exportBackup());
 
     const target = freshApp();
     await target.trips.create({ name: "Something already here", kind: "short", startDate: "2026-01-01", endDate: "2026-01-02" });
@@ -192,7 +193,8 @@ describe("backups", () => {
       const things = (await packingOf(source, trip.id)).entries;
       for (const pick of ticks) if (things.length) await Application.toggleThing(source.packing, things[pick % things.length].tripItem.id, "pack");
       const written = await everything(source);
-      const file = source.backup.encodeBackup(await source.backup.exportBackup(theme));
+      await source.settings.setTheme(theme);
+      const file = source.backup.encodeBackup(await source.backup.exportBackup());
       const target = freshApp();
       assert.equal((await target.backup.restoreBackup(file)).themePreference, theme);
       assert.deepEqual(await everything(target), written);
@@ -203,7 +205,7 @@ describe("backups", () => {
     const app = freshApp();
     await livedInJourney(app);
     const before = await everything(app);
-    const good = JSON.parse(app.backup.encodeBackup(await app.backup.exportBackup("system")));
+    const good = JSON.parse(app.backup.encodeBackup(await app.backup.exportBackup()));
     const damaged = {
       "not JSON": "{ this is not",
       "another app's file": JSON.stringify({ ...good, format: "someone-else" }),

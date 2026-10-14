@@ -1,3 +1,4 @@
+import { STORAGE } from "../domain/storage";
 /**
  * The phone's position (HERO.md §5), at the browser's edge. Once allowed it is read by itself, at low
  * power, while Ayana is open and a journey is under way, and kept on that journey; it is never sent
@@ -10,7 +11,7 @@ import { html, type SafeHtml } from "./dom";
 import { icon } from "./icons";
 
 /** Ayana's own switch (*Use my location*), and whether its card has been answered. */
-const USE = "ayana.location", ASKED = "ayana.location.asked";
+const USE = STORAGE.local.location, ASKED = STORAGE.local.locationAsked;
 
 /**
  * - `unavailable`: this browser cannot give a position.

@@ -24,6 +24,9 @@ import type {
 } from "../domain";
 import { AppDatabase, type AtomicWrite } from "./database";
 import { PersistedRecordAdapters } from "./records";
+import { GraphRepository } from "./graph-store";
+import { STORAGE } from "../domain/storage";
+import type { ThemePreference } from "../domain";
 import {
   STORES,
   type DatabaseRecordMap,
@@ -580,30 +583,35 @@ export class PayableRepository extends TripScopedRepository<
   }
 }
 
-export const DEFAULT_CURRENCY_KEY = "settings.defaultCurrency";
-const LAST_EXPORT_KEY = "backup.lastExportedAt";
-
 export class AppSettingsRepository {
-  constructor(private readonly database: AppDatabase) {}
+  private readonly graph: GraphRepository;
+  private lastExport: string | null = null;
+  constructor(private readonly database: AppDatabase) { this.graph = new GraphRepository(database); }
 
   async getDefaultCurrency(): Promise<string> {
-    const value = await this.database.getMeta(DEFAULT_CURRENCY_KEY);
-    return typeof value === "string" && /^[A-Z]{3}$/.test(value)
-      ? value
-      : "INR";
+    return this.graph.getSetting("defaultCurrency");
   }
 
   setDefaultCurrency(currency: string): Promise<void> {
-    return this.database.setMeta(DEFAULT_CURRENCY_KEY, currency);
+    return this.graph.setSetting("defaultCurrency", currency);
+  }
+
+  async getTheme(): Promise<ThemePreference> { return await this.graph.getSetting("theme") as ThemePreference; }
+  setTheme(value: ThemePreference): Promise<void> { return this.graph.setSetting("theme", value); }
+  onChange(listener: () => void): () => void {
+    return this.database.onChange((stores) => { if (stores === "all" || stores.includes(STORAGE.graph.settings)) listener(); });
   }
 
   async getLastExportedAt(): Promise<string | undefined> {
-    const value = await this.database.getMeta(LAST_EXPORT_KEY);
+    let value: string | null = this.lastExport;
+    try { if (typeof window !== "undefined") value = localStorage.getItem(STORAGE.local.lastExport) ?? value; } catch { /* unavailable in this host */ }
     return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : undefined;
   }
 
   setLastExportedAt(instant: string): Promise<void> {
-    return this.database.setMeta(LAST_EXPORT_KEY, instant);
+    this.lastExport = instant;
+    try { if (typeof window !== "undefined") localStorage.setItem(STORAGE.local.lastExport, instant); } catch { /* device-only hint */ }
+    return Promise.resolve();
   }
 }
 

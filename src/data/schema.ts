@@ -1,12 +1,14 @@
 import type { Landscape } from "../domain";
 import type { PersistedUserRecordMap } from "./records";
+import { STORAGE, LEGACY_STORES } from "../domain/storage";
+import { ensureGraphSchema } from "./graph-layout";
 
 /**
- * The redesign branch keeps its own database so it can never touch data created
- * by the main app in the same browser. Move data across with a JSON backup.
+ * Graph stores live beside the existing feature stores while each service moves.
+ * This declares the current shape; no legacy-record conversion is performed.
  */
-export const DATABASE_NAME = "ayana";
-export const DATABASE_VERSION = 17;
+export const DATABASE_NAME = STORAGE.database;
+export const DATABASE_VERSION = 18;
 
 export const DATA_LIMITS = Object.freeze({
   moneyAmount: 1_000_000_000_000,
@@ -19,30 +21,7 @@ type MissingLandscape = Exclude<Landscape, (typeof LANDSCAPES)[number]>;
 const everyLandscape: [MissingLandscape] extends [never] ? true : MissingLandscape = true;
 void everyLandscape;
 
-export const STORES = Object.freeze({
-  trips: "trips",
-  inboxItems: "inboxItems",
-  corrections: "corrections",
-  workItems: "workItems",
-  habits: "habits",
-  habitCheckIns: "habitCheckIns",
-  items: "items",
-  tripItems: "tripItems",
-  people: "people",
-  encounters: "encounters",
-  itineraryEvents: "itineraryEvents",
-  documents: "documents",
-  journalEntries: "journalEntries",
-  places: "places",
-  placeVisits: "placeVisits",
-  tripMoneySettings: "tripMoneySettings",
-  tripWhereabouts: "tripWhereabouts",
-  expenseCategories: "expenseCategories",
-  categoryBudgets: "categoryBudgets",
-  expenses: "expenses",
-  payables: "payables",
-  appMeta: "appMeta",
-} as const);
+export const STORES = LEGACY_STORES;
 
 export type UserStoreName = keyof PersistedUserRecordMap;
 export type StoreName = UserStoreName | typeof STORES.appMeta;
@@ -210,4 +189,5 @@ export function ensureCurrentSchema(
   for (const definition of STORE_DEFINITIONS) {
     ensureStore(database, transaction, definition);
   }
+  ensureGraphSchema(database, transaction);
 }

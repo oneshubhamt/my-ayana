@@ -1,3 +1,4 @@
+import { STORAGE } from "../domain/storage";
 import type { ReaderEngineName } from "../application";
 
 /**
@@ -9,7 +10,7 @@ export const READER_CHOICES: ReadonlyArray<{ readonly name: ReaderEngineName; re
     { name: "rules", label: "First reader", hint: "Ordered rules, the first that fits wins: kept to compare" },
 ];
 
-const KEY = "ayana.reader";
+const KEY = STORAGE.local.reader;
 
 export function readerChoice(): ReaderEngineName {
     try { return localStorage.getItem(KEY) === "rules" ? "rules" : "lattice"; }

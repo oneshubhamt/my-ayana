@@ -6,3 +6,5 @@ export * from "./integrity";
 export * from "./repositories";
 export * from "./backup";
 export * from "./checkpoints";
+export * from "./graph-layout";
+export * from "./graph-store";

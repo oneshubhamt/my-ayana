@@ -45,9 +45,16 @@ describe("a tick springs where the finger is", () => {
 
 describe("things moving into place settle like a spring", () => {
   test("a move overshoots a little and comes to rest", async () => {
-    const page = await things();
+    const page = await things({ instrument: `window.__moveEasings = [];
+      const animateMove = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        if (typeof options?.easing === "string" && options.easing.startsWith("linear(")) window.__moveEasings.push(options.easing);
+        return animateMove.call(this, frames, options);
+      };` });
+    await page.evaluate(`(window.__moveEasings.length = 0, true)`);
     await page.click('[data-act="mode"][data-mode="away"]');
-    const easings = await page.evaluate(`[...new Set(document.getAnimations().map((animation) => animation.effect?.getTiming().easing).filter((easing) => easing.startsWith("linear(")))]`);
+    await page.waitFor(`window.__moveEasings.length > 0`, "Moving things starts a spring animation.");
+    const easings = await page.evaluate(`[...new Set(window.__moveEasings)]`);
     assert.equal(easings.length, 1, "moves share one spring");
     // The browser writes each stop as "value position%"; the value comes first.
     const values = easings[0].replace(/^linear\(|\)$/g, "").split(",").map((stop) => Number.parseFloat(stop));

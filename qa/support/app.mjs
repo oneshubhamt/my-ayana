@@ -13,7 +13,7 @@ export const { Application, Data, FirstReader } = runtime;
  */
 export function freshApp() {
   const idb = installIndexedDb();
-  const services = runtime.composeServices(() => "system");
+  const services = runtime.composeServices();
   return { ...services, idb };
 }
 

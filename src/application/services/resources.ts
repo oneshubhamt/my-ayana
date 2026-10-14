@@ -6,7 +6,7 @@ import type {
   PersonRepository,
   TripRepository,
 } from "../../data";
-import type { Document, DocumentId, DocumentKind, Person, PersonId, Trip, TripId } from "../../domain";
+import type { Document, DocumentId, DocumentKind, Person, PersonId, Trip, TripId, ThemePreference } from "../../domain";
 import { Records, Reusable, Text, normalizeTwoDecimalCurrencyCode } from "../foundation";
 import type { DocumentCatalogEntry, DocumentInput, PeopleCatalogEntry, PersonInput } from "./models";
 import { ResourceValidation, ResourceValidationError, oneOf } from "./validation";
@@ -232,6 +232,9 @@ export class DocumentService {
 
 export class SettingsService {
     constructor(private readonly settings: AppSettingsRepository) {}
+    getTheme(): Promise<ThemePreference> { return this.settings.getTheme(); }
+    setTheme(value: ThemePreference): Promise<void> { return this.settings.setTheme(value); }
+    onChange(listener: () => void): () => void { return this.settings.onChange(listener); }
     getDefaultCurrency(): Promise<string> { return this.settings.getDefaultCurrency(); }
     async setDefaultCurrency(value: string): Promise<string> {
         const currency = normalizeTwoDecimalCurrencyCode(value);

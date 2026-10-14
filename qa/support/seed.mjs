@@ -25,13 +25,20 @@ async function deterministic(clock, work) {
     static now() { return tick++; }
   }
   const randomUUID = crypto.randomUUID;
+  const getRandomValues = crypto.getRandomValues;
   let serial = 0;
   crypto.randomUUID = () => `00000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`;
+  crypto.getRandomValues = (array) => {
+    const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
+    for (let index = 0; index < bytes.length; index += 1) bytes[index] = ++serial % 256;
+    return array;
+  };
   globalThis.Date = Ticking;
   try { return await work(new Ticking()); }
   finally {
     globalThis.Date = Real;
     crypto.randomUUID = randomUUID;
+    crypto.getRandomValues = getRandomValues;
   }
 }
 
@@ -50,10 +57,10 @@ async function build(steps) {
   const runtime = await import(new URL(`../../.build/qa-runtime.mjs?seed=${++builds}`, import.meta.url));
   return deterministic(CLOCK, async (now) => {
     const idb = installIndexedDb();
-    const app = { ...runtime.composeServices(() => "system"), idb };
+    const app = { ...runtime.composeServices(), idb };
     const context = await steps(app, now);
-    const backup = await app.backup.exportBackup("system");
-    return { data: backup.data, ...context };
+    const backup = await app.backup.exportBackup();
+    return { data: { ...backup.data, ...backup.graph }, ...context };
   });
 }
 

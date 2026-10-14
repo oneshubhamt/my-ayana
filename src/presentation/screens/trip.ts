@@ -1,3 +1,4 @@
+import { STORAGE } from "../../domain/storage";
 import {
   Routes,
   THINGS_MODES,
@@ -51,7 +52,7 @@ const MODE_COPY: Readonly<Record<ThingsMode, { title: string; doneLabel: string;
 /** Taps that tick something: shown at once, saved in turn. */
 const TICKS = ["toggle", "group-toggle", "complete", "habit"];
 
-const HINT_KEY = "ayana.hint.hold";
+const HINT_KEY = STORAGE.local.holdHint;
 function readHint(): boolean {
     try { return localStorage.getItem(HINT_KEY) !== "seen"; }
     catch { return true; }

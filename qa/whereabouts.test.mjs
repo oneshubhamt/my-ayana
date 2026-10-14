@@ -112,7 +112,7 @@ describe("whereabouts in backups", () => {
     await livedInJourney(app);
     const before = await everything(app);
     assert.equal(before.tripWhereabouts.length, 1);
-    const text = app.backup.encodeBackup(await app.backup.exportBackup("system"));
+    const text = app.backup.encodeBackup(await app.backup.exportBackup());
     const again = freshApp();
     await again.backup.restoreBackup(text);
     assert.deepEqual(await everything(again), before);
@@ -120,13 +120,13 @@ describe("whereabouts in backups", () => {
   test("a backup's whereabouts are checked: no part of a position, no landscape unknown, no journey missing", async () => {
     const app = freshApp();
     await livedInJourney(app);
-    const backup = JSON.parse(app.backup.encodeBackup(await app.backup.exportBackup("system")));
+    const backup = JSON.parse(app.backup.encodeBackup(await app.backup.exportBackup()));
     const [kept] = backup.data.tripWhereabouts;
     const broken = (whereabouts) => JSON.stringify({ ...backup, data: { ...backup.data, tripWhereabouts: [whereabouts] } });
     const { latitude: _, ...partial } = kept;
     for (const [why, whereabouts] of [["part of a position", partial], ["a landscape unknown", { ...kept, landscape: "moonscape" }], ["a latitude past the pole", { ...kept, latitude: 91 }], ["a journey missing", { ...kept, tripId: "nowhere" }]]) {
       await assert.rejects(freshApp().backup.restoreBackup(broken(whereabouts)), undefined, why);
     }
-    assert.equal(Data.DATABASE_VERSION, 17);
+    assert.equal(backup.databaseSchemaVersion, Data.DATABASE_VERSION);
   });
 });

@@ -342,11 +342,12 @@ export class SettingsScreen implements Screen {
                     return;
                 }
                 case "theme":
+                    await deps.settings.setTheme(action.dataset.theme as ThemePreference);
                     kernel.setThemePreference(action.dataset.theme as ThemePreference);
                     this.paint();
                     return;
                 case "export": {
-                    const backup = await deps.backup.exportBackup(kernel.themePreference());
+                    const backup = await deps.backup.exportBackup();
                     await deps.backupDestination.write({
                         filename: `ayana-backup-${backup.exportedAt.slice(0, 10)}.json`,
                         mediaType: "application/json",

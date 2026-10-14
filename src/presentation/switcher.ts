@@ -1,3 +1,4 @@
+import { STORAGE } from "../domain/storage";
 import { mouseFirst } from "./device";
 import { haptic, html, morph, reducedMotion, swallowNextClick } from "./dom";
 import { icon } from "./icons";
@@ -6,7 +7,7 @@ import { dismissTip, toast } from "./ui";
 
 const HOLD_MS = 450;
 const SLOP = 10;
-const TIP = "ayana.tip.shortcut";
+const TIP = STORAGE.local.shortcutTip;
 
 /**
  * Hold the shortcut to switch it. Holding raises the three choices above it; slide onto one

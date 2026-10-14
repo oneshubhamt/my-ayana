@@ -11,7 +11,7 @@ export type Provenance =
     | { readonly source: "user" | "import"; readonly device: UUID }
     | { readonly source: "reader"; readonly device: UUID; readonly engine: string; readonly version: string };
 
-function provenance(value: unknown): Provenance {
+export function provenance(value: unknown): Provenance {
     const fields = object(value, ["source", "device", "engine", "version"]);
     const source = member(fields["source"], ["user", "reader", "import"], "source");
     const device = deviceId(fields["device"]);

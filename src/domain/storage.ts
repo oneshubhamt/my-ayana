@@ -1,0 +1,38 @@
+/** Durable names are defined here once; consumers choose an authority, not a string. */
+export const STORAGE = Object.freeze({
+    database: "ayana", checkpoints: "ayana-checkpoints", checkpointStore: "checkpoints",
+    graph: Object.freeze({ records: "records", links: "links", settings: "settings", events: "events" }),
+    installation: "@installation", writeLock: "ayana.graph.write", channel: "ayana.database",
+    healthPrefix: "foundation-health:",
+    local: Object.freeze({ theme: "ayana.theme", lastExport: "ayana.backup.lastExportedAt", tip: "ayana.tip.",
+        shortcutTip: "ayana.tip.shortcut", starsTip: "ayana.tip.stars", holdHint: "ayana.hint.hold",
+        shortcut: "ayana.shortcut", sky: "ayana.sky", moon: "ayana.moon-names", reader: "ayana.reader",
+        grouping: "ayana.grouping", learning: "ayana.learning", location: "ayana.location", locationAsked: "ayana.location.asked" }),
+    session: Object.freeze({ chapter: "ayana.focus-chapter", group: "ayana.focus-group", guide: "ayana.focus-guide" }),
+    files: Object.freeze({ originals: "files", thumbnails: "thumbnails", atlas: "atlas" }),
+});
+
+export const LEGACY_STORES = Object.freeze({
+  trips: "trips",
+  inboxItems: "inboxItems",
+  corrections: "corrections",
+  workItems: "workItems",
+  habits: "habits",
+  habitCheckIns: "habitCheckIns",
+  items: "items",
+  tripItems: "tripItems",
+  people: "people",
+  encounters: "encounters",
+  itineraryEvents: "itineraryEvents",
+  documents: "documents",
+  journalEntries: "journalEntries",
+  places: "places",
+  placeVisits: "placeVisits",
+  tripMoneySettings: "tripMoneySettings",
+  tripWhereabouts: "tripWhereabouts",
+  expenseCategories: "expenseCategories",
+  categoryBudgets: "categoryBudgets",
+  expenses: "expenses",
+  payables: "payables",
+  appMeta: "appMeta",
+} as const);

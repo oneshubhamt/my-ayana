@@ -62,7 +62,6 @@ import {
   TripSnapshotLoader,
   type CheckpointPayload,
 } from "./application";
-import type { ThemePreference } from "./domain";
 import { AppShell, kernel } from "./presentation";
 import { BrowserDownloadBackupDestination } from "./presentation/backup-destination";
 
@@ -70,7 +69,7 @@ import { BrowserDownloadBackupDestination } from "./presentation/backup-destinat
  * Wires the data layer and services, exactly as the app uses them. The tests build the
  * same wiring over an in-memory IndexedDB, so what they check is what ships.
  */
-export function composeServices(themePreference: () => ThemePreference = () => kernel.themePreference()) {
+export function composeServices() {
   const database = new AppDatabase();
   const tripRepository = new TripRepository(database);
   const tripAggregateRepository = new TripAggregateRepository(database);
@@ -172,7 +171,6 @@ export function composeServices(themePreference: () => ThemePreference = () => k
   const settingsService = new SettingsService(appSettingsRepository);
   const backupService = new BackupService(
     new BackupRepository(database),
-    appSettingsRepository,
     new JsonBackupCodec<BackupEnvelope>(),
   );
   const storageStatusService = new StorageStatusService(
@@ -199,7 +197,6 @@ export function composeServices(themePreference: () => ThemePreference = () => k
     backupService,
     new IndexedDbCheckpointRepository<CheckpointPayload>(),
     appSettingsRepository,
-    themePreference,
     () => database.generation,
   );
   const journeyService = new JourneyService(

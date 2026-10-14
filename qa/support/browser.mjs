@@ -12,9 +12,10 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawn, spawnSync } from "node:child_process";
+import { serveApp } from "./http.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
-export const appUrl = pathToFileURL(path.join(root, "index.html")).href;
+export const appUrl = process.env.AYANA_QA_HTTP === "1" ? await serveApp(root) : pathToFileURL(path.join(root, "index.html")).href;
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 /** The moment every page lives in, unless a test asks for another: a Wednesday morning in Kolkata. */
@@ -414,7 +415,7 @@ export class Page {
         const out = {};
         for (const name of names) {
           const request = transaction.objectStore(name).getAll();
-          request.onsuccess = () => { out[name] = request.result; };
+          request.onsuccess = () => { out[name] = name === "settings" ? request.result.filter((row) => row.key !== "@installation") : request.result; };
         }
         transaction.oncomplete = () => { database.close(); resolve(out); };
         transaction.onerror = () => reject(transaction.error);

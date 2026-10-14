@@ -1,3 +1,4 @@
+import { STORAGE } from "../../domain/storage";
 /**
  * The hero's two choices in Settings (HERO.md §6, §13): which sky the journeys show (the living one, or
  * the earlier, simpler one), and how the moon is named (by tithi, or in English). Kept in this browser.
@@ -6,8 +7,8 @@
 export type SkyStyle = "living" | "simple";
 export type MoonNames = "tithi" | "english";
 
-const SKY_KEY = "ayana.sky";
-const MOON_KEY = "ayana.moon-names";
+const SKY_KEY = STORAGE.local.sky;
+const MOON_KEY = STORAGE.local.moon;
 export const HERO_PREFERENCE_EVENT = "ayana:heropreference";
 
 function read<T extends string>(key: string, values: readonly T[], fallback: T): T {
@@ -38,7 +39,7 @@ export const writeMoonNames = (names: MoonNames): void => write(MOON_KEY, names)
 
 if (typeof window !== "undefined") window.addEventListener("storage", (event) => { if (event.key === SKY_KEY || event.key === MOON_KEY) remembered = undefined; });
 
-const HINT_KEY = "ayana.tip.stars";
+const HINT_KEY = STORAGE.local.starsTip;
 /** The one-time hint over the sky of memories (HERO.md §11): seen once a star has been tapped. */
 export function starHintSeen(): boolean {
     try { return localStorage.getItem(HINT_KEY) === "seen"; }

@@ -11,7 +11,7 @@ const pages = browserFor({ before, after, afterEach });
 const HAMPI = { latitude: 15.335, longitude: 76.46, accuracy: 40 };
 
 /** The journey page, with the browser's answer about location given beforehand (or not: it would ask). */
-async function journeyPage({ permission, position } = {}) {
+async function journeyPage({ permission = "prompt", position } = {}) {
   const page = await pages.open({});
   if (permission) await page.browser("Browser.setPermission", { permission: { name: "geolocation" }, setting: permission, browserContextId: page.contextId });
   if (position) await page.raw("Emulation.setGeolocationOverride", position);

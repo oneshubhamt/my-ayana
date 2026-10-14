@@ -1,3 +1,4 @@
+import { STORAGE } from "../../domain/storage";
 import { mouseFirst } from "../device";
 import type { Trip } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
@@ -6,7 +7,7 @@ import { icon, type IconName } from "../icons";
 import { tripHue } from "../sky";
 
 /** Opening the guide at one of its parts, from a "How it works" link elsewhere. */
-export const FOCUS_GUIDE_KEY = "ayana.focus-guide";
+export const FOCUS_GUIDE_KEY = STORAGE.session.guide;
 
 interface Part {
     readonly id: string;

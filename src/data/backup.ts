@@ -10,10 +10,15 @@ import {
   type UserData,
   type UserStoreName,
 } from "./schema";
-import { DEFAULT_CURRENCY_KEY } from "./repositories";
+import { graphSnapshot, isLive, type GraphSnapshot } from "../domain/graph/persistence";
+import { uuid7 } from "../domain/graph/identity";
+import { tickClock } from "../domain/graph/clocks";
+import { STORAGE } from "../domain/storage";
+import { GRAPH_STORES, GRAPH_STORE_NAMES } from "./graph-layout";
+import { installation, latestStamp, snapshotFromRows, snapshotTransaction, withGraphLock } from "./graph-store";
 
 export const BACKUP_FORMAT = "ayana.backup";
-export const BACKUP_FORMAT_VERSION = 1;
+export const BACKUP_FORMAT_VERSION = 2;
 
 export const BackupContract = Object.freeze({
   format: BACKUP_FORMAT,
@@ -32,6 +37,7 @@ export interface BackupEnvelope {
   readonly exportedAt: string;
   readonly settings: BackupSettings;
   readonly data: UserData;
+  readonly graph: GraphSnapshot;
 }
 
 interface RecordSchema {
@@ -317,6 +323,9 @@ function validateBackup(value: unknown): BackupEnvelope {
   }
 
   const errors: string[] = [];
+  let graph: GraphSnapshot | undefined;
+  try { graph = graphSnapshot(value.graph); } catch (error) { errors.push(error instanceof Error ? error.message : "Invalid graph snapshot."); }
+  for (const key of Object.keys(value)) if (!["format", "formatVersion", "databaseSchemaVersion", "exportedAt", "settings", "data", "graph"].includes(key)) errors.push(`Unsupported backup field ${key}.`);
 
   if (value.format !== BACKUP_FORMAT) {
     errors.push("Backup format identifier is not recognized.");
@@ -400,7 +409,10 @@ function validateBackup(value: unknown): BackupEnvelope {
     );
   }
 
-  return value as unknown as BackupEnvelope;
+  const projected = (key: "theme" | "defaultCurrency") => graph!.settings.find((item) => item.key === key)?.value ?? (key === "theme" ? "system" : "INR");
+  if (!isObject(value.settings) || value.settings.themePreference !== projected("theme") || value.settings.defaultCurrency !== projected("defaultCurrency")) throw new BackupValidationError("Backup settings disagree with their authoritative graph records.");
+
+  return { ...value, graph } as unknown as BackupEnvelope;
 }
 
 export class BackupRepository {
@@ -408,10 +420,14 @@ export class BackupRepository {
 
 
   async exportData(): Promise<UserData> {
-    const entries = await Promise.all(
-      USER_STORES.map(async (store) => [store, await this.database.getAll(store)] as const),
-    );
-    return Object.fromEntries(entries) as unknown as UserData;
+    return (await this.exportSnapshot()).data;
+  }
+
+  async exportSnapshot(): Promise<{ readonly data: UserData; readonly graph: GraphSnapshot }> {
+    return snapshotTransaction(await this.database.open(), [...USER_STORES, ...GRAPH_STORE_NAMES], "readonly", (rows) => ({
+      data: Object.fromEntries(USER_STORES.map((name) => [name, rows[name]])) as unknown as UserData,
+      graph: snapshotFromRows(rows),
+    }));
   }
 
   async summary(): Promise<{
@@ -419,12 +435,10 @@ export class BackupRepository {
     readonly tripCount: number;
     readonly databaseVersion: number;
   }> {
-    const records = await Promise.all(
-      USER_STORES.map((store) => this.database.getAll(store)),
-    );
+    const snapshot = await this.exportSnapshot(), records = USER_STORES.map((store) => snapshot.data[store]);
     const tripIndex = USER_STORES.indexOf(STORES.trips);
     return {
-      recordCount: records.reduce((total, entries) => total + entries.length, 0),
+      recordCount: records.reduce((total, entries) => total + entries.length, 0) + snapshot.graph.records.filter(isLive).length,
       tripCount: tripIndex >= 0 ? records[tripIndex]?.length ?? 0 : 0,
       databaseVersion: DATABASE_VERSION,
     };
@@ -432,15 +446,24 @@ export class BackupRepository {
 
   async restoreData(
     data: UserData,
-    defaultCurrency: string,
+    graph: GraphSnapshot,
   ): Promise<void> {
-    await this.database.replaceUserDataAtomically(data, [
-      {
-        key: DEFAULT_CURRENCY_KEY,
-        value: defaultCurrency,
-        updatedAt: new Date().toISOString(),
-      },
-    ]);
+    const checked = graphSnapshot(graph), device = uuid7();
+    await withGraphLock(async () => {
+      const database = await this.database.open();
+      await snapshotTransaction(database, [...USER_STORES, ...GRAPH_STORE_NAMES], "readwrite", (_rows, transaction) => {
+        for (const name of USER_STORES) {
+          const store = transaction.objectStore(name); store.clear();
+          for (const record of data[name]) store.put(record);
+        }
+        for (const name of GRAPH_STORE_NAMES) {
+          const store = transaction.objectStore(name); store.clear();
+          for (const record of checked[name]) store.put(record);
+        }
+        transaction.objectStore(GRAPH_STORES.settings).put(installation({ key: STORAGE.installation, device, generation: 0, clock: tickClock(device, Date.now(), undefined, latestStamp(checked)) }));
+      });
+      this.database.graphCommitted();
+    });
   }
 
   backupContract(): typeof BackupContract {
