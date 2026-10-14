@@ -8,3 +8,5 @@ export * from "./backup";
 export * from "./checkpoints";
 export * from "./graph-layout";
 export * from "./graph-store";
+
+export * from "./graph-reads";

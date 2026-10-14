@@ -4,6 +4,10 @@ import { changeStamp, compareStamps, tickClock, type ChangeStamp } from "../doma
 import { deviceId, uuid7, type UUID } from "../domain/graph/identity";
 import { graphSetting, graphSnapshot, isLive, SETTING_KEYS, type GraphSnapshot, type SettingKey } from "../domain/graph/persistence";
 import { detachGraphAction, planGraphAction, planGraphUndo, type ActionContext, type ActionResult } from "../domain/graph/actions";
+import { DEFAULT_SETTINGS, type PortableSettings } from "../domain/graph/settings";
+import { dependency } from "../domain/graph/changes";
+import type { Kind, Role } from "../domain/graph/schema";
+import { readJourney, readRecords, readRelated, type GraphRead } from "./graph-reads";
 import { recordedInstant } from "../domain/graph/record-values";
 import { recordGraph } from "../domain/graph/records";
 import type { AppDatabase } from "./database";
@@ -61,10 +65,32 @@ export function latestStamp(snapshot: GraphSnapshot): ChangeStamp | undefined {
 }
 
 export class GraphRepository {
-    private readonly settingReads = new Map<SettingKey, Promise<string>>();
+    private readonly reads = new Map<string, { promise: Promise<unknown>; dependencies?: ReadonlySet<string> }>();
     constructor(private readonly database: AppDatabase) {
-        database.onChange((stores) => { if (stores === "all" || stores.includes(GRAPH_STORES.settings)) this.settingReads.clear(); });
+        database.onChange((stores, changed) => {
+            if (stores !== "all" && !stores.some((store) => GRAPH_STORE_NAMES.includes(store as typeof GRAPH_STORE_NAMES[number]))) return;
+            for (const [key, entry] of this.reads) {
+                // A pending read has not discovered its full dependency closure yet.
+                if (stores === "all" || !changed || !entry.dependencies || changed.some((name) => entry.dependencies!.has(name))) this.reads.delete(key);
+            }
+        });
     }
+    private remembered<T>(key: string, read: (database: IDBDatabase) => Promise<GraphRead<T>>): Promise<T> {
+        const old = this.reads.get(key);
+        if (old) { this.reads.delete(key); this.reads.set(key, old); return old.promise as Promise<T>; }
+        const entry: { promise: Promise<T>; dependencies?: ReadonlySet<string> } = { promise: this.database.open().then(read).then((result) => {
+            entry.dependencies = result.dependencies; return result.value;
+        }) };
+        this.reads.set(key, entry);
+        if (this.reads.size > 64) this.reads.delete(this.reads.keys().next().value!);
+        entry.promise.catch(() => { if (this.reads.get(key) === entry) this.reads.delete(key); });
+        return entry.promise;
+    }
+    /** Graph-only coherent snapshots; the feature cutover consumes these in later phases. */
+    journey(id: UUID) { return this.remembered(`journey:${id}`, (database) => readJourney(database, id)); }
+    byKind(kind: Kind) { return this.remembered(`kind:${kind}`, (database) => readRecords(database, { kind })); }
+    owned(owner: UUID, kind?: Kind) { return this.remembered(`owned:${owner}:${kind ?? "*"}`, (database) => readRecords(database, { owner, ...(kind ? { kind } : {}) })); }
+    related(id: UUID, role?: Role) { return this.remembered(`related:${id}:${role ?? "*"}`, (database) => readRelated(database, id, role)); }
     async snapshot(): Promise<GraphSnapshot> {
         return snapshotTransaction(await this.database.open(), GRAPH_STORE_NAMES, "readonly", snapshotFromRows);
     }
@@ -72,26 +98,26 @@ export class GraphRepository {
         const saved = await this.snapshot();
         return recordGraph({ records: saved.records.filter(isLive), links: saved.links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to })) });
     }
-    /** One coherent graph view. The full reference snapshot is bounded; feature indexes can narrow it later. */
-    async related(id: UUID) {
-        const view = await this.view();
-        return Object.freeze({ record: view.records.find((item) => item.id === id),
-            owned: Object.freeze(view.records.filter((item) => item.owner === id)),
-            incoming: Object.freeze(view.links.filter((item) => item.to === id)), outgoing: Object.freeze(view.links.filter((item) => item.from === id)) });
-    }
-    async getSetting(key: SettingKey): Promise<string> {
+    getSetting<K extends SettingKey>(key: K): Promise<PortableSettings[K]> {
         member(key, SETTING_KEYS, "setting");
-        let pending = this.settingReads.get(key);
-        if (!pending) {
-            pending = this.database.open().then((database) => snapshotTransaction(database, [GRAPH_STORES.settings], "readonly", (rows) => {
-                const raw = rows[GRAPH_STORES.settings]?.find((row) => typeof row === "object" && row !== null && "key" in row && row.key === key);
-                return raw === undefined ? (key === "theme" ? "system" : "INR") : graphSetting(raw).value;
-            }));
-            this.settingReads.set(key, pending);
-            const current = pending;
-            pending.catch(() => { if (this.settingReads.get(key) === current) this.settingReads.delete(key); });
-        }
-        return pending;
+        return this.remembered(`setting:${key}`, (database) => new Promise((resolve, reject) => {
+            const transaction = database.transaction(GRAPH_STORES.settings, "readonly"), request = transaction.objectStore(GRAPH_STORES.settings).get(key);
+            let value: PortableSettings[K], failure: unknown;
+            request.onsuccess = () => {
+                try { value = (request.result === undefined ? DEFAULT_SETTINGS[key] : graphSetting(request.result).value) as PortableSettings[K]; }
+                catch (error) { failure = error; transaction.abort(); }
+            };
+            transaction.oncomplete = () => resolve({ value, dependencies: new Set([dependency.setting(key)]) });
+            transaction.onabort = () => reject(failure ?? transaction.error ?? new Error("Reading the setting failed."));
+        }));
+    }
+    preferences(): Promise<PortableSettings> {
+        return this.remembered("preferences", async (database) => ({
+            value: await snapshotTransaction(database, [GRAPH_STORES.settings], "readonly", (rows) => {
+                const settings = rows[GRAPH_STORES.settings]!.filter((row) => !(typeof row === "object" && row !== null && "key" in row && row.key === STORAGE.installation)).map(graphSetting);
+                return Object.freeze({ ...DEFAULT_SETTINGS, ...Object.fromEntries(settings.map(({ key, value }) => [key, value])) }) as PortableSettings;
+            }), dependencies: new Set(SETTING_KEYS.map(dependency.setting)),
+        }));
     }
     async setSetting(key: SettingKey, value: string): Promise<void> {
         await this.write((snapshot, context) => planGraphAction(snapshot, { settings: [{ key, value, expected: snapshot.settings.find((item) => item.key === key)?.revision ?? null }] }, context));
@@ -119,7 +145,7 @@ export class GraphRepository {
                 transaction.objectStore(GRAPH_STORES.settings).put(installation({ ...local, clock: stamp, generation: local.generation + 1 }));
                 return next;
             });
-            if (result.event) this.database.graphCommitted();
+            if (result.event) this.database.graphCommitted(result.event);
             return result;
         });
     }

@@ -4,7 +4,8 @@ import { recordId, type UUID } from "./identity";
 import { graphRecord, recordGraph, provenance, type GraphRecord, type Provenance } from "./records";
 import { ROLE_NAMES, roleCardinality } from "./schema";
 import type { Link } from "./topology";
-import { currency, minorDigits } from "./values";
+import { SETTING_KEYS, settingValue, type SettingKey } from "./settings";
+export { SETTING_KEYS, settingValue, type SettingKey } from "./settings";
 
 export interface Tombstone { readonly id: UUID; readonly deleted: true; readonly stamp: ChangeStamp; readonly revision: Revision }
 export type RecordState = GraphRecord | Tombstone;
@@ -40,18 +41,6 @@ export function storedLink(value: unknown): StoredLink {
     return Object.freeze({ ...checked, key: fields["key"] as string, deleted: boolean(fields["deleted"]), ...causal(fields), provenance: provenance(fields["provenance"]) });
 }
 
-export const SETTING_KEYS = ["theme", "defaultCurrency"] as const;
-export type SettingKey = typeof SETTING_KEYS[number];
-export function settingValue(key: SettingKey, value: unknown): string {
-    if (key === "theme") return member(value, ["system", "light", "dark"], "theme");
-    const code = currency(value);
-    // The current money screens still consume this preference. Widen it when they move
-    // to exact graph money; records themselves already support every pinned currency.
-    if (minorDigits(code) !== 2) throw new ContractError("The current app's default currency needs two decimal places.");
-    const display = new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions();
-    if (display.minimumFractionDigits !== 2 || display.maximumFractionDigits !== 2) throw new ContractError("The current money screens do not support this default currency.");
-    return code;
-}
 export interface GraphSetting { readonly key: SettingKey; readonly value: string; readonly stamp: ChangeStamp; readonly revision: Revision }
 export function graphSetting(value: unknown): GraphSetting {
     const fields = object(value, ["key", "value", "stamp", "revision"]), key = member(fields["key"], SETTING_KEYS, "setting");

@@ -286,12 +286,12 @@ export class SettingsScreen implements Screen {
             switch (action.dataset.act) {
                 case "reader":
                     haptic(4);
-                    writeReaderChoice(action.dataset.engine === "lattice" ? "lattice" : "rules");
+                    await writeReaderChoice(action.dataset.engine === "lattice" ? "lattice" : "rules");
                     this.paint();
                     return;
                 case "learning":
                     haptic(4);
-                    writeLearningChoice(action.dataset.on === "yes");
+                    await writeLearningChoice(action.dataset.on === "yes");
                     this.paint();
                     return;
                 case "unlearn": {
@@ -308,20 +308,20 @@ export class SettingsScreen implements Screen {
                 }
                 case "grouping":
                     haptic(4);
-                    writeGroupingChoice(this.context.deps.grouping, action.dataset.on === "yes");
+                    await writeGroupingChoice(action.dataset.on === "yes");
                     this.paint();
                     return;
                 case "shortcut":
                     haptic(4);
-                    writeShortcut(action.dataset.choice as ShortcutChoice);
+                    await writeShortcut(action.dataset.choice as ShortcutChoice);
                     this.paint();
                     return;
                 case "sky-style":
-                    writeSkyStyle(action.dataset.style === "simple" ? "simple" : "living");
+                    await writeSkyStyle(action.dataset.style === "simple" ? "simple" : "living");
                     this.paint();
                     return;
                 case "moon-names":
-                    writeMoonNames(action.dataset.names === "english" ? "english" : "tithi");
+                    await writeMoonNames(action.dataset.names === "english" ? "english" : "tithi");
                     this.paint();
                     return;
                 case "location-use":

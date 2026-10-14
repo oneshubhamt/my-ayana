@@ -12,3 +12,6 @@ export * from "./recurrence";
 export * from "./temporal-payloads";
 export * from "./persistence";
 export * from "./actions";
+
+export * from "./settings";
+export * from "./changes";

@@ -1,3 +1,4 @@
+import type { PortableSettings, SettingKey } from "../domain/graph/settings";
 import type {
   CategoryBudget,
   DomainEntityMap,
@@ -587,6 +588,10 @@ export class AppSettingsRepository {
   private readonly graph: GraphRepository;
   private lastExport: string | null = null;
   constructor(private readonly database: AppDatabase) { this.graph = new GraphRepository(database); }
+
+  preferences(): Promise<PortableSettings> { return this.graph.preferences(); }
+  getPreference<K extends SettingKey>(key: K): Promise<PortableSettings[K]> { return this.graph.getSetting(key); }
+  setPreference<K extends SettingKey>(key: K, value: PortableSettings[K]): Promise<void> { return this.graph.setSetting(key, value); }
 
   async getDefaultCurrency(): Promise<string> {
     return this.graph.getSetting("defaultCurrency");

@@ -9,14 +9,18 @@ import { away } from "../support/seed.mjs";
 
 const pages = browserFor({ before, after, afterEach });
 
-async function journeyPage(instrument = "") {
-  const page = await pages.open({ instrument });
+async function journeyPage(simple = false) {
+  const page = await pages.open();
   const { data, trip } = await away();
   await page.seed(data, `#/trip/${trip.id}`, "trip");
+  if (simple) {
+    await page.go("#/settings", "settings");
+    await page.click('[data-act="sky-style"][data-style="simple"]');
+    await page.go(`#/trip/${trip.id}`, "trip");
+  }
   await page.waitFor(`document.querySelector('.hero [data-hero-act="sun"]')`, "The hero is drawn.");
   return { page, trip };
 }
-const SIMPLE = `try { localStorage.setItem("ayana.sky", "simple"); } catch {}`;
 
 describe("the living sky", () => {
   test("the sun and the bow's markers are buttons that say what they open; the drawing is hidden", async () => {
@@ -113,7 +117,7 @@ describe("the simpler sky, chosen in Settings", () => {
   });
 
   test("it is shorter than it was, and shares the living sky's touch: its sun's card, its description, its fold", async () => {
-    const { page } = await journeyPage(SIMPLE);
+    const { page } = await journeyPage(true);
     assert.equal(await page.evaluate(`document.querySelector(".hero").dataset.look`), "simple");
     assert.ok(await page.evaluate(`document.querySelector(".hero").offsetHeight <= 280`), "compact");
     assert.match(await page.evaluate(`document.querySelector(".hero .visually-hidden").textContent`), /^The sky over Kolkata now/);

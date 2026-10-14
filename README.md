@@ -9,6 +9,8 @@ Ayana is a calm, local-first travel companion. It began as a way never to forget
 
 There is no server, account, install or build step, and it works offline. Everything stays in this browser on this device (IndexedDB); nothing is uploaded. Ayana keeps quiet snapshots as you go, and a backup file (Settings) keeps your data safe and moves it to another browser or device.
 
+Backups carry your choices too: theme, sky, moon names, default currency, shortcut, reader, grouping and learning from corrections. Location permission and dismissed hints stay with the device.
+
 ## How it works
 
 ### Home

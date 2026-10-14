@@ -70,8 +70,9 @@ export function attachSwitcher(button: HTMLAnchorElement, host: HTMLElement): vo
         close();
         if (choice === shortcut()) return;
         haptic([6, 30, 10]);
-        writeShortcut(choice);
-        toast(`Shortcut · ${SHORTCUTS.find((option) => option.choice === choice)?.label ?? ""}`);
+        void writeShortcut(choice).then(() => {
+            toast(`Shortcut · ${SHORTCUTS.find((option) => option.choice === choice)?.label ?? ""}`);
+        }).catch(() => { toast("Could not save the shortcut. Try again.", undefined, "bad"); });
     };
 
     // A long press on a link would otherwise bring up the phone's own link menu, and a held

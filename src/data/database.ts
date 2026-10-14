@@ -1,3 +1,5 @@
+import { changeDependencies } from "../domain/graph/changes";
+import type { ChangeEvent } from "../domain/graph/persistence";
 import type { Place, TripId } from "../domain";
 import { STORAGE } from "../domain/storage";
 import type { PersistedUserRecordMap } from "./records";
@@ -82,14 +84,22 @@ export class AppDatabase {
     return this.changes;
   }
   private channel: BroadcastChannel | null | undefined;
-  private readonly listeners = new Set<(stores: readonly string[] | "all") => void>();
-  onChange(listener: (stores: readonly string[] | "all") => void): () => void {
+  private readonly listeners = new Set<(stores: readonly string[] | "all", dependencies?: readonly string[]) => void>();
+  onChange(listener: (stores: readonly string[] | "all", dependencies?: readonly string[]) => void): () => void {
     this.listenForOtherTabs();
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
-  /** Publish only after the graph transaction commits; dependent legacy read models refresh too. */
-  graphCommitted(): void { this.listenForOtherTabs(); this.forget("all"); }
+  /** Publish only after commit, with the changed graph identities and query ranges. */
+  graphCommitted(event?: ChangeEvent): void {
+    this.listenForOtherTabs();
+    if (!event) { this.forget("all"); return; }
+    const stores: string[] = [STORAGE.graph.events];
+    if (event.records.length) stores.push(STORAGE.graph.records);
+    if (event.links.length) stores.push(STORAGE.graph.links);
+    if (event.settings.length) stores.push(STORAGE.graph.settings);
+    this.forget(stores, true, changeDependencies(event));
+  }
 
   private remembered<T>(store: StoreName, key: string, read: () => Promise<T>): Promise<T> {
     this.listenForOtherTabs();
@@ -103,15 +113,15 @@ export class AppDatabase {
     return pending;
   }
 
-  private forget(stores: Iterable<StoreName> | "all", tell = true): void {
+  private forget(stores: Iterable<string> | "all", tell = true, dependencies?: readonly string[]): void {
     this.changes += 1;
     const names = stores === "all" ? null : new Set<string>(stores);
     for (const id of [...this.reads.keys()]) {
       if (!names || names.has(id.slice(0, id.indexOf("\u0000")))) this.reads.delete(id);
     }
-    for (const listener of this.listeners) { try { listener(names ? [...names] : "all"); } catch { /* A view cannot invalidate a committed write. */ } }
+    for (const listener of this.listeners) { try { listener(names ? [...names] : "all", dependencies); } catch { /* A view cannot invalidate a committed write. */ } }
     if (tell) {
-      try { this.channel?.postMessage(names ? [...names] : "all"); }
+      try { this.channel?.postMessage(dependencies && names ? { type: "graph", stores: [...names], dependencies } : names ? [...names] : "all"); }
       catch { /* Other tabs re-read on their next load. */ }
     }
   }
@@ -124,7 +134,11 @@ export class AppDatabase {
       this.channel = new BroadcastChannel(CACHE_CHANNEL);
       this.channel.onmessage = (event: MessageEvent<unknown>) => {
         const data = event.data;
-        this.forget(Array.isArray(data) ? data as StoreName[] : "all", false);
+        if (typeof data === "object" && data !== null && "type" in data && data.type === "graph" && "stores" in data && "dependencies" in data
+            && Array.isArray(data.stores) && data.stores.every((name) => typeof name === "string")
+            && Array.isArray(data.dependencies) && data.dependencies.length <= 200_000 && data.dependencies.every((key) => typeof key === "string")) {
+          this.forget(data.stores as string[], false, data.dependencies as string[]);
+        } else this.forget(Array.isArray(data) && data.every((name) => typeof name === "string") ? data as string[] : "all", false);
       };
     }
     catch {

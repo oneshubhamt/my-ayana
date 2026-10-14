@@ -1,4 +1,4 @@
-import { kernel } from "./kernel";
+import { initializePreferences, PREFERENCES_EVENT } from "./preferences";
 import { Routes, type ResolvedRoute } from "../application";
 import { startHeroes } from "./hero/live";
 import { startLocation } from "./location";
@@ -19,7 +19,6 @@ import { SettingsScreen } from "./screens/settings";
 import { FOCUS_GUIDE_KEY, GuideScreen } from "./screens/guide";
 import { ThingsScreen } from "./screens/things";
 import { TripScreen } from "./screens/trip";
-import { applyGroupingChoice } from "./grouping-choice";
 import { tripHue } from "./sky";
 import { dismissTip, setToastHost } from "./ui";
 
@@ -58,23 +57,10 @@ export class AppShell {
         prefillCapture: (text, onSaved) => this.capture.prefill(text, onSaved),
     };
 
-    constructor(private readonly deps: AppDependencies) {
-        applyGroupingChoice(deps.grouping);
-    }
+    constructor(private readonly deps: AppDependencies) {}
 
-    mount(): void {
-        // The startup mirror is disposable: the durable preference repairs it on load
-        // and after committed writes in this or another tab.
-        let preferenceRead = 0;
-        const repairTheme = async () => {
-            const request = ++preferenceRead;
-            try {
-                const theme = await this.deps.settings.getTheme();
-                if (request === preferenceRead) kernel.setThemePreference(theme);
-            } catch { /* Storage errors are exposed by Settings' health check. */ }
-        };
-        this.deps.settings.onChange(() => { void repairTheme(); });
-        void repairTheme();
+    async mount(): Promise<void> {
+        await initializePreferences(this.deps.settings, this.deps.grouping);
         const root = document.querySelector<HTMLElement>("#app");
         if (!root) throw new Error("Missing #app root.");
         morph(root, html`
@@ -102,6 +88,7 @@ export class AppShell {
         this.dock = root.querySelector<HTMLElement>(".dock-wrap")!;
         this.bag = root.querySelector<HTMLAnchorElement>("[data-bag]")!;
         window.addEventListener(SHORTCUT_EVENT, () => this.paintShortcut());
+        window.addEventListener(PREFERENCES_EVENT, () => { void this.screen?.refresh(); });
         const dock = root.querySelector<HTMLElement>(".dock")!;
         attachSwitcher(this.bag, dock);
         offerSwitcherTip(dock, this.bag);

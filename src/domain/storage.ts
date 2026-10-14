@@ -6,8 +6,7 @@ export const STORAGE = Object.freeze({
     healthPrefix: "foundation-health:",
     local: Object.freeze({ theme: "ayana.theme", lastExport: "ayana.backup.lastExportedAt", tip: "ayana.tip.",
         shortcutTip: "ayana.tip.shortcut", starsTip: "ayana.tip.stars", holdHint: "ayana.hint.hold",
-        shortcut: "ayana.shortcut", sky: "ayana.sky", moon: "ayana.moon-names", reader: "ayana.reader",
-        grouping: "ayana.grouping", learning: "ayana.learning", location: "ayana.location", locationAsked: "ayana.location.asked" }),
+        location: "ayana.location", locationAsked: "ayana.location.asked" }),
     session: Object.freeze({ chapter: "ayana.focus-chapter", group: "ayana.focus-group", guide: "ayana.focus-guide" }),
     files: Object.freeze({ originals: "files", thumbnails: "thumbnails", atlas: "atlas" }),
 });

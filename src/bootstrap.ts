@@ -279,7 +279,7 @@ export function installAyana(): void {
 
   const mount = () => {
     try {
-      composeAyana().mount();
+      void composeAyana().mount().catch(renderFatalStartupError);
     } catch (error) {
       renderFatalStartupError(error);
     }

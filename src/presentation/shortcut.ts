@@ -1,4 +1,4 @@
-import { STORAGE } from "../domain/storage";
+import { preference, writePreference, PREFERENCES_EVENT } from "./preferences";
 import type { JourneyModel } from "../application";
 import type { IconName } from "./icons";
 
@@ -20,39 +20,9 @@ export const SHORTCUTS: ReadonlyArray<{
     { choice: "journal", label: "Journal & rhythm", icon: "note", hint: "Today's words and habits" },
 ];
 
-const KEY = STORAGE.local.shortcut;
-export const SHORTCUT_EVENT = "ayana:shortcutchange";
-
-function readShortcut(): ShortcutChoice {
-    try {
-        const value = localStorage.getItem(KEY);
-        return value === "people" || value === "journal" ? value : "things";
-    }
-    catch {
-        return "things";
-    }
-}
-
-export function writeShortcut(choice: ShortcutChoice): void {
-    try { localStorage.setItem(KEY, choice); }
-    catch { /* It lasts for this visit. */ }
-    remembered = choice;
-    window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: choice }));
-}
-
-let remembered: ShortcutChoice | undefined;
-/** The choice, read once and then remembered (and read again when another tab changes it). */
-export function shortcut(): ShortcutChoice {
-    remembered ??= readShortcut();
-    return remembered;
-}
-if (typeof window !== "undefined") {
-    window.addEventListener("storage", (event) => {
-        if (event.key !== KEY) return;
-        remembered = undefined;
-        window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: shortcut() }));
-    });
-}
+export const SHORTCUT_EVENT = PREFERENCES_EVENT;
+export const shortcut = (): ShortcutChoice => preference("shortcut");
+export const writeShortcut = (choice: ShortcutChoice): Promise<void> => writePreference("shortcut", choice);
 
 /** What a journey shows on the shortcut, without opening anything. */
 export interface JourneyMarks {

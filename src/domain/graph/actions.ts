@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS } from "./settings";
 import { boolean, ContractError, list, object, optional } from "./codec";
 import { advanceRevision, revision, revisionRelation, type ChangeStamp, type Revision } from "./clocks";
 import { recordId, type UUID } from "./identity";
@@ -165,7 +166,7 @@ export function planGraphUndo(input: GraphSnapshot, eventId: UUID, context: Acti
         const current = settings.get(delta.after.key);
         if (!same(current, delta.after)) throw new StaleGraphAction();
         // An absent setting has a defined value. Keeping its new revision prevents ABA.
-        settings.set(delta.after.key, graphSetting({ ...(delta.before ?? { ...delta.after, value: delta.after.key === "theme" ? "system" : "INR" }), stamp: context.stamp, revision: advanceRevision(current!.revision, context.actor.device) }));
+        settings.set(delta.after.key, graphSetting({ ...(delta.before ?? { ...delta.after, value: DEFAULT_SETTINGS[delta.after.key] }), stamp: context.stamp, revision: advanceRevision(current!.revision, context.actor.device) }));
     }
     return finish(before, [...records.values()], [...links.values()], [...settings.values()], context);
 }

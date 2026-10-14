@@ -23,8 +23,9 @@
 | `regression.test.mjs` | The red line of DATA.md: every store, field, surface and feature kept today (DATA.md §12) mapped to the tests that prove it through the services or the real app; the map kept row for row with §12, every test it names existing, and the details no other test touched written and read back |
 | `data.test.mjs` | Keeping data safe: the database's shape, all-or-nothing writes under injected failures, deleting a journey, remembered reads, backups (any journey restores exactly; damaged files change nothing), the safety net |
 | `graph-storage.test.mjs` | Persistent graph actions, stale writes, state moves, retyping, rollback of all stores and clock state, tombstones, conflict-safe undo, coherent backups and fresh restore identities |
+| `graph-reads.test.mjs` | Indexed journey/reference closure, coherent reads racing writes, selective cache dependencies, owner moves and retyping, aborted writes and failed reads, all eight portable preferences and restore invalidation |
 | `storage-registry.test.mjs` | Database names, stores and browser preference keys come from the shared registry |
-| `browser/graph.mjs` | Real IndexedDB and Web Locks across tabs; authoritative theme settings repair the startup mirror and synchronize after commit |
+| `browser/graph.mjs` | Real IndexedDB and Web Locks across tabs; all portable settings survive reload, ignore stale local choices and refresh after commit; failed saves preserve the prior choice; a measured journey reads only its closure in one transaction and its cache invalidates selectively across tabs |
 | `screens.test.mjs` | Helpers the screens rely on: saves in turn, links, the spring's easing |
 | `architecture.test.mjs` | Layer boundaries (and the reader's own layers, with the first reader isolated), strictness, the direct-file contract |
 | `browser/things.mjs` | Your things and a journey's belongings: library, taps, holds and carrying, the written page, the sweep, setting off |

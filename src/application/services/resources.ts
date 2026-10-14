@@ -1,3 +1,4 @@
+import type { PortableSettings, SettingKey } from "../../domain/graph/settings";
 import type {
   AppSettingsRepository,
   DocumentRepository,
@@ -232,6 +233,9 @@ export class DocumentService {
 
 export class SettingsService {
     constructor(private readonly settings: AppSettingsRepository) {}
+    preferences(): Promise<PortableSettings> { return this.settings.preferences(); }
+    getPreference<K extends SettingKey>(key: K): Promise<PortableSettings[K]> { return this.settings.getPreference(key); }
+    setPreference<K extends SettingKey>(key: K, value: PortableSettings[K]): Promise<void> { return this.settings.setPreference(key, value); }
     getTheme(): Promise<ThemePreference> { return this.settings.getTheme(); }
     setTheme(value: ThemePreference): Promise<void> { return this.settings.setTheme(value); }
     onChange(listener: () => void): () => void { return this.settings.onChange(listener); }

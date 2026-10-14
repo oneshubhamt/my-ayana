@@ -8,7 +8,7 @@ import { ensureGraphSchema } from "./graph-layout";
  * This declares the current shape; no legacy-record conversion is performed.
  */
 export const DATABASE_NAME = STORAGE.database;
-export const DATABASE_VERSION = 18;
+export const DATABASE_VERSION = 19;
 
 export const DATA_LIMITS = Object.freeze({
   moneyAmount: 1_000_000_000_000,

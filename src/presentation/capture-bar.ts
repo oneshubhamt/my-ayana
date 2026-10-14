@@ -1,3 +1,4 @@
+import { PREFERENCES_EVENT } from "./preferences";
 import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, indexRecords, latticeEngine, rememberCorrections, settle, type Act, type Kept, type Meaning, type RecordsIndex, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type SettledReading } from "../application";
 import type { AppDependencies, CaptureTarget } from "./contracts";
 import { MOTION, closestAction, errorMessage, haptic, html, morph, reducedMotion, type SafeHtml } from "./dom";
@@ -78,6 +79,13 @@ export class CaptureBar {
         this.input = root.querySelector<HTMLInputElement>("[data-capture-input]")!;
         this.hint = root.querySelector<HTMLElement>("[data-capture-hint]")!;
         this.bind();
+        window.addEventListener(PREFERENCES_EVENT, () => {
+            this.chosenReading = undefined;
+            this.grouping++;
+            this.grouped.lines.clear();
+            this.learnCorrections();
+            this.paintHint();
+        });
     }
 
     /** The journey now in view: what the bar keeps lines in, until another is chosen. */
@@ -169,6 +177,7 @@ export class CaptureBar {
     private learnCorrections(): void {
         if (!learningChoice()) { this.remembered = undefined; return; }
         void this.deps.corrections.list().then((corrections) => {
+            if (!learningChoice()) return;
             this.remembered = rememberCorrections(corrections);
             if (this.input.value.trim()) this.paintHint();
         }, () => undefined);

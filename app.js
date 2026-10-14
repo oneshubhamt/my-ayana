@@ -46,12 +46,6 @@
       shortcutTip: "ayana.tip.shortcut",
       starsTip: "ayana.tip.stars",
       holdHint: "ayana.hint.hold",
-      shortcut: "ayana.shortcut",
-      sky: "ayana.sky",
-      moon: "ayana.moon-names",
-      reader: "ayana.reader",
-      grouping: "ayana.grouping",
-      learning: "ayana.learning",
       location: "ayana.location",
       locationAsked: "ayana.location.asked"
     }),
@@ -91,13 +85,15 @@
       const keyPath = name2 === GRAPH_STORES.settings || name2 === GRAPH_STORES.links ? "key" : "id";
       const store = database.objectStoreNames.contains(name2) ? transaction.objectStore(name2) : database.createObjectStore(name2, { keyPath });
       const paths = name2 === GRAPH_STORES.records ? ["kind", "owner"] : name2 === GRAPH_STORES.links ? ["from", "to"] : name2 === GRAPH_STORES.events ? ["stamp.wall"] : [];
+      const pairs = name2 === GRAPH_STORES.records ? [["ownerKind", ["owner", "kind"]]] : name2 === GRAPH_STORES.links ? [["fromRole", ["from", "role"]], ["toRole", ["to", "role"]]] : [];
+      for (const [index, path] of pairs) if (!store.indexNames.contains(index)) store.createIndex(index, [...path]);
       for (const path of paths) if (!store.indexNames.contains(path)) store.createIndex(path, path);
     }
   }
 
   // src/data/schema.ts
   var DATABASE_NAME = STORAGE.database;
-  var DATABASE_VERSION = 18;
+  var DATABASE_VERSION = 19;
   var DATA_LIMITS = Object.freeze({
     moneyAmount: 1e12,
     tripItemQuantity: 9999
@@ -229,722 +225,6 @@
     ensureGraphSchema(database, transaction);
   }
 
-  // src/data/database.ts
-  function transactionCompletion(transaction, failureMessage, abortMessage) {
-    return new Promise((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error(failureMessage));
-      transaction.onabort = () => reject(transaction.error ?? new Error(abortMessage));
-    });
-  }
-  async function abortTransactionAndDrain(transaction, completed) {
-    try {
-      transaction.abort();
-    } catch {
-    }
-    try {
-      await completed;
-    } catch {
-    }
-  }
-  function deepFreeze(value) {
-    if (value && typeof value === "object" && !Object.isFrozen(value)) {
-      Object.freeze(value);
-      for (const inner of Object.values(value)) deepFreeze(inner);
-    }
-    return value;
-  }
-  var CACHE_CHANNEL = STORAGE.channel;
-  var AppDatabase = class {
-    constructor() {
-      this.db = null;
-      /**
-       * Reads are remembered until a write touches their store, so a screen that
-       * refreshes after one change reads only what changed. Other tabs are told
-       * about every write, so their memory never goes stale.
-       */
-      this.reads = /* @__PURE__ */ new Map();
-      /** Counts writes (here or in another tab), so "has anything changed since…" is one comparison. */
-      this.changes = 0;
-      this.listeners = /* @__PURE__ */ new Set();
-    }
-    get generation() {
-      this.listenForOtherTabs();
-      return this.changes;
-    }
-    onChange(listener) {
-      this.listenForOtherTabs();
-      this.listeners.add(listener);
-      return () => this.listeners.delete(listener);
-    }
-    /** Publish only after the graph transaction commits; dependent legacy read models refresh too. */
-    graphCommitted() {
-      this.listenForOtherTabs();
-      this.forget("all");
-    }
-    remembered(store, key3, read3) {
-      this.listenForOtherTabs();
-      const id2 = `${store}\0${key3}`;
-      let pending = this.reads.get(id2);
-      if (!pending) {
-        pending = read3().then(deepFreeze);
-        this.reads.set(id2, pending);
-        pending.catch(() => {
-          if (this.reads.get(id2) === pending) this.reads.delete(id2);
-        });
-      }
-      return pending;
-    }
-    forget(stores, tell = true) {
-      this.changes += 1;
-      const names = stores === "all" ? null : new Set(stores);
-      for (const id2 of [...this.reads.keys()]) {
-        if (!names || names.has(id2.slice(0, id2.indexOf("\0")))) this.reads.delete(id2);
-      }
-      for (const listener of this.listeners) {
-        try {
-          listener(names ? [...names] : "all");
-        } catch {
-        }
-      }
-      if (tell) {
-        try {
-          this.channel?.postMessage(names ? [...names] : "all");
-        } catch {
-        }
-      }
-    }
-    listenForOtherTabs() {
-      if (this.channel !== void 0) return;
-      this.channel = null;
-      if (typeof window === "undefined" || typeof BroadcastChannel !== "function") return;
-      try {
-        this.channel = new BroadcastChannel(CACHE_CHANNEL);
-        this.channel.onmessage = (event) => {
-          const data = event.data;
-          this.forget(Array.isArray(data) ? data : "all", false);
-        };
-      } catch {
-        this.channel = null;
-      }
-    }
-    /** Runs a write, then forgets what it may have changed, whether it succeeded or not. */
-    async writing(stores, write3) {
-      try {
-        return await write3();
-      } finally {
-        this.forget(stores);
-      }
-    }
-    async open() {
-      if (this.db) {
-        return this.db;
-      }
-      this.db = await new Promise((resolve, reject) => {
-        const request2 = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
-        request2.onupgradeneeded = () => {
-          const transaction = request2.transaction;
-          if (!transaction) {
-            throw new Error("IndexedDB upgrade transaction is unavailable.");
-          }
-          ensureCurrentSchema(request2.result, transaction);
-        };
-        request2.onsuccess = () => {
-          const database = request2.result;
-          database.onversionchange = () => {
-            database.close();
-            if (this.db === database) {
-              this.db = null;
-            }
-            this.forget("all", false);
-          };
-          resolve(database);
-        };
-        request2.onerror = () => reject(request2.error ?? new Error("IndexedDB failed to open."));
-        request2.onblocked = () => reject(new Error("IndexedDB upgrade is blocked by another open tab."));
-      });
-      return this.db;
-    }
-    close() {
-      this.db?.close();
-      this.db = null;
-      this.forget("all", false);
-    }
-    async getAll(storeName) {
-      const records2 = await this.remembered(storeName, "*", async () => {
-        const database = await this.open();
-        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).getAll();
-        return await this.requestToPromise(request2);
-      });
-      return records2.slice();
-    }
-    async getRecord(storeName, key3) {
-      const read3 = async () => {
-        const database = await this.open();
-        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).get(key3);
-        return await this.requestToPromise(request2);
-      };
-      return typeof key3 === "string" || typeof key3 === "number" ? this.remembered(storeName, `=${typeof key3}:${key3}`, read3) : read3();
-    }
-    async getAllFromIndex(storeName, indexName, query2) {
-      const read3 = async () => {
-        const database = await this.open();
-        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).index(indexName).getAll(query2);
-        return await this.requestToPromise(request2);
-      };
-      const records2 = typeof query2 === "string" || typeof query2 === "number" ? await this.remembered(storeName, `${indexName}:${typeof query2}:${query2}`, read3) : await read3();
-      return records2.slice();
-    }
-    async putRecord(storeName, record) {
-      return this.writing([storeName], async () => {
-        const database = await this.open();
-        return this.requestToPromise(
-          database.transaction(storeName, "readwrite").objectStore(storeName).put(record)
-        );
-      });
-    }
-    /**
-     * Puts a record that belongs to a journey only while the journey is there, in one transaction, so it can
-     * never outlive it. Whether it was kept.
-     */
-    async putIfTripExists(storeName, record, tripId) {
-      return this.writing([STORES.trips, storeName], async () => {
-        const database = await this.open();
-        const transaction = database.transaction([STORES.trips, storeName], "readwrite");
-        const completed = transactionCompletion(
-          transaction,
-          "IndexedDB transaction failed.",
-          "IndexedDB transaction was aborted."
-        );
-        let kept2 = false;
-        const trip = transaction.objectStore(STORES.trips).get(tripId);
-        trip.onsuccess = () => {
-          if (trip.result === void 0) return;
-          transaction.objectStore(storeName).put(record);
-          kept2 = true;
-        };
-        await completed;
-        return kept2;
-      });
-    }
-    async deleteRecord(storeName, key3) {
-      await this.writing([storeName], async () => {
-        const database = await this.open();
-        await this.requestToPromise(
-          database.transaction(storeName, "readwrite").objectStore(storeName).delete(key3)
-        );
-      });
-    }
-    async writeAtomically(operations) {
-      if (operations.length === 0) {
-        return;
-      }
-      await this.writing(operations.map((operation) => operation.storeName), () => this.writeAtomicallyNow(operations));
-    }
-    async writeAtomicallyNow(operations) {
-      const database = await this.open();
-      const storeNames = [
-        ...new Set(operations.map((operation) => operation.storeName))
-      ];
-      const transaction = database.transaction(storeNames, "readwrite");
-      const completed = transactionCompletion(
-        transaction,
-        "IndexedDB transaction failed.",
-        "IndexedDB transaction was aborted."
-      );
-      try {
-        for (const operation of operations) {
-          const store = transaction.objectStore(operation.storeName);
-          if (operation.kind === "put") {
-            store.put(operation.record);
-          } else {
-            store.delete(operation.key);
-          }
-        }
-      } catch (error) {
-        await abortTransactionAndDrain(transaction, completed);
-        throw error;
-      }
-      await completed;
-    }
-    async replaceUserDataAtomically(dataByStore, metaRecords = []) {
-      return this.writing("all", () => this.replaceUserDataAtomicallyNow(dataByStore, metaRecords));
-    }
-    async replaceUserDataAtomicallyNow(dataByStore, metaRecords = []) {
-      const userStores = Object.keys(dataByStore);
-      const storeNames = [
-        .../* @__PURE__ */ new Set([
-          ...userStores,
-          ...metaRecords.length > 0 ? [STORES.appMeta] : []
-        ])
-      ];
-      const database = await this.open();
-      const transaction = database.transaction(storeNames, "readwrite");
-      const completed = transactionCompletion(
-        transaction,
-        "Restore transaction failed.",
-        "Restore transaction was aborted."
-      );
-      try {
-        for (const storeName of userStores) {
-          const store = transaction.objectStore(storeName);
-          store.clear();
-          for (const record of dataByStore[storeName] ?? []) {
-            store.put(record);
-          }
-        }
-        if (metaRecords.length > 0) {
-          const meta = transaction.objectStore(STORES.appMeta);
-          for (const record of metaRecords) {
-            meta.put(record);
-          }
-        }
-      } catch (error) {
-        await abortTransactionAndDrain(transaction, completed);
-        throw error;
-      }
-      await completed;
-    }
-    async deleteTripAggregate(tripId) {
-      return this.writing("all", () => this.deleteTripAggregateNow(tripId));
-    }
-    async deleteTripAggregateNow(tripId) {
-      const database = await this.open();
-      const transaction = database.transaction(
-        [...TRIP_AGGREGATE_STORES],
-        "readwrite"
-      );
-      const completed = transactionCompletion(
-        transaction,
-        "Trip aggregate deletion failed.",
-        "Trip aggregate deletion was aborted."
-      );
-      const deleteIndexedRecords = (storeName) => new Promise((resolve, reject) => {
-        const request2 = transaction.objectStore(storeName).index("byTripId").openCursor(tripId);
-        request2.onerror = () => reject(
-          request2.error ?? new Error(`Failed to delete trip-owned records from ${storeName}.`)
-        );
-        request2.onsuccess = () => {
-          const cursor = request2.result;
-          if (!cursor) {
-            resolve();
-            return;
-          }
-          cursor.delete();
-          cursor.continue();
-        };
-      });
-      const indexedDeletes = TRIP_SCOPED_INDEX_STORES.map(
-        (storeName) => deleteIndexedRecords(storeName)
-      );
-      try {
-        transaction.objectStore(STORES.tripMoneySettings).delete(tripId);
-        transaction.objectStore(STORES.tripWhereabouts).delete(tripId);
-        transaction.objectStore(STORES.trips).delete(tripId);
-        await Promise.all([completed, ...indexedDeletes]);
-      } catch (error) {
-        await abortTransactionAndDrain(transaction, completed);
-        throw error;
-      }
-    }
-    async savePlaceVisitLifecycle(visit, newPlace, oldPlaceId) {
-      return this.writing([STORES.places, STORES.placeVisits], () => this.savePlaceVisitLifecycleNow(visit, newPlace, oldPlaceId));
-    }
-    async savePlaceVisitLifecycleNow(visit, newPlace, oldPlaceId) {
-      const database = await this.open();
-      const transaction = database.transaction(
-        [STORES.places, STORES.placeVisits],
-        "readwrite"
-      );
-      const completed = transactionCompletion(
-        transaction,
-        "Place visit transaction failed.",
-        "Place visit transaction was aborted."
-      );
-      const visitStore = transaction.objectStore(STORES.placeVisits);
-      const placeStore = transaction.objectStore(STORES.places);
-      try {
-        if (newPlace) {
-          placeStore.put(newPlace);
-        }
-        visitStore.put(visit);
-        if (oldPlaceId && oldPlaceId !== visit.placeId) {
-          const count2 = visitStore.index("byPlaceId").count(oldPlaceId);
-          count2.onsuccess = () => {
-            if (count2.result === 0) {
-              placeStore.delete(oldPlaceId);
-            }
-          };
-          count2.onerror = () => {
-            try {
-              transaction.abort();
-            } catch {
-            }
-          };
-        }
-        await completed;
-      } catch (error) {
-        await abortTransactionAndDrain(transaction, completed);
-        throw error;
-      }
-    }
-    async deletePlaceVisitLifecycle(visit) {
-      return this.writing([STORES.places, STORES.placeVisits], () => this.deletePlaceVisitLifecycleNow(visit));
-    }
-    async deletePlaceVisitLifecycleNow(visit) {
-      const database = await this.open();
-      const transaction = database.transaction(
-        [STORES.places, STORES.placeVisits],
-        "readwrite"
-      );
-      const completed = transactionCompletion(
-        transaction,
-        "Place visit deletion failed.",
-        "Place visit deletion was aborted."
-      );
-      const visitStore = transaction.objectStore(STORES.placeVisits);
-      const placeStore = transaction.objectStore(STORES.places);
-      try {
-        visitStore.delete(visit.id);
-        const count2 = visitStore.index("byPlaceId").count(visit.placeId);
-        count2.onsuccess = () => {
-          if (count2.result === 0) {
-            placeStore.delete(visit.placeId);
-          }
-        };
-        count2.onerror = () => {
-          try {
-            transaction.abort();
-          } catch {
-          }
-        };
-        await completed;
-      } catch (error) {
-        await abortTransactionAndDrain(transaction, completed);
-        throw error;
-      }
-    }
-    async setMeta(key3, value) {
-      await this.putRecord(STORES.appMeta, {
-        key: key3,
-        value,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    }
-    async getMeta(key3) {
-      const record = await this.getRecord(STORES.appMeta, key3);
-      return record?.value;
-    }
-    async healthCheck() {
-      return this.writing([STORES.appMeta], () => this.healthCheckNow());
-    }
-    async healthCheckNow() {
-      const database = await this.open();
-      const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const key3 = `${STORAGE.healthPrefix}${marker}`;
-      const transaction = database.transaction(STORES.appMeta, "readwrite");
-      const store = transaction.objectStore(STORES.appMeta);
-      return new Promise((resolve, reject) => {
-        let matched = false;
-        transaction.oncomplete = () => resolve(matched);
-        transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB health check failed."));
-        transaction.onabort = () => reject(
-          transaction.error ?? new Error("IndexedDB health check was aborted.")
-        );
-        store.put({ key: key3, value: marker, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-        const read3 = store.get(key3);
-        read3.onsuccess = () => {
-          const result = read3.result;
-          matched = result?.value === marker;
-          store.delete(key3);
-        };
-        read3.onerror = () => {
-          try {
-            transaction.abort();
-          } catch {
-          }
-        };
-      });
-    }
-    requestToPromise(request2) {
-      return new Promise((resolve, reject) => {
-        request2.onsuccess = () => resolve(request2.result);
-        request2.onerror = () => reject(request2.error ?? new Error("IndexedDB request failed."));
-      });
-    }
-  };
-
-  // src/data/integrity.ts
-  var asRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
-  var hasOwn = (value, key3) => Object.prototype.hasOwnProperty.call(value, key3);
-  var records = (data, store) => (data[store] ?? []).map(asRecord);
-  var REFERENCE_RELATIONSHIPS = Object.freeze([
-    { name: "habits.tripId→trips.id", fromStore: STORES.habits, fromField: "tripId", toStore: STORES.trips, toField: "id" },
-    { name: "habitCheckIns.tripId→trips.id", fromStore: STORES.habitCheckIns, fromField: "tripId", toStore: STORES.trips, toField: "id" },
-    { name: "habitCheckIns.habitId→habits.id", fromStore: STORES.habitCheckIns, fromField: "habitId", toStore: STORES.habits, toField: "id" },
-    { name: "tripItems.tripId→trips.id", fromStore: STORES.tripItems, fromField: "tripId", toStore: STORES.trips, toField: "id" },
-    { name: "tripItems.itemId→items.id", fromStore: STORES.tripItems, fromField: "itemId", toStore: STORES.items, toField: "id" },
-    { name: "encounters.tripId→trips.id", fromStore: STORES.encounters, fromField: "tripId", toStore: STORES.trips, toField: "id" },
-    { name: "encounters.personId→people.id", fromStore: STORES.encounters, fromField: "personId", toStore: STORES.people, toField: "id" },
-    { name: "itineraryEvents.tripId→trips.id", fromStore: STORES.itineraryEvents, fromField: "tripId", toStore: STORES.trips, toField: "id" },
-    { name: "itineraryEvents.personIds[]→people.id", fromStore: STORES.itineraryEvents, fromField: "personIds", toStore: STORES.people, toField: "id", array: true },
-    {
-      name: "documents.tripId→trips.id",
-      fromStore: STORES.documents,
-      fromField: "tripId",
-      toStore: STORES.trips,
-      toField: "id",
-      optional: true,
-      requiredWhen: (record) => record.reusable === false
-    },
-    { name: "itineraryEvents.documentIds[]→documents.id", fromStore: STORES.itineraryEvents, fromField: "documentIds", toStore: STORES.documents, toField: "id", array: true },
-    { name: "itineraryEvents.expenseIds[]→expenses.id", fromStore: STORES.itineraryEvents, fromField: "expenseIds", toStore: STORES.expenses, toField: "id", array: true },
-    { name: "journalEntries.tripId→trips.id", fromStore: STORES.journalEntries, fromField: "tripId", toStore: STORES.trips, toField: "id" },
-    { name: "placeVisits.tripId→trips.id", fromStore: STORES.placeVisits, fromField: "tripId", toStore: STORES.trips, toField: "id" },
-    { name: "placeVisits.placeId→places.id", fromStore: STORES.placeVisits, fromField: "placeId", toStore: STORES.places, toField: "id" },
-    { name: "tripMoneySettings.tripId→trips.id", fromStore: STORES.tripMoneySettings, fromField: "tripId", toStore: STORES.trips, toField: "id" },
-    { name: "tripWhereabouts.tripId→trips.id", fromStore: STORES.tripWhereabouts, fromField: "tripId", toStore: STORES.trips, toField: "id" },
-    { name: "categoryBudgets.tripId→trips.id", fromStore: STORES.categoryBudgets, fromField: "tripId", toStore: STORES.trips, toField: "id" },
-    { name: "categoryBudgets.categoryId→expenseCategories.id", fromStore: STORES.categoryBudgets, fromField: "categoryId", toStore: STORES.expenseCategories, toField: "id" },
-    { name: "expenses.tripId→trips.id", fromStore: STORES.expenses, fromField: "tripId", toStore: STORES.trips, toField: "id" },
-    { name: "expenses.categoryId→expenseCategories.id", fromStore: STORES.expenses, fromField: "categoryId", toStore: STORES.expenseCategories, toField: "id", optional: true },
-    { name: "payables.tripId→trips.id", fromStore: STORES.payables, fromField: "tripId", toStore: STORES.trips, toField: "id" },
-    { name: "payables.categoryId→expenseCategories.id", fromStore: STORES.payables, fromField: "categoryId", toStore: STORES.expenseCategories, toField: "id", optional: true },
-    { name: "payables.expenseId→expenses.id", fromStore: STORES.payables, fromField: "expenseId", toStore: STORES.expenses, toField: "id", optional: true },
-    { name: "workItems.tripId→trips.id", fromStore: STORES.workItems, fromField: "tripId", toStore: STORES.trips, toField: "id" }
-  ]);
-  var UNIQUE_INTEGRITY_CONSTRAINTS = Object.freeze([
-    { name: "habitCheckIns.habitId+date", store: STORES.habitCheckIns, fields: ["habitId", "date"] },
-    { name: "tripItems.tripId+itemId", store: STORES.tripItems, fields: ["tripId", "itemId"] },
-    { name: "categoryBudgets.tripId+categoryId", store: STORES.categoryBudgets, fields: ["tripId", "categoryId"] }
-  ]);
-  var labelKey = (value) => typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLocaleLowerCase() : "";
-  function analyzeIntegrity(data = {}) {
-    const counts = {};
-    const details = [];
-    const add = (name2, recordId2, value, reason) => {
-      counts[name2] = (counts[name2] ?? 0) + 1;
-      details.push({
-        relationship: name2,
-        recordId: recordId2 ?? null,
-        value,
-        reason
-      });
-    };
-    for (const relationship of REFERENCE_RELATIONSHIPS) {
-      const targets = new Set(
-        records(data, relationship.toStore).map((record) => record[relationship.toField]).filter((value) => value !== void 0 && value !== null)
-      );
-      counts[relationship.name] = 0;
-      for (const record of records(data, relationship.fromStore)) {
-        const raw = record[relationship.fromField];
-        const values = relationship.array ? Array.isArray(raw) ? raw : [] : [raw];
-        for (const value of values) {
-          if (value === void 0 || value === null || value === "") {
-            const required2 = !relationship.optional || relationship.requiredWhen?.(record) === true;
-            if (required2 && !relationship.array) {
-              add(
-                relationship.name,
-                record.id ?? record.tripId,
-                value,
-                "missing-required-reference"
-              );
-            }
-            continue;
-          }
-          if (!targets.has(value)) {
-            add(
-              relationship.name,
-              record.id ?? record.tripId,
-              value,
-              "dangling-reference"
-            );
-          }
-        }
-      }
-    }
-    for (const constraint of UNIQUE_INTEGRITY_CONSTRAINTS) {
-      const seen = /* @__PURE__ */ new Set();
-      counts[constraint.name] = 0;
-      for (const record of records(data, constraint.store)) {
-        const key3 = constraint.fields.map((field) => String(record[field] ?? "")).join("\0");
-        if (seen.has(key3)) {
-          add(constraint.name, record.id, key3, "duplicate-unique-key");
-        }
-        seen.add(key3);
-      }
-    }
-    const checkCanonicalLabels = (name2, source2, keyFor) => {
-      const seen = /* @__PURE__ */ new Set();
-      counts[name2] = 0;
-      for (const record of source2) {
-        const key3 = keyFor(record);
-        if (!key3) {
-          continue;
-        }
-        if (seen.has(key3)) {
-          add(name2, record.id, key3, "duplicate-canonical-label");
-        }
-        seen.add(key3);
-      }
-    };
-    checkCanonicalLabels(
-      "items.canonicalName",
-      records(data, STORES.items),
-      (record) => labelKey(record.name)
-    );
-    checkCanonicalLabels(
-      "expenseCategories.canonicalName",
-      records(data, STORES.expenseCategories),
-      (record) => labelKey(record.name)
-    );
-    checkCanonicalLabels(
-      "documents.scope+canonicalTitle",
-      records(data, STORES.documents),
-      (record) => `${record.reusable === false ? `trip:${String(record.tripId ?? "")}` : "global"}\0${labelKey(record.title)}`
-    );
-    const maps = Object.fromEntries(
-      USER_STORES.map((store) => [
-        store,
-        new Map(
-          records(data, store).map((record) => [
-            record.id ?? record.tripId,
-            record
-          ])
-        )
-      ])
-    );
-    counts["documents.ownership"] = 0;
-    for (const document2 of records(data, STORES.documents)) {
-      if (document2.reusable === false && !document2.tripId) {
-        add(
-          "documents.ownership",
-          document2.id,
-          document2.tripId,
-          "trip-document-missing-tripId"
-        );
-      }
-      if (document2.reusable === true && hasOwn(document2, "tripId")) {
-        add(
-          "documents.ownership",
-          document2.id,
-          document2.tripId,
-          "reusable-document-has-tripId"
-        );
-      }
-    }
-    const moneySettingsTrips = new Set(
-      records(data, STORES.tripMoneySettings).map((record) => record.tripId)
-    );
-    counts["money.canonicalSettings"] = 0;
-    for (const store of [
-      STORES.categoryBudgets,
-      STORES.expenses,
-      STORES.payables
-    ]) {
-      for (const record of records(data, store)) {
-        if (record.tripId && !moneySettingsTrips.has(record.tripId)) {
-          add(
-            "money.canonicalSettings",
-            record.id,
-            record.tripId,
-            "missing-canonical-money-settings"
-          );
-        }
-      }
-    }
-    counts["habitCheckIns.tripConsistency"] = 0;
-    for (const checkIn of records(data, STORES.habitCheckIns)) {
-      const habit = maps[STORES.habits].get(checkIn.habitId);
-      if (habit && habit.tripId !== checkIn.tripId) {
-        add(
-          "habitCheckIns.tripConsistency",
-          checkIn.id,
-          checkIn.habitId,
-          "cross-trip-reference"
-        );
-      }
-    }
-    counts["itineraryEvents.documentTripConsistency"] = 0;
-    counts["itineraryEvents.expenseTripConsistency"] = 0;
-    for (const event of records(data, STORES.itineraryEvents)) {
-      for (const documentId of Array.isArray(event.documentIds) ? event.documentIds : []) {
-        const document2 = maps[STORES.documents].get(documentId);
-        if (document2?.reusable === false && document2.tripId !== event.tripId) {
-          add(
-            "itineraryEvents.documentTripConsistency",
-            event.id,
-            documentId,
-            "cross-trip-reference"
-          );
-        }
-      }
-      for (const expenseId of Array.isArray(event.expenseIds) ? event.expenseIds : []) {
-        const expense2 = maps[STORES.expenses].get(expenseId);
-        if (expense2 && expense2.tripId !== event.tripId) {
-          add(
-            "itineraryEvents.expenseTripConsistency",
-            event.id,
-            expenseId,
-            "cross-trip-reference"
-          );
-        }
-      }
-    }
-    counts["payables.expenseTripConsistency"] = 0;
-    for (const payable of records(data, STORES.payables)) {
-      if (!payable.expenseId) {
-        continue;
-      }
-      const expense2 = maps[STORES.expenses].get(payable.expenseId);
-      if (expense2 && expense2.tripId !== payable.tripId) {
-        add(
-          "payables.expenseTripConsistency",
-          payable.id,
-          payable.expenseId,
-          "cross-trip-reference"
-        );
-      }
-    }
-    const referencedPlaces = new Set(
-      records(data, STORES.placeVisits).map((record) => record.placeId)
-    );
-    counts["places.lifecycle"] = 0;
-    for (const place of records(data, STORES.places)) {
-      if (!referencedPlaces.has(place.id)) {
-        add(
-          "places.lifecycle",
-          place.id,
-          place.id,
-          "orphan-convenience-entity"
-        );
-      }
-    }
-    const referencedCategories = new Set(
-      [
-        ...records(data, STORES.categoryBudgets).map((record) => record.categoryId),
-        ...records(data, STORES.expenses).map((record) => record.categoryId),
-        ...records(data, STORES.payables).map((record) => record.categoryId)
-      ].filter(Boolean)
-    );
-    counts["expenseCategories.lifecycle"] = 0;
-    for (const category of records(data, STORES.expenseCategories)) {
-      if (!referencedCategories.has(category.id)) {
-        add(
-          "expenseCategories.lifecycle",
-          category.id,
-          category.id,
-          "orphan-convenience-entity"
-        );
-      }
-    }
-    return {
-      total: details.length,
-      counts,
-      details
-    };
-  }
-
   // src/domain/graph/codec.ts
   var ContractError = class extends Error {
     constructor(message) {
@@ -1064,12 +344,12 @@
   function joinRevisions(left, right) {
     const entries = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
     for (const entry of revision(right)) entries.set(entry.device, Math.max(entries.get(entry.device) ?? 0, entry.sequence));
-    return revision([...entries].map(([device, sequence]) => ({ device, sequence })));
+    return revision([...entries].map(([device, sequence2]) => ({ device, sequence: sequence2 })));
   }
   function advanceRevision(context, device) {
     const actor = deviceId(device), checked = revision(context);
-    const sequence = (checked.find((entry) => entry.device === actor)?.sequence ?? 0) + 1;
-    return joinRevisions(checked, revision([{ device: actor, sequence }]));
+    const sequence2 = (checked.find((entry) => entry.device === actor)?.sequence ?? 0) + 1;
+    return joinRevisions(checked, revision([{ device: actor, sequence: sequence2 }]));
   }
   function revisionRelation(left, right) {
     const a = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
@@ -1917,6 +1197,19 @@
     return Object.freeze({ records: Object.freeze([...records2].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), links: checked.links });
   }
 
+  // src/domain/graph/settings.ts
+  var DEFAULT_SETTINGS = Object.freeze({ theme: "system", sky: "living", moon: "tithi", defaultCurrency: "INR", shortcut: "things", reader: "lattice", grouping: "on", learning: "off" });
+  var SETTING_KEYS = Object.freeze(Object.keys(DEFAULT_SETTINGS));
+  var choices = { theme: ["system", "light", "dark"], sky: ["living", "simple"], moon: ["tithi", "english"], shortcut: ["things", "people", "journal"], reader: ["lattice", "rules"], grouping: ["on", "off"], learning: ["on", "off"] };
+  function settingValue(key3, value) {
+    member(key3, SETTING_KEYS, "setting");
+    if (key3 !== "defaultCurrency") return member(value, choices[key3], "setting value");
+    const code = currency(value);
+    const display = new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions();
+    if (minorDigits(code) !== 2 || display.minimumFractionDigits !== 2 || display.maximumFractionDigits !== 2) throw new ContractError("The current money screens need a two-decimal default currency.");
+    return code;
+  }
+
   // src/domain/graph/persistence.ts
   var isLive = (value) => !("deleted" in value);
   function recordState(value) {
@@ -1945,15 +1238,6 @@
     if (fields["key"] !== JSON.stringify([checked.from, checked.role]) && fields["key"] !== JSON.stringify([checked.from, checked.role, checked.to])) throw new ContractError("Invalid link slot.");
     return Object.freeze({ ...checked, key: fields["key"], deleted: boolean(fields["deleted"]), ...causal(fields), provenance: provenance(fields["provenance"]) });
   }
-  var SETTING_KEYS = ["theme", "defaultCurrency"];
-  function settingValue(key3, value) {
-    if (key3 === "theme") return member(value, ["system", "light", "dark"], "theme");
-    const code = currency(value);
-    if (minorDigits(code) !== 2) throw new ContractError("The current app's default currency needs two decimal places.");
-    const display = new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions();
-    if (display.minimumFractionDigits !== 2 || display.maximumFractionDigits !== 2) throw new ContractError("The current money screens do not support this default currency.");
-    return code;
-  }
   function graphSetting(value) {
     const fields = object(value, ["key", "value", "stamp", "revision"]), key3 = member(fields["key"], SETTING_KEYS, "setting");
     return Object.freeze({ key: key3, value: settingValue(key3, fields["value"]), ...causal(fields) });
@@ -1972,20 +1256,20 @@
     if (fields["schema"] !== 1) throw new ContractError("Unsupported change event version.");
     const stamp = changeStamp(fields["stamp"]), actor = provenance(fields["actor"]);
     if (actor.device !== stamp.device) throw new ContractError("Event actor and writer differ.");
-    const records2 = deltas(fields["records"], recordState, (item) => item.id), links = deltas(fields["links"], storedLink, (item) => item.key), settings = deltas(fields["settings"], graphSetting, (item) => item.key);
-    if (!records2.length && !links.length && !settings.length) throw new ContractError("An event must change something.");
-    for (const entry of [...records2, ...links, ...settings]) if (JSON.stringify(entry.after.stamp) !== JSON.stringify(stamp)) throw new ContractError("An event's writes must share its stamp.");
-    return Object.freeze({ id: recordId(fields["id"]), schema: 1, stamp, actor, records: records2, links, settings });
+    const records2 = deltas(fields["records"], recordState, (item) => item.id), links = deltas(fields["links"], storedLink, (item) => item.key), settings2 = deltas(fields["settings"], graphSetting, (item) => item.key);
+    if (!records2.length && !links.length && !settings2.length) throw new ContractError("An event must change something.");
+    for (const entry of [...records2, ...links, ...settings2]) if (JSON.stringify(entry.after.stamp) !== JSON.stringify(stamp)) throw new ContractError("An event's writes must share its stamp.");
+    return Object.freeze({ id: recordId(fields["id"]), schema: 1, stamp, actor, records: records2, links, settings: settings2 });
   }
   function distinct(keys) {
     if (new Set(keys).size !== keys.length) throw new ContractError("Duplicate persisted identity.");
   }
   function graphSnapshot(value) {
     const fields = object(value, ["records", "links", "settings", "events"]);
-    const records2 = list(fields["records"], recordState, 1e5), links = list(fields["links"], storedLink, 5e5), settings = list(fields["settings"], graphSetting, SETTING_KEYS.length), events = list(fields["events"], changeEvent, 2e4);
+    const records2 = list(fields["records"], recordState, 1e5), links = list(fields["links"], storedLink, 5e5), settings2 = list(fields["settings"], graphSetting, SETTING_KEYS.length), events = list(fields["events"], changeEvent, 2e4);
     distinct(records2.map((item) => item.id));
     distinct(links.map((item) => item.key));
-    distinct(settings.map((item) => item.key));
+    distinct(settings2.map((item) => item.key));
     distinct(events.map((item) => item.id));
     const live = records2.filter(isLive), byId = new Map(live.map((item) => [item.id, item]));
     for (const link2 of links.filter((item) => !item.deleted)) {
@@ -1994,7 +1278,759 @@
     }
     recordGraph({ records: live, links: links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to })) });
     const ordered = (items, key3) => Object.freeze([...items].sort((a, b) => key3(a) < key3(b) ? -1 : key3(a) > key3(b) ? 1 : 0));
-    return Object.freeze({ records: ordered(records2, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings, (item) => item.key), events: ordered(events, (item) => item.id) });
+    return Object.freeze({ records: ordered(records2, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings2, (item) => item.key), events: ordered(events, (item) => item.id) });
+  }
+
+  // src/domain/graph/changes.ts
+  var dependency = {
+    record: (id2) => `record:${id2}`,
+    owner: (id2) => `owner:${id2}`,
+    kind: (kind) => `kind:${kind}`,
+    from: (id2) => `from:${id2}`,
+    to: (id2) => `to:${id2}`,
+    setting: (key3) => `setting:${key3}`
+  };
+  function changeDependencies(event) {
+    const keys = /* @__PURE__ */ new Set();
+    for (const { before, after } of event.records) {
+      keys.add(dependency.record(after.id));
+      for (const state of [before, after]) if (state && isLive(state)) {
+        keys.add(dependency.kind(state.kind));
+        if (state.owner) keys.add(dependency.owner(state.owner));
+      }
+    }
+    for (const { before, after } of event.links) for (const link2 of [before, after]) if (link2) {
+      keys.add(dependency.from(link2.from));
+      keys.add(dependency.to(link2.to));
+    }
+    for (const { after } of event.settings) keys.add(dependency.setting(after.key));
+    return Object.freeze([...keys].sort());
+  }
+
+  // src/data/database.ts
+  function transactionCompletion(transaction, failureMessage, abortMessage) {
+    return new Promise((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error(failureMessage));
+      transaction.onabort = () => reject(transaction.error ?? new Error(abortMessage));
+    });
+  }
+  async function abortTransactionAndDrain(transaction, completed) {
+    try {
+      transaction.abort();
+    } catch {
+    }
+    try {
+      await completed;
+    } catch {
+    }
+  }
+  function deepFreeze(value) {
+    if (value && typeof value === "object" && !Object.isFrozen(value)) {
+      Object.freeze(value);
+      for (const inner of Object.values(value)) deepFreeze(inner);
+    }
+    return value;
+  }
+  var CACHE_CHANNEL = STORAGE.channel;
+  var AppDatabase = class {
+    constructor() {
+      this.db = null;
+      /**
+       * Reads are remembered until a write touches their store, so a screen that
+       * refreshes after one change reads only what changed. Other tabs are told
+       * about every write, so their memory never goes stale.
+       */
+      this.reads = /* @__PURE__ */ new Map();
+      /** Counts writes (here or in another tab), so "has anything changed since…" is one comparison. */
+      this.changes = 0;
+      this.listeners = /* @__PURE__ */ new Set();
+    }
+    get generation() {
+      this.listenForOtherTabs();
+      return this.changes;
+    }
+    onChange(listener) {
+      this.listenForOtherTabs();
+      this.listeners.add(listener);
+      return () => this.listeners.delete(listener);
+    }
+    /** Publish only after commit, with the changed graph identities and query ranges. */
+    graphCommitted(event) {
+      this.listenForOtherTabs();
+      if (!event) {
+        this.forget("all");
+        return;
+      }
+      const stores = [STORAGE.graph.events];
+      if (event.records.length) stores.push(STORAGE.graph.records);
+      if (event.links.length) stores.push(STORAGE.graph.links);
+      if (event.settings.length) stores.push(STORAGE.graph.settings);
+      this.forget(stores, true, changeDependencies(event));
+    }
+    remembered(store, key3, read3) {
+      this.listenForOtherTabs();
+      const id2 = `${store}\0${key3}`;
+      let pending = this.reads.get(id2);
+      if (!pending) {
+        pending = read3().then(deepFreeze);
+        this.reads.set(id2, pending);
+        pending.catch(() => {
+          if (this.reads.get(id2) === pending) this.reads.delete(id2);
+        });
+      }
+      return pending;
+    }
+    forget(stores, tell = true, dependencies) {
+      this.changes += 1;
+      const names = stores === "all" ? null : new Set(stores);
+      for (const id2 of [...this.reads.keys()]) {
+        if (!names || names.has(id2.slice(0, id2.indexOf("\0")))) this.reads.delete(id2);
+      }
+      for (const listener of this.listeners) {
+        try {
+          listener(names ? [...names] : "all", dependencies);
+        } catch {
+        }
+      }
+      if (tell) {
+        try {
+          this.channel?.postMessage(dependencies && names ? { type: "graph", stores: [...names], dependencies } : names ? [...names] : "all");
+        } catch {
+        }
+      }
+    }
+    listenForOtherTabs() {
+      if (this.channel !== void 0) return;
+      this.channel = null;
+      if (typeof window === "undefined" || typeof BroadcastChannel !== "function") return;
+      try {
+        this.channel = new BroadcastChannel(CACHE_CHANNEL);
+        this.channel.onmessage = (event) => {
+          const data = event.data;
+          if (typeof data === "object" && data !== null && "type" in data && data.type === "graph" && "stores" in data && "dependencies" in data && Array.isArray(data.stores) && data.stores.every((name2) => typeof name2 === "string") && Array.isArray(data.dependencies) && data.dependencies.length <= 2e5 && data.dependencies.every((key3) => typeof key3 === "string")) {
+            this.forget(data.stores, false, data.dependencies);
+          } else this.forget(Array.isArray(data) && data.every((name2) => typeof name2 === "string") ? data : "all", false);
+        };
+      } catch {
+        this.channel = null;
+      }
+    }
+    /** Runs a write, then forgets what it may have changed, whether it succeeded or not. */
+    async writing(stores, write2) {
+      try {
+        return await write2();
+      } finally {
+        this.forget(stores);
+      }
+    }
+    async open() {
+      if (this.db) {
+        return this.db;
+      }
+      this.db = await new Promise((resolve, reject) => {
+        const request2 = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+        request2.onupgradeneeded = () => {
+          const transaction = request2.transaction;
+          if (!transaction) {
+            throw new Error("IndexedDB upgrade transaction is unavailable.");
+          }
+          ensureCurrentSchema(request2.result, transaction);
+        };
+        request2.onsuccess = () => {
+          const database = request2.result;
+          database.onversionchange = () => {
+            database.close();
+            if (this.db === database) {
+              this.db = null;
+            }
+            this.forget("all", false);
+          };
+          resolve(database);
+        };
+        request2.onerror = () => reject(request2.error ?? new Error("IndexedDB failed to open."));
+        request2.onblocked = () => reject(new Error("IndexedDB upgrade is blocked by another open tab."));
+      });
+      return this.db;
+    }
+    close() {
+      this.db?.close();
+      this.db = null;
+      this.forget("all", false);
+    }
+    async getAll(storeName) {
+      const records2 = await this.remembered(storeName, "*", async () => {
+        const database = await this.open();
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).getAll();
+        return await this.requestToPromise(request2);
+      });
+      return records2.slice();
+    }
+    async getRecord(storeName, key3) {
+      const read3 = async () => {
+        const database = await this.open();
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).get(key3);
+        return await this.requestToPromise(request2);
+      };
+      return typeof key3 === "string" || typeof key3 === "number" ? this.remembered(storeName, `=${typeof key3}:${key3}`, read3) : read3();
+    }
+    async getAllFromIndex(storeName, indexName, query2) {
+      const read3 = async () => {
+        const database = await this.open();
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).index(indexName).getAll(query2);
+        return await this.requestToPromise(request2);
+      };
+      const records2 = typeof query2 === "string" || typeof query2 === "number" ? await this.remembered(storeName, `${indexName}:${typeof query2}:${query2}`, read3) : await read3();
+      return records2.slice();
+    }
+    async putRecord(storeName, record) {
+      return this.writing([storeName], async () => {
+        const database = await this.open();
+        return this.requestToPromise(
+          database.transaction(storeName, "readwrite").objectStore(storeName).put(record)
+        );
+      });
+    }
+    /**
+     * Puts a record that belongs to a journey only while the journey is there, in one transaction, so it can
+     * never outlive it. Whether it was kept.
+     */
+    async putIfTripExists(storeName, record, tripId) {
+      return this.writing([STORES.trips, storeName], async () => {
+        const database = await this.open();
+        const transaction = database.transaction([STORES.trips, storeName], "readwrite");
+        const completed = transactionCompletion(
+          transaction,
+          "IndexedDB transaction failed.",
+          "IndexedDB transaction was aborted."
+        );
+        let kept2 = false;
+        const trip = transaction.objectStore(STORES.trips).get(tripId);
+        trip.onsuccess = () => {
+          if (trip.result === void 0) return;
+          transaction.objectStore(storeName).put(record);
+          kept2 = true;
+        };
+        await completed;
+        return kept2;
+      });
+    }
+    async deleteRecord(storeName, key3) {
+      await this.writing([storeName], async () => {
+        const database = await this.open();
+        await this.requestToPromise(
+          database.transaction(storeName, "readwrite").objectStore(storeName).delete(key3)
+        );
+      });
+    }
+    async writeAtomically(operations) {
+      if (operations.length === 0) {
+        return;
+      }
+      await this.writing(operations.map((operation) => operation.storeName), () => this.writeAtomicallyNow(operations));
+    }
+    async writeAtomicallyNow(operations) {
+      const database = await this.open();
+      const storeNames = [
+        ...new Set(operations.map((operation) => operation.storeName))
+      ];
+      const transaction = database.transaction(storeNames, "readwrite");
+      const completed = transactionCompletion(
+        transaction,
+        "IndexedDB transaction failed.",
+        "IndexedDB transaction was aborted."
+      );
+      try {
+        for (const operation of operations) {
+          const store = transaction.objectStore(operation.storeName);
+          if (operation.kind === "put") {
+            store.put(operation.record);
+          } else {
+            store.delete(operation.key);
+          }
+        }
+      } catch (error) {
+        await abortTransactionAndDrain(transaction, completed);
+        throw error;
+      }
+      await completed;
+    }
+    async replaceUserDataAtomically(dataByStore, metaRecords = []) {
+      return this.writing("all", () => this.replaceUserDataAtomicallyNow(dataByStore, metaRecords));
+    }
+    async replaceUserDataAtomicallyNow(dataByStore, metaRecords = []) {
+      const userStores = Object.keys(dataByStore);
+      const storeNames = [
+        .../* @__PURE__ */ new Set([
+          ...userStores,
+          ...metaRecords.length > 0 ? [STORES.appMeta] : []
+        ])
+      ];
+      const database = await this.open();
+      const transaction = database.transaction(storeNames, "readwrite");
+      const completed = transactionCompletion(
+        transaction,
+        "Restore transaction failed.",
+        "Restore transaction was aborted."
+      );
+      try {
+        for (const storeName of userStores) {
+          const store = transaction.objectStore(storeName);
+          store.clear();
+          for (const record of dataByStore[storeName] ?? []) {
+            store.put(record);
+          }
+        }
+        if (metaRecords.length > 0) {
+          const meta = transaction.objectStore(STORES.appMeta);
+          for (const record of metaRecords) {
+            meta.put(record);
+          }
+        }
+      } catch (error) {
+        await abortTransactionAndDrain(transaction, completed);
+        throw error;
+      }
+      await completed;
+    }
+    async deleteTripAggregate(tripId) {
+      return this.writing("all", () => this.deleteTripAggregateNow(tripId));
+    }
+    async deleteTripAggregateNow(tripId) {
+      const database = await this.open();
+      const transaction = database.transaction(
+        [...TRIP_AGGREGATE_STORES],
+        "readwrite"
+      );
+      const completed = transactionCompletion(
+        transaction,
+        "Trip aggregate deletion failed.",
+        "Trip aggregate deletion was aborted."
+      );
+      const deleteIndexedRecords = (storeName) => new Promise((resolve, reject) => {
+        const request2 = transaction.objectStore(storeName).index("byTripId").openCursor(tripId);
+        request2.onerror = () => reject(
+          request2.error ?? new Error(`Failed to delete trip-owned records from ${storeName}.`)
+        );
+        request2.onsuccess = () => {
+          const cursor = request2.result;
+          if (!cursor) {
+            resolve();
+            return;
+          }
+          cursor.delete();
+          cursor.continue();
+        };
+      });
+      const indexedDeletes = TRIP_SCOPED_INDEX_STORES.map(
+        (storeName) => deleteIndexedRecords(storeName)
+      );
+      try {
+        transaction.objectStore(STORES.tripMoneySettings).delete(tripId);
+        transaction.objectStore(STORES.tripWhereabouts).delete(tripId);
+        transaction.objectStore(STORES.trips).delete(tripId);
+        await Promise.all([completed, ...indexedDeletes]);
+      } catch (error) {
+        await abortTransactionAndDrain(transaction, completed);
+        throw error;
+      }
+    }
+    async savePlaceVisitLifecycle(visit, newPlace, oldPlaceId) {
+      return this.writing([STORES.places, STORES.placeVisits], () => this.savePlaceVisitLifecycleNow(visit, newPlace, oldPlaceId));
+    }
+    async savePlaceVisitLifecycleNow(visit, newPlace, oldPlaceId) {
+      const database = await this.open();
+      const transaction = database.transaction(
+        [STORES.places, STORES.placeVisits],
+        "readwrite"
+      );
+      const completed = transactionCompletion(
+        transaction,
+        "Place visit transaction failed.",
+        "Place visit transaction was aborted."
+      );
+      const visitStore = transaction.objectStore(STORES.placeVisits);
+      const placeStore = transaction.objectStore(STORES.places);
+      try {
+        if (newPlace) {
+          placeStore.put(newPlace);
+        }
+        visitStore.put(visit);
+        if (oldPlaceId && oldPlaceId !== visit.placeId) {
+          const count2 = visitStore.index("byPlaceId").count(oldPlaceId);
+          count2.onsuccess = () => {
+            if (count2.result === 0) {
+              placeStore.delete(oldPlaceId);
+            }
+          };
+          count2.onerror = () => {
+            try {
+              transaction.abort();
+            } catch {
+            }
+          };
+        }
+        await completed;
+      } catch (error) {
+        await abortTransactionAndDrain(transaction, completed);
+        throw error;
+      }
+    }
+    async deletePlaceVisitLifecycle(visit) {
+      return this.writing([STORES.places, STORES.placeVisits], () => this.deletePlaceVisitLifecycleNow(visit));
+    }
+    async deletePlaceVisitLifecycleNow(visit) {
+      const database = await this.open();
+      const transaction = database.transaction(
+        [STORES.places, STORES.placeVisits],
+        "readwrite"
+      );
+      const completed = transactionCompletion(
+        transaction,
+        "Place visit deletion failed.",
+        "Place visit deletion was aborted."
+      );
+      const visitStore = transaction.objectStore(STORES.placeVisits);
+      const placeStore = transaction.objectStore(STORES.places);
+      try {
+        visitStore.delete(visit.id);
+        const count2 = visitStore.index("byPlaceId").count(visit.placeId);
+        count2.onsuccess = () => {
+          if (count2.result === 0) {
+            placeStore.delete(visit.placeId);
+          }
+        };
+        count2.onerror = () => {
+          try {
+            transaction.abort();
+          } catch {
+          }
+        };
+        await completed;
+      } catch (error) {
+        await abortTransactionAndDrain(transaction, completed);
+        throw error;
+      }
+    }
+    async setMeta(key3, value) {
+      await this.putRecord(STORES.appMeta, {
+        key: key3,
+        value,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    }
+    async getMeta(key3) {
+      const record = await this.getRecord(STORES.appMeta, key3);
+      return record?.value;
+    }
+    async healthCheck() {
+      return this.writing([STORES.appMeta], () => this.healthCheckNow());
+    }
+    async healthCheckNow() {
+      const database = await this.open();
+      const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const key3 = `${STORAGE.healthPrefix}${marker}`;
+      const transaction = database.transaction(STORES.appMeta, "readwrite");
+      const store = transaction.objectStore(STORES.appMeta);
+      return new Promise((resolve, reject) => {
+        let matched = false;
+        transaction.oncomplete = () => resolve(matched);
+        transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB health check failed."));
+        transaction.onabort = () => reject(
+          transaction.error ?? new Error("IndexedDB health check was aborted.")
+        );
+        store.put({ key: key3, value: marker, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+        const read3 = store.get(key3);
+        read3.onsuccess = () => {
+          const result = read3.result;
+          matched = result?.value === marker;
+          store.delete(key3);
+        };
+        read3.onerror = () => {
+          try {
+            transaction.abort();
+          } catch {
+          }
+        };
+      });
+    }
+    requestToPromise(request2) {
+      return new Promise((resolve, reject) => {
+        request2.onsuccess = () => resolve(request2.result);
+        request2.onerror = () => reject(request2.error ?? new Error("IndexedDB request failed."));
+      });
+    }
+  };
+
+  // src/data/integrity.ts
+  var asRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+  var hasOwn = (value, key3) => Object.prototype.hasOwnProperty.call(value, key3);
+  var records = (data, store) => (data[store] ?? []).map(asRecord);
+  var REFERENCE_RELATIONSHIPS = Object.freeze([
+    { name: "habits.tripId→trips.id", fromStore: STORES.habits, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "habitCheckIns.tripId→trips.id", fromStore: STORES.habitCheckIns, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "habitCheckIns.habitId→habits.id", fromStore: STORES.habitCheckIns, fromField: "habitId", toStore: STORES.habits, toField: "id" },
+    { name: "tripItems.tripId→trips.id", fromStore: STORES.tripItems, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "tripItems.itemId→items.id", fromStore: STORES.tripItems, fromField: "itemId", toStore: STORES.items, toField: "id" },
+    { name: "encounters.tripId→trips.id", fromStore: STORES.encounters, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "encounters.personId→people.id", fromStore: STORES.encounters, fromField: "personId", toStore: STORES.people, toField: "id" },
+    { name: "itineraryEvents.tripId→trips.id", fromStore: STORES.itineraryEvents, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "itineraryEvents.personIds[]→people.id", fromStore: STORES.itineraryEvents, fromField: "personIds", toStore: STORES.people, toField: "id", array: true },
+    {
+      name: "documents.tripId→trips.id",
+      fromStore: STORES.documents,
+      fromField: "tripId",
+      toStore: STORES.trips,
+      toField: "id",
+      optional: true,
+      requiredWhen: (record) => record.reusable === false
+    },
+    { name: "itineraryEvents.documentIds[]→documents.id", fromStore: STORES.itineraryEvents, fromField: "documentIds", toStore: STORES.documents, toField: "id", array: true },
+    { name: "itineraryEvents.expenseIds[]→expenses.id", fromStore: STORES.itineraryEvents, fromField: "expenseIds", toStore: STORES.expenses, toField: "id", array: true },
+    { name: "journalEntries.tripId→trips.id", fromStore: STORES.journalEntries, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "placeVisits.tripId→trips.id", fromStore: STORES.placeVisits, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "placeVisits.placeId→places.id", fromStore: STORES.placeVisits, fromField: "placeId", toStore: STORES.places, toField: "id" },
+    { name: "tripMoneySettings.tripId→trips.id", fromStore: STORES.tripMoneySettings, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "tripWhereabouts.tripId→trips.id", fromStore: STORES.tripWhereabouts, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "categoryBudgets.tripId→trips.id", fromStore: STORES.categoryBudgets, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "categoryBudgets.categoryId→expenseCategories.id", fromStore: STORES.categoryBudgets, fromField: "categoryId", toStore: STORES.expenseCategories, toField: "id" },
+    { name: "expenses.tripId→trips.id", fromStore: STORES.expenses, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "expenses.categoryId→expenseCategories.id", fromStore: STORES.expenses, fromField: "categoryId", toStore: STORES.expenseCategories, toField: "id", optional: true },
+    { name: "payables.tripId→trips.id", fromStore: STORES.payables, fromField: "tripId", toStore: STORES.trips, toField: "id" },
+    { name: "payables.categoryId→expenseCategories.id", fromStore: STORES.payables, fromField: "categoryId", toStore: STORES.expenseCategories, toField: "id", optional: true },
+    { name: "payables.expenseId→expenses.id", fromStore: STORES.payables, fromField: "expenseId", toStore: STORES.expenses, toField: "id", optional: true },
+    { name: "workItems.tripId→trips.id", fromStore: STORES.workItems, fromField: "tripId", toStore: STORES.trips, toField: "id" }
+  ]);
+  var UNIQUE_INTEGRITY_CONSTRAINTS = Object.freeze([
+    { name: "habitCheckIns.habitId+date", store: STORES.habitCheckIns, fields: ["habitId", "date"] },
+    { name: "tripItems.tripId+itemId", store: STORES.tripItems, fields: ["tripId", "itemId"] },
+    { name: "categoryBudgets.tripId+categoryId", store: STORES.categoryBudgets, fields: ["tripId", "categoryId"] }
+  ]);
+  var labelKey = (value) => typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLocaleLowerCase() : "";
+  function analyzeIntegrity(data = {}) {
+    const counts = {};
+    const details = [];
+    const add = (name2, recordId2, value, reason) => {
+      counts[name2] = (counts[name2] ?? 0) + 1;
+      details.push({
+        relationship: name2,
+        recordId: recordId2 ?? null,
+        value,
+        reason
+      });
+    };
+    for (const relationship of REFERENCE_RELATIONSHIPS) {
+      const targets = new Set(
+        records(data, relationship.toStore).map((record) => record[relationship.toField]).filter((value) => value !== void 0 && value !== null)
+      );
+      counts[relationship.name] = 0;
+      for (const record of records(data, relationship.fromStore)) {
+        const raw = record[relationship.fromField];
+        const values = relationship.array ? Array.isArray(raw) ? raw : [] : [raw];
+        for (const value of values) {
+          if (value === void 0 || value === null || value === "") {
+            const required2 = !relationship.optional || relationship.requiredWhen?.(record) === true;
+            if (required2 && !relationship.array) {
+              add(
+                relationship.name,
+                record.id ?? record.tripId,
+                value,
+                "missing-required-reference"
+              );
+            }
+            continue;
+          }
+          if (!targets.has(value)) {
+            add(
+              relationship.name,
+              record.id ?? record.tripId,
+              value,
+              "dangling-reference"
+            );
+          }
+        }
+      }
+    }
+    for (const constraint of UNIQUE_INTEGRITY_CONSTRAINTS) {
+      const seen = /* @__PURE__ */ new Set();
+      counts[constraint.name] = 0;
+      for (const record of records(data, constraint.store)) {
+        const key3 = constraint.fields.map((field) => String(record[field] ?? "")).join("\0");
+        if (seen.has(key3)) {
+          add(constraint.name, record.id, key3, "duplicate-unique-key");
+        }
+        seen.add(key3);
+      }
+    }
+    const checkCanonicalLabels = (name2, source2, keyFor) => {
+      const seen = /* @__PURE__ */ new Set();
+      counts[name2] = 0;
+      for (const record of source2) {
+        const key3 = keyFor(record);
+        if (!key3) {
+          continue;
+        }
+        if (seen.has(key3)) {
+          add(name2, record.id, key3, "duplicate-canonical-label");
+        }
+        seen.add(key3);
+      }
+    };
+    checkCanonicalLabels(
+      "items.canonicalName",
+      records(data, STORES.items),
+      (record) => labelKey(record.name)
+    );
+    checkCanonicalLabels(
+      "expenseCategories.canonicalName",
+      records(data, STORES.expenseCategories),
+      (record) => labelKey(record.name)
+    );
+    checkCanonicalLabels(
+      "documents.scope+canonicalTitle",
+      records(data, STORES.documents),
+      (record) => `${record.reusable === false ? `trip:${String(record.tripId ?? "")}` : "global"}\0${labelKey(record.title)}`
+    );
+    const maps = Object.fromEntries(
+      USER_STORES.map((store) => [
+        store,
+        new Map(
+          records(data, store).map((record) => [
+            record.id ?? record.tripId,
+            record
+          ])
+        )
+      ])
+    );
+    counts["documents.ownership"] = 0;
+    for (const document2 of records(data, STORES.documents)) {
+      if (document2.reusable === false && !document2.tripId) {
+        add(
+          "documents.ownership",
+          document2.id,
+          document2.tripId,
+          "trip-document-missing-tripId"
+        );
+      }
+      if (document2.reusable === true && hasOwn(document2, "tripId")) {
+        add(
+          "documents.ownership",
+          document2.id,
+          document2.tripId,
+          "reusable-document-has-tripId"
+        );
+      }
+    }
+    const moneySettingsTrips = new Set(
+      records(data, STORES.tripMoneySettings).map((record) => record.tripId)
+    );
+    counts["money.canonicalSettings"] = 0;
+    for (const store of [
+      STORES.categoryBudgets,
+      STORES.expenses,
+      STORES.payables
+    ]) {
+      for (const record of records(data, store)) {
+        if (record.tripId && !moneySettingsTrips.has(record.tripId)) {
+          add(
+            "money.canonicalSettings",
+            record.id,
+            record.tripId,
+            "missing-canonical-money-settings"
+          );
+        }
+      }
+    }
+    counts["habitCheckIns.tripConsistency"] = 0;
+    for (const checkIn of records(data, STORES.habitCheckIns)) {
+      const habit = maps[STORES.habits].get(checkIn.habitId);
+      if (habit && habit.tripId !== checkIn.tripId) {
+        add(
+          "habitCheckIns.tripConsistency",
+          checkIn.id,
+          checkIn.habitId,
+          "cross-trip-reference"
+        );
+      }
+    }
+    counts["itineraryEvents.documentTripConsistency"] = 0;
+    counts["itineraryEvents.expenseTripConsistency"] = 0;
+    for (const event of records(data, STORES.itineraryEvents)) {
+      for (const documentId of Array.isArray(event.documentIds) ? event.documentIds : []) {
+        const document2 = maps[STORES.documents].get(documentId);
+        if (document2?.reusable === false && document2.tripId !== event.tripId) {
+          add(
+            "itineraryEvents.documentTripConsistency",
+            event.id,
+            documentId,
+            "cross-trip-reference"
+          );
+        }
+      }
+      for (const expenseId of Array.isArray(event.expenseIds) ? event.expenseIds : []) {
+        const expense2 = maps[STORES.expenses].get(expenseId);
+        if (expense2 && expense2.tripId !== event.tripId) {
+          add(
+            "itineraryEvents.expenseTripConsistency",
+            event.id,
+            expenseId,
+            "cross-trip-reference"
+          );
+        }
+      }
+    }
+    counts["payables.expenseTripConsistency"] = 0;
+    for (const payable of records(data, STORES.payables)) {
+      if (!payable.expenseId) {
+        continue;
+      }
+      const expense2 = maps[STORES.expenses].get(payable.expenseId);
+      if (expense2 && expense2.tripId !== payable.tripId) {
+        add(
+          "payables.expenseTripConsistency",
+          payable.id,
+          payable.expenseId,
+          "cross-trip-reference"
+        );
+      }
+    }
+    const referencedPlaces = new Set(
+      records(data, STORES.placeVisits).map((record) => record.placeId)
+    );
+    counts["places.lifecycle"] = 0;
+    for (const place of records(data, STORES.places)) {
+      if (!referencedPlaces.has(place.id)) {
+        add(
+          "places.lifecycle",
+          place.id,
+          place.id,
+          "orphan-convenience-entity"
+        );
+      }
+    }
+    const referencedCategories = new Set(
+      [
+        ...records(data, STORES.categoryBudgets).map((record) => record.categoryId),
+        ...records(data, STORES.expenses).map((record) => record.categoryId),
+        ...records(data, STORES.payables).map((record) => record.categoryId)
+      ].filter(Boolean)
+    );
+    counts["expenseCategories.lifecycle"] = 0;
+    for (const category of records(data, STORES.expenseCategories)) {
+      if (!referencedCategories.has(category.id)) {
+        add(
+          "expenseCategories.lifecycle",
+          category.id,
+          category.id,
+          "orphan-convenience-entity"
+        );
+      }
+    }
+    return {
+      total: details.length,
+      counts,
+      details
+    };
   }
 
   // src/domain/graph/actions.ts
@@ -2049,8 +2085,8 @@
     for (const raw of arrays(fields["expect"], (raw2) => object(raw2, ["id", "revision"]))) {
       const id2 = recordId(raw["id"]), expected = raw["revision"] === null ? null : revision(raw["revision"]);
       if (expectations.has(id2)) throw new ContractError("Duplicate action precondition.");
-      const current = all.get(id2);
-      if (expected === null ? current !== void 0 : !current || revisionRelation(current.revision, expected) !== "equal") throw new StaleGraphAction();
+      const current2 = all.get(id2);
+      if (expected === null ? current2 !== void 0 : !current2 || revisionRelation(current2.revision, expected) !== "equal") throw new StaleGraphAction();
       expectations.set(id2, expected);
     }
     const requireExpected = (id2) => {
@@ -2117,49 +2153,204 @@
       const changed2 = !previous || !isLive(previous) || !same([previous.kind, previous.owner, previous.inbox, previous.data], [item.kind, item.owner, item.inbox, item.data]);
       if (changed2 || sourcesChanged.has(item.id)) records2.set(item.id, graphRecord({ ...item, stamp: context.stamp, revision: advanceRevision(previous?.revision ?? [], actor.device) }));
     }
-    const settings = new Map(before.settings.map((item) => [item.key, item])), settingKeys = /* @__PURE__ */ new Set();
+    const settings2 = new Map(before.settings.map((item) => [item.key, item])), settingKeys = /* @__PURE__ */ new Set();
     for (const raw of arrays(fields["settings"], (raw2) => object(raw2, ["key", "value", "expected"]))) {
       const candidate = graphSetting({ key: raw["key"], value: raw["value"], stamp: context.stamp, revision: advanceRevision([], actor.device) });
       if (settingKeys.has(candidate.key)) throw new ContractError("Duplicate setting change.");
       settingKeys.add(candidate.key);
-      const previous = settings.get(candidate.key), expected = raw["expected"] === null ? null : revision(raw["expected"]);
+      const previous = settings2.get(candidate.key), expected = raw["expected"] === null ? null : revision(raw["expected"]);
       if (expected === null ? previous !== void 0 : !previous || revisionRelation(previous.revision, expected) !== "equal") throw new StaleGraphAction();
-      if (previous?.value !== candidate.value) settings.set(candidate.key, graphSetting({ ...candidate, revision: advanceRevision(previous?.revision ?? [], actor.device) }));
+      if (previous?.value !== candidate.value) settings2.set(candidate.key, graphSetting({ ...candidate, revision: advanceRevision(previous?.revision ?? [], actor.device) }));
     }
-    return finish(before, [...records2.values()], [...links.values()], [...settings.values()], context);
+    return finish(before, [...records2.values()], [...links.values()], [...settings2.values()], context);
   }
-  function finish(before, records2, links, settings, context) {
+  function finish(before, records2, links, settings2, context) {
     const diff = (old, next, key3) => {
       const byKey = new Map(old.map((item) => [key3(item), item]));
       return next.filter((item) => !same(item, byKey.get(key3(item)))).map((after) => ({ before: byKey.get(key3(after)) ?? null, after }));
     };
-    const changes = { records: diff(before.records, records2, (item) => item.id), links: diff(before.links, links, (item) => item.key), settings: diff(before.settings, settings, (item) => item.key) };
+    const changes = { records: diff(before.records, records2, (item) => item.id), links: diff(before.links, links, (item) => item.key), settings: diff(before.settings, settings2, (item) => item.key) };
     if (!changes.records.length && !changes.links.length && !changes.settings.length) return Object.freeze({ snapshot: before });
     const event = changeEvent({ id: context.id, schema: 1, stamp: context.stamp, actor: context.actor, ...changes });
-    return Object.freeze({ snapshot: graphSnapshot({ records: records2, links, settings, events: [...before.events, event] }), event });
+    return Object.freeze({ snapshot: graphSnapshot({ records: records2, links, settings: settings2, events: [...before.events, event] }), event });
   }
   function planGraphUndo(input, eventId, context) {
     const before = graphSnapshot(input), original = before.events.find((event) => event.id === recordId(eventId));
     if (!original) throw new ContractError("This change is no longer available to undo.");
     if (before.events.some((event) => event.id === context.id)) throw new ContractError("An action id cannot be reused.");
-    const records2 = new Map(before.records.map((item) => [item.id, item])), links = new Map(before.links.map((item) => [item.key, item])), settings = new Map(before.settings.map((item) => [item.key, item]));
+    const records2 = new Map(before.records.map((item) => [item.id, item])), links = new Map(before.links.map((item) => [item.key, item])), settings2 = new Map(before.settings.map((item) => [item.key, item]));
     for (const delta of original.records) {
-      const current = records2.get(delta.after.id);
-      if (!same(current, delta.after)) throw new StaleGraphAction();
+      const current2 = records2.get(delta.after.id);
+      if (!same(current2, delta.after)) throw new StaleGraphAction();
       const target = delta.before ?? { id: delta.after.id, deleted: true };
-      records2.set(delta.after.id, recordState({ ...target, stamp: context.stamp, revision: advanceRevision(current.revision, context.actor.device) }));
+      records2.set(delta.after.id, recordState({ ...target, stamp: context.stamp, revision: advanceRevision(current2.revision, context.actor.device) }));
     }
     for (const delta of original.links) {
-      const current = links.get(delta.after.key);
-      if (!same(current, delta.after)) throw new StaleGraphAction();
-      links.set(delta.after.key, storedLink({ ...delta.before ?? { ...delta.after, deleted: true }, stamp: context.stamp, revision: advanceRevision(current.revision, context.actor.device) }));
+      const current2 = links.get(delta.after.key);
+      if (!same(current2, delta.after)) throw new StaleGraphAction();
+      links.set(delta.after.key, storedLink({ ...delta.before ?? { ...delta.after, deleted: true }, stamp: context.stamp, revision: advanceRevision(current2.revision, context.actor.device) }));
     }
     for (const delta of original.settings) {
-      const current = settings.get(delta.after.key);
-      if (!same(current, delta.after)) throw new StaleGraphAction();
-      settings.set(delta.after.key, graphSetting({ ...delta.before ?? { ...delta.after, value: delta.after.key === "theme" ? "system" : "INR" }, stamp: context.stamp, revision: advanceRevision(current.revision, context.actor.device) }));
+      const current2 = settings2.get(delta.after.key);
+      if (!same(current2, delta.after)) throw new StaleGraphAction();
+      settings2.set(delta.after.key, graphSetting({ ...delta.before ?? { ...delta.after, value: DEFAULT_SETTINGS[delta.after.key] }, stamp: context.stamp, revision: advanceRevision(current2.revision, context.actor.device) }));
     }
-    return finish(before, [...records2.values()], [...links.values()], [...settings.values()], context);
+    return finish(before, [...records2.values()], [...links.values()], [...settings2.values()], context);
+  }
+
+  // src/data/graph-reads.ts
+  var GRAPH_READ_LIMITS = Object.freeze({ records: 1e4, links: 5e4, requests: 1e5 });
+  var sorted = (items, key3) => Object.freeze([...items].sort((a, b) => key3(a).localeCompare(key3(b), "en")));
+  function read(database, start, finish2) {
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction([GRAPH_STORES.records, GRAPH_STORES.links], "readonly");
+      let pending = 0, requests = 0, result, failure;
+      const abort = (error) => {
+        failure = error;
+        try {
+          transaction.abort();
+        } catch {
+          reject(error);
+        }
+      };
+      transaction.oncomplete = () => resolve(result);
+      transaction.onabort = () => reject(failure ?? transaction.error ?? new Error("The graph read was aborted."));
+      const enqueue = (request2, receive) => {
+        if (++requests > GRAPH_READ_LIMITS.requests) throw new ContractError("The graph read exceeds its request limit.");
+        pending++;
+        request2.onsuccess = () => {
+          try {
+            receive(request2.result);
+            if (--pending === 0) result = finish2();
+          } catch (error) {
+            abort(error);
+          }
+        };
+      };
+      try {
+        start(transaction, enqueue);
+      } catch (error) {
+        abort(error);
+      }
+    });
+  }
+  function rows(value, maximum) {
+    if (value.length > maximum) throw new ContractError("The graph read exceeds its size limit.");
+  }
+  function readRecords(database, query2) {
+    if (query2.kind !== void 0) member(query2.kind, KINDS, "record kind");
+    if (query2.owner !== void 0) recordId(query2.owner);
+    if (query2.kind === void 0 && query2.owner === void 0) throw new ContractError("A record query needs a kind or owner.");
+    const dependencies = /* @__PURE__ */ new Set([query2.owner ? dependency.owner(query2.owner) : dependency.kind(query2.kind)]);
+    let result = [];
+    return read(database, (transaction, enqueue) => {
+      const store = transaction.objectStore(GRAPH_STORES.records);
+      const index = query2.owner ? query2.kind ? "ownerKind" : "owner" : "kind";
+      const key3 = query2.owner && query2.kind ? [query2.owner, query2.kind] : query2.owner ?? query2.kind;
+      enqueue(store.index(index).getAll(key3, GRAPH_READ_LIMITS.records + 1), (raw) => {
+        rows(raw, GRAPH_READ_LIMITS.records);
+        result = sorted(raw.map(recordState).filter(isLive), (item) => item.id);
+      });
+    }, () => ({ value: result, dependencies }));
+  }
+  function readRelated(database, id2, role) {
+    recordId(id2);
+    if (role !== void 0) member(role, ROLE_NAMES, "link role");
+    const dependencies = /* @__PURE__ */ new Set([dependency.record(id2), dependency.owner(id2), dependency.from(id2), dependency.to(id2)]);
+    let record, owned = [], incoming = [], outgoing = [];
+    return read(database, (transaction, enqueue) => {
+      const records2 = transaction.objectStore(GRAPH_STORES.records), links = transaction.objectStore(GRAPH_STORES.links);
+      enqueue(records2.get(id2), (raw) => {
+        if (raw !== void 0) {
+          const state = recordState(raw);
+          if (isLive(state)) record = state;
+        }
+      });
+      enqueue(records2.index("owner").getAll(id2, GRAPH_READ_LIMITS.records + 1), (raw) => {
+        rows(raw, GRAPH_READ_LIMITS.records);
+        owned = sorted(raw.map(recordState).filter(isLive), (item) => item.id);
+      });
+      for (const direction of ["from", "to"]) enqueue(links.index(role ? `${direction}Role` : direction).getAll(role ? [id2, role] : id2, GRAPH_READ_LIMITS.links + 1), (raw) => {
+        rows(raw, GRAPH_READ_LIMITS.links);
+        const result = sorted(raw.map(storedLink).filter((item) => !item.deleted), (item) => item.key);
+        if (direction === "from") outgoing = result;
+        else incoming = result;
+      });
+    }, () => ({ value: Object.freeze({ record, owned, incoming, outgoing }), dependencies }));
+  }
+  function readJourney(database, id2) {
+    recordId(id2);
+    const dependencies = /* @__PURE__ */ new Set(), records2 = /* @__PURE__ */ new Map(), links = /* @__PURE__ */ new Map();
+    const requested = /* @__PURE__ */ new Set(), scope = /* @__PURE__ */ new Set();
+    return read(database, (transaction, enqueue) => {
+      const recordStore = transaction.objectStore(GRAPH_STORES.records), linkStore = transaction.objectStore(GRAPH_STORES.links);
+      const includeLinks = (raw) => {
+        rows(raw, GRAPH_READ_LIMITS.links);
+        for (const value of raw) {
+          const link2 = storedLink(value);
+          if (link2.deleted) continue;
+          links.set(link2.key, link2);
+          if (links.size > GRAPH_READ_LIMITS.links) throw new ContractError("The journey has too many relationships to open together.");
+          load(recordId(link2.from));
+          load(recordId(link2.to));
+        }
+      };
+      const include = (record) => {
+        if (records2.has(record.id)) return;
+        records2.set(record.id, record);
+        if (records2.size > GRAPH_READ_LIMITS.records) throw new ContractError("The journey has too many referenced records to open together.");
+        dependencies.add(dependency.record(record.id));
+        dependencies.add(dependency.from(record.id));
+        if (record.owner) load(record.owner);
+        if (record.kind === "carried") load(record.data.thing);
+        enqueue(linkStore.index("from").getAll(record.id, GRAPH_READ_LIMITS.links + 1), includeLinks);
+      };
+      const descend = (record) => {
+        if (scope.has(record.id)) return;
+        scope.add(record.id);
+        dependencies.add(dependency.owner(record.id));
+        dependencies.add(dependency.to(record.id));
+        enqueue(recordStore.index("owner").getAll(record.id, GRAPH_READ_LIMITS.records + 1), (raw) => {
+          rows(raw, GRAPH_READ_LIMITS.records);
+          for (const value of raw) {
+            const state = recordState(value);
+            if (isLive(state)) {
+              requested.add(state.id);
+              include(state);
+              descend(state);
+            }
+          }
+        });
+        enqueue(linkStore.index("to").getAll(record.id, GRAPH_READ_LIMITS.links + 1), includeLinks);
+      };
+      const load = (key3) => {
+        if (requested.has(key3)) return;
+        requested.add(key3);
+        dependencies.add(dependency.record(key3));
+        if (requested.size > GRAPH_READ_LIMITS.records) throw new ContractError("The journey reference closure is too large.");
+        enqueue(recordStore.get(key3), (raw) => {
+          if (raw === void 0) return;
+          const record = recordState(raw);
+          if (!isLive(record)) return;
+          if (key3 === id2 && record.kind !== "journey") throw new ContractError("This record is not a journey.");
+          include(record);
+          if (key3 === id2) descend(record);
+        });
+      };
+      load(id2);
+    }, () => {
+      for (const link2 of links.values()) {
+        const source2 = records2.get(link2.from);
+        if (!source2 || link2.key !== linkKey(link2, source2)) throw new ContractError("A live link has an invalid slot.");
+      }
+      recordGraph({ records: [...records2.values()], links: [...links.values()].map(({ from, role, to }) => ({ from, role, to })) });
+      return { value: Object.freeze({
+        journey: records2.get(id2),
+        owned: Object.freeze([...scope].filter((key3) => key3 !== id2).sort()),
+        records: sorted(records2.values(), (item) => item.id),
+        links: sorted(links.values(), (item) => item.key)
+      }), dependencies };
+    });
   }
 
   // src/data/graph-store.ts
@@ -2173,7 +2364,7 @@
   }
   function snapshotTransaction(database, names, mode, decide2) {
     return new Promise((resolve, reject) => {
-      const transaction = database.transaction([...names], mode), rows2 = {};
+      const transaction = database.transaction([...names], mode), rows3 = {};
       let remaining = names.length, result, failure;
       transaction.oncomplete = () => resolve(result);
       transaction.onabort = () => reject(failure ?? transaction.error ?? new Error("The database transaction was aborted."));
@@ -2189,9 +2380,9 @@
         for (const name2 of names) {
           const request2 = transaction.objectStore(name2).getAll();
           request2.onsuccess = () => {
-            rows2[name2] = request2.result;
+            rows3[name2] = request2.result;
             if (--remaining === 0) try {
-              result = decide2(rows2, transaction);
+              result = decide2(rows3, transaction);
             } catch (error) {
               abort(error);
             }
@@ -2202,16 +2393,16 @@
       }
     });
   }
-  function snapshotFromRows(rows2) {
+  function snapshotFromRows(rows3) {
     return graphSnapshot({
-      records: rows2[GRAPH_STORES.records],
-      links: rows2[GRAPH_STORES.links],
-      events: rows2[GRAPH_STORES.events],
-      settings: rows2[GRAPH_STORES.settings]?.filter((row) => !(typeof row === "object" && row !== null && "key" in row && row.key === STORAGE.installation))
+      records: rows3[GRAPH_STORES.records],
+      links: rows3[GRAPH_STORES.links],
+      events: rows3[GRAPH_STORES.events],
+      settings: rows3[GRAPH_STORES.settings]?.filter((row) => !(typeof row === "object" && row !== null && "key" in row && row.key === STORAGE.installation))
     });
   }
-  function installationFromRows(rows2) {
-    const value = rows2[GRAPH_STORES.settings]?.find((row) => typeof row === "object" && row !== null && "key" in row && row.key === STORAGE.installation);
+  function installationFromRows(rows3) {
+    const value = rows3[GRAPH_STORES.settings]?.find((row) => typeof row === "object" && row !== null && "key" in row && row.key === STORAGE.installation);
     return value === void 0 ? void 0 : installation(value);
   }
   async function withGraphLock(work) {
@@ -2228,10 +2419,44 @@
   var GraphRepository = class {
     constructor(database) {
       this.database = database;
-      this.settingReads = /* @__PURE__ */ new Map();
-      database.onChange((stores) => {
-        if (stores === "all" || stores.includes(GRAPH_STORES.settings)) this.settingReads.clear();
+      this.reads = /* @__PURE__ */ new Map();
+      database.onChange((stores, changed2) => {
+        if (stores !== "all" && !stores.some((store) => GRAPH_STORE_NAMES.includes(store))) return;
+        for (const [key3, entry] of this.reads) {
+          if (stores === "all" || !changed2 || !entry.dependencies || changed2.some((name2) => entry.dependencies.has(name2))) this.reads.delete(key3);
+        }
       });
+    }
+    remembered(key3, read3) {
+      const old = this.reads.get(key3);
+      if (old) {
+        this.reads.delete(key3);
+        this.reads.set(key3, old);
+        return old.promise;
+      }
+      const entry = { promise: this.database.open().then(read3).then((result) => {
+        entry.dependencies = result.dependencies;
+        return result.value;
+      }) };
+      this.reads.set(key3, entry);
+      if (this.reads.size > 64) this.reads.delete(this.reads.keys().next().value);
+      entry.promise.catch(() => {
+        if (this.reads.get(key3) === entry) this.reads.delete(key3);
+      });
+      return entry.promise;
+    }
+    /** Graph-only coherent snapshots; the feature cutover consumes these in later phases. */
+    journey(id2) {
+      return this.remembered(`journey:${id2}`, (database) => readJourney(database, id2));
+    }
+    byKind(kind) {
+      return this.remembered(`kind:${kind}`, (database) => readRecords(database, { kind }));
+    }
+    owned(owner, kind) {
+      return this.remembered(`owned:${owner}:${kind ?? "*"}`, (database) => readRecords(database, { owner, ...kind ? { kind } : {} }));
+    }
+    related(id2, role) {
+      return this.remembered(`related:${id2}:${role ?? "*"}`, (database) => readRelated(database, id2, role));
     }
     async snapshot() {
       return snapshotTransaction(await this.database.open(), GRAPH_STORE_NAMES, "readonly", snapshotFromRows);
@@ -2240,31 +2465,31 @@
       const saved = await this.snapshot();
       return recordGraph({ records: saved.records.filter(isLive), links: saved.links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to })) });
     }
-    /** One coherent graph view. The full reference snapshot is bounded; feature indexes can narrow it later. */
-    async related(id2) {
-      const view3 = await this.view();
-      return Object.freeze({
-        record: view3.records.find((item) => item.id === id2),
-        owned: Object.freeze(view3.records.filter((item) => item.owner === id2)),
-        incoming: Object.freeze(view3.links.filter((item) => item.to === id2)),
-        outgoing: Object.freeze(view3.links.filter((item) => item.from === id2))
-      });
-    }
-    async getSetting(key3) {
+    getSetting(key3) {
       member(key3, SETTING_KEYS, "setting");
-      let pending = this.settingReads.get(key3);
-      if (!pending) {
-        pending = this.database.open().then((database) => snapshotTransaction(database, [GRAPH_STORES.settings], "readonly", (rows2) => {
-          const raw = rows2[GRAPH_STORES.settings]?.find((row) => typeof row === "object" && row !== null && "key" in row && row.key === key3);
-          return raw === void 0 ? key3 === "theme" ? "system" : "INR" : graphSetting(raw).value;
-        }));
-        this.settingReads.set(key3, pending);
-        const current = pending;
-        pending.catch(() => {
-          if (this.settingReads.get(key3) === current) this.settingReads.delete(key3);
-        });
-      }
-      return pending;
+      return this.remembered(`setting:${key3}`, (database) => new Promise((resolve, reject) => {
+        const transaction = database.transaction(GRAPH_STORES.settings, "readonly"), request2 = transaction.objectStore(GRAPH_STORES.settings).get(key3);
+        let value, failure;
+        request2.onsuccess = () => {
+          try {
+            value = request2.result === void 0 ? DEFAULT_SETTINGS[key3] : graphSetting(request2.result).value;
+          } catch (error) {
+            failure = error;
+            transaction.abort();
+          }
+        };
+        transaction.oncomplete = () => resolve({ value, dependencies: /* @__PURE__ */ new Set([dependency.setting(key3)]) });
+        transaction.onabort = () => reject(failure ?? transaction.error ?? new Error("Reading the setting failed."));
+      }));
+    }
+    preferences() {
+      return this.remembered("preferences", async (database) => ({
+        value: await snapshotTransaction(database, [GRAPH_STORES.settings], "readonly", (rows3) => {
+          const settings2 = rows3[GRAPH_STORES.settings].filter((row) => !(typeof row === "object" && row !== null && "key" in row && row.key === STORAGE.installation)).map(graphSetting);
+          return Object.freeze({ ...DEFAULT_SETTINGS, ...Object.fromEntries(settings2.map(({ key: key3, value }) => [key3, value])) });
+        }),
+        dependencies: new Set(SETTING_KEYS.map(dependency.setting))
+      }));
     }
     async setSetting(key3, value) {
       await this.write((snapshot, context) => planGraphAction(snapshot, { settings: [{ key: key3, value, expected: snapshot.settings.find((item) => item.key === key3)?.revision ?? null }] }, context));
@@ -2280,8 +2505,8 @@
       const id2 = uuid7(), freshDevice = uuid7();
       return withGraphLock(async () => {
         const database = await this.database.open();
-        const result = await snapshotTransaction(database, GRAPH_STORE_NAMES, "readwrite", (rows2, transaction) => {
-          const before = snapshotFromRows(rows2), local = installationFromRows(rows2) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
+        const result = await snapshotTransaction(database, GRAPH_STORE_NAMES, "readwrite", (rows3, transaction) => {
+          const before = snapshotFromRows(rows3), local = installationFromRows(rows3) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
           const now2 = Date.now(), stamp = tickClock(local.device, now2, local.clock, latestStamp(before));
           const context = { id: id2, stamp, at: recordedInstant({ milliseconds: now2, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), actor: { source: "user", device: local.device } };
           const next = plan(before, context);
@@ -2293,7 +2518,7 @@
           transaction.objectStore(GRAPH_STORES.settings).put(installation({ ...local, clock: stamp, generation: local.generation + 1 }));
           return next;
         });
-        if (result.event) this.database.graphCommitted();
+        if (result.event) this.database.graphCommitted(result.event);
         return result;
       });
     }
@@ -2561,16 +2786,16 @@
       const record = await this.database.getRecord(STORES.tripMoneySettings, tripId);
       return record === void 0 ? void 0 : PersistedRecordAdapters.toDomain(STORES.tripMoneySettings, record);
     }
-    async save(settings) {
+    async save(settings2) {
       await this.database.putRecord(
         STORES.tripMoneySettings,
-        PersistedRecordAdapters.toPersisted(STORES.tripMoneySettings, settings)
+        PersistedRecordAdapters.toPersisted(STORES.tripMoneySettings, settings2)
       );
     }
-    commitMoneyRecord(storeName, record, settings, category) {
+    commitMoneyRecord(storeName, record, settings2, category) {
       const operations = [];
-      if (settings) {
-        operations.push(persistedPut(STORES.tripMoneySettings, settings));
+      if (settings2) {
+        operations.push(persistedPut(STORES.tripMoneySettings, settings2));
       }
       if (category) {
         operations.push(persistedPut(STORES.expenseCategories, category));
@@ -2578,24 +2803,24 @@
       operations.push(persistedPut(storeName, record));
       return this.database.writeAtomically(operations);
     }
-    saveExpense(settings, category, expense2) {
-      return this.commitMoneyRecord(STORES.expenses, expense2, settings, category);
+    saveExpense(settings2, category, expense2) {
+      return this.commitMoneyRecord(STORES.expenses, expense2, settings2, category);
     }
-    saveCategoryBudget(settings, category, budget) {
+    saveCategoryBudget(settings2, category, budget) {
       return this.commitMoneyRecord(
         STORES.categoryBudgets,
         budget,
-        settings,
+        settings2,
         category
       );
     }
-    savePayable(settings, category, payable) {
-      return this.commitMoneyRecord(STORES.payables, payable, settings, category);
+    savePayable(settings2, category, payable) {
+      return this.commitMoneyRecord(STORES.payables, payable, settings2, category);
     }
-    savePaidExpense(settings, payable, expense2) {
+    savePaidExpense(settings2, payable, expense2) {
       const operations = [];
-      if (settings) {
-        operations.push(persistedPut(STORES.tripMoneySettings, settings));
+      if (settings2) {
+        operations.push(persistedPut(STORES.tripMoneySettings, settings2));
       }
       operations.push(
         persistedPut(STORES.payables, payable),
@@ -2692,6 +2917,15 @@
       this.database = database;
       this.lastExport = null;
       this.graph = new GraphRepository(database);
+    }
+    preferences() {
+      return this.graph.preferences();
+    }
+    getPreference(key3) {
+      return this.graph.getSetting(key3);
+    }
+    setPreference(key3, value) {
+      return this.graph.setSetting(key3, value);
     }
     async getDefaultCurrency() {
       return this.graph.getSetting("defaultCurrency");
@@ -3024,9 +3258,9 @@
       return (await this.exportSnapshot()).data;
     }
     async exportSnapshot() {
-      return snapshotTransaction(await this.database.open(), [...USER_STORES, ...GRAPH_STORE_NAMES], "readonly", (rows2) => ({
-        data: Object.fromEntries(USER_STORES.map((name2) => [name2, rows2[name2]])),
-        graph: snapshotFromRows(rows2)
+      return snapshotTransaction(await this.database.open(), [...USER_STORES, ...GRAPH_STORE_NAMES], "readonly", (rows3) => ({
+        data: Object.fromEntries(USER_STORES.map((name2) => [name2, rows3[name2]])),
+        graph: snapshotFromRows(rows3)
       }));
     }
     async summary() {
@@ -3616,7 +3850,7 @@
   function selectMoneySummary(snapshot, now2, timeZone2 = Temporal.systemTimeZone()) {
     if (snapshot.moneyCatalog)
       return snapshot.moneyCatalog;
-    const settings = snapshot.moneySettings ?? {
+    const settings2 = snapshot.moneySettings ?? {
       tripId: snapshot.tripId,
       currency: snapshot.defaultCurrency || "INR",
       createdAt: now2.toISOString(),
@@ -3665,21 +3899,21 @@
     const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
     return {
       tripId: snapshot.tripId,
-      settings,
+      settings: settings2,
       expenses,
       payables,
       categories: [...snapshot.expenseCategories].sort((a, b) => byText(a.name, b.name)),
       categorySummaries,
       categoryManagement,
       uncategorizedActual,
-      currencyLocked: settings.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0,
+      currencyLocked: settings2.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0,
       summary: {
         actual,
         allocated: sum(snapshot.categoryBudgets.map((budget) => budget.amount)),
         spentToday: sum(snapshot.expenses.filter((expense2) => expense2.occurredOn === today).map((expense2) => expense2.amount)),
         payableCount: outstandingPayables.length,
         payableAmount: sum(outstandingPayables.map((payable) => payable.amount ?? 0)),
-        ...settings.budgetAmount !== void 0 ? { planned: settings.budgetAmount, remaining: settings.budgetAmount - actual } : {}
+        ...settings2.budgetAmount !== void 0 ? { planned: settings2.budgetAmount, remaining: settings2.budgetAmount - actual } : {}
       }
     };
   }
@@ -4553,8 +4787,8 @@
     const { place, land } = known;
     const where = place ? `${place.latitude},${place.longitude},${place.source},${place.timeZone},${place.seenAt ?? ""}` : "";
     const memo2 = `${trip.id}|${trip.timeZone ?? ""}|${trip.endDate}|${phase}|${Math.floor(now2.getTime() / 6e4)}|${where}|${land ? JSON.stringify(land) : ""}`;
-    const remembered5 = memo2 ? skies.get(memo2) : void 0;
-    if (remembered5) return remembered5;
+    const remembered3 = memo2 ? skies.get(memo2) : void 0;
+    if (remembered3) return remembered3;
     const sky = computeSky(trip, now2, phase, known);
     if (memo2) {
       skies.set(memo2, sky);
@@ -5232,11 +5466,11 @@
     return key3.length > 2 && key3.endsWith("h") ? key3.slice(0, -1) : key3;
   }
   var skeleton = (key3) => key3.charAt(0) + key3.slice(1).replace(/[aeiou]/g, "");
-  var rows = [new Int32Array(32), new Int32Array(32), new Int32Array(32)];
+  var rows2 = [new Int32Array(32), new Int32Array(32), new Int32Array(32)];
   function slipDistance(a, b, most = 2) {
     if (Math.abs(a.length - b.length) > most) return most + 1;
-    if (rows[0].length <= b.length) rows = [new Int32Array(b.length + 1), new Int32Array(b.length + 1), new Int32Array(b.length + 1)];
-    let [twoBack, above, row] = rows;
+    if (rows2[0].length <= b.length) rows2 = [new Int32Array(b.length + 1), new Int32Array(b.length + 1), new Int32Array(b.length + 1)];
+    let [twoBack, above, row] = rows2;
     for (let j = 0; j <= b.length; j += 1) above[j] = j;
     for (let i = 1; i <= a.length; i += 1) {
       row[0] = i;
@@ -7132,10 +7366,10 @@
   var COST = { known: 0.5, describing: 0.5, describingThing: 0.6, unknown: 1, unknownMore: 0.5 };
   function splitThings(words2, knowledge) {
     const stretches = [];
-    let current = { words: [] };
+    let current2 = { words: [] };
     const close = () => {
-      if (current.words.length) stretches.push(current);
-      current = { words: [] };
+      if (current2.words.length) stretches.push(current2);
+      current2 = { words: [] };
     };
     for (let at = 0; at < words2.length; at += 1) {
       const written = words2[at] ?? "";
@@ -7144,12 +7378,12 @@
       const roles2 = grammarOf(lower);
       if (count2 !== void 0 && words2[at + 1] && !grammarOf((words2[at + 1] ?? "").toLowerCase()).length) {
         close();
-        if (lower !== "a" && lower !== "an") current.quantity = count2;
+        if (lower !== "a" && lower !== "an") current2.quantity = count2;
         continue;
       }
       const after = /^x(\d{1,3})$/.exec(lower);
       if (after?.[1]) {
-        current.quantity = Number(after[1]);
+        current2.quantity = Number(after[1]);
         close();
         continue;
       }
@@ -7161,7 +7395,7 @@
         close();
         continue;
       }
-      current.words.push(written);
+      current2.words.push(written);
     }
     close();
     const things = [];
@@ -7259,8 +7493,8 @@
       const entry = groups2.get(name2) ?? { examples: [], yours: [] };
       groups2.set(name2, { ...entry, examples: [...entry.examples, ...examples] });
     }
-    const remembered5 = memo(2e3);
-    const groupFor = (name2) => remembered5(name2.toLowerCase(), () => {
+    const remembered3 = memo(2e3);
+    const groupFor = (name2) => remembered3(name2.toLowerCase(), () => {
       const words2 = wordsOf(name2);
       let guess;
       const score = (byMeaning) => [...groups2.entries()].map(([group, { examples, yours: own }]) => {
@@ -7376,17 +7610,17 @@
     });
     const tree = new BkTree();
     for (const word of vocabulary) tree.add(word);
-    const sorted = [...vocabulary].sort();
+    const sorted2 = [...vocabulary].sort();
     const beginning = (start) => {
       let low = 0;
-      let high = sorted.length;
+      let high = sorted2.length;
       while (low < high) {
         const mid = low + high >> 1;
-        if ((sorted[mid] ?? "") < start) low = mid + 1;
+        if ((sorted2[mid] ?? "") < start) low = mid + 1;
         else high = mid;
       }
       const words2 = [];
-      for (let at = low; at < sorted.length && sorted[at]?.startsWith(start); at += 1) words2.push(sorted[at] ?? "");
+      for (let at = low; at < sorted2.length && sorted2[at]?.startsWith(start); at += 1) words2.push(sorted2[at] ?? "");
       return words2;
     };
     for (const word of vocabulary) {
@@ -7401,8 +7635,8 @@
       const bones = skeleton(key3);
       if (bones.replace(/[aeiou]/g, "").length >= 3) bySkeleton.set(bones, [...bySkeleton.get(bones) ?? [], word]);
     }
-    const remembered5 = memo(2e3);
-    const meets = (word) => remembered5(word, () => {
+    const remembered3 = memo(2e3);
+    const meets = (word) => remembered3(word, () => {
       const found2 = /* @__PURE__ */ new Map();
       const offer = (other, level, cost) => {
         const best = found2.get(other);
@@ -7952,23 +8186,23 @@
   }
   function spokenNumber(tokens, from) {
     let total = 0;
-    let current = 0;
+    let current2 = 0;
     let to = from;
     while (to < tokens.length) {
       const word = tokens[to]?.lower ?? "";
       const unit = NUMBER_WORDS[word];
       const scale = NUMBER_SCALES[word];
-      if (unit !== void 0) current += unit;
-      else if (scale !== void 0 && (current || total)) {
-        total += (current || 1) * scale;
-        current = 0;
+      if (unit !== void 0) current2 += unit;
+      else if (scale !== void 0 && (current2 || total)) {
+        total += (current2 || 1) * scale;
+        current2 = 0;
       } else if (word === "and" && to > from) {
         to += 1;
         continue;
       } else break;
       to += 1;
     }
-    const value = total + current;
+    const value = total + current2;
     return value > 0 && to > from && tokens[to - 1]?.lower !== "and" ? { value, to } : void 0;
   }
   function amountSize(value) {
@@ -8529,8 +8763,8 @@
     const byKind = /* @__PURE__ */ new Map();
     for (const best of paths) {
       if (!best) continue;
-      const current = byKind.get(best.frame.kind);
-      if (!current || best.cost < current.cost) byKind.set(best.frame.kind, best);
+      const current2 = byKind.get(best.frame.kind);
+      if (!current2 || best.cost < current2.cost) byKind.set(best.frame.kind, best);
     }
     const scores = [...byKind.entries()].map(([kind, best]) => ({ kind, best, score: -best.cost / temperature }));
     const total = scores.reduce((sum2, entry) => logAdd(sum2, entry.score), -Infinity);
@@ -8890,9 +9124,9 @@
     return text2.toLowerCase().replace(/[’]/g, "'").split(/[^\p{L}\p{N}'₹$€£¥]+/u).filter(Boolean).map((word) => /\d/.test(word) ? "#" : DAYS.has(word) ? "@" : word).join(" ");
   }
   function rememberCorrections(corrections) {
-    const remembered5 = /* @__PURE__ */ new Map();
-    for (const { text: text2, kind } of corrections) if (isKind(kind)) remembered5.set(lineShape(text2), kind);
-    return remembered5;
+    const remembered3 = /* @__PURE__ */ new Map();
+    for (const { text: text2, kind } of corrections) if (isKind(kind)) remembered3.set(lineShape(text2), kind);
+    return remembered3;
   }
 
   // src/application/reading/ask.ts
@@ -9992,10 +10226,10 @@
     }
   };
   var PackingService = class {
-    constructor(itemRepository, tripItemRepository, grouping) {
+    constructor(itemRepository, tripItemRepository, grouping2) {
       this.itemRepository = itemRepository;
       this.tripItemRepository = tripItemRepository;
-      this.grouping = grouping;
+      this.grouping = grouping2;
     }
     getTripItem(id2) {
       return this.tripItemRepository.get(id2);
@@ -10048,8 +10282,8 @@
     /** Brings over everything from another trip, with its quantities, as fresh "to pack" items. */
     async copyFromTrip(tripId, sourceTripId) {
       if (tripId === sourceTripId) return 0;
-      const [source2, current] = await Promise.all([this.tripItemRepository.listForTrip(sourceTripId), this.tripItemRepository.listForTrip(tripId)]);
-      const onTrip = new Set(current.map((tripItem) => tripItem.itemId));
+      const [source2, current2] = await Promise.all([this.tripItemRepository.listForTrip(sourceTripId), this.tripItemRepository.listForTrip(tripId)]);
+      const onTrip = new Set(current2.map((tripItem) => tripItem.itemId));
       const chosen = source2.filter((tripItem) => !tripItem.acquiredDuringTrip && !onTrip.has(tripItem.itemId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       const times = stamps(chosen.length);
       const additions = chosen.map((tripItem, index) => Records.patch(
@@ -10320,10 +10554,10 @@
     }
   };
   var ItemLibraryService = class {
-    constructor(items, tripItems, grouping) {
+    constructor(items, tripItems, grouping2) {
       this.items = items;
       this.tripItems = tripItems;
-      this.grouping = grouping;
+      this.grouping = grouping2;
     }
     /** Every thing you keep, with its group: the examples new things are grouped by. */
     examples() {
@@ -10333,10 +10567,10 @@
       const [items, tripItems] = await Promise.all([this.items.list(), this.tripItems.list()]);
       const usage = /* @__PURE__ */ new Map();
       tripItems.forEach((entry) => {
-        const current = usage.get(entry.itemId) ?? { trips: /* @__PURE__ */ new Set(), references: 0 };
-        current.trips.add(entry.tripId);
-        current.references += 1;
-        usage.set(entry.itemId, current);
+        const current2 = usage.get(entry.itemId) ?? { trips: /* @__PURE__ */ new Set(), references: 0 };
+        current2.trips.add(entry.tripId);
+        current2.references += 1;
+        usage.set(entry.itemId, current2);
       });
       return items.map((item) => {
         const itemUsage = usage.get(item.id);
@@ -11647,8 +11881,17 @@
     }
   };
   var SettingsService = class {
-    constructor(settings) {
-      this.settings = settings;
+    constructor(settings2) {
+      this.settings = settings2;
+    }
+    preferences() {
+      return this.settings.preferences();
+    }
+    getPreference(key3) {
+      return this.settings.getPreference(key3);
+    }
+    setPreference(key3, value) {
+      return this.settings.setPreference(key3, value);
     }
     getTheme() {
       return this.settings.getTheme();
@@ -11739,10 +11982,10 @@
     return (hash >>> 0).toString(16).padStart(8, "0");
   }
   var SafetyNetService = class {
-    constructor(backups, checkpoints, settings, changes) {
+    constructor(backups, checkpoints, settings2, changes) {
       this.backups = backups;
       this.checkpoints = checkpoints;
-      this.settings = settings;
+      this.settings = settings2;
       this.changes = changes;
     }
     async capture(now2 = /* @__PURE__ */ new Date()) {
@@ -12017,8 +12260,8 @@
         }
         case "expense":
           if (intent.budget) {
-            const { settings } = await this.money.catalog(trip.id, now2);
-            await this.money.saveSettings(trip.id, { currency: settings.currency, budgetAmount: intent.amount ?? 0 });
+            const { settings: settings2 } = await this.money.catalog(trip.id, now2);
+            await this.money.saveSettings(trip.id, { currency: settings2.currency, budgetAmount: intent.amount ?? 0 });
             return { kind: "expense", label: "Budget set", tripId: trip.id };
           }
           if (intent.planned) {
@@ -12585,8 +12828,8 @@
       this.mediaQuery?.addEventListener("change", this.handleSystemThemeChange);
       this.applyThemePreference(this.preference);
     }
-    setThemePreference(preference, persist = true) {
-      this.preference = this.normalizeThemePreference(preference);
+    setThemePreference(preference2, persist = true) {
+      this.preference = this.normalizeThemePreference(preference2);
       if (persist)
         this.write(THEME_STORAGE_KEY, this.preference);
       this.applyThemePreference(this.preference);
@@ -12599,8 +12842,8 @@
     themePreference() {
       return this.preference;
     }
-    applyThemePreference(preference) {
-      const dark = preference === "dark" || preference === "system" && this.systemPrefersDark();
+    applyThemePreference(preference2) {
+      const dark = preference2 === "dark" || preference2 === "system" && this.systemPrefersDark();
       const theme = dark ? "dark" : "light";
       document.documentElement.dataset.theme = theme;
       document.documentElement.style.colorScheme = dark ? "dark" : "light";
@@ -12643,6 +12886,42 @@
   };
   var kernel = new PresentationKernel();
 
+  // src/presentation/preferences.ts
+  var PREFERENCES_EVENT = "ayana:preferences";
+  var current = DEFAULT_SETTINGS;
+  var settings;
+  var grouping;
+  var sequence = 0;
+  function preference(key3) {
+    return current[key3];
+  }
+  async function refresh() {
+    const request2 = ++sequence;
+    const next = await settings.preferences();
+    if (request2 !== sequence) return;
+    const changed2 = JSON.stringify(current) !== JSON.stringify(next);
+    current = next;
+    grouping.configure({ automatic: next.grouping === "on" });
+    kernel.setThemePreference(next.theme);
+    if (changed2) window.dispatchEvent(new CustomEvent(PREFERENCES_EVENT));
+  }
+  async function initializePreferences(service, things) {
+    settings = service;
+    grouping = things;
+    service.onChange(() => {
+      void refresh().catch(() => void 0);
+    });
+    try {
+      await refresh();
+    } catch {
+    }
+  }
+  async function writePreference(key3, value) {
+    if (!settings) throw new Error("Settings have not finished loading.");
+    await settings.setPreference(key3, value);
+    await refresh();
+  }
+
   // src/presentation/dom.ts
   var SafeHtml = class {
     constructor(value) {
@@ -12679,30 +12958,30 @@
   var motionQuery;
   var keyOf = (node3) => node3 instanceof Element ? node3.getAttribute("data-key") : null;
   var sameKind = (a, b) => a.nodeType === b.nodeType && (!(a instanceof Element) || b instanceof Element && a.tagName === b.tagName);
-  function patchAttributes(current, next) {
-    for (const { name: name2 } of [...current.attributes]) {
-      if (!next.hasAttribute(name2) && !name2.startsWith("data-live-") && !(name2 === "open" && current.hasAttribute("data-keep-open"))) current.removeAttribute(name2);
+  function patchAttributes(current2, next) {
+    for (const { name: name2 } of [...current2.attributes]) {
+      if (!next.hasAttribute(name2) && !name2.startsWith("data-live-") && !(name2 === "open" && current2.hasAttribute("data-keep-open"))) current2.removeAttribute(name2);
     }
     for (const { name: name2, value } of [...next.attributes]) {
-      if (name2 === "open" && current.hasAttribute("data-keep-open")) continue;
-      if (current.getAttribute(name2) !== value) current.setAttribute(name2, value);
+      if (name2 === "open" && current2.hasAttribute("data-keep-open")) continue;
+      if (current2.getAttribute(name2) !== value) current2.setAttribute(name2, value);
     }
-    if (current instanceof HTMLInputElement && next instanceof HTMLInputElement) {
-      if (document.activeElement !== current && current.value !== next.value) current.value = next.value;
-      if (current.checked !== next.checked) current.checked = next.checked;
+    if (current2 instanceof HTMLInputElement && next instanceof HTMLInputElement) {
+      if (document.activeElement !== current2 && current2.value !== next.value) current2.value = next.value;
+      if (current2.checked !== next.checked) current2.checked = next.checked;
     }
-    if (current instanceof HTMLTextAreaElement && next instanceof HTMLTextAreaElement && document.activeElement !== current) {
-      current.value = next.value;
+    if (current2 instanceof HTMLTextAreaElement && next instanceof HTMLTextAreaElement && document.activeElement !== current2) {
+      current2.value = next.value;
     }
   }
-  function patchNode(current, next) {
-    if (current.nodeType === Node.TEXT_NODE || current.nodeType === Node.COMMENT_NODE) {
-      if (current.nodeValue !== next.nodeValue) current.nodeValue = next.nodeValue;
+  function patchNode(current2, next) {
+    if (current2.nodeType === Node.TEXT_NODE || current2.nodeType === Node.COMMENT_NODE) {
+      if (current2.nodeValue !== next.nodeValue) current2.nodeValue = next.nodeValue;
       return;
     }
-    if (current instanceof Element && next instanceof Element) {
-      patchAttributes(current, next);
-      if (!current.hasAttribute("data-morph-skip")) patchChildren(current, next);
+    if (current2 instanceof Element && next instanceof Element) {
+      patchAttributes(current2, next);
+      if (!current2.hasAttribute("data-morph-skip")) patchChildren(current2, next);
     }
   }
   function patchChildren(parent, next) {
@@ -13617,9 +13896,9 @@
       if (isGlass && !night && inLight) p.push(`<rect x="${f1(lightRight ? x + w * 0.82 : x)}" y="${f1(top)}" width="${f1(w * 0.18)}" height="${f1(h)}" fill="#fff" fill-opacity="${(0.04 + 0.16 * lightStrength).toFixed(3)}"/>`);
       else if (!isGlass && inLight) p.push(`<rect x="${f1(x)}" y="${f1(top)}" width="${f1(w + 0.4)}" height="${f1(0.9 * s)}" fill="#fff" fill-opacity="${(0.06 + 0.16 * lightStrength).toFixed(3)}"/>`);
       if (s > 0.5 && h > 10 * s && floorsOn > 0.01) {
-        const rows2 = [];
-        for (let y = top + 2.6 * s; y < base - 1.5 * s && y < H; y += STEP) rows2.push(y);
-        const litRows = rows2.filter(() => r() < floorsOn * (1 - haze * 0.5));
+        const rows3 = [];
+        for (let y = top + 2.6 * s; y < base - 1.5 * s && y < H; y += STEP) rows3.push(y);
+        const litRows = rows3.filter(() => r() < floorsOn * (1 - haze * 0.5));
         if (litRows.length) p.push(`<path d="${litRows.map((y) => `M${f1(x + w * 0.12)} ${f1(y)} h${f1(w * 0.76)}`).join("")}" stroke="${isGlass && r() < 0.5 ? "#d6e6ff" : "#ffd58f"}" stroke-opacity="${memory ? 0.4 : 0.85}" stroke-width="${f1(1.5 * s)}" stroke-dasharray="${isGlass ? `${f1(2.6 * s)} ${f1(0.8 * s)}` : `${f1(1.3 * s)} ${f1(1.5 * s)}`}"/>`);
       }
       if ((b.landmark || b.supertall) && night) p.push(`<circle cx="${f1(x + w / 2)}" cy="${f1(top - h * (b.supertall ? 0.6 : 0.13))}" r="${f1(1.1 * s)}" fill="#ff5b4a"${still ? "" : ` class="sk-redlight" style="--dl:${(-r() * 1.6).toFixed(2)}s"`}/>`);
@@ -14429,34 +14708,10 @@
   }
 
   // src/presentation/hero/preferences.ts
-  var SKY_KEY = STORAGE.local.sky;
-  var MOON_KEY = STORAGE.local.moon;
-  var HERO_PREFERENCE_EVENT = "ayana:heropreference";
-  function read(key3, values, fallback) {
-    try {
-      const value = localStorage.getItem(key3);
-      return values.find((option) => option === value) ?? fallback;
-    } catch {
-      return fallback;
-    }
-  }
-  function write(key3, value) {
-    try {
-      localStorage.setItem(key3, value);
-    } catch {
-    }
-    remembered3 = void 0;
-    window.dispatchEvent(new CustomEvent(HERO_PREFERENCE_EVENT));
-  }
-  var remembered3;
-  var choices = () => remembered3 ?? (remembered3 = { sky: read(SKY_KEY, ["living", "simple"], "living"), moon: read(MOON_KEY, ["tithi", "english"], "tithi") });
-  var skyStyle = () => choices().sky;
-  var moonNames = () => choices().moon;
-  var writeSkyStyle = (style) => write(SKY_KEY, style);
-  var writeMoonNames = (names) => write(MOON_KEY, names);
-  if (typeof window !== "undefined") window.addEventListener("storage", (event) => {
-    if (event.key === SKY_KEY || event.key === MOON_KEY) remembered3 = void 0;
-  });
+  var skyStyle = () => preference("sky");
+  var moonNames = () => preference("moon");
+  var writeSkyStyle = (style) => writePreference("sky", style);
+  var writeMoonNames = (names) => writePreference("moon", names);
   var HINT_KEY = STORAGE.local.starsTip;
   function starHintSeen() {
     try {
@@ -14534,7 +14789,7 @@
       return null;
     }
   };
-  var write2 = (key3, value) => {
+  var write = (key3, value) => {
     try {
       localStorage.setItem(key3, value);
     } catch {
@@ -14604,8 +14859,8 @@
     void update();
   }
   function askLocation() {
-    write2(ASKED, "yes");
-    write2(USE, "on");
+    write(ASKED, "yes");
+    write(USE, "on");
     if (!canRead()) {
       changed();
       return;
@@ -14616,11 +14871,11 @@
     changed();
   }
   function askLater() {
-    write2(ASKED, "later");
+    write(ASKED, "later");
     changed();
   }
   function useLocation(on) {
-    write2(USE, on ? "on" : "off");
+    write(USE, on ? "on" : "off");
     void update();
   }
   function startLocation(options) {
@@ -15349,40 +15604,16 @@
   }
 
   // src/presentation/learning-choice.ts
-  var KEY = STORAGE.local.learning;
-  function learningChoice() {
-    try {
-      return localStorage.getItem(KEY) === "on";
-    } catch {
-      return false;
-    }
-  }
-  function writeLearningChoice(on) {
-    try {
-      localStorage.setItem(KEY, on ? "on" : "off");
-    } catch {
-    }
-  }
+  var learningChoice = () => preference("learning") === "on";
+  var writeLearningChoice = (on) => writePreference("learning", on ? "on" : "off");
 
   // src/presentation/reader-choice.ts
   var READER_CHOICES = [
     { name: "lattice", label: "Lattice", hint: "Reads the whole line at once, and asks when it isn't sure" },
     { name: "rules", label: "First reader", hint: "Ordered rules, the first that fits wins: kept to compare" }
   ];
-  var KEY2 = STORAGE.local.reader;
-  function readerChoice() {
-    try {
-      return localStorage.getItem(KEY2) === "rules" ? "rules" : "lattice";
-    } catch {
-      return "lattice";
-    }
-  }
-  function writeReaderChoice(name2) {
-    try {
-      localStorage.setItem(KEY2, name2);
-    } catch {
-    }
-  }
+  var readerChoice = () => preference("reader");
+  var writeReaderChoice = (name2) => writePreference("reader", name2);
 
   // src/presentation/views/answers.ts
   var PART_NAMES = {
@@ -15577,10 +15808,10 @@
     const isToday = date === journey2.today;
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const nowIndex = isToday ? entries.findIndex((entry) => !entry.allDay && entry.at !== void 0 && entry.at > nowIso) : -1;
-    const rows2 = entries.map((entry) => momentRow(entry, currency2, true));
-    if (isToday && entries.length) rows2.splice(nowIndex === -1 ? rows2.length : nowIndex, 0, html`<li class="rail__now" data-key="now" aria-label="Now"><span>now</span></li>`);
+    const rows3 = entries.map((entry) => momentRow(entry, currency2, true));
+    if (isToday && entries.length) rows3.splice(nowIndex === -1 ? rows3.length : nowIndex, 0, html`<li class="rail__now" data-key="now" aria-label="Now"><span>now</span></li>`);
     return html`<div class="rail-wrap" data-key="rail-${date}">
-        ${entries.length ? html`<ol class="rail" role="list">${rows2}</ol>` : html`<p class="rail__empty">${isToday ? "Nothing planned today." : `A free ${weekday2(date)}.`} Type a plan into <strong>+</strong>, like <em>dinner 8pm</em>.</p>`}
+        ${entries.length ? html`<ol class="rail" role="list">${rows3}</ol>` : html`<p class="rail__empty">${isToday ? "Nothing planned today." : `A free ${weekday2(date)}.`} Type a plan into <strong>+</strong>, like <em>dinner 8pm</em>.</p>`}
     </div>`;
   }
   function momentRow(entry, currency2, onRail = false) {
@@ -16026,6 +16257,13 @@
       this.input = root.querySelector("[data-capture-input]");
       this.hint = root.querySelector("[data-capture-hint]");
       this.bind();
+      window.addEventListener(PREFERENCES_EVENT, () => {
+        this.chosenReading = void 0;
+        this.grouping++;
+        this.grouped.lines.clear();
+        this.learnCorrections();
+        this.paintHint();
+      });
     }
     /** The journey now in view: what the bar keeps lines in, until another is chosen. */
     setTarget(target) {
@@ -16075,8 +16313,8 @@
         if (!meaning || this.meaning) return;
         this.meaning = meaning;
         this.deps.grouping.configure({ meaning });
-        const current = this.activeTarget();
-        if (current) this.recordsIndex(current.id);
+        const current2 = this.activeTarget();
+        if (current2) this.recordsIndex(current2.id);
         if (this.input.value.trim()) this.paintHint();
       });
       this.learnCorrections();
@@ -16110,6 +16348,7 @@
         return;
       }
       void this.deps.corrections.list().then((corrections) => {
+        if (!learningChoice()) return;
         this.remembered = rememberCorrections(corrections);
         if (this.input.value.trim()) this.paintHint();
       }, () => void 0);
@@ -16411,8 +16650,8 @@
       const catalog = await this.deps.trips.catalog("all");
       this.trips = catalog.items;
       const options = [...this.trips, null];
-      const current = this.activeTarget();
-      const index = options.findIndex((option) => (option?.id ?? null) === (current?.id ?? null));
+      const current2 = this.activeTarget();
+      const index = options.findIndex((option) => (option?.id ?? null) === (current2?.id ?? null));
       this.chosenTarget = options[(index + 1) % options.length] ?? null;
       haptic(4);
       this.paintHint();
@@ -16562,36 +16801,9 @@
     { choice: "people", label: "People & places", icon: "pin", hint: "Who you'll meet and who you met" },
     { choice: "journal", label: "Journal & rhythm", icon: "note", hint: "Today's words and habits" }
   ];
-  var KEY3 = STORAGE.local.shortcut;
-  var SHORTCUT_EVENT = "ayana:shortcutchange";
-  function readShortcut() {
-    try {
-      const value = localStorage.getItem(KEY3);
-      return value === "people" || value === "journal" ? value : "things";
-    } catch {
-      return "things";
-    }
-  }
-  function writeShortcut(choice) {
-    try {
-      localStorage.setItem(KEY3, choice);
-    } catch {
-    }
-    remembered4 = choice;
-    window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: choice }));
-  }
-  var remembered4;
-  function shortcut() {
-    remembered4 ?? (remembered4 = readShortcut());
-    return remembered4;
-  }
-  if (typeof window !== "undefined") {
-    window.addEventListener("storage", (event) => {
-      if (event.key !== KEY3) return;
-      remembered4 = void 0;
-      window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: shortcut() }));
-    });
-  }
+  var SHORTCUT_EVENT = PREFERENCES_EVENT;
+  var shortcut = () => preference("shortcut");
+  var writeShortcut = (choice) => writePreference("shortcut", choice);
   function marksFor(journey2) {
     const habits = journey2.glance.rhythm.habits;
     return {
@@ -16662,8 +16874,11 @@
       close();
       if (choice === shortcut()) return;
       haptic([6, 30, 10]);
-      writeShortcut(choice);
-      toast(`Shortcut · ${SHORTCUTS.find((option) => option.choice === choice)?.label ?? ""}`);
+      void writeShortcut(choice).then(() => {
+        toast(`Shortcut · ${SHORTCUTS.find((option) => option.choice === choice)?.label ?? ""}`);
+      }).catch(() => {
+        toast("Could not save the shortcut. Try again.", void 0, "bad");
+      });
     };
     button.draggable = false;
     button.addEventListener("contextmenu", (event) => {
@@ -17115,9 +17330,9 @@
     dialog.style.setProperty("--hue", String(tripHue(journey2.trip.id)));
     dialog.setAttribute("aria-label", copy.title);
     document.body.append(dialog);
-    const current = () => queue[decisions.length];
+    const current2 = () => queue[decisions.length];
     const render2 = () => {
-      const entry = current();
+      const entry = current2();
       const done = decisions.length;
       const percent = Math.round(done / queue.length * 100);
       if (!entry) {
@@ -17170,7 +17385,7 @@
       dialog.querySelector("[data-act=yes]")?.focus({ preventScroll: true });
     };
     const decide2 = async (kept2) => {
-      const entry = current();
+      const entry = current2();
       if (!entry) return;
       const card = dialog.querySelector("[data-card]");
       decisions.push({ entry, kept: kept2, previous: entry.tripItem.state });
@@ -17226,7 +17441,7 @@
       }
     });
     dialog.addEventListener("keydown", (event) => {
-      if (!current()) return;
+      if (!current2()) return;
       if (event.key === "ArrowRight") {
         event.preventDefault();
         void decide2(true);
@@ -18859,24 +19074,8 @@
   };
 
   // src/presentation/grouping-choice.ts
-  var KEY4 = STORAGE.local.grouping;
-  function groupingChoice() {
-    try {
-      return localStorage.getItem(KEY4) !== "off";
-    } catch {
-      return true;
-    }
-  }
-  function writeGroupingChoice(grouping, automatic) {
-    try {
-      localStorage.setItem(KEY4, automatic ? "on" : "off");
-    } catch {
-    }
-    grouping.configure({ automatic });
-  }
-  function applyGroupingChoice(grouping) {
-    grouping.configure({ automatic: groupingChoice() });
-  }
+  var groupingChoice = () => preference("grouping") === "on";
+  var writeGroupingChoice = (automatic) => writePreference("grouping", automatic ? "on" : "off");
 
   // src/presentation/screens/settings.ts
   var SettingsScreen = class {
@@ -19136,12 +19335,12 @@
         switch (action.dataset.act) {
           case "reader":
             haptic(4);
-            writeReaderChoice(action.dataset.engine === "lattice" ? "lattice" : "rules");
+            await writeReaderChoice(action.dataset.engine === "lattice" ? "lattice" : "rules");
             this.paint();
             return;
           case "learning":
             haptic(4);
-            writeLearningChoice(action.dataset.on === "yes");
+            await writeLearningChoice(action.dataset.on === "yes");
             this.paint();
             return;
           case "unlearn": {
@@ -19158,20 +19357,20 @@
           }
           case "grouping":
             haptic(4);
-            writeGroupingChoice(this.context.deps.grouping, action.dataset.on === "yes");
+            await writeGroupingChoice(action.dataset.on === "yes");
             this.paint();
             return;
           case "shortcut":
             haptic(4);
-            writeShortcut(action.dataset.choice);
+            await writeShortcut(action.dataset.choice);
             this.paint();
             return;
           case "sky-style":
-            writeSkyStyle(action.dataset.style === "simple" ? "simple" : "living");
+            await writeSkyStyle(action.dataset.style === "simple" ? "simple" : "living");
             this.paint();
             return;
           case "moon-names":
-            writeMoonNames(action.dataset.names === "english" ? "english" : "tithi");
+            await writeMoonNames(action.dataset.names === "english" ? "english" : "tithi");
             this.paint();
             return;
           case "location-use":
@@ -19666,38 +19865,38 @@
   };
   var STATE_CHOICES = ["need", "packed", "with-me", "return-packed", "home"];
   function openItemSheet(context, entry, groups2, onChange) {
-    let current = entry;
-    const atHome = () => current.tripItem.state === "need" || current.tripItem.state === "ready";
+    let current2 = entry;
+    const atHome = () => current2.tripItem.state === "need" || current2.tripItem.state === "ready";
     const body = (message = "") => html`
         <form class="form" data-item-form>
             <div class="item-sheet__top">
                 <div class="stepper" role="group" aria-label="Quantity">
-                    <button class="icon-btn" type="button" data-act="less" aria-label="One less" ${current.tripItem.quantity <= 1 ? "disabled" : ""}>${icon("minus")}</button>
-                    <output class="stepper__value" aria-live="polite">${current.tripItem.quantity}</output>
+                    <button class="icon-btn" type="button" data-act="less" aria-label="One less" ${current2.tripItem.quantity <= 1 ? "disabled" : ""}>${icon("minus")}</button>
+                    <output class="stepper__value" aria-live="polite">${current2.tripItem.quantity}</output>
                     <button class="icon-btn" type="button" data-act="more" aria-label="One more">${icon("plus")}</button>
                 </div>
                 <div class="item-sheet__flags">
-                    <button class="chip ${current.item.essential ? "is-on" : ""}" type="button" data-act="essential" aria-pressed="${current.item.essential ? "true" : "false"}">${icon(current.item.essential ? "starFilled" : "star", "icon icon--xs")} Always</button>
-                    <button class="chip ${current.tripItem.maybe ? "is-on" : ""}" type="button" data-act="maybe" aria-pressed="${current.tripItem.maybe ? "true" : "false"}">Not sure yet</button>
-                    ${atHome() ? html`<button class="chip ${current.tripItem.toGet ? "is-on" : ""}" type="button" data-act="to-get" aria-pressed="${current.tripItem.toGet ? "true" : "false"}">To get</button>` : ""}
-                    ${!atHome() || current.tripItem.acquiredDuringTrip ? html`<button class="chip ${current.tripItem.acquiredDuringTrip ? "is-on" : ""}" type="button" data-act="bought" aria-pressed="${current.tripItem.acquiredDuringTrip ? "true" : "false"}">Bought here</button>` : ""}
+                    <button class="chip ${current2.item.essential ? "is-on" : ""}" type="button" data-act="essential" aria-pressed="${current2.item.essential ? "true" : "false"}">${icon(current2.item.essential ? "starFilled" : "star", "icon icon--xs")} Always</button>
+                    <button class="chip ${current2.tripItem.maybe ? "is-on" : ""}" type="button" data-act="maybe" aria-pressed="${current2.tripItem.maybe ? "true" : "false"}">Not sure yet</button>
+                    ${atHome() ? html`<button class="chip ${current2.tripItem.toGet ? "is-on" : ""}" type="button" data-act="to-get" aria-pressed="${current2.tripItem.toGet ? "true" : "false"}">To get</button>` : ""}
+                    ${!atHome() || current2.tripItem.acquiredDuringTrip ? html`<button class="chip ${current2.tripItem.acquiredDuringTrip ? "is-on" : ""}" type="button" data-act="bought" aria-pressed="${current2.tripItem.acquiredDuringTrip ? "true" : "false"}">Bought here</button>` : ""}
                 </div>
             </div>
             <fieldset class="choices choices--scroll">
                 <legend class="field__label">Group</legend>
-                ${[.../* @__PURE__ */ new Set([current.item.category, ...groups2])].map((group) => html`
-                    <button class="chip ${group === current.item.category ? "is-on" : ""}" type="button" data-act="group" data-group="${group}">${group}</button>`)}
+                ${[.../* @__PURE__ */ new Set([current2.item.category, ...groups2])].map((group) => html`
+                    <button class="chip ${group === current2.item.category ? "is-on" : ""}" type="button" data-act="group" data-group="${group}">${group}</button>`)}
             </fieldset>
             <fieldset class="choices">
                 <legend class="field__label">Status</legend>
                 ${STATE_CHOICES.map((state) => html`
-                    <button class="chip ${STATE_WORDS2[current.tripItem.state] === STATE_WORDS2[state] ? "is-on" : ""}" type="button" data-act="state" data-state="${state}">${STATE_WORDS2[state]}</button>`)}
+                    <button class="chip ${STATE_WORDS2[current2.tripItem.state] === STATE_WORDS2[state] ? "is-on" : ""}" type="button" data-act="state" data-state="${state}">${STATE_WORDS2[state]}</button>`)}
             </fieldset>
             <div class="field-row">
-                <label class="field"><span class="field__label">Bag or pocket</span><input name="bag" maxlength="100" autocomplete="off" placeholder="Cabin bag…" value="${current.tripItem.bag ?? ""}"></label>
-                <label class="field"><span class="field__label">Where it is now</span><input name="location" maxlength="120" autocomplete="off" placeholder="Hotel desk…" value="${current.tripItem.location ?? ""}"></label>
+                <label class="field"><span class="field__label">Bag or pocket</span><input name="bag" maxlength="100" autocomplete="off" placeholder="Cabin bag…" value="${current2.tripItem.bag ?? ""}"></label>
+                <label class="field"><span class="field__label">Where it is now</span><input name="location" maxlength="120" autocomplete="off" placeholder="Hotel desk…" value="${current2.tripItem.location ?? ""}"></label>
             </div>
-            <label class="field"><span class="field__label">Note</span><input name="notes" maxlength="600" autocomplete="off" placeholder="Anything to remember" value="${current.tripItem.notes ?? ""}"></label>
+            <label class="field"><span class="field__label">Note</span><input name="notes" maxlength="600" autocomplete="off" placeholder="Anything to remember" value="${current2.tripItem.notes ?? ""}"></label>
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
                 <button class="btn btn--quiet btn--danger-text" type="button" data-act="remove">Remove from trip</button>
@@ -19705,15 +19904,15 @@
             </div>
         </form>`;
     const save = async (patch2) => {
-      current = {
-        item: current.item,
-        tripItem: await context.deps.packing.updateTripItem(current.tripItem.id, {
-          quantity: patch2.quantity ?? current.tripItem.quantity,
-          state: patch2.state ?? current.tripItem.state,
-          acquiredDuringTrip: patch2.acquiredDuringTrip ?? current.tripItem.acquiredDuringTrip,
-          bag: patch2.bag ?? current.tripItem.bag ?? "",
-          location: patch2.location ?? current.tripItem.location ?? "",
-          notes: patch2.notes ?? current.tripItem.notes ?? ""
+      current2 = {
+        item: current2.item,
+        tripItem: await context.deps.packing.updateTripItem(current2.tripItem.id, {
+          quantity: patch2.quantity ?? current2.tripItem.quantity,
+          state: patch2.state ?? current2.tripItem.state,
+          acquiredDuringTrip: patch2.acquiredDuringTrip ?? current2.tripItem.acquiredDuringTrip,
+          bag: patch2.bag ?? current2.tripItem.bag ?? "",
+          location: patch2.location ?? current2.tripItem.location ?? "",
+          notes: patch2.notes ?? current2.tripItem.notes ?? ""
         })
       };
       context.changed();
@@ -19734,53 +19933,53 @@
         try {
           switch (action.dataset.act) {
             case "less":
-              await save({ quantity: Math.max(1, current.tripItem.quantity - 1) });
+              await save({ quantity: Math.max(1, current2.tripItem.quantity - 1) });
               break;
             case "more":
-              await save({ quantity: current.tripItem.quantity + 1 });
+              await save({ quantity: current2.tripItem.quantity + 1 });
               break;
             case "state":
               haptic();
               await save({ state: action.dataset.state });
               break;
             case "maybe":
-              current = { ...current, tripItem: await context.deps.packing.setMaybe(current.tripItem.id, !current.tripItem.maybe) };
+              current2 = { ...current2, tripItem: await context.deps.packing.setMaybe(current2.tripItem.id, !current2.tripItem.maybe) };
               context.changed();
               await onChange();
               break;
             case "bought":
-              await save({ acquiredDuringTrip: !current.tripItem.acquiredDuringTrip });
+              await save({ acquiredDuringTrip: !current2.tripItem.acquiredDuringTrip });
               break;
             case "to-get":
-              current = { ...current, tripItem: await context.deps.packing.setToGet(current.tripItem.id, !current.tripItem.toGet) };
+              current2 = { ...current2, tripItem: await context.deps.packing.setToGet(current2.tripItem.id, !current2.tripItem.toGet) };
               context.changed();
               await onChange();
               break;
             case "group": {
-              const group = action.dataset.group ?? current.item.category;
-              if (group === current.item.category) break;
-              const item = await context.deps.library.update(current.item.id, { name: current.item.name, category: group });
-              current = { ...current, item };
+              const group = action.dataset.group ?? current2.item.category;
+              if (group === current2.item.category) break;
+              const item = await context.deps.library.update(current2.item.id, { name: current2.item.name, category: group });
+              current2 = { ...current2, item };
               haptic(4);
               context.changed();
               await onChange();
               break;
             }
             case "essential": {
-              const item = await context.deps.library.setEssential(current.item.id, !current.item.essential);
-              current = { ...current, item };
+              const item = await context.deps.library.setEssential(current2.item.id, !current2.item.essential);
+              current2 = { ...current2, item };
               context.changed();
               toast(item.essential ? `${item.name} will join every new journey` : `${item.name} is no longer automatic`);
               break;
             }
             case "remove":
-              await context.deps.packing.removeFromTrip(current.tripItem.id);
+              await context.deps.packing.removeFromTrip(current2.tripItem.id);
               context.changed();
               await onChange();
-              toast(`${current.item.name} removed`, {
+              toast(`${current2.item.name} removed`, {
                 label: "Undo",
                 run: async () => {
-                  await context.deps.packing.restoreTripItem(current.tripItem);
+                  await context.deps.packing.restoreTripItem(current2.tripItem);
                   await onChange();
                 }
               });
@@ -19864,7 +20063,7 @@
     const load = () => context.deps.money.catalog(trip.id);
     let latest;
     let sheet;
-    const refresh = async (message = "") => {
+    const refresh2 = async (message = "") => {
       latest = await load();
       sheet?.update(body(latest, message));
       context.changed();
@@ -19977,7 +20176,7 @@
               place: formValue(element, "place"),
               paymentMethod: formValue(element, "method")
             });
-            await refresh();
+            await refresh2();
             return true;
           } catch (error) {
             inner.update(form2(errorMessage(error)));
@@ -19988,7 +20187,7 @@
           if (action.dataset.act !== "delete") return false;
           if (!await confirmSheet("Delete this expense?", "It will be removed from the trip's spending.", "Delete", true)) return false;
           await context.deps.money.deleteExpense(id2);
-          await refresh();
+          await refresh2();
           toast("Expense deleted");
           return true;
         }
@@ -20018,7 +20217,7 @@
             const amount2 = amountOf2(formValue(element, "budget"));
             if (amount2) await context.deps.money.saveCategoryBudget(trip.id, { categoryName: name2 || row.category.name, amount: amount2 });
             else if (budget) await context.deps.money.deleteCategoryBudget(budget.id);
-            await refresh();
+            await refresh2();
             return true;
           } catch (error) {
             inner.update(form2(errorMessage(error)));
@@ -20028,7 +20227,7 @@
         async onAction(action) {
           if (action.dataset.act !== "delete") return false;
           await context.deps.money.deleteCategory(id2);
-          await refresh();
+          await refresh2();
           return true;
         }
       });
@@ -20047,7 +20246,7 @@
               if (!name2 || !match?.[2]) throw new Error("A category and an amount, like “Food 3000”.");
               await context.deps.money.saveCategoryBudget(trip.id, { categoryName: name2, amount: Number(match[2].replace(/,/g, "")) });
               haptic(6);
-              await refresh();
+              await refresh2();
               sheet?.element.querySelector('[data-form="category"] input')?.focus();
               return false;
             }
@@ -20058,7 +20257,7 @@
               if (intent?.kind === "expense" && intent.amount) await context.deps.capture.save(intent, trip.id, text2);
               else throw new Error("Add an amount, like “450 taxi”.");
               haptic(6);
-              await refresh();
+              await refresh2();
               sheet?.element.querySelector('[data-form="expense"] input')?.focus();
               return false;
             }
@@ -20075,7 +20274,7 @@
                 });
               }
               haptic(6);
-              await refresh();
+              await refresh2();
               sheet?.element.querySelector('[data-form="payable"] input')?.focus();
               return false;
             }
@@ -20084,7 +20283,7 @@
               currency: formValue(form2, "currency").toUpperCase(),
               ...raw !== void 0 ? { budgetAmount: raw } : {}
             });
-            await refresh();
+            await refresh2();
             toast("Budget saved", void 0, "good");
           } catch (error) {
             if (latest) sheet?.update(body(latest, errorMessage(error)));
@@ -20101,17 +20300,17 @@
               openCategory(id2);
               break;
             case "payable":
-              await openPayableSheet(context, trip, id2, () => refresh());
+              await openPayableSheet(context, trip, id2, () => refresh2());
               break;
             case "pay":
               haptic();
               await context.deps.money.setPayablePaid(id2, true);
-              await refresh();
+              await refresh2();
               toast("Marked paid", {
                 label: "Undo",
                 run: async () => {
                   await context.deps.money.setPayablePaid(id2, false);
-                  await refresh();
+                  await refresh2();
                 }
               });
               break;
@@ -21123,11 +21322,11 @@
             return;
           case "open-moment": {
             const id2 = action.dataset.id ?? "";
-            const refresh = () => this.refresh();
-            if (action.dataset.kind === "event") await openEventSheet(this.context, journey2.trip, id2, refresh);
-            else if (action.dataset.kind === "task") await openTaskSheet(this.context, journey2.trip, id2, refresh);
-            else if (action.dataset.kind === "prep") await openPrepSheet(this.context, id2, refresh);
-            else if (action.dataset.kind === "payment") await openPayableSheet(this.context, journey2.trip, id2, refresh);
+            const refresh2 = () => this.refresh();
+            if (action.dataset.kind === "event") await openEventSheet(this.context, journey2.trip, id2, refresh2);
+            else if (action.dataset.kind === "task") await openTaskSheet(this.context, journey2.trip, id2, refresh2);
+            else if (action.dataset.kind === "prep") await openPrepSheet(this.context, id2, refresh2);
+            else if (action.dataset.kind === "payment") await openPayableSheet(this.context, journey2.trip, id2, refresh2);
             return;
           }
           case "library":
@@ -21181,22 +21380,9 @@
         changed: () => this.scheduleSnapshot(),
         prefillCapture: (text2, onSaved) => this.capture.prefill(text2, onSaved)
       };
-      applyGroupingChoice(deps.grouping);
     }
-    mount() {
-      let preferenceRead = 0;
-      const repairTheme = async () => {
-        const request2 = ++preferenceRead;
-        try {
-          const theme = await this.deps.settings.getTheme();
-          if (request2 === preferenceRead) kernel.setThemePreference(theme);
-        } catch {
-        }
-      };
-      this.deps.settings.onChange(() => {
-        void repairTheme();
-      });
-      void repairTheme();
+    async mount() {
+      await initializePreferences(this.deps.settings, this.deps.grouping);
       const root = document.querySelector("#app");
       if (!root) throw new Error("Missing #app root.");
       morph(root, html`
@@ -21224,6 +21410,9 @@
       this.dock = root.querySelector(".dock-wrap");
       this.bag = root.querySelector("[data-bag]");
       window.addEventListener(SHORTCUT_EVENT, () => this.paintShortcut());
+      window.addEventListener(PREFERENCES_EVENT, () => {
+        void this.screen?.refresh();
+      });
       const dock = root.querySelector(".dock");
       attachSwitcher(this.bag, dock);
       offerSwitcherTip(dock, this.bag);
@@ -21341,12 +21530,12 @@
           return;
         }
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-        const current = event.target instanceof HTMLElement ? event.target.closest(".ribbon__day, .chapters__item, .segmented__item, .tile__link") : null;
-        if (!current?.parentElement) return;
-        const kind = [...current.classList].find((name2) => /^(ribbon__day|chapters__item|segmented__item|tile__link)$/.test(name2)) ?? "";
-        const scope = kind === "tile__link" ? current.closest(".tiles") : current.parentElement;
+        const current2 = event.target instanceof HTMLElement ? event.target.closest(".ribbon__day, .chapters__item, .segmented__item, .tile__link") : null;
+        if (!current2?.parentElement) return;
+        const kind = [...current2.classList].find((name2) => /^(ribbon__day|chapters__item|segmented__item|tile__link)$/.test(name2)) ?? "";
+        const scope = kind === "tile__link" ? current2.closest(".tiles") : current2.parentElement;
         const row = [...scope?.querySelectorAll(`.${kind}`) ?? []];
-        const next = row[row.indexOf(current) + (event.key === "ArrowRight" ? 1 : -1)];
+        const next = row[row.indexOf(current2) + (event.key === "ArrowRight" ? 1 : -1)];
         if (next) {
           event.preventDefault();
           next.focus();
@@ -21450,8 +21639,8 @@
       const route = this.route;
       const href = this.bag?.getAttribute("href") ?? "";
       this.dock?.querySelectorAll("[data-nav]").forEach((link2) => {
-        const current = link2.dataset.nav === "shortcut" ? location.hash === href : link2.dataset.nav === route?.name;
-        if (current) link2.setAttribute("aria-current", "page");
+        const current2 = link2.dataset.nav === "shortcut" ? location.hash === href : link2.dataset.nav === route?.name;
+        if (current2) link2.setAttribute("aria-current", "page");
         else link2.removeAttribute("aria-current");
       });
     }
@@ -21570,8 +21759,8 @@
     });
     const preparationService = new PreparationService(preparationRepository);
     const taskService = new TaskService(taskRepository, tripRepository);
-    const grouping = new ThingGrouping();
-    const packingService = new PackingService(itemRepository, tripItemRepository, grouping);
+    const grouping2 = new ThingGrouping();
+    const packingService = new PackingService(itemRepository, tripItemRepository, grouping2);
     const goalsHabitsService = new GoalsHabitsService(
       goalRepository,
       habitRepository,
@@ -21614,7 +21803,7 @@
       habitCheckInRepository,
       snapshotLoader
     );
-    const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository, grouping);
+    const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository, grouping2);
     const settingsService = new SettingsService(appSettingsRepository);
     const backupService = new BackupService(
       new BackupRepository(database),
@@ -21676,7 +21865,7 @@
       trips: tripService,
       packing: packingService,
       library: itemLibraryService,
-      grouping,
+      grouping: grouping2,
       corrections: new CorrectionService(correctionRepository),
       whereabouts: new WhereaboutsService(whereaboutsRepository),
       money: moneyService,
@@ -21717,7 +21906,7 @@
     kernel.start();
     const mount = () => {
       try {
-        composeAyana().mount();
+        void composeAyana().mount().catch(renderFatalStartupError);
       } catch (error) {
         renderFatalStartupError(error);
       }
