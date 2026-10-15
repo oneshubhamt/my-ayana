@@ -190,6 +190,7 @@ export class DocumentsScreen implements Screen {
             <label class="field"><span class="field__label">Link</span><input name="url" type="url" maxlength="1000" placeholder="https://" value="${document.externalUrl ?? ""}"></label>
             <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${document.notes ?? ""}</textarea></label>
             ${entry.itineraryCount ? html`<p class="muted small">Linked to ${plural(entry.itineraryCount, "plan")}.</p>` : ""}
+            ${document.reusable === false ? html`<button class="btn btn--quiet" type="button" data-act="make-reusable">Keep for other journeys</button>` : ""}
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
                 <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
@@ -215,6 +216,15 @@ export class DocumentsScreen implements Screen {
                 }
             },
             onAction: async (action, sheet) => {
+                if (action.dataset.act === "make-reusable") {
+                    try {
+                        await this.context.deps.documents.makeReusable(document.id);
+                        this.context.changed();
+                        await this.refresh();
+                        return true;
+                    } catch (error) { sheet.update(body(errorMessage(error))); return false; }
+                }
+
                 if (action.dataset.act === "kind") {
                     kind = action.dataset.kind as DocumentKind;
                     const values = Object.fromEntries(["title", "reference", "url", "notes"].map((name) => [name, formValue(sheet.element.querySelector("form") as HTMLFormElement, name)]));

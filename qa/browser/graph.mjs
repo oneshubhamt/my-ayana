@@ -87,7 +87,7 @@ test("an indexed journey snapshot is bounded, remembered and selectively invalid
     const things = [];
     for (const owner of journeys) for (let index = 0; index < 200; index++) {
       const thing = graphModules.Graph.uuid7(); things.push(thing);
-      records.push(draft(thing, "thing", { name: "Thing " + index, aliases: [], essential: false, quantity: 1 }));
+      records.push(draft(thing, "thing", { name: owner + " Thing " + index, aliases: [], essential: false, quantity: 1 }));
       records.push(draft(graphModules.Graph.uuid7(), "carried", { thing, condition: { state: "need" }, quantity: 1, maybe: false, toGet: false, acquired: false }, owner));
     }
     await graphRepo.commit({ expect: records.map(({ id }) => ({ id, revision: null })), put: records });
@@ -115,4 +115,45 @@ test("an indexed journey snapshot is bounded, remembered and selectively invalid
   await second.evaluate(rename(fixture.things[0], "Changed reference"));
   await first.waitFor(`graphDatabase.generation > cachedGeneration`, "The dependent commit notice arrives.");
   assert.equal(await first.evaluate(`graphRepo.journey(${JSON.stringify(fixture.journeys[0])}).then(value => value !== keptJourney && value.records.some(record => record.data.name === "Changed reference"))`), true);
+});
+
+test("a group's stable identity updates library views in another tab", async () => {
+  const first = await pages.open(); await first.go("#/", "home");
+  const fixture = await first.evaluate(`(async () => { ${load}
+    const group = graphModules.Graph.uuid7(), thing = graphModules.Graph.uuid7();
+    await graphRepo.commit({ expect: [{ id: group, revision: null }, { id: thing, revision: null }], put: [
+      { id: group, kind: "group", inbox: false, data: { name: "Electronics" } },
+      { id: thing, kind: "thing", inbox: false, data: { name: "Camera", aliases: [], essential: false, quantity: 1 } }
+    ], putLinks: [{ from: thing, role: "in", to: group }] });
+    window.keptItems = await graphRepo.collection("items"); window.cachedGeneration = graphDatabase.generation;
+    return { group, thing };
+  })()`);
+  const second = await pages.tab(first); await second.go("#/", "home");
+  await second.evaluate(`(async () => { ${load}
+    const record = (await graphRepo.related(${JSON.stringify(fixture.group)})).record;
+    await graphRepo.commit({ expect: [{ id: record.id, revision: record.revision }], put: [{ id: record.id, kind: "group", inbox: false, data: { name: "Devices" } }] });
+  })()`);
+  await first.waitFor(`graphDatabase.generation > cachedGeneration`, "The group edit reaches the other tab.");
+  const result = await first.evaluate(`graphRepo.collection("items").then(items => ({ changed: items !== keptItems, item: items[0] }))`);
+  assert.equal(result.changed, true); assert.equal(result.item.category, "Devices"); assert.equal(result.item.groupId, fixture.group);
+});
+
+test("a journey document can be kept for other journeys from its sheet", async () => {
+  const page = await pages.open(); await page.go("#/", "home");
+  const fixture = await page.evaluate(`(async () => { ${load}
+    const journey = graphModules.Graph.uuid7(), document = graphModules.Graph.uuid7();
+    await graphRepo.commit({ expect: [{ id: journey, revision: null }, { id: document, revision: null }], put: [
+      { id: journey, kind: "journey", inbox: false, data: { name: "Hampi", dates: { first: "2026-10-01", last: "2026-10-10" }, stay: "short", zone: "UTC", currency: "INR", rates: [] } },
+      { id: document, kind: "document", owner: journey, inbox: false, data: { name: "Travel permit", type: "permit", number: "P-1" } }
+    ] }); return { journey, document };
+  })()`);
+  await page.go("#/documents", "documents");
+  await page.click(`[data-act="document"][data-id="${fixture.document}"]`);
+  await page.sheetOpen("The document sheet opens.");
+  await page.click('[data-act="make-reusable"]');
+  await page.until(async () => (await page.stored()).documents[0].reusable, "The document is now reusable.");
+  const raw = await page.rawStored();
+  assert.ok(raw.links.some((link) => !link.deleted && link.from === fixture.journey && link.role === "uses" && link.to === fixture.document));
+  await page.reload();
+  assert.equal((await page.stored()).documents[0].reusable, true);
 });

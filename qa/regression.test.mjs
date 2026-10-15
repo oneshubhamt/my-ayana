@@ -37,7 +37,7 @@ const RECORDS = {
   "`itineraryEvents`": [ref(S, "a plan for the whole day sits at local midnight with no reminder, and gets its time back"), ref(S, "a plan over several days keeps its last day, which can't come before its first"), ref(BJ, "a plan opens with its reminder and its own time zone"), ref(R, "a plan keeps its documents and the spending on it, its place and its notes")],
   "`encounters`": [ref(S, "ticking a plan meets everyone in it, at its place, once"), ref(S, "unticking takes those meetings back, unless you've written into one"), ref(R, "a meeting keeps where, what it was about, its notes and its follow-up")],
   "`placeVisits`": [ref(S, "a place visited, a budget, and a plan's reminder"), ref(R, "a place visit keeps why and its notes")],
-  "`places`": [ref(S, "a place visited twice stays until its last visit is removed")],
+  "`places`": [ref(S, "a place stays in the library after its last visit is removed")],
   "`people`": [ref(S, "people are found by name whatever the case, and anyone new is added once"), ref(R, "a person keeps every way to reach them, and a note")],
   "`expenses`": [ref(J, "money adds up: by category, overall, today, and against the budget"), ref(R, "a sum keeps where it was spent, how it was paid, and its note")],
   "`payables`": [ref(S, "paying something owed records the spending once, in its category"), ref(S, "editing something owed keeps what, how much and when; emptied details are removed")],

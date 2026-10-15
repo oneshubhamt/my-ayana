@@ -43,7 +43,7 @@ export class BackupService {
         return {
             backup,
             recordCount,
-            tripCount: backup.data.trips.length,
+            tripCount: backup.graph.records.filter((record) => isLive(record) && record.kind === "journey").length,
             exportedAt: backup.exportedAt,
             defaultCurrency,
             themePreference: backup.settings.themePreference,

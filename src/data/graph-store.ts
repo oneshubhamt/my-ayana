@@ -1,3 +1,6 @@
+import { USER_STORES } from "./schema";
+import { featureResult, validateLibraryReferences } from "./library-integrity";
+import { projectLibrary, type LibraryCollection, type LibraryViews } from "./library-model";
 import { STORAGE } from "../domain/storage";
 import { ContractError, integer, member, object } from "../domain/graph/codec";
 import { changeStamp, compareStamps, tickClock, type ChangeStamp } from "../domain/graph/clocks";
@@ -7,10 +10,10 @@ import { detachGraphAction, planGraphAction, planGraphUndo, type ActionContext, 
 import { DEFAULT_SETTINGS, type PortableSettings } from "../domain/graph/settings";
 import { dependency } from "../domain/graph/changes";
 import type { Kind, Role } from "../domain/graph/schema";
-import { readJourney, readRecords, readRelated, type GraphRead } from "./graph-reads";
+import { readJourney, readLibrary, readRecords, readRelated, type GraphRead } from "./graph-reads";
 import { recordedInstant } from "../domain/graph/record-values";
 import { recordGraph } from "../domain/graph/records";
-import type { AppDatabase } from "./database";
+import type { AppDatabase, AtomicWrite } from "./database";
 import { GRAPH_STORES, GRAPH_STORE_NAMES } from "./graph-layout";
 
 export interface Installation { readonly key: typeof STORAGE.installation; readonly device: UUID; readonly generation: number; readonly clock?: ChangeStamp }
@@ -86,6 +89,22 @@ export class GraphRepository {
         entry.promise.catch(() => { if (this.reads.get(key) === entry) this.reads.delete(key); });
         return entry.promise;
     }
+    collection<K extends LibraryCollection>(name: K): Promise<LibraryViews[K]> {
+        const kinds: Record<LibraryCollection, readonly Kind[]> = { items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"] };
+        return this.remembered(`collection:${name}`, async (database) => {
+            const result = await readLibrary(database, kinds[name], name === "items" || name === "tripMoneySettings");
+            const value = Object.freeze(projectLibrary(result.value)[name].map((record) => Object.freeze(record))) as LibraryViews[K];
+            return { value, dependencies: result.dependencies };
+        });
+    }
+    /** Synchronous planning under the same lock and transaction as the graph and remaining features. */
+    editFeatures(decide: (snapshot: GraphSnapshot, rows: Readonly<Record<string, readonly unknown[]>>) => { readonly action?: unknown; readonly undo?: UUID; readonly writes: readonly AtomicWrite[] }): Promise<ActionResult> {
+        let writes: readonly AtomicWrite[] = [];
+        return this.write((snapshot, context, rows) => {
+            const decision = decide(snapshot, rows); writes = decision.writes;
+            return decision.undo ? planGraphUndo(snapshot, decision.undo, context) : planGraphAction(snapshot, decision.action ?? {}, context);
+        }, () => writes);
+    }
     /** Graph-only coherent snapshots; the feature cutover consumes these in later phases. */
     journey(id: UUID) { return this.remembered(`journey:${id}`, (database) => readJourney(database, id)); }
     byKind(kind: Kind) { return this.remembered(`kind:${kind}`, (database) => readRecords(database, { kind })); }
@@ -128,15 +147,21 @@ export class GraphRepository {
         return this.write((snapshot, context) => planGraphAction(snapshot, detached, context));
     }
     undo(eventId: UUID): Promise<ActionResult> { return this.write((snapshot, context) => planGraphUndo(snapshot, eventId, context)); }
-    private async write(plan: (snapshot: GraphSnapshot, context: ActionContext) => ActionResult): Promise<ActionResult> {
+    private async write(plan: (snapshot: GraphSnapshot, context: ActionContext, rows: Readonly<Record<string, readonly unknown[]>>) => ActionResult, features: () => readonly AtomicWrite[] = () => []): Promise<ActionResult> {
         const id = uuid7(), freshDevice = uuid7();
         return withGraphLock(async () => {
             const database = await this.database.open();
-            const result = await snapshotTransaction(database, GRAPH_STORE_NAMES, "readwrite", (rows, transaction) => {
+            const result = await snapshotTransaction(database, [...GRAPH_STORE_NAMES, ...USER_STORES], "readwrite", (rows, transaction) => {
                 const before = snapshotFromRows(rows), local = installationFromRows(rows) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
                 const now = Date.now(), stamp = tickClock(local.device, now, local.clock, latestStamp(before));
                 const context: ActionContext = { id, stamp, at: recordedInstant({ milliseconds: now, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), actor: { source: "user", device: local.device } };
-                const next = plan(before, context);
+                const next = plan(before, context, rows);
+                const writes = features();
+                validateLibraryReferences(featureResult(rows, writes), next.snapshot, before);
+                for (const write of writes) {
+                    const store = transaction.objectStore(write.storeName);
+                    if (write.kind === "put") store.put(write.record); else store.delete(write.key);
+                }
                 if (!next.event) return next;
                 for (const delta of next.event.records) transaction.objectStore(GRAPH_STORES.records).put(delta.after);
                 for (const delta of next.event.links) transaction.objectStore(GRAPH_STORES.links).put(delta.after);
@@ -145,7 +170,7 @@ export class GraphRepository {
                 transaction.objectStore(GRAPH_STORES.settings).put(installation({ ...local, clock: stamp, generation: local.generation + 1 }));
                 return next;
             });
-            if (result.event) this.database.graphCommitted(result.event);
+            if (result.event || features().length) this.database.graphCommitted(result.event, features().map((write) => write.storeName));
             return result;
         });
     }

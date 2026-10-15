@@ -1,5 +1,5 @@
 import type { ItineraryRepository, TripRepository } from "../../data";
-import type { IanaTimeZone, ISODate, ItineraryEvent, ItineraryEventId, ReminderMinutesBefore, TripId } from "../../domain";
+import type { Document, IanaTimeZone, ISODate, ItineraryEvent, ItineraryEventId, ReminderMinutesBefore, TripId } from "../../domain";
 import { Dates, Records, Temporal, Text } from "../foundation";
 import { TripSelectors } from "../selectors";
 import type { TripSnapshotLoader } from "../snapshots";
@@ -38,7 +38,7 @@ export class ItineraryService {
         return this.itineraryRepository.get(id);
     }
     async create(tripId: TripId, input: ItineraryInput): Promise<ItineraryEvent> {
-        const { title, startsAt, personIds, documentIds, expenseIds, ...optional } = await this.normalize(input, tripId);
+        const { title, startsAt, personIds, documentIds, expenseIds, newDocuments, ...optional } = await this.normalize(input, tripId);
         const timestamp = Records.now();
         const event = Records.patch<ItineraryEvent>({
             id: Records.createId<ItineraryEventId>("event"),
@@ -52,14 +52,14 @@ export class ItineraryService {
             createdAt: timestamp,
             updatedAt: timestamp,
         }, optional);
-        await this.itineraryRepository.save(event);
+        await this.itineraryRepository.saveWithDocuments(event, newDocuments);
         return event;
     }
     async update(id: ItineraryEventId, input: ItineraryInput): Promise<ItineraryEvent> {
         const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
-        const normalized = await this.normalize(input, existing.tripId);
+        const { newDocuments, ...normalized } = await this.normalize(input, existing.tripId);
         const next = Records.patch(existing, { ...normalized, updatedAt: Records.now() });
-        await this.itineraryRepository.save(next);
+        await this.itineraryRepository.saveWithDocuments(next, newDocuments);
         return next;
     }
     delete(id: ItineraryEventId): Promise<void> {
@@ -92,7 +92,7 @@ export class ItineraryService {
         else await this.meetings?.unmeetFromPlan(next);
         return next;
     }
-    private async normalize(input: ItineraryInput, tripId: TripId): Promise<NormalizedItinerary> {
+    private async normalize(input: ItineraryInput, tripId: TripId): Promise<NormalizedItinerary & { newDocuments: Document[] }> {
         const fail = (message: string) => new ItineraryValidationError(message);
         const title = Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", fail);
         const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
@@ -116,9 +116,9 @@ export class ItineraryService {
         const personIds = [...new Set(input.personIds ?? [])];
         const expenseIds = [...new Set(input.expenseIds ?? [])];
         const documentTitles = this.parseRelationshipNames(input.documents ?? "", 180, "document");
-        const [snapshot, documentIds] = await Promise.all([
+        const [snapshot, documents] = await Promise.all([
             this.snapshotLoader.load(tripId, "itinerary"),
-            this.documents.resolveForItinerary(tripId, documentTitles),
+            this.documents.prepareForItinerary(tripId, documentTitles),
         ]);
         const validPersonIds = new Set(snapshot.people.map((person) => person.id));
         if (personIds.some((id) => !validPersonIds.has(id)))
@@ -130,7 +130,8 @@ export class ItineraryService {
             title,
             startsAt,
             personIds,
-            documentIds,
+            documentIds: documents.ids,
+            newDocuments: documents.created,
             expenseIds,
             timeZone,
             location: Text.optional(input.location, 180, "Keep the location under 180 characters.", fail),

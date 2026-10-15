@@ -36,13 +36,13 @@ export class TripService {
             updatedAt: timestamp,
         };
         await this.repository.save(trip);
-        return trip;
+        return Records.require(this.repository.get(trip.id), "Trip not found.");
     }
     async update(id: TripId, input: TripInput): Promise<Trip> {
         const existing = await Records.require(this.repository.get(id), "Trip not found.");
         const trip = Records.patch(existing, { ...this.validateAndNormalize(input), updatedAt: Records.now() });
         await this.repository.save(trip);
-        return trip;
+        return Records.require(this.repository.get(trip.id), "Trip not found.");
     }
     delete(id: TripId): Promise<void> {
         return this.aggregateRepository.delete(id);

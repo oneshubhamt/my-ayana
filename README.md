@@ -28,7 +28,7 @@ One page of six parts, always in the same order, the order of a day away: **days
 - **Rhythm** — habits with a dot for each day so far, intentions to tick, and one line to add either.
 - **Journal** — the latest words, and a line to write one more.
 
-Each part's arrow opens its fuller page. People and documents across all journeys have their own pages, from Settings.
+Each part's arrow opens its fuller page. People and documents across all journeys have their own pages, from Settings. A journey's document can be kept for other journeys from its sheet; its original journey stays linked to it. Places stay in your library after their visits are removed.
 
 ### Things
 

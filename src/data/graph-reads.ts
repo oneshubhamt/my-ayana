@@ -40,6 +40,32 @@ function rows(value: readonly unknown[], maximum: number): void {
     if (value.length > maximum) throw new ContractError("The graph read exceeds its size limit.");
 }
 
+/** Library directories use kind indexes; grouping and overall budgets also read the 'in' range. */
+export function readLibrary(database: IDBDatabase, kinds: readonly Kind[], membership: boolean): Promise<GraphRead<Pick<JourneyGraph, "records" | "links">>> {
+    const dependencies = new Set(kinds.map(dependency.kind)), records: GraphRecord[] = [];
+    let links: readonly StoredLink[] = [];
+    return read(database, (transaction, enqueue) => {
+        for (const kind of kinds) enqueue(transaction.objectStore(GRAPH_STORES.records).index("kind").getAll(kind, GRAPH_READ_LIMITS.records + 1), (raw) => {
+            rows(raw, GRAPH_READ_LIMITS.records);
+            records.push(...raw.map(recordState).filter(isLive));
+            rows(records, GRAPH_READ_LIMITS.records);
+        });
+        if (membership) enqueue(transaction.objectStore(GRAPH_STORES.links).index("role").getAll("in", GRAPH_READ_LIMITS.links + 1), (raw) => {
+            rows(raw, GRAPH_READ_LIMITS.links); links = raw.map(storedLink).filter((link) => !link.deleted);
+        });
+    }, () => {
+        const byId = new Map(records.map((record) => [record.id, record]));
+        const selected = links.filter((link) => byId.has(recordId(link.from)));
+        for (const link of selected) {
+            const source = byId.get(recordId(link.from))!;
+            if (link.key !== linkKey(link, source)) throw new ContractError("A library relationship has an invalid slot.");
+            if (source.kind === "thing" && byId.get(recordId(link.to))?.kind !== "group") throw new ContractError("A thing's group no longer exists.");
+        }
+        if (membership) for (const id of byId.keys()) dependencies.add(dependency.from(id));
+        return { value: Object.freeze({ records: sorted(records, (record) => record.id), links: sorted(selected, (link) => link.key) }), dependencies };
+    });
+}
+
 export function readRecords(database: IDBDatabase, query: { readonly kind?: Kind; readonly owner?: UUID }): Promise<GraphRead<readonly GraphRecord[]>> {
     if (query.kind !== undefined) member(query.kind, KINDS, "record kind");
     if (query.owner !== undefined) recordId(query.owner);

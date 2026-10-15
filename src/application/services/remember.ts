@@ -164,7 +164,7 @@ export class RememberService {
         const { placeId, name, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
         const placeState = await this.resolvePlace(placeId, name);
         const visit = Records.patch(existing, { placeId: placeState.record.id, ...details, updatedAt: Records.now() });
-        await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : undefined, existing.placeId);
+        await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : undefined);
         return visit;
     }
     async deletePlaceVisit(id: PlaceVisitId): Promise<void> {
@@ -253,6 +253,8 @@ export class RememberService {
                 throw new RememberValidationError("Choose a valid saved place or create a new one.");
             return { record: place, created: false };
         }
+        const matches = name ? (await this.places.list()).filter((place) => Text.key(place.name) === Text.key(name)) : [];
+        if (matches.length === 1) return { record: matches[0]!, created: false };
         const timestamp = Records.now();
         return { record: { id: Records.createId<PlaceId>("place"), name: name ?? "", createdAt: timestamp, updatedAt: timestamp }, created: true };
     }

@@ -3,8 +3,9 @@ import type { DomainEntityMap } from "../domain";
 declare const persistedRecordBrand: unique symbol;
 
 /**
- * Persistence-only nominal wrapper. The brand has no runtime representation;
- * it prevents IndexedDB records from silently becoming the domain contract.
+ * Nominal collection boundary. For remaining feature stores this is a persisted row;
+ * for library collections it is a graph projection or an explicit graph edit input.
+ * The brand has no runtime representation.
  */
 export type PersistedRecord<T, Store extends string> = T & {
   readonly [persistedRecordBrand]: Store;
@@ -22,9 +23,9 @@ export type PersistedUserRecord =
   PersistedUserRecordMap[PersistedUserStoreName];
 
 /**
- * The current v15 persistence shape is intentionally isomorphic to the domain
- * records. All crossing still goes through these adapters so a future schema
- * can diverge without making IndexedDB the application contract.
+ * Remaining feature rows still share their service shape. Library values instead
+ * cross libraryAction/projectLibrary in AppDatabase; these casts do not persist
+ * those view shapes or bypass the graph codecs and revision checks.
  */
 export const PersistedRecordAdapters = Object.freeze({
   toDomain<K extends keyof DomainEntityMap>(

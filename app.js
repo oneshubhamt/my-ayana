@@ -84,145 +84,11 @@
     for (const name2 of GRAPH_STORE_NAMES) {
       const keyPath = name2 === GRAPH_STORES.settings || name2 === GRAPH_STORES.links ? "key" : "id";
       const store = database.objectStoreNames.contains(name2) ? transaction.objectStore(name2) : database.createObjectStore(name2, { keyPath });
-      const paths = name2 === GRAPH_STORES.records ? ["kind", "owner"] : name2 === GRAPH_STORES.links ? ["from", "to"] : name2 === GRAPH_STORES.events ? ["stamp.wall"] : [];
+      const paths = name2 === GRAPH_STORES.records ? ["kind", "owner"] : name2 === GRAPH_STORES.links ? ["from", "to", "role"] : name2 === GRAPH_STORES.events ? ["stamp.wall"] : [];
       const pairs = name2 === GRAPH_STORES.records ? [["ownerKind", ["owner", "kind"]]] : name2 === GRAPH_STORES.links ? [["fromRole", ["from", "role"]], ["toRole", ["to", "role"]]] : [];
       for (const [index, path] of pairs) if (!store.indexNames.contains(index)) store.createIndex(index, [...path]);
       for (const path of paths) if (!store.indexNames.contains(path)) store.createIndex(path, path);
     }
-  }
-
-  // src/data/schema.ts
-  var DATABASE_NAME = STORAGE.database;
-  var DATABASE_VERSION = 19;
-  var DATA_LIMITS = Object.freeze({
-    moneyAmount: 1e12,
-    tripItemQuantity: 9999
-  });
-  var LANDSCAPES = Object.freeze(["green hills", "meadow", "alpine", "palm coast", "tea terraces", "boulder hills", "desert", "city"]);
-  var STORES = LEGACY_STORES;
-  var USER_STORES = Object.freeze(
-    Object.values(STORES).filter(
-      (store) => store !== STORES.appMeta
-    )
-  );
-  var TRIP_AGGREGATE_STORES = Object.freeze([
-    STORES.trips,
-    STORES.workItems,
-    STORES.habits,
-    STORES.habitCheckIns,
-    STORES.tripItems,
-    STORES.encounters,
-    STORES.itineraryEvents,
-    STORES.documents,
-    STORES.journalEntries,
-    STORES.placeVisits,
-    STORES.tripMoneySettings,
-    STORES.tripWhereabouts,
-    STORES.categoryBudgets,
-    STORES.expenses,
-    STORES.payables
-  ]);
-  var TRIP_SCOPED_INDEX_STORES = Object.freeze([
-    STORES.workItems,
-    STORES.habits,
-    STORES.habitCheckIns,
-    STORES.tripItems,
-    STORES.encounters,
-    STORES.itineraryEvents,
-    STORES.documents,
-    STORES.journalEntries,
-    STORES.placeVisits,
-    STORES.categoryBudgets,
-    STORES.expenses,
-    STORES.payables
-  ]);
-  var STORE_DEFINITIONS = [
-    { name: STORES.trips, options: { keyPath: "id" } },
-    { name: STORES.inboxItems, options: { keyPath: "id" } },
-    { name: STORES.corrections, options: { keyPath: "id" } },
-    { name: STORES.workItems, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-    { name: STORES.habits, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-    {
-      name: STORES.habitCheckIns,
-      options: { keyPath: "id" },
-      indexes: [
-        { name: "byTripId", keyPath: "tripId" },
-        { name: "byHabitId", keyPath: "habitId" },
-        { name: "byHabitAndDate", keyPath: ["habitId", "date"], options: { unique: true } }
-      ]
-    },
-    { name: STORES.items, options: { keyPath: "id" } },
-    {
-      name: STORES.tripItems,
-      options: { keyPath: "id" },
-      indexes: [
-        { name: "byTripId", keyPath: "tripId" },
-        { name: "byTripAndItem", keyPath: ["tripId", "itemId"], options: { unique: true } }
-      ]
-    },
-    { name: STORES.people, options: { keyPath: "id" } },
-    { name: STORES.encounters, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-    { name: STORES.itineraryEvents, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-    { name: STORES.documents, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-    { name: STORES.journalEntries, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-    { name: STORES.places, options: { keyPath: "id" } },
-    {
-      name: STORES.placeVisits,
-      options: { keyPath: "id" },
-      indexes: [
-        { name: "byTripId", keyPath: "tripId" },
-        { name: "byPlaceId", keyPath: "placeId" }
-      ]
-    },
-    { name: STORES.tripMoneySettings, options: { keyPath: "tripId" } },
-    { name: STORES.tripWhereabouts, options: { keyPath: "tripId" } },
-    { name: STORES.expenseCategories, options: { keyPath: "id" } },
-    {
-      name: STORES.categoryBudgets,
-      options: { keyPath: "id" },
-      indexes: [
-        { name: "byTripId", keyPath: "tripId" },
-        { name: "byCategoryId", keyPath: "categoryId" },
-        { name: "byTripAndCategory", keyPath: ["tripId", "categoryId"], options: { unique: true } }
-      ]
-    },
-    {
-      name: STORES.expenses,
-      options: { keyPath: "id" },
-      indexes: [
-        { name: "byTripId", keyPath: "tripId" },
-        { name: "byCategoryId", keyPath: "categoryId" }
-      ]
-    },
-    {
-      name: STORES.payables,
-      options: { keyPath: "id" },
-      indexes: [
-        { name: "byTripId", keyPath: "tripId" },
-        { name: "byCategoryId", keyPath: "categoryId" }
-      ]
-    },
-    { name: STORES.appMeta, options: { keyPath: "key" } }
-  ];
-  function ensureStore(database, transaction, definition) {
-    const store = database.objectStoreNames.contains(definition.name) ? transaction.objectStore(definition.name) : database.createObjectStore(definition.name, definition.options);
-    const desired = new Map((definition.indexes ?? []).map((index) => [index.name, index]));
-    for (const existing of Array.from(store.indexNames)) {
-      if (!desired.has(existing)) {
-        store.deleteIndex(existing);
-      }
-    }
-    for (const index of desired.values()) {
-      if (!store.indexNames.contains(index.name)) {
-        store.createIndex(index.name, index.keyPath, index.options);
-      }
-    }
-  }
-  function ensureCurrentSchema(database, transaction) {
-    for (const definition of STORE_DEFINITIONS) {
-      ensureStore(database, transaction, definition);
-    }
-    ensureGraphSchema(database, transaction);
   }
 
   // src/domain/graph/codec.ts
@@ -462,6 +328,18 @@
   function amount(value) {
     const fields = object(value, ["minor", "currency"]);
     return Object.freeze({ minor: integer(fields["minor"], "amount"), currency: currency(fields["currency"]) });
+  }
+  function amountFromDecimal(decimal, code) {
+    const digits = minorDigits(code);
+    const match = /^(0|[1-9]\d*)(?:\.(\d+))?$/.exec(decimal);
+    if (!match || (match[2]?.length ?? 0) > digits) throw new ContractError("Use an exact amount in the currency's smallest unit.");
+    const units = `${match[1]}${(match[2] ?? "").padEnd(digits, "0")}`;
+    return amount({ minor: Number(units), currency: code });
+  }
+  function amountToDecimal(value) {
+    const checked = amount(value), digits = minorDigits(checked.currency);
+    const units = String(checked.minor).padStart(digits + 1, "0");
+    return digits ? `${units.slice(0, -digits)}.${units.slice(-digits)}` : units;
   }
   function moneyValue(value) {
     const fields = object(value, ["state", "direction", "amount"]);
@@ -1233,10 +1111,17 @@
     return JSON.stringify(cardinality === "one" ? [link2.from, link2.role] : [link2.from, link2.role, link2.to]);
   }
   function storedLink(value) {
-    const fields = object(value, ["key", "from", "role", "to", "deleted", "stamp", "revision", "provenance"]);
+    const fields = object(value, ["key", "from", "role", "to", "deleted", "stamp", "revision", "provenance", "suggested"]);
     const checked = edge({ from: fields["from"], role: fields["role"], to: fields["to"] });
     if (fields["key"] !== JSON.stringify([checked.from, checked.role]) && fields["key"] !== JSON.stringify([checked.from, checked.role, checked.to])) throw new ContractError("Invalid link slot.");
-    return Object.freeze({ ...checked, key: fields["key"], deleted: boolean(fields["deleted"]), ...causal(fields), provenance: provenance(fields["provenance"]) });
+    return Object.freeze({
+      ...checked,
+      key: fields["key"],
+      deleted: boolean(fields["deleted"]),
+      ...causal(fields),
+      provenance: provenance(fields["provenance"]),
+      ...fields["suggested"] === void 0 ? {} : { suggested: boolean(fields["suggested"]) }
+    });
   }
   function graphSetting(value) {
     const fields = object(value, ["key", "value", "stamp", "revision"]), key3 = member(fields["key"], SETTING_KEYS, "setting");
@@ -1281,486 +1166,259 @@
     return Object.freeze({ records: ordered(records2, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings2, (item) => item.key), events: ordered(events, (item) => item.id) });
   }
 
-  // src/domain/graph/changes.ts
-  var dependency = {
-    record: (id2) => `record:${id2}`,
-    owner: (id2) => `owner:${id2}`,
-    kind: (kind) => `kind:${kind}`,
-    from: (id2) => `from:${id2}`,
-    to: (id2) => `to:${id2}`,
-    setting: (key3) => `setting:${key3}`
-  };
-  function changeDependencies(event) {
-    const keys = /* @__PURE__ */ new Set();
-    for (const { before, after } of event.records) {
-      keys.add(dependency.record(after.id));
-      for (const state of [before, after]) if (state && isLive(state)) {
-        keys.add(dependency.kind(state.kind));
-        if (state.owner) keys.add(dependency.owner(state.owner));
+  // src/data/library-model.ts
+  var LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings];
+  var isLibraryCollection = (name2) => LIBRARY_COLLECTIONS.includes(name2);
+  var libraryName = (name2) => name2.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  var idAs = (id2) => id2;
+  var optional2 = (key3, value) => value === void 0 ? {} : { [key3]: value };
+  var metadata = (record) => ({ createdAt: new Date(record.createdAt.milliseconds).toISOString(), updatedAt: new Date(record.stamp.wall).toISOString(), revision: record.revision });
+  function overallBudget(records2, links, owner) {
+    return records2.find((record) => record.kind === "budget" && record.owner === owner && record.data.span === void 0 && !links.some((link2) => !link2.deleted && link2.from === record.id && link2.role === "in"));
+  }
+  function projectLibrary(snapshot) {
+    const records2 = snapshot.records.filter(isLive), links = snapshot.links.filter((link2) => !link2.deleted);
+    const byId = new Map(records2.map((record) => [record.id, record]));
+    const trips = [], items = [], people = [], documents = [], places = [], expenseCategories = [], tripMoneySettings = [];
+    for (const record of records2) {
+      const base = metadata(record);
+      switch (record.kind) {
+        case "journey": {
+          trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", startDate: idAs(record.data.dates.first), endDate: idAs(record.data.dates.last), timeZone: idAs(record.data.zone) });
+          const budget = overallBudget(records2, links, record.id);
+          tripMoneySettings.push({
+            ...base,
+            tripId: idAs(record.id),
+            currency: idAs(record.data.currency),
+            ...budget ? { budgetAmount: Number(amountToDecimal(budget.data.limit)), budgetId: budget.id, budgetRevision: budget.revision } : {}
+          });
+          break;
+        }
+        case "thing": {
+          const link2 = links.find((link3) => link3.from === record.id && link3.role === "in"), group = link2 && byId.get(recordId(link2.to));
+          items.push({
+            ...base,
+            id: idAs(record.id),
+            name: record.data.name,
+            category: group?.kind === "group" ? group.data.name : "Miscellaneous",
+            ...group ? { groupId: group.id, groupRevision: group.revision } : {},
+            ...record.data.essential ? { essential: true } : {},
+            ...record.data.quantity !== 1 ? { defaultQuantity: record.data.quantity } : {},
+            ...link2?.suggested ? { guessed: true } : {}
+          });
+          break;
+        }
+        case "person": {
+          const first = (kind) => record.data.contacts.find((contact2) => contact2.kind === kind)?.value;
+          people.push({ ...base, id: idAs(record.id), name: record.data.name, ...optional2("phone", first("phone")), ...optional2("email", first("email")), ...optional2("socialLink", first("link")), ...optional2("otherContact", first("other")), ...optional2("notes", record.data.notes) });
+          break;
+        }
+        case "place":
+          places.push({ ...base, id: idAs(record.id), name: record.data.name });
+          break;
+        case "category":
+          expenseCategories.push({ ...base, id: idAs(record.id), name: record.data.name });
+          break;
+        case "document": {
+          const details = { ...base, id: idAs(record.id), title: record.data.name, kind: record.data.type, ...optional2("referenceNumber", record.data.number), ...optional2("externalUrl", record.data.url), ...optional2("notes", record.data.notes) };
+          documents.push(record.owner ? { ...details, reusable: false, tripId: idAs(record.owner) } : { ...details, reusable: true });
+          break;
+        }
       }
     }
-    for (const { before, after } of event.links) for (const link2 of [before, after]) if (link2) {
-      keys.add(dependency.from(link2.from));
-      keys.add(dependency.to(link2.to));
+    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings });
+  }
+  function libraryAction(snapshot, operations) {
+    const live = snapshot.records.filter(isLive), byId = new Map(live.map((record) => [record.id, record]));
+    const put = /* @__PURE__ */ new Map(), remove = /* @__PURE__ */ new Set(), expect = /* @__PURE__ */ new Map();
+    const putLinks = [];
+    const groups2 = new Map(live.filter((record) => record.kind === "group").map((record) => [libraryName(record.data.name), { id: record.id, name: record.data.name }]));
+    const save = (id2, kind, data, revision2, owner) => {
+      expect.set(id2, revision2 ?? null);
+      put.set(id2, { id: id2, kind, data, inbox: byId.get(id2)?.inbox ?? false, ...owner ? { owner } : {} });
+    };
+    for (const operation of operations) {
+      if (operation.kind === "delete") {
+        if (operation.storeName === LEGACY_STORES.tripMoneySettings) throw new ContractError("Journey money settings cannot be deleted independently of their journey.");
+        const id3 = recordId(operation.key), previous2 = byId.get(id3);
+        const kind = { trips: "journey", items: "thing", people: "person", places: "place", documents: "document", expenseCategories: "category" }[operation.storeName];
+        if (previous2 && previous2.kind !== kind) throw new ContractError("The record does not belong to this library collection.");
+        if (previous2) {
+          remove.add(id3);
+          expect.set(id3, previous2.revision);
+        }
+        continue;
+      }
+      const value = operation.record;
+      if (operation.storeName === LEGACY_STORES.tripMoneySettings) {
+        const settings2 = value, owner = recordId(settings2.tripId), journey2 = byId.get(owner);
+        if (journey2?.kind !== "journey") throw new ContractError("The journey no longer exists.");
+        if (settings2.currency !== journey2.data.currency) save(owner, "journey", { ...journey2.data, currency: settings2.currency }, settings2.revision);
+        const budget = overallBudget(live, snapshot.links, owner);
+        if (settings2.budgetAmount === void 0) {
+          if (budget) {
+            remove.add(budget.id);
+            expect.set(budget.id, settings2.budgetRevision ?? null);
+          }
+        } else {
+          const id3 = budget?.id ?? uuid7();
+          save(id3, "budget", { limit: amountFromDecimal(String(settings2.budgetAmount), settings2.currency) }, settings2.budgetRevision, owner);
+        }
+        continue;
+      }
+      if (!("id" in value)) throw new ContractError("A library edit needs an identity.");
+      const id2 = recordId(value.id), previous = byId.get(id2);
+      switch (operation.storeName) {
+        case LEGACY_STORES.trips: {
+          const trip = value;
+          save(id2, "journey", { ...previous?.kind === "journey" ? previous.data : { rates: [], currency: snapshot.settings.find((row) => row.key === "defaultCurrency")?.value ?? "INR" }, name: trip.name, dates: { first: trip.startDate, last: trip.endDate }, zone: trip.timeZone, stay: trip.kind === "extended" ? "long" : "short" }, trip.revision);
+          break;
+        }
+        case LEGACY_STORES.items: {
+          const item = value;
+          save(id2, "thing", { ...previous?.kind === "thing" ? previous.data : { aliases: [] }, name: item.name, essential: item.essential === true, quantity: item.defaultQuantity ?? 1 }, item.revision);
+          if (item.groupId && item.groupRevision) expect.set(recordId(item.groupId), item.groupRevision);
+          const name2 = item.category.trim() || "Miscellaneous", key3 = libraryName(name2);
+          let group = groups2.get(key3);
+          if (!group) {
+            group = { id: uuid7(), name: name2 };
+            groups2.set(key3, group);
+            save(group.id, "group", { name: name2 }, void 0);
+          }
+          putLinks.push({ from: id2, role: "in", to: group.id, ...item.guessed ? { suggested: true } : {} });
+          break;
+        }
+        case LEGACY_STORES.people: {
+          const person2 = value, old = previous?.kind === "person" ? previous.data : { aliases: [], contacts: [] };
+          const contacts = [...old.contacts];
+          for (const [kind, field] of [["phone", "phone"], ["email", "email"], ["link", "socialLink"], ["other", "otherContact"]]) {
+            const at = contacts.findIndex((contact2) => contact2.kind === kind), next = person2[field];
+            if (next === void 0) {
+              if (at >= 0) contacts.splice(at, 1);
+            } else if (at >= 0) contacts[at] = { ...contacts[at], kind, value: next };
+            else contacts.push({ kind, value: next });
+          }
+          save(id2, "person", { name: person2.name, aliases: old.aliases, contacts, ...optional2("notes", person2.notes) }, person2.revision);
+          break;
+        }
+        case LEGACY_STORES.places:
+          save(id2, "place", { ...previous?.kind === "place" ? previous.data : { aliases: [] }, name: value.name }, value.revision);
+          break;
+        case LEGACY_STORES.expenseCategories:
+          save(id2, "category", { name: value.name }, value.revision);
+          break;
+        case LEGACY_STORES.documents: {
+          const document2 = value, old = previous?.kind === "document" ? previous.data : void 0;
+          save(id2, "document", { name: document2.title, type: document2.kind, ...optional2("number", document2.referenceNumber), ...optional2("url", document2.externalUrl), ...optional2("notes", document2.notes), ...optional2("expires", old?.expires), ...optional2("reminderDays", old?.reminderDays) }, document2.revision, document2.reusable ? void 0 : recordId(document2.tripId));
+          if (document2.reusable && previous?.kind === "document" && previous.owner) {
+            const journey2 = byId.get(previous.owner);
+            expect.set(journey2.id, journey2.revision);
+            putLinks.push({ from: journey2.id, role: "uses", to: id2 });
+          }
+          break;
+        }
+      }
     }
-    for (const { after } of event.settings) keys.add(dependency.setting(after.key));
-    return Object.freeze([...keys].sort());
+    return { put: [...put.values()], remove: [...remove], expect: [...expect].map(([id2, revision2]) => ({ id: id2, revision: revision2 })), putLinks };
   }
 
-  // src/data/database.ts
-  function transactionCompletion(transaction, failureMessage, abortMessage) {
-    return new Promise((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error(failureMessage));
-      transaction.onabort = () => reject(transaction.error ?? new Error(abortMessage));
-    });
+  // src/data/schema.ts
+  var DATABASE_NAME = STORAGE.database;
+  var DATABASE_VERSION = 20;
+  var DATA_LIMITS = Object.freeze({
+    moneyAmount: 1e12,
+    tripItemQuantity: 9999
+  });
+  var LANDSCAPES = Object.freeze(["green hills", "meadow", "alpine", "palm coast", "tea terraces", "boulder hills", "desert", "city"]);
+  var STORES = LEGACY_STORES;
+  var USER_COLLECTIONS = Object.freeze(
+    Object.values(STORES).filter(
+      (store) => store !== STORES.appMeta
+    )
+  );
+  var USER_STORES = Object.freeze(USER_COLLECTIONS.filter((name2) => !isLibraryCollection(name2)));
+  var STORE_DEFINITIONS = [
+    { name: STORES.inboxItems, options: { keyPath: "id" } },
+    { name: STORES.corrections, options: { keyPath: "id" } },
+    { name: STORES.workItems, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
+    { name: STORES.habits, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
+    {
+      name: STORES.habitCheckIns,
+      options: { keyPath: "id" },
+      indexes: [
+        { name: "byTripId", keyPath: "tripId" },
+        { name: "byHabitId", keyPath: "habitId" },
+        { name: "byHabitAndDate", keyPath: ["habitId", "date"], options: { unique: true } }
+      ]
+    },
+    {
+      name: STORES.tripItems,
+      options: { keyPath: "id" },
+      indexes: [
+        { name: "byTripId", keyPath: "tripId" },
+        { name: "byTripAndItem", keyPath: ["tripId", "itemId"], options: { unique: true } }
+      ]
+    },
+    { name: STORES.encounters, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
+    { name: STORES.itineraryEvents, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
+    { name: STORES.journalEntries, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
+    {
+      name: STORES.placeVisits,
+      options: { keyPath: "id" },
+      indexes: [
+        { name: "byTripId", keyPath: "tripId" },
+        { name: "byPlaceId", keyPath: "placeId" }
+      ]
+    },
+    { name: STORES.tripWhereabouts, options: { keyPath: "tripId" } },
+    {
+      name: STORES.categoryBudgets,
+      options: { keyPath: "id" },
+      indexes: [
+        { name: "byTripId", keyPath: "tripId" },
+        { name: "byCategoryId", keyPath: "categoryId" },
+        { name: "byTripAndCategory", keyPath: ["tripId", "categoryId"], options: { unique: true } }
+      ]
+    },
+    {
+      name: STORES.expenses,
+      options: { keyPath: "id" },
+      indexes: [
+        { name: "byTripId", keyPath: "tripId" },
+        { name: "byCategoryId", keyPath: "categoryId" }
+      ]
+    },
+    {
+      name: STORES.payables,
+      options: { keyPath: "id" },
+      indexes: [
+        { name: "byTripId", keyPath: "tripId" },
+        { name: "byCategoryId", keyPath: "categoryId" }
+      ]
+    },
+    { name: STORES.appMeta, options: { keyPath: "key" } }
+  ];
+  function ensureStore(database, transaction, definition) {
+    const store = database.objectStoreNames.contains(definition.name) ? transaction.objectStore(definition.name) : database.createObjectStore(definition.name, definition.options);
+    const desired = new Map((definition.indexes ?? []).map((index) => [index.name, index]));
+    for (const existing of Array.from(store.indexNames)) {
+      if (!desired.has(existing)) {
+        store.deleteIndex(existing);
+      }
+    }
+    for (const index of desired.values()) {
+      if (!store.indexNames.contains(index.name)) {
+        store.createIndex(index.name, index.keyPath, index.options);
+      }
+    }
   }
-  async function abortTransactionAndDrain(transaction, completed) {
-    try {
-      transaction.abort();
-    } catch {
+  function ensureCurrentSchema(database, transaction) {
+    for (const name2 of LIBRARY_COLLECTIONS) if (database.objectStoreNames.contains(name2)) database.deleteObjectStore(name2);
+    for (const definition of STORE_DEFINITIONS) {
+      ensureStore(database, transaction, definition);
     }
-    try {
-      await completed;
-    } catch {
-    }
+    ensureGraphSchema(database, transaction);
   }
-  function deepFreeze(value) {
-    if (value && typeof value === "object" && !Object.isFrozen(value)) {
-      Object.freeze(value);
-      for (const inner of Object.values(value)) deepFreeze(inner);
-    }
-    return value;
-  }
-  var CACHE_CHANNEL = STORAGE.channel;
-  var AppDatabase = class {
-    constructor() {
-      this.db = null;
-      /**
-       * Reads are remembered until a write touches their store, so a screen that
-       * refreshes after one change reads only what changed. Other tabs are told
-       * about every write, so their memory never goes stale.
-       */
-      this.reads = /* @__PURE__ */ new Map();
-      /** Counts writes (here or in another tab), so "has anything changed since…" is one comparison. */
-      this.changes = 0;
-      this.listeners = /* @__PURE__ */ new Set();
-    }
-    get generation() {
-      this.listenForOtherTabs();
-      return this.changes;
-    }
-    onChange(listener) {
-      this.listenForOtherTabs();
-      this.listeners.add(listener);
-      return () => this.listeners.delete(listener);
-    }
-    /** Publish only after commit, with the changed graph identities and query ranges. */
-    graphCommitted(event) {
-      this.listenForOtherTabs();
-      if (!event) {
-        this.forget("all");
-        return;
-      }
-      const stores = [STORAGE.graph.events];
-      if (event.records.length) stores.push(STORAGE.graph.records);
-      if (event.links.length) stores.push(STORAGE.graph.links);
-      if (event.settings.length) stores.push(STORAGE.graph.settings);
-      this.forget(stores, true, changeDependencies(event));
-    }
-    remembered(store, key3, read3) {
-      this.listenForOtherTabs();
-      const id2 = `${store}\0${key3}`;
-      let pending = this.reads.get(id2);
-      if (!pending) {
-        pending = read3().then(deepFreeze);
-        this.reads.set(id2, pending);
-        pending.catch(() => {
-          if (this.reads.get(id2) === pending) this.reads.delete(id2);
-        });
-      }
-      return pending;
-    }
-    forget(stores, tell = true, dependencies) {
-      this.changes += 1;
-      const names = stores === "all" ? null : new Set(stores);
-      for (const id2 of [...this.reads.keys()]) {
-        if (!names || names.has(id2.slice(0, id2.indexOf("\0")))) this.reads.delete(id2);
-      }
-      for (const listener of this.listeners) {
-        try {
-          listener(names ? [...names] : "all", dependencies);
-        } catch {
-        }
-      }
-      if (tell) {
-        try {
-          this.channel?.postMessage(dependencies && names ? { type: "graph", stores: [...names], dependencies } : names ? [...names] : "all");
-        } catch {
-        }
-      }
-    }
-    listenForOtherTabs() {
-      if (this.channel !== void 0) return;
-      this.channel = null;
-      if (typeof window === "undefined" || typeof BroadcastChannel !== "function") return;
-      try {
-        this.channel = new BroadcastChannel(CACHE_CHANNEL);
-        this.channel.onmessage = (event) => {
-          const data = event.data;
-          if (typeof data === "object" && data !== null && "type" in data && data.type === "graph" && "stores" in data && "dependencies" in data && Array.isArray(data.stores) && data.stores.every((name2) => typeof name2 === "string") && Array.isArray(data.dependencies) && data.dependencies.length <= 2e5 && data.dependencies.every((key3) => typeof key3 === "string")) {
-            this.forget(data.stores, false, data.dependencies);
-          } else this.forget(Array.isArray(data) && data.every((name2) => typeof name2 === "string") ? data : "all", false);
-        };
-      } catch {
-        this.channel = null;
-      }
-    }
-    /** Runs a write, then forgets what it may have changed, whether it succeeded or not. */
-    async writing(stores, write2) {
-      try {
-        return await write2();
-      } finally {
-        this.forget(stores);
-      }
-    }
-    async open() {
-      if (this.db) {
-        return this.db;
-      }
-      this.db = await new Promise((resolve, reject) => {
-        const request2 = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
-        request2.onupgradeneeded = () => {
-          const transaction = request2.transaction;
-          if (!transaction) {
-            throw new Error("IndexedDB upgrade transaction is unavailable.");
-          }
-          ensureCurrentSchema(request2.result, transaction);
-        };
-        request2.onsuccess = () => {
-          const database = request2.result;
-          database.onversionchange = () => {
-            database.close();
-            if (this.db === database) {
-              this.db = null;
-            }
-            this.forget("all", false);
-          };
-          resolve(database);
-        };
-        request2.onerror = () => reject(request2.error ?? new Error("IndexedDB failed to open."));
-        request2.onblocked = () => reject(new Error("IndexedDB upgrade is blocked by another open tab."));
-      });
-      return this.db;
-    }
-    close() {
-      this.db?.close();
-      this.db = null;
-      this.forget("all", false);
-    }
-    async getAll(storeName) {
-      const records2 = await this.remembered(storeName, "*", async () => {
-        const database = await this.open();
-        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).getAll();
-        return await this.requestToPromise(request2);
-      });
-      return records2.slice();
-    }
-    async getRecord(storeName, key3) {
-      const read3 = async () => {
-        const database = await this.open();
-        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).get(key3);
-        return await this.requestToPromise(request2);
-      };
-      return typeof key3 === "string" || typeof key3 === "number" ? this.remembered(storeName, `=${typeof key3}:${key3}`, read3) : read3();
-    }
-    async getAllFromIndex(storeName, indexName, query2) {
-      const read3 = async () => {
-        const database = await this.open();
-        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).index(indexName).getAll(query2);
-        return await this.requestToPromise(request2);
-      };
-      const records2 = typeof query2 === "string" || typeof query2 === "number" ? await this.remembered(storeName, `${indexName}:${typeof query2}:${query2}`, read3) : await read3();
-      return records2.slice();
-    }
-    async putRecord(storeName, record) {
-      return this.writing([storeName], async () => {
-        const database = await this.open();
-        return this.requestToPromise(
-          database.transaction(storeName, "readwrite").objectStore(storeName).put(record)
-        );
-      });
-    }
-    /**
-     * Puts a record that belongs to a journey only while the journey is there, in one transaction, so it can
-     * never outlive it. Whether it was kept.
-     */
-    async putIfTripExists(storeName, record, tripId) {
-      return this.writing([STORES.trips, storeName], async () => {
-        const database = await this.open();
-        const transaction = database.transaction([STORES.trips, storeName], "readwrite");
-        const completed = transactionCompletion(
-          transaction,
-          "IndexedDB transaction failed.",
-          "IndexedDB transaction was aborted."
-        );
-        let kept2 = false;
-        const trip = transaction.objectStore(STORES.trips).get(tripId);
-        trip.onsuccess = () => {
-          if (trip.result === void 0) return;
-          transaction.objectStore(storeName).put(record);
-          kept2 = true;
-        };
-        await completed;
-        return kept2;
-      });
-    }
-    async deleteRecord(storeName, key3) {
-      await this.writing([storeName], async () => {
-        const database = await this.open();
-        await this.requestToPromise(
-          database.transaction(storeName, "readwrite").objectStore(storeName).delete(key3)
-        );
-      });
-    }
-    async writeAtomically(operations) {
-      if (operations.length === 0) {
-        return;
-      }
-      await this.writing(operations.map((operation) => operation.storeName), () => this.writeAtomicallyNow(operations));
-    }
-    async writeAtomicallyNow(operations) {
-      const database = await this.open();
-      const storeNames = [
-        ...new Set(operations.map((operation) => operation.storeName))
-      ];
-      const transaction = database.transaction(storeNames, "readwrite");
-      const completed = transactionCompletion(
-        transaction,
-        "IndexedDB transaction failed.",
-        "IndexedDB transaction was aborted."
-      );
-      try {
-        for (const operation of operations) {
-          const store = transaction.objectStore(operation.storeName);
-          if (operation.kind === "put") {
-            store.put(operation.record);
-          } else {
-            store.delete(operation.key);
-          }
-        }
-      } catch (error) {
-        await abortTransactionAndDrain(transaction, completed);
-        throw error;
-      }
-      await completed;
-    }
-    async replaceUserDataAtomically(dataByStore, metaRecords = []) {
-      return this.writing("all", () => this.replaceUserDataAtomicallyNow(dataByStore, metaRecords));
-    }
-    async replaceUserDataAtomicallyNow(dataByStore, metaRecords = []) {
-      const userStores = Object.keys(dataByStore);
-      const storeNames = [
-        .../* @__PURE__ */ new Set([
-          ...userStores,
-          ...metaRecords.length > 0 ? [STORES.appMeta] : []
-        ])
-      ];
-      const database = await this.open();
-      const transaction = database.transaction(storeNames, "readwrite");
-      const completed = transactionCompletion(
-        transaction,
-        "Restore transaction failed.",
-        "Restore transaction was aborted."
-      );
-      try {
-        for (const storeName of userStores) {
-          const store = transaction.objectStore(storeName);
-          store.clear();
-          for (const record of dataByStore[storeName] ?? []) {
-            store.put(record);
-          }
-        }
-        if (metaRecords.length > 0) {
-          const meta = transaction.objectStore(STORES.appMeta);
-          for (const record of metaRecords) {
-            meta.put(record);
-          }
-        }
-      } catch (error) {
-        await abortTransactionAndDrain(transaction, completed);
-        throw error;
-      }
-      await completed;
-    }
-    async deleteTripAggregate(tripId) {
-      return this.writing("all", () => this.deleteTripAggregateNow(tripId));
-    }
-    async deleteTripAggregateNow(tripId) {
-      const database = await this.open();
-      const transaction = database.transaction(
-        [...TRIP_AGGREGATE_STORES],
-        "readwrite"
-      );
-      const completed = transactionCompletion(
-        transaction,
-        "Trip aggregate deletion failed.",
-        "Trip aggregate deletion was aborted."
-      );
-      const deleteIndexedRecords = (storeName) => new Promise((resolve, reject) => {
-        const request2 = transaction.objectStore(storeName).index("byTripId").openCursor(tripId);
-        request2.onerror = () => reject(
-          request2.error ?? new Error(`Failed to delete trip-owned records from ${storeName}.`)
-        );
-        request2.onsuccess = () => {
-          const cursor = request2.result;
-          if (!cursor) {
-            resolve();
-            return;
-          }
-          cursor.delete();
-          cursor.continue();
-        };
-      });
-      const indexedDeletes = TRIP_SCOPED_INDEX_STORES.map(
-        (storeName) => deleteIndexedRecords(storeName)
-      );
-      try {
-        transaction.objectStore(STORES.tripMoneySettings).delete(tripId);
-        transaction.objectStore(STORES.tripWhereabouts).delete(tripId);
-        transaction.objectStore(STORES.trips).delete(tripId);
-        await Promise.all([completed, ...indexedDeletes]);
-      } catch (error) {
-        await abortTransactionAndDrain(transaction, completed);
-        throw error;
-      }
-    }
-    async savePlaceVisitLifecycle(visit, newPlace, oldPlaceId) {
-      return this.writing([STORES.places, STORES.placeVisits], () => this.savePlaceVisitLifecycleNow(visit, newPlace, oldPlaceId));
-    }
-    async savePlaceVisitLifecycleNow(visit, newPlace, oldPlaceId) {
-      const database = await this.open();
-      const transaction = database.transaction(
-        [STORES.places, STORES.placeVisits],
-        "readwrite"
-      );
-      const completed = transactionCompletion(
-        transaction,
-        "Place visit transaction failed.",
-        "Place visit transaction was aborted."
-      );
-      const visitStore = transaction.objectStore(STORES.placeVisits);
-      const placeStore = transaction.objectStore(STORES.places);
-      try {
-        if (newPlace) {
-          placeStore.put(newPlace);
-        }
-        visitStore.put(visit);
-        if (oldPlaceId && oldPlaceId !== visit.placeId) {
-          const count2 = visitStore.index("byPlaceId").count(oldPlaceId);
-          count2.onsuccess = () => {
-            if (count2.result === 0) {
-              placeStore.delete(oldPlaceId);
-            }
-          };
-          count2.onerror = () => {
-            try {
-              transaction.abort();
-            } catch {
-            }
-          };
-        }
-        await completed;
-      } catch (error) {
-        await abortTransactionAndDrain(transaction, completed);
-        throw error;
-      }
-    }
-    async deletePlaceVisitLifecycle(visit) {
-      return this.writing([STORES.places, STORES.placeVisits], () => this.deletePlaceVisitLifecycleNow(visit));
-    }
-    async deletePlaceVisitLifecycleNow(visit) {
-      const database = await this.open();
-      const transaction = database.transaction(
-        [STORES.places, STORES.placeVisits],
-        "readwrite"
-      );
-      const completed = transactionCompletion(
-        transaction,
-        "Place visit deletion failed.",
-        "Place visit deletion was aborted."
-      );
-      const visitStore = transaction.objectStore(STORES.placeVisits);
-      const placeStore = transaction.objectStore(STORES.places);
-      try {
-        visitStore.delete(visit.id);
-        const count2 = visitStore.index("byPlaceId").count(visit.placeId);
-        count2.onsuccess = () => {
-          if (count2.result === 0) {
-            placeStore.delete(visit.placeId);
-          }
-        };
-        count2.onerror = () => {
-          try {
-            transaction.abort();
-          } catch {
-          }
-        };
-        await completed;
-      } catch (error) {
-        await abortTransactionAndDrain(transaction, completed);
-        throw error;
-      }
-    }
-    async setMeta(key3, value) {
-      await this.putRecord(STORES.appMeta, {
-        key: key3,
-        value,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    }
-    async getMeta(key3) {
-      const record = await this.getRecord(STORES.appMeta, key3);
-      return record?.value;
-    }
-    async healthCheck() {
-      return this.writing([STORES.appMeta], () => this.healthCheckNow());
-    }
-    async healthCheckNow() {
-      const database = await this.open();
-      const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const key3 = `${STORAGE.healthPrefix}${marker}`;
-      const transaction = database.transaction(STORES.appMeta, "readwrite");
-      const store = transaction.objectStore(STORES.appMeta);
-      return new Promise((resolve, reject) => {
-        let matched = false;
-        transaction.oncomplete = () => resolve(matched);
-        transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB health check failed."));
-        transaction.onabort = () => reject(
-          transaction.error ?? new Error("IndexedDB health check was aborted.")
-        );
-        store.put({ key: key3, value: marker, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-        const read3 = store.get(key3);
-        read3.onsuccess = () => {
-          const result = read3.result;
-          matched = result?.value === marker;
-          store.delete(key3);
-        };
-        read3.onerror = () => {
-          try {
-            transaction.abort();
-          } catch {
-          }
-        };
-      });
-    }
-    requestToPromise(request2) {
-      return new Promise((resolve, reject) => {
-        request2.onsuccess = () => resolve(request2.result);
-        request2.onerror = () => reject(request2.error ?? new Error("IndexedDB request failed."));
-      });
-    }
-  };
 
   // src/data/integrity.ts
   var asRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -1892,7 +1550,7 @@
       (record) => `${record.reusable === false ? `trip:${String(record.tripId ?? "")}` : "global"}\0${labelKey(record.title)}`
     );
     const maps = Object.fromEntries(
-      USER_STORES.map((store) => [
+      USER_COLLECTIONS.map((store) => [
         store,
         new Map(
           records(data, store).map((record) => [
@@ -1994,43 +1652,55 @@
         );
       }
     }
-    const referencedPlaces = new Set(
-      records(data, STORES.placeVisits).map((record) => record.placeId)
-    );
-    counts["places.lifecycle"] = 0;
-    for (const place of records(data, STORES.places)) {
-      if (!referencedPlaces.has(place.id)) {
-        add(
-          "places.lifecycle",
-          place.id,
-          place.id,
-          "orphan-convenience-entity"
-        );
-      }
-    }
-    const referencedCategories = new Set(
-      [
-        ...records(data, STORES.categoryBudgets).map((record) => record.categoryId),
-        ...records(data, STORES.expenses).map((record) => record.categoryId),
-        ...records(data, STORES.payables).map((record) => record.categoryId)
-      ].filter(Boolean)
-    );
-    counts["expenseCategories.lifecycle"] = 0;
-    for (const category of records(data, STORES.expenseCategories)) {
-      if (!referencedCategories.has(category.id)) {
-        add(
-          "expenseCategories.lifecycle",
-          category.id,
-          category.id,
-          "orphan-convenience-entity"
-        );
-      }
-    }
     return {
       total: details.length,
       counts,
       details
     };
+  }
+
+  // src/data/library-integrity.ts
+  function featureResult(rows3, writes) {
+    const data = Object.fromEntries(USER_STORES.map((name2) => [name2, [...rows3[name2] ?? []]]));
+    for (const write2 of writes) {
+      if (isLibraryCollection(write2.storeName) || !data[write2.storeName]) throw new ContractError("A feature write must name a remaining physical store.");
+      const key3 = write2.kind === "put" ? "id" in write2.record ? write2.record.id : "tripId" in write2.record ? write2.record.tripId : void 0 : write2.key;
+      if (key3 === void 0) throw new ContractError("A feature write needs a primary key.");
+      data[write2.storeName] = data[write2.storeName].filter((raw) => !(typeof raw === "object" && raw !== null && ("id" in raw ? raw.id : "tripId" in raw ? raw.tripId : void 0) === key3));
+      if (write2.kind === "put") data[write2.storeName].push(write2.record);
+    }
+    return data;
+  }
+  function validateLibraryReferences(data, graph, before) {
+    const views = projectLibrary(graph), integrity = analyzeIntegrity({ ...data, ...views });
+    if (integrity.total) throw new ContractError(`The edit would break a relationship: ${integrity.details[0].relationship}.`);
+    for (const journey2 of graph.records.filter(isLive)) if (journey2.kind === "journey") {
+      settingValue("defaultCurrency", journey2.data.currency);
+      const budgets = graph.records.filter((record) => isLive(record) && record.kind === "budget" && record.owner === journey2.id && record.data.span === void 0 && !graph.links.some((link2) => !link2.deleted && link2.from === record.id && link2.role === "in"));
+      if (budgets.length > 1) throw new ContractError("A journey has at most one overall budget.");
+      for (const budget of budgets) if (isLive(budget) && budget.kind === "budget" && budget.data.limit.currency !== journey2.data.currency) throw new ContractError("The overall budget must use the journey currency.");
+      const previous = before?.records.find((record) => isLive(record) && record.id === journey2.id);
+      if (previous && isLive(previous) && previous.kind === "journey" && previous.data.currency !== journey2.data.currency && [STORES.expenses, STORES.payables, STORES.categoryBudgets].some((name2) => (data[name2] ?? []).some((raw) => typeof raw === "object" && raw !== null && "tripId" in raw && raw.tripId === String(journey2.id)))) throw new ContractError("The journey currency cannot change while money records exist.");
+    }
+    const names = /* @__PURE__ */ new Set();
+    for (const record of graph.records.filter(isLive)) if (record.kind === "group") {
+      const key3 = libraryName(record.data.name);
+      if (names.has(key3)) throw new ContractError("A group with that name already exists.");
+      names.add(key3);
+    }
+  }
+  var MONEY_FEATURES = [STORES.expenses, STORES.payables, STORES.categoryBudgets];
+  function unusedCategories(snapshot, rows3, writes) {
+    const candidates = /* @__PURE__ */ new Set();
+    for (const write2 of writes) {
+      if (!MONEY_FEATURES.includes(write2.storeName)) continue;
+      const id2 = write2.kind === "delete" ? write2.key : "id" in write2.record ? write2.record.id : void 0;
+      const previous = rows3[write2.storeName]?.find((raw) => typeof raw === "object" && raw !== null && "id" in raw && raw.id === id2);
+      if (previous && typeof previous === "object" && "categoryId" in previous && typeof previous.categoryId === "string") candidates.add(previous.categoryId);
+    }
+    if (!candidates.size) return [];
+    const final = featureResult(rows3, writes);
+    return [...candidates].filter((id2) => snapshot.records.some((record) => isLive(record) && record.kind === "category" && record.id === id2) && !snapshot.links.some((link2) => !link2.deleted && (link2.from === id2 || link2.to === id2)) && !MONEY_FEATURES.some((name2) => final[name2].some((row) => row.categoryId === id2))).map((key3) => ({ kind: "delete", storeName: STORES.expenseCategories, key: key3 }));
   }
 
   // src/domain/graph/actions.ts
@@ -2121,10 +1791,16 @@
       requireExpected(id2);
       if (!all.has(id2) || !isLive(all.get(id2))) throw new ContractError("Only a live record can be deleted.");
     }
-    const putLinks = arrays(fields["putLinks"], edge), removeLinks = arrays(fields["removeLinks"], edge);
+    const putLinks = arrays(fields["putLinks"], (value2) => {
+      const fields2 = object(value2, ["from", "role", "to", "suggested"]);
+      return {
+        ...edge({ from: fields2["from"], role: fields2["role"], to: fields2["to"] }),
+        ...fields2["suggested"] === void 0 ? {} : { suggested: boolean(fields2["suggested"]) }
+      };
+    }), removeLinks = arrays(fields["removeLinks"], edge);
     for (const link2 of [...putLinks, ...removeLinks]) requireExpected(link2.from);
     const existingLinks = before.links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to }));
-    const topology2 = editTopology({ nodes: live.map(node2), links: existingLinks }, { putNodes: puts.map(node2), removeNodes: removes, putLinks, removeLinks });
+    const topology2 = editTopology({ nodes: live.map(node2), links: existingLinks }, { putNodes: puts.map(node2), removeNodes: removes, putLinks: putLinks.map(({ from, role, to }) => ({ from, role, to })), removeLinks });
     const finalIds = new Set(topology2.nodes.map((item) => item.id));
     const values = new Map(live.map((item) => [item.id, item]));
     for (const item of puts) values.set(item.id, item);
@@ -2132,6 +1808,7 @@
     const checked = recordGraph({ records: [...values.values()], links: topology2.links });
     const sourcesChanged = /* @__PURE__ */ new Set(), links = new Map(before.links.map((item) => [item.key, item]));
     const finalLinks = new Map(checked.links.map((item) => [linkKey(item, values.get(recordId(item.from))), item]));
+    const proposedLinks = new Map(putLinks.map((item) => [linkKey(item, values.get(recordId(item.from))), item]));
     for (const [key3, previous] of links) {
       if (!previous.deleted && !finalLinks.has(key3)) {
         links.set(key3, storedLink({ ...previous, deleted: true, stamp: context.stamp, revision: advanceRevision(previous.revision, actor.device) }));
@@ -2140,8 +1817,10 @@
     }
     for (const [key3, item] of finalLinks) {
       const previous = links.get(key3);
-      if (previous && !previous.deleted && previous.to === item.to) continue;
-      links.set(key3, storedLink({ ...item, key: key3, deleted: false, stamp: context.stamp, revision: advanceRevision(previous?.revision ?? [], actor.device), provenance: actor }));
+      const proposed = proposedLinks.get(key3);
+      const suggested = proposed ? proposed.suggested === true : previous?.suggested === true;
+      if (previous && !previous.deleted && previous.to === item.to && previous.suggested === true === suggested) continue;
+      links.set(key3, storedLink({ ...item, key: key3, deleted: false, stamp: context.stamp, revision: advanceRevision(previous?.revision ?? [], actor.device), provenance: actor, ...suggested ? { suggested: true } : {} }));
       sourcesChanged.add(item.from);
     }
     const records2 = new Map(all);
@@ -2198,6 +1877,32 @@
     return finish(before, [...records2.values()], [...links.values()], [...settings2.values()], context);
   }
 
+  // src/domain/graph/changes.ts
+  var dependency = {
+    record: (id2) => `record:${id2}`,
+    owner: (id2) => `owner:${id2}`,
+    kind: (kind) => `kind:${kind}`,
+    from: (id2) => `from:${id2}`,
+    to: (id2) => `to:${id2}`,
+    setting: (key3) => `setting:${key3}`
+  };
+  function changeDependencies(event) {
+    const keys = /* @__PURE__ */ new Set();
+    for (const { before, after } of event.records) {
+      keys.add(dependency.record(after.id));
+      for (const state of [before, after]) if (state && isLive(state)) {
+        keys.add(dependency.kind(state.kind));
+        if (state.owner) keys.add(dependency.owner(state.owner));
+      }
+    }
+    for (const { before, after } of event.links) for (const link2 of [before, after]) if (link2) {
+      keys.add(dependency.from(link2.from));
+      keys.add(dependency.to(link2.to));
+    }
+    for (const { after } of event.settings) keys.add(dependency.setting(after.key));
+    return Object.freeze([...keys].sort());
+  }
+
   // src/data/graph-reads.ts
   var GRAPH_READ_LIMITS = Object.freeze({ records: 1e4, links: 5e4, requests: 1e5 });
   var sorted = (items, key3) => Object.freeze([...items].sort((a, b) => key3(a).localeCompare(key3(b), "en")));
@@ -2236,6 +1941,31 @@
   }
   function rows(value, maximum) {
     if (value.length > maximum) throw new ContractError("The graph read exceeds its size limit.");
+  }
+  function readLibrary(database, kinds, membership) {
+    const dependencies = new Set(kinds.map(dependency.kind)), records2 = [];
+    let links = [];
+    return read(database, (transaction, enqueue) => {
+      for (const kind of kinds) enqueue(transaction.objectStore(GRAPH_STORES.records).index("kind").getAll(kind, GRAPH_READ_LIMITS.records + 1), (raw) => {
+        rows(raw, GRAPH_READ_LIMITS.records);
+        records2.push(...raw.map(recordState).filter(isLive));
+        rows(records2, GRAPH_READ_LIMITS.records);
+      });
+      if (membership) enqueue(transaction.objectStore(GRAPH_STORES.links).index("role").getAll("in", GRAPH_READ_LIMITS.links + 1), (raw) => {
+        rows(raw, GRAPH_READ_LIMITS.links);
+        links = raw.map(storedLink).filter((link2) => !link2.deleted);
+      });
+    }, () => {
+      const byId = new Map(records2.map((record) => [record.id, record]));
+      const selected = links.filter((link2) => byId.has(recordId(link2.from)));
+      for (const link2 of selected) {
+        const source2 = byId.get(recordId(link2.from));
+        if (link2.key !== linkKey(link2, source2)) throw new ContractError("A library relationship has an invalid slot.");
+        if (source2.kind === "thing" && byId.get(recordId(link2.to))?.kind !== "group") throw new ContractError("A thing's group no longer exists.");
+      }
+      if (membership) for (const id2 of byId.keys()) dependencies.add(dependency.from(id2));
+      return { value: Object.freeze({ records: sorted(records2, (record) => record.id), links: sorted(selected, (link2) => link2.key) }), dependencies };
+    });
   }
   function readRecords(database, query2) {
     if (query2.kind !== void 0) member(query2.kind, KINDS, "record kind");
@@ -2445,6 +2175,23 @@
       });
       return entry.promise;
     }
+    collection(name2) {
+      const kinds = { items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"] };
+      return this.remembered(`collection:${name2}`, async (database) => {
+        const result = await readLibrary(database, kinds[name2], name2 === "items" || name2 === "tripMoneySettings");
+        const value = Object.freeze(projectLibrary(result.value)[name2].map((record) => Object.freeze(record)));
+        return { value, dependencies: result.dependencies };
+      });
+    }
+    /** Synchronous planning under the same lock and transaction as the graph and remaining features. */
+    editFeatures(decide2) {
+      let writes = [];
+      return this.write((snapshot, context, rows3) => {
+        const decision = decide2(snapshot, rows3);
+        writes = decision.writes;
+        return decision.undo ? planGraphUndo(snapshot, decision.undo, context) : planGraphAction(snapshot, decision.action ?? {}, context);
+      }, () => writes);
+    }
     /** Graph-only coherent snapshots; the feature cutover consumes these in later phases. */
     journey(id2) {
       return this.remembered(`journey:${id2}`, (database) => readJourney(database, id2));
@@ -2501,15 +2248,22 @@
     undo(eventId) {
       return this.write((snapshot, context) => planGraphUndo(snapshot, eventId, context));
     }
-    async write(plan) {
+    async write(plan, features = () => []) {
       const id2 = uuid7(), freshDevice = uuid7();
       return withGraphLock(async () => {
         const database = await this.database.open();
-        const result = await snapshotTransaction(database, GRAPH_STORE_NAMES, "readwrite", (rows3, transaction) => {
+        const result = await snapshotTransaction(database, [...GRAPH_STORE_NAMES, ...USER_STORES], "readwrite", (rows3, transaction) => {
           const before = snapshotFromRows(rows3), local = installationFromRows(rows3) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
           const now2 = Date.now(), stamp = tickClock(local.device, now2, local.clock, latestStamp(before));
           const context = { id: id2, stamp, at: recordedInstant({ milliseconds: now2, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), actor: { source: "user", device: local.device } };
-          const next = plan(before, context);
+          const next = plan(before, context, rows3);
+          const writes = features();
+          validateLibraryReferences(featureResult(rows3, writes), next.snapshot, before);
+          for (const write2 of writes) {
+            const store = transaction.objectStore(write2.storeName);
+            if (write2.kind === "put") store.put(write2.record);
+            else store.delete(write2.key);
+          }
           if (!next.event) return next;
           for (const delta of next.event.records) transaction.objectStore(GRAPH_STORES.records).put(delta.after);
           for (const delta of next.event.links) transaction.objectStore(GRAPH_STORES.links).put(delta.after);
@@ -2518,8 +2272,411 @@
           transaction.objectStore(GRAPH_STORES.settings).put(installation({ ...local, clock: stamp, generation: local.generation + 1 }));
           return next;
         });
-        if (result.event) this.database.graphCommitted(result.event);
+        if (result.event || features().length) this.database.graphCommitted(result.event, features().map((write2) => write2.storeName));
         return result;
+      });
+    }
+  };
+
+  // src/data/feature-guards.ts
+  var FEATURE_REFERENCE_STORES = [STORAGE.graph.records, STORES.habits, STORES.expenses];
+  function guardFeatureWrites(transaction, writes, fail) {
+    for (const write2 of writes) {
+      if (write2.kind !== "put") continue;
+      const value = write2.record;
+      const check = (id2, kind, physical = STORAGE.graph.records, sameTrip = false) => {
+        if (id2 === void 0) return;
+        if (typeof id2 !== "string") throw new ContractError("A relationship needs a record identity.");
+        const request2 = transaction.objectStore(physical).get(id2);
+        request2.onsuccess = () => {
+          const target = request2.result;
+          if (!target || target["deleted"] === true || physical === STORAGE.graph.records && target["kind"] !== kind || sameTrip && target["tripId"] !== value["tripId"] || kind === "document" && target["owner"] !== void 0 && target["owner"] !== value["tripId"]) {
+            fail(new ContractError("A referenced record no longer exists or belongs to another journey."));
+          }
+        };
+      };
+      check(value["tripId"], "journey");
+      check(value["itemId"], "thing");
+      check(value["personId"], "person");
+      check(value["placeId"], "place");
+      check(value["categoryId"], "category");
+      for (const id2 of Array.isArray(value["personIds"]) ? value["personIds"] : []) check(id2, "person");
+      for (const id2 of Array.isArray(value["documentIds"]) ? value["documentIds"] : []) check(id2, "document");
+      for (const id2 of Array.isArray(value["expenseIds"]) ? value["expenseIds"] : []) check(id2, "expense", STORES.expenses, true);
+      check(value["habitId"], "habit", STORES.habits, true);
+      check(value["expenseId"], "expense", STORES.expenses, true);
+    }
+  }
+
+  // src/data/database.ts
+  function transactionCompletion(transaction, failureMessage, abortMessage) {
+    return new Promise((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error(failureMessage));
+      transaction.onabort = () => reject(transaction.error ?? new Error(abortMessage));
+    });
+  }
+  async function abortTransactionAndDrain(transaction, completed) {
+    try {
+      transaction.abort();
+    } catch {
+    }
+    try {
+      await completed;
+    } catch {
+    }
+  }
+  function deepFreeze(value) {
+    if (value && typeof value === "object" && !Object.isFrozen(value)) {
+      Object.freeze(value);
+      for (const inner of Object.values(value)) deepFreeze(inner);
+    }
+    return value;
+  }
+  var CACHE_CHANNEL = STORAGE.channel;
+  var AppDatabase = class {
+    constructor() {
+      this.db = null;
+      /**
+       * Reads are remembered until a write touches their store, so a screen that
+       * refreshes after one change reads only what changed. Other tabs are told
+       * about every write, so their memory never goes stale.
+       */
+      this.reads = /* @__PURE__ */ new Map();
+      /** Counts writes (here or in another tab), so "has anything changed since…" is one comparison. */
+      this.changes = 0;
+      this.listeners = /* @__PURE__ */ new Set();
+    }
+    get graph() {
+      return this.graphRepository ?? (this.graphRepository = new GraphRepository(this));
+    }
+    get generation() {
+      this.listenForOtherTabs();
+      return this.changes;
+    }
+    onChange(listener) {
+      this.listenForOtherTabs();
+      this.listeners.add(listener);
+      return () => this.listeners.delete(listener);
+    }
+    /** Publish only after commit, with the changed graph identities and query ranges. */
+    graphCommitted(event, features) {
+      this.listenForOtherTabs();
+      if (!event) {
+        this.forget(features?.length ? features : "all");
+        return;
+      }
+      const stores = [STORAGE.graph.events, ...features ?? []];
+      if (event.records.length) stores.push(STORAGE.graph.records);
+      if (event.links.length) stores.push(STORAGE.graph.links);
+      if (event.settings.length) stores.push(STORAGE.graph.settings);
+      this.forget(stores, true, changeDependencies(event));
+    }
+    remembered(store, key3, read3) {
+      this.listenForOtherTabs();
+      const id2 = `${store}\0${key3}`;
+      let pending = this.reads.get(id2);
+      if (!pending) {
+        pending = read3().then(deepFreeze);
+        this.reads.set(id2, pending);
+        pending.catch(() => {
+          if (this.reads.get(id2) === pending) this.reads.delete(id2);
+        });
+      }
+      return pending;
+    }
+    forget(stores, tell = true, dependencies) {
+      this.changes += 1;
+      const names = stores === "all" ? null : new Set(stores);
+      for (const id2 of [...this.reads.keys()]) {
+        if (!names || names.has(id2.slice(0, id2.indexOf("\0")))) this.reads.delete(id2);
+      }
+      for (const listener of this.listeners) {
+        try {
+          listener(names ? [...names] : "all", dependencies);
+        } catch {
+        }
+      }
+      if (tell) {
+        try {
+          this.channel?.postMessage(dependencies && names ? { type: "graph", stores: [...names], dependencies } : names ? [...names] : "all");
+        } catch {
+        }
+      }
+    }
+    listenForOtherTabs() {
+      if (this.channel !== void 0) return;
+      this.channel = null;
+      if (typeof window === "undefined" || typeof BroadcastChannel !== "function") return;
+      try {
+        this.channel = new BroadcastChannel(CACHE_CHANNEL);
+        this.channel.onmessage = (event) => {
+          const data = event.data;
+          if (typeof data === "object" && data !== null && "type" in data && data.type === "graph" && "stores" in data && "dependencies" in data && Array.isArray(data.stores) && data.stores.every((name2) => typeof name2 === "string") && Array.isArray(data.dependencies) && data.dependencies.length <= 2e5 && data.dependencies.every((key3) => typeof key3 === "string")) {
+            this.forget(data.stores, false, data.dependencies);
+          } else this.forget(Array.isArray(data) && data.every((name2) => typeof name2 === "string") ? data : "all", false);
+        };
+      } catch {
+        this.channel = null;
+      }
+    }
+    /** Runs a write, then forgets what it may have changed, whether it succeeded or not. */
+    async writing(stores, write2) {
+      try {
+        return await write2();
+      } finally {
+        this.forget(stores);
+      }
+    }
+    async open() {
+      if (this.db) {
+        return this.db;
+      }
+      this.db = await new Promise((resolve, reject) => {
+        const request2 = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+        request2.onupgradeneeded = () => {
+          const transaction = request2.transaction;
+          if (!transaction) {
+            throw new Error("IndexedDB upgrade transaction is unavailable.");
+          }
+          ensureCurrentSchema(request2.result, transaction);
+        };
+        request2.onsuccess = () => {
+          const database = request2.result;
+          database.onversionchange = () => {
+            database.close();
+            if (this.db === database) {
+              this.db = null;
+            }
+            this.forget("all", false);
+          };
+          resolve(database);
+        };
+        request2.onerror = () => reject(request2.error ?? new Error("IndexedDB failed to open."));
+        request2.onblocked = () => reject(new Error("IndexedDB upgrade is blocked by another open tab."));
+      });
+      return this.db;
+    }
+    close() {
+      this.db?.close();
+      this.db = null;
+      this.forget("all", false);
+    }
+    async getAll(storeName) {
+      if (isLibraryCollection(storeName)) return [...await this.graph.collection(storeName)];
+      const records2 = await this.remembered(storeName, "*", async () => {
+        const database = await this.open();
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).getAll();
+        return await this.requestToPromise(request2);
+      });
+      return records2.slice();
+    }
+    async getRecord(storeName, key3) {
+      if (isLibraryCollection(storeName)) return (await this.getAll(storeName)).find((record) => ("id" in record ? record.id : "tripId" in record ? record.tripId : void 0) === key3);
+      const read3 = async () => {
+        const database = await this.open();
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).get(key3);
+        return await this.requestToPromise(request2);
+      };
+      return typeof key3 === "string" || typeof key3 === "number" ? this.remembered(storeName, `=${typeof key3}:${key3}`, read3) : read3();
+    }
+    async getAllFromIndex(storeName, indexName, query2) {
+      if (isLibraryCollection(storeName)) {
+        if (indexName !== "byTripId" || typeof query2 !== "string") throw new Error("Unsupported library query.");
+        return (await this.getAll(storeName)).filter((record) => "tripId" in record && record.tripId === query2);
+      }
+      const read3 = async () => {
+        const database = await this.open();
+        const request2 = database.transaction(storeName, "readonly").objectStore(storeName).index(indexName).getAll(query2);
+        return await this.requestToPromise(request2);
+      };
+      const records2 = typeof query2 === "string" || typeof query2 === "number" ? await this.remembered(storeName, `${indexName}:${typeof query2}:${query2}`, read3) : await read3();
+      return records2.slice();
+    }
+    async putRecord(storeName, record) {
+      if (storeName !== STORES.appMeta) {
+        await this.writeAtomically([{ kind: "put", storeName, record }]);
+        return "id" in record ? record.id : "tripId" in record ? record.tripId : "";
+      }
+      return this.writing([storeName], async () => {
+        const database = await this.open();
+        return this.requestToPromise(
+          database.transaction(storeName, "readwrite").objectStore(storeName).put(record)
+        );
+      });
+    }
+    /**
+     * Puts a record that belongs to a journey only while the journey is there, in one transaction, so it can
+     * never outlive it. Whether it was kept.
+     */
+    async putIfTripExists(storeName, record, tripId) {
+      return this.writing([storeName], async () => {
+        const database = await this.open();
+        const transaction = database.transaction([STORAGE.graph.records, storeName], "readwrite");
+        const completed = transactionCompletion(
+          transaction,
+          "IndexedDB transaction failed.",
+          "IndexedDB transaction was aborted."
+        );
+        let kept2 = false;
+        const trip = transaction.objectStore(STORAGE.graph.records).get(tripId);
+        trip.onsuccess = () => {
+          if (trip.result === void 0 || trip.result.deleted || trip.result.kind !== "journey") return;
+          transaction.objectStore(storeName).put(record);
+          kept2 = true;
+        };
+        await completed;
+        return kept2;
+      });
+    }
+    async deleteRecord(storeName, key3) {
+      if (isLibraryCollection(storeName) || MONEY_FEATURES.includes(storeName)) {
+        await this.commitCollections([{ kind: "delete", storeName, key: key3 }]);
+        return;
+      }
+      await this.writing([storeName], async () => {
+        const database = await this.open();
+        await this.requestToPromise(
+          database.transaction(storeName, "readwrite").objectStore(storeName).delete(key3)
+        );
+      });
+    }
+    async writeAtomically(operations) {
+      if (operations.length === 0) {
+        return;
+      }
+      if (operations.some((operation) => isLibraryCollection(operation.storeName) || MONEY_FEATURES.includes(operation.storeName))) {
+        await this.commitCollections(operations);
+        return;
+      }
+      await this.writing(operations.map((operation) => operation.storeName), () => this.writeAtomicallyNow(operations));
+    }
+    commitCollections(operations) {
+      const detached = detachGraphAction(operations);
+      return this.graph.editFeatures((snapshot, rows3) => {
+        const writes = detached.filter((write2) => !isLibraryCollection(write2.storeName));
+        const library2 = detached.filter((write2) => isLibraryCollection(write2.storeName));
+        return { action: libraryAction(snapshot, [...library2, ...unusedCategories(snapshot, rows3, writes)]), writes };
+      });
+    }
+    async restoreCollections(operations) {
+      const detached = detachGraphAction(operations);
+      await this.graph.editFeatures((snapshot) => {
+        const library2 = detached.filter((write3) => isLibraryCollection(write3.storeName));
+        const restored = library2.filter((write3) => {
+          if (write3.kind !== "put" || !("id" in write3.record)) return false;
+          const id2 = String(write3.record.id);
+          return snapshot.records.some((record2) => record2.id === id2 && !isLive(record2));
+        });
+        if (!restored.length) return { action: libraryAction(snapshot, library2), writes: detached.filter((write3) => !isLibraryCollection(write3.storeName)) };
+        const write2 = restored[0];
+        if (restored.length !== 1 || library2.length !== 1 || write2.kind !== "put" || write2.storeName !== STORES.expenseCategories || !("id" in write2.record)) throw new Error("This restore needs its original graph action.");
+        const record = write2.record, tombstone = snapshot.records.find((row) => row.id === String(record.id));
+        const deletion = snapshot.events.find((event) => event.records.some((delta) => delta.after.id === String(record.id) && JSON.stringify(delta.after) === JSON.stringify(tombstone) && delta.before && isLive(delta.before) && delta.before.kind === "category" && "name" in record && delta.before.data.name === record.name && JSON.stringify(delta.before.revision) === JSON.stringify(record.revision)));
+        if (!deletion) throw new Error("The category changed since it was removed.");
+        return { undo: deletion.id, writes: detached.filter((write3) => !isLibraryCollection(write3.storeName)) };
+      });
+    }
+    async writeAtomicallyNow(operations) {
+      const database = await this.open();
+      const storeNames = [
+        .../* @__PURE__ */ new Set([...operations.map((operation) => operation.storeName), ...FEATURE_REFERENCE_STORES])
+      ];
+      const transaction = database.transaction(storeNames, "readwrite");
+      let guardFailure;
+      const completed = transactionCompletion(transaction, "IndexedDB transaction failed.", "IndexedDB transaction was aborted.");
+      try {
+        for (const operation of operations) {
+          const store = transaction.objectStore(operation.storeName);
+          if (operation.kind === "put") {
+            store.put(operation.record);
+          } else {
+            store.delete(operation.key);
+          }
+        }
+        guardFeatureWrites(transaction, operations, (error) => {
+          guardFailure = error;
+          transaction.abort();
+        });
+      } catch (error) {
+        await abortTransactionAndDrain(transaction, completed);
+        throw error;
+      }
+      try {
+        await completed;
+      } catch (error) {
+        throw guardFailure ?? error;
+      }
+    }
+    async deleteTripAggregate(tripId) {
+      await this.graph.editFeatures((snapshot, rows3) => {
+        const writes = [];
+        for (const storeName of USER_STORES) for (const raw of rows3[storeName] ?? []) {
+          if (typeof raw === "object" && raw !== null && "tripId" in raw && raw.tripId === tripId) {
+            writes.push({ kind: "delete", storeName, key: "id" in raw ? raw.id : tripId });
+          }
+        }
+        return { action: libraryAction(snapshot, [{ kind: "delete", storeName: STORES.trips, key: tripId }]), writes };
+      });
+    }
+    async savePlaceVisitLifecycle(visit, newPlace) {
+      await this.placeLifecycle(visit, false, newPlace);
+    }
+    async deletePlaceVisitLifecycle(visit) {
+      await this.placeLifecycle(visit, true);
+    }
+    async placeLifecycle(visit, deleting, newPlace) {
+      await this.graph.editFeatures((snapshot) => {
+        const edits = newPlace ? [{ kind: "put", storeName: STORES.places, record: newPlace }] : [];
+        return { action: libraryAction(snapshot, edits), writes: [deleting ? { kind: "delete", storeName: STORES.placeVisits, key: visit.id } : { kind: "put", storeName: STORES.placeVisits, record: visit }] };
+      });
+    }
+    async setMeta(key3, value) {
+      await this.putRecord(STORES.appMeta, {
+        key: key3,
+        value,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    }
+    async getMeta(key3) {
+      const record = await this.getRecord(STORES.appMeta, key3);
+      return record?.value;
+    }
+    async healthCheck() {
+      return this.writing([STORES.appMeta], () => this.healthCheckNow());
+    }
+    async healthCheckNow() {
+      const database = await this.open();
+      const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const key3 = `${STORAGE.healthPrefix}${marker}`;
+      const transaction = database.transaction(STORES.appMeta, "readwrite");
+      const store = transaction.objectStore(STORES.appMeta);
+      return new Promise((resolve, reject) => {
+        let matched = false;
+        transaction.oncomplete = () => resolve(matched);
+        transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB health check failed."));
+        transaction.onabort = () => reject(
+          transaction.error ?? new Error("IndexedDB health check was aborted.")
+        );
+        store.put({ key: key3, value: marker, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+        const read3 = store.get(key3);
+        read3.onsuccess = () => {
+          const result = read3.result;
+          matched = result?.value === marker;
+          store.delete(key3);
+        };
+        read3.onerror = () => {
+          try {
+            transaction.abort();
+          } catch {
+          }
+        };
+      });
+    }
+    requestToPromise(request2) {
+      return new Promise((resolve, reject) => {
+        request2.onsuccess = () => resolve(request2.result);
+        request2.onerror = () => reject(request2.error ?? new Error("IndexedDB request failed."));
       });
     }
   };
@@ -2686,6 +2843,34 @@
     constructor(database) {
       super(database, STORES.items);
     }
+    async saveMany(items) {
+      if (!items.length) return void 0;
+      return (await this.database.commitCollections(items.map((item) => persistedPut(STORES.items, item)))).event?.id;
+    }
+    async undo(event) {
+      await this.database.graph.undo(event);
+    }
+    async renameGroup(from, to) {
+      let result = { group: to, moved: 0 };
+      await this.database.graph.editFeatures((snapshot) => {
+        const live = snapshot.records.filter(isLive), groups2 = live.filter((record) => record.kind === "group");
+        const source2 = groups2.find((record) => libraryName(record.data.name) === libraryName(from));
+        const target = groups2.find((record) => libraryName(record.data.name) === libraryName(to));
+        if (!source2) return { writes: [] };
+        const incoming = snapshot.links.filter((link2) => !link2.deleted && link2.to === source2.id);
+        result = { group: target?.data.name ?? to, moved: incoming.filter((link2) => live.some((record) => record.id === link2.from && record.kind === "thing")).length };
+        if (target && target.id !== source2.id) {
+          const changed2 = /* @__PURE__ */ new Set([source2.id, ...incoming.map((link2) => link2.from)]);
+          return { action: {
+            expect: live.filter((record) => changed2.has(record.id)).map((record) => ({ id: record.id, revision: record.revision })),
+            remove: [source2.id],
+            putLinks: incoming.map((link2) => ({ from: link2.from, role: link2.role, to: target.id, ...link2.suggested ? { suggested: true } : {} }))
+          }, writes: [] };
+        }
+        return { action: { expect: [{ id: source2.id, revision: source2.revision }], put: [{ id: source2.id, kind: "group", inbox: source2.inbox, data: { name: to } }] }, writes: [] };
+      });
+      return result;
+    }
   };
   var TripItemRepository = class extends TripScopedRepository {
     constructor(database) {
@@ -2727,11 +2912,10 @@
     constructor(database) {
       super(database, STORES.placeVisits);
     }
-    saveWithLifecycle(visit, newPlace, oldPlaceId) {
+    saveWithLifecycle(visit, newPlace) {
       return this.database.savePlaceVisitLifecycle(
         PersistedRecordAdapters.toPersisted(STORES.placeVisits, visit),
-        newPlace === void 0 ? void 0 : PersistedRecordAdapters.toPersisted(STORES.places, newPlace),
-        oldPlaceId
+        newPlace === void 0 ? void 0 : PersistedRecordAdapters.toPersisted(STORES.places, newPlace)
       );
     }
     deleteWithLifecycle(visit) {
@@ -2753,6 +2937,12 @@
   var ItineraryRepository = class extends TripScopedRepository {
     constructor(database) {
       super(database, STORES.itineraryEvents);
+    }
+    saveWithDocuments(event, documents) {
+      return this.database.writeAtomically([
+        ...documents.map((document2) => persistedPut(STORES.documents, document2)),
+        persistedPut(STORES.itineraryEvents, event)
+      ]);
     }
   };
   function persistedPut(storeName, record) {
@@ -2865,7 +3055,7 @@
     }
     /** Spending put back as it was, with its category if that went with it, and its links to plans and payments. */
     restoreWithReferences(expense2, category, itineraryEvents, payables) {
-      return this.database.writeAtomically([
+      return this.database.restoreCollections([
         ...category ? [persistedPut(STORES.expenseCategories, category)] : [],
         persistedPut(STORES.expenses, expense2),
         ...itineraryEvents.map((event) => persistedPut(STORES.itineraryEvents, event)),
@@ -2900,7 +3090,7 @@
     }
     /** Money to pay put back as it was, with its category if that went with it. */
     restore(payable, category) {
-      return this.database.writeAtomically([
+      return this.database.restoreCollections([
         ...category ? [persistedPut(STORES.expenseCategories, category)] : [],
         persistedPut(STORES.payables, payable)
       ]);
@@ -2972,50 +3162,37 @@
 
   // src/data/backup.ts
   var BACKUP_FORMAT = "ayana.backup";
-  var BACKUP_FORMAT_VERSION = 2;
+  var BACKUP_FORMAT_VERSION = 3;
   var BackupContract = Object.freeze({
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION
   });
   var BACKUP_RECORD_SCHEMAS = Object.freeze({
-    [STORES.trips]: { key: "id", required: ["id", "name", "kind", "startDate", "endDate", "timeZone", "createdAt", "updatedAt"], optional: [] },
     [STORES.inboxItems]: { key: "id", required: ["id", "content", "createdAt", "updatedAt"], optional: [] },
     [STORES.corrections]: { key: "id", required: ["id", "text", "kind", "guessed", "createdAt"], optional: [] },
     [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note", "completedAt"] },
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
-    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity", "guessed"] },
     [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe", "toGet", "position"] },
-    [STORES.people]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: ["phone", "email", "otherContact", "socialLink", "notes"] },
     [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote", "fromPlanId"] },
     [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone", "allDay", "endDate"] },
-    [STORES.documents]: { key: "id", required: ["id", "title", "kind", "reusable", "createdAt", "updatedAt"], optional: ["tripId", "referenceNumber", "externalUrl", "notes"] },
     [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
-    [STORES.places]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
     [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] },
-    [STORES.tripMoneySettings]: { key: "tripId", required: ["tripId", "currency", "createdAt", "updatedAt"], optional: ["budgetAmount"] },
     [STORES.tripWhereabouts]: { key: "tripId", required: ["tripId", "createdAt", "updatedAt"], optional: ["latitude", "longitude", "accuracy", "seenAt", "timeZone", "landscape"] },
-    [STORES.expenseCategories]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
     [STORES.categoryBudgets]: { key: "id", required: ["id", "tripId", "categoryId", "amount", "createdAt", "updatedAt"], optional: [] },
     [STORES.expenses]: { key: "id", required: ["id", "tripId", "amount", "occurredOn", "createdAt", "updatedAt"], optional: ["categoryId", "place", "note", "paymentMethod"] },
     [STORES.payables]: { key: "id", required: ["id", "tripId", "title", "paid", "createdAt", "updatedAt"], optional: ["amount", "categoryId", "dueDate", "notes", "expenseId"] }
   });
   var BACKUP_TEXT_LIMITS = Object.freeze({
-    [STORES.trips]: { name: 120 },
     [STORES.inboxItems]: { content: 1200 },
     [STORES.corrections]: { text: 1200, kind: 20, guessed: 20 },
     [STORES.workItems]: { title: 180, note: 1200 },
     [STORES.habits]: { title: 180 },
-    [STORES.items]: { name: 140, category: 80 },
     [STORES.tripItems]: { bag: 100, location: 120, notes: 600 },
-    [STORES.people]: { name: 120, phone: 80, email: 180, otherContact: 240, socialLink: 500, notes: 1500 },
     [STORES.encounters]: { place: 180, context: 500, notes: 1500, followUpNote: 500 },
     [STORES.itineraryEvents]: { title: 180, location: 180, notes: 1200 },
-    [STORES.documents]: { title: 180, referenceNumber: 180, externalUrl: 1e3, notes: 1500 },
     [STORES.journalEntries]: { content: 6e3 },
-    [STORES.places]: { name: 180 },
     [STORES.placeVisits]: { context: 500, notes: 1500 },
-    [STORES.expenseCategories]: { name: 80 },
     [STORES.expenses]: { place: 180, note: 1200, paymentMethod: 100 },
     [STORES.payables]: { title: 180, notes: 1200 }
   });
@@ -3091,9 +3268,7 @@
     if (["personIds", "documentIds", "expenseIds"].includes(field)) return isIdArray(value);
     if (field === "currency") return isTwoDecimalCurrency(value);
     if (field === "kind") {
-      if (store === STORES.trips) return value === "short" || value === "extended";
       if (store === STORES.workItems) return value === "preparation" || value === "task" || value === "goal";
-      if (store === STORES.documents) return ["passport", "ticket", "booking", "insurance", "permit", "other"].includes(String(value));
       return isNonEmptyText(value);
     }
     if (field === "cadence") return ["daily", "weekly", "flexible"].includes(String(value));
@@ -3143,21 +3318,10 @@
       const position2 = ["latitude", "longitude", "accuracy", "seenAt", "timeZone"].filter((field) => hasOwn2(record, field) && record[field] !== void 0);
       if (position2.length !== 0 && position2.length !== 5) errors.push(`${store}[${index}] has part of a position.`);
     }
-    if (store === STORES.documents) {
-      if (record.reusable === false && !isNonEmptyText(record.tripId)) {
-        errors.push(`${store}[${index}] trip-owned document requires tripId.`);
-      }
-      if (record.reusable === true && hasOwn2(record, "tripId")) {
-        errors.push(`${store}[${index}] reusable document must not contain tripId.`);
-      }
-    }
     if (store === STORES.workItems) {
       if (record.kind !== "task" && ["priority", "dueAt", "note"].some((field) => hasOwn2(record, field))) {
         errors.push(`${store}[${index}] non-task work item contains task-only fields.`);
       }
-    }
-    if (store === STORES.trips && typeof record.startDate === "string" && typeof record.endDate === "string" && record.endDate < record.startDate) {
-      errors.push(`${store}[${index}] endDate is before startDate.`);
     }
   }
   function validateBackup(value) {
@@ -3235,9 +3399,10 @@
           errors.push(`Backup contains unknown store ${store}.`);
         }
       }
-      const integrity = analyzeIntegrity(value.data);
-      for (const detail of integrity.details) {
-        errors.push(`${detail.relationship}: ${detail.reason}.`);
+      if (graph) try {
+        validateLibraryReferences(value.data, graph);
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : "Invalid library references.");
       }
     }
     if (errors.length > 0) {
@@ -3265,15 +3430,15 @@
     }
     async summary() {
       const snapshot = await this.exportSnapshot(), records2 = USER_STORES.map((store) => snapshot.data[store]);
-      const tripIndex = USER_STORES.indexOf(STORES.trips);
       return {
         recordCount: records2.reduce((total, entries) => total + entries.length, 0) + snapshot.graph.records.filter(isLive).length,
-        tripCount: tripIndex >= 0 ? records2[tripIndex]?.length ?? 0 : 0,
+        tripCount: snapshot.graph.records.filter((record) => isLive(record) && record.kind === "journey").length,
         databaseVersion: DATABASE_VERSION
       };
     }
     async restoreData(data, graph) {
       const checked = graphSnapshot(graph), device = uuid7();
+      validateLibraryReferences(data, checked);
       await withGraphLock(async () => {
         const database = await this.database.open();
         await snapshotTransaction(database, [...USER_STORES, ...GRAPH_STORE_NAMES], "readwrite", (_rows, transaction) => {
@@ -3388,10 +3553,8 @@
   };
   var Records = {};
   {
-    let createId2 = function(prefix) {
-      if (typeof crypto.randomUUID === "function")
-        return crypto.randomUUID();
-      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    let createId2 = function(_prefix) {
+      return uuid7();
     }, patch2 = function(base, changes) {
       const next = { ...base };
       for (const [key3, value] of Object.entries(changes)) {
@@ -3426,7 +3589,7 @@
       if (normalized.length > maxLength)
         throw makeError(longMessage);
       return normalized;
-    }, optional3 = function(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
+    }, optional4 = function(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
       const trimmed = value?.trim() ?? "";
       const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
       if (normalized.length > maxLength)
@@ -3443,9 +3606,9 @@
       else
         target[key4] = value;
     };
-    required = required2, optional2 = optional3, key = key3, assignOptional = assignOptional2, setOptional = setOptional2;
+    required = required2, optional3 = optional4, key = key3, assignOptional = assignOptional2, setOptional = setOptional2;
     Text.required = required2;
-    Text.optional = optional3;
+    Text.optional = optional4;
     Text.key = key3;
     const collator = new Intl.Collator(void 0, { sensitivity: "base" });
     Text.compare = (a, b) => collator.compare(a, b);
@@ -3453,7 +3616,7 @@
     Text.setOptional = setOptional2;
   }
   var required;
-  var optional2;
+  var optional3;
   var key;
   var assignOptional;
   var setOptional;
@@ -10241,27 +10404,14 @@
       const guess = input.category?.trim() ? void 0 : this.grouping.groupsFor([name2], library2)[0];
       const category = ItemCategories.normalize(input.category?.trim() || guess?.group, (message) => new PackingValidationError(message));
       const unsure = !input.category?.trim() && this.grouping.automatic && !guess?.sure;
-      const itemIndex = Reusable.indexByName(library2, (candidate) => candidate.name);
-      const resolved = await Reusable.resolveByName(name2, itemIndex, () => {
-        const timestamp = Records.now();
-        return { id: Records.createId("item"), name: name2, category, createdAt: timestamp, updatedAt: timestamp, ...unsure ? { guessed: true } : {} };
-      }, (item2) => this.itemRepository.save(item2));
-      const item = resolved.record;
+      const existing = Reusable.indexByName(library2, (candidate) => candidate.name).get(Text.key(name2));
+      const timestamp = Records.now();
+      const item = existing ?? { id: Records.createId("item"), name: name2, category, createdAt: timestamp, updatedAt: timestamp, ...unsure ? { guessed: true } : {} };
       const tripItems = await this.tripItemRepository.listForTrip(tripId);
-      if (tripItems.some((candidate) => candidate.itemId === item.id)) {
-        if (resolved.created)
-          await this.itemRepository.delete(item.id);
-        throw new PackingValidationError("That item is already on this trip.");
-      }
+      if (tripItems.some((candidate) => candidate.itemId === item.id)) throw new PackingValidationError("That item is already on this trip.");
       const tripItem = this.createTripItem(tripId, item.id, quantity, input.acquiredDuringTrip);
-      try {
-        await this.tripItemRepository.save(tripItem);
-      } catch (error) {
-        if (resolved.created)
-          await this.itemRepository.delete(item.id);
-        throw error;
-      }
-      return { item, tripItem };
+      await this.tripItemRepository.saveBatch(existing ? [] : [item], [tripItem]);
+      return { item: await Records.require(this.itemRepository.get(item.id), "Item not found."), tripItem };
     }
     /** Adds library items that are not on the trip yet, in one atomic write. Returns how many were added. */
     async addItems(tripId, itemIds) {
@@ -10585,21 +10735,21 @@
         { essential: normalized.essential, defaultQuantity: normalized.defaultQuantity }
       );
       await this.items.save(item);
-      return item;
+      return Records.require(this.items.get(item.id), "Item not found.");
     }
     async update(id2, input) {
       const existing = await Records.require(this.items.get(id2), "Item not found.");
       const normalized = await this.normalize({ essential: existing.essential ?? false, defaultQuantity: existing.defaultQuantity, ...input }, id2);
       const item = Records.patch(existing, { ...normalized, guessed: void 0, updatedAt: Records.now() });
       await this.items.save(item);
-      return item;
+      return Records.require(this.items.get(item.id), "Item not found.");
     }
     /** Your groups for these things are right as they stand: their guesses become yours. */
     async confirmGroups(ids) {
       const wanted = new Set(ids);
       const timestamp = Records.now();
       const confirmed = (await this.items.list()).filter((item) => wanted.has(item.id) && item.guessed).map((item) => Records.patch(item, { guessed: void 0, updatedAt: timestamp }));
-      await this.tripItems.saveBatch(confirmed, []);
+      await this.items.saveMany(confirmed);
       return confirmed.length;
     }
     /**
@@ -10615,32 +10765,29 @@
         return guess ? [{ itemId: item.id, name: item.name, group: guess.group }] : [];
       });
     }
-    /** Moves things into groups in one step, as the person chose; returns how they were, for Undo. */
+    /** Moves things into groups in one step, as the person chose; returns the checked graph event for Undo. */
     async applyGroups(moves) {
       const fail = (message) => new ResourceValidationError(message);
       const items = await this.items.list();
       const byId = new Map(items.map((item) => [item.id, item]));
       const timestamp = Records.now();
-      const before = [];
       const after = [];
       for (const { itemId, group } of moves) {
         const item = byId.get(itemId);
         if (!item) continue;
-        before.push(item);
         after.push(Records.patch(item, { category: matchCategory(ItemCategories.normalize(group, fail), items), guessed: void 0, updatedAt: timestamp }));
       }
-      await this.tripItems.saveBatch(after, []);
-      return before;
+      return this.items.saveMany(after);
     }
-    /** Puts things back exactly as they were (for Undo). */
-    async restoreItems(items) {
-      await this.tripItems.saveBatch(items, []);
+    /** Restores a group action with fresh revisions, rejecting intervening edits. */
+    async restoreItems(event) {
+      if (event) await this.items.undo(event);
     }
     async setEssential(id2, essential) {
       const existing = await Records.require(this.items.get(id2), "Item not found.");
       const item = Records.patch(existing, { essential: essential || void 0, updatedAt: Records.now() });
       await this.items.save(item);
-      return item;
+      return Records.require(this.items.get(item.id), "Item not found.");
     }
     /** Fills an empty library with common belongings in one step. Skips names that already exist. */
     async addStarterItems() {
@@ -10650,17 +10797,14 @@
         { id: Records.createId("item"), name: starter.name, category: starter.category, createdAt: timestamp, updatedAt: timestamp },
         { essential: starter.essential || void 0 }
       ));
-      await this.tripItems.saveBatch(additions, []);
+      await this.items.saveMany(additions);
       return additions.length;
     }
     /** Renames a group everywhere. Naming it like another group merges the two. */
     async renameGroup(from, to) {
       const items = await this.items.list();
       const target = matchCategory(capitalize(ItemCategories.normalize(to, (message) => new ResourceValidationError(message))), items.filter((item) => Text.key(ItemCategories.value(item)) !== Text.key(from)));
-      const timestamp = Records.now();
-      const moved = items.filter((item) => Text.key(ItemCategories.value(item)) === Text.key(from) && ItemCategories.value(item) !== target).map((item) => Records.patch(item, { category: target, updatedAt: timestamp }));
-      await this.tripItems.saveBatch(moved, []);
-      return { group: target, moved: moved.length };
+      return this.items.renameGroup(from, target);
     }
     async delete(id2) {
       if ((await this.tripItems.list()).some((entry) => entry.itemId === id2))
@@ -10713,7 +10857,7 @@
       return this.itineraryRepository.get(id2);
     }
     async create(tripId, input) {
-      const { title, startsAt, personIds, documentIds, expenseIds, ...optional3 } = await this.normalize(input, tripId);
+      const { title, startsAt, personIds, documentIds, expenseIds, newDocuments, ...optional4 } = await this.normalize(input, tripId);
       const timestamp = Records.now();
       const event = Records.patch({
         id: Records.createId("event"),
@@ -10726,15 +10870,15 @@
         completed: false,
         createdAt: timestamp,
         updatedAt: timestamp
-      }, optional3);
-      await this.itineraryRepository.save(event);
+      }, optional4);
+      await this.itineraryRepository.saveWithDocuments(event, newDocuments);
       return event;
     }
     async update(id2, input) {
       const existing = await Records.require(this.itineraryRepository.get(id2), "Itinerary event not found.");
-      const normalized = await this.normalize(input, existing.tripId);
+      const { newDocuments, ...normalized } = await this.normalize(input, existing.tripId);
       const next = Records.patch(existing, { ...normalized, updatedAt: Records.now() });
-      await this.itineraryRepository.save(next);
+      await this.itineraryRepository.saveWithDocuments(next, newDocuments);
       return next;
     }
     delete(id2) {
@@ -10790,9 +10934,9 @@
       const personIds = [...new Set(input.personIds ?? [])];
       const expenseIds = [...new Set(input.expenseIds ?? [])];
       const documentTitles = this.parseRelationshipNames(input.documents ?? "", 180, "document");
-      const [snapshot, documentIds] = await Promise.all([
+      const [snapshot, documents] = await Promise.all([
         this.snapshotLoader.load(tripId, "itinerary"),
-        this.documents.resolveForItinerary(tripId, documentTitles)
+        this.documents.prepareForItinerary(tripId, documentTitles)
       ]);
       const validPersonIds = new Set(snapshot.people.map((person2) => person2.id));
       if (personIds.some((id2) => !validPersonIds.has(id2)))
@@ -10804,7 +10948,8 @@
         title,
         startsAt,
         personIds,
-        documentIds,
+        documentIds: documents.ids,
+        newDocuments: documents.created,
         expenseIds,
         timeZone: timeZone2,
         location: Text.optional(input.location, 180, "Keep the location under 180 characters.", fail),
@@ -11007,7 +11152,7 @@
       const { placeId, name: name2, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
       const placeState = await this.resolvePlace(placeId, name2);
       const visit = Records.patch(existing, { placeId: placeState.record.id, ...details, updatedAt: Records.now() });
-      await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : void 0, existing.placeId);
+      await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : void 0);
       return visit;
     }
     async deletePlaceVisit(id2) {
@@ -11089,6 +11234,8 @@
           throw new RememberValidationError("Choose a valid saved place or create a new one.");
         return { record: place, created: false };
       }
+      const matches = name2 ? (await this.places.list()).filter((place) => Text.key(place.name) === Text.key(name2)) : [];
+      if (matches.length === 1) return { record: matches[0], created: false };
       const timestamp = Records.now();
       return { record: { id: Records.createId("place"), name: name2 ?? "", createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
@@ -11139,13 +11286,13 @@
         updatedAt: timestamp
       };
       await this.repository.save(trip);
-      return trip;
+      return Records.require(this.repository.get(trip.id), "Trip not found.");
     }
     async update(id2, input) {
       const existing = await Records.require(this.repository.get(id2), "Trip not found.");
       const trip = Records.patch(existing, { ...this.validateAndNormalize(input), updatedAt: Records.now() });
       await this.repository.save(trip);
-      return trip;
+      return Records.require(this.repository.get(trip.id), "Trip not found.");
     }
     delete(id2) {
       return this.aggregateRepository.delete(id2);
@@ -11393,11 +11540,11 @@
       }
       const timestamp = Records.now();
       const next = Records.patch(
-        { tripId, currency: currency2, createdAt: existing?.createdAt ?? timestamp, updatedAt: timestamp },
+        { ...existing, tripId, currency: currency2, createdAt: existing?.createdAt ?? timestamp, updatedAt: timestamp },
         { budgetAmount: input.budgetAmount === void 0 ? void 0 : this.validateNonNegativeAmount(input.budgetAmount, "Trip budget") }
       );
       await this.settingsRepository.save(next);
-      return next;
+      return Records.require(this.settingsRepository.get(tripId), "Trip not found.");
     }
     async saveCategoryBudget(tripId, input) {
       const categoryName = this.validateCategoryName(input.categoryName);
@@ -11418,7 +11565,6 @@
       const budget = await this.categoryBudgetRepository.get(id2);
       if (!budget) return;
       await this.categoryBudgetRepository.delete(id2);
-      await this.cleanupCategoryIfUnused(budget.categoryId);
     }
     async createExpense(tripId, input) {
       const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
@@ -11444,8 +11590,6 @@
       ]);
       const expense2 = Records.patch(existing, { ...fields, categoryId: categoryState?.record.id, updatedAt: Records.now() });
       await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense2);
-      if (existing.categoryId && existing.categoryId !== expense2.categoryId)
-        await this.cleanupCategoryIfUnused(existing.categoryId);
       return expense2;
     }
     /** Removes spending, and says what went with it, so `restoreExpense` can put it back exactly. */
@@ -11462,8 +11606,6 @@
       const changedEvents = events.filter((event) => (event.expenseIds ?? []).includes(id2)).map((event) => Records.patch(event, { expenseIds: (event.expenseIds ?? []).filter((expenseId) => expenseId !== id2), updatedAt: timestamp }));
       const changedPayables = payables.filter((payable) => payable.expenseId === id2).map((payable) => Records.patch(payable, { expenseId: void 0, updatedAt: timestamp }));
       await this.expenseRepository.deleteWithReferenceUpdates(id2, changedEvents, changedPayables);
-      if (expense2.categoryId)
-        await this.cleanupCategoryIfUnused(expense2.categoryId);
       return { expense: expense2, ...category ? { category } : {}, eventIds: changedEvents.map((event) => event.id), payableIds: changedPayables.map((payable) => payable.id) };
     }
     /** Puts removed spending back with its own identity, its category and its links, in one write. */
@@ -11507,7 +11649,6 @@
         updatedAt: Records.now()
       });
       await this.settingsRepository.savePayable(void 0, this.createdOnly(categoryState), next);
-      if (existing.categoryId && existing.categoryId !== next.categoryId) await this.cleanupCategoryIfUnused(existing.categoryId);
       return next;
     }
     /** Removes money to pay, and says what went with it, so `restorePayable` can put it back exactly. */
@@ -11516,8 +11657,6 @@
       if (!payable) return void 0;
       const category = payable.categoryId ? await this.categoryRepository.get(payable.categoryId) : void 0;
       await this.payableRepository.delete(id2);
-      if (payable.categoryId)
-        await this.cleanupCategoryIfUnused(payable.categoryId);
       return { payable, ...category ? { category } : {} };
     }
     async restorePayable(removed) {
@@ -11569,7 +11708,7 @@
         return existing;
       const next = Records.patch(existing, { name: normalized, updatedAt: Records.now() });
       await this.categoryRepository.save(next);
-      return next;
+      return Records.require(this.categoryRepository.get(next.id), "Category not found.");
     }
     async deleteCategory(categoryId) {
       await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
@@ -11617,11 +11756,6 @@
         this.payableRepository.listForCategory(categoryId)
       ]);
       return budgets.length + expenses.length + payables.length;
-    }
-    async cleanupCategoryIfUnused(categoryId) {
-      if (!categoryId) return;
-      if (await this.categoryReferenceCount(categoryId) === 0)
-        await this.categoryRepository.delete(categoryId);
     }
     async prepareCategory(name2) {
       const index = Reusable.indexByName(await this.categoryRepository.list(), (category) => category.name);
@@ -11694,7 +11828,7 @@
       const timestamp = Records.now();
       const person2 = Records.patch({ id: Records.createId("person"), name: name2, createdAt: timestamp, updatedAt: timestamp }, details);
       await this.people.save(person2);
-      return person2;
+      return Records.require(this.people.get(person2.id), "Person not found.");
     }
     /** The people with these names: someone already known is found again, anyone new is added. */
     async idsFor(names) {
@@ -11720,7 +11854,7 @@
       const { name: name2, details } = this.normalize(input);
       const person2 = Records.patch(existing, { name: name2, ...details, updatedAt: Records.now() });
       await this.people.save(person2);
-      return person2;
+      return Records.require(this.people.get(person2.id), "Person not found.");
     }
     async delete(id2) {
       const [encounters, itinerary] = await Promise.all([this.encounters.list(), this.itinerary.list()]);
@@ -11790,7 +11924,7 @@
       const base = lifecycle.reusable ? { id: id2, title: normalized.title, kind: normalized.kind, reusable: true, createdAt: timestamp, updatedAt: timestamp } : { id: id2, title: normalized.title, kind: normalized.kind, reusable: false, tripId: lifecycle.tripId, createdAt: timestamp, updatedAt: timestamp };
       const document2 = Records.patch(base, normalized.details);
       await this.documents.save(document2);
-      return document2;
+      return Records.require(this.documents.get(document2.id), "Document not found.");
     }
     createTripDocument(tripId, input) {
       return this.create({ ...input, reusable: false, tripId });
@@ -11802,18 +11936,27 @@
       this.assertUnique(await this.documents.list(), lifecycle, normalized.title, id2);
       const document2 = Records.patch(existing, { title: normalized.title, kind: normalized.kind, ...normalized.details, updatedAt: Records.now() });
       await this.documents.save(document2);
-      return document2;
+      return Records.require(this.documents.get(document2.id), "Document not found.");
     }
-    async resolveForItinerary(tripId, titles) {
+    /** Keeps the same document identity and leaves its journey a uses link, atomically. */
+    async makeReusable(id2) {
+      const existing = await Records.require(this.documents.get(id2), "Document not found.");
+      if (existing.reusable) return existing;
+      this.assertUnique(await this.documents.list(), { reusable: true }, existing.title, id2);
+      const { tripId: _owner, ...details } = existing;
+      await this.documents.save({ ...details, reusable: true });
+      return Records.require(this.documents.get(id2), "Document not found.");
+    }
+    async prepareForItinerary(tripId, titles) {
       if (titles.length === 0)
-        return [];
+        return { ids: [], created: [] };
       if (!await this.trips.get(tripId))
         throw new ResourceValidationError("Trip not found for related documents.");
       const documents = await this.documents.list();
       const index = (records2) => Reusable.indexByName(records2, (document2) => document2.title);
       const tripDocuments = index(documents.filter((document2) => document2.reusable === false && document2.tripId === tripId));
       const reusableDocuments = index(documents.filter((document2) => document2.reusable !== false));
-      const ids = [];
+      const ids = [], created = [];
       for (const title of titles) {
         const key3 = Text.key(title);
         const existing = tripDocuments.get(key3) ?? reusableDocuments.get(key3);
@@ -11821,11 +11964,14 @@
           ids.push(existing.id);
           continue;
         }
-        const created = await this.createTripDocument(tripId, { title, kind: "other" });
-        tripDocuments.set(key3, created);
-        ids.push(created.id);
+        const normalized = this.normalize({ title, kind: "other" });
+        const timestamp = Records.now();
+        const document2 = { id: Records.createId("document"), title: normalized.title, kind: normalized.kind, tripId, reusable: false, createdAt: timestamp, updatedAt: timestamp };
+        tripDocuments.set(key3, document2);
+        ids.push(document2.id);
+        created.push(document2);
       }
-      return ids;
+      return { ids, created };
     }
     async delete(id2) {
       if ((await this.itinerary.list()).some((event) => event.documentIds.includes(id2)))
@@ -11955,7 +12101,7 @@
       return {
         backup,
         recordCount,
-        tripCount: backup.data.trips.length,
+        tripCount: backup.graph.records.filter((record) => isLive(record) && record.kind === "journey").length,
         exportedAt: backup.exportedAt,
         defaultCurrency,
         themePreference: backup.settings.themePreference
@@ -12010,7 +12156,7 @@
       await this.checkpoints.save({
         id: Records.createId("checkpoint"),
         createdAt: now2.toISOString(),
-        payload: { fingerprint: print, recordCount, tripCount: envelope.data.trips.length, envelope }
+        payload: { fingerprint: print, recordCount, tripCount: envelope.graph.records.filter((record) => isLive(record) && record.kind === "journey").length, envelope }
       });
       await this.prune();
       return "saved";
@@ -17192,6 +17338,7 @@
             <label class="field"><span class="field__label">Link</span><input name="url" type="url" maxlength="1000" placeholder="https://" value="${document2.externalUrl ?? ""}"></label>
             <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${document2.notes ?? ""}</textarea></label>
             ${entry.itineraryCount ? html`<p class="muted small">Linked to ${plural2(entry.itineraryCount, "plan")}.</p>` : ""}
+            ${document2.reusable === false ? html`<button class="btn btn--quiet" type="button" data-act="make-reusable">Keep for other journeys</button>` : ""}
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
                 <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
@@ -17219,6 +17366,17 @@
           }
         },
         onAction: async (action, sheet) => {
+          if (action.dataset.act === "make-reusable") {
+            try {
+              await this.context.deps.documents.makeReusable(document2.id);
+              this.context.changed();
+              await this.refresh();
+              return true;
+            } catch (error) {
+              sheet.update(body(errorMessage(error)));
+              return false;
+            }
+          }
           if (action.dataset.act === "kind") {
             kind = action.dataset.kind;
             const values = Object.fromEntries(["title", "reference", "url", "notes"].map((name2) => [name2, formValue(sheet.element.querySelector("form"), name2)]));

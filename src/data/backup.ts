@@ -1,5 +1,5 @@
 import type { ThemePreference } from "../domain";
-import { analyzeIntegrity } from "./integrity";
+import { validateLibraryReferences } from "./library-integrity";
 import { AppDatabase } from "./database";
 import {
   DATA_LIMITS,
@@ -8,7 +8,7 @@ import {
   STORES,
   USER_STORES,
   type UserData,
-  type UserStoreName,
+  type FeatureStoreName,
 } from "./schema";
 import { graphSnapshot, isLive, type GraphSnapshot } from "../domain/graph/persistence";
 import { uuid7 } from "../domain/graph/identity";
@@ -18,7 +18,7 @@ import { GRAPH_STORES, GRAPH_STORE_NAMES } from "./graph-layout";
 import { installation, latestStamp, snapshotFromRows, snapshotTransaction, withGraphLock } from "./graph-store";
 
 export const BACKUP_FORMAT = "ayana.backup";
-export const BACKUP_FORMAT_VERSION = 2;
+export const BACKUP_FORMAT_VERSION = 3;
 
 export const BackupContract = Object.freeze({
   format: BACKUP_FORMAT,
@@ -46,49 +46,36 @@ interface RecordSchema {
   readonly optional: readonly string[];
 }
 
-const BACKUP_RECORD_SCHEMAS: Readonly<Record<UserStoreName, RecordSchema>> =
+const BACKUP_RECORD_SCHEMAS: Readonly<Record<FeatureStoreName, RecordSchema>> =
   Object.freeze({
-    [STORES.trips]: { key: "id", required: ["id", "name", "kind", "startDate", "endDate", "timeZone", "createdAt", "updatedAt"], optional: [] },
     [STORES.inboxItems]: { key: "id", required: ["id", "content", "createdAt", "updatedAt"], optional: [] },
     [STORES.corrections]: { key: "id", required: ["id", "text", "kind", "guessed", "createdAt"], optional: [] },
     [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note", "completedAt"] },
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
-    [STORES.items]: { key: "id", required: ["id", "name", "category", "createdAt", "updatedAt"], optional: ["essential", "defaultQuantity", "guessed"] },
     [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe", "toGet", "position"] },
-    [STORES.people]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: ["phone", "email", "otherContact", "socialLink", "notes"] },
     [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote", "fromPlanId"] },
     [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone", "allDay", "endDate"] },
-    [STORES.documents]: { key: "id", required: ["id", "title", "kind", "reusable", "createdAt", "updatedAt"], optional: ["tripId", "referenceNumber", "externalUrl", "notes"] },
     [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
-    [STORES.places]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
     [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] },
-    [STORES.tripMoneySettings]: { key: "tripId", required: ["tripId", "currency", "createdAt", "updatedAt"], optional: ["budgetAmount"] },
     [STORES.tripWhereabouts]: { key: "tripId", required: ["tripId", "createdAt", "updatedAt"], optional: ["latitude", "longitude", "accuracy", "seenAt", "timeZone", "landscape"] },
-    [STORES.expenseCategories]: { key: "id", required: ["id", "name", "createdAt", "updatedAt"], optional: [] },
     [STORES.categoryBudgets]: { key: "id", required: ["id", "tripId", "categoryId", "amount", "createdAt", "updatedAt"], optional: [] },
     [STORES.expenses]: { key: "id", required: ["id", "tripId", "amount", "occurredOn", "createdAt", "updatedAt"], optional: ["categoryId", "place", "note", "paymentMethod"] },
     [STORES.payables]: { key: "id", required: ["id", "tripId", "title", "paid", "createdAt", "updatedAt"], optional: ["amount", "categoryId", "dueDate", "notes", "expenseId"] },
   });
 
 const BACKUP_TEXT_LIMITS: Readonly<
-  Partial<Record<UserStoreName, Readonly<Record<string, number>>>>
+  Partial<Record<FeatureStoreName, Readonly<Record<string, number>>>>
 > = Object.freeze({
-  [STORES.trips]: { name: 120 },
   [STORES.inboxItems]: { content: 1200 },
   [STORES.corrections]: { text: 1200, kind: 20, guessed: 20 },
   [STORES.workItems]: { title: 180, note: 1200 },
   [STORES.habits]: { title: 180 },
-  [STORES.items]: { name: 140, category: 80 },
   [STORES.tripItems]: { bag: 100, location: 120, notes: 600 },
-  [STORES.people]: { name: 120, phone: 80, email: 180, otherContact: 240, socialLink: 500, notes: 1500 },
   [STORES.encounters]: { place: 180, context: 500, notes: 1500, followUpNote: 500 },
   [STORES.itineraryEvents]: { title: 180, location: 180, notes: 1200 },
-  [STORES.documents]: { title: 180, referenceNumber: 180, externalUrl: 1000, notes: 1500 },
   [STORES.journalEntries]: { content: 6000 },
-  [STORES.places]: { name: 180 },
   [STORES.placeVisits]: { context: 500, notes: 1500 },
-  [STORES.expenseCategories]: { name: 80 },
   [STORES.expenses]: { place: 180, note: 1200, paymentMethod: 100 },
   [STORES.payables]: { title: 180, notes: 1200 },
 });
@@ -176,7 +163,7 @@ const isIdArray = (value: unknown): value is string[] =>
   new Set(value).size === value.length;
 
 const isCanonicalText = (
-  store: UserStoreName,
+  store: FeatureStoreName,
   field: string,
   value: unknown,
 ): value is string => {
@@ -190,7 +177,7 @@ const isCanonicalText = (
 };
 
 function fieldIsValid(
-  store: UserStoreName,
+  store: FeatureStoreName,
   field: string,
   value: unknown,
 ): boolean {
@@ -215,9 +202,7 @@ function fieldIsValid(
   if (field === "currency") return isTwoDecimalCurrency(value);
 
   if (field === "kind") {
-    if (store === STORES.trips) return value === "short" || value === "extended";
     if (store === STORES.workItems) return value === "preparation" || value === "task" || value === "goal";
-    if (store === STORES.documents) return ["passport", "ticket", "booking", "insurance", "permit", "other"].includes(String(value));
     return isNonEmptyText(value);
   }
 
@@ -246,7 +231,7 @@ function fieldIsValid(
 }
 
 function validateRecord(
-  store: UserStoreName,
+  store: FeatureStoreName,
   record: unknown,
   schema: RecordSchema,
   index: number,
@@ -289,15 +274,6 @@ function validateRecord(
     if (position.length !== 0 && position.length !== 5) errors.push(`${store}[${index}] has part of a position.`);
   }
 
-  if (store === STORES.documents) {
-    if (record.reusable === false && !isNonEmptyText(record.tripId)) {
-      errors.push(`${store}[${index}] trip-owned document requires tripId.`);
-    }
-    if (record.reusable === true && hasOwn(record, "tripId")) {
-      errors.push(`${store}[${index}] reusable document must not contain tripId.`);
-    }
-  }
-
   if (store === STORES.workItems) {
     if (
       record.kind !== "task" &&
@@ -307,14 +283,7 @@ function validateRecord(
     }
   }
 
-  if (
-    store === STORES.trips &&
-    typeof record.startDate === "string" &&
-    typeof record.endDate === "string" &&
-    record.endDate < record.startDate
-  ) {
-    errors.push(`${store}[${index}] endDate is before startDate.`);
-  }
+
 }
 
 function validateBackup(value: unknown): BackupEnvelope {
@@ -396,10 +365,8 @@ function validateBackup(value: unknown): BackupEnvelope {
       }
     }
 
-    const integrity = analyzeIntegrity(value.data);
-    for (const detail of integrity.details) {
-      errors.push(`${detail.relationship}: ${detail.reason}.`);
-    }
+    if (graph) try { validateLibraryReferences(value.data as Record<string, readonly unknown[]>, graph); }
+    catch (error) { errors.push(error instanceof Error ? error.message : "Invalid library references."); }
   }
 
   if (errors.length > 0) {
@@ -436,10 +403,9 @@ export class BackupRepository {
     readonly databaseVersion: number;
   }> {
     const snapshot = await this.exportSnapshot(), records = USER_STORES.map((store) => snapshot.data[store]);
-    const tripIndex = USER_STORES.indexOf(STORES.trips);
     return {
       recordCount: records.reduce((total, entries) => total + entries.length, 0) + snapshot.graph.records.filter(isLive).length,
-      tripCount: tripIndex >= 0 ? records[tripIndex]?.length ?? 0 : 0,
+      tripCount: snapshot.graph.records.filter((record) => isLive(record) && record.kind === "journey").length,
       databaseVersion: DATABASE_VERSION,
     };
   }
@@ -449,6 +415,7 @@ export class BackupRepository {
     graph: GraphSnapshot,
   ): Promise<void> {
     const checked = graphSnapshot(graph), device = uuid7();
+    validateLibraryReferences(data, checked);
     await withGraphLock(async () => {
       const database = await this.database.open();
       await snapshotTransaction(database, [...USER_STORES, ...GRAPH_STORE_NAMES], "readwrite", (_rows, transaction) => {

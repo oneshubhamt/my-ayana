@@ -18,20 +18,24 @@ export function freshApp() {
 }
 
 /**
- * What every user store holds, read with IndexedDB's own API (not the app's export, so a
- * backup that missed a store could not hide it), after every write so far has committed,
- * sorted for comparing whole databases.
+ * Current service collections for behavioral comparisons. Library collections are graph views.
+ * storedData separately reads every physical store through IndexedDB, including graph history and
+ * installation metadata, so rollback checks cannot hide a missing store behind an app projection.
  */
 export async function everything(app) {
+  return Object.fromEntries(await Promise.all(Data.USER_COLLECTIONS.map(async (store) => [store, (await app.database.getAll(store)).sort((a, b) => String(a.id ?? a.tripId).localeCompare(String(b.id ?? b.tripId)))])));
+}
+
+export async function storedData(app) {
   const database = await app.database.open();
-  const transaction = database.transaction([...Data.USER_STORES], "readonly");
+  const transaction = database.transaction([...Data.USER_STORES, ...Data.GRAPH_STORE_NAMES], "readonly");
   const read = (store) => new Promise((resolve, reject) => {
     const request = transaction.objectStore(store).getAll();
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
   const sorted = (records) => records.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-  const entries = await Promise.all(Data.USER_STORES.map(async (store) => [store, sorted(await read(store))]));
+  const entries = await Promise.all([...Data.USER_STORES, ...Data.GRAPH_STORE_NAMES].map(async (store) => [store, sorted(await read(store))]));
   return Object.fromEntries(entries);
 }
 

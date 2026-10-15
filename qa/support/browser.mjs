@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawn, spawnSync } from "node:child_process";
+import { Data } from "./app.mjs";
 import { serveApp } from "./http.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
@@ -404,8 +405,14 @@ export class Page {
     await this.settle();
   }
 
-  /** What the app's database holds, store by store, read with IndexedDB's own API. */
-  stored() {
+  /** Service views projected from independent raw IndexedDB reads. */
+  async stored() {
+    const raw = await this.rawStored();
+    return { ...Object.fromEntries(Data.USER_STORES.map((name) => [name, raw[name]])), ...Data.projectLibrary(raw) };
+  }
+
+  /** Physical records and portable history, without using the app's caches. */
+  rawStored() {
     return this.evaluate(`new Promise((resolve, reject) => {
       const opening = indexedDB.open("ayana");
       opening.onsuccess = () => {

@@ -24,6 +24,7 @@ function causal(fields: Record<string, unknown>) {
 
 export interface StoredLink extends Link {
     readonly key: string; readonly deleted: boolean; readonly stamp: ChangeStamp; readonly revision: Revision; readonly provenance: Provenance;
+    readonly suggested?: boolean;
 }
 export function edge(value: unknown): Link {
     const fields = object(value, ["from", "role", "to"]);
@@ -35,10 +36,11 @@ export function linkKey(link: Link, source: GraphRecord): string {
     return JSON.stringify(cardinality === "one" ? [link.from, link.role] : [link.from, link.role, link.to]);
 }
 export function storedLink(value: unknown): StoredLink {
-    const fields = object(value, ["key", "from", "role", "to", "deleted", "stamp", "revision", "provenance"]);
+    const fields = object(value, ["key", "from", "role", "to", "deleted", "stamp", "revision", "provenance", "suggested"]);
     const checked = edge({ from: fields["from"], role: fields["role"], to: fields["to"] });
     if (fields["key"] !== JSON.stringify([checked.from, checked.role]) && fields["key"] !== JSON.stringify([checked.from, checked.role, checked.to])) throw new ContractError("Invalid link slot.");
-    return Object.freeze({ ...checked, key: fields["key"] as string, deleted: boolean(fields["deleted"]), ...causal(fields), provenance: provenance(fields["provenance"]) });
+    return Object.freeze({ ...checked, key: fields["key"] as string, deleted: boolean(fields["deleted"]), ...causal(fields), provenance: provenance(fields["provenance"]),
+        ...(fields["suggested"] === undefined ? {} : { suggested: boolean(fields["suggested"]) }) });
 }
 
 export interface GraphSetting { readonly key: SettingKey; readonly value: string; readonly stamp: ChangeStamp; readonly revision: Revision }

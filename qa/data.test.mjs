@@ -3,7 +3,7 @@
 // layer and services run over an in-memory IndexedDB.
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
-import { Application, Data, everything, freshApp, livedInJourney, packingOf } from "./support/app.mjs";
+import { Application, Data, everything, storedData, freshApp, livedInJourney, packingOf } from "./support/app.mjs";
 import { installIndexedDb } from "./support/indexeddb.mjs";
 import { forAll } from "./support/property.mjs";
 import { say } from "./support/app.mjs";
@@ -29,7 +29,7 @@ describe("the database's shape", () => {
     const app = freshApp();
     await app.database.open();
     const database = app.database.db;
-    for (const store of Object.values(Data.STORES)) assert.ok(database.objectStoreNames.contains(store), `${store} exists`);
+    for (const store of [...Data.USER_STORES, ...Data.GRAPH_STORE_NAMES, Data.STORES.appMeta]) assert.ok(database.objectStoreNames.contains(store), `${store} exists`);
     const unique = (store, index) => database.transaction(store).objectStore(store).index(index).unique;
     assert.equal(unique(Data.STORES.tripItems, "byTripAndItem"), true);
     assert.equal(unique(Data.STORES.habitCheckIns, "byHabitAndDate"), true);
@@ -51,7 +51,7 @@ describe("the database's shape", () => {
     });
     const database = new Data.AppDatabase();
     const opened = await database.open();
-    for (const store of Object.values(Data.STORES)) assert.ok(opened.objectStoreNames.contains(store), `${store} exists`);
+    for (const store of [...Data.USER_STORES, ...Data.GRAPH_STORE_NAMES, Data.STORES.appMeta]) assert.ok(opened.objectStoreNames.contains(store), `${store} exists`);
     const habits = opened.transaction(Data.STORES.habits).objectStore(Data.STORES.habits);
     assert.ok(habits.indexNames.contains("byTripId"));
     assert.ok(!habits.indexNames.contains("obsolete"));
@@ -81,29 +81,26 @@ describe("writes are all or nothing", () => {
       name: "several records at once",
       fault: { operation: "put", after: 1, sync: true },
       write: (app) => app.database.writeAtomically([
-        { kind: "put", storeName: Data.STORES.items, record: { id: "a", name: "A", category: "Misc", createdAt: "x", updatedAt: "x" } },
-        { kind: "put", storeName: Data.STORES.people, record: { id: "b", name: "B", createdAt: "x", updatedAt: "x" } },
+        { kind: "put", storeName: Data.STORES.items, record: { id: Application.Records.createId("test"), name: "A", category: "Misc", createdAt: "x", updatedAt: "x" } },
+        { kind: "put", storeName: Data.STORES.people, record: { id: Application.Records.createId("test"), name: "B", createdAt: "x", updatedAt: "x" } },
       ]),
     },
     {
       name: "a failure when the write runs, not when it is made",
       fault: { operation: "put", after: 1 },
       write: (app) => app.database.writeAtomically([
-        { kind: "put", storeName: Data.STORES.items, record: { id: "a", name: "A", category: "Misc", createdAt: "x", updatedAt: "x" } },
-        { kind: "put", storeName: Data.STORES.people, record: { id: "b", name: "B", createdAt: "x", updatedAt: "x" } },
+        { kind: "put", storeName: Data.STORES.items, record: { id: Application.Records.createId("test"), name: "A", category: "Misc", createdAt: "x", updatedAt: "x" } },
+        { kind: "put", storeName: Data.STORES.people, record: { id: Application.Records.createId("test"), name: "B", createdAt: "x", updatedAt: "x" } },
       ]),
     },
     {
       name: "replacing everything (a restore)",
       fault: { operation: "put", after: 1 },
-      write: (app) => app.database.replaceUserDataAtomically({
-        [Data.STORES.trips]: [{ id: "new", name: "New", kind: "short", startDate: "2026-01-01", endDate: "2026-01-02", createdAt: "x", updatedAt: "x" }],
-        [Data.STORES.items]: [{ id: "i", name: "I", category: "Misc", createdAt: "x", updatedAt: "x" }],
-      }),
+      write: async (app) => app.backup.restoreBackup(JSON.stringify(await app.backup.exportBackup())),
     },
     {
       name: "deleting a journey with all it owns",
-      fault: { operation: "cursor", store: Data.STORES.itineraryEvents },
+      fault: { operation: "delete", store: Data.STORES.itineraryEvents },
       write: (app, trip) => app.trips.delete(trip.id),
     },
     {
@@ -112,8 +109,8 @@ describe("writes are all or nothing", () => {
       write: (app, trip) => app.remember.createPlaceVisit(trip.id, { name: "Hemakuta hill" }),
     },
     {
-      name: "a place visit that takes its last place with it",
-      fault: { operation: "delete", store: Data.STORES.places, sync: true },
+      name: "removing a visit while retaining its library place",
+      fault: { operation: "delete", store: Data.STORES.placeVisits, sync: true },
       write: async (app, trip) => app.remember.deletePlaceVisit((await app.remember.catalog(trip.id)).places[0].visit.id),
     },
   ];
@@ -122,10 +119,10 @@ describe("writes are all or nothing", () => {
     test(name, async () => {
       const app = freshApp();
       const { trip } = await livedInJourney(app);
-      const before = await everything(app);
+      const before = await storedData(app);
       app.idb.fail({ name: "QuotaExceededError", ...fault });
       await withoutStrayRejections(() => assert.rejects(write(app, trip), { name: "QuotaExceededError" }));
-      assert.deepEqual(await everything(app), before);
+      assert.deepEqual(await storedData(app), before);
     });
   }
 });
@@ -211,11 +208,11 @@ describe("backups", () => {
       "another app's file": JSON.stringify({ ...good, format: "someone-else" }),
       "from a newer Ayana": JSON.stringify({ ...good, databaseSchemaVersion: Data.DATABASE_VERSION + 1 }),
       "a store Ayana doesn't know": JSON.stringify({ ...good, data: { ...good.data, mystery: [] } }),
-      "a record pointing at a missing journey": JSON.stringify({ ...good, data: { ...good.data, trips: [] } }),
+      "a record pointing at a missing journey": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.filter((record) => record.kind !== "journey") } }),
       "a field of the wrong kind": JSON.stringify({ ...good, data: { ...good.data, tripItems: good.data.tripItems.map((entry, index) => (index ? entry : { ...entry, quantity: "two" })) } }),
       "a date that isn't one": JSON.stringify({ ...good, data: { ...good.data, itineraryEvents: good.data.itineraryEvents.map((event) => ({ ...event, endDate: "next week" })) } }),
       "an unsupported currency": JSON.stringify({ ...good, settings: { ...good.settings, defaultCurrency: "JPY" } }),
-      "a journey in a currency without two decimals": JSON.stringify({ ...good, data: { ...good.data, tripMoneySettings: good.data.tripMoneySettings.map((settings) => ({ ...settings, currency: "JPY" })) } }),
+      "a journey in a currency without two decimals": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.map((record) => record.kind === "journey" ? { ...record, data: { ...record.data, currency: "JPY" } } : record) } }),
     };
     for (const [name, file] of Object.entries(damaged)) {
       await context.test(name, async () => {

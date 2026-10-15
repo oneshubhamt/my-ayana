@@ -33,7 +33,9 @@ import type {
   TripKind,
 } from "./primitives";
 
+/** Screen/service record; graph-backed views carry their read revision for checked edits. */
 export interface TimestampedRecord {
+  readonly revision?: import("./graph/clocks").Revision;
   readonly createdAt: ISOInstant;
   readonly updatedAt: ISOInstant;
 }
@@ -111,6 +113,9 @@ export interface Item extends TimestampedRecord {
   readonly id: ItemId;
   readonly name: string;
   readonly category: string;
+  /** Stable identity of the group; category is its display name. */
+  readonly groupId?: string;
+  readonly groupRevision?: import("./graph/clocks").Revision;
   /** Always brought: new trips start with these items. */
   readonly essential?: boolean;
   /** Quantity used when the item is added to a trip. */
@@ -228,6 +233,8 @@ export interface TripMoneySettings extends TimestampedRecord {
   readonly tripId: TripId;
   readonly currency: CurrencyCode;
   readonly budgetAmount?: number;
+  readonly budgetId?: string;
+  readonly budgetRevision?: import("./graph/clocks").Revision;
 }
 
 /** The landscapes a journey's land can be chosen as, when the automatic one is wrong (HERO.md §10). */

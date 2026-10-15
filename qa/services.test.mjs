@@ -145,7 +145,7 @@ describe("acting on what is kept: the right record, what changes, and undo", () 
     };
     return { app, trip, act };
   }
-  const without = (records) => JSON.stringify(records.map(({ updatedAt, ...rest }) => rest));
+  const without = (records) => JSON.stringify(records.map(({ updatedAt, revision, groupRevision, ...rest }) => rest));
 
   test("one match is the guess, with its change; undo puts everything back", async () => {
     const { app, trip, act } = await kept();
@@ -592,14 +592,15 @@ describe("adding and removing", () => {
     });
   }
 
-  test("a place visited twice stays until its last visit is removed", async () => {
+  test("a place stays in the library after its last visit is removed", async () => {
     const { app, trip } = await journey();
     const first = await app.remember.createPlaceVisit(trip.id, { name: "Vittala temple" });
     const second = await app.remember.createPlaceVisit(trip.id, { placeId: first.placeId });
     await app.remember.deletePlaceVisit(first.id);
     assert.equal((await everything(app)).places.length, 1);
     await app.remember.deletePlaceVisit(second.id);
-    assert.equal((await everything(app)).places.length, 0);
+    assert.equal((await everything(app)).places.length, 1);
+    assert.equal((await app.remember.catalog(trip.id)).places.length, 0, "visited places still show only actual visits");
   });
 
   test("a spending category can't take another's name, nor be removed while in use; it goes with its last use", async () => {

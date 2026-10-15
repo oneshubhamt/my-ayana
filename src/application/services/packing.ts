@@ -1,3 +1,4 @@
+import type { UUID } from "../../domain/graph/identity";
 import { DATA_LIMITS } from "../../data";
 import type { ItemRepository, TripItemRepository } from "../../data";
 import type { ISOInstant, Item, ItemId, TripId, TripItem, TripItemId, TripItemState } from "../../domain";
@@ -73,28 +74,14 @@ export class PackingService {
         const guess = input.category?.trim() ? undefined : this.grouping.groupsFor([name], library)[0];
         const category = ItemCategories.normalize(input.category?.trim() || guess?.group, (message) => new PackingValidationError(message));
         const unsure = !input.category?.trim() && this.grouping.automatic && !guess?.sure;
-        const itemIndex = Reusable.indexByName(library, (candidate) => candidate.name);
-        const resolved = await Reusable.resolveByName<Item>(name, itemIndex, () => {
-            const timestamp = Records.now();
-            return { id: Records.createId<ItemId>("item"), name, category, createdAt: timestamp, updatedAt: timestamp, ...(unsure ? { guessed: true } : {}) };
-        }, (item) => this.itemRepository.save(item));
-        const item = resolved.record;
+        const existing = Reusable.indexByName(library, (candidate) => candidate.name).get(Text.key(name));
+        const timestamp = Records.now();
+        const item: Item = existing ?? { id: Records.createId<ItemId>("item"), name, category, createdAt: timestamp, updatedAt: timestamp, ...(unsure ? { guessed: true } : {}) };
         const tripItems = await this.tripItemRepository.listForTrip(tripId);
-        if (tripItems.some((candidate) => candidate.itemId === item.id)) {
-            if (resolved.created)
-                await this.itemRepository.delete(item.id);
-            throw new PackingValidationError("That item is already on this trip.");
-        }
+        if (tripItems.some((candidate) => candidate.itemId === item.id)) throw new PackingValidationError("That item is already on this trip.");
         const tripItem = this.createTripItem(tripId, item.id, quantity, input.acquiredDuringTrip);
-        try {
-            await this.tripItemRepository.save(tripItem);
-        }
-        catch (error) {
-            if (resolved.created)
-                await this.itemRepository.delete(item.id);
-            throw error;
-        }
-        return { item, tripItem };
+        await this.tripItemRepository.saveBatch(existing ? [] : [item], [tripItem]);
+        return { item: await Records.require(this.itemRepository.get(item.id), "Item not found."), tripItem };
     }
     /** Adds library items that are not on the trip yet, in one atomic write. Returns how many were added. */
     async addItems(tripId: TripId, itemIds: readonly ItemId[]): Promise<number> {
@@ -428,7 +415,7 @@ export class ItemLibraryService {
             { essential: normalized.essential, defaultQuantity: normalized.defaultQuantity },
         );
         await this.items.save(item);
-        return item;
+        return Records.require(this.items.get(item.id), "Item not found.");
     }
     async update(id: ItemId, input: ItemInput): Promise<Item> {
         const existing = await Records.require(this.items.get(id), "Item not found.");
@@ -436,14 +423,14 @@ export class ItemLibraryService {
         // Moved or renamed by you: its group is yours now, no longer a guess.
         const item = Records.patch(existing, { ...normalized, guessed: undefined, updatedAt: Records.now() });
         await this.items.save(item);
-        return item;
+        return Records.require(this.items.get(item.id), "Item not found.");
     }
     /** Your groups for these things are right as they stand: their guesses become yours. */
     async confirmGroups(ids: readonly ItemId[]): Promise<number> {
         const wanted = new Set(ids);
         const timestamp = Records.now();
         const confirmed = (await this.items.list()).filter((item) => wanted.has(item.id) && item.guessed).map((item) => Records.patch(item, { guessed: undefined, updatedAt: timestamp }));
-        await this.tripItems.saveBatch(confirmed, []);
+        await this.items.saveMany(confirmed);
         return confirmed.length;
     }
     /**
@@ -459,32 +446,29 @@ export class ItemLibraryService {
             return guess ? [{ itemId: item.id, name: item.name, group: guess.group }] : [];
         });
     }
-    /** Moves things into groups in one step, as the person chose; returns how they were, for Undo. */
-    async applyGroups(moves: readonly { readonly itemId: ItemId; readonly group: string }[]): Promise<readonly Item[]> {
+    /** Moves things into groups in one step, as the person chose; returns the checked graph event for Undo. */
+    async applyGroups(moves: readonly { readonly itemId: ItemId; readonly group: string }[]): Promise<UUID | undefined> {
         const fail = (message: string) => new ResourceValidationError(message);
         const items = await this.items.list();
         const byId = new Map(items.map((item) => [item.id, item]));
         const timestamp = Records.now();
-        const before: Item[] = [];
         const after: Item[] = [];
         for (const { itemId, group } of moves) {
             const item = byId.get(itemId);
             if (!item) continue;
-            before.push(item);
             after.push(Records.patch(item, { category: matchCategory(ItemCategories.normalize(group, fail), items), guessed: undefined, updatedAt: timestamp }));
         }
-        await this.tripItems.saveBatch(after, []);
-        return before;
+        return this.items.saveMany(after);
     }
-    /** Puts things back exactly as they were (for Undo). */
-    async restoreItems(items: readonly Item[]): Promise<void> {
-        await this.tripItems.saveBatch(items, []);
+    /** Restores a group action with fresh revisions, rejecting intervening edits. */
+    async restoreItems(event: UUID | undefined): Promise<void> {
+        if (event) await this.items.undo(event);
     }
     async setEssential(id: ItemId, essential: boolean): Promise<Item> {
         const existing = await Records.require(this.items.get(id), "Item not found.");
         const item = Records.patch(existing, { essential: essential || undefined, updatedAt: Records.now() });
         await this.items.save(item);
-        return item;
+        return Records.require(this.items.get(item.id), "Item not found.");
     }
     /** Fills an empty library with common belongings in one step. Skips names that already exist. */
     async addStarterItems(): Promise<number> {
@@ -496,19 +480,14 @@ export class ItemLibraryService {
                 { id: Records.createId<ItemId>("item"), name: starter.name, category: starter.category, createdAt: timestamp, updatedAt: timestamp },
                 { essential: starter.essential || undefined },
             ));
-        await this.tripItems.saveBatch(additions, []);
+        await this.items.saveMany(additions);
         return additions.length;
     }
     /** Renames a group everywhere. Naming it like another group merges the two. */
     async renameGroup(from: string, to: string): Promise<{ group: string; moved: number }> {
         const items = await this.items.list();
         const target = matchCategory(capitalize(ItemCategories.normalize(to, (message) => new ResourceValidationError(message))), items.filter((item) => Text.key(ItemCategories.value(item)) !== Text.key(from)));
-        const timestamp = Records.now();
-        const moved = items
-            .filter((item) => Text.key(ItemCategories.value(item)) === Text.key(from) && ItemCategories.value(item) !== target)
-            .map((item) => Records.patch(item, { category: target, updatedAt: timestamp }));
-        await this.tripItems.saveBatch(moved, []);
-        return { group: target, moved: moved.length };
+        return this.items.renameGroup(from, target);
     }
     async delete(id: ItemId): Promise<void> {
         if ((await this.tripItems.list()).some((entry) => entry.itemId === id))

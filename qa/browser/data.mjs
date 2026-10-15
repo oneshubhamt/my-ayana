@@ -53,8 +53,8 @@ describe("keeping your data", () => {
     const file = await page.download('[data-act="export"]');
     const backup = JSON.parse(fs.readFileSync(file, "utf8"));
     assert.equal(backup.format, "ayana.backup");
-    const atBackup = await page.stored();
-    for (const [store, records] of Object.entries(atBackup)) assert.deepEqual(backup.data[store] ?? backup.graph[store] ?? [], records, `the file holds every ${store} record`);
+    const atBackup = await page.stored(), rawBackup = await page.rawStored();
+    for (const [store, records] of Object.entries(await page.rawStored())) assert.deepEqual(backup.data[store] ?? backup.graph[store] ?? [], records, `the file holds every ${store} record`);
 
     await page.go(`#/trip/${trip.id}`, "trip");
     await page.say("kite");
@@ -65,6 +65,7 @@ describe("keeping your data", () => {
     await page.click(`${page.sheet} [data-act="yes"]`);
     await page.waitFor(`${find([".toast", "Restored"])} !== undefined`, "The backup is restored.");
     assert.deepEqual(await page.stored(), atBackup, "every record is as it was saved; the kite is gone");
+    assert.deepEqual(await page.rawStored(), rawBackup, "graph facts and history also restore exactly");
   });
 
   test("a snapshot in Settings takes the data back to that moment, and keeps today's as a snapshot too", async () => {

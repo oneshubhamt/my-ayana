@@ -86,7 +86,7 @@ export class SafetyNetService {
         await this.checkpoints.save({
             id: Records.createId("checkpoint"),
             createdAt: now.toISOString(),
-            payload: { fingerprint: print, recordCount, tripCount: envelope.data.trips.length, envelope },
+            payload: { fingerprint: print, recordCount, tripCount: envelope.graph.records.filter((record) => isLive(record) && record.kind === "journey").length, envelope },
         });
         await this.prune();
         return "saved";

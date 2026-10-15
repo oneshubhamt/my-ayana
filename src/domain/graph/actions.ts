@@ -90,10 +90,14 @@ export function planGraphAction(input: GraphSnapshot, value: unknown, context: A
     const removes = arrays(fields["remove"], recordId);
     if (new Set(removes).size !== removes.length) throw new ContractError("Duplicate deletion.");
     for (const id of removes) { requireExpected(id); if (!all.has(id) || !isLive(all.get(id)!)) throw new ContractError("Only a live record can be deleted."); }
-    const putLinks = arrays(fields["putLinks"], edge), removeLinks = arrays(fields["removeLinks"], edge);
+    const putLinks = arrays(fields["putLinks"], (value) => {
+        const fields = object(value, ["from", "role", "to", "suggested"]);
+        return { ...edge({ from: fields["from"], role: fields["role"], to: fields["to"] }),
+            ...(fields["suggested"] === undefined ? {} : { suggested: boolean(fields["suggested"]) }) };
+    }), removeLinks = arrays(fields["removeLinks"], edge);
     for (const link of [...putLinks, ...removeLinks]) requireExpected(link.from);
     const existingLinks = before.links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to }));
-    const topology = editTopology({ nodes: live.map(node), links: existingLinks }, { putNodes: puts.map(node), removeNodes: removes, putLinks, removeLinks });
+    const topology = editTopology({ nodes: live.map(node), links: existingLinks }, { putNodes: puts.map(node), removeNodes: removes, putLinks: putLinks.map(({ from, role, to }) => ({ from, role, to })), removeLinks });
     const finalIds = new Set(topology.nodes.map((item) => item.id));
     const values = new Map(live.map((item) => [item.id, item]));
     for (const item of puts) values.set(item.id, item);
@@ -101,6 +105,7 @@ export function planGraphAction(input: GraphSnapshot, value: unknown, context: A
     const checked = recordGraph({ records: [...values.values()], links: topology.links });
     const sourcesChanged = new Set<string>(), links = new Map(before.links.map((item) => [item.key, item]));
     const finalLinks = new Map(checked.links.map((item) => [linkKey(item, values.get(recordId(item.from))!), item]));
+    const proposedLinks = new Map(putLinks.map((item) => [linkKey(item, values.get(recordId(item.from))!), item]));
     for (const [key, previous] of links) {
         if (!previous.deleted && !finalLinks.has(key)) {
             links.set(key, storedLink({ ...previous, deleted: true, stamp: context.stamp, revision: advanceRevision(previous.revision, actor.device) }));
@@ -109,8 +114,10 @@ export function planGraphAction(input: GraphSnapshot, value: unknown, context: A
     }
     for (const [key, item] of finalLinks) {
         const previous = links.get(key);
-        if (previous && !previous.deleted && previous.to === item.to) continue;
-        links.set(key, storedLink({ ...item, key, deleted: false, stamp: context.stamp, revision: advanceRevision(previous?.revision ?? [], actor.device), provenance: actor }));
+        const proposed = proposedLinks.get(key);
+        const suggested = proposed ? proposed.suggested === true : previous?.suggested === true;
+        if (previous && !previous.deleted && previous.to === item.to && (previous.suggested === true) === suggested) continue;
+        links.set(key, storedLink({ ...item, key, deleted: false, stamp: context.stamp, revision: advanceRevision(previous?.revision ?? [], actor.device), provenance: actor, ...(suggested ? { suggested: true } : {}) }));
         sourcesChanged.add(item.from);
     }
     const records = new Map(all);

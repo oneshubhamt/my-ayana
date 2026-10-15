@@ -110,11 +110,11 @@ export class MoneyService {
         }
         const timestamp = Records.now();
         const next = Records.patch<TripMoneySettings>(
-            { tripId, currency, createdAt: existing?.createdAt ?? timestamp, updatedAt: timestamp },
+            { ...existing, tripId, currency, createdAt: existing?.createdAt ?? timestamp, updatedAt: timestamp },
             { budgetAmount: input.budgetAmount === undefined ? undefined : this.validateNonNegativeAmount(input.budgetAmount, "Trip budget") },
         );
         await this.settingsRepository.save(next);
-        return next;
+        return Records.require(this.settingsRepository.get(tripId), "Trip not found.");
     }
     async saveCategoryBudget(tripId: TripId, input: CategoryBudgetInput): Promise<CategoryBudget> {
         const categoryName = this.validateCategoryName(input.categoryName);
@@ -137,7 +137,6 @@ export class MoneyService {
         const budget = await this.categoryBudgetRepository.get(id);
         if (!budget) return;
         await this.categoryBudgetRepository.delete(id);
-        await this.cleanupCategoryIfUnused(budget.categoryId);
     }
     async createExpense(tripId: TripId, input: ExpenseInput): Promise<Expense> {
         const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
@@ -163,8 +162,6 @@ export class MoneyService {
         ]);
         const expense = Records.patch(existing, { ...fields, categoryId: categoryState?.record.id, updatedAt: Records.now() });
         await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense);
-        if (existing.categoryId && existing.categoryId !== expense.categoryId)
-            await this.cleanupCategoryIfUnused(existing.categoryId);
         return expense;
     }
     /** Removes spending, and says what went with it, so `restoreExpense` can put it back exactly. */
@@ -185,8 +182,6 @@ export class MoneyService {
             .filter((payable) => payable.expenseId === id)
             .map((payable) => Records.patch(payable, { expenseId: undefined, updatedAt: timestamp }));
         await this.expenseRepository.deleteWithReferenceUpdates(id, changedEvents, changedPayables);
-        if (expense.categoryId)
-            await this.cleanupCategoryIfUnused(expense.categoryId);
         return { expense, ...(category ? { category } : {}), eventIds: changedEvents.map((event) => event.id), payableIds: changedPayables.map((payable) => payable.id) };
     }
     /** Puts removed spending back with its own identity, its category and its links, in one write. */
@@ -232,7 +227,6 @@ export class MoneyService {
             updatedAt: Records.now(),
         });
         await this.settingsRepository.savePayable(undefined, this.createdOnly(categoryState), next);
-        if (existing.categoryId && existing.categoryId !== next.categoryId) await this.cleanupCategoryIfUnused(existing.categoryId);
         return next;
     }
     /** Removes money to pay, and says what went with it, so `restorePayable` can put it back exactly. */
@@ -241,8 +235,6 @@ export class MoneyService {
         if (!payable) return undefined;
         const category = payable.categoryId ? await this.categoryRepository.get(payable.categoryId) : undefined;
         await this.payableRepository.delete(id);
-        if (payable.categoryId)
-            await this.cleanupCategoryIfUnused(payable.categoryId);
         return { payable, ...(category ? { category } : {}) };
     }
     async restorePayable(removed: RemovedPayable): Promise<void> {
@@ -294,7 +286,7 @@ export class MoneyService {
             return existing;
         const next = Records.patch(existing, { name: normalized, updatedAt: Records.now() });
         await this.categoryRepository.save(next);
-        return next;
+        return Records.require(this.categoryRepository.get(next.id), "Category not found.");
     }
     async deleteCategory(categoryId: ExpenseCategoryId): Promise<void> {
         await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
@@ -342,11 +334,6 @@ export class MoneyService {
             this.payableRepository.listForCategory(categoryId),
         ]);
         return budgets.length + expenses.length + payables.length;
-    }
-    private async cleanupCategoryIfUnused(categoryId: ExpenseCategoryId | undefined): Promise<void> {
-        if (!categoryId) return;
-        if (await this.categoryReferenceCount(categoryId) === 0)
-            await this.categoryRepository.delete(categoryId);
     }
     private async prepareCategory(name: string): Promise<Prepared<ExpenseCategory>> {
         const index = Reusable.indexByName(await this.categoryRepository.list(), (category) => category.name);

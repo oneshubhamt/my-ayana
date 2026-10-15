@@ -44,8 +44,9 @@ Dependencies point inward; the Presentation never touches IndexedDB (both are en
 **Data** (`src/data/`)
 
 - `schema.ts` — stores, indexes, and the schema version; `database.ts` — `AppDatabase`: opening and reconciling the schema, remembered reads, atomic writes;
-- `repositories.ts` — one repository per store, with the multi-record writes that must happen together;
+- `repositories.ts` — repositories for service collections, with the multi-record writes that must happen together;
 - `graph-store.ts`, `graph-reads.ts` — graph actions and undo, coherent indexed journey/adjacency reads, bounded caches with dependency notices, and portable settings;
+- `library-model.ts` — explicit graph edits and projected service views; `library-integrity.ts` and `feature-guards.ts` — references checked inside the write transaction;
 - `records.ts` — persisted record shapes; `integrity.ts` — relationships between records, checked on restore;
 - `backup.ts` — the backup envelope, its validation, export and replace-all restore; `connected.ts` — the JSON codec;
 - `checkpoints.ts` — the safety net's own small database.
@@ -77,18 +78,22 @@ A view loads one snapshot of just the stores it needs, and pure functions derive
 
 ## 5. Persistence
 
-*Being rebuilt on `funny-shannon-2`:* phase 3 is complete in schema 19. `GraphRepository` writes thirteen record kinds, typed link slots, causal revisions, tombstones and change events atomically, and supplies coherent indexed reads with selective caching. All eight portable settings use it; other feature services still use their existing stores until their complete moves. Native Temporal is required when graph temporal values are resolved. [DATA.md](DATA.md) specifies the destination and [DATA-LOG.md](DATA-LOG.md) records completed passes and remaining boundaries.
+*Being rebuilt on `funny-shannon-2`:* phases 3 and 4 are implemented in schema 20. `GraphRepository` supplies typed records and links, causal revisions, tombstones, atomic change events/undo, indexed reads and selective caches. The library, core journeys, journey currency/overall budgets and all eight portable settings use it. Carried items, plans, visits/meetings, money entries and other later features still use their own stores. Native Temporal is required for graph temporal resolution. [DATA.md](DATA.md) specifies the destination; [DATA-LOG.md](DATA-LOG.md) records completed passes, validation and remaining boundaries.
 
-- IndexedDB database `ayana`, schema version 19, keeps `records`, `links`, `settings` and `events` beside the existing feature stores. Their names and browser preference keys come from `src/domain/storage.ts`, checked by QA. There is no legacy-record conversion.
+- IndexedDB database `ayana`, schema version 20, keeps `records`, `links`, `settings` and `events` beside the remaining feature stores. Their names and browser preference keys come from `src/domain/storage.ts`, checked by QA. There is no legacy-record conversion.
+- `trips`, `items`, `people`, `places`, `documents`, `expenseCategories` and `tripMoneySettings` are service collection names only; their physical stores are gone. `libraryAction` and `projectLibrary` cross the graph boundary. Rich fields absent from current editors are retained. Group rename changes one stable record; merge retargets membership links; suggestion confirmation advances the link revision; group undo uses the checked event.
+- Core journeys are graph owners for documents and budgets. Making a document reusable preserves its identity and leaves its former journey a `uses` link. Library places survive their last visit; the visited-place screen still derives its entries from visits. Last-use category cleanup and its spending write commit together. One overall budget per journey uses that journey's currency. The full money model and other journey features remain later phases.
+- Graph and mixed feature actions read, decide, validate and write within one transaction across both representations. Remaining ordinary feature writes check graph references within their own overlapping transaction, preventing a library deletion from racing a new reference. Web Locks serialize actions rather than restricting the number of open tabs; selective notices also keep an inactive tab's future reads fresh.
+
 - Graph writes check read revisions, explicit state moves/retyping and the complete resulting graph. One transaction saves data, link slots, tombstones, history and the installation clock; notices are sent only after commit. Web Locks serialize actions across tabs; the same read/decide/write transaction also serializes them in hosts without Web Locks. Undo is a new validated action and rejects intervening changes to its subjects.
 - Graph journey reads follow ownership and references within one readonly transaction, without scanning unrelated records or history. Kind, owner and role-filtered adjacency queries use indexes. At most 64 frozen query results are remembered; notices name changed ids, ranges, endpoints and setting keys, so unrelated commits preserve completed reads in both tabs. Restore clears all entries. Full graph snapshots and writes still validate the complete bounded graph and retained history; incremental write validation and history compaction remain later work.
 - Theme, sky look, moon names, default currency, shortcut, reader, grouping and learning are portable settings carried by backups and checkpoints. The shell loads a committed snapshot before accepting input; saves and cross-tab notices refresh it. `presentation/preferences.ts` supplies synchronous reads of that snapshot. The theme in localStorage is only a first-paint mirror, repaired from IndexedDB. Device permissions, hints and the last-export reminder stay local.
-- Writes that must happen together happen in one transaction, and a failure part-way leaves the database exactly as it was: deleting a journey with everything it owns, a habit with its check-ins, a place visit with its place, spending with a category it creates, paying something owed with the spending it records, writing out a list, and restoring a backup.
+- Writes that must happen together happen in one transaction, and a failure part-way leaves the database exactly as it was: deleting a journey with everything it owns, a habit with its check-ins, a place visit with its place, a plan with documents it creates, spending with a category it creates, paying something owed with the spending it records, writing out a list, and restoring a backup.
 - Journey-owned records are deleted with their journey; your things, people, places, spending categories, reusable documents and the inbox are not.
 
 ## 6. Backup, restore and snapshots
 
-- A backup is a JSON file (`format: "ayana.backup"`, format version 2), saved by the person, never uploaded. One readonly transaction captures all existing feature stores and the four graph stores. Its settings summary is a checked projection of the authoritative setting records.
+- A backup is a JSON file (`format: "ayana.backup"`, format version 3), saved by the person, never uploaded. One readonly transaction captures all remaining feature stores and the four graph stores. Its settings summary is a checked projection of the authoritative setting records.
 - A backup must match the current format/schema and validate every payload and live relationship. Existing money records and the default-currency preference still require two decimals; graph money records use their currency's pinned minor units. There is no migration path; the current shape is the only one.
 - Restoring replaces feature and graph data in one transaction; it never merges. Tombstones and change history are included. Installation identity is excluded from portable data: restore creates a fresh actor and a clock beyond the restored frontier, in the same transaction. Failed restores leave both representations and the prior actor untouched.
 - The safety net (`SafetyNetService`) keeps up to 12 snapshots in their own database (`ayana-checkpoints`), so a restore can never erase them. A snapshot is taken only when data has changed, at an idle moment; changes within an hour refresh the newest. Restoring one first saves the present, so it can be undone. Settings suggests saving a file when none has been, or two weeks after the last one if things have changed.
@@ -100,7 +105,7 @@ Every journey has an IANA time zone; a plan may have its own. Instants are store
 
 ## 8. Money
 
-Each journey has one currency (`TripMoneySettings`), fixed once money has been recorded in it. The default currency seeds new journeys. Amounts use a two-decimal model, so only currencies with two decimals are supported. Spending categories are shared across journeys: a category goes with the last spending that used it, can't be removed while in use, and can't take another's name.
+Each journey has one currency (on its graph record, projected as `TripMoneySettings`), fixed once money has been recorded in it. The default currency seeds new journeys. Amounts use a two-decimal model, so only currencies with two decimals are supported. Spending categories are shared across journeys: a category goes with the last spending that used it, can't be removed while in use, and can't take another's name.
 
 ## 9. Inbox and documents
 

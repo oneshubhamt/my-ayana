@@ -1,4 +1,4 @@
-import { STORES, USER_STORES, type UserStoreName } from "./schema";
+import { STORES, USER_COLLECTIONS, type UserStoreName } from "./schema";
 
 type RecordLike = Record<string, unknown>;
 export type IntegrityData = Partial<Record<UserStoreName, readonly unknown[]>>;
@@ -205,7 +205,7 @@ export function analyzeIntegrity(data: IntegrityData = {}): IntegrityResult {
   );
 
   const maps = Object.fromEntries(
-    USER_STORES.map((store) => [
+    USER_COLLECTIONS.map((store) => [
       store,
       new Map(
         records(data, store).map((record) => [
@@ -316,40 +316,6 @@ export function analyzeIntegrity(data: IntegrityData = {}): IntegrityResult {
         payable.id,
         payable.expenseId,
         "cross-trip-reference",
-      );
-    }
-  }
-
-  const referencedPlaces = new Set(
-    records(data, STORES.placeVisits).map((record) => record.placeId),
-  );
-  counts["places.lifecycle"] = 0;
-  for (const place of records(data, STORES.places)) {
-    if (!referencedPlaces.has(place.id)) {
-      add(
-        "places.lifecycle",
-        place.id,
-        place.id,
-        "orphan-convenience-entity",
-      );
-    }
-  }
-
-  const referencedCategories = new Set(
-    [
-      ...records(data, STORES.categoryBudgets).map((record) => record.categoryId),
-      ...records(data, STORES.expenses).map((record) => record.categoryId),
-      ...records(data, STORES.payables).map((record) => record.categoryId),
-    ].filter(Boolean),
-  );
-  counts["expenseCategories.lifecycle"] = 0;
-  for (const category of records(data, STORES.expenseCategories)) {
-    if (!referencedCategories.has(category.id)) {
-      add(
-        "expenseCategories.lifecycle",
-        category.id,
-        category.id,
-        "orphan-convenience-entity",
       );
     }
   }

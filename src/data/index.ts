@@ -10,3 +10,5 @@ export * from "./graph-layout";
 export * from "./graph-store";
 
 export * from "./graph-reads";
+
+export { projectLibrary, LIBRARY_COLLECTIONS } from "./library-model";

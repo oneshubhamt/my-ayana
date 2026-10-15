@@ -1,3 +1,4 @@
+import { uuid7 } from "../domain/graph/identity";
 import type {
     CurrencyCode,
     IanaTimeZone,
@@ -130,10 +131,8 @@ export class StorageStatusService {
 
 export const Records = {} as RecordsApi;
 {
-    function createId<T extends string = string>(prefix: string): T {
-        if (typeof crypto.randomUUID === "function")
-            return crypto.randomUUID() as T;
-        return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` as T;
+    function createId<T extends string = string>(_prefix: string): T {
+        return uuid7() as unknown as T;
     }
     Records.createId = createId;
     async function require<T>(value: T | null | undefined | Promise<T | null | undefined>, message: string): Promise<T> {

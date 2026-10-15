@@ -40,7 +40,7 @@ export class PeopleService {
         const timestamp = Records.now();
         const person = Records.patch<Person>({ id: Records.createId<PersonId>("person"), name, createdAt: timestamp, updatedAt: timestamp }, details);
         await this.people.save(person);
-        return person;
+        return Records.require(this.people.get(person.id), "Person not found.");
     }
     /** The people with these names: someone already known is found again, anyone new is added. */
     async idsFor(names: readonly string[]): Promise<PersonId[]> {
@@ -67,7 +67,7 @@ export class PeopleService {
         const { name, details } = this.normalize(input);
         const person = Records.patch(existing, { name, ...details, updatedAt: Records.now() });
         await this.people.save(person);
-        return person;
+        return Records.require(this.people.get(person.id), "Person not found.");
     }
     async delete(id: PersonId): Promise<void> {
         const [encounters, itinerary] = await Promise.all([this.encounters.list(), this.itinerary.list()]);
@@ -143,7 +143,7 @@ export class DocumentService {
             : { id, title: normalized.title, kind: normalized.kind, reusable: false, tripId: lifecycle.tripId, createdAt: timestamp, updatedAt: timestamp };
         const document = Records.patch(base, normalized.details);
         await this.documents.save(document);
-        return document;
+        return Records.require(this.documents.get(document.id), "Document not found.");
     }
     createTripDocument(tripId: TripId, input: Omit<DocumentInput, "reusable" | "tripId">): Promise<Document> {
         return this.create({ ...input, reusable: false, tripId });
@@ -155,18 +155,27 @@ export class DocumentService {
         this.assertUnique(await this.documents.list(), lifecycle, normalized.title, id);
         const document = Records.patch(existing, { title: normalized.title, kind: normalized.kind, ...normalized.details, updatedAt: Records.now() });
         await this.documents.save(document);
-        return document;
+        return Records.require(this.documents.get(document.id), "Document not found.");
     }
-    async resolveForItinerary(tripId: TripId, titles: readonly string[]): Promise<DocumentId[]> {
+    /** Keeps the same document identity and leaves its journey a uses link, atomically. */
+    async makeReusable(id: DocumentId): Promise<Document> {
+        const existing = await Records.require(this.documents.get(id), "Document not found.");
+        if (existing.reusable) return existing;
+        this.assertUnique(await this.documents.list(), { reusable: true }, existing.title, id);
+        const { tripId: _owner, ...details } = existing;
+        await this.documents.save({ ...details, reusable: true });
+        return Records.require(this.documents.get(id), "Document not found.");
+    }
+    async prepareForItinerary(tripId: TripId, titles: readonly string[]): Promise<{ ids: DocumentId[]; created: Document[] }> {
         if (titles.length === 0)
-            return [];
+            return { ids: [], created: [] };
         if (!(await this.trips.get(tripId)))
             throw new ResourceValidationError("Trip not found for related documents.");
         const documents = await this.documents.list();
         const index = (records: readonly Document[]) => Reusable.indexByName(records, (document) => document.title);
         const tripDocuments = index(documents.filter((document) => document.reusable === false && document.tripId === tripId));
         const reusableDocuments = index(documents.filter((document) => document.reusable !== false));
-        const ids: DocumentId[] = [];
+        const ids: DocumentId[] = [], created: Document[] = [];
         for (const title of titles) {
             const key = Text.key(title);
             const existing = tripDocuments.get(key) ?? reusableDocuments.get(key);
@@ -174,11 +183,13 @@ export class DocumentService {
                 ids.push(existing.id);
                 continue;
             }
-            const created = await this.createTripDocument(tripId, { title, kind: "other" });
-            tripDocuments.set(key, created);
-            ids.push(created.id);
+            const normalized = this.normalize({ title, kind: "other" });
+            const timestamp = Records.now();
+            const document: Document = { id: Records.createId<DocumentId>("document"), title: normalized.title, kind: normalized.kind, tripId, reusable: false, createdAt: timestamp, updatedAt: timestamp };
+            tripDocuments.set(key, document);
+            ids.push(document.id); created.push(document);
         }
-        return ids;
+        return { ids, created };
     }
     async delete(id: DocumentId): Promise<void> {
         if ((await this.itinerary.list()).some((event) => event.documentIds.includes(id)))

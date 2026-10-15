@@ -338,7 +338,7 @@ describe("journeys", () => {
     const page = await pages.open();
     const { data, trip } = await lastDay();
     await page.seed(data, "#/journeys", "journeys");
-    assert.equal(await page.count(".postcard"), data.trips.length, "one card per journey");
+    assert.equal(await page.count(".postcard"), data.records.filter((record) => !record.deleted && record.kind === "journey").length, "one card per journey");
     await page.fits("All journeys");
     await page.click(`.postcard[href="#/trip/${trip.id}"]`);
     await page.waitFor(`location.hash === "#/trip/${trip.id}" && Boolean(document.querySelector('[data-screen="trip"]'))`, "A card opens its journey.");

@@ -2,13 +2,14 @@ import type { Landscape } from "../domain";
 import type { PersistedUserRecordMap } from "./records";
 import { STORAGE, LEGACY_STORES } from "../domain/storage";
 import { ensureGraphSchema } from "./graph-layout";
+import { isLibraryCollection, LIBRARY_COLLECTIONS, type LibraryCollection } from "./library-model";
 
 /**
  * Graph stores live beside the existing feature stores while each service moves.
  * This declares the current shape; no legacy-record conversion is performed.
  */
 export const DATABASE_NAME = STORAGE.database;
-export const DATABASE_VERSION = 19;
+export const DATABASE_VERSION = 20;
 
 export const DATA_LIMITS = Object.freeze({
   moneyAmount: 1_000_000_000_000,
@@ -37,47 +38,16 @@ export interface DatabaseRecordMap extends PersistedUserRecordMap {
 }
 
 export type UserData = {
-  readonly [K in UserStoreName]: readonly PersistedUserRecordMap[K][];
+  readonly [K in FeatureStoreName]: readonly PersistedUserRecordMap[K][];
 };
+export type FeatureStoreName = Exclude<UserStoreName, LibraryCollection>;
 
-export const USER_STORES = Object.freeze(
+export const USER_COLLECTIONS = Object.freeze(
   (Object.values(STORES) as StoreName[]).filter(
     (store): store is UserStoreName => store !== STORES.appMeta,
   ),
 );
-
-export const TRIP_AGGREGATE_STORES = Object.freeze([
-  STORES.trips,
-  STORES.workItems,
-  STORES.habits,
-  STORES.habitCheckIns,
-  STORES.tripItems,
-  STORES.encounters,
-  STORES.itineraryEvents,
-  STORES.documents,
-  STORES.journalEntries,
-  STORES.placeVisits,
-  STORES.tripMoneySettings,
-  STORES.tripWhereabouts,
-  STORES.categoryBudgets,
-  STORES.expenses,
-  STORES.payables,
-] as const);
-
-export const TRIP_SCOPED_INDEX_STORES = Object.freeze([
-  STORES.workItems,
-  STORES.habits,
-  STORES.habitCheckIns,
-  STORES.tripItems,
-  STORES.encounters,
-  STORES.itineraryEvents,
-  STORES.documents,
-  STORES.journalEntries,
-  STORES.placeVisits,
-  STORES.categoryBudgets,
-  STORES.expenses,
-  STORES.payables,
-] as const);
+export const USER_STORES = Object.freeze(USER_COLLECTIONS.filter((name): name is FeatureStoreName => !isLibraryCollection(name)));
 
 interface IndexDefinition {
   readonly name: string;
@@ -92,7 +62,6 @@ interface StoreDefinition {
 }
 
 const STORE_DEFINITIONS: readonly StoreDefinition[] = [
-  { name: STORES.trips, options: { keyPath: "id" } },
   { name: STORES.inboxItems, options: { keyPath: "id" } },
   { name: STORES.corrections, options: { keyPath: "id" } },
   { name: STORES.workItems, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
@@ -106,7 +75,6 @@ const STORE_DEFINITIONS: readonly StoreDefinition[] = [
       { name: "byHabitAndDate", keyPath: ["habitId", "date"], options: { unique: true } },
     ],
   },
-  { name: STORES.items, options: { keyPath: "id" } },
   {
     name: STORES.tripItems,
     options: { keyPath: "id" },
@@ -115,12 +83,9 @@ const STORE_DEFINITIONS: readonly StoreDefinition[] = [
       { name: "byTripAndItem", keyPath: ["tripId", "itemId"], options: { unique: true } },
     ],
   },
-  { name: STORES.people, options: { keyPath: "id" } },
   { name: STORES.encounters, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
   { name: STORES.itineraryEvents, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-  { name: STORES.documents, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
   { name: STORES.journalEntries, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-  { name: STORES.places, options: { keyPath: "id" } },
   {
     name: STORES.placeVisits,
     options: { keyPath: "id" },
@@ -129,9 +94,7 @@ const STORE_DEFINITIONS: readonly StoreDefinition[] = [
       { name: "byPlaceId", keyPath: "placeId" },
     ],
   },
-  { name: STORES.tripMoneySettings, options: { keyPath: "tripId" } },
   { name: STORES.tripWhereabouts, options: { keyPath: "tripId" } },
-  { name: STORES.expenseCategories, options: { keyPath: "id" } },
   {
     name: STORES.categoryBudgets,
     options: { keyPath: "id" },
@@ -186,6 +149,7 @@ export function ensureCurrentSchema(
   database: IDBDatabase,
   transaction: IDBTransaction,
 ): void {
+  for (const name of LIBRARY_COLLECTIONS) if (database.objectStoreNames.contains(name)) database.deleteObjectStore(name);
   for (const definition of STORE_DEFINITIONS) {
     ensureStore(database, transaction, definition);
   }

@@ -1,7 +1,11 @@
+import { isLive } from "../domain/graph/persistence";
+import { libraryName } from "./library-model";
+import type { UUID } from "../domain/graph/identity";
 import type { PortableSettings, SettingKey } from "../domain/graph/settings";
 import type {
   CategoryBudget,
   DomainEntityMap,
+  Document,
   Encounter,
   Expense,
   ExpenseCategory,
@@ -250,8 +254,29 @@ export class HabitCheckInRepository extends TripScopedRepository<
 }
 
 export class ItemRepository extends EntityRepository<typeof STORES.items> {
-  constructor(database: AppDatabase) {
-    super(database, STORES.items);
+  constructor(database: AppDatabase) { super(database, STORES.items); }
+  async saveMany(items: readonly Item[]): Promise<UUID | undefined> {
+    if (!items.length) return undefined;
+    return (await this.database.commitCollections(items.map((item) => persistedPut(STORES.items, item)))).event?.id;
+  }
+  async undo(event: UUID): Promise<void> { await this.database.graph.undo(event); }
+  async renameGroup(from: string, to: string): Promise<{ group: string; moved: number }> {
+    let result = { group: to, moved: 0 };
+    await this.database.graph.editFeatures((snapshot) => {
+      const live = snapshot.records.filter(isLive), groups = live.filter((record) => record.kind === "group");
+      const source = groups.find((record) => libraryName(record.data.name) === libraryName(from));
+      const target = groups.find((record) => libraryName(record.data.name) === libraryName(to));
+      if (!source) return { writes: [] };
+      const incoming = snapshot.links.filter((link) => !link.deleted && link.to === source.id);
+      result = { group: target?.data.name ?? to, moved: incoming.filter((link) => live.some((record) => record.id === link.from && record.kind === "thing")).length };
+      if (target && target.id !== source.id) {
+        const changed = new Set([source.id, ...incoming.map((link) => link.from)]);
+        return { action: { expect: live.filter((record) => changed.has(record.id)).map((record) => ({ id: record.id, revision: record.revision })), remove: [source.id],
+          putLinks: incoming.map((link) => ({ from: link.from, role: link.role, to: target.id, ...(link.suggested ? { suggested: true } : {}) })) }, writes: [] };
+      }
+      return { action: { expect: [{ id: source.id, revision: source.revision }], put: [{ id: source.id, kind: "group", inbox: source.inbox, data: { name: to } }] }, writes: [] };
+    });
+    return result;
   }
 }
 
@@ -314,14 +339,12 @@ export class PlaceVisitRepository extends TripScopedRepository<
   saveWithLifecycle(
     visit: PlaceVisit,
     newPlace?: Place,
-    oldPlaceId?: Place["id"],
   ): Promise<void> {
     return this.database.savePlaceVisitLifecycle(
       PersistedRecordAdapters.toPersisted(STORES.placeVisits, visit),
       newPlace === undefined
         ? undefined
         : PersistedRecordAdapters.toPersisted(STORES.places, newPlace),
-      oldPlaceId,
     );
   }
 
@@ -353,6 +376,12 @@ export class ItineraryRepository extends TripScopedRepository<
 > {
   constructor(database: AppDatabase) {
     super(database, STORES.itineraryEvents);
+  }
+  saveWithDocuments(event: ItineraryEvent, documents: readonly Document[]): Promise<void> {
+    return this.database.writeAtomically([
+      ...documents.map((document) => persistedPut(STORES.documents, document)),
+      persistedPut(STORES.itineraryEvents, event),
+    ]);
   }
 }
 
@@ -525,7 +554,7 @@ export class ExpenseRepository extends TripScopedRepository<
     itineraryEvents: readonly ItineraryEvent[],
     payables: readonly Payable[],
   ): Promise<void> {
-    return this.database.writeAtomically([
+    return this.database.restoreCollections([
       ...(category ? [persistedPut(STORES.expenseCategories, category)] : []),
       persistedPut(STORES.expenses, expense),
       ...itineraryEvents.map((event): AtomicWrite => persistedPut(STORES.itineraryEvents, event)),
@@ -570,7 +599,7 @@ export class PayableRepository extends TripScopedRepository<
 
   /** Money to pay put back as it was, with its category if that went with it. */
   restore(payable: Payable, category: ExpenseCategory | undefined): Promise<void> {
-    return this.database.writeAtomically([
+    return this.database.restoreCollections([
       ...(category ? [persistedPut(STORES.expenseCategories, category)] : []),
       persistedPut(STORES.payables, payable),
     ]);

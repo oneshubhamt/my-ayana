@@ -1,18 +1,23 @@
+import { GraphRepository } from "./graph-store";
+import { isLibraryCollection, libraryAction, type LibraryWrite } from "./library-model";
+import { detachGraphAction } from "../domain/graph/actions";
+import { isLive } from "../domain/graph/persistence";
+import { MONEY_FEATURES, unusedCategories } from "./library-integrity";
+import { FEATURE_REFERENCE_STORES, guardFeatureWrites } from "./feature-guards";
 import { changeDependencies } from "../domain/graph/changes";
 import type { ChangeEvent } from "../domain/graph/persistence";
-import type { Place, TripId } from "../domain";
+import type { TripId } from "../domain";
 import { STORAGE } from "../domain/storage";
 import type { PersistedUserRecordMap } from "./records";
 import {
   DATABASE_NAME,
   DATABASE_VERSION,
   STORES,
-  TRIP_AGGREGATE_STORES,
-  TRIP_SCOPED_INDEX_STORES,
   ensureCurrentSchema,
-  type AppMetaRecord,
   type DatabaseRecordMap,
+  type AppMetaRecord,
   type StoreName,
+  USER_STORES,
   type UserStoreName,
 } from "./schema";
 
@@ -71,6 +76,8 @@ const CACHE_CHANNEL = STORAGE.channel;
 
 export class AppDatabase {
   public db: IDBDatabase | null = null;
+  private graphRepository?: GraphRepository;
+  get graph(): GraphRepository { return this.graphRepository ??= new GraphRepository(this); }
   /**
    * Reads are remembered until a write touches their store, so a screen that
    * refreshes after one change reads only what changed. Other tabs are told
@@ -91,10 +98,10 @@ export class AppDatabase {
     return () => this.listeners.delete(listener);
   }
   /** Publish only after commit, with the changed graph identities and query ranges. */
-  graphCommitted(event?: ChangeEvent): void {
+  graphCommitted(event?: ChangeEvent, features?: readonly string[]): void {
     this.listenForOtherTabs();
-    if (!event) { this.forget("all"); return; }
-    const stores: string[] = [STORAGE.graph.events];
+    if (!event) { this.forget(features?.length ? features : "all"); return; }
+    const stores: string[] = [STORAGE.graph.events, ...(features ?? [])];
     if (event.records.length) stores.push(STORAGE.graph.records);
     if (event.links.length) stores.push(STORAGE.graph.links);
     if (event.settings.length) stores.push(STORAGE.graph.settings);
@@ -198,6 +205,7 @@ export class AppDatabase {
   async getAll<K extends StoreName>(
     storeName: K,
   ): Promise<DatabaseRecordMap[K][]> {
+    if (isLibraryCollection(storeName)) return [...await this.graph.collection(storeName)] as unknown as DatabaseRecordMap[K][];
     const records = await this.remembered(storeName, "*", async () => {
       const database = await this.open();
       const request = database
@@ -213,6 +221,7 @@ export class AppDatabase {
     storeName: K,
     key: IDBValidKey,
   ): Promise<DatabaseRecordMap[K] | undefined> {
+    if (isLibraryCollection(storeName)) return (await this.getAll(storeName)).find((record) => ("id" in record ? record.id : "tripId" in record ? record.tripId : undefined) === key) as DatabaseRecordMap[K] | undefined;
     const read = async () => {
       const database = await this.open();
       const request = database
@@ -233,6 +242,10 @@ export class AppDatabase {
     indexName: string,
     query: IDBValidKey | IDBKeyRange,
   ): Promise<DatabaseRecordMap[K][]> {
+    if (isLibraryCollection(storeName)) {
+      if (indexName !== "byTripId" || typeof query !== "string") throw new Error("Unsupported library query.");
+      return (await this.getAll(storeName)).filter((record) => "tripId" in record && record.tripId === query) as DatabaseRecordMap[K][];
+    }
     const read = async () => {
       const database = await this.open();
       const request = database
@@ -252,6 +265,10 @@ export class AppDatabase {
     storeName: K,
     record: DatabaseRecordMap[K],
   ): Promise<IDBValidKey> {
+    if (storeName !== STORES.appMeta) {
+      await this.writeAtomically([{ kind: "put", storeName, record }]);
+      return ("id" in record ? record.id : "tripId" in record ? record.tripId : "") as IDBValidKey;
+    }
     return this.writing([storeName], async () => {
       const database = await this.open();
       return this.requestToPromise(
@@ -269,18 +286,18 @@ export class AppDatabase {
     record: DatabaseRecordMap[K],
     tripId: TripId,
   ): Promise<boolean> {
-    return this.writing([STORES.trips, storeName], async () => {
+    return this.writing([storeName], async () => {
       const database = await this.open();
-      const transaction = database.transaction([STORES.trips, storeName], "readwrite");
+      const transaction = database.transaction([STORAGE.graph.records, storeName], "readwrite");
       const completed = transactionCompletion(
         transaction,
         "IndexedDB transaction failed.",
         "IndexedDB transaction was aborted.",
       );
       let kept = false;
-      const trip = transaction.objectStore(STORES.trips).get(tripId);
+      const trip = transaction.objectStore(STORAGE.graph.records).get(tripId);
       trip.onsuccess = () => {
-        if (trip.result === undefined) return;
+        if (trip.result === undefined || trip.result.deleted || trip.result.kind !== "journey") return;
         transaction.objectStore(storeName).put(record);
         kept = true;
       };
@@ -293,6 +310,7 @@ export class AppDatabase {
     storeName: StoreName,
     key: IDBValidKey,
   ): Promise<void> {
+    if (isLibraryCollection(storeName) || MONEY_FEATURES.includes(storeName)) { await this.commitCollections([{ kind: "delete", storeName, key }]); return; }
     await this.writing([storeName], async () => {
       const database = await this.open();
       await this.requestToPromise(
@@ -305,21 +323,48 @@ export class AppDatabase {
     if (operations.length === 0) {
       return;
     }
+    if (operations.some((operation) => isLibraryCollection(operation.storeName) || MONEY_FEATURES.includes(operation.storeName))) { await this.commitCollections(operations); return; }
     await this.writing(operations.map((operation) => operation.storeName), () => this.writeAtomicallyNow(operations));
+  }
+
+  commitCollections(operations: readonly AtomicWrite[]) {
+    const detached = detachGraphAction(operations) as readonly AtomicWrite[];
+    return this.graph.editFeatures((snapshot, rows) => {
+      const writes = detached.filter((write) => !isLibraryCollection(write.storeName));
+      const library = detached.filter((write) => isLibraryCollection(write.storeName)) as readonly LibraryWrite[];
+      return { action: libraryAction(snapshot, [...library, ...unusedCategories(snapshot, rows, writes)]), writes };
+    });
+  }
+
+  async restoreCollections(operations: readonly AtomicWrite[]): Promise<void> {
+    const detached = detachGraphAction(operations) as readonly AtomicWrite[];
+    await this.graph.editFeatures((snapshot) => {
+      const library = detached.filter((write) => isLibraryCollection(write.storeName)) as readonly LibraryWrite[];
+      const restored = library.filter((write) => {
+        if (write.kind !== "put" || !("id" in write.record)) return false;
+        const id = String(write.record.id);
+        return snapshot.records.some((record) => record.id === id && !isLive(record));
+      });
+      if (!restored.length) return { action: libraryAction(snapshot, library), writes: detached.filter((write) => !isLibraryCollection(write.storeName)) };
+      const write = restored[0]!;
+      if (restored.length !== 1 || library.length !== 1 || write.kind !== "put" || write.storeName !== STORES.expenseCategories || !("id" in write.record)) throw new Error("This restore needs its original graph action.");
+      const record = write.record, tombstone = snapshot.records.find((row) => row.id === String(record.id))!;
+      const deletion = snapshot.events.find((event) => event.records.some((delta) => delta.after.id === String(record.id) && JSON.stringify(delta.after) === JSON.stringify(tombstone)
+        && delta.before && isLive(delta.before) && delta.before.kind === "category" && "name" in record && delta.before.data.name === record.name && JSON.stringify(delta.before.revision) === JSON.stringify(record.revision)));
+      if (!deletion) throw new Error("The category changed since it was removed.");
+      return { undo: deletion.id, writes: detached.filter((write) => !isLibraryCollection(write.storeName)) };
+    });
   }
 
   private async writeAtomicallyNow(operations: readonly AtomicWrite[]): Promise<void> {
 
     const database = await this.open();
     const storeNames = [
-      ...new Set(operations.map((operation) => operation.storeName)),
+      ...new Set([...operations.map((operation) => operation.storeName), ...FEATURE_REFERENCE_STORES]),
     ];
     const transaction = database.transaction(storeNames, "readwrite");
-    const completed = transactionCompletion(
-      transaction,
-      "IndexedDB transaction failed.",
-      "IndexedDB transaction was aborted.",
-    );
+    let guardFailure: Error | undefined;
+    const completed = transactionCompletion(transaction, "IndexedDB transaction failed.", "IndexedDB transaction was aborted.");
 
     try {
       for (const operation of operations) {
@@ -330,210 +375,37 @@ export class AppDatabase {
           store.delete(operation.key);
         }
       }
+      guardFeatureWrites(transaction, operations, (error) => { guardFailure = error; transaction.abort(); });
     } catch (error) {
       await abortTransactionAndDrain(transaction, completed);
       throw error;
     }
-
-    await completed;
-  }
-
-  async replaceUserDataAtomically(
-    dataByStore: Partial<Record<UserStoreName, readonly unknown[]>>,
-    metaRecords: readonly AppMetaRecord[] = [],
-  ): Promise<void> {
-    return this.writing("all", () => this.replaceUserDataAtomicallyNow(dataByStore, metaRecords));
-  }
-
-  private async replaceUserDataAtomicallyNow(
-    dataByStore: Partial<Record<UserStoreName, readonly unknown[]>>,
-    metaRecords: readonly AppMetaRecord[] = [],
-  ): Promise<void> {
-    const userStores = Object.keys(dataByStore) as UserStoreName[];
-    const storeNames: StoreName[] = [
-      ...new Set<StoreName>([
-        ...userStores,
-        ...(metaRecords.length > 0 ? [STORES.appMeta] : []),
-      ]),
-    ];
-    const database = await this.open();
-    const transaction = database.transaction(storeNames, "readwrite");
-    const completed = transactionCompletion(
-      transaction,
-      "Restore transaction failed.",
-      "Restore transaction was aborted.",
-    );
-
-    try {
-      for (const storeName of userStores) {
-        const store = transaction.objectStore(storeName);
-        store.clear();
-        for (const record of dataByStore[storeName] ?? []) {
-          store.put(record);
-        }
-      }
-      if (metaRecords.length > 0) {
-        const meta = transaction.objectStore(STORES.appMeta);
-        for (const record of metaRecords) {
-          meta.put(record);
-        }
-      }
-    } catch (error) {
-      await abortTransactionAndDrain(transaction, completed);
-      throw error;
-    }
-
-    await completed;
+    try { await completed; } catch (error) { throw guardFailure ?? error; }
   }
 
   async deleteTripAggregate(tripId: TripId): Promise<void> {
-    return this.writing("all", () => this.deleteTripAggregateNow(tripId));
-  }
-
-  private async deleteTripAggregateNow(tripId: TripId): Promise<void> {
-    const database = await this.open();
-    const transaction = database.transaction(
-      [...TRIP_AGGREGATE_STORES],
-      "readwrite",
-    );
-    const completed = transactionCompletion(
-      transaction,
-      "Trip aggregate deletion failed.",
-      "Trip aggregate deletion was aborted.",
-    );
-
-    const deleteIndexedRecords = (storeName: UserStoreName): Promise<void> =>
-      new Promise((resolve, reject) => {
-        const request = transaction
-          .objectStore(storeName)
-          .index("byTripId")
-          .openCursor(tripId);
-        request.onerror = () =>
-          reject(
-            request.error ??
-              new Error(`Failed to delete trip-owned records from ${storeName}.`),
-          );
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (!cursor) {
-            resolve();
-            return;
-          }
-          cursor.delete();
-          cursor.continue();
-        };
-      });
-
-    const indexedDeletes = TRIP_SCOPED_INDEX_STORES.map((storeName) =>
-      deleteIndexedRecords(storeName),
-    );
-
-    try {
-      transaction.objectStore(STORES.tripMoneySettings).delete(tripId);
-      transaction.objectStore(STORES.tripWhereabouts).delete(tripId);
-      transaction.objectStore(STORES.trips).delete(tripId);
-      await Promise.all([completed, ...indexedDeletes]);
-    } catch (error) {
-      await abortTransactionAndDrain(transaction, completed);
-      throw error;
-    }
-  }
-
-  async savePlaceVisitLifecycle(
-    visit: PersistedUserRecordMap[typeof STORES.placeVisits],
-    newPlace?: PersistedUserRecordMap[typeof STORES.places],
-    oldPlaceId?: Place["id"],
-  ): Promise<void> {
-    return this.writing([STORES.places, STORES.placeVisits], () => this.savePlaceVisitLifecycleNow(visit, newPlace, oldPlaceId));
-  }
-
-  private async savePlaceVisitLifecycleNow(
-    visit: PersistedUserRecordMap[typeof STORES.placeVisits],
-    newPlace?: PersistedUserRecordMap[typeof STORES.places],
-    oldPlaceId?: Place["id"],
-  ): Promise<void> {
-    const database = await this.open();
-    const transaction = database.transaction(
-      [STORES.places, STORES.placeVisits],
-      "readwrite",
-    );
-    const completed = transactionCompletion(
-      transaction,
-      "Place visit transaction failed.",
-      "Place visit transaction was aborted.",
-    );
-    const visitStore = transaction.objectStore(STORES.placeVisits);
-    const placeStore = transaction.objectStore(STORES.places);
-
-    try {
-      if (newPlace) {
-        placeStore.put(newPlace);
-      }
-      visitStore.put(visit);
-      if (oldPlaceId && oldPlaceId !== visit.placeId) {
-        const count = visitStore.index("byPlaceId").count(oldPlaceId);
-        count.onsuccess = () => {
-          if (count.result === 0) {
-            placeStore.delete(oldPlaceId);
-          }
-        };
-        count.onerror = () => {
-          try {
-            transaction.abort();
-          } catch {
-            // IndexedDB may already have aborted.
-          }
-        };
-      }
-      await completed;
-    } catch (error) {
-      await abortTransactionAndDrain(transaction, completed);
-      throw error;
-    }
-  }
-
-  async deletePlaceVisitLifecycle(
-    visit: PersistedUserRecordMap[typeof STORES.placeVisits],
-  ): Promise<void> {
-    return this.writing([STORES.places, STORES.placeVisits], () => this.deletePlaceVisitLifecycleNow(visit));
-  }
-
-  private async deletePlaceVisitLifecycleNow(
-    visit: PersistedUserRecordMap[typeof STORES.placeVisits],
-  ): Promise<void> {
-    const database = await this.open();
-    const transaction = database.transaction(
-      [STORES.places, STORES.placeVisits],
-      "readwrite",
-    );
-    const completed = transactionCompletion(
-      transaction,
-      "Place visit deletion failed.",
-      "Place visit deletion was aborted.",
-    );
-    const visitStore = transaction.objectStore(STORES.placeVisits);
-    const placeStore = transaction.objectStore(STORES.places);
-
-    try {
-      visitStore.delete(visit.id);
-      const count = visitStore.index("byPlaceId").count(visit.placeId);
-      count.onsuccess = () => {
-        if (count.result === 0) {
-          placeStore.delete(visit.placeId);
+    await this.graph.editFeatures((snapshot, rows) => {
+      const writes: AtomicWrite[] = [];
+      for (const storeName of USER_STORES) for (const raw of rows[storeName] ?? []) {
+        if (typeof raw === "object" && raw !== null && "tripId" in raw && raw.tripId === tripId) {
+          writes.push({ kind: "delete", storeName, key: "id" in raw ? raw.id as string : tripId });
         }
-      };
-      count.onerror = () => {
-        try {
-          transaction.abort();
-        } catch {
-          // IndexedDB may already have aborted.
-        }
-      };
-      await completed;
-    } catch (error) {
-      await abortTransactionAndDrain(transaction, completed);
-      throw error;
-    }
+      }
+      return { action: libraryAction(snapshot, [{ kind: "delete", storeName: STORES.trips, key: tripId }]), writes };
+    });
+  }
+
+  async savePlaceVisitLifecycle(visit: PersistedUserRecordMap[typeof STORES.placeVisits], newPlace?: PersistedUserRecordMap[typeof STORES.places]): Promise<void> {
+    await this.placeLifecycle(visit, false, newPlace);
+  }
+  async deletePlaceVisitLifecycle(visit: PersistedUserRecordMap[typeof STORES.placeVisits]): Promise<void> {
+    await this.placeLifecycle(visit, true);
+  }
+  private async placeLifecycle(visit: PersistedUserRecordMap[typeof STORES.placeVisits], deleting: boolean, newPlace?: PersistedUserRecordMap[typeof STORES.places]): Promise<void> {
+    await this.graph.editFeatures((snapshot) => {
+      const edits: LibraryWrite[] = newPlace ? [{ kind: "put", storeName: STORES.places, record: newPlace }] : [];
+      return { action: libraryAction(snapshot, edits), writes: [deleting ? { kind: "delete", storeName: STORES.placeVisits, key: visit.id } : { kind: "put", storeName: STORES.placeVisits, record: visit }] };
+    });
   }
 
   async setMeta(key: string, value: unknown): Promise<void> {
