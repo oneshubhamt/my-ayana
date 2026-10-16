@@ -1,18 +1,19 @@
+import { checkTrailIdentity, unpackTrail } from "../domain/graph/trail";
 import { USER_STORES } from "./schema";
 import { featureResult, validateLibraryReferences } from "./library-integrity";
 import { projectLibrary, type LibraryCollection, type LibraryViews } from "./library-model";
 import { STORAGE } from "../domain/storage";
 import { ContractError, integer, member, object } from "../domain/graph/codec";
-import { changeStamp, compareStamps, tickClock, type ChangeStamp } from "../domain/graph/clocks";
-import { deviceId, uuid7, type UUID } from "../domain/graph/identity";
-import { graphSetting, graphSnapshot, isLive, SETTING_KEYS, type GraphSnapshot, type SettingKey } from "../domain/graph/persistence";
+import { advanceRevision, changeStamp, compareStamps, tickClock, type ChangeStamp } from "../domain/graph/clocks";
+import { deviceId, recordId, uuid7, type UUID } from "../domain/graph/identity";
+import { changeEvent, graphSetting, graphSnapshot, isLive, SETTING_KEYS, type GraphSnapshot, type SettingKey } from "../domain/graph/persistence";
 import { detachGraphAction, planGraphAction, planGraphUndo, type ActionContext, type ActionResult } from "../domain/graph/actions";
 import { DEFAULT_SETTINGS, type PortableSettings } from "../domain/graph/settings";
 import { dependency } from "../domain/graph/changes";
 import type { Kind, Role } from "../domain/graph/schema";
 import { readJourney, readLibrary, readRecords, readRelated, type GraphRead } from "./graph-reads";
 import { recordedInstant } from "../domain/graph/record-values";
-import { recordGraph } from "../domain/graph/records";
+import { graphRecord, recordGraph } from "../domain/graph/records";
 import type { AppDatabase, AtomicWrite } from "./database";
 import { GRAPH_STORES, GRAPH_STORE_NAMES } from "./graph-layout";
 
@@ -90,9 +91,9 @@ export class GraphRepository {
         return entry.promise;
     }
     collection<K extends LibraryCollection>(name: K): Promise<LibraryViews[K]> {
-        const kinds: Record<LibraryCollection, readonly Kind[]> = { items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"] };
+        const kinds: Record<LibraryCollection, readonly Kind[]> = { items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], tripItems: ["carried", "thing"], tripWhereabouts: ["journey", "trail"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"] };
         return this.remembered(`collection:${name}`, async (database) => {
-            const result = await readLibrary(database, kinds[name], name === "items" || name === "tripMoneySettings");
+            const result = await readLibrary(database, kinds[name], name === "tripItems" ? ["in", "at", "with", "for"] : name === "items" || name === "tripMoneySettings" || name === "trips" ? ["in"] : []);
             const value = Object.freeze(projectLibrary(result.value)[name].map((record) => Object.freeze(record))) as LibraryViews[K];
             return { value, dependencies: result.dependencies };
         });
@@ -138,12 +139,37 @@ export class GraphRepository {
             }), dependencies: new Set(SETTING_KEYS.map(dependency.setting)),
         }));
     }
+    /** Privacy erasure is one transaction even for more days than a normal command's batch limit. */
+    async forgetTrails(owner?: UUID): Promise<number> {
+        let count = 0;
+        await this.write((snapshot, context) => {
+            const trails = snapshot.records.filter((row) => isLive(row) && row.kind === "trail" && (!owner || row.owner === owner) && row.data.points !== "");
+            if (!trails.length) return { snapshot };
+            const owners = new Set<string>();
+            const records = trails.map((row) => {
+                if (!isLive(row) || row.kind !== "trail") throw new ContractError("Expected a trail.");
+                owners.add(row.owner!);
+                const forgottenThrough = Math.max(Date.now(), row.data.forgottenThrough ?? 0, ...unpackTrail(row.data.day, row.data.points).map((point) => point.milliseconds));
+                return { before: row, after: graphRecord({ ...row, stamp: context.stamp, revision: advanceRevision(row.revision, context.actor.device), data: { ...row.data, points: "", forgottenThrough } }) };
+            });
+            count = owners.size;
+            const changed = new Map(records.map((delta) => [delta.after.id, delta.after]));
+            const event = changeEvent({ id: context.id, schema: 1, stamp: context.stamp, actor: context.actor, records, links: [], settings: [] });
+            return { snapshot: graphSnapshot({ ...snapshot, records: snapshot.records.map((row) => changed.get(row.id) ?? row) }), event };
+        });
+        return count;
+    }
     async setSetting(key: SettingKey, value: string): Promise<void> {
         await this.write((snapshot, context) => planGraphAction(snapshot, { settings: [{ key, value, expected: snapshot.settings.find((item) => item.key === key)?.revision ?? null }] }, context));
     }
     async commit(action: unknown): Promise<ActionResult> {
         // Detach before the lock wait so callers cannot mutate an in-flight command.
         const detached = detachGraphAction(action);
+        const fields = object(detached, ["expect", "put", "remove", "putLinks", "removeLinks", "transitions", "retypes", "settings"]);
+        if (Array.isArray(fields["put"])) for (const raw of fields["put"] as unknown[]) {
+            const draft = object(raw, ["id", "kind", "owner", "inbox", "data"]);
+            if (draft["kind"] === "trail") await checkTrailIdentity({ id: recordId(draft["id"]), owner: recordId(draft["owner"]), data: draft["data"] });
+        }
         return this.write((snapshot, context) => planGraphAction(snapshot, detached, context));
     }
     undo(eventId: UUID): Promise<ActionResult> { return this.write((snapshot, context) => planGraphUndo(snapshot, eventId, context)); }
@@ -166,7 +192,11 @@ export class GraphRepository {
                 for (const delta of next.event.records) transaction.objectStore(GRAPH_STORES.records).put(delta.after);
                 for (const delta of next.event.links) transaction.objectStore(GRAPH_STORES.links).put(delta.after);
                 for (const delta of next.event.settings) transaction.objectStore(GRAPH_STORES.settings).put(delta.after);
-                transaction.objectStore(GRAPH_STORES.events).add(next.event);
+                const records = next.event.records.filter((delta) => !(isLive(delta.after) && delta.after.kind === "trail") && !(delta.before && isLive(delta.before) && delta.before.kind === "trail"));
+                const trails = new Set<string>(before.records.filter((row) => isLive(row) && row.kind === "trail").map((row) => row.id));
+                next.event.records.forEach((delta) => { if (isLive(delta.after) && delta.after.kind === "trail") trails.add(delta.after.id); });
+                const links = next.event.links.filter((delta) => !trails.has(delta.after.from) && !trails.has(delta.after.to) && !(delta.before && (trails.has(delta.before.from) || trails.has(delta.before.to))));
+                if (records.length || links.length || next.event.settings.length) transaction.objectStore(GRAPH_STORES.events).add({ ...next.event, records, links });
                 transaction.objectStore(GRAPH_STORES.settings).put(installation({ ...local, clock: stamp, generation: local.generation + 1 }));
                 return next;
             });

@@ -104,7 +104,7 @@ export function starLabel(journey: JourneyModel, index: number): string {
     const memories = journey.memories ?? [];
     const star = memoryStars(memories, journey.dayCount).stars[index];
     if (!star) return "A memory";
-    if (star.group) {
+    if (star.group && journey.trip.startDate) {
         const from = Time.formatTripDateTime(new Date(`${Time.addDays(journey.trip.startDate, star.group.index * star.group.days)}T12:00:00Z`), "UTC", { month: "short", day: "numeric" });
         return `${star.group.days === 7 ? "The week" : "The month"} from ${from}: ${star.entries.length} ${star.entries.length === 1 ? "entry" : "entries"}. Read them`;
     }

@@ -5,6 +5,7 @@ import { spendingCategoryOf } from "../language/money";
 import type { CaptureIntent, CaptureKind } from "../reading/intent";
 import { captureAs } from "../reading/kinds";
 import { readIntent } from "../reading/engine";
+import { selectRecordingTrip, journeyDescendants } from "../journeys";
 import { Temporal } from "../foundation";
 import { selectFocusTrip, selectJourney, toggledState, type ExpectedPerson, type JourneyModel, type ThingsMode, type TimelineEntry } from "../journey";
 import type { TripSnapshotLoader } from "../snapshots";
@@ -20,7 +21,7 @@ import type { TravelService } from "./travel";
 
 export interface ShelfTrip {
     readonly trip: Trip;
-    readonly status: "active" | "upcoming" | "past";
+    readonly status: "active" | "upcoming" | "past" | "unscheduled";
     readonly itemCount: number;
     /** For another journey under way at the same time: where it stands today. */
     readonly now?: { readonly dayNumber?: number; readonly dayCount: number; readonly next?: TimelineEntry };
@@ -43,7 +44,7 @@ export type Answer =
     | { readonly kind: "todo"; readonly entries: readonly TimelineEntry[] }
     | { readonly kind: "meeting"; readonly people: readonly ExpectedPerson[] };
 
-const UNSETTLED_STATES = new Set(["packed", "with-me", "return-packed"]);
+const UNSETTLED_STATES = new Set(["packed", "with-me", "return-packed", "lost"]);
 
 /** Read models for the redesigned screens: the home journey and a single trip. */
 export class JourneyService {
@@ -58,8 +59,8 @@ export class JourneyService {
     async journey(tripId: TripId, now: Date = new Date(), mode?: ThingsMode): Promise<JourneyModel | undefined> {
         const trip = await this.trips.get(tripId);
         if (!trip) return undefined;
-        const [snapshot, allTripItems] = await Promise.all([this.loader.load(trip.id, "journey"), this.tripItems.list()]);
-        return selectJourney(snapshot, trip, now, { allTripItems, ...(mode ? { mode } : {}) });
+        const [allTripItems, catalog] = await Promise.all([this.tripItems.list(), this.trips.catalog()]);
+        return this.journeyFor(trip, now, allTripItems, catalog.items, mode);
     }
 
     async home(now: Date = new Date()): Promise<HomeModel> {
@@ -72,14 +73,14 @@ export class JourneyService {
         const unsettled = new Set(allTripItems.filter((entry) => UNSETTLED_STATES.has(entry.state)).map((entry) => entry.tripId));
         const focusTrip = selectFocusTrip(catalog.items, now, unsettled);
         const itemCounts = countBy(allTripItems, (entry) => entry.tripId);
-        const focus = focusTrip ? await this.journeyFor(focusTrip, now, allTripItems) : undefined;
+        const focus = focusTrip ? await this.journeyFor(focusTrip, now, allTripItems, catalog.items) : undefined;
         const others = catalog.items.filter((trip) => trip.id !== focusTrip?.id);
         // Journeys overlapping the focus one come first, each with its day and next moment.
         const shelf = await Promise.all(others.map(async (trip): Promise<ShelfTrip> => {
             const status = this.trips.classify(trip, now);
             const base = { trip, status, itemCount: itemCounts.get(trip.id) ?? 0 };
             if (status !== "active") return base;
-            const journey = await this.journeyFor(trip, now, allTripItems);
+            const journey = await this.journeyFor(trip, now, allTripItems, catalog.items);
             return { ...base, now: { dayCount: journey.dayCount, ...(journey.dayNumber ? { dayNumber: journey.dayNumber } : {}), ...(journey.next ? { next: journey.next } : {}) } };
         }));
         return {
@@ -102,14 +103,18 @@ export class JourneyService {
         const counts = countBy(allTripItems, (entry) => entry.tripId);
         return catalog.items
             .filter((trip) => trip.id !== tripId && (counts.get(trip.id) ?? 0) > 0)
-            .sort((a, b) => b.startDate.localeCompare(a.startDate))
+            .sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? ""))
             .slice(0, 4)
             .map((trip) => ({ trip, status: this.trips.classify(trip), itemCount: counts.get(trip.id) ?? 0 }));
     }
 
-    private async journeyFor(trip: Trip, now: Date, allTripItems: readonly TripItem[]): Promise<JourneyModel> {
+    private async journeyFor(trip: Trip, now: Date, allTripItems: readonly TripItem[], trips: readonly Trip[], mode?: ThingsMode): Promise<JourneyModel> {
         const snapshot = await this.loader.load(trip.id, "journey");
-        return selectJourney(snapshot, trip, now, { allTripItems });
+        const model = selectJourney(snapshot, trip, now, { allTripItems, ...(mode ? { mode } : {}) });
+        const sideTrips = await Promise.all(trips.filter((child) => child.parentId === trip.id).map((child) => this.journeyFor(child, now, allTripItems, trips)));
+        const recording = selectRecordingTrip([trip, ...journeyDescendants(trips, trip.id)], now, trip.id);
+        const skyFrom = sideTrips.find((child) => child.trip.id === recording?.id || journeyDescendants(trips, child.trip.id).some((descendant) => descendant.id === recording?.id));
+        return { ...model, ...(sideTrips.length ? { sideTrips } : {}), ...(skyFrom ? { sky: skyFrom.sky, ...(skyFrom.whereabouts ? { whereabouts: skyFrom.whereabouts } : {}) } : {}) };
     }
 }
 
@@ -352,7 +357,7 @@ export class CaptureService {
 
 function defaultWhen(trip: Trip, now: Date): string {
     const today = Temporal.dateInTimeZone(now, trip.timeZone);
-    const date = today < trip.startDate ? trip.startDate : today;
+    const date = trip.startDate && today < trip.startDate ? trip.startDate : today;
     return `${date}T12:00`;
 }
 

@@ -70,12 +70,12 @@ describe("a journey's whereabouts", () => {
   test("a reading for a journey deleted is let go, never left behind", async () => {
     const { app, trip } = await journey();
     await app.trips.delete(trip.id);
-    assert.deepEqual(await app.whereabouts.note(trip.id, { ...HAMPI, at: new Date(), timeZone: "Asia/Kolkata" }), { kept: false, redraw: false });
+    assert.deepEqual(await app.whereabouts.note(trip.id, { ...HAMPI, at: at("2026-09-30T03:30:00Z"), timeZone: "Asia/Kolkata" }), { kept: false, redraw: false });
     assert.equal((await everything(app)).tripWhereabouts.length, 0);
   });
   test("deleting a journey deletes its whereabouts", async () => {
     const { app, trip } = await journey();
-    await app.whereabouts.note(trip.id, { ...HAMPI, at: new Date(), timeZone: "Asia/Kolkata" });
+    await app.whereabouts.note(trip.id, { ...HAMPI, at: at("2026-09-30T03:30:00Z"), timeZone: "Asia/Kolkata" });
     await app.trips.delete(trip.id);
     assert.equal((await everything(app)).tripWhereabouts.length, 0);
   });
@@ -90,16 +90,16 @@ describe("a journey's whereabouts", () => {
   test("forgetting where journeys have been forgets every position and keeps the landscapes chosen", async () => {
     const { app, trip } = await journey();
     const other = await app.trips.create({ name: "Kyoto", kind: "short", startDate: "2026-11-01", endDate: "2026-11-05", timeZone: "Asia/Tokyo" });
-    await app.whereabouts.note(trip.id, { ...HAMPI, at: new Date(), timeZone: "Asia/Kolkata" });
+    await app.whereabouts.note(trip.id, { ...HAMPI, at: at("2026-09-30T03:30:00Z"), timeZone: "Asia/Kolkata" });
     await app.whereabouts.chooseLandscape(trip.id, "boulder hills");
-    await app.whereabouts.note(other.id, { latitude: 35.01, longitude: 135.77, accuracy: 20, at: new Date(), timeZone: "Asia/Tokyo" });
+    await app.whereabouts.note(other.id, { latitude: 35.01, longitude: 135.77, accuracy: 20, at: at("2026-11-02T03:30:00Z"), timeZone: "Asia/Tokyo" });
     assert.equal(await app.whereabouts.forgetPositions(), 2);
     assert.deepEqual((await everything(app)).tripWhereabouts.map(({ tripId, landscape, latitude }) => ({ tripId, landscape, latitude })), [{ tripId: trip.id, landscape: "boulder hills", latitude: undefined }]);
     assert.equal(await app.whereabouts.latest(), undefined);
   });
   test("the journey's model draws its sky from where it last was", async () => {
     const { app, trip } = await journey();
-    await app.whereabouts.note(trip.id, { ...HAMPI, at: new Date(), timeZone: "Asia/Kolkata" });
+    await app.whereabouts.note(trip.id, { ...HAMPI, at: at("2026-09-30T03:30:00Z"), timeZone: "Asia/Kolkata" });
     const model = await app.journeys.journey(trip.id);
     assert.equal(model.sky.place.latitude, HAMPI.latitude);
     assert.notEqual(model.sky.place.source, "zone");
@@ -121,12 +121,13 @@ describe("whereabouts in backups", () => {
     const app = freshApp();
     await livedInJourney(app);
     const backup = JSON.parse(app.backup.encodeBackup(await app.backup.exportBackup()));
-    const [kept] = backup.data.tripWhereabouts;
-    const broken = (whereabouts) => JSON.stringify({ ...backup, data: { ...backup.data, tripWhereabouts: [whereabouts] } });
-    const { latitude: _, ...partial } = kept;
-    for (const [why, whereabouts] of [["part of a position", partial], ["a landscape unknown", { ...kept, landscape: "moonscape" }], ["a latitude past the pole", { ...kept, latitude: 91 }], ["a journey missing", { ...kept, tripId: "nowhere" }]]) {
-      await assert.rejects(freshApp().backup.restoreBackup(broken(whereabouts)), undefined, why);
-    }
+    const kept = backup.graph.records.find((record) => record.kind === "journey");
+    const broken = (record) => JSON.stringify({ ...backup, graph: { ...backup.graph, records: backup.graph.records.map((row) => row.id === record.id ? record : row) } });
+    await assert.rejects(freshApp().backup.restoreBackup(broken({ ...kept, data: { ...kept.data, landscape: "moonscape" } })));
+    const trail = backup.graph.records.find((record) => record.kind === "trail");
+    assert.ok(trail, "The backup fixture includes a recorded position.");
+    for (const bad of [{ ...trail, owner: "nowhere" }, { ...trail, data: { ...trail.data, points: "AAAA" } }, { ...trail, data: { ...trail.data, zone: undefined } }]) await assert.rejects(freshApp().backup.restoreBackup(broken(bad)));
+    await assert.rejects(freshApp().backup.restoreBackup(JSON.stringify({ ...backup, data: { ...backup.data, tripWhereabouts: [] } })), /unknown store/);
     assert.equal(backup.databaseSchemaVersion, Data.DATABASE_VERSION);
   });
 });

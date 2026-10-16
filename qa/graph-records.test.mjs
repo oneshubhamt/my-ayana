@@ -139,13 +139,14 @@ const data = {
   document: { name: "Passport", type: "passport" },
   intent: { name: "Call home", end: "action", status: { state: "open" }, important: false },
   moment: {},
+  trail: { day: "2026-10-01", part: 0, points: G.packTrail("2026-10-01", [{ milliseconds: Date.parse("2026-10-01T12:00:00Z"), latitude: 15, longitude: 76, accuracy: 20 }]), zone: "Asia/Kolkata" },
   note: { type: "note", text: "A thought", pinned: false, sessions: [] },
 };
 
 function rawRecord(kind, changes = {}) {
   return {
-    schema: 1, version: kind === "money" ? 2 : 1, id: id(10), kind,
-    ...(["carried", "budget"].includes(kind) ? { owner: id(11) } : {}),
+    schema: 1, version: kind === "money" ? 2 : 1, id: kind === "trail" ? G.recordId("00000000-000a-5000-8000-000000000000") : id(10), kind,
+    ...(["carried", "budget", "trail"].includes(kind) ? { owner: id(11) } : {}),
     createdAt: { milliseconds: 1000, zone: "Asia/Kolkata" }, stamp: stamp(), revision: [entry(A, 1)],
     provenance: { source: "user", device: A }, inbox: false,
     data: structuredClone(data[kind]), ...changes,
@@ -173,7 +174,7 @@ describe("versioned persisted records", () => {
   });
 
   test("unimplemented kinds and unknown schema versions fail before accepting opaque data", () => {
-    for (const kind of ["file", "trail", "unknown"]) assert.throws(() => G.graphRecord(rawRecord(kind)), G.ContractError);
+    for (const kind of ["file", "unknown"]) assert.throws(() => G.graphRecord(rawRecord(kind)), G.ContractError);
     for (const changes of [{ version: 0 }, { version: 2 }, { schema: 2 }, { version: "1" }, { id: DNS }, { extra: true }, { data: { ...data.thing, group: id(15) } }]) {
       assert.throws(() => G.graphRecord(rawRecord("thing", changes)), G.ContractError);
     }

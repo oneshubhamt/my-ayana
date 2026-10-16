@@ -15,3 +15,5 @@ export * from "./actions";
 
 export * from "./settings";
 export * from "./changes";
+
+export * from "./trail";

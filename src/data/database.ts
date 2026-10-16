@@ -18,7 +18,6 @@ import {
   type AppMetaRecord,
   type StoreName,
   USER_STORES,
-  type UserStoreName,
 } from "./schema";
 
 export type AtomicWrite =
@@ -274,35 +273,6 @@ export class AppDatabase {
       return this.requestToPromise(
         database.transaction(storeName, "readwrite").objectStore(storeName).put(record),
       );
-    });
-  }
-
-  /**
-   * Puts a record that belongs to a journey only while the journey is there, in one transaction, so it can
-   * never outlive it. Whether it was kept.
-   */
-  async putIfTripExists<K extends UserStoreName>(
-    storeName: K,
-    record: DatabaseRecordMap[K],
-    tripId: TripId,
-  ): Promise<boolean> {
-    return this.writing([storeName], async () => {
-      const database = await this.open();
-      const transaction = database.transaction([STORAGE.graph.records, storeName], "readwrite");
-      const completed = transactionCompletion(
-        transaction,
-        "IndexedDB transaction failed.",
-        "IndexedDB transaction was aborted.",
-      );
-      let kept = false;
-      const trip = transaction.objectStore(STORAGE.graph.records).get(tripId);
-      trip.onsuccess = () => {
-        if (trip.result === undefined || trip.result.deleted || trip.result.kind !== "journey") return;
-        transaction.objectStore(storeName).put(record);
-        kept = true;
-      };
-      await completed;
-      return kept;
     });
   }
 

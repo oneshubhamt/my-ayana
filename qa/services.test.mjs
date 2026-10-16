@@ -277,7 +277,7 @@ describe("ticking things", () => {
     const elsewhere = await app.packing.add(other.id, { name: "C", quantity: 1, acquiredDuringTrip: false });
     assert.equal(await app.packing.setStates(trip.id, [a.tripItem.id, b.tripItem.id, elsewhere.tripItem.id], "packed"), 2);
     assert.equal((await app.packing.getTripItem(elsewhere.tripItem.id)).state, "need");
-    await assert.rejects(app.packing.setState(a.tripItem.id, "lost"), "an unknown state is refused");
+    await assert.rejects(app.packing.setState(a.tripItem.id, "teleported"), "an unknown state is refused");
   });
 
   test("still to get: written or set by hand, and cleared once packed", async () => {

@@ -304,8 +304,10 @@ export class TripScreen implements Screen {
             <div class="page trip" style="--hue:${tripHue(journey.trip.id)}">
                 ${this.topBar()}
                 ${hero(journey, { size: "full" })}
+                ${journey.trip.parentId ? html`<a class="list-link" href="${Routes.trip(journey.trip.parentId)}">${icon("back")} Back to the longer journey</a>` : ""}
                 ${locationAsk()}
                 ${chapterIndex(journey, CHAPTERS)}
+                ${journey.sideTrips?.length ? html`<section aria-label="Side trips"><h2 class="section-label">Side trips</h2><div class="journey-grid">${journey.sideTrips.map((child) => html`<a class="postcard" href="${Routes.trip(child.trip.id)}" style="--hue:${tripHue(child.trip.id)}"><strong class="postcard__name">${child.trip.name}</strong><span>${plural(child.packing.entries.length, "thing")} · ${money(child.money.summary.actual, child.money.settings.currency)}</span></a>`)}</div></section>` : ""}
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey)}
                 ${this.leaving(journey)}
@@ -481,10 +483,11 @@ export class TripScreen implements Screen {
                 </header>
                 ${suitcase(things)}
                 ${hasAny ? "" : this.quickStart(essentials, journey.suggestions.length > 0)}
-                ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
+                ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.lost.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
                 ${spread(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint, columns: spreadColumns() })}
                 ${things.mode === "pack" ? this.newGroupLine() : ""}
                 ${things.mode === "pack" && hasAny ? this.suggestions(journey) : ""}
+                ${things.lost.length ? html`<section aria-label="Lost things"><h3 class="section-label">Lost</h3><div class="pouch__things">${things.lost.map((entry) => html`<button class="chip" type="button" data-act="lost-thing" data-id="${entry.tripItem.id}">${entry.item.name} · Lost</button>`)}</div></section>` : ""}
                 ${things.aside.length ? html`
                     <details class="fold fold--quiet" data-keep-open>
                         <summary>${things.mode === "pack" ? "Already on the way" : "Stayed at home"} <span class="fold__count">${things.aside.length}</span></summary>
@@ -557,7 +560,7 @@ export class TripScreen implements Screen {
         const copy = MODE_COPY[things.mode];
         const hasAny = journey.packing.entries.length > 0;
         const essentials = journey.suggestions.filter((suggestion) => suggestion.reason === "essential").length;
-        const allDone = hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0;
+        const allDone = hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.lost.length === 0 && things.total > 0;
         const sub = hasAny
             ? html`${allDone ? copy.empty : copy.progress(things.done.length, things.total)}${things.toGet.length ? html` · <span class="card__sub-get">${things.toGet.length} to get</span>` : ""}`
             : "Nothing on the list yet";
@@ -705,7 +708,7 @@ export class TripScreen implements Screen {
             return;
         }
         const heldKey = action.dataset.id ?? action.dataset.groupName;
-        if (this.held && heldKey === this.held.key && Date.now() - this.held.at < 1000) { this.held = undefined; return; }
+        if (this.held && action.matches("[data-thing], [data-group-name]") && heldKey === this.held.key && Date.now() - this.held.at < 1000) { this.held = undefined; return; }
         // A tick shows at once; its save waits its turn behind any earlier one.
         if (TICKS.includes(action.dataset.act ?? "")) {
             const wasOn = action.getAttribute("aria-pressed") === "true";
@@ -759,6 +762,7 @@ export class TripScreen implements Screen {
                     this.adding = "";
                     this.paint();
                     return;
+                case "lost-thing":
                 case "thing":
                     this.openThing(action.dataset.id as TripItemId);
                     return;

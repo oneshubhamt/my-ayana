@@ -7,7 +7,7 @@ The design of everything in Ayana that knows *where*:
 - the trail of points along a journey;
 - later, geotags and the people met along the way.
 
-It was agreed in conversation alongside the hero ([HERO.md](HERO.md), rounds 14–16) and is **not built yet**. As each part lands, this page is updated to describe the app as it is.
+It was agreed in conversation alongside the hero ([HERO.md](HERO.md), rounds 14–16) and is being built in parts. DATA phase 5 supplies trail persistence and the hero's last-point read model; the atlas, map drawing and geotag surfaces remain planned. As each part lands, this page is updated to describe the app as it is.
 
 [HERO.md](HERO.md) keeps what the hero does with all this: reading the phone's position, the land, the seasons. This page keeps the data and the map, so nothing is designed twice.
 
@@ -160,14 +160,14 @@ These are orders of magnitude. The build measures the real sizes before anything
 
 ## 7. The trail
 
-How the trail is kept (one record per journey per day, its points packed together) is in [DATA.md](DATA.md) §2.8.
+How the trail is kept (bounded records per journey per UTC day, their points packed together) is in [DATA.md](DATA.md) §2.8.
 
-**Why:** a journey keeps only its latest position, which is all the hero needs ([HERO.md §5](HERO.md#5-knowing-where)). A line on the map needs points along the way. Built after the map's first version.
+**Built in DATA phase 5:** a journey keeps packed trail facts, and the hero derives its latest position from them ([HERO.md §5](HERO.md#5-knowing-where)). There is no separate latest-position store. Drawing those points on the map is still later work. Each semantic journey/day/part record holds at most 1,024 points, with eight parts per UTC day. Full chunks roll over; overflowing the daily bound fails atomically.
 
 **What a web app can know:** the position can be read only while Ayana is open. There is no tracking in the background, so the trail is made from what can honestly be known:
-- **While Ayana is open:** a point is kept after moving about 0.5–1 km from the last one, or every hour or so. Readings with poor accuracy are skipped.
-- **Every time Ayana is opened:** a point, so a day spent mostly out of the app still has its stops.
-- **Notes and spends with places** (geotags, §8): points that carry meaning.
+- **While Ayana is visible:** phase 5 keeps the existing HERO cadence: 250 m, ten minutes, or a changed phone time zone; readings with accuracy worse than 1 km are skipped. The earlier map proposal of 0.5–1 km/hour may thin the map's read view later; it does not replace the hero's recording rule. One permitted recorder holds a Web Lock, separate from graph writes.
+- **Every time Ayana is opened:** its first fresh reading while a dated journey is under way, so a day spent mostly out of the app still has its observed stops. Nested journeys record on the innermost underway journey in the focused family.
+- **Later: notes and spends with places** (geotags, §8): points that carry meaning.
 
 **Drawn honestly:**
 - where points are close, the line is solid;
@@ -177,7 +177,7 @@ How the trail is kept (one record per journey per day, its points packed togethe
 **Kept privately:**
 - About 16 bytes a point, so a month is a few KB.
 - Only on the phone, only for a journey under way, and included in backups.
-- *Forget where journeys have been* (Settings → Location) deletes it all.
+- *Forget where journeys have been* (Settings → Location) clears live trails and local recovery copies, retaining a timestamp boundary to reject delayed callbacks. The journey editor can forget its own trail. Trail coordinates are absent from undo history; previously downloaded backups remain outside the app's control.
 
 ## 8. Geotags, people and places
 
@@ -265,10 +265,10 @@ Verify the build against this. Each line is a promise made in this page.
 - [ ] The view fits the journey: close for one region, a wide map across states or countries, a globe across oceans.
 - [ ] A journey can be placed with a tap when its name is not found.
 
-**The trail** (when built)
-- [ ] Points kept on moving about 0.5–1 km or every hour while open, and on each opening; poor readings skipped.
+**The trail** (persistence built in DATA phase 5; drawing later)
+- [x] Points kept on moving 250 m, after ten minutes or a changed time zone while visible, and on each opening; poor readings skipped (§7).
 - [ ] Solid where points are close, a soft arc across gaps, a ring where you stayed.
-- [ ] Only on the phone, only for a journey under way, in backups, and deleted by *Forget where journeys have been*.
+- [x] Only on the phone, only for a dated journey under way, in backups, and cleared from live data and local recovery by *Forget where journeys have been*.
 
 **Much later**
 - [ ] 1 km regions and the region map, from Ayana's own site, cached; the 5 km world is always the fallback.

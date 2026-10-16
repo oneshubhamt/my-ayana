@@ -151,6 +151,12 @@ export class Page {
         static now() { return Real.now() + offset; }
       }
       globalThis.Date = Pinned;
+      // Browser geolocation timestamps use the real clock too: shift them by the same
+      // offset as Date, retaining cached-reading age and the browser's native permission flow.
+      if (navigator.geolocation) for (const method of ["getCurrentPosition", "watchPosition"]) {
+        const native = navigator.geolocation[method].bind(navigator.geolocation);
+        navigator.geolocation[method] = (success, ...rest) => native((position) => success({ coords: position.coords, timestamp: position.timestamp + offset }), ...rest);
+      }
       // Page transitions: counted from the moment one is asked for until it has finished,
       // so a test never acts in the gap before its animation starts.
       window.__transitions = 0;

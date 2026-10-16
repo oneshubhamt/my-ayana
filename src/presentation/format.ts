@@ -21,7 +21,8 @@ export function money(amount: number, currency: string): string {
 }
 
 
-export function dateRange(start: string, end: string): string {
+export function dateRange(start: string | undefined, end: string | undefined): string {
+    if (!start || !end) return "Dates open";
     const format = Temporal.formatter(undefined, { day: "numeric", month: "short", year: "numeric" });
     try {
         const ranged = format as Intl.DateTimeFormat & { formatRange(start: Date, end: Date): string };

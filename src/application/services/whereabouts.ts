@@ -1,6 +1,6 @@
 import { LANDSCAPES, type TripWhereaboutsRepository } from "../../data";
-import type { IanaTimeZone, ISOInstant, Landscape, TripId, TripWhereabouts } from "../../domain";
-import { Records, Temporal } from "../foundation";
+import type { IanaTimeZone, Landscape, TripId, TripWhereabouts } from "../../domain";
+import { Temporal } from "../foundation";
 import { canonicalZone, distanceKm, FRESH_MS } from "../sky";
 
 /** A position as the phone gives it. */
@@ -12,6 +12,7 @@ export interface PhoneReading {
     readonly at: Date;
     /** The phone's own time zone. */
     readonly timeZone: string;
+    readonly opening?: boolean;
 }
 
 /** A reading is kept when the journey has moved this far since the last one kept, or this long has passed. */
@@ -29,7 +30,9 @@ const positionOf = (whereabouts: TripWhereabouts | undefined) =>
  * and its landscape if its traveller chose one. Kept only on this device, in backups, and forgotten on asking.
  */
 export class WhereaboutsService {
-    constructor(private readonly repository: TripWhereaboutsRepository) {}
+    constructor(private readonly repository: TripWhereaboutsRepository, private readonly forgetSafely: (work: () => Promise<number>, tripId?: TripId) => Promise<number> = (work) => work()) {}
+
+    trail(tripId: TripId) { return this.repository.points(tripId); }
 
     get(tripId: TripId): Promise<TripWhereabouts | undefined> {
         return this.repository.get(tripId);
@@ -48,7 +51,7 @@ export class WhereaboutsService {
      */
     async note(tripId: TripId, reading: PhoneReading): Promise<{ readonly kept: boolean; readonly redraw: boolean }> {
         const { latitude, longitude, accuracy, at } = reading;
-        if (![latitude, longitude, accuracy, at.getTime()].every(Number.isFinite) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy < 0) {
+        if (![latitude, longitude, accuracy, at.getTime()].every(Number.isFinite) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy < 0 || accuracy > 1000) {
             return { kept: false, redraw: false };
         }
         const existing = await this.repository.get(tripId);
@@ -56,13 +59,9 @@ export class WhereaboutsService {
         const timeZone = canonicalZone(Temporal.normalizeTimeZone(reading.timeZone)) as IanaTimeZone;
         const km = last ? distanceKm(last.latitude, last.longitude, latitude, longitude) : Infinity;
         const since = last ? at.getTime() - last.seen : Infinity;
-        if (km < MOVED_KM && since < KEEP_EVERY_MS && last?.timeZone === timeZone) return { kept: false, redraw: false };
-        const timestamp = Records.now();
-        const next = Records.patch<TripWhereabouts>(
-            existing ?? { tripId, createdAt: timestamp, updatedAt: timestamp },
-            { latitude: round(latitude, 5), longitude: round(longitude, 5), accuracy: Math.min(1_000_000, Math.round(accuracy)), seenAt: at.toISOString() as ISOInstant, timeZone, updatedAt: timestamp },
-        );
-        const kept = await this.repository.keep(next);
+        if (last && at.getTime() <= last.seen) return { kept: false, redraw: false };
+        if (!reading.opening && km < MOVED_KM && since < KEEP_EVERY_MS && last?.timeZone === timeZone) return { kept: false, redraw: false };
+        const kept = await this.repository.append({ milliseconds: at.getTime(), latitude, longitude, accuracy }, tripId, timeZone);
         // the sky changes when the place does, when an old position becomes the phone's own again, or the zone changes
         const wasFresh = last !== undefined && at.getTime() - last.seen <= FRESH_MS;
         return { kept, redraw: kept && (km >= REDRAW_KM || !wasFresh || last?.timeZone !== timeZone) };
@@ -71,25 +70,11 @@ export class WhereaboutsService {
     /** The landscape its traveller chose for a journey, or none: back to Automatic. */
     async chooseLandscape(tripId: TripId, landscape: Landscape | undefined): Promise<void> {
         if (landscape !== undefined && !(LANDSCAPES as readonly string[]).includes(landscape)) throw new Error(`Unknown landscape ${String(landscape)}.`);
-        const existing = await this.repository.get(tripId);
-        if (!landscape && !positionOf(existing)) {
-            if (existing) await this.repository.delete(tripId);
-            return;
-        }
-        const timestamp = Records.now();
-        await this.repository.keep(Records.patch<TripWhereabouts>(existing ?? { tripId, createdAt: timestamp, updatedAt: timestamp }, { landscape, updatedAt: timestamp }));
+        await this.repository.landscape(tripId, landscape);
     }
 
-    /** Forgets where every journey has been: each position goes; a chosen landscape stays. How many were forgotten. */
-    async forgetPositions(): Promise<number> {
-        const all = (await this.repository.list()).filter((whereabouts) => positionOf(whereabouts));
-        const timestamp = Records.now();
-        const keep = all.filter((whereabouts) => whereabouts.landscape).map((whereabouts) => Records.patch<TripWhereabouts>(whereabouts, { latitude: undefined, longitude: undefined, accuracy: undefined, seenAt: undefined, timeZone: undefined, updatedAt: timestamp }));
-        const remove = all.filter((whereabouts) => !whereabouts.landscape).map((whereabouts) => whereabouts.tripId);
-        await this.repository.replace(keep, remove);
-        return all.length;
+    /** Forget a journey or every journey, including local recovery snapshots. */
+    forgetPositions(tripId?: TripId): Promise<number> {
+        return this.forgetSafely(() => this.repository.forget(tripId), tripId);
     }
 }
-
-/** A position kept to about a metre: no more is ever true of a phone's reading. */
-const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;

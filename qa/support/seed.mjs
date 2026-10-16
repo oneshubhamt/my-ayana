@@ -151,3 +151,15 @@ export function lastDay() {
     return { trip, weekend };
   });
 }
+
+/** A nested journey family, each with its own belongings and landscape. */
+export function nestedJourneys() {
+  return build(async (app) => {
+    const parent = await app.trips.create({ name: "Bangalore", kind: "extended", startDate: day(-10), endDate: day(50), timeZone: zone });
+    const child = await app.trips.create({ name: "Hampi", kind: "short", startDate: day(-1), endDate: day(2), timeZone: zone, parentId: parent.id, landscape: "boulder hills" });
+    const inner = await app.trips.create({ name: "Anegundi", kind: "short", startDate: day(0), endDate: day(1), timeZone: zone, parentId: child.id });
+    await app.packing.add(parent.id, { name: "Book", quantity: 1, acquiredDuringTrip: false });
+    await app.packing.add(child.id, { name: "Camera", quantity: 1, acquiredDuringTrip: false });
+    return { parent, child, inner };
+  });
+}

@@ -32,8 +32,9 @@ export class JourneysScreen implements Screen {
         const all = [...(this.model.focus ? [{ trip: this.model.focus.trip, status: this.model.focus.temporal, itemCount: this.model.focus.packing.entries.length }] : []), ...this.model.shelf];
         const groups = [
             { label: "Now", entries: all.filter((entry) => entry.status === "active") },
-            { label: "Coming up", entries: all.filter((entry) => entry.status === "upcoming").sort((a, b) => a.trip.startDate.localeCompare(b.trip.startDate)) },
-            { label: "Remembered", entries: all.filter((entry) => entry.status === "past").sort((a, b) => b.trip.endDate.localeCompare(a.trip.endDate)) },
+            { label: "Coming up", entries: all.filter((entry) => entry.status === "upcoming").sort((a, b) => (a.trip.startDate ?? "").localeCompare(b.trip.startDate ?? "")) },
+            { label: "Dates open", entries: all.filter((entry) => entry.status === "unscheduled") },
+            { label: "Remembered", entries: all.filter((entry) => entry.status === "past").sort((a, b) => (b.trip.endDate ?? "").localeCompare(a.trip.endDate ?? "")) },
         ].filter((group) => group.entries.length);
         morph(this.root, html`<div class="page">
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>

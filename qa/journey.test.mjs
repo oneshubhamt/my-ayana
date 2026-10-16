@@ -95,6 +95,10 @@ describe("readiness", () => {
     const last = status({ phone: "with-me", socks: "return-packed" }, "2026-10-14");
     assert.deepEqual([last.phase, last.packingOutstanding], ["return", 1]);
     assert.deepEqual([status({ phone: "return-packed" }, "2026-10-20").status, status({ phone: "home" }, "2026-10-20").status], ["needs-attention", "complete"]);
+    for (const day of ["2026-10-01", "2026-10-11", "2026-10-14", "2026-10-20"]) {
+      const lost = status({ phone: "lost" }, day);
+      assert.equal(lost.packingOutstanding, 1); assert.equal(lost.status, "needs-attention");
+    }
   });
 
   test("a to-do counts before leaving only once it is due by then", () => {
@@ -110,6 +114,8 @@ describe("readiness", () => {
     }, { entries: [entry("a", "with-me"), entry("b", "return-packed"), entry("c", "with-me", { maybe: true }), entry("d", "need")] });
     assert.deepEqual(open, { toPack: 1, unpaid: 1, unpaidAmount: 3200, openTasks: 1, clear: false });
     assert.equal(Application.selectLeaving({ tasks: [], payables: [] }, { entries: [entry("b", "return-packed"), entry("d", "need")] }).clear, true, "things that never left home don't hold you back");
+    const lost = Application.selectLeaving({ tasks: [], payables: [] }, { entries: [entry("phone", "lost")] });
+    assert.equal(lost.toPack, 1); assert.equal(lost.clear, false, "A lost belonging cannot give an all-clear.");
   });
 });
 

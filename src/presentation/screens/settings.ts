@@ -334,7 +334,7 @@ export class SettingsScreen implements Screen {
                     this.paint();
                     return;
                 case "location-forget": {
-                    const sure = await confirmSheet("Forget where journeys have been?", "Every journey's latest position is deleted from this phone. Their skies go back to their time zones until a journey under way is read again. Landscapes you chose stay.", "Forget", true);
+                    const sure = await confirmSheet("Forget where journeys have been?", "Every journey's trail and its local snapshot copies are deleted. Skies return to their time zones until another reading. Landscapes stay. Downloaded backups keep their copies.", "Forget", true);
                     if (!sure) return;
                     const forgotten = await deps.whereabouts.forgetPositions();
                     await this.refresh();

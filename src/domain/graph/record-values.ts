@@ -3,11 +3,18 @@ import { ContractError, integer, member, object } from "./codec";
 declare const zoneBrand: unique symbol;
 export type TimeZone = string & { readonly [zoneBrand]: true };
 
+// The host's IANA names are stable for this page's lifetime. A bounded cache avoids
+// constructing thousands of identical formatters while validating graph/history rows.
+const knownZones = new Set<string>();
+
 /** Validate against the host's IANA database. Preserve the supplied name, including aliases. */
 export function timeZone(value: unknown): TimeZone {
     if (typeof value !== "string" || value.length > 100 || !/^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)*$/.test(value)) throw new ContractError("Invalid named time zone.");
+    if (knownZones.has(value)) return value as TimeZone;
     try { new Intl.DateTimeFormat("en", { timeZone: value }).format(0); }
     catch { throw new ContractError("Unknown time zone."); }
+    if (knownZones.size >= 128) knownZones.delete(knownZones.values().next().value!);
+    knownZones.add(value);
     return value as TimeZone;
 }
 

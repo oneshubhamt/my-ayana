@@ -1,6 +1,7 @@
 import type { ISODate, ISOInstant, Item, JournalEntry, Trip, TripId, TripItem, TripItemState, TripWhereabouts } from "../domain";
 import type { TripSnapshot } from "./contracts";
 import { writeThing } from "./things/lines";
+import { selectRecordingTrip } from "./journeys";
 import { Temporal } from "./foundation";
 import { habitStatuses, reminderWindow, selectMoneySummary, selectPacking, selectTripStatus } from "./selectors";
 import { selectSky, whereFrom, type JourneySky } from "./sky";
@@ -68,6 +69,7 @@ export interface ThingsView {
     readonly done: PackingEntry[];
     /** Items outside this mode, e.g. things that never left home when returning. */
     readonly aside: PackingEntry[];
+    readonly lost: PackingEntry[];
     readonly total: number;
     readonly percent: number;
 }
@@ -114,6 +116,7 @@ export interface ItemSuggestion {
 
 export interface JourneyModel {
     readonly trip: Trip;
+    readonly sideTrips?: readonly JourneyModel[];
     readonly temporal: TripTemporalStatus;
     readonly phase: JourneyPhase;
     readonly today: ISODate;
@@ -166,12 +169,13 @@ export interface JourneyMemory {
 
 /** The journal along a finished journey, in the order it was written. */
 export function selectMemories(entries: readonly JournalEntry[], trip: Pick<Trip, "startDate" | "endDate">, timeZone: string): JourneyMemory[] {
-    const days = Temporal.dayDistance(trip.startDate, trip.endDate) + 1;
+    if (!trip.startDate || !trip.endDate) return [];
+    const first = trip.startDate, days = Temporal.dayDistance(first, trip.endDate) + 1;
     return entries
         .filter((entry) => entry.content.trim())
         .map((entry): JourneyMemory => {
             const when = new Date(entry.occurredAt), parts = Temporal.zonedParts(when, timeZone);
-            const day = Temporal.dayDistance(trip.startDate, Temporal.dateInTimeZone(when, timeZone));
+            const day = Temporal.dayDistance(first, Temporal.dateInTimeZone(when, timeZone));
             // written before the journey began, it sits at its start; after it ended (a reflection at home), at its end
             const into = Math.min(days, Math.max(0, day + (parts.hour + parts.minute / 60) / 24));
             return { id: entry.id, content: entry.content, at: entry.occurredAt, final: entry.type === "final-reflection", into };
@@ -253,8 +257,8 @@ export function selectExpected(snapshot: Pick<TripSnapshot, "itineraryEvents" | 
 /** The glance for each part of a journey, from one snapshot. */
 export function selectGlance(snapshot: TripSnapshot, trip: Trip, today: ISODate, habits: readonly HabitStatus[]): JourneyGlance {
     const zone = trip.timeZone ?? Temporal.systemTimeZone();
-    const dayCount = Math.max(1, Temporal.dayDistance(trip.startDate, trip.endDate) + 1);
-    const dates = Array.from({ length: Math.min(dayCount, 120) }, (_, index) => Temporal.addDays(trip.startDate, index));
+    const dayCount = trip.startDate && trip.endDate ? Math.max(1, Temporal.dayDistance(trip.startDate, trip.endDate) + 1) : 0;
+    const dates = Array.from({ length: Math.min(dayCount, 120) }, (_, index) => Temporal.addDays(trip.startDate!, index));
     const counts = new Map<string, number>();
     const bump = (date: string | undefined) => { if (date) counts.set(date, (counts.get(date) ?? 0) + 1); };
     for (const event of snapshot.itineraryEvents) planDays(event, Temporal.resolveEventTimeZone(event, trip)).forEach(bump);
@@ -272,7 +276,7 @@ export function selectGlance(snapshot: TripSnapshot, trip: Trip, today: ISODate,
     const budgets = new Map(snapshot.categoryBudgets.map((budget) => [names.get(budget.categoryId) ?? "", budget.amount]));
     for (const name of budgets.keys()) if (name && !byCategory.has(name)) byCategory.set(name, 0);
 
-    const lastDay = today < trip.startDate ? undefined : today > trip.endDate ? trip.endDate : today;
+    const lastDay = !trip.startDate || !trip.endDate || today < trip.startDate ? undefined : today > trip.endDate ? trip.endDate : today;
     const soFar = lastDay ? dates.filter((date) => date <= lastDay) : [];
     const kept = (habitId: string, date: string) => snapshot.habitCheckIns.some((checkIn) => checkIn.habitId === habitId && checkIn.date === date);
 
@@ -327,7 +331,7 @@ export interface LeavingCheck {
 
 /** The departure-day wrap-up: belongings, money and to-dos, in one glance. */
 export function selectLeaving(snapshot: Pick<TripSnapshot, "tasks" | "payables">, packing: PackingCatalog): LeavingCheck {
-    const toPack = selectThings(packing, "return").pending.length;
+    const things = selectThings(packing, "return"), toPack = things.pending.length + things.lost.length;
     const unpaid = (snapshot.payables ?? []).filter((payable) => !payable.paid);
     const openTasks = snapshot.tasks.filter((task) => !task.completed).length;
     return {
@@ -341,7 +345,7 @@ export function selectLeaving(snapshot: Pick<TripSnapshot, "tasks" | "payables">
 
 export function journeyPhase(trip: Pick<Trip, "startDate" | "endDate">, today: ISODate): JourneyPhase {
     const temporal = Temporal.classifyTrip(trip, today);
-    if (temporal === "upcoming") return "before";
+    if (temporal === "upcoming" || temporal === "unscheduled") return "before";
     if (temporal === "past") return "after";
     return today === trip.endDate ? "return" : "away";
 }
@@ -354,7 +358,8 @@ export function selectThings(packing: PackingCatalog, mode: ThingsMode): ThingsV
     const maybe = packing.entries.filter((entry) => entry.tripItem.maybe && isPending(entry));
     const pending = decided.filter(isPending);
     const done = decided.filter(isDone);
-    const aside = packing.entries.filter((entry) => !isPending(entry) && !isDone(entry));
+    const lost = packing.entries.filter((entry) => entry.tripItem.state === "lost");
+    const aside = packing.entries.filter((entry) => entry.tripItem.state !== "lost" && !isPending(entry) && !isDone(entry));
     const inView = packing.entries.filter((entry) => isPending(entry) || isDone(entry));
     const groups = new Map<string, PackingEntry[]>();
     for (const entry of inView) {
@@ -374,7 +379,7 @@ export function selectThings(packing: PackingCatalog, mode: ThingsMode): ThingsV
         pending,
         toGet: mode === "pack" ? [...pending, ...maybe].filter((entry) => entry.tripItem.toGet) : [],
         done,
-        aside,
+        aside, lost,
         total,
         percent: total === 0 ? 0 : Math.round((done.length / total) * 100),
     };
@@ -512,10 +517,10 @@ export function selectJourney(
         temporal,
         phase,
         today,
-        dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1,
-        ...(temporal === "active" ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {}),
-        ...(temporal === "upcoming" ? { daysUntil: Temporal.dayDistance(today, trip.startDate) } : {}),
-        ...(temporal === "past" ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {}),
+        dayCount: trip.startDate && trip.endDate ? Temporal.dayDistance(trip.startDate, trip.endDate) + 1 : 0,
+        ...(temporal === "active" && trip.startDate ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {}),
+        ...(temporal === "upcoming" && trip.startDate ? { daysUntil: Temporal.dayDistance(today, trip.startDate) } : {}),
+        ...(temporal === "past" && trip.endDate ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {}),
         localHour: clock.hour,
         localMinute: clock.minute,
         sky: selectSky(trip, now, phase, whereFrom(snapshot.whereabouts, now)),
@@ -562,13 +567,14 @@ export function selectJourney(
 export function selectFocusTrip(trips: readonly Trip[], now: Date, unsettled: ReadonlySet<TripId>): Trip | undefined {
     const today = (trip: Trip) => Temporal.dateInTimeZone(now, trip.timeZone ?? Temporal.systemTimeZone());
     const status = (trip: Trip) => Temporal.classifyTrip(trip, today(trip));
-    const active = trips.filter((trip) => status(trip) === "active").sort((a, b) => a.endDate.localeCompare(b.endDate));
+    const recording = selectRecordingTrip(trips, now);
+    const active = recording ? [recording] : [];
     if (active[0]) return active[0];
     const recentPast = trips
-        .filter((trip) => status(trip) === "past" && unsettled.has(trip.id) && Temporal.dayDistance(trip.endDate, today(trip)) <= 14)
-        .sort((a, b) => b.endDate.localeCompare(a.endDate));
+        .filter((trip) => status(trip) === "past" && unsettled.has(trip.id) && Temporal.dayDistance(trip.endDate!, today(trip)) <= 14)
+        .sort((a, b) => (b.endDate ?? "").localeCompare(a.endDate ?? ""));
     if (recentPast[0]) return recentPast[0];
-    return trips.filter((trip) => status(trip) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+    return trips.filter((trip) => status(trip) === "upcoming").sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))[0];
 }
 
 /** The whole list as text, one group per line, in written order: what the Page shows. */

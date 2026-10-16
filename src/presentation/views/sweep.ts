@@ -1,7 +1,7 @@
 import { THINGS_MODES, groupOf, type JourneyModel, type PackingEntry, type ThingsMode } from "../../application";
 import type { TripItemState } from "../../domain";
 import type { ScreenContext } from "../contracts";
-import { closestAction, haptic, html, morph, reducedMotion } from "../dom";
+import { closestAction, errorMessage, haptic, html, morph, reducedMotion } from "../dom";
 import { plural } from "../format";
 import { icon, type IconName } from "../icons";
 import { tripHue } from "../sky";
@@ -50,7 +50,7 @@ export function openSweep(context: ScreenContext, journey: JourneyModel, mode: T
     const copy = COPY[mode];
     const queue = queueFor(journey, mode);
     if (queue.length === 0) {
-        toast(copy.allDone, undefined, "good");
+        toast(journey.things.lost.length ? "Some things are still lost." : copy.allDone, undefined, "good");
         return;
     }
     const decisions: Array<{ entry: PackingEntry; kept: boolean; previous: TripItemState }> = [];
@@ -67,14 +67,14 @@ export function openSweep(context: ScreenContext, journey: JourneyModel, mode: T
         const percent = Math.round((done / queue.length) * 100);
         if (!entry) {
             const missing = decisions.filter((decision) => !decision.kept).map((decision) => decision.entry);
-            const kept = decisions.length - missing.length;
+            const kept = decisions.length - missing.length, partial = missing.length > 0 || journey.things.lost.length > 0;
             morph(dialog, html`
                 <div class="sweep__top">
                     <button class="icon-btn" type="button" data-act="close" aria-label="Close">${icon("close")}</button>
                 </div>
                 <div class="sweep__end">
-                    <div class="sweep__seal ${missing.length ? "is-partial" : ""}" aria-hidden="true">${icon(missing.length ? "sparkle" : "check", "icon icon--xl")}</div>
-                    <h2 class="sweep__headline">${missing.length ? copy.done(kept) : copy.allDone}</h2>
+                    <div class="sweep__seal ${partial ? "is-partial" : ""}" aria-hidden="true">${icon(partial ? "sparkle" : "check", "icon icon--xl")}</div>
+                    <h2 class="sweep__headline">${partial ? copy.done(kept) : copy.allDone}</h2>
                     ${missing.length ? html`
                         <p class="sweep__lead">Not with you: ${missing.map((item) => item.item.name).join(", ")}.</p>
                         ${mode === "pack" ? "" : html`<button class="btn btn--quiet" type="button" data-act="remind">Remind me to find ${missing.length === 1 ? "it" : "them"}</button>`}` : ""}
@@ -119,11 +119,11 @@ export function openSweep(context: ScreenContext, journey: JourneyModel, mode: T
         const entry = current();
         if (!entry) return;
         const card = dialog.querySelector<HTMLElement>("[data-card]");
-        decisions.push({ entry, kept, previous: entry.tripItem.state });
         haptic(kept ? 10 : [6, 40, 6]);
         if (kept && entry.tripItem.state !== copy.target) {
-            await context.deps.packing.setState(entry.tripItem.id, copy.target).catch(() => undefined);
+            await context.deps.packing.setState(entry.tripItem.id, copy.target);
         }
+        decisions.push({ entry, kept, previous: entry.tripItem.state });
         if (card && !reducedMotion()) {
             await card.animate(
                 [{ transform: card.style.transform || "none", opacity: 1 }, { transform: `translateX(${kept ? 120 : -120}%) rotate(${kept ? 12 : -12}deg)`, opacity: 0 }],
@@ -134,9 +134,10 @@ export function openSweep(context: ScreenContext, journey: JourneyModel, mode: T
     };
 
     const undo = async () => {
-        const last = decisions.pop();
+        const last = decisions[decisions.length - 1];
         if (!last) return;
-        if (last.kept && last.previous !== copy.target) await context.deps.packing.setState(last.entry.tripItem.id, last.previous).catch(() => undefined);
+        if (last.kept && last.previous !== copy.target) await context.deps.packing.setState(last.entry.tripItem.id, last.previous);
+        decisions.pop();
         render();
     };
 
@@ -147,8 +148,15 @@ export function openSweep(context: ScreenContext, journey: JourneyModel, mode: T
         onClose();
     };
 
-    dialog.addEventListener("click", async (event) => {
+    // A close or undo waits for every accepted decision, including its durable save.
+    let pending = Promise.resolve();
+    const sequence = (work: () => void | Promise<void>) => {
+        pending = pending.then(work).catch((error: unknown) => { toast(errorMessage(error), undefined, "bad"); });
+        return pending;
+    };
+    dialog.addEventListener("click", (event) => {
         const action = closestAction(event);
+        void sequence(async () => {
         switch (action?.dataset.act) {
             case "yes": await decide(true); break;
             case "no": await decide(false); break;
@@ -162,14 +170,15 @@ export function openSweep(context: ScreenContext, journey: JourneyModel, mode: T
                 break;
             }
         }
+        });
     });
     dialog.addEventListener("keydown", (event) => {
         if (!current()) return;
-        if (event.key === "ArrowRight") { event.preventDefault(); void decide(true); }
-        else if (event.key === "ArrowLeft") { event.preventDefault(); void decide(false); }
-        else if (event.key === "Backspace") { event.preventDefault(); void undo(); }
+        if (event.key === "ArrowRight") { event.preventDefault(); void sequence(() => decide(true)); }
+        else if (event.key === "ArrowLeft") { event.preventDefault(); void sequence(() => decide(false)); }
+        else if (event.key === "Backspace") { event.preventDefault(); void sequence(undo); }
     });
-    dialog.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
+    dialog.addEventListener("cancel", (event) => { event.preventDefault(); void sequence(close); });
 
     // Swipe: drag the card; past a threshold it decides.
     let startX = 0;
@@ -194,7 +203,7 @@ export function openSweep(context: ScreenContext, journey: JourneyModel, mode: T
         const card = dragging;
         dragging = null;
         card.classList.remove("is-dragging");
-        if (Math.abs(dx) > 90) { void decide(dx > 0); return; }
+        if (Math.abs(dx) > 90) { void sequence(() => decide(dx > 0)); return; }
         card.style.transform = "";
         card.dataset.lean = "";
     };

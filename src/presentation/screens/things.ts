@@ -134,7 +134,7 @@ export class ThingsScreen implements Screen {
                     return false;
                 }
                 if (action.dataset.act !== "delete") return false;
-                const sure = await confirmSheet(`Delete ${entry.item.name}?`, "It will be removed from your things. Journeys it was on keep their records.", "Delete", true);
+                const sure = await confirmSheet(`Delete ${entry.item.name}?`, "It and its carried copies will be removed from every journey. Things inside it will stay on their journeys.", "Delete", true);
                 if (!sure) return false;
                 try {
                     await this.context.deps.library.delete(entry.item.id);

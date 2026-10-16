@@ -52,6 +52,7 @@ export function graphRecord(value: unknown): GraphRecord {
     if (stamp.wall < createdAt.milliseconds) throw new ContractError("A change stamp precedes record creation.");
     if (!causal.some((entry) => entry.device === stamp.device)) throw new ContractError("The writer is missing from the causal revision.");
     const data = codec.decode(fields["data"]);
+    if (supported === "trail" && id[14] !== "5") throw new ContractError("A trail needs a semantic UUIDv5 identity.");
     if (supported === "budget" && !owner.owner && !("span" in data)) throw new ContractError("A budget outside a journey needs a span.");
     // The selected codec and discriminant share the same registry key. This assertion keeps
     // their correlation, which TS otherwise widens to the product of every key and payload.
@@ -76,7 +77,13 @@ export function recordGraph(value: unknown): RecordGraph {
     }, 500_000);
     const checked = topology({ nodes: records.map(graphNode), links });
     const byId = new Map(records.map((record) => [record.id, record]));
+    const trailDays = new Set<string>();
     for (const record of records) {
+        if (record.kind === "trail") {
+            const key = JSON.stringify([record.owner, record.data.day, record.data.part]);
+            if (trailDays.has(key)) throw new ContractError("Duplicate trail day chunk.");
+            trailDays.add(key);
+        }
         if (record.kind === "intent") {
             const owner = record.owner ? byId.get(record.owner) : undefined;
             validateIntentContext(record.data, owner?.kind === "journey" ? owner.data : undefined);

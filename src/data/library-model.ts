@@ -1,4 +1,6 @@
-import type { DomainEntityMap, Document, Item, Person, Trip, TripMoneySettings, ISOInstant } from "../domain";
+import type { DomainEntityMap, Document, Item, Person, Trip, TripMoneySettings, TripItem, TripWhereabouts, ISOInstant } from "../domain";
+import { unpackTrail } from "../domain/graph/trail";
+import type { Role } from "../domain/graph/schema";
 import { ContractError } from "../domain/graph/codec";
 import { recordId, uuid7, type UUID } from "../domain/graph/identity";
 import { isLive, type GraphSnapshot, type StoredLink } from "../domain/graph/persistence";
@@ -8,7 +10,7 @@ import { amountFromDecimal, amountToDecimal } from "../domain/graph/values";
 import { LEGACY_STORES } from "../domain/storage";
 
 /** Service collections, not physical stores. Each is projected from one graph authority. */
-export const LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings] as const;
+export const LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts] as const;
 export type LibraryCollection = typeof LIBRARY_COLLECTIONS[number];
 export type LibraryViews = { readonly [K in LibraryCollection]: readonly DomainEntityMap[K][] };
 export const isLibraryCollection = (name: string): name is LibraryCollection => (LIBRARY_COLLECTIONS as readonly string[]).includes(name);
@@ -24,12 +26,17 @@ export function overallBudget(records: readonly GraphRecord[], links: readonly S
 export function projectLibrary(snapshot: Pick<GraphSnapshot, "records" | "links">): LibraryViews {
     const records = snapshot.records.filter(isLive), links = snapshot.links.filter((link) => !link.deleted);
     const byId = new Map(records.map((record) => [record.id, record]));
+    const tripItems: TripItem[] = [], tripWhereabouts: TripWhereabouts[] = [];
+    const target = (id: string, role: Role) => links.find((link) => link.from === id && link.role === role)?.to;
     const trips: Trip[] = [], items: Item[] = [], people: Person[] = [], documents: Document[] = [], places: DomainEntityMap["places"][] = [], expenseCategories: DomainEntityMap["expenseCategories"][] = [], tripMoneySettings: TripMoneySettings[] = [];
     for (const record of records) {
         const base = metadata(record);
         switch (record.kind) {
             case "journey": {
-                trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", startDate: idAs(record.data.dates.first), endDate: idAs(record.data.dates.last), timeZone: idAs(record.data.zone) });
+                trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", ...(record.data.dates ? { startDate: idAs<NonNullable<Trip["startDate"]>>(record.data.dates.first), endDate: idAs<NonNullable<Trip["endDate"]>>(record.data.dates.last) } : {}), timeZone: idAs(record.data.zone), ...optional("parentId", target(record.id, "in") as Trip["parentId"]), ...optional("landscape", record.data.landscape), rates: record.data.rates });
+                const trails = records.filter((row): row is RecordOf<"trail"> => row.kind === "trail" && row.owner === record.id);
+                const latest = trails.flatMap((row) => unpackTrail(row.data.day, row.data.points).slice(-1).map((point) => ({ point, zone: row.data.zone }))).sort((a, b) => b.point.milliseconds - a.point.milliseconds)[0];
+                if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional("landscape", record.data.landscape), ...(latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: new Date(latest.point.milliseconds).toISOString() as ISOInstant, timeZone: idAs<Trip["timeZone"]>(latest.zone) } : {}) });
                 const budget = overallBudget(records, links, record.id);
                 tripMoneySettings.push({ ...base, tripId: idAs(record.id), currency: idAs(record.data.currency),
                     ...(budget ? { budgetAmount: Number(amountToDecimal(budget.data.limit)), budgetId: budget.id, budgetRevision: budget.revision } : {}) });
@@ -40,6 +47,18 @@ export function projectLibrary(snapshot: Pick<GraphSnapshot, "records" | "links"
                 items.push({ ...base, id: idAs(record.id), name: record.data.name, category: group?.kind === "group" ? group.data.name : "Miscellaneous",
                     ...(group ? { groupId: group.id, groupRevision: group.revision } : {}),
                     ...(record.data.essential ? { essential: true } : {}), ...(record.data.quantity !== 1 ? { defaultQuantity: record.data.quantity } : {}), ...(link?.suggested ? { guessed: true } : {}) });
+                break;
+            }
+            case "carried": {
+                const bagId = target(record.id, "in"), bag = bagId && byId.get(recordId(bagId)), thing = bag && bag.kind === "carried" ? byId.get(bag.data.thing) : undefined;
+                const state = (value: string) => (value === "packed-for-home" ? "return-packed" : value) as TripItem["state"];
+                tripItems.push({ ...base, id: idAs(record.id), tripId: idAs(record.owner!), itemId: idAs(record.data.thing), state: state(record.data.condition.state), quantity: record.data.quantity, acquiredDuringTrip: record.data.acquired,
+                    ...(record.data.condition.state === "lost" ? { previousState: state(record.data.condition.previous) as Exclude<TripItem["state"], "lost"> } : {}),
+                    ...optional("bagId", bagId as TripItem["bagId"]), ...(thing?.kind === "thing" ? { bag: thing.data.name } : {}),
+                    ...optional("placeId", target(record.id, "at") as TripItem["placeId"]), ...optional("personId", target(record.id, "with") as TripItem["personId"]),
+                    intentIds: links.filter((link) => link.from === record.id && link.role === "for").map((link) => link.to),
+                    ...optional("location", record.data.spot), ...optional("notes", record.data.notes), ...optional("position", record.data.order),
+                    ...(record.data.maybe ? { maybe: true } : {}), ...(record.data.toGet ? { toGet: true } : {}) });
                 break;
             }
             case "person": {
@@ -56,7 +75,7 @@ export function projectLibrary(snapshot: Pick<GraphSnapshot, "records" | "links"
             }
         }
     }
-    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings });
+    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings, tripItems, tripWhereabouts });
 }
 
 export type LibraryWrite = { readonly kind: "put"; readonly storeName: LibraryCollection; readonly record: DomainEntityMap[LibraryCollection] } | { readonly kind: "delete"; readonly storeName: LibraryCollection; readonly key: IDBValidKey };
@@ -66,21 +85,45 @@ type Draft = { readonly id: UUID; readonly kind: GraphRecord["kind"]; readonly d
 export function libraryAction(snapshot: GraphSnapshot, operations: readonly LibraryWrite[]) {
     const live = snapshot.records.filter(isLive), byId = new Map(live.map((record) => [record.id, record]));
     const put = new Map<UUID, Draft>(), remove = new Set<UUID>(), expect = new Map<UUID, Revision | null>();
-    const putLinks: { from: UUID; role: "in" | "uses"; to: UUID; suggested?: boolean }[] = [];
+    const putLinks: { from: UUID; role: Role; to: UUID; suggested?: boolean }[] = [];
+    const removeLinks: { from: string; role: Role; to: string }[] = [], transitions: UUID[] = [];
+    const relationship = (from: UUID, role: Role, targets: readonly string[]) => {
+        for (const link of snapshot.links) if (!link.deleted && link.from === from && link.role === role && !targets.includes(link.to)) removeLinks.push({ from, role, to: link.to });
+        for (const to of targets) putLinks.push({ from, role, to: recordId(to) });
+    };
     const groups = new Map(live.filter((record): record is RecordOf<"group"> => record.kind === "group").map((record) => [libraryName(record.data.name), { id: record.id, name: record.data.name }]));
     const save = (id: UUID, kind: GraphRecord["kind"], data: object, revision: Revision | undefined, owner?: UUID) => {
         expect.set(id, revision ?? null);
         put.set(id, { id, kind, data, inbox: byId.get(id)?.inbox ?? false, ...(owner ? { owner } : {}) });
     };
+    const orders = new Map<string, number>();
+    for (const row of live) if (row.kind === "carried") orders.set(row.owner!, Math.max(orders.get(row.owner!) ?? -1, row.data.order ?? -1));
+    const orderFor = (owner: string) => { const next = (orders.get(owner) ?? -1) + 1; orders.set(owner, next); return next; };
+    const bagFor = (item: TripItem): string | undefined => {
+        if (item.bagId) return item.bagId;
+        if (!item.bag?.trim()) return undefined;
+        const key = libraryName(item.bag), drafts = [...put.values()];
+        const thing = [...live, ...drafts].find((row) => row.kind === "thing" && "name" in row.data && typeof row.data.name === "string" && libraryName(row.data.name) === key);
+        const thingId = thing?.id ?? uuid7(), owner = recordId(item.tripId);
+        if (!thing) save(thingId, "thing", { name: item.bag.trim(), aliases: [], essential: false, quantity: 1 }, undefined);
+        const scheduled = operations.find((operation) => operation.kind === "put" && operation.storeName === LEGACY_STORES.tripItems && "itemId" in operation.record && operation.record.itemId === String(thingId) && operation.record.tripId === item.tripId);
+        if (scheduled?.kind === "put" && "id" in scheduled.record) return scheduled.record.id;
+        const carried = [...live, ...drafts].find((row) => row.kind === "carried" && row.owner === owner && "thing" in row.data && row.data.thing === thingId);
+        if (carried) return carried.id;
+        const id = uuid7();
+        save(id, "carried", { thing: thingId, condition: { state: "need" }, quantity: 1, maybe: false, toGet: false, acquired: false, order: orderFor(owner) }, undefined, owner);
+        return id;
+    };
     for (const operation of operations) {
         if (operation.kind === "delete") {
-            if (operation.storeName === LEGACY_STORES.tripMoneySettings) throw new ContractError("Journey money settings cannot be deleted independently of their journey.");
+            if (operation.storeName === LEGACY_STORES.tripMoneySettings || operation.storeName === LEGACY_STORES.tripWhereabouts) throw new ContractError("Journey money settings cannot be deleted independently of their journey.");
             const id = recordId(operation.key), previous = byId.get(id);
-            const kind = { trips: "journey", items: "thing", people: "person", places: "place", documents: "document", expenseCategories: "category" }[operation.storeName];
+            const kind = { trips: "journey", items: "thing", people: "person", places: "place", documents: "document", expenseCategories: "category", tripItems: "carried" }[operation.storeName];
             if (previous && previous.kind !== kind) throw new ContractError("The record does not belong to this library collection.");
             if (previous) { remove.add(id); expect.set(id, previous.revision); }
             continue;
         }
+        if (operation.storeName === LEGACY_STORES.tripWhereabouts) throw new ContractError("Whereabouts is a read model; append to the trail instead.");
         const value = operation.record;
         if (operation.storeName === LEGACY_STORES.tripMoneySettings) {
             const settings = value as TripMoneySettings, owner = recordId(settings.tripId), journey = byId.get(owner);
@@ -100,7 +143,21 @@ export function libraryAction(snapshot: GraphSnapshot, operations: readonly Libr
         switch (operation.storeName) {
             case LEGACY_STORES.trips: {
                 const trip = value as Trip;
-                save(id, "journey", { ...(previous?.kind === "journey" ? previous.data : { rates: [], currency: snapshot.settings.find((row) => row.key === "defaultCurrency")?.value ?? "INR" }), name: trip.name, dates: { first: trip.startDate, last: trip.endDate }, zone: trip.timeZone, stay: trip.kind === "extended" ? "long" : "short" }, trip.revision);
+                save(id, "journey", { ...(previous?.kind === "journey" ? previous.data : { rates: [], currency: snapshot.settings.find((row) => row.key === "defaultCurrency")?.value ?? "INR" }), name: trip.name, dates: trip.startDate && trip.endDate ? { first: trip.startDate, last: trip.endDate } : undefined, zone: trip.timeZone, stay: trip.kind === "extended" ? "long" : "short", landscape: trip.landscape, ...(trip.rates ? { rates: trip.rates } : {}) }, trip.revision);
+                relationship(id, "in", trip.parentId ? [trip.parentId] : []);
+                break;
+            }
+            case LEGACY_STORES.tripItems: {
+                const item = value as TripItem, state = (value: string) => value === "return-packed" ? "packed-for-home" : value;
+                const old = previous?.kind === "carried" ? previous : undefined;
+                const condition = item.state === "lost" ? { state: "lost", previous: old?.data.condition.state === "lost" ? old.data.condition.previous : state(old?.data.condition.state ?? item.previousState ?? "need") } : { state: state(item.state) };
+                save(id, "carried", { thing: item.itemId, condition, quantity: item.quantity, maybe: item.maybe === true, toGet: item.toGet === true, acquired: item.acquiredDuringTrip, ...optional("spot", item.location), ...optional("notes", item.notes), order: item.position ?? old?.data.order ?? orderFor(item.tripId) }, item.revision, recordId(item.tripId));
+                if (old && JSON.stringify(old.data.condition) !== JSON.stringify(condition)) transitions.push(id);
+                const bag = bagFor(item);
+                relationship(id, "in", bag ? [bag] : []);
+                relationship(id, "at", item.placeId ? [item.placeId] : []);
+                relationship(id, "with", item.personId ? [item.personId] : []);
+                relationship(id, "for", item.intentIds ?? []);
                 break;
             }
             case LEGACY_STORES.items: {
@@ -139,5 +196,5 @@ export function libraryAction(snapshot: GraphSnapshot, operations: readonly Libr
             }
         }
     }
-    return { put: [...put.values()], remove: [...remove], expect: [...expect].map(([id, revision]) => ({ id, revision })), putLinks };
+    return { put: [...put.values()], remove: [...remove], expect: [...expect].map(([id, revision]) => ({ id, revision })), putLinks, removeLinks, transitions };
 }

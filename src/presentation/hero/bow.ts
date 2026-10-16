@@ -62,7 +62,7 @@ export function drawBow(scene: Scene): Bow {
         out.push(`<path class="sk-bow-done" d="${d}" fill="none" stroke="${line}" stroke-opacity="${(0.95 * q).toFixed(2)}" stroke-width="${f1(1.6 * s)}" stroke-linecap="round" pathLength="1000" stroke-dasharray="${dash(p)}"/>`);
     }
     const markers: Marker[] = [];
-    if (!compact) {
+    if (!compact && journey.trip.startDate && journey.trip.endDate) {
         // markers: a day each on a short journey, a week or a month on a long one; the current one is the traveller
         const days = journey.dayCount, unit = markerUnit(days), units = Math.ceil(days / unit);
         const nowUnit = journey.phase === "before" ? -1 : journey.phase === "after" ? units : Math.floor(((journey.dayNumber ?? days) - 1) / unit);

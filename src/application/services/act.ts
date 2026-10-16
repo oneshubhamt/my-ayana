@@ -94,8 +94,8 @@ export class ActService {
                     await this.library.update(item.id as ItemId, change.kind === "rename" ? { ...before, name: change.to } : { name: item.name, category: change.to });
                     return { label: change.kind === "rename" ? `${name} → ${change.to}` : `${name} → ${change.to}`, undo: async () => { await this.library.update(item.id as ItemId, before); } };
                 }
-                await this.packing.removeFromTrip(id);
-                return { label: `${name} removed`, undo: () => this.packing.restoreTripItem(tripItem) };
+                const removal = await this.packing.removeFromTrip(id);
+                return { label: `${name} removed`, undo: () => this.packing.restoreTripItem(removal) };
             }
             case "expense": {
                 const entry = journey.money.expenses.find((each) => each.expense.id === candidate.id);
@@ -184,7 +184,7 @@ export class ActService {
 }
 
 const STATE_WORDS: Readonly<Record<TripItemState, string>> = {
-    need: "to pack", ready: "ready", packed: "packed", "with-me": "with you", "return-packed": "packed for home", home: "home",
+    need: "to pack", ready: "ready", packed: "packed", "with-me": "with you", "return-packed": "packed for home", home: "home", lost: "lost",
 };
 export { STATE_WORDS as THING_STATE_WORDS };
 

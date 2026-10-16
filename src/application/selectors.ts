@@ -128,7 +128,7 @@ function selectTasks(snapshot: TaskSelectorSnapshot): TaskSelectorCatalog {
 }
 
 function emptyPackingCounts(): Record<TripItemState, number> {
-    return { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
+    return { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0, lost: 0 };
 }
 
 /**
@@ -159,7 +159,7 @@ export function selectPacking(snapshot: PackingSelectorSnapshot): PackingCatalog
     const decided = entries.filter((entry) => !entry.tripItem.maybe);
     decided.forEach(({ tripItem }) => { counts[tripItem.state] += 1; });
     const total = decided.length;
-    const notPacked = counts.need + counts.ready;
+    const notPacked = counts.need + counts.ready + counts.lost;
     const departureReady = total - notPacked;
     return {
         entries,
@@ -353,9 +353,9 @@ function taskDueDate(task: TaskRecord, timeZone: string): ISODate | undefined {
     return task.dueAt ? Temporal.dateInTimeZone(new Date(task.dueAt), timeZone) : undefined;
 }
 
-const dueBy = (task: TaskRecord, timeZone: string, cutoff: string): boolean => {
+const dueBy = (task: TaskRecord, timeZone: string, cutoff: string | undefined): boolean => {
     const due = taskDueDate(task, timeZone);
-    return due !== undefined && due <= cutoff;
+    return due !== undefined && cutoff !== undefined && due <= cutoff;
 };
 
 interface ReminderWindow {
@@ -401,17 +401,17 @@ export function selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, r
     const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
     const today = Temporal.dateInTimeZone(now, timeZone);
     const temporal = Temporal.classifyTrip(trip, today);
-    const phase: TripStatusModel["phase"] = temporal === "upcoming" ? "departure" : temporal === "past" ? "closure" : today === trip.endDate ? "return" : "active";
+    const phase: TripStatusModel["phase"] = temporal === "upcoming" || temporal === "unscheduled" ? "departure" : temporal === "past" ? "closure" : today === trip.endDate ? "return" : "active";
     const preparation = selectPreparation(snapshot);
     const tasks = selectTasks(snapshot);
     const packing = selectPacking(snapshot);
     const money = selectMoneySummary(snapshot, now, timeZone);
     const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
     const packingOutstandingByPhase = {
-        departure: packing.entries.filter(inStates("need", "ready")).length,
-        active: packing.entries.filter(inStates("need", "ready", "packed")).length,
-        return: packing.entries.filter(inStates("with-me", "packed")).length,
-        closure: packing.entries.filter(inStates("packed", "with-me", "return-packed")).length,
+        departure: packing.entries.filter(inStates("need", "ready", "lost")).length,
+        active: packing.entries.filter(inStates("need", "ready", "packed", "lost")).length,
+        return: packing.entries.filter(inStates("with-me", "packed", "lost")).length,
+        closure: packing.entries.filter(inStates("packed", "with-me", "return-packed", "lost")).length,
     };
     const openTasks = tasks.items.filter((task) => !task.completed);
     const tasksOutstandingByPhase = {
@@ -421,11 +421,11 @@ export function selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, r
         closure: openTasks.length,
     };
     const payables = money.payables.map((entry) => entry.payable);
-    const unpaidDueBy = (cutoff: string) => payables.filter((payable) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= cutoff).length;
+    const unpaidDueBy = (cutoff: string | undefined) => payables.filter((payable) => !payable.paid && Boolean(payable.dueDate) && cutoff !== undefined && (payable.dueDate ?? "") <= cutoff).length;
     const payablesOutstandingByPhase = {
         departure: unpaidDueBy(trip.startDate),
         active: unpaidDueBy(today),
-        return: payables.filter((payable) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate)).length,
+        return: payables.filter((payable) => !payable.paid && (!payable.dueDate || (trip.endDate !== undefined && payable.dueDate <= trip.endDate))).length,
         closure: payables.filter((payable) => !payable.paid).length,
     };
     const habitsOutstanding = phase === "active"
@@ -445,7 +445,7 @@ export function selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, r
         if (payablesOutstanding) issues.push(`${plural(payablesOutstanding, "payment", "payments")} due by departure`);
         const relevantTotal = preparation.items.length + packing.summary.total
             + tasks.items.filter((task) => dueBy(task, timeZone, trip.startDate)).length
-            + payables.filter((payable) => Boolean(payable.dueDate) && (payable.dueDate ?? "") <= trip.startDate).length;
+            + payables.filter((payable) => Boolean(payable.dueDate) && trip.startDate !== undefined && (payable.dueDate ?? "") <= trip.startDate).length;
         status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
     }
     else if (phase === "active") {
@@ -505,7 +505,7 @@ export function selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): Tra
     const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && new Date(entry.event.startsAt).getTime() >= now.getTime());
     const upcomingEvents = upcoming.filter((entry) => eventDate(entry) !== today).slice(0, 4);
     const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active);
-    const packingAttention = packing.entries.filter(inStates("need", "ready", "packed"));
+    const packingAttention = packing.entries.filter(inStates("need", "ready", "packed", "lost"));
     const withMe = packing.entries.filter(inStates("with-me"));
     const activeReminders: TravelReminder[] = itinerary.entries
         .filter((entry) => reminderIsActive(entry.event, now))
@@ -529,8 +529,8 @@ export function selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): Tra
         context: {
             status,
             today,
-            dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1,
-            ...(active ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {}),
+            dayCount: trip.startDate && trip.endDate ? Temporal.dayDistance(trip.startDate, trip.endDate) + 1 : 0,
+            ...(active && trip.startDate ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {}),
         },
         summary: {
             taskCount: tasksOutstanding.length,

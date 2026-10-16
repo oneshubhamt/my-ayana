@@ -23,7 +23,7 @@ test("library collections have one graph authority and no shadow physical stores
   for (const kind of ["journey", "thing", "group", "person", "place", "document", "category", "budget"]) assert.equal(graph.records.filter((row) => G.isLive(row) && row.kind === kind).length, 1, kind);
   assert.equal(graph.links.filter((link) => !link.deleted && link.role === "in").length, 1);
   const backup = await app.backup.exportBackup();
-  assert.equal(backup.formatVersion, 3); assert.equal(backup.databaseSchemaVersion, 20);
+  assert.equal(backup.formatVersion, 4); assert.equal(backup.databaseSchemaVersion, 21);
   assert.deepEqual(Object.keys(backup.data).sort(), [...Data.USER_STORES].sort());
   for (const name of Data.LIBRARY_COLLECTIONS) assert.throws(() => app.backup.parse(JSON.stringify({ ...backup, data: { ...backup.data, [name]: [] } })), /unknown store/);
 });
@@ -77,7 +77,7 @@ test("suggestion confirmation changes the link revision, and group undo protects
   await assert.rejects(app.library.restoreItems(second), G.StaleGraphAction);
 });
 
-for (const store of ["records", "links", "events", "settings", "tripItems"]) test(`a mixed library/packing action rolls back ${store} failure, history and clock included`, async () => {
+for (const store of ["records", "links", "events", "settings"]) test(`a mixed library/packing action rolls back ${store} failure, history and clock included`, async () => {
   const app = freshApp(), trip = await journey(app), before = await storedData(app), generation = app.database.generation;
   app.idb.fail({ store, operation: "put", name: "QuotaExceededError" });
   await assert.rejects(app.packing.add(trip.id, { name: "New camera", quantity: 1, acquiredDuringTrip: false }), { name: "QuotaExceededError" });

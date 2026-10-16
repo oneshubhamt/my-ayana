@@ -114,7 +114,7 @@ export function noteData(value: unknown) {
 }
 
 /** Owner-aware checks run only once the complete graph's ownership has been validated. */
-export function validateIntentContext(data: IntentData, owner?: { readonly zone: TimeZone; readonly dates: { readonly first: Day; readonly last: Day } }): void {
+export function validateIntentContext(data: IntentData, owner?: { readonly zone: TimeZone; readonly dates?: { readonly first: Day; readonly last: Day } }): void {
     if (data.when?.type === "before-leaving" && !owner) throw new ContractError("Before leaving needs a journey.");
     if (data.repeat) validateRepeatContext(data.repeat, intentAnchor(data, owner?.zone), owner?.dates);
 }

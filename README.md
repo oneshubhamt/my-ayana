@@ -9,6 +9,8 @@ Ayana is a calm, local-first travel companion. It began as a way never to forget
 
 There is no server, account, install or build step, and it works offline. Everything stays in this browser on this device (IndexedDB); nothing is uploaded. Ayana keeps quiet snapshots as you go, and a backup file (Settings) keeps your data safe and moves it to another browser or device.
 
+Location readings form a private trail while Ayana is visible and a dated journey is under way; the sky uses its last point. Settings can forget all trails, and a journey's editor can forget just its own. Forgetting also clears local recovery snapshots; previously downloaded backup files still contain what was exported. Drawing the trail on a map comes later.
+
 Backups carry your choices too: theme, sky, moon names, default currency, shortcut, reader, grouping and learning from corrections. Location permission and dismissed hints stay with the device.
 
 ## How it works
@@ -18,6 +20,8 @@ Backups carry your choices too: theme, sky, moon names, default currency, shortc
 The journey that matters now (the one you're on, else one still coming home, else the next), under a sky that follows the destination's clock, then each part of it as a tile that opens the journey at that part. Other journeys wait on a shelf; one under way at the same time comes first, with its day.
 
 ### A journey
+
+A journey can start with its dates open. Its editor also keeps a chosen landscape, exchange quotes and a parent journey for side trips. Each side trip keeps its own belongings, plans and totals; its parent links to it and follows its sky while it is under way. Exchange quotes are kept exactly; full currency conversion is still being built.
 
 One page of six parts, always in the same order, the order of a day away: **days, people & places, money, things, rhythm, journal**. An index under the sky reaches any of them in one tap. At most one card leads because it matters now: things before you leave and on the last day, the journal once you're home.
 
@@ -37,6 +41,7 @@ Each part's arrow opens its fuller page. People and documents across all journey
 - **Grouping for you.** A thing written without a heading goes into the group it fits: your own groups first (keep a "Pantry" group and the plate goes there), then seventeen starter groups for short trips and long stays (Clothing, Footwear, Toiletries, Medicines, Electronics, Documents & money, Books & stationery, Food & snacks, Bedding & linen, Kitchen, Accessories, Bags & organisers, Outdoors & sport, Laundry & cleaning, Baby & kids, Gifts, Miscellaneous), each known by example things; a thing nothing places takes its neighbours' group. Dump things in one line, with commas or without, typed or dictated ("toothbrush toothpaste phone charger 3 shirts crocin almonds"): each becomes its own thing in its own group. The + bar shows where things will go; a thing filed unsurely shows a faint `?`, and *Check guesses* and *Sort unsorted* tidy up in a tap. Settings can switch grouping off; headings, moving and renaming work the same either way.
 - **The page.** *Write* shows the whole list as text, one group per line, as you'd keep it in a notes app: `Toiletries: toothbrush, buy sunscreen, cream (for the eyes), trimmer?`. A `?` is a maybe (shown, not counted), `3 towels` a quantity, `(…)` a note, `buy …` still to get. Edit freely; before saving, it says what will be added, changed or taken off, and saving keeps where each thing is.
 - **Still to get, and where it is.** "buy sunscreen" marks a thing still to get; packing it clears the mark. A thing can remember where it is right now ("hotel desk"), so leaving a place doesn't mean leaving it behind.
+- **Lost and found.** Mark a belonging as lost from its details; it stays easy to find in the list, and *Found it* restores its previous state. A bag is a real belonging and can itself go in another bag. Details distinguish a saved place, a person holding it and its exact spot.
 - **The sweep** goes through belongings one at a time: packing, leaving a place, packing for home, unpacking.
 - **The last day** shows one quiet list of what's still open (things to pack for home, money to pay, open to-dos) and says so when nothing is left.
 - **Your things** is the permanent list of what you own. Starred things join every new journey; a journey can also start as a copy of an earlier one.

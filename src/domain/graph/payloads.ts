@@ -4,6 +4,7 @@ import { carriedState, count, timeZone, webUrl } from "./record-values";
 import { amount, currency, day, daySpan, moneyValue, position } from "./values";
 import type { Kind } from "./schema";
 import { intentData, momentData, noteData } from "./temporal-payloads";
+import { trailData } from "./trail";
 import { clockTime, reminder } from "./time";
 
 const name = (value: unknown) => text(value, "name", 500);
@@ -38,7 +39,7 @@ function journeyData(value: unknown) {
     const rates = list(fields["rates"], exchangeRate, 256);
     if (rates.some((rate) => rate.currency === home) || new Set(rates.map((rate) => rate.currency)).size !== rates.length) throw new ContractError("A journey needs distinct foreign exchange rates.");
     return Object.freeze({
-        name: name(fields["name"]), dates: daySpan(fields["dates"]), zone: timeZone(fields["zone"]),
+        name: name(fields["name"]), ...optional("dates", fields["dates"], daySpan), zone: timeZone(fields["zone"]),
         stay: member(fields["stay"], ["short", "long"], "stay"), currency: home,
         rates: Object.freeze([...rates].sort((a, b) => a.currency < b.currency ? -1 : a.currency > b.currency ? 1 : 0)),
         ...optional("landscape", fields["landscape"], (raw) => member(raw, ["green hills", "meadow", "alpine", "palm coast", "tea terraces", "boulder hills", "desert", "city"], "landscape")),
@@ -124,6 +125,7 @@ function documentData(value: unknown) {
 interface PayloadCodec { readonly version: number; readonly decode: (raw: unknown) => object }
 /** Deliberately partial while foundations are built. Unimplemented kinds must fail closed. */
 export const RECORD_CODECS = Object.freeze({
+    trail: Object.freeze({ version: 1, decode: trailData }),
     journey: Object.freeze({ version: 1, decode: journeyData }),
     place: Object.freeze({ version: 1, decode: placeData }),
     person: Object.freeze({ version: 1, decode: personData }),

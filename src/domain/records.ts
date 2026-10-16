@@ -44,8 +44,11 @@ export interface Trip extends TimestampedRecord {
   readonly id: TripId;
   readonly name: string;
   readonly kind: TripKind;
-  readonly startDate: ISODate;
-  readonly endDate: ISODate;
+  readonly startDate?: ISODate;
+  readonly endDate?: ISODate;
+  readonly parentId?: TripId;
+  readonly landscape?: Landscape;
+  readonly rates?: readonly { readonly currency: string; readonly numerator: number; readonly denominator: number }[];
   readonly timeZone: IanaTimeZone;
 }
 
@@ -131,6 +134,12 @@ export interface TripItem extends TimestampedRecord {
   readonly state: TripItemState;
   readonly quantity: number;
   readonly acquiredDuringTrip: boolean;
+  readonly previousState?: Exclude<TripItemState, "lost">;
+  readonly bagId?: TripItemId;
+  readonly placeId?: PlaceId;
+  readonly personId?: PersonId;
+  readonly intentIds?: readonly string[];
+  /** Display names derived from links. */
   readonly bag?: string;
   readonly location?: string;
   readonly notes?: string;

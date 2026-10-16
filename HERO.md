@@ -174,19 +174,19 @@ How many places the list holds, how it is packed and how the tier is chosen are 
 ### How the position is read and used
 
 - **Reading** (`presentation/location.ts`): once allowed, with *Use my location* on, while Ayana is on screen and a journey is under way, the browser is asked to follow the position at low power (no satellite precision; a reading up to five minutes old will do). Ayana never brings the browser's prompt up by itself: only *Allow* does.
-- **Which journey:** the one under way that is on screen; else the one under way that began last.
-- **Kept** on that journey when it has moved 250 m since the last position kept, or ten minutes have passed, or the phone's time zone has changed. The time zone is kept by its canonical name (browsers still report some by an old one: *Asia/Calcutta*).
+- **Which journey:** the innermost dated journey under way in the focused journey's family; otherwise the deepest underway journey, then the one begun last. A parent reads its active side trip's sky. An undated journey does not record. One visible tab holds the recorder Web Lock; hiding or turning location off releases it.
+- **Kept** on that journey on its first fresh reading this opening, then when it has moved 250 m since the last position kept, or ten minutes have passed, or the phone's time zone has changed. The time zone is kept by its canonical name (browsers still report some by an old one: *Asia/Calcutta*).
 - **Its sky** is drawn again when the position moves 1 km or more (sunrise moves by about a minute per 15–20 km), when the time zone changes, or when an old position becomes the phone's own again; not at every reading.
 - **The phone's, or where the journey last was:** a position seen in the last half hour is the phone's own, with exact times. An older one is *where the journey last was* (the sun card says when: *From where the journey last was, 3 h ago*), still with exact times, since it is a real position. Choosing between them is a pure function (`whereFrom`).
 - **The time zone of the sky** is the one the phone had at that position. The journey's own time zone, which its days and plans use, is not changed by a reading; it follows the place found by name with Ayana's world (stage 6).
 
 ### What is stored
 
-- **A new record per journey: its latest position** (latitude, longitude, accuracy, when). Positions cannot be computed, so they are stored. Everything else about the sky is computed from them, never stored, and backups include them.
-- **Only for a journey under way.** While you are at home before a trip, your position is not saved to it.
-- **Overlapping journeys:** if two are under way at once, the position goes to the one in focus.
-- **Later, for the map ([PLACES.md §7](PLACES.md#7-the-trail)):** a thinned trail of positions along a journey, under the same rules: only on the phone, only for a journey under way, and deleted by *Forget where journeys have been*.
-- **Naming,** settled in stage 5: the record is a journey's **whereabouts** (`TripWhereabouts`, store `tripWhereabouts`), because *place* and *location* already mean other things in Ayana (a place visited; where a thing is). It holds the latest position (latitude, longitude, accuracy, when, and the phone's time zone then; all or none) and the landscape, if chosen. It is written only while its journey exists, and goes with it.
+- **Graph trail records**, introduced by DATA phase 5: points packed into bounded chunks per journey and UTC day, with latitude/longitude, accuracy and time; the latest phone time zone is kept on the chunk. These facts are local and included in backups. Everything about the sky is computed from them.
+- **Whereabouts is a read model**, not a physical store: `TripWhereabouts` projects the last trail point and the journey's chosen landscape. `tripWhereabouts` was removed in schema 21. Reading and deleting a journey cannot leave orphan trail points.
+- **Only for a dated journey under way.** Before or after it, your position is not saved to it. Poor accuracy (over 1 km), duplicate and out-of-order observations are rejected.
+- **Privacy:** *Forget where journeys have been* clears positions in live data and local recovery snapshots, without clearing landscapes. The journey editor can forget one journey. A timestamp boundary rejects delayed callbacks; trail bytes never enter undo history. A previously downloaded backup remains the person's responsibility.
+- **Map drawing is later** ([PLACES.md §7](PLACES.md#7-the-trail)). The same facts will supply it; GPS does not invent Place records, atlas matches or landscape classifications.
 
 ### Honest limits
 
@@ -1002,14 +1002,14 @@ The prototype has done its job: the look is chosen (round 14, §17). The hero is
 2. **The hero.** *Built (rounds 18 and 19), within the app's performance budgets: `src/presentation/hero/` (colour, scene, sky, bow, land with towns and cities, life with rain and snow, the sun and moon, the controller), drawn on the journey page and as Home's card, with imagined lands and seasons, recomputed each minute, still with reduced motion, and paused out of sight. `qa/hero-studies.mjs` draws the prototype's places with their facts given by hand, to compare with `prototypes/reference/`.* Rebuilt in the app's own code as separate pieces (§16): the sky, the sun and moon, the bow, the land, cities, seasons with their rain and snow, the prototype's life, the sky of memories. Built cheap from the start: still parts drawn once, only what moves updated each minute, paused off screen, reduced motion respected. The land uses the imagined lands until real data exists, so nothing is ever wrong. The Home card at about 260 px. Performance measured with the app's slowed-CPU budgets, and the numbers reported.
 3. **Motion and touch.** *Built (round 19), with the simpler sky as a choice in Settings (§13).* The opening, the fold into the slim card, the sun and moon cards, markers that open days and weeks, shooting stars, the rest of the calendar of life, the moon names setting, and keyboard and screen reader access in full (round 14).
 4. **Memories and long journeys.** *Built (round 20).* The constellation from real journal entries, weekly and monthly grouping, the one-time hint, and the moon of the last night.
-5. **Location.** *Built (round 22).* The one-time ask, each journey's latest position, Settings → Location in every state (§5), and the landscape override.
+5. **Location.** *Built (round 22); persistence moved in DATA phase 5.* The one-time ask, each journey's latest trail point, Settings → Location in every state (§5), and the landscape override on the journey. Trail facts, recorder ownership and local recovery erasure now follow DATA §2.8.
 6. **Ayana's world, first version** ([PLACES.md §10](PLACES.md#10-order-of-work)): the land facts at 5 km, the place list and the zone cities, with their size budgets. The hero then gets real land, real seasons with their rain and snow, and properly dense cities, everywhere on Earth, and finds a journey's place by its name before arrival.
 7. **Finish.** A last pass on the hero's speed and responsiveness, on both looks: opening a page, a tap, a minute's redraw, scrolling the fold, and the moving sky, measured on the slowed CPU and on real phones, and refined until each sits with a margin under its budget (merging the overlapping city buildings is the known next step, round 18). The readability sweep, every view in round 14's list checked, reference screenshots, performance and size budgets, and the guide, README, ARCHITECTURE, STYLE and this page describing what was built. Then **the prototype is retired**: `prototypes/` is deleted, and this page keeps the record.
 
 Seasons, with their rain and snow, are built in stage 2 from the climate type, and become real for each place in stage 6. Stages 1 to 4 give the whole experience with imagined lands; stages 5 and 6 make the land and its cities real.
 
 **Later:**
-- **The map, the trail, geotags, people and places:** designed in [PLACES.md](PLACES.md), built after the hero, on the same file.
+- **The map, trail drawing, geotags, people and places:** designed in [PLACES.md](PLACES.md), built after the hero, on the same file. Trail persistence already landed in DATA phase 5.
 - **1 km regions and the region map:** much later, a refinement needing Ayana's own hosting and caching ([PLACES.md §9](PLACES.md#9-much-later-1-km-regions-and-the-region-map)).
 - **A full PWA:** manifest and service worker, a separate piece of work.
 - **Geotagging:** where a note was written, where money was spent ([PLACES.md §8](PLACES.md#8-geotags-people-and-places)).

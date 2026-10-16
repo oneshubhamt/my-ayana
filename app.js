@@ -37,6 +37,8 @@
     graph: Object.freeze({ records: "records", links: "links", settings: "settings", events: "events" }),
     installation: "@installation",
     writeLock: "ayana.graph.write",
+    trailLock: "ayana.trail.recorder",
+    recoveryLock: "ayana.recovery",
     channel: "ayana.database",
     healthPrefix: "foundation-health:",
     local: Object.freeze({
@@ -171,71 +173,43 @@
     bytes[8] = 128 | bytes[8] & 63;
     return spelling(bytes);
   }
-
-  // src/domain/graph/clocks.ts
-  var MAX_CLOCK_COUNTER = 4294967295;
-  function changeStamp(value) {
-    const fields = object(value, ["wall", "counter", "device"]);
-    const counter = integer(fields["counter"], "clock counter");
-    if (counter > MAX_CLOCK_COUNTER) throw new ContractError("Clock counter is out of range.");
-    return Object.freeze({ wall: clockWall(fields["wall"]), counter, device: deviceId(fields["device"]) });
-  }
-  function compareStamps(left, right) {
-    const a = changeStamp(left), b = changeStamp(right);
-    return a.wall !== b.wall ? a.wall < b.wall ? -1 : 1 : a.counter !== b.counter ? a.counter < b.counter ? -1 : 1 : a.device < b.device ? -1 : a.device > b.device ? 1 : 0;
-  }
-  function tickClock(device, now2, previous, received) {
-    const actor = deviceId(device), physical = clockWall(now2);
-    const local = previous === void 0 ? void 0 : changeStamp(previous);
-    const remote = received === void 0 ? void 0 : changeStamp(received);
-    if (local && local.device !== actor) throw new ContractError("The local clock belongs to a different device.");
-    let wall = Math.max(physical, local?.wall ?? 0, remote?.wall ?? 0);
-    const counters = [local, remote].filter((stamp) => stamp?.wall === wall).map((stamp) => stamp.counter);
-    let counter = counters.length ? Math.max(...counters) + 1 : 0;
-    if (counter > MAX_CLOCK_COUNTER) {
-      wall += 1;
-      counter = 0;
+  function nameText(value) {
+    if (typeof value !== "string" || value.length > 16384) throw new ContractError("Invalid UUID name.");
+    for (const character of value) {
+      const point = character.codePointAt(0);
+      if (point >= 55296 && point <= 57343) throw new ContractError("A UUID name must be valid Unicode.");
     }
-    return changeStamp({ wall, counter, device: actor });
+    return value;
   }
-  var MAX_REVISION_DEVICES = 256;
-  function revision(value) {
-    const entries = list(value, (raw) => {
-      const fields = object(raw, ["device", "sequence"]);
-      return Object.freeze({ device: deviceId(fields["device"]), sequence: integer(fields["sequence"], "revision sequence", 1) });
-    }, MAX_REVISION_DEVICES);
-    if (new Set(entries.map((entry) => entry.device)).size !== entries.length) throw new ContractError("Duplicate revision device.");
-    return Object.freeze([...entries].sort((a, b) => a.device < b.device ? -1 : a.device > b.device ? 1 : 0));
+  async function uuid5(namespace, name2) {
+    const hex2 = uuid(namespace).replace(/-/g, "");
+    const encoded = new TextEncoder().encode(nameText(name2));
+    const input = new Uint8Array(16 + encoded.length);
+    for (let index = 0; index < 16; index += 1) input[index] = Number.parseInt(hex2.slice(index * 2, index * 2 + 2), 16);
+    input.set(encoded, 16);
+    const bytes = new Uint8Array(await crypto.subtle.digest("SHA-1", input)).slice(0, 16);
+    bytes[6] = 80 | bytes[6] & 15;
+    bytes[8] = 128 | bytes[8] & 63;
+    return spelling(bytes);
   }
-  function joinRevisions(left, right) {
-    const entries = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
-    for (const entry of revision(right)) entries.set(entry.device, Math.max(entries.get(entry.device) ?? 0, entry.sequence));
-    return revision([...entries].map(([device, sequence2]) => ({ device, sequence: sequence2 })));
-  }
-  function advanceRevision(context, device) {
-    const actor = deviceId(device), checked = revision(context);
-    const sequence2 = (checked.find((entry) => entry.device === actor)?.sequence ?? 0) + 1;
-    return joinRevisions(checked, revision([{ device: actor, sequence: sequence2 }]));
-  }
-  function revisionRelation(left, right) {
-    const a = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
-    const b = new Map(revision(right).map((entry) => [entry.device, entry.sequence]));
-    let less = false, more = false;
-    for (const device of /* @__PURE__ */ new Set([...a.keys(), ...b.keys()])) {
-      less || (less = (a.get(device) ?? 0) < (b.get(device) ?? 0));
-      more || (more = (a.get(device) ?? 0) > (b.get(device) ?? 0));
-    }
-    return less && more ? "concurrent" : less ? "before" : more ? "after" : "equal";
+  function semanticId(namespace, parts2) {
+    const checked = list(parts2, nameText, 16);
+    if (!checked[0]?.trim()) throw new ContractError("Semantic identity needs a purpose.");
+    return uuid5(namespace, JSON.stringify(["ayana.semantic-id", 1, ...checked]));
   }
 
   // src/domain/graph/record-values.ts
+  var knownZones = /* @__PURE__ */ new Set();
   function timeZone(value) {
     if (typeof value !== "string" || value.length > 100 || !/^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)*$/.test(value)) throw new ContractError("Invalid named time zone.");
+    if (knownZones.has(value)) return value;
     try {
       new Intl.DateTimeFormat("en", { timeZone: value }).format(0);
     } catch {
       throw new ContractError("Unknown time zone.");
     }
+    if (knownZones.size >= 128) knownZones.delete(knownZones.values().next().value);
+    knownZones.add(value);
     return value;
   }
   function recordedInstant(value) {
@@ -352,6 +326,108 @@
     const known = amount(fields["amount"]);
     if (known.minor === 0) throw new ContractError("A sum must be positive.");
     return Object.freeze({ state, direction, amount: known });
+  }
+
+  // src/domain/graph/trail.ts
+  var TRAIL_POINTS_PER_CHUNK = 1024;
+  var TRAIL_CHUNKS_PER_DAY = 8;
+  function unpackTrail(date, packed) {
+    day(date);
+    if (packed.length > Math.ceil(TRAIL_POINTS_PER_CHUNK * 16 / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(packed)) throw new ContractError("Invalid packed trail.");
+    const bytes = Uint8Array.from(atob(packed), (character) => character.charCodeAt(0));
+    if (bytes.length % 16 || btoa(String.fromCharCode(...bytes)) !== packed) throw new ContractError("Invalid trail bytes.");
+    const view3 = new DataView(bytes.buffer), midnight = Date.parse(`${date}T00:00:00Z`), points = [];
+    let previous = -1;
+    for (let offset = 0; offset < bytes.length; offset += 16) {
+      const time = view3.getUint32(offset), latitude = view3.getInt32(offset + 4) / 1e5, longitude = view3.getInt32(offset + 8) / 1e5, accuracy = view3.getUint32(offset + 12);
+      if (time >= 864e5 || time <= previous || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy > 1e6) throw new ContractError("Invalid or unordered trail point.");
+      points.push(Object.freeze({ milliseconds: midnight + time, latitude, longitude, accuracy }));
+      previous = time;
+    }
+    return Object.freeze(points);
+  }
+  function packTrail(date, points) {
+    day(date);
+    if (points.length > TRAIL_POINTS_PER_CHUNK) throw new ContractError("This trail chunk is full.");
+    const midnight = Date.parse(`${date}T00:00:00Z`), bytes = new Uint8Array(points.length * 16), view3 = new DataView(bytes.buffer);
+    points.forEach((point, index) => {
+      if (![point.milliseconds, point.latitude, point.longitude, point.accuracy].every(Number.isFinite) || !Number.isSafeInteger(point.milliseconds) || Math.abs(point.latitude) > 90 || Math.abs(point.longitude) > 180 || point.accuracy < 0 || point.accuracy > 1e6 || point.milliseconds < midnight || point.milliseconds >= midnight + 864e5) throw new ContractError("Invalid trail point.");
+      view3.setUint32(index * 16, point.milliseconds - midnight);
+      view3.setInt32(index * 16 + 4, Math.round(point.latitude * 1e5));
+      view3.setInt32(index * 16 + 8, Math.round(point.longitude * 1e5));
+      view3.setUint32(index * 16 + 12, Math.round(point.accuracy));
+    });
+    const packed = btoa(String.fromCharCode(...bytes));
+    unpackTrail(date, packed);
+    return packed;
+  }
+  function trailData(value) {
+    const fields = object(value, ["day", "part", "points", "zone", "forgottenThrough"]), date = day(fields["day"]), part = integer(fields["part"], "trail part");
+    if (part >= TRAIL_CHUNKS_PER_DAY) throw new ContractError("Too many trail chunks in one day.");
+    const points = fields["points"] === "" ? "" : text(fields["points"], "packed trail", 22e3), decoded = unpackTrail(date, points);
+    const forgottenThrough = fields["forgottenThrough"] === void 0 ? void 0 : integer(fields["forgottenThrough"], "forgotten trail boundary", -621355968e5);
+    if (forgottenThrough !== void 0 && decoded.some((point) => point.milliseconds <= forgottenThrough)) throw new ContractError("A forgotten point cannot return.");
+    return Object.freeze({ day: date, part, points, zone: timeZone(fields["zone"]), ...forgottenThrough === void 0 ? {} : { forgottenThrough } });
+  }
+  async function checkTrailIdentity(record) {
+    const data = trailData(record.data), owner = recordId(record.owner);
+    if (record.id !== await semanticId(owner, ["trail", data.day, String(data.part)])) throw new ContractError("The trail has an invalid journey/day identity.");
+  }
+
+  // src/domain/graph/clocks.ts
+  var MAX_CLOCK_COUNTER = 4294967295;
+  function changeStamp(value) {
+    const fields = object(value, ["wall", "counter", "device"]);
+    const counter = integer(fields["counter"], "clock counter");
+    if (counter > MAX_CLOCK_COUNTER) throw new ContractError("Clock counter is out of range.");
+    return Object.freeze({ wall: clockWall(fields["wall"]), counter, device: deviceId(fields["device"]) });
+  }
+  function compareStamps(left, right) {
+    const a = changeStamp(left), b = changeStamp(right);
+    return a.wall !== b.wall ? a.wall < b.wall ? -1 : 1 : a.counter !== b.counter ? a.counter < b.counter ? -1 : 1 : a.device < b.device ? -1 : a.device > b.device ? 1 : 0;
+  }
+  function tickClock(device, now2, previous, received) {
+    const actor = deviceId(device), physical = clockWall(now2);
+    const local = previous === void 0 ? void 0 : changeStamp(previous);
+    const remote = received === void 0 ? void 0 : changeStamp(received);
+    if (local && local.device !== actor) throw new ContractError("The local clock belongs to a different device.");
+    let wall = Math.max(physical, local?.wall ?? 0, remote?.wall ?? 0);
+    const counters = [local, remote].filter((stamp) => stamp?.wall === wall).map((stamp) => stamp.counter);
+    let counter = counters.length ? Math.max(...counters) + 1 : 0;
+    if (counter > MAX_CLOCK_COUNTER) {
+      wall += 1;
+      counter = 0;
+    }
+    return changeStamp({ wall, counter, device: actor });
+  }
+  var MAX_REVISION_DEVICES = 256;
+  function revision(value) {
+    const entries = list(value, (raw) => {
+      const fields = object(raw, ["device", "sequence"]);
+      return Object.freeze({ device: deviceId(fields["device"]), sequence: integer(fields["sequence"], "revision sequence", 1) });
+    }, MAX_REVISION_DEVICES);
+    if (new Set(entries.map((entry) => entry.device)).size !== entries.length) throw new ContractError("Duplicate revision device.");
+    return Object.freeze([...entries].sort((a, b) => a.device < b.device ? -1 : a.device > b.device ? 1 : 0));
+  }
+  function joinRevisions(left, right) {
+    const entries = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
+    for (const entry of revision(right)) entries.set(entry.device, Math.max(entries.get(entry.device) ?? 0, entry.sequence));
+    return revision([...entries].map(([device, sequence2]) => ({ device, sequence: sequence2 })));
+  }
+  function advanceRevision(context, device) {
+    const actor = deviceId(device), checked = revision(context);
+    const sequence2 = (checked.find((entry) => entry.device === actor)?.sequence ?? 0) + 1;
+    return joinRevisions(checked, revision([{ device: actor, sequence: sequence2 }]));
+  }
+  function revisionRelation(left, right) {
+    const a = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
+    const b = new Map(revision(right).map((entry) => [entry.device, entry.sequence]));
+    let less = false, more = false;
+    for (const device of /* @__PURE__ */ new Set([...a.keys(), ...b.keys()])) {
+      less || (less = (a.get(device) ?? 0) < (b.get(device) ?? 0));
+      more || (more = (a.get(device) ?? 0) > (b.get(device) ?? 0));
+    }
+    return less && more ? "concurrent" : less ? "before" : more ? "after" : "equal";
   }
 
   // src/domain/graph/time.ts
@@ -701,7 +777,7 @@
     if (rates.some((rate) => rate.currency === home) || new Set(rates.map((rate) => rate.currency)).size !== rates.length) throw new ContractError("A journey needs distinct foreign exchange rates.");
     return Object.freeze({
       name: name(fields["name"]),
-      dates: daySpan(fields["dates"]),
+      ...optional("dates", fields["dates"], daySpan),
       zone: timeZone(fields["zone"]),
       stay: member(fields["stay"], ["short", "long"], "stay"),
       currency: home,
@@ -793,6 +869,7 @@
     });
   }
   var RECORD_CODECS = Object.freeze({
+    trail: Object.freeze({ version: 1, decode: trailData }),
     journey: Object.freeze({ version: 1, decode: journeyData }),
     place: Object.freeze({ version: 1, decode: placeData }),
     person: Object.freeze({ version: 1, decode: personData }),
@@ -1035,6 +1112,7 @@
     if (stamp.wall < createdAt.milliseconds) throw new ContractError("A change stamp precedes record creation.");
     if (!causal2.some((entry) => entry.device === stamp.device)) throw new ContractError("The writer is missing from the causal revision.");
     const data = codec.decode(fields["data"]);
+    if (supported === "trail" && id2[14] !== "5") throw new ContractError("A trail needs a semantic UUIDv5 identity.");
     if (supported === "budget" && !owner.owner && !("span" in data)) throw new ContractError("A budget outside a journey needs a span.");
     return Object.freeze({
       schema: GRAPH_SCHEMA_VERSION,
@@ -1063,7 +1141,13 @@
     }, 5e5);
     const checked = topology({ nodes: records2.map(graphNode), links });
     const byId = new Map(records2.map((record) => [record.id, record]));
+    const trailDays = /* @__PURE__ */ new Set();
     for (const record of records2) {
+      if (record.kind === "trail") {
+        const key3 = JSON.stringify([record.owner, record.data.day, record.data.part]);
+        if (trailDays.has(key3)) throw new ContractError("Duplicate trail day chunk.");
+        trailDays.add(key3);
+      }
       if (record.kind === "intent") {
         const owner = record.owner ? byId.get(record.owner) : void 0;
         validateIntentContext(record.data, owner?.kind === "journey" ? owner.data : void 0);
@@ -1167,7 +1251,7 @@
   }
 
   // src/data/library-model.ts
-  var LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings];
+  var LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts];
   var isLibraryCollection = (name2) => LIBRARY_COLLECTIONS.includes(name2);
   var libraryName = (name2) => name2.trim().replace(/\s+/g, " ").toLocaleLowerCase();
   var idAs = (id2) => id2;
@@ -1179,12 +1263,17 @@
   function projectLibrary(snapshot) {
     const records2 = snapshot.records.filter(isLive), links = snapshot.links.filter((link2) => !link2.deleted);
     const byId = new Map(records2.map((record) => [record.id, record]));
+    const tripItems = [], tripWhereabouts = [];
+    const target = (id2, role) => links.find((link2) => link2.from === id2 && link2.role === role)?.to;
     const trips = [], items = [], people = [], documents = [], places = [], expenseCategories = [], tripMoneySettings = [];
     for (const record of records2) {
       const base = metadata(record);
       switch (record.kind) {
         case "journey": {
-          trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", startDate: idAs(record.data.dates.first), endDate: idAs(record.data.dates.last), timeZone: idAs(record.data.zone) });
+          trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", ...record.data.dates ? { startDate: idAs(record.data.dates.first), endDate: idAs(record.data.dates.last) } : {}, timeZone: idAs(record.data.zone), ...optional2("parentId", target(record.id, "in")), ...optional2("landscape", record.data.landscape), rates: record.data.rates });
+          const trails = records2.filter((row) => row.kind === "trail" && row.owner === record.id);
+          const latest = trails.flatMap((row) => unpackTrail(row.data.day, row.data.points).slice(-1).map((point) => ({ point, zone: row.data.zone }))).sort((a, b) => b.point.milliseconds - a.point.milliseconds)[0];
+          if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional2("landscape", record.data.landscape), ...latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: new Date(latest.point.milliseconds).toISOString(), timeZone: idAs(latest.zone) } : {} });
           const budget = overallBudget(records2, links, record.id);
           tripMoneySettings.push({
             ...base,
@@ -1208,6 +1297,31 @@
           });
           break;
         }
+        case "carried": {
+          const bagId = target(record.id, "in"), bag = bagId && byId.get(recordId(bagId)), thing2 = bag && bag.kind === "carried" ? byId.get(bag.data.thing) : void 0;
+          const state = (value) => value === "packed-for-home" ? "return-packed" : value;
+          tripItems.push({
+            ...base,
+            id: idAs(record.id),
+            tripId: idAs(record.owner),
+            itemId: idAs(record.data.thing),
+            state: state(record.data.condition.state),
+            quantity: record.data.quantity,
+            acquiredDuringTrip: record.data.acquired,
+            ...record.data.condition.state === "lost" ? { previousState: state(record.data.condition.previous) } : {},
+            ...optional2("bagId", bagId),
+            ...thing2?.kind === "thing" ? { bag: thing2.data.name } : {},
+            ...optional2("placeId", target(record.id, "at")),
+            ...optional2("personId", target(record.id, "with")),
+            intentIds: links.filter((link2) => link2.from === record.id && link2.role === "for").map((link2) => link2.to),
+            ...optional2("location", record.data.spot),
+            ...optional2("notes", record.data.notes),
+            ...optional2("position", record.data.order),
+            ...record.data.maybe ? { maybe: true } : {},
+            ...record.data.toGet ? { toGet: true } : {}
+          });
+          break;
+        }
         case "person": {
           const first = (kind) => record.data.contacts.find((contact2) => contact2.kind === kind)?.value;
           people.push({ ...base, id: idAs(record.id), name: record.data.name, ...optional2("phone", first("phone")), ...optional2("email", first("email")), ...optional2("socialLink", first("link")), ...optional2("otherContact", first("other")), ...optional2("notes", record.data.notes) });
@@ -1226,22 +1340,49 @@
         }
       }
     }
-    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings });
+    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings, tripItems, tripWhereabouts });
   }
   function libraryAction(snapshot, operations) {
     const live = snapshot.records.filter(isLive), byId = new Map(live.map((record) => [record.id, record]));
     const put = /* @__PURE__ */ new Map(), remove = /* @__PURE__ */ new Set(), expect = /* @__PURE__ */ new Map();
     const putLinks = [];
+    const removeLinks = [], transitions = [];
+    const relationship = (from, role, targets) => {
+      for (const link2 of snapshot.links) if (!link2.deleted && link2.from === from && link2.role === role && !targets.includes(link2.to)) removeLinks.push({ from, role, to: link2.to });
+      for (const to of targets) putLinks.push({ from, role, to: recordId(to) });
+    };
     const groups2 = new Map(live.filter((record) => record.kind === "group").map((record) => [libraryName(record.data.name), { id: record.id, name: record.data.name }]));
     const save = (id2, kind, data, revision2, owner) => {
       expect.set(id2, revision2 ?? null);
       put.set(id2, { id: id2, kind, data, inbox: byId.get(id2)?.inbox ?? false, ...owner ? { owner } : {} });
     };
+    const orders = /* @__PURE__ */ new Map();
+    for (const row of live) if (row.kind === "carried") orders.set(row.owner, Math.max(orders.get(row.owner) ?? -1, row.data.order ?? -1));
+    const orderFor = (owner) => {
+      const next = (orders.get(owner) ?? -1) + 1;
+      orders.set(owner, next);
+      return next;
+    };
+    const bagFor = (item) => {
+      if (item.bagId) return item.bagId;
+      if (!item.bag?.trim()) return void 0;
+      const key3 = libraryName(item.bag), drafts = [...put.values()];
+      const thing2 = [...live, ...drafts].find((row) => row.kind === "thing" && "name" in row.data && typeof row.data.name === "string" && libraryName(row.data.name) === key3);
+      const thingId = thing2?.id ?? uuid7(), owner = recordId(item.tripId);
+      if (!thing2) save(thingId, "thing", { name: item.bag.trim(), aliases: [], essential: false, quantity: 1 }, void 0);
+      const scheduled = operations.find((operation) => operation.kind === "put" && operation.storeName === LEGACY_STORES.tripItems && "itemId" in operation.record && operation.record.itemId === String(thingId) && operation.record.tripId === item.tripId);
+      if (scheduled?.kind === "put" && "id" in scheduled.record) return scheduled.record.id;
+      const carried = [...live, ...drafts].find((row) => row.kind === "carried" && row.owner === owner && "thing" in row.data && row.data.thing === thingId);
+      if (carried) return carried.id;
+      const id2 = uuid7();
+      save(id2, "carried", { thing: thingId, condition: { state: "need" }, quantity: 1, maybe: false, toGet: false, acquired: false, order: orderFor(owner) }, void 0, owner);
+      return id2;
+    };
     for (const operation of operations) {
       if (operation.kind === "delete") {
-        if (operation.storeName === LEGACY_STORES.tripMoneySettings) throw new ContractError("Journey money settings cannot be deleted independently of their journey.");
+        if (operation.storeName === LEGACY_STORES.tripMoneySettings || operation.storeName === LEGACY_STORES.tripWhereabouts) throw new ContractError("Journey money settings cannot be deleted independently of their journey.");
         const id3 = recordId(operation.key), previous2 = byId.get(id3);
-        const kind = { trips: "journey", items: "thing", people: "person", places: "place", documents: "document", expenseCategories: "category" }[operation.storeName];
+        const kind = { trips: "journey", items: "thing", people: "person", places: "place", documents: "document", expenseCategories: "category", tripItems: "carried" }[operation.storeName];
         if (previous2 && previous2.kind !== kind) throw new ContractError("The record does not belong to this library collection.");
         if (previous2) {
           remove.add(id3);
@@ -1249,6 +1390,7 @@
         }
         continue;
       }
+      if (operation.storeName === LEGACY_STORES.tripWhereabouts) throw new ContractError("Whereabouts is a read model; append to the trail instead.");
       const value = operation.record;
       if (operation.storeName === LEGACY_STORES.tripMoneySettings) {
         const settings2 = value, owner = recordId(settings2.tripId), journey2 = byId.get(owner);
@@ -1271,7 +1413,21 @@
       switch (operation.storeName) {
         case LEGACY_STORES.trips: {
           const trip = value;
-          save(id2, "journey", { ...previous?.kind === "journey" ? previous.data : { rates: [], currency: snapshot.settings.find((row) => row.key === "defaultCurrency")?.value ?? "INR" }, name: trip.name, dates: { first: trip.startDate, last: trip.endDate }, zone: trip.timeZone, stay: trip.kind === "extended" ? "long" : "short" }, trip.revision);
+          save(id2, "journey", { ...previous?.kind === "journey" ? previous.data : { rates: [], currency: snapshot.settings.find((row) => row.key === "defaultCurrency")?.value ?? "INR" }, name: trip.name, dates: trip.startDate && trip.endDate ? { first: trip.startDate, last: trip.endDate } : void 0, zone: trip.timeZone, stay: trip.kind === "extended" ? "long" : "short", landscape: trip.landscape, ...trip.rates ? { rates: trip.rates } : {} }, trip.revision);
+          relationship(id2, "in", trip.parentId ? [trip.parentId] : []);
+          break;
+        }
+        case LEGACY_STORES.tripItems: {
+          const item = value, state = (value2) => value2 === "return-packed" ? "packed-for-home" : value2;
+          const old = previous?.kind === "carried" ? previous : void 0;
+          const condition = item.state === "lost" ? { state: "lost", previous: old?.data.condition.state === "lost" ? old.data.condition.previous : state(old?.data.condition.state ?? item.previousState ?? "need") } : { state: state(item.state) };
+          save(id2, "carried", { thing: item.itemId, condition, quantity: item.quantity, maybe: item.maybe === true, toGet: item.toGet === true, acquired: item.acquiredDuringTrip, ...optional2("spot", item.location), ...optional2("notes", item.notes), order: item.position ?? old?.data.order ?? orderFor(item.tripId) }, item.revision, recordId(item.tripId));
+          if (old && JSON.stringify(old.data.condition) !== JSON.stringify(condition)) transitions.push(id2);
+          const bag = bagFor(item);
+          relationship(id2, "in", bag ? [bag] : []);
+          relationship(id2, "at", item.placeId ? [item.placeId] : []);
+          relationship(id2, "with", item.personId ? [item.personId] : []);
+          relationship(id2, "for", item.intentIds ?? []);
           break;
         }
         case LEGACY_STORES.items: {
@@ -1319,12 +1475,12 @@
         }
       }
     }
-    return { put: [...put.values()], remove: [...remove], expect: [...expect].map(([id2, revision2]) => ({ id: id2, revision: revision2 })), putLinks };
+    return { put: [...put.values()], remove: [...remove], expect: [...expect].map(([id2, revision2]) => ({ id: id2, revision: revision2 })), putLinks, removeLinks, transitions };
   }
 
   // src/data/schema.ts
   var DATABASE_NAME = STORAGE.database;
-  var DATABASE_VERSION = 20;
+  var DATABASE_VERSION = 21;
   var DATA_LIMITS = Object.freeze({
     moneyAmount: 1e12,
     tripItemQuantity: 9999
@@ -1351,14 +1507,6 @@
         { name: "byHabitAndDate", keyPath: ["habitId", "date"], options: { unique: true } }
       ]
     },
-    {
-      name: STORES.tripItems,
-      options: { keyPath: "id" },
-      indexes: [
-        { name: "byTripId", keyPath: "tripId" },
-        { name: "byTripAndItem", keyPath: ["tripId", "itemId"], options: { unique: true } }
-      ]
-    },
     { name: STORES.encounters, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
     { name: STORES.itineraryEvents, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
     { name: STORES.journalEntries, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
@@ -1370,7 +1518,6 @@
         { name: "byPlaceId", keyPath: "placeId" }
       ]
     },
-    { name: STORES.tripWhereabouts, options: { keyPath: "tripId" } },
     {
       name: STORES.categoryBudgets,
       options: { keyPath: "id" },
@@ -1730,14 +1877,26 @@
   }
   function stateMove(before, after, transition2, retype) {
     if (before.kind !== after.kind) {
+      if (before.kind === "trail" || after.kind === "trail") throw new ContractError("Trail observations cannot be retyped.");
       if (!retype) throw new ContractError("Changing kind requires an explicit retype action.");
       return;
     }
     if (retype) throw new ContractError("A retype action must change kind.");
+    if (before.kind === "journey" && after.kind === "journey" && before.data.currency !== after.data.currency && before.data.rates.length) {
+      throw new ContractError("Clear this journey's exchange rates before changing its home currency.");
+    }
     if (before.kind === "carried" && after.kind === "carried" && !same(before.data.condition, after.data.condition)) {
       if (!transition2) throw new ContractError("Packing state changes require an explicit transition.");
       const from = before.data.condition, to = after.data.condition;
       if (from.state === "lost" ? to.state !== from.previous : to.state === "lost" && to.previous !== from.state) throw new ContractError("Losing retains the previous state; finding restores it.");
+    }
+    if (before.kind === "trail" && after.kind === "trail") {
+      const old = before.data, next = after.data;
+      if (before.owner !== after.owner || old.day !== next.day || old.part !== next.part) throw new ContractError("A trail keeps its journey and day identity.");
+      const previous = unpackTrail(old.day, old.points), points = unpackTrail(next.day, next.points);
+      if (transition2) {
+        if (next.points !== "" || next.forgottenThrough === void 0 || next.forgottenThrough < Math.max(old.forgottenThrough ?? -Infinity, ...previous.map((point) => point.milliseconds))) throw new ContractError("Forgetting must erase the entire chunk and retain its boundary.");
+      } else if (next.forgottenThrough !== old.forgottenThrough || !same(points.slice(0, previous.length), previous)) throw new ContractError("Trail points can only be appended.");
     }
     if (before.kind === "intent" && after.kind === "intent" && !same(before.data.status, after.data.status)) {
       if (!transition2) throw new ContractError("Intent state changes require an explicit transition.");
@@ -1942,7 +2101,7 @@
   function rows(value, maximum) {
     if (value.length > maximum) throw new ContractError("The graph read exceeds its size limit.");
   }
-  function readLibrary(database, kinds, membership) {
+  function readLibrary(database, kinds, roles2) {
     const dependencies = new Set(kinds.map(dependency.kind)), records2 = [];
     let links = [];
     return read(database, (transaction, enqueue) => {
@@ -1951,9 +2110,9 @@
         records2.push(...raw.map(recordState).filter(isLive));
         rows(records2, GRAPH_READ_LIMITS.records);
       });
-      if (membership) enqueue(transaction.objectStore(GRAPH_STORES.links).index("role").getAll("in", GRAPH_READ_LIMITS.links + 1), (raw) => {
+      for (const role of roles2) enqueue(transaction.objectStore(GRAPH_STORES.links).index("role").getAll(role, GRAPH_READ_LIMITS.links + 1), (raw) => {
         rows(raw, GRAPH_READ_LIMITS.links);
-        links = raw.map(storedLink).filter((link2) => !link2.deleted);
+        links = [...links, ...raw.map(storedLink).filter((link2) => !link2.deleted)];
       });
     }, () => {
       const byId = new Map(records2.map((record) => [record.id, record]));
@@ -1961,9 +2120,9 @@
       for (const link2 of selected) {
         const source2 = byId.get(recordId(link2.from));
         if (link2.key !== linkKey(link2, source2)) throw new ContractError("A library relationship has an invalid slot.");
-        if (source2.kind === "thing" && byId.get(recordId(link2.to))?.kind !== "group") throw new ContractError("A thing's group no longer exists.");
+        if (source2.kind === "thing" && kinds.includes("group") && byId.get(recordId(link2.to))?.kind !== "group") throw new ContractError("A thing's group no longer exists.");
       }
-      if (membership) for (const id2 of byId.keys()) dependencies.add(dependency.from(id2));
+      if (roles2.length) for (const id2 of byId.keys()) dependencies.add(dependency.from(id2));
       return { value: Object.freeze({ records: sorted(records2, (record) => record.id), links: sorted(selected, (link2) => link2.key) }), dependencies };
     });
   }
@@ -2176,9 +2335,9 @@
       return entry.promise;
     }
     collection(name2) {
-      const kinds = { items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"] };
+      const kinds = { items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], tripItems: ["carried", "thing"], tripWhereabouts: ["journey", "trail"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"] };
       return this.remembered(`collection:${name2}`, async (database) => {
-        const result = await readLibrary(database, kinds[name2], name2 === "items" || name2 === "tripMoneySettings");
+        const result = await readLibrary(database, kinds[name2], name2 === "tripItems" ? ["in", "at", "with", "for"] : name2 === "items" || name2 === "tripMoneySettings" || name2 === "trips" ? ["in"] : []);
         const value = Object.freeze(projectLibrary(result.value)[name2].map((record) => Object.freeze(record)));
         return { value, dependencies: result.dependencies };
       });
@@ -2238,11 +2397,36 @@
         dependencies: new Set(SETTING_KEYS.map(dependency.setting))
       }));
     }
+    /** Privacy erasure is one transaction even for more days than a normal command's batch limit. */
+    async forgetTrails(owner) {
+      let count2 = 0;
+      await this.write((snapshot, context) => {
+        const trails = snapshot.records.filter((row) => isLive(row) && row.kind === "trail" && (!owner || row.owner === owner) && row.data.points !== "");
+        if (!trails.length) return { snapshot };
+        const owners = /* @__PURE__ */ new Set();
+        const records2 = trails.map((row) => {
+          if (!isLive(row) || row.kind !== "trail") throw new ContractError("Expected a trail.");
+          owners.add(row.owner);
+          const forgottenThrough = Math.max(Date.now(), row.data.forgottenThrough ?? 0, ...unpackTrail(row.data.day, row.data.points).map((point) => point.milliseconds));
+          return { before: row, after: graphRecord({ ...row, stamp: context.stamp, revision: advanceRevision(row.revision, context.actor.device), data: { ...row.data, points: "", forgottenThrough } }) };
+        });
+        count2 = owners.size;
+        const changed2 = new Map(records2.map((delta) => [delta.after.id, delta.after]));
+        const event = changeEvent({ id: context.id, schema: 1, stamp: context.stamp, actor: context.actor, records: records2, links: [], settings: [] });
+        return { snapshot: graphSnapshot({ ...snapshot, records: snapshot.records.map((row) => changed2.get(row.id) ?? row) }), event };
+      });
+      return count2;
+    }
     async setSetting(key3, value) {
       await this.write((snapshot, context) => planGraphAction(snapshot, { settings: [{ key: key3, value, expected: snapshot.settings.find((item) => item.key === key3)?.revision ?? null }] }, context));
     }
     async commit(action) {
       const detached = detachGraphAction(action);
+      const fields = object(detached, ["expect", "put", "remove", "putLinks", "removeLinks", "transitions", "retypes", "settings"]);
+      if (Array.isArray(fields["put"])) for (const raw of fields["put"]) {
+        const draft = object(raw, ["id", "kind", "owner", "inbox", "data"]);
+        if (draft["kind"] === "trail") await checkTrailIdentity({ id: recordId(draft["id"]), owner: recordId(draft["owner"]), data: draft["data"] });
+      }
       return this.write((snapshot, context) => planGraphAction(snapshot, detached, context));
     }
     undo(eventId) {
@@ -2268,7 +2452,13 @@
           for (const delta of next.event.records) transaction.objectStore(GRAPH_STORES.records).put(delta.after);
           for (const delta of next.event.links) transaction.objectStore(GRAPH_STORES.links).put(delta.after);
           for (const delta of next.event.settings) transaction.objectStore(GRAPH_STORES.settings).put(delta.after);
-          transaction.objectStore(GRAPH_STORES.events).add(next.event);
+          const records2 = next.event.records.filter((delta) => !(isLive(delta.after) && delta.after.kind === "trail") && !(delta.before && isLive(delta.before) && delta.before.kind === "trail"));
+          const trails = new Set(before.records.filter((row) => isLive(row) && row.kind === "trail").map((row) => row.id));
+          next.event.records.forEach((delta) => {
+            if (isLive(delta.after) && delta.after.kind === "trail") trails.add(delta.after.id);
+          });
+          const links = next.event.links.filter((delta) => !trails.has(delta.after.from) && !trails.has(delta.after.to) && !(delta.before && (trails.has(delta.before.from) || trails.has(delta.before.to))));
+          if (records2.length || links.length || next.event.settings.length) transaction.objectStore(GRAPH_STORES.events).add({ ...next.event, records: records2, links });
           transaction.objectStore(GRAPH_STORES.settings).put(installation({ ...local, clock: stamp, generation: local.generation + 1 }));
           return next;
         });
@@ -2505,30 +2695,6 @@
         );
       });
     }
-    /**
-     * Puts a record that belongs to a journey only while the journey is there, in one transaction, so it can
-     * never outlive it. Whether it was kept.
-     */
-    async putIfTripExists(storeName, record, tripId) {
-      return this.writing([storeName], async () => {
-        const database = await this.open();
-        const transaction = database.transaction([STORAGE.graph.records, storeName], "readwrite");
-        const completed = transactionCompletion(
-          transaction,
-          "IndexedDB transaction failed.",
-          "IndexedDB transaction was aborted."
-        );
-        let kept2 = false;
-        const trip = transaction.objectStore(STORAGE.graph.records).get(tripId);
-        trip.onsuccess = () => {
-          if (trip.result === void 0 || trip.result.deleted || trip.result.kind !== "journey") return;
-          transaction.objectStore(storeName).put(record);
-          kept2 = true;
-        };
-        await completed;
-        return kept2;
-      });
-    }
     async deleteRecord(storeName, key3) {
       if (isLibraryCollection(storeName) || MONEY_FEATURES.includes(storeName)) {
         await this.commitCollections([{ kind: "delete", storeName, key: key3 }]);
@@ -2678,6 +2844,49 @@
         request2.onsuccess = () => resolve(request2.result);
         request2.onerror = () => reject(request2.error ?? new Error("IndexedDB request failed."));
       });
+    }
+  };
+
+  // src/data/trails.ts
+  var TrailRepository = class {
+    constructor(database) {
+      this.database = database;
+    }
+    async points(owner) {
+      return (await this.database.graph.owned(recordId(owner), "trail")).flatMap((row) => row.kind === "trail" ? unpackTrail(row.data.day, row.data.points) : []).sort((a, b) => a.milliseconds - b.milliseconds);
+    }
+    async append(owner, point, zone) {
+      const journeyId = recordId(owner), day2 = new Date(point.milliseconds).toISOString().slice(0, 10);
+      const ids = await Promise.all(Array.from({ length: TRAIL_CHUNKS_PER_DAY }, (_, part) => semanticId(journeyId, ["trail", day2, String(part)])));
+      let kept2 = false;
+      await this.database.graph.editFeatures((snapshot) => {
+        const journey2 = snapshot.records.find((row) => isLive(row) && row.id === journeyId);
+        if (!journey2 || !isLive(journey2) || journey2.kind !== "journey" || !journey2.data.dates) return { writes: [] };
+        const localDay = clockAt({ milliseconds: point.milliseconds, zone: journey2.data.zone }).day;
+        if (localDay < journey2.data.dates.first || localDay > journey2.data.dates.last) return { writes: [] };
+        const chunks = snapshot.records.filter((row) => isLive(row) && row.kind === "trail" && row.owner === journeyId);
+        const boundary = Math.max(-Infinity, ...chunks.map((row) => row.data.forgottenThrough ?? -Infinity), ...chunks.flatMap((row) => unpackTrail(row.data.day, row.data.points).slice(-1).map((point2) => point2.milliseconds)));
+        if (point.milliseconds <= boundary) return { writes: [] };
+        const today = chunks.filter((row) => row.data.day === day2).sort((a, b) => b.data.part - a.data.part);
+        const last = today.find((row) => row.data.points !== ""), lastPoints = last ? unpackTrail(day2, last.data.points) : [];
+        const part = last ? last.data.part + (lastPoints.length === TRAIL_POINTS_PER_CHUNK ? 1 : 0) : 0;
+        if (part >= TRAIL_CHUNKS_PER_DAY) throw new ContractError("This day's trail is full.");
+        const existing = today.find((row) => row.data.part === part), points = existing ? unpackTrail(day2, existing.data.points) : [];
+        const id2 = ids[part];
+        if (existing && existing.id !== id2) throw new ContractError("The trail has an invalid day identity.");
+        kept2 = true;
+        return { writes: [], action: { expect: [{ id: id2, revision: existing?.revision ?? null }], put: [{
+          id: id2,
+          kind: "trail",
+          owner: journeyId,
+          inbox: false,
+          data: { day: day2, part, zone, points: packTrail(day2, [...existing ? points : [], point]), ...existing?.data.forgottenThrough === void 0 ? {} : { forgottenThrough: existing.data.forgottenThrough } }
+        }] } };
+      });
+      return kept2;
+    }
+    forget(owner) {
+      return this.database.graph.forgetTrails(owner === void 0 ? void 0 : recordId(owner));
     }
   };
 
@@ -2876,6 +3085,21 @@
     constructor(database) {
       super(database, STORES.tripItems);
     }
+    async relationshipChoices(tripId) {
+      const [items, carried, places, people, intents] = await Promise.all([this.database.getAll(STORES.items), this.listForTrip(tripId), this.database.getAll(STORES.places), this.database.getAll(STORES.people), this.database.graph.byKind("intent")]);
+      return {
+        bags: carried.map((row) => ({ id: row.id, name: items.find((item) => item.id === row.itemId)?.name ?? "Thing" })),
+        places,
+        people,
+        intents: intents.flatMap((row) => row.kind === "intent" && (!row.owner || row.owner === String(tripId)) ? [{ id: row.id, name: row.data.name }] : [])
+      };
+    }
+    async remove(id2) {
+      return (await this.database.commitCollections([{ kind: "delete", storeName: STORES.tripItems, key: id2 }])).event?.id;
+    }
+    async undo(id2) {
+      await this.database.graph.undo(id2);
+    }
     /** Saves new permanent items and trip items together: all or nothing. */
     /** Library items and trip items written together, with trip items removed, in one transaction. */
     saveBatch(items, tripItems, removedTripItemIds = []) {
@@ -2952,20 +3176,31 @@
       record: PersistedRecordAdapters.toPersisted(storeName, record)
     };
   }
-  var TripWhereaboutsRepository = class extends EntityRepository {
+  var TripWhereaboutsRepository = class {
     constructor(database) {
-      super(database, STORES.tripWhereabouts);
+      this.database = database;
     }
-    /** Kept only while its journey is there: a position read as the journey is deleted is let go. */
-    keep(whereabouts) {
-      return this.database.putIfTripExists(STORES.tripWhereabouts, PersistedRecordAdapters.toPersisted(STORES.tripWhereabouts, whereabouts), whereabouts.tripId);
+    get(id2) {
+      return this.database.getRecord(STORES.tripWhereabouts, id2);
     }
-    /** Several changed together (forgetting where journeys have been): all or none. */
-    replace(save, remove) {
-      return this.database.writeAtomically([
-        ...save.map((whereabouts) => persistedPut(STORES.tripWhereabouts, whereabouts)),
-        ...remove.map((tripId) => ({ kind: "delete", storeName: STORES.tripWhereabouts, key: tripId }))
-      ]);
+    list() {
+      return this.database.getAll(STORES.tripWhereabouts);
+    }
+    append(point, tripId, zone) {
+      return new TrailRepository(this.database).append(tripId, point, zone);
+    }
+    points(tripId) {
+      return new TrailRepository(this.database).points(tripId);
+    }
+    forget(tripId) {
+      return new TrailRepository(this.database).forget(tripId);
+    }
+    async landscape(tripId, landscape) {
+      await this.database.graph.editFeatures((snapshot) => {
+        const journey2 = snapshot.records.find((row) => isLive(row) && row.kind === "journey" && row.id === String(tripId));
+        if (!journey2 || !isLive(journey2) || journey2.kind !== "journey") return { writes: [] };
+        return { writes: [], action: { expect: [{ id: journey2.id, revision: journey2.revision }], put: [{ id: journey2.id, kind: "journey", inbox: journey2.inbox, data: { ...journey2.data, landscape } }] } };
+      });
     }
   };
   var TripMoneySettingsRepository = class {
@@ -3162,7 +3397,7 @@
 
   // src/data/backup.ts
   var BACKUP_FORMAT = "ayana.backup";
-  var BACKUP_FORMAT_VERSION = 3;
+  var BACKUP_FORMAT_VERSION = 4;
   var BackupContract = Object.freeze({
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION
@@ -3173,12 +3408,10 @@
     [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note", "completedAt"] },
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
-    [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe", "toGet", "position"] },
     [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote", "fromPlanId"] },
     [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone", "allDay", "endDate"] },
     [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
     [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] },
-    [STORES.tripWhereabouts]: { key: "tripId", required: ["tripId", "createdAt", "updatedAt"], optional: ["latitude", "longitude", "accuracy", "seenAt", "timeZone", "landscape"] },
     [STORES.categoryBudgets]: { key: "id", required: ["id", "tripId", "categoryId", "amount", "createdAt", "updatedAt"], optional: [] },
     [STORES.expenses]: { key: "id", required: ["id", "tripId", "amount", "occurredOn", "createdAt", "updatedAt"], optional: ["categoryId", "place", "note", "paymentMethod"] },
     [STORES.payables]: { key: "id", required: ["id", "tripId", "title", "paid", "createdAt", "updatedAt"], optional: ["amount", "categoryId", "dueDate", "notes", "expenseId"] }
@@ -3188,7 +3421,6 @@
     [STORES.corrections]: { text: 1200, kind: 20, guessed: 20 },
     [STORES.workItems]: { title: 180, note: 1200 },
     [STORES.habits]: { title: 180 },
-    [STORES.tripItems]: { bag: 100, location: 120, notes: 600 },
     [STORES.encounters]: { place: 180, context: 500, notes: 1500, followUpNote: 500 },
     [STORES.itineraryEvents]: { title: 180, location: 180, notes: 1200 },
     [STORES.journalEntries]: { content: 6e3 },
@@ -3314,10 +3546,6 @@
         errors.push(`${store}[${index}] contains unsupported field ${field}.`);
       }
     }
-    if (store === STORES.tripWhereabouts) {
-      const position2 = ["latitude", "longitude", "accuracy", "seenAt", "timeZone"].filter((field) => hasOwn2(record, field) && record[field] !== void 0);
-      if (position2.length !== 0 && position2.length !== 5) errors.push(`${store}[${index}] has part of a position.`);
-    }
     if (store === STORES.workItems) {
       if (record.kind !== "task" && ["priority", "dueAt", "note"].some((field) => hasOwn2(record, field))) {
         errors.push(`${store}[${index}] non-task work item contains task-only fields.`);
@@ -3335,6 +3563,7 @@
     } catch (error) {
       errors.push(error instanceof Error ? error.message : "Invalid graph snapshot.");
     }
+    if (graph?.events.some((event) => event.records.some((delta) => isLive(delta.after) && delta.after.kind === "trail" || delta.before && isLive(delta.before) && delta.before.kind === "trail"))) errors.push("Autonomous trail observations cannot be kept in undo history.");
     for (const key3 of Object.keys(value)) if (!["format", "formatVersion", "databaseSchemaVersion", "exportedAt", "settings", "data", "graph"].includes(key3)) errors.push(`Unsupported backup field ${key3}.`);
     if (value.format !== BACKUP_FORMAT) {
       errors.push("Backup format identifier is not recognized.");
@@ -3439,6 +3668,7 @@
     async restoreData(data, graph) {
       const checked = graphSnapshot(graph), device = uuid7();
       validateLibraryReferences(data, checked);
+      await Promise.all(checked.records.filter(isLive).filter((record) => record.kind === "trail").map(checkTrailIdentity));
       await withGraphLock(async () => {
         const database = await this.database.open();
         await snapshotTransaction(database, [...USER_STORES, ...GRAPH_STORE_NAMES], "readwrite", (_rows, transaction) => {
@@ -3729,6 +3959,7 @@
       const day2 = String(date.getDate()).padStart(2, "0");
       return `${year}-${month}-${day2}`;
     }, classifyTrip2 = function(trip, today = localIsoDate2()) {
+      if (!trip.startDate || !trip.endDate) return "unscheduled";
       if (trip.endDate < today)
         return "past";
       if (trip.startDate > today)
@@ -3958,7 +4189,7 @@
     };
   }
   function emptyPackingCounts() {
-    return { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0 };
+    return { need: 0, ready: 0, packed: 0, "with-me": 0, "return-packed": 0, home: 0, lost: 0 };
   }
   function writtenOrder(a, b) {
     const pa = a.tripItem.position;
@@ -3981,7 +4212,7 @@
       counts[tripItem.state] += 1;
     });
     const total = decided.length;
-    const notPacked = counts.need + counts.ready;
+    const notPacked = counts.need + counts.ready + counts.lost;
     const departureReady = total - notPacked;
     return {
       entries,
@@ -4145,7 +4376,7 @@
   }
   var dueBy = (task, timeZone2, cutoff) => {
     const due = taskDueDate(task, timeZone2);
-    return due !== void 0 && due <= cutoff;
+    return due !== void 0 && cutoff !== void 0 && due <= cutoff;
   };
   function reminderWindow(event) {
     const startMs = new Date(event.startsAt).getTime();
@@ -4177,17 +4408,17 @@
     const timeZone2 = trip.timeZone ?? Temporal.systemTimeZone();
     const today = Temporal.dateInTimeZone(now2, timeZone2);
     const temporal2 = Temporal.classifyTrip(trip, today);
-    const phase = temporal2 === "upcoming" ? "departure" : temporal2 === "past" ? "closure" : today === trip.endDate ? "return" : "active";
+    const phase = temporal2 === "upcoming" || temporal2 === "unscheduled" ? "departure" : temporal2 === "past" ? "closure" : today === trip.endDate ? "return" : "active";
     const preparation = selectPreparation(snapshot);
     const tasks = selectTasks(snapshot);
     const packing = selectPacking(snapshot);
     const money2 = selectMoneySummary(snapshot, now2, timeZone2);
     const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
     const packingOutstandingByPhase = {
-      departure: packing.entries.filter(inStates("need", "ready")).length,
-      active: packing.entries.filter(inStates("need", "ready", "packed")).length,
-      return: packing.entries.filter(inStates("with-me", "packed")).length,
-      closure: packing.entries.filter(inStates("packed", "with-me", "return-packed")).length
+      departure: packing.entries.filter(inStates("need", "ready", "lost")).length,
+      active: packing.entries.filter(inStates("need", "ready", "packed", "lost")).length,
+      return: packing.entries.filter(inStates("with-me", "packed", "lost")).length,
+      closure: packing.entries.filter(inStates("packed", "with-me", "return-packed", "lost")).length
     };
     const openTasks = tasks.items.filter((task) => !task.completed);
     const tasksOutstandingByPhase = {
@@ -4197,11 +4428,11 @@
       closure: openTasks.length
     };
     const payables = money2.payables.map((entry) => entry.payable);
-    const unpaidDueBy = (cutoff) => payables.filter((payable) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= cutoff).length;
+    const unpaidDueBy = (cutoff) => payables.filter((payable) => !payable.paid && Boolean(payable.dueDate) && cutoff !== void 0 && (payable.dueDate ?? "") <= cutoff).length;
     const payablesOutstandingByPhase = {
       departure: unpaidDueBy(trip.startDate),
       active: unpaidDueBy(today),
-      return: payables.filter((payable) => !payable.paid && (!payable.dueDate || payable.dueDate <= trip.endDate)).length,
+      return: payables.filter((payable) => !payable.paid && (!payable.dueDate || trip.endDate !== void 0 && payable.dueDate <= trip.endDate)).length,
       closure: payables.filter((payable) => !payable.paid).length
     };
     const habitsOutstanding = phase === "active" ? habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, true).filter((habit) => habit.due && !habit.satisfied).length : 0;
@@ -4217,7 +4448,7 @@
       if (packingOutstanding) issues.push(`${plural(packingOutstanding, "item", "items")} not departure-ready`);
       if (tasksOutstanding) issues.push(`${plural(tasksOutstanding, "task", "tasks")} due by departure`);
       if (payablesOutstanding) issues.push(`${plural(payablesOutstanding, "payment", "payments")} due by departure`);
-      const relevantTotal = preparation.items.length + packing.summary.total + tasks.items.filter((task) => dueBy(task, timeZone2, trip.startDate)).length + payables.filter((payable) => Boolean(payable.dueDate) && (payable.dueDate ?? "") <= trip.startDate).length;
+      const relevantTotal = preparation.items.length + packing.summary.total + tasks.items.filter((task) => dueBy(task, timeZone2, trip.startDate)).length + payables.filter((payable) => Boolean(payable.dueDate) && trip.startDate !== void 0 && (payable.dueDate ?? "") <= trip.startDate).length;
       status = relevantTotal === 0 ? "not-started" : issues.length === 0 ? "ready" : "needs-attention";
     } else if (phase === "active") {
       if (preparationOutstanding) issues.push(`${preparationOutstanding} unresolved preparation ${preparationOutstanding === 1 ? "item" : "items"}`);
@@ -4275,7 +4506,7 @@
     const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && new Date(entry.event.startsAt).getTime() >= now2.getTime());
     const upcomingEvents = upcoming.filter((entry) => eventDate(entry) !== today).slice(0, 4);
     const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active);
-    const packingAttention = packing.entries.filter(inStates("need", "ready", "packed"));
+    const packingAttention = packing.entries.filter(inStates("need", "ready", "packed", "lost"));
     const withMe = packing.entries.filter(inStates("with-me"));
     const activeReminders = itinerary.entries.filter((entry) => reminderIsActive(entry.event, now2)).map((entry) => {
       const window2 = reminderWindow(entry.event);
@@ -4296,8 +4527,8 @@
       context: {
         status,
         today,
-        dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1,
-        ...active ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {}
+        dayCount: trip.startDate && trip.endDate ? Temporal.dayDistance(trip.startDate, trip.endDate) + 1 : 0,
+        ...active && trip.startDate ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {}
       },
       summary: {
         taskCount: tasksOutstanding.length,
@@ -4485,6 +4716,40 @@
       thing2.note ? ` (${thing2.note.replace(/[()]/g, "")})` : "",
       thing2.maybe ? "?" : ""
     ].join("");
+  }
+
+  // src/application/journeys.ts
+  function journeyDescendants(trips, id2) {
+    const included = /* @__PURE__ */ new Set([id2]), result = [];
+    for (let size = 0; size !== included.size; ) {
+      size = included.size;
+      for (const trip of trips) if (trip.parentId && included.has(trip.parentId) && !included.has(trip.id)) {
+        included.add(trip.id);
+        result.push(trip);
+      }
+    }
+    return result;
+  }
+  function selectRecordingTrip(trips, now2, focus) {
+    const active = trips.filter((trip) => Temporal.classifyTrip(trip, Temporal.dateInTimeZone(now2, trip.timeZone)) === "active");
+    const byId = new Map(trips.map((trip) => [trip.id, trip]));
+    const depth = (trip) => {
+      let n = 0, parent = trip.parentId;
+      const seen = /* @__PURE__ */ new Set();
+      while (parent && !seen.has(parent)) {
+        seen.add(parent);
+        n++;
+        parent = byId.get(parent)?.parentId;
+      }
+      return n;
+    };
+    const order2 = (a, b) => depth(b) - depth(a) || (b.startDate ?? "").localeCompare(a.startDate ?? "") || a.id.localeCompare(b.id);
+    if (focus) {
+      const family = /* @__PURE__ */ new Set([focus, ...journeyDescendants(trips, focus).map((trip) => trip.id)]);
+      const selected = active.filter((trip) => family.has(trip.id)).sort(order2)[0];
+      if (selected) return selected;
+    }
+    return [...active].sort(order2)[0];
   }
 
   // src/application/astronomy.ts
@@ -4974,7 +5239,7 @@
     const moonrise = moonToday.find((c) => c.rising)?.at, moonset = moonToday.find((c) => !c.rising)?.at;
     const polar = sunrise === void 0 && sunset === void 0 ? (noonAltitude ?? sun.altitude) > 0 ? "day" : "night" : void 0;
     const shower = showerAt(at);
-    const lastNight = phase === "after" ? lastNightMoon(place, trip.endDate) : void 0;
+    const lastNight = phase === "after" && trip.endDate ? lastNightMoon(place, trip.endDate) : void 0;
     const land = known.land ?? imaginedLand(trip.id);
     const season = seasonAt(land, lat, Number(today.slice(5, 7)));
     const falling = fallsOn(land, lat, lon, today);
@@ -5027,10 +5292,11 @@
     return days;
   }
   function selectMemories(entries, trip, timeZone2) {
-    const days = Temporal.dayDistance(trip.startDate, trip.endDate) + 1;
+    if (!trip.startDate || !trip.endDate) return [];
+    const first = trip.startDate, days = Temporal.dayDistance(first, trip.endDate) + 1;
     return entries.filter((entry) => entry.content.trim()).map((entry) => {
       const when3 = new Date(entry.occurredAt), parts2 = Temporal.zonedParts(when3, timeZone2);
-      const day2 = Temporal.dayDistance(trip.startDate, Temporal.dateInTimeZone(when3, timeZone2));
+      const day2 = Temporal.dayDistance(first, Temporal.dateInTimeZone(when3, timeZone2));
       const into = Math.min(days, Math.max(0, day2 + (parts2.hour + parts2.minute / 60) / 24));
       return { id: entry.id, content: entry.content, at: entry.occurredAt, final: entry.type === "final-reflection", into };
     }).sort((a, b) => a.into - b.into || a.at.localeCompare(b.at));
@@ -5064,7 +5330,7 @@
   }
   function selectGlance(snapshot, trip, today, habits) {
     const zone = trip.timeZone ?? Temporal.systemTimeZone();
-    const dayCount = Math.max(1, Temporal.dayDistance(trip.startDate, trip.endDate) + 1);
+    const dayCount = trip.startDate && trip.endDate ? Math.max(1, Temporal.dayDistance(trip.startDate, trip.endDate) + 1) : 0;
     const dates = Array.from({ length: Math.min(dayCount, 120) }, (_, index) => Temporal.addDays(trip.startDate, index));
     const counts = /* @__PURE__ */ new Map();
     const bump = (date) => {
@@ -5083,7 +5349,7 @@
     }
     const budgets = new Map(snapshot.categoryBudgets.map((budget) => [names.get(budget.categoryId) ?? "", budget.amount]));
     for (const name2 of budgets.keys()) if (name2 && !byCategory.has(name2)) byCategory.set(name2, 0);
-    const lastDay = today < trip.startDate ? void 0 : today > trip.endDate ? trip.endDate : today;
+    const lastDay = !trip.startDate || !trip.endDate || today < trip.startDate ? void 0 : today > trip.endDate ? trip.endDate : today;
     const soFar = lastDay ? dates.filter((date) => date <= lastDay) : [];
     const kept2 = (habitId, date) => snapshot.habitCheckIns.some((checkIn) => checkIn.habitId === habitId && checkIn.date === date);
     const peopleById = new Map(snapshot.people.map((person2) => [person2.id, person2]));
@@ -5120,7 +5386,7 @@
     };
   }
   function selectLeaving(snapshot, packing) {
-    const toPack = selectThings(packing, "return").pending.length;
+    const things = selectThings(packing, "return"), toPack = things.pending.length + things.lost.length;
     const unpaid = (snapshot.payables ?? []).filter((payable) => !payable.paid);
     const openTasks = snapshot.tasks.filter((task) => !task.completed).length;
     return {
@@ -5133,7 +5399,7 @@
   }
   function journeyPhase(trip, today) {
     const temporal2 = Temporal.classifyTrip(trip, today);
-    if (temporal2 === "upcoming") return "before";
+    if (temporal2 === "upcoming" || temporal2 === "unscheduled") return "before";
     if (temporal2 === "past") return "after";
     return today === trip.endDate ? "return" : "away";
   }
@@ -5145,7 +5411,8 @@
     const maybe = packing.entries.filter((entry) => entry.tripItem.maybe && isPending(entry));
     const pending = decided.filter(isPending);
     const done = decided.filter(isDone);
-    const aside = packing.entries.filter((entry) => !isPending(entry) && !isDone(entry));
+    const lost = packing.entries.filter((entry) => entry.tripItem.state === "lost");
+    const aside = packing.entries.filter((entry) => entry.tripItem.state !== "lost" && !isPending(entry) && !isDone(entry));
     const inView = packing.entries.filter((entry) => isPending(entry) || isDone(entry));
     const groups2 = /* @__PURE__ */ new Map();
     for (const entry of inView) {
@@ -5166,6 +5433,7 @@
       toGet: mode === "pack" ? [...pending, ...maybe].filter((entry) => entry.tripItem.toGet) : [],
       done,
       aside,
+      lost,
       total,
       percent: total === 0 ? 0 : Math.round(done.length / total * 100)
     };
@@ -5293,10 +5561,10 @@
       temporal: temporal2,
       phase,
       today,
-      dayCount: Temporal.dayDistance(trip.startDate, trip.endDate) + 1,
-      ...temporal2 === "active" ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {},
-      ...temporal2 === "upcoming" ? { daysUntil: Temporal.dayDistance(today, trip.startDate) } : {},
-      ...temporal2 === "past" ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {},
+      dayCount: trip.startDate && trip.endDate ? Temporal.dayDistance(trip.startDate, trip.endDate) + 1 : 0,
+      ...temporal2 === "active" && trip.startDate ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {},
+      ...temporal2 === "upcoming" && trip.startDate ? { daysUntil: Temporal.dayDistance(today, trip.startDate) } : {},
+      ...temporal2 === "past" && trip.endDate ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {},
       localHour: clock2.hour,
       localMinute: clock2.minute,
       sky: selectSky(trip, now2, phase, whereFrom(snapshot.whereabouts, now2)),
@@ -5333,11 +5601,12 @@
   function selectFocusTrip(trips, now2, unsettled) {
     const today = (trip) => Temporal.dateInTimeZone(now2, trip.timeZone ?? Temporal.systemTimeZone());
     const status = (trip) => Temporal.classifyTrip(trip, today(trip));
-    const active = trips.filter((trip) => status(trip) === "active").sort((a, b) => a.endDate.localeCompare(b.endDate));
+    const recording = selectRecordingTrip(trips, now2);
+    const active = recording ? [recording] : [];
     if (active[0]) return active[0];
-    const recentPast = trips.filter((trip) => status(trip) === "past" && unsettled.has(trip.id) && Temporal.dayDistance(trip.endDate, today(trip)) <= 14).sort((a, b) => b.endDate.localeCompare(a.endDate));
+    const recentPast = trips.filter((trip) => status(trip) === "past" && unsettled.has(trip.id) && Temporal.dayDistance(trip.endDate, today(trip)) <= 14).sort((a, b) => (b.endDate ?? "").localeCompare(a.endDate ?? ""));
     if (recentPast[0]) return recentPast[0];
-    return trips.filter((trip) => status(trip) === "upcoming").sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+    return trips.filter((trip) => status(trip) === "upcoming").sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))[0];
   }
   function listText(packing) {
     const groups2 = /* @__PURE__ */ new Map();
@@ -10372,9 +10641,9 @@
 
   // src/application/services/packing.ts
   function gotten(state) {
-    return state === "need" || state === "ready" ? {} : { toGet: void 0 };
+    return state === "need" || state === "ready" || state === "lost" ? {} : { toGet: void 0 };
   }
-  var PACKING_STATES = ["need", "ready", "packed", "with-me", "return-packed", "home"];
+  var PACKING_STATES = ["need", "ready", "packed", "with-me", "return-packed", "home", "lost"];
   var isTripItemState = (value) => PACKING_STATES.includes(value);
   var lastStamp = 0;
   function stamps(count2) {
@@ -10394,6 +10663,9 @@
       this.tripItemRepository = tripItemRepository;
       this.grouping = grouping2;
     }
+    relationshipChoices(tripId) {
+      return this.tripItemRepository.relationshipChoices(tripId);
+    }
     getTripItem(id2) {
       return this.tripItemRepository.get(id2);
     }
@@ -10411,7 +10683,7 @@
       if (tripItems.some((candidate) => candidate.itemId === item.id)) throw new PackingValidationError("That item is already on this trip.");
       const tripItem = this.createTripItem(tripId, item.id, quantity, input.acquiredDuringTrip);
       await this.tripItemRepository.saveBatch(existing ? [] : [item], [tripItem]);
-      return { item: await Records.require(this.itemRepository.get(item.id), "Item not found."), tripItem };
+      return { item: await Records.require(this.itemRepository.get(item.id), "Item not found."), tripItem: await this.requireTripItem(tripItem.id) };
     }
     /** Adds library items that are not on the trip yet, in one atomic write. Returns how many were added. */
     async addItems(tripId, itemIds) {
@@ -10434,7 +10706,7 @@
       if (tripId === sourceTripId) return 0;
       const [source2, current2] = await Promise.all([this.tripItemRepository.listForTrip(sourceTripId), this.tripItemRepository.listForTrip(tripId)]);
       const onTrip = new Set(current2.map((tripItem) => tripItem.itemId));
-      const chosen = source2.filter((tripItem) => !tripItem.acquiredDuringTrip && !onTrip.has(tripItem.itemId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      const chosen = source2.filter((tripItem) => !tripItem.acquiredDuringTrip && !onTrip.has(tripItem.itemId)).sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || a.createdAt.localeCompare(b.createdAt));
       const times = stamps(chosen.length);
       const additions = chosen.map((tripItem, index) => Records.patch(
         this.createTripItem(tripId, tripItem.itemId, tripItem.quantity, false, times[index]),
@@ -10452,13 +10724,17 @@
       await this.tripItemRepository.saveBatch([], changed2);
       return changed2.length;
     }
+    async find(id2) {
+      const item = await this.requireTripItem(id2);
+      return item.state === "lost" ? this.setState(id2, item.previousState ?? "need") : item;
+    }
     async setState(id2, state) {
       const existing = await this.requireTripItem(id2);
       const validState = this.validateState(state);
       if (existing.state === validState) return existing;
       const next = Records.patch(existing, { state: validState, ...gotten(validState), updatedAt: Records.now() });
       await this.tripItemRepository.save(next);
-      return next;
+      return this.requireTripItem(next.id);
     }
     /**
      * Adds a written line of things in one atomic step, in order. Things already on the
@@ -10542,13 +10818,13 @@
       const existing = await this.requireTripItem(id2);
       const next = Records.patch(existing, { toGet: toGet || void 0, updatedAt: Records.now() });
       await this.tripItemRepository.save(next);
-      return next;
+      return this.requireTripItem(next.id);
     }
     async setMaybe(id2, maybe) {
       const existing = await this.requireTripItem(id2);
       const next = Records.patch(existing, { maybe: maybe || void 0, updatedAt: Records.now() });
       await this.tripItemRepository.save(next);
-      return next;
+      return this.requireTripItem(next.id);
     }
     /** Decides a "maybe" by packing it: sets the state and clears the doubt in one step. */
     async settle(id2, state) {
@@ -10556,7 +10832,7 @@
       const valid = this.validateState(state);
       const next = Records.patch(existing, { state: valid, maybe: void 0, ...gotten(valid), updatedAt: Records.now() });
       await this.tripItemRepository.save(next);
-      return next;
+      return this.requireTripItem(next.id);
     }
     async updateTripItem(id2, input) {
       const existing = await this.requireTripItem(id2);
@@ -10566,20 +10842,24 @@
         state,
         ...gotten(state),
         acquiredDuringTrip: input.acquiredDuringTrip,
-        bag: this.optional(input.bag, 100, "Keep the bag name under 100 characters."),
+        bagId: input.bagId === void 0 ? input.bag === void 0 ? existing.bagId : void 0 : input.bagId || void 0,
+        placeId: input.placeId === void 0 ? existing.placeId : input.placeId || void 0,
+        personId: input.personId === void 0 ? existing.personId : input.personId || void 0,
+        intentIds: input.intentIds ?? existing.intentIds,
+        bag: this.optional(input.bag ?? (input.bagId === "" ? "" : existing.bag), 100, "Keep the bag name under 100 characters."),
         location: this.optional(input.location, 120, "Keep the location under 120 characters."),
         notes: this.optional(input.notes, 600, "Keep notes under 600 characters."),
         updatedAt: Records.now()
       });
       await this.tripItemRepository.save(next);
-      return next;
+      return this.requireTripItem(next.id);
     }
     removeFromTrip(id2) {
-      return this.tripItemRepository.delete(id2);
+      return this.tripItemRepository.remove(id2);
     }
-    /** Puts a thing taken off a journey back exactly as it was, for undo. */
-    restoreTripItem(tripItem) {
-      return this.tripItemRepository.save(tripItem);
+    /** Checked undo restores the deletion only while none of its relationships have changed. */
+    async restoreTripItem(event) {
+      if (event) await this.tripItemRepository.undo(event);
     }
     /**
      * Makes the trip's list match a written-out list, in one atomic step. The text is the
@@ -10807,8 +11087,6 @@
       return this.items.renameGroup(from, target);
     }
     async delete(id2) {
-      if ((await this.tripItems.list()).some((entry) => entry.itemId === id2))
-        throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
       await this.items.delete(id2);
     }
     async normalize(input, exceptId) {
@@ -11261,7 +11539,7 @@
       this.name = "TripValidationError";
     }
   };
-  var STATUS_RANK = { active: 0, upcoming: 1, past: 2 };
+  var STATUS_RANK = { active: 0, upcoming: 1, unscheduled: 2, past: 3 };
   var TripService = class {
     constructor(repository, aggregateRepository) {
       this.repository = repository;
@@ -11290,7 +11568,7 @@
     }
     async update(id2, input) {
       const existing = await Records.require(this.repository.get(id2), "Trip not found.");
-      const trip = Records.patch(existing, { ...this.validateAndNormalize(input), updatedAt: Records.now() });
+      const trip = Records.patch(existing, { startDate: void 0, endDate: void 0, parentId: void 0, landscape: void 0, ...this.validateAndNormalize(input), updatedAt: Records.now() });
       await this.repository.save(trip);
       return Records.require(this.repository.get(trip.id), "Trip not found.");
     }
@@ -11302,7 +11580,7 @@
       return Temporal.classifyTrip(trip, today);
     }
     countTrips(trips) {
-      const counts = { all: trips.length, active: 0, upcoming: 0, extended: 0, past: 0 };
+      const counts = { all: trips.length, active: 0, upcoming: 0, extended: 0, past: 0, unscheduled: 0 };
       trips.forEach((trip) => {
         counts[this.classify(trip)] += 1;
         if (trip.kind === "extended")
@@ -11324,7 +11602,7 @@
         const rankDifference = STATUS_RANK[aStatus] - STATUS_RANK[bStatus];
         if (rankDifference !== 0)
           return rankDifference;
-        const byDate = aStatus === "past" && bStatus === "past" ? b.endDate.localeCompare(a.endDate) : a.startDate.localeCompare(b.startDate);
+        const byDate = aStatus === "past" && bStatus === "past" ? (b.endDate ?? "").localeCompare(a.endDate ?? "") : (a.startDate ?? "").localeCompare(b.startDate ?? "");
         return byDate || Text.compare(a.name, b.name);
       });
     }
@@ -11333,16 +11611,16 @@
       if (input.kind !== "short" && input.kind !== "extended")
         throw new TripValidationError("Choose a valid trip type.");
       const kind = input.kind;
-      if (!Dates.isIsoDate(input.startDate) || !Dates.isIsoDate(input.endDate))
+      if ((input.startDate || input.endDate) && (!Dates.isIsoDate(input.startDate) || !Dates.isIsoDate(input.endDate)))
         throw new TripValidationError("Choose valid start and end dates.");
-      const startDate = input.startDate;
-      const endDate = input.endDate;
-      if (endDate < startDate)
+      const startDate = input.startDate || void 0;
+      const endDate = input.endDate || void 0;
+      if (endDate && startDate && endDate < startDate)
         throw new TripValidationError("End date cannot be before the start date.");
       const timeZone2 = input.timeZone?.trim() || Temporal.systemTimeZone();
       if (!Temporal.isValidTimeZone(timeZone2))
         throw new TripValidationError("Choose a valid IANA time zone, such as Asia/Kolkata or Europe/London.");
-      return { name: name2, kind, startDate, endDate, timeZone: timeZone2 };
+      return { name: name2, kind, ...startDate && endDate ? { startDate, endDate } : {}, timeZone: timeZone2, ...input.parentId ? { parentId: input.parentId } : {}, ...input.landscape ? { landscape: input.landscape } : {}, ...input.rates ? { rates: input.rates } : {} };
     }
   };
 
@@ -12133,8 +12411,18 @@
       this.checkpoints = checkpoints;
       this.settings = settings2;
       this.changes = changes;
+      this.pending = Promise.resolve();
     }
-    async capture(now2 = /* @__PURE__ */ new Date()) {
+    exclusive(work) {
+      const run = () => typeof navigator !== "undefined" && navigator.locks ? navigator.locks.request(STORAGE.recoveryLock, work) : work();
+      const next = this.pending.then(run, run);
+      this.pending = next.catch(() => void 0);
+      return next;
+    }
+    capture(now2 = /* @__PURE__ */ new Date()) {
+      return this.exclusive(() => this.captureChecked(now2));
+    }
+    async captureChecked(now2) {
       const mark = this.changes?.();
       if (mark !== void 0 && mark === this.capturedAt)
         return "unchanged";
@@ -12165,10 +12453,29 @@
       return (await this.checkpoints.list()).map(summarize2);
     }
     /** Restores a snapshot. The current state is captured first, so a restore can itself be undone. */
-    async restore(id2, now2 = /* @__PURE__ */ new Date()) {
+    restore(id2, now2 = /* @__PURE__ */ new Date()) {
+      return this.exclusive(() => this.restoreNow(id2, now2));
+    }
+    async restoreNow(id2, now2) {
       const checkpoint = await Records.require(this.checkpoints.get(id2), "That snapshot is no longer available.");
-      await this.capture(now2);
+      await this.captureChecked(now2);
       return this.backups.restoreBackup(this.backups.encodeBackup(checkpoint.payload.envelope));
+    }
+    /** Scrub local recovery copies before forgetting the live trail; retries are harmless. */
+    forgetTrail(work, owner) {
+      return this.exclusive(async () => {
+        for (const checkpoint of await this.checkpoints.list()) {
+          const envelope = checkpoint.payload.envelope;
+          const records2 = envelope.graph.records.map((record) => {
+            if (!isLive(record) || record.kind !== "trail" || owner && record.owner !== owner) return record;
+            return { ...record, data: { ...record.data, points: "", forgottenThrough: Math.max(Date.now(), record.data.forgottenThrough ?? 0, ...unpackTrail(record.data.day, record.data.points).map((point) => point.milliseconds)) } };
+          });
+          const next = { ...envelope, graph: { ...envelope.graph, records: records2 } };
+          await this.checkpoints.save({ ...checkpoint, payload: { ...checkpoint.payload, envelope: next, fingerprint: fingerprint(JSON.stringify([next.data, next.graph])) } });
+        }
+        this.capturedAt = void 0;
+        return work();
+      });
     }
     async markExported(now2 = /* @__PURE__ */ new Date()) {
       await this.settings.setLastExportedAt(now2.toISOString());
@@ -12208,7 +12515,7 @@
   }
 
   // src/application/services/journey.ts
-  var UNSETTLED_STATES = /* @__PURE__ */ new Set(["packed", "with-me", "return-packed"]);
+  var UNSETTLED_STATES = /* @__PURE__ */ new Set(["packed", "with-me", "return-packed", "lost"]);
   var JourneyService = class {
     constructor(trips, loader, items, tripItems, inbox) {
       this.trips = trips;
@@ -12220,8 +12527,8 @@
     async journey(tripId, now2 = /* @__PURE__ */ new Date(), mode) {
       const trip = await this.trips.get(tripId);
       if (!trip) return void 0;
-      const [snapshot, allTripItems] = await Promise.all([this.loader.load(trip.id, "journey"), this.tripItems.list()]);
-      return selectJourney(snapshot, trip, now2, { allTripItems, ...mode ? { mode } : {} });
+      const [allTripItems, catalog] = await Promise.all([this.tripItems.list(), this.trips.catalog()]);
+      return this.journeyFor(trip, now2, allTripItems, catalog.items, mode);
     }
     async home(now2 = /* @__PURE__ */ new Date()) {
       const [catalog, allTripItems, items, inboxItems] = await Promise.all([
@@ -12233,13 +12540,13 @@
       const unsettled = new Set(allTripItems.filter((entry) => UNSETTLED_STATES.has(entry.state)).map((entry) => entry.tripId));
       const focusTrip = selectFocusTrip(catalog.items, now2, unsettled);
       const itemCounts = countBy(allTripItems, (entry) => entry.tripId);
-      const focus = focusTrip ? await this.journeyFor(focusTrip, now2, allTripItems) : void 0;
+      const focus = focusTrip ? await this.journeyFor(focusTrip, now2, allTripItems, catalog.items) : void 0;
       const others = catalog.items.filter((trip) => trip.id !== focusTrip?.id);
       const shelf = await Promise.all(others.map(async (trip) => {
         const status = this.trips.classify(trip, now2);
         const base = { trip, status, itemCount: itemCounts.get(trip.id) ?? 0 };
         if (status !== "active") return base;
-        const journey2 = await this.journeyFor(trip, now2, allTripItems);
+        const journey2 = await this.journeyFor(trip, now2, allTripItems, catalog.items);
         return { ...base, now: { dayCount: journey2.dayCount, ...journey2.dayNumber ? { dayNumber: journey2.dayNumber } : {}, ...journey2.next ? { next: journey2.next } : {} } };
       }));
       return {
@@ -12258,11 +12565,15 @@
     async copySources(tripId) {
       const [catalog, allTripItems] = await Promise.all([this.trips.catalog("all"), this.tripItems.list()]);
       const counts = countBy(allTripItems, (entry) => entry.tripId);
-      return catalog.items.filter((trip) => trip.id !== tripId && (counts.get(trip.id) ?? 0) > 0).sort((a, b) => b.startDate.localeCompare(a.startDate)).slice(0, 4).map((trip) => ({ trip, status: this.trips.classify(trip), itemCount: counts.get(trip.id) ?? 0 }));
+      return catalog.items.filter((trip) => trip.id !== tripId && (counts.get(trip.id) ?? 0) > 0).sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? "")).slice(0, 4).map((trip) => ({ trip, status: this.trips.classify(trip), itemCount: counts.get(trip.id) ?? 0 }));
     }
-    async journeyFor(trip, now2, allTripItems) {
+    async journeyFor(trip, now2, allTripItems, trips, mode) {
       const snapshot = await this.loader.load(trip.id, "journey");
-      return selectJourney(snapshot, trip, now2, { allTripItems });
+      const model = selectJourney(snapshot, trip, now2, { allTripItems, ...mode ? { mode } : {} });
+      const sideTrips = await Promise.all(trips.filter((child) => child.parentId === trip.id).map((child) => this.journeyFor(child, now2, allTripItems, trips)));
+      const recording = selectRecordingTrip([trip, ...journeyDescendants(trips, trip.id)], now2, trip.id);
+      const skyFrom = sideTrips.find((child) => child.trip.id === recording?.id || journeyDescendants(trips, child.trip.id).some((descendant) => descendant.id === recording?.id));
+      return { ...model, ...sideTrips.length ? { sideTrips } : {}, ...skyFrom ? { sky: skyFrom.sky, ...skyFrom.whereabouts ? { whereabouts: skyFrom.whereabouts } : {} } : {} };
     }
   };
   function answerFrom(journey2, ask) {
@@ -12495,7 +12806,7 @@
   };
   function defaultWhen(trip, now2) {
     const today = Temporal.dateInTimeZone(now2, trip.timeZone);
-    const date = today < trip.startDate ? trip.startDate : today;
+    const date = trip.startDate && today < trip.startDate ? trip.startDate : today;
     return `${date}T12:00`;
   }
   async function toggleThing(packing, id2, mode) {
@@ -12578,8 +12889,8 @@
               await this.library.update(item.id, before);
             } };
           }
-          await this.packing.removeFromTrip(id2);
-          return { label: `${name2} removed`, undo: () => this.packing.restoreTripItem(tripItem) };
+          const removal = await this.packing.removeFromTrip(id2);
+          return { label: `${name2} removed`, undo: () => this.packing.restoreTripItem(removal) };
         }
         case "expense": {
           const entry = journey2.money.expenses.find((each) => each.expense.id === candidate.id);
@@ -12692,7 +13003,8 @@
     packed: "packed",
     "with-me": "with you",
     "return-packed": "packed for home",
-    home: "home"
+    home: "home",
+    lost: "lost"
   };
   function keptIn(journey2) {
     const seen = /* @__PURE__ */ new Set();
@@ -12826,8 +13138,12 @@
   var REDRAW_KM = 1;
   var positionOf = (whereabouts) => whereabouts?.latitude !== void 0 && whereabouts.longitude !== void 0 && whereabouts.seenAt !== void 0 ? { latitude: whereabouts.latitude, longitude: whereabouts.longitude, seen: Date.parse(whereabouts.seenAt), timeZone: whereabouts.timeZone } : void 0;
   var WhereaboutsService = class {
-    constructor(repository) {
+    constructor(repository, forgetSafely = (work) => work()) {
       this.repository = repository;
+      this.forgetSafely = forgetSafely;
+    }
+    trail(tripId) {
+      return this.repository.points(tripId);
     }
     get(tripId) {
       return this.repository.get(tripId);
@@ -12842,7 +13158,7 @@
      */
     async note(tripId, reading2) {
       const { latitude, longitude, accuracy, at } = reading2;
-      if (![latitude, longitude, accuracy, at.getTime()].every(Number.isFinite) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy < 0) {
+      if (![latitude, longitude, accuracy, at.getTime()].every(Number.isFinite) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy < 0 || accuracy > 1e3) {
         return { kept: false, redraw: false };
       }
       const existing = await this.repository.get(tripId);
@@ -12850,38 +13166,22 @@
       const timeZone2 = canonicalZone(Temporal.normalizeTimeZone(reading2.timeZone));
       const km = last ? distanceKm(last.latitude, last.longitude, latitude, longitude) : Infinity;
       const since = last ? at.getTime() - last.seen : Infinity;
-      if (km < MOVED_KM && since < KEEP_EVERY_MS && last?.timeZone === timeZone2) return { kept: false, redraw: false };
-      const timestamp = Records.now();
-      const next = Records.patch(
-        existing ?? { tripId, createdAt: timestamp, updatedAt: timestamp },
-        { latitude: round(latitude, 5), longitude: round(longitude, 5), accuracy: Math.min(1e6, Math.round(accuracy)), seenAt: at.toISOString(), timeZone: timeZone2, updatedAt: timestamp }
-      );
-      const kept2 = await this.repository.keep(next);
+      if (last && at.getTime() <= last.seen) return { kept: false, redraw: false };
+      if (!reading2.opening && km < MOVED_KM && since < KEEP_EVERY_MS && last?.timeZone === timeZone2) return { kept: false, redraw: false };
+      const kept2 = await this.repository.append({ milliseconds: at.getTime(), latitude, longitude, accuracy }, tripId, timeZone2);
       const wasFresh = last !== void 0 && at.getTime() - last.seen <= FRESH_MS;
       return { kept: kept2, redraw: kept2 && (km >= REDRAW_KM || !wasFresh || last?.timeZone !== timeZone2) };
     }
     /** The landscape its traveller chose for a journey, or none: back to Automatic. */
     async chooseLandscape(tripId, landscape) {
       if (landscape !== void 0 && !LANDSCAPES.includes(landscape)) throw new Error(`Unknown landscape ${String(landscape)}.`);
-      const existing = await this.repository.get(tripId);
-      if (!landscape && !positionOf(existing)) {
-        if (existing) await this.repository.delete(tripId);
-        return;
-      }
-      const timestamp = Records.now();
-      await this.repository.keep(Records.patch(existing ?? { tripId, createdAt: timestamp, updatedAt: timestamp }, { landscape, updatedAt: timestamp }));
+      await this.repository.landscape(tripId, landscape);
     }
-    /** Forgets where every journey has been: each position goes; a chosen landscape stays. How many were forgotten. */
-    async forgetPositions() {
-      const all = (await this.repository.list()).filter((whereabouts) => positionOf(whereabouts));
-      const timestamp = Records.now();
-      const keep2 = all.filter((whereabouts) => whereabouts.landscape).map((whereabouts) => Records.patch(whereabouts, { latitude: void 0, longitude: void 0, accuracy: void 0, seenAt: void 0, timeZone: void 0, updatedAt: timestamp }));
-      const remove = all.filter((whereabouts) => !whereabouts.landscape).map((whereabouts) => whereabouts.tripId);
-      await this.repository.replace(keep2, remove);
-      return all.length;
+    /** Forget a journey or every journey, including local recovery snapshots. */
+    forgetPositions(tripId) {
+      return this.forgetSafely(() => this.repository.forget(tripId), tripId);
     }
   };
-  var round = (value, places) => Math.round(value * 10 ** places) / 10 ** places;
 
   // src/application/router.ts
   var SIMPLE_ROUTES = Object.freeze({
@@ -12955,6 +13255,52 @@
       this.listener?.(route);
     }
   };
+
+  // src/application/rates.ts
+  function readJourneyRates(value, home) {
+    const seen = /* @__PURE__ */ new Set();
+    return value.split(/\n/).filter((line) => line.trim()).map((line) => {
+      const match = /^\s*([A-Za-z]{3})\s*(?:=\s*)?([0-9]+(?:\.[0-9]{1,12})?)(?:\s*\/\s*([0-9]+))?\s*$/.exec(line);
+      if (!match) throw new Error("Write each rate like USD 83.50, one per line.");
+      const code = currency(match[1].toUpperCase()), decimal = match[2], fraction = decimal.split(".")[1] ?? "";
+      if (code === home || seen.has(code)) throw new Error("Give each foreign currency one rate.");
+      seen.add(code);
+      let numerator = BigInt(decimal.replace(".", "")) * 10n ** BigInt(minorDigits(home));
+      let denominator = BigInt(match[3] ?? "1") * 10n ** BigInt(fraction.length + minorDigits(code));
+      if (numerator <= 0n || denominator <= 0n) throw new Error("Exchange rates must be positive.");
+      let a = numerator, b = denominator;
+      while (b) {
+        const remainder = a % b;
+        a = b;
+        b = remainder;
+      }
+      numerator /= a;
+      denominator /= a;
+      if (numerator > BigInt(Number.MAX_SAFE_INTEGER) || denominator > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("That exchange rate is too precise to keep.");
+      return { currency: code, numerator: Number(numerator), denominator: Number(denominator) };
+    });
+  }
+  function writeJourneyRates(rates, home) {
+    return rates.map((rate) => {
+      let n = BigInt(rate.numerator) * 10n ** BigInt(minorDigits(rate.currency)), d = BigInt(rate.denominator) * 10n ** BigInt(minorDigits(home));
+      let a = n, b = d;
+      while (b) {
+        const remainder = a % b;
+        a = b;
+        b = remainder;
+      }
+      n /= a;
+      d /= a;
+      let digits = 0, scale = 1n;
+      while (digits < 12 && scale % d) {
+        scale *= 10n;
+        digits++;
+      }
+      if (scale % d) return `${rate.currency} ${n}/${d}`;
+      const raw = String(n * scale / d).padStart(digits + 1, "0");
+      return `${rate.currency} ${digits ? `${raw.slice(0, -digits)}.${raw.slice(-digits)}` : raw}`;
+    }).join("\n");
+  }
 
   // src/presentation/kernel.ts
   var DEFAULT_THEME_PREFERENCE = "system";
@@ -13647,7 +13993,7 @@
       out.push(`<path class="sk-bow-done" d="${d}" fill="none" stroke="${line}" stroke-opacity="${(0.95 * q).toFixed(2)}" stroke-width="${f1(1.6 * s)}" stroke-linecap="round" pathLength="1000" stroke-dasharray="${dash(p)}"/>`);
     }
     const markers = [];
-    if (!compact) {
+    if (!compact && journey2.trip.startDate && journey2.trip.endDate) {
       const days = journey2.dayCount, unit = markerUnit(days), units = Math.ceil(days / unit);
       const nowUnit = journey2.phase === "before" ? -1 : journey2.phase === "after" ? units : Math.floor(((journey2.dayNumber ?? days) - 1) / unit);
       const r = (units > 10 ? 1.5 : 1.9) * Math.max(0.7, s) * 0.85;
@@ -14509,6 +14855,7 @@
     }
   }
   function dateRange(start, end) {
+    if (!start || !end) return "Dates open";
     const format = Temporal.formatter(void 0, { day: "numeric", month: "short", year: "numeric" });
     try {
       const ranged = format;
@@ -14635,7 +14982,7 @@
     const memories = journey2.memories ?? [];
     const star = memoryStars(memories, journey2.dayCount).stars[index];
     if (!star) return "A memory";
-    if (star.group) {
+    if (star.group && journey2.trip.startDate) {
       const from = Temporal.formatTripDateTime(/* @__PURE__ */ new Date(`${Temporal.addDays(journey2.trip.startDate, star.group.index * star.group.days)}T12:00:00Z`), "UTC", { month: "short", day: "numeric" });
       return `${star.group.days === 7 ? "The week" : "The month"} from ${from}: ${star.entries.length} ${star.entries.length === 1 ? "entry" : "entries"}. Read them`;
     }
@@ -14926,6 +15273,19 @@
   var needs;
   var permission = "unknown";
   var watching;
+  var firstReading = true;
+  var recorder;
+  var releaseRecorder;
+  var updateVersion = 0;
+  var stopRecording = () => {
+    if (watching !== void 0) navigator.geolocation.clearWatch(watching);
+    firstReading = true;
+    watching = void 0;
+    recorder?.abort();
+    recorder = void 0;
+    releaseRecorder?.();
+    releaseRecorder = void 0;
+  };
   var lastReading;
   var listeners = /* @__PURE__ */ new Set();
   var read2 = (key3) => {
@@ -14974,27 +15334,48 @@
   async function underWay() {
     if (!needs) return void 0;
     const now2 = /* @__PURE__ */ new Date();
-    const active = (await needs.trips.catalog("all")).items.filter((trip) => Temporal.classifyTrip(trip, Temporal.dateInTimeZone(now2, trip.timeZone)) === "active");
-    const focus = needs.focus();
-    return active.find((trip) => trip.id === focus) ?? [...active].sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+    return selectRecordingTrip((await needs.trips.catalog("all")).items, now2, needs.focus());
   }
   var mayRead = () => canRead() && locationOn() && !document.hidden && (permission === "granted" || permission === "unknown" && read2(ASKED) === "yes");
   async function update() {
+    const version = ++updateVersion;
     const want = mayRead() && await underWay() !== void 0 && mayRead();
-    if (want && watching === void 0) watching = navigator.geolocation.watchPosition((position2) => void reading(position2), refused, READING);
-    if (!want && watching !== void 0) {
-      navigator.geolocation.clearWatch(watching);
-      watching = void 0;
+    if (version !== updateVersion) return;
+    if (!want) {
+      stopRecording();
+      changed();
+      return;
     }
+    if (recorder) return;
+    const controller = new AbortController();
+    recorder = controller;
+    const watch = async () => {
+      if (controller.signal.aborted || !mayRead()) return;
+      watching = navigator.geolocation.watchPosition((position2) => {
+        if (!controller.signal.aborted && mayRead()) void reading(position2);
+      }, refused, READING);
+      await new Promise((resolve) => {
+        releaseRecorder = resolve;
+      });
+    };
+    if (navigator.locks) void navigator.locks.request(STORAGE.trailLock, { signal: controller.signal }, watch).catch((error) => {
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        stopRecording();
+        changed();
+      }
+    });
+    else void watch();
     changed();
   }
   async function reading(position2) {
+    if (!mayRead()) return;
     lastReading = Date.now();
     if (permission === "unknown" || permission === "prompt") permission = "granted";
     const trip = await underWay();
-    if (trip && needs) {
+    if (trip && needs && mayRead()) {
       const { latitude, longitude, accuracy } = position2.coords;
-      const { redraw } = await needs.whereabouts.note(trip.id, { latitude, longitude, accuracy, at: new Date(position2.timestamp || Date.now()), timeZone: Temporal.systemTimeZone() });
+      const { kept: kept2, redraw } = await needs.whereabouts.note(trip.id, { latitude, longitude, accuracy, at: new Date(position2.timestamp || Date.now()), timeZone: Temporal.systemTimeZone(), opening: firstReading });
+      if (kept2) firstReading = false;
       if (redraw) needs.redraw();
     }
     changed();
@@ -15011,8 +15392,9 @@
       changed();
       return;
     }
-    navigator.geolocation.getCurrentPosition((position2) => {
-      void reading(position2).then(update);
+    navigator.geolocation.getCurrentPosition(() => {
+      permission = "granted";
+      void update();
     }, refused, READING);
     changed();
   }
@@ -15037,6 +15419,13 @@
     }, () => void update());
     if (!permissions) void update();
     document.addEventListener("visibilitychange", () => void update());
+    window.addEventListener("pagehide", stopRecording);
+    window.addEventListener("storage", (event) => {
+      if (event.key === USE || event.key === ASKED) void update();
+    });
+    window.setInterval(() => {
+      if (!document.hidden) void update();
+    }, 6e4);
     window.addEventListener("hashchange", () => void update());
     document.addEventListener("click", (event) => {
       const act = event.target instanceof Element ? event.target.closest('[data-act^="location-"]')?.dataset.act : void 0;
@@ -15113,7 +15502,7 @@
     const zone = journey2.trip.timeZone ?? journey2.sky.place.timeZone;
     const when3 = (at) => Temporal.formatTripDateTime(new Date(at), zone, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     const link2 = html`<a class="hero__card-link" href="${Routes.tripSection(journey2.trip.id, "journal")}">Open the journal</a>`;
-    if (star.group) {
+    if (star.group && journey2.trip.startDate) {
       const entries = star.entries.map((i) => memories[i]).filter((m) => !!m);
       const from = Temporal.formatTripDateTime(/* @__PURE__ */ new Date(`${Temporal.addDays(journey2.trip.startDate, star.group.index * star.group.days)}T12:00:00Z`), "UTC", { month: "short", day: "numeric" });
       return html`<b id="${id2}">${star.group.days === 7 ? "The week" : "The month"} from ${from}</b><span class="hero__card-line">${entries.length} ${entries.length === 1 ? "entry" : "entries"}</span>${entries.slice(0, 3).map((m) => html`<span class="hero__card-quote">“${m.content}”</span>`)}${link2}`.value;
@@ -17479,7 +17868,7 @@
     const copy = COPY[mode];
     const queue = queueFor(journey2, mode);
     if (queue.length === 0) {
-      toast(copy.allDone, void 0, "good");
+      toast(journey2.things.lost.length ? "Some things are still lost." : copy.allDone, void 0, "good");
       return;
     }
     const decisions = [];
@@ -17495,14 +17884,14 @@
       const percent = Math.round(done / queue.length * 100);
       if (!entry) {
         const missing = decisions.filter((decision) => !decision.kept).map((decision) => decision.entry);
-        const kept2 = decisions.length - missing.length;
+        const kept2 = decisions.length - missing.length, partial = missing.length > 0 || journey2.things.lost.length > 0;
         morph(dialog, html`
                 <div class="sweep__top">
                     <button class="icon-btn" type="button" data-act="close" aria-label="Close">${icon("close")}</button>
                 </div>
                 <div class="sweep__end">
-                    <div class="sweep__seal ${missing.length ? "is-partial" : ""}" aria-hidden="true">${icon(missing.length ? "sparkle" : "check", "icon icon--xl")}</div>
-                    <h2 class="sweep__headline">${missing.length ? copy.done(kept2) : copy.allDone}</h2>
+                    <div class="sweep__seal ${partial ? "is-partial" : ""}" aria-hidden="true">${icon(partial ? "sparkle" : "check", "icon icon--xl")}</div>
+                    <h2 class="sweep__headline">${partial ? copy.done(kept2) : copy.allDone}</h2>
                     ${missing.length ? html`
                         <p class="sweep__lead">Not with you: ${missing.map((item) => item.item.name).join(", ")}.</p>
                         ${mode === "pack" ? "" : html`<button class="btn btn--quiet" type="button" data-act="remind">Remind me to find ${missing.length === 1 ? "it" : "them"}</button>`}` : ""}
@@ -17546,11 +17935,11 @@
       const entry = current2();
       if (!entry) return;
       const card = dialog.querySelector("[data-card]");
-      decisions.push({ entry, kept: kept2, previous: entry.tripItem.state });
       haptic(kept2 ? 10 : [6, 40, 6]);
       if (kept2 && entry.tripItem.state !== copy.target) {
-        await context.deps.packing.setState(entry.tripItem.id, copy.target).catch(() => void 0);
+        await context.deps.packing.setState(entry.tripItem.id, copy.target);
       }
+      decisions.push({ entry, kept: kept2, previous: entry.tripItem.state });
       if (card && !reducedMotion()) {
         await card.animate(
           [{ transform: card.style.transform || "none", opacity: 1 }, { transform: `translateX(${kept2 ? 120 : -120}%) rotate(${kept2 ? 12 : -12}deg)`, opacity: 0 }],
@@ -17560,9 +17949,10 @@
       render2();
     };
     const undo = async () => {
-      const last = decisions.pop();
+      const last = decisions[decisions.length - 1];
       if (!last) return;
-      if (last.kept && last.previous !== copy.target) await context.deps.packing.setState(last.entry.tripItem.id, last.previous).catch(() => void 0);
+      if (last.kept && last.previous !== copy.target) await context.deps.packing.setState(last.entry.tripItem.id, last.previous);
+      decisions.pop();
       render2();
     };
     const close = () => {
@@ -17574,46 +17964,55 @@
       if (decisions.length) context.changed();
       onClose();
     };
-    dialog.addEventListener("click", async (event) => {
+    let pending = Promise.resolve();
+    const sequence2 = (work) => {
+      pending = pending.then(work).catch((error) => {
+        toast(errorMessage(error), void 0, "bad");
+      });
+      return pending;
+    };
+    dialog.addEventListener("click", (event) => {
       const action = closestAction(event);
-      switch (action?.dataset.act) {
-        case "yes":
-          await decide2(true);
-          break;
-        case "no":
-          await decide2(false);
-          break;
-        case "undo":
-          await undo();
-          break;
-        case "close":
-          close();
-          break;
-        case "remind": {
-          const missing = decisions.filter((decision) => !decision.kept).map((decision) => decision.entry.item.name);
-          await context.deps.tasks.create(journey2.trip.id, { title: `Find ${missing.join(", ")}`, priority: "important" });
-          toast("Reminder added to your plan", void 0, "good");
-          close();
-          break;
+      void sequence2(async () => {
+        switch (action?.dataset.act) {
+          case "yes":
+            await decide2(true);
+            break;
+          case "no":
+            await decide2(false);
+            break;
+          case "undo":
+            await undo();
+            break;
+          case "close":
+            close();
+            break;
+          case "remind": {
+            const missing = decisions.filter((decision) => !decision.kept).map((decision) => decision.entry.item.name);
+            await context.deps.tasks.create(journey2.trip.id, { title: `Find ${missing.join(", ")}`, priority: "important" });
+            toast("Reminder added to your plan", void 0, "good");
+            close();
+            break;
+          }
         }
-      }
+      });
     });
     dialog.addEventListener("keydown", (event) => {
       if (!current2()) return;
       if (event.key === "ArrowRight") {
         event.preventDefault();
-        void decide2(true);
+        void sequence2(() => decide2(true));
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
-        void decide2(false);
+        void sequence2(() => decide2(false));
       } else if (event.key === "Backspace") {
         event.preventDefault();
-        void undo();
+        void sequence2(undo);
       }
     });
     dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
-      close();
+      void sequence2(close);
     });
     let startX = 0;
     let dragging = null;
@@ -17638,7 +18037,7 @@
       dragging = null;
       card.classList.remove("is-dragging");
       if (Math.abs(dx) > 90) {
-        void decide2(dx > 0);
+        void sequence2(() => decide2(dx > 0));
         return;
       }
       card.style.transform = "";
@@ -17670,11 +18069,10 @@
     ["city", "City"]
   ];
   function openTripEditor(context, existing, onSaved) {
-    if (existing) void context.deps.whereabouts.get(existing.id).then((whereabouts) => editor(context, existing, onSaved, whereabouts?.landscape), () => editor(context, existing, onSaved));
-    else editor(context, existing, onSaved);
+    void Promise.all([context.deps.trips.catalog(), existing ? context.deps.money.catalog(existing.id) : context.deps.settings.getDefaultCurrency()]).then(([catalog, money2]) => editor(context, existing, onSaved, catalog.items, typeof money2 === "string" ? money2 : money2.settings.currency)).catch((error) => toast(errorMessage(error), void 0, "bad"));
   }
-  function editor(context, existing, onSaved, landscape) {
-    const today = Temporal.localIsoDate();
+  function editor(context, existing, onSaved, trips, currency2) {
+    const landscape = existing?.landscape;
     const zone = canonicalZone(existing?.timeZone ?? Temporal.systemTimeZone());
     const body = (message = "") => html`
         <form class="form" data-trip-form novalidate>
@@ -17683,21 +18081,25 @@
                 <input name="name" required maxlength="120" autocomplete="off" placeholder="Lisbon, a week in the hills…" value="${existing?.name ?? ""}" autofocus>
             </label>
             <div class="field-row">
-                <label class="field"><span class="field__label">Leave</span><input type="date" name="startDate" required value="${existing?.startDate ?? today}"></label>
-                <label class="field"><span class="field__label">Back</span><input type="date" name="endDate" required value="${existing?.endDate ?? Temporal.addDays(today, 4)}"></label>
+                <label class="field"><span class="field__label">Leave</span><input type="date" name="startDate" value="${existing?.startDate ?? ""}"></label>
+                <label class="field"><span class="field__label">Back</span><input type="date" name="endDate" value="${existing?.endDate ?? ""}"></label>
             </div>
+            <p class="field__hint">Dates can stay open.</p>
             <details class="disclosure">
                 <summary>More options</summary>
+                <label class="field"><span class="field__label">Part of a longer journey</span><select name="parentId"><option value="">On its own</option>${trips.filter((trip) => trip.id !== existing?.id).map((trip) => html`<option value="${trip.id}" ${trip.id === existing?.parentId ? "selected" : ""}>${trip.name}</option>`)}</select></label>
                 <label class="toggle"><input type="checkbox" name="extended" ${existing?.kind === "extended" ? "checked" : ""}><span>Extended stay (weeks or months)</span></label>
                 <label class="field"><span class="field__label">Local time zone</span>
                     <select name="timeZone">${timeZones(zone).map((name2) => html`<option value="${name2}" ${name2 === zone ? "selected" : ""}>${name2.replace(/_/g, " ")}</option>`)}</select>
                 </label>
-                ${existing ? html`<label class="field"><span class="field__label">Landscape</span>
+                ${html`<label class="field"><span class="field__label">Landscape</span>
                     <select name="landscape"><option value="" ${landscape ? "" : "selected"}>Automatic</option>${LANDSCAPE_WORDS.map(([value, words2]) => html`<option value="${value}" ${value === landscape ? "selected" : ""}>${words2}</option>`)}</select>
-                </label>` : ""}
+                </label>`}
+                <label class="field"><span class="field__label">Exchange rates in ${currency2}</span><textarea name="rates" rows="2" placeholder="USD 83.50">${writeJourneyRates(existing?.rates ?? [], currency2)}</textarea><span class="field__hint">The cost of 1 foreign unit, one currency per line.</span></label>
             </details>
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
+                ${existing ? html`<button class="btn btn--quiet" type="button" data-act="forget-trail">Forget this journey's trail</button>` : ""}
                 ${existing ? html`<button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete journey</button>` : ""}
                 <button class="btn btn--primary" type="submit">${existing ? "Save" : "Start this journey"}</button>
             </div>
@@ -17706,18 +18108,25 @@
       title: existing ? "Edit journey" : "A new journey",
       body: body(),
       async onSubmit(form2, sheet) {
-        const input = {
-          name: formValue(form2, "name"),
-          kind: formChecked(form2, "extended") ? "extended" : "short",
-          startDate: formValue(form2, "startDate"),
-          endDate: formValue(form2, "endDate"),
-          timeZone: formValue(form2, "timeZone") || zone
-        };
+        let input;
+        try {
+          input = {
+            name: formValue(form2, "name"),
+            kind: formChecked(form2, "extended") ? "extended" : "short",
+            startDate: formValue(form2, "startDate"),
+            endDate: formValue(form2, "endDate"),
+            timeZone: formValue(form2, "timeZone") || zone,
+            rates: readJourneyRates(formValue(form2, "rates"), currency2),
+            ...formValue(form2, "parentId") ? { parentId: formValue(form2, "parentId") } : {},
+            ...formValue(form2, "landscape") ? { landscape: formValue(form2, "landscape") } : {}
+          };
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
         try {
           if (existing) {
             const saved = await context.deps.trips.update(existing.id, input);
-            const chosen = formValue(form2, "landscape") || void 0;
-            if (chosen !== landscape) await context.deps.whereabouts.chooseLandscape(existing.id, chosen);
             context.changed();
             onSaved?.(saved);
             return true;
@@ -17736,6 +18145,15 @@
         }
       },
       async onAction(action) {
+        if (action.dataset.act === "forget-trail" && existing) {
+          if (await confirmSheet("Forget this journey's trail?", "Its saved positions and local snapshot copies will be removed. Downloaded backups keep their copies.", "Forget", true)) {
+            await context.deps.whereabouts.forgetPositions(existing.id);
+            context.changed();
+            toast("Trail forgotten");
+            return true;
+          }
+          return false;
+        }
         if (action.dataset.act !== "delete" || !existing) return false;
         const sure = await confirmSheet("Delete this journey?", `${existing.name} and everything planned in it will be removed. Your things stay in your library.`, "Delete", true);
         if (!sure) return false;
@@ -18028,7 +18446,7 @@
       const trip = this.trip;
       const catalog = this.catalog;
       const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone);
-      const phase = this.journey?.phase ?? (trip.endDate < today ? "after" : trip.startDate > today ? "before" : "away");
+      const phase = this.journey?.phase ?? (trip.endDate && trip.endDate < today ? "after" : !trip.startDate || trip.startDate > today ? "before" : "away");
       const composer = html`<form class="card composer" data-form="entry">
                 <textarea name="content" rows="3" maxlength="6000" placeholder="${phase === "before" ? "What are you looking forward to?" : "What stayed with you today?"}" aria-label="Write an entry"></textarea>
                 <div class="composer__row">
@@ -18127,9 +18545,9 @@
       const trip = this.trip;
       if (!trip) return "";
       const date = Temporal.instantToTripLocal(instant, trip.timeZone).slice(0, 10);
-      const number = Temporal.dayDistance(trip.startDate, date) + 1;
+      const number = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
       const name2 = dayName(date, today);
-      return number >= 1 && date <= trip.endDate ? `Day ${number} · ${name2}` : name2;
+      return number >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number} · ${name2}` : name2;
     }
     /** Entries by the day they happened, newest first; anything kept in view sits on top. */
     days(entries, today) {
@@ -18142,8 +18560,8 @@
         byDay.set(date, [...byDay.get(date) ?? [], entry]);
       }
       const dayOf2 = (date) => {
-        const number = Temporal.dayDistance(trip.startDate, date) + 1;
-        return number >= 1 && date <= trip.endDate ? `Day ${number}` : date < trip.startDate ? "Before" : "After";
+        const number = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
+        return number >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number}` : !trip.startDate ? "" : date < trip.startDate ? "Before" : "After";
       };
       return html`<div class="memories">
             ${pinned.length ? html`<section class="journal-day journal-day--pinned" data-key="day-pinned">
@@ -19210,8 +19628,9 @@
       const all = [...this.model.focus ? [{ trip: this.model.focus.trip, status: this.model.focus.temporal, itemCount: this.model.focus.packing.entries.length }] : [], ...this.model.shelf];
       const groups2 = [
         { label: "Now", entries: all.filter((entry) => entry.status === "active") },
-        { label: "Coming up", entries: all.filter((entry) => entry.status === "upcoming").sort((a, b) => a.trip.startDate.localeCompare(b.trip.startDate)) },
-        { label: "Remembered", entries: all.filter((entry) => entry.status === "past").sort((a, b) => b.trip.endDate.localeCompare(a.trip.endDate)) }
+        { label: "Coming up", entries: all.filter((entry) => entry.status === "upcoming").sort((a, b) => (a.trip.startDate ?? "").localeCompare(b.trip.startDate ?? "")) },
+        { label: "Dates open", entries: all.filter((entry) => entry.status === "unscheduled") },
+        { label: "Remembered", entries: all.filter((entry) => entry.status === "past").sort((a, b) => (b.trip.endDate ?? "").localeCompare(a.trip.endDate ?? "")) }
       ].filter((group) => group.entries.length);
       morph(this.root, html`<div class="page">
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
@@ -19541,7 +19960,7 @@
             this.paint();
             return;
           case "location-forget": {
-            const sure = await confirmSheet("Forget where journeys have been?", "Every journey's latest position is deleted from this phone. Their skies go back to their time zones until a journey under way is read again. Landscapes you chose stay.", "Forget", true);
+            const sure = await confirmSheet("Forget where journeys have been?", "Every journey's trail and its local snapshot copies are deleted. Skies return to their time zones until another reading. Landscapes stay. Downloaded backups keep their copies.", "Forget", true);
             if (!sure) return;
             const forgotten = await deps.whereabouts.forgetPositions();
             await this.refresh();
@@ -19933,7 +20352,7 @@
             return false;
           }
           if (action.dataset.act !== "delete") return false;
-          const sure = await confirmSheet(`Delete ${entry.item.name}?`, "It will be removed from your things. Journeys it was on keep their records.", "Delete", true);
+          const sure = await confirmSheet(`Delete ${entry.item.name}?`, "It and its carried copies will be removed from every journey. Things inside it will stay on their journeys.", "Delete", true);
           if (!sure) return false;
           try {
             await this.context.deps.library.delete(entry.item.id);
@@ -20019,11 +20438,16 @@
     packed: "Packed",
     "with-me": "With me",
     "return-packed": "Packed for home",
-    home: "Home"
+    home: "Home",
+    lost: "Lost"
   };
   var STATE_CHOICES = ["need", "packed", "with-me", "return-packed", "home"];
   function openItemSheet(context, entry, groups2, onChange) {
+    void context.deps.packing.relationshipChoices(entry.tripItem.tripId).then((choices2) => showItemSheet(context, entry, groups2, onChange, choices2)).catch((error) => toast(errorMessage(error)));
+  }
+  function showItemSheet(context, entry, groups2, onChange, choices2) {
     let current2 = entry;
+    const choose = (name2, label2, value, options) => html`<label class="field"><span class="field__label">${label2}</span><select name="${name2}"><option value="">None</option>${options.map((option) => html`<option value="${option.id}" ${option.id === value ? "selected" : ""}>${option.name}</option>`)}</select></label>`;
     const atHome = () => current2.tripItem.state === "need" || current2.tripItem.state === "ready";
     const body = (message = "") => html`
         <form class="form" data-item-form>
@@ -20047,13 +20471,16 @@
             </fieldset>
             <fieldset class="choices">
                 <legend class="field__label">Status</legend>
-                ${STATE_CHOICES.map((state) => html`
+                ${(current2.tripItem.state === "lost" ? [] : STATE_CHOICES).map((state) => html`
                     <button class="chip ${STATE_WORDS2[current2.tripItem.state] === STATE_WORDS2[state] ? "is-on" : ""}" type="button" data-act="state" data-state="${state}">${STATE_WORDS2[state]}</button>`)}
+                <button class="chip" type="button" data-act="${current2.tripItem.state === "lost" ? "found" : "lost"}">${current2.tripItem.state === "lost" ? "Found it" : "Mark as lost"}</button>
             </fieldset>
             <div class="field-row">
                 <label class="field"><span class="field__label">Bag or pocket</span><input name="bag" maxlength="100" autocomplete="off" placeholder="Cabin bag…" value="${current2.tripItem.bag ?? ""}"></label>
-                <label class="field"><span class="field__label">Where it is now</span><input name="location" maxlength="120" autocomplete="off" placeholder="Hotel desk…" value="${current2.tripItem.location ?? ""}"></label>
+                <label class="field"><span class="field__label">Exact spot</span><input name="location" maxlength="120" autocomplete="off" placeholder="Hotel desk…" value="${current2.tripItem.location ?? ""}"></label>
             </div>
+            <div class="field-row">${choose("placeId", "At", current2.tripItem.placeId, choices2.places)}${choose("personId", "With", current2.tripItem.personId, choices2.people)}</div>
+            ${choices2.intents.length ? html`<fieldset><legend class="field__label">Needed for</legend>${choices2.intents.map((intent) => html`<label class="toggle"><input type="checkbox" name="intent" value="${intent.id}" ${current2.tripItem.intentIds?.includes(intent.id) ? "checked" : ""}><span>${intent.name}</span></label>`)}</fieldset>` : ""}
             <label class="field"><span class="field__label">Note</span><input name="notes" maxlength="600" autocomplete="off" placeholder="Anything to remember" value="${current2.tripItem.notes ?? ""}"></label>
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
@@ -20069,6 +20496,9 @@
           state: patch2.state ?? current2.tripItem.state,
           acquiredDuringTrip: patch2.acquiredDuringTrip ?? current2.tripItem.acquiredDuringTrip,
           bag: patch2.bag ?? current2.tripItem.bag ?? "",
+          ...patch2.placeId === void 0 ? {} : { placeId: patch2.placeId },
+          ...patch2.personId === void 0 ? {} : { personId: patch2.personId },
+          ...patch2.intentIds === void 0 ? {} : { intentIds: patch2.intentIds },
           location: patch2.location ?? current2.tripItem.location ?? "",
           notes: patch2.notes ?? current2.tripItem.notes ?? ""
         })
@@ -20076,82 +20506,100 @@
       context.changed();
       await onChange();
     };
+    let pending = Promise.resolve();
     openSheet({
       title: entry.item.name,
       body: body(),
-      async onAction(action, sheet) {
-        const typed = [...sheet.element.querySelectorAll("input[name]")].map((input) => [input.name, input.value]);
-        const repaint = (message = "") => {
-          sheet.update(body(message));
-          for (const [name2, value] of typed) {
-            const input = sheet.element.querySelector(`input[name="${name2}"]`);
-            if (input) input.value = value;
-          }
-        };
-        try {
-          switch (action.dataset.act) {
-            case "less":
-              await save({ quantity: Math.max(1, current2.tripItem.quantity - 1) });
-              break;
-            case "more":
-              await save({ quantity: current2.tripItem.quantity + 1 });
-              break;
-            case "state":
-              haptic();
-              await save({ state: action.dataset.state });
-              break;
-            case "maybe":
-              current2 = { ...current2, tripItem: await context.deps.packing.setMaybe(current2.tripItem.id, !current2.tripItem.maybe) };
-              context.changed();
-              await onChange();
-              break;
-            case "bought":
-              await save({ acquiredDuringTrip: !current2.tripItem.acquiredDuringTrip });
-              break;
-            case "to-get":
-              current2 = { ...current2, tripItem: await context.deps.packing.setToGet(current2.tripItem.id, !current2.tripItem.toGet) };
-              context.changed();
-              await onChange();
-              break;
-            case "group": {
-              const group = action.dataset.group ?? current2.item.category;
-              if (group === current2.item.category) break;
-              const item = await context.deps.library.update(current2.item.id, { name: current2.item.name, category: group });
-              current2 = { ...current2, item };
-              haptic(4);
-              context.changed();
-              await onChange();
-              break;
+      onAction(action, sheet) {
+        return pending = pending.then(async () => {
+          const repaint = (message = "") => {
+            const typed = [...sheet.element.querySelectorAll("input[name]:not([type=checkbox]), select[name]")].map((input) => [input.name, input.value]);
+            const checked = [...sheet.element.querySelectorAll("input[name=intent]:checked")].map((input) => input.value);
+            sheet.update(body(message));
+            for (const [name2, value] of typed) {
+              const input = sheet.element.querySelector(`[name="${name2}"]`);
+              if (input) input.value = value;
             }
-            case "essential": {
-              const item = await context.deps.library.setEssential(current2.item.id, !current2.item.essential);
-              current2 = { ...current2, item };
-              context.changed();
-              toast(item.essential ? `${item.name} will join every new journey` : `${item.name} is no longer automatic`);
-              break;
+            sheet.element.querySelectorAll("input[name=intent]").forEach((input) => {
+              input.checked = checked.includes(input.value);
+            });
+          };
+          try {
+            switch (action.dataset.act) {
+              case "found":
+                current2 = { ...current2, tripItem: await context.deps.packing.find(current2.tripItem.id) };
+                context.changed();
+                await onChange();
+                break;
+              case "lost":
+                await save({ state: "lost" });
+                break;
+              case "less":
+                await save({ quantity: Math.max(1, current2.tripItem.quantity - 1) });
+                break;
+              case "more":
+                await save({ quantity: current2.tripItem.quantity + 1 });
+                break;
+              case "state":
+                haptic();
+                await save({ state: action.dataset.state });
+                break;
+              case "maybe":
+                current2 = { ...current2, tripItem: await context.deps.packing.setMaybe(current2.tripItem.id, !current2.tripItem.maybe) };
+                context.changed();
+                await onChange();
+                break;
+              case "bought":
+                await save({ acquiredDuringTrip: !current2.tripItem.acquiredDuringTrip });
+                break;
+              case "to-get":
+                current2 = { ...current2, tripItem: await context.deps.packing.setToGet(current2.tripItem.id, !current2.tripItem.toGet) };
+                context.changed();
+                await onChange();
+                break;
+              case "group": {
+                const group = action.dataset.group ?? current2.item.category;
+                if (group === current2.item.category) break;
+                const item = await context.deps.library.update(current2.item.id, { name: current2.item.name, category: group });
+                current2 = { ...current2, item };
+                haptic(4);
+                context.changed();
+                await onChange();
+                break;
+              }
+              case "essential": {
+                const item = await context.deps.library.setEssential(current2.item.id, !current2.item.essential);
+                current2 = { ...current2, item };
+                context.changed();
+                toast(item.essential ? `${item.name} will join every new journey` : `${item.name} is no longer automatic`);
+                break;
+              }
+              case "remove": {
+                const removal = await context.deps.packing.removeFromTrip(current2.tripItem.id);
+                context.changed();
+                await onChange();
+                toast(`${current2.item.name} removed`, {
+                  label: "Undo",
+                  run: async () => {
+                    await context.deps.packing.restoreTripItem(removal);
+                    await onChange();
+                  }
+                });
+                return true;
+              }
             }
-            case "remove":
-              await context.deps.packing.removeFromTrip(current2.tripItem.id);
-              context.changed();
-              await onChange();
-              toast(`${current2.item.name} removed`, {
-                label: "Undo",
-                run: async () => {
-                  await context.deps.packing.restoreTripItem(current2.tripItem);
-                  await onChange();
-                }
-              });
-              return true;
+            repaint();
+          } catch (error) {
+            repaint(errorMessage(error));
           }
-          repaint();
-        } catch (error) {
-          repaint(errorMessage(error));
-        }
-        return false;
+          return false;
+        });
       },
       async onSubmit(form2, sheet) {
+        const patch2 = { bag: formValue(form2, "bag"), location: formValue(form2, "location"), notes: formValue(form2, "notes"), placeId: formValue(form2, "placeId"), personId: formValue(form2, "personId"), intentIds: [...form2.querySelectorAll("input[name=intent]:checked")].map((input) => input.value) };
+        await pending;
         try {
-          await save({ bag: formValue(form2, "bag"), location: formValue(form2, "location"), notes: formValue(form2, "notes") });
+          await save(patch2);
           return true;
         } catch (error) {
           sheet.update(body(errorMessage(error)));
@@ -21010,8 +21458,10 @@
             <div class="page trip" style="--hue:${tripHue(journey2.trip.id)}">
                 ${this.topBar()}
                 ${hero(journey2, { size: "full" })}
+                ${journey2.trip.parentId ? html`<a class="list-link" href="${Routes.trip(journey2.trip.parentId)}">${icon("back")} Back to the longer journey</a>` : ""}
                 ${locationAsk()}
                 ${chapterIndex(journey2, CHAPTERS)}
+                ${journey2.sideTrips?.length ? html`<section aria-label="Side trips"><h2 class="section-label">Side trips</h2><div class="journey-grid">${journey2.sideTrips.map((child) => html`<a class="postcard" href="${Routes.trip(child.trip.id)}" style="--hue:${tripHue(child.trip.id)}"><strong class="postcard__name">${child.trip.name}</strong><span>${plural2(child.packing.entries.length, "thing")} · ${money(child.money.summary.actual, child.money.settings.currency)}</span></a>`)}</div></section>` : ""}
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey2)}
                 ${this.leaving(journey2)}
@@ -21173,10 +21623,11 @@
                 </header>
                 ${suitcase(things)}
                 ${hasAny ? "" : this.quickStart(essentials, journey2.suggestions.length > 0)}
-                ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
+                ${hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.lost.length === 0 && things.total > 0 ? html`<p class="things__all-done">${icon("check", "icon icon--sm")} ${copy.empty}</p>` : ""}
                 ${spread2(things, { adding: this.adding, draftGroup: this.draftGroup, showHint: this.showHoldHint, columns: spreadColumns() })}
                 ${things.mode === "pack" ? this.newGroupLine() : ""}
                 ${things.mode === "pack" && hasAny ? this.suggestions(journey2) : ""}
+                ${things.lost.length ? html`<section aria-label="Lost things"><h3 class="section-label">Lost</h3><div class="pouch__things">${things.lost.map((entry) => html`<button class="chip" type="button" data-act="lost-thing" data-id="${entry.tripItem.id}">${entry.item.name} · Lost</button>`)}</div></section>` : ""}
                 ${things.aside.length ? html`
                     <details class="fold fold--quiet" data-keep-open>
                         <summary>${things.mode === "pack" ? "Already on the way" : "Stayed at home"} <span class="fold__count">${things.aside.length}</span></summary>
@@ -21240,7 +21691,7 @@
       const copy = MODE_COPY[things.mode];
       const hasAny = journey2.packing.entries.length > 0;
       const essentials = journey2.suggestions.filter((suggestion) => suggestion.reason === "essential").length;
-      const allDone = hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.total > 0;
+      const allDone = hasAny && things.pending.length === 0 && things.maybe.length === 0 && things.lost.length === 0 && things.total > 0;
       const sub = hasAny ? html`${allDone ? copy.empty : copy.progress(things.done.length, things.total)}${things.toGet.length ? html` · <span class="card__sub-get">${things.toGet.length} to get</span>` : ""}` : "Nothing on the list yet";
       return html`<section class="card chapter chapter--things" id="chapter-things" aria-labelledby="chapter-things-title">
             ${chapterHead("things", copy.title, sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey2.trip.id, "things")}" aria-label="Open all things">${icon("arrow", "icon icon--sm")}</a>`)}
@@ -21377,7 +21828,7 @@
         return;
       }
       const heldKey = action.dataset.id ?? action.dataset.groupName;
-      if (this.held && heldKey === this.held.key && Date.now() - this.held.at < 1e3) {
+      if (this.held && action.matches("[data-thing], [data-group-name]") && heldKey === this.held.key && Date.now() - this.held.at < 1e3) {
         this.held = void 0;
         return;
       }
@@ -21435,6 +21886,7 @@
             this.adding = "";
             this.paint();
             return;
+          case "lost-thing":
           case "thing":
             this.openThing(action.dataset.id);
             return;
@@ -21785,8 +22237,8 @@
       try {
         const { items } = await this.deps.trips.catalog("all");
         const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-        const begun = items.filter((trip) => trip.startDate <= today);
-        const pick2 = (begun.length ? begun : items).sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+        const begun = items.filter((trip) => trip.startDate && trip.startDate <= today);
+        const pick2 = (begun.length ? begun : items).sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? ""))[0];
         this.recent = pick2 ? { id: pick2.id, name: pick2.name, timeZone: pick2.timeZone } : null;
       } catch {
         this.recent = null;
@@ -22025,7 +22477,7 @@
       library: itemLibraryService,
       grouping: grouping2,
       corrections: new CorrectionService(correctionRepository),
-      whereabouts: new WhereaboutsService(whereaboutsRepository),
+      whereabouts: new WhereaboutsService(whereaboutsRepository, (work, owner) => backupSafety.forgetTrail(work, owner)),
       money: moneyService,
       itinerary: itineraryService,
       tasks: taskService,

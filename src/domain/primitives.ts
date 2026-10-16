@@ -20,7 +20,8 @@ export type TripItemState =
   | "packed"
   | "with-me"
   | "return-packed"
-  | "home";
+  | "home"
+  | "lost";
 export type DocumentKind =
   | "passport"
   | "ticket"

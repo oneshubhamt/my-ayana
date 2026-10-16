@@ -1,3 +1,4 @@
+import { checkTrailIdentity } from "../domain/graph/trail";
 import type { ThemePreference } from "../domain";
 import { validateLibraryReferences } from "./library-integrity";
 import { AppDatabase } from "./database";
@@ -18,7 +19,7 @@ import { GRAPH_STORES, GRAPH_STORE_NAMES } from "./graph-layout";
 import { installation, latestStamp, snapshotFromRows, snapshotTransaction, withGraphLock } from "./graph-store";
 
 export const BACKUP_FORMAT = "ayana.backup";
-export const BACKUP_FORMAT_VERSION = 3;
+export const BACKUP_FORMAT_VERSION = 4;
 
 export const BackupContract = Object.freeze({
   format: BACKUP_FORMAT,
@@ -53,12 +54,10 @@ const BACKUP_RECORD_SCHEMAS: Readonly<Record<FeatureStoreName, RecordSchema>> =
     [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note", "completedAt"] },
     [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
     [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
-    [STORES.tripItems]: { key: "id", required: ["id", "tripId", "itemId", "state", "quantity", "acquiredDuringTrip", "createdAt", "updatedAt"], optional: ["bag", "location", "notes", "maybe", "toGet", "position"] },
     [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote", "fromPlanId"] },
     [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone", "allDay", "endDate"] },
     [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
     [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] },
-    [STORES.tripWhereabouts]: { key: "tripId", required: ["tripId", "createdAt", "updatedAt"], optional: ["latitude", "longitude", "accuracy", "seenAt", "timeZone", "landscape"] },
     [STORES.categoryBudgets]: { key: "id", required: ["id", "tripId", "categoryId", "amount", "createdAt", "updatedAt"], optional: [] },
     [STORES.expenses]: { key: "id", required: ["id", "tripId", "amount", "occurredOn", "createdAt", "updatedAt"], optional: ["categoryId", "place", "note", "paymentMethod"] },
     [STORES.payables]: { key: "id", required: ["id", "tripId", "title", "paid", "createdAt", "updatedAt"], optional: ["amount", "categoryId", "dueDate", "notes", "expenseId"] },
@@ -71,7 +70,6 @@ const BACKUP_TEXT_LIMITS: Readonly<
   [STORES.corrections]: { text: 1200, kind: 20, guessed: 20 },
   [STORES.workItems]: { title: 180, note: 1200 },
   [STORES.habits]: { title: 180 },
-  [STORES.tripItems]: { bag: 100, location: 120, notes: 600 },
   [STORES.encounters]: { place: 180, context: 500, notes: 1500, followUpNote: 500 },
   [STORES.itineraryEvents]: { title: 180, location: 180, notes: 1200 },
   [STORES.journalEntries]: { content: 6000 },
@@ -268,12 +266,6 @@ function validateRecord(
     }
   }
 
-  // a journey's latest position is whole or absent: where, how sure, when and in which zone
-  if (store === STORES.tripWhereabouts) {
-    const position = ["latitude", "longitude", "accuracy", "seenAt", "timeZone"].filter((field) => hasOwn(record, field) && record[field] !== undefined);
-    if (position.length !== 0 && position.length !== 5) errors.push(`${store}[${index}] has part of a position.`);
-  }
-
   if (store === STORES.workItems) {
     if (
       record.kind !== "task" &&
@@ -294,6 +286,7 @@ function validateBackup(value: unknown): BackupEnvelope {
   const errors: string[] = [];
   let graph: GraphSnapshot | undefined;
   try { graph = graphSnapshot(value.graph); } catch (error) { errors.push(error instanceof Error ? error.message : "Invalid graph snapshot."); }
+  if (graph?.events.some((event) => event.records.some((delta) => (isLive(delta.after) && delta.after.kind === "trail") || (delta.before && isLive(delta.before) && delta.before.kind === "trail")))) errors.push("Autonomous trail observations cannot be kept in undo history.");
   for (const key of Object.keys(value)) if (!["format", "formatVersion", "databaseSchemaVersion", "exportedAt", "settings", "data", "graph"].includes(key)) errors.push(`Unsupported backup field ${key}.`);
 
   if (value.format !== BACKUP_FORMAT) {
@@ -416,6 +409,7 @@ export class BackupRepository {
   ): Promise<void> {
     const checked = graphSnapshot(graph), device = uuid7();
     validateLibraryReferences(data, checked);
+    await Promise.all(checked.records.filter(isLive).filter((record) => record.kind === "trail").map(checkTrailIdentity));
     await withGraphLock(async () => {
       const database = await this.database.open();
       await snapshotTransaction(database, [...USER_STORES, ...GRAPH_STORE_NAMES], "readwrite", (_rows, transaction) => {

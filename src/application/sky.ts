@@ -213,7 +213,7 @@ function computeSky(trip: Pick<Trip, "id" | "timeZone" | "endDate">, now: Date, 
     const moonrise = moonToday.find((c) => c.rising)?.at, moonset = moonToday.find((c) => !c.rising)?.at;
     const polar = sunrise === undefined && sunset === undefined ? ((noonAltitude ?? sun.altitude) > 0 ? "day" : "night") : undefined;
     const shower = showerAt(at);
-    const lastNight = phase === "after" ? lastNightMoon(place, trip.endDate) : undefined;
+    const lastNight = phase === "after" && trip.endDate ? lastNightMoon(place, trip.endDate) : undefined;
     const land = known.land ?? imaginedLand(trip.id);
     const season = seasonAt(land, lat, Number(today.slice(5, 7)));
     const falling = fallsOn(land, lat, lon, today);

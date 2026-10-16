@@ -36,7 +36,7 @@ export type PreparationRecord = PreparationView;
 export type TaskRecord = TaskView;
 export type GoalRecord = GoalView;
 export type TripFilter = "all" | "active" | "upcoming" | "extended" | "past";
-export type TripTemporalStatus = "active" | "upcoming" | "past";
+export type TripTemporalStatus = "active" | "upcoming" | "past" | "unscheduled";
 
 export interface CompletionCatalogSummary {
     readonly total: number;
@@ -325,6 +325,10 @@ export interface ItemInput {
     readonly defaultQuantity?: number | undefined;
 }
 export interface TripItemUpdateInput {
+    readonly bagId?: TripItem["bagId"] | "";
+    readonly placeId?: TripItem["placeId"] | "";
+    readonly personId?: TripItem["personId"] | "";
+    readonly intentIds?: readonly string[];
     readonly quantity?: number;
     readonly state?: TripItemState | string;
     readonly acquiredDuringTrip: boolean;
@@ -376,6 +380,9 @@ export interface PlaceVisitInput {
     readonly notes?: string;
 }
 export interface TripInput {
+    readonly parentId?: TripId;
+    readonly landscape?: import("../../domain").Landscape;
+    readonly rates?: Trip["rates"];
     readonly name?: string;
     readonly kind?: TripKind | string;
     readonly startDate?: string;

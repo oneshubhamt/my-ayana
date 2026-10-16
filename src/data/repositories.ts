@@ -1,3 +1,4 @@
+import { TrailRepository } from "./trails";
 import { isLive } from "../domain/graph/persistence";
 import { libraryName } from "./library-model";
 import type { UUID } from "../domain/graph/identity";
@@ -19,7 +20,6 @@ import type {
   PlaceVisit,
   TripId,
   TripMoneySettings,
-  TripWhereabouts,
   StorageHealthProvider,
   Item,
   TripItem,
@@ -287,6 +287,16 @@ export class TripItemRepository extends TripScopedRepository<
     super(database, STORES.tripItems);
   }
 
+  async relationshipChoices(tripId: TripId) {
+    const [items, carried, places, people, intents] = await Promise.all([this.database.getAll(STORES.items), this.listForTrip(tripId), this.database.getAll(STORES.places), this.database.getAll(STORES.people), this.database.graph.byKind("intent")]);
+    return { bags: carried.map((row) => ({ id: row.id, name: items.find((item) => item.id === row.itemId)?.name ?? "Thing" })), places, people,
+      intents: intents.flatMap((row) => row.kind === "intent" && (!row.owner || row.owner === String(tripId)) ? [{ id: row.id, name: row.data.name }] : []) };
+  }
+  async remove(id: TripItemId): Promise<UUID | undefined> {
+    return (await this.database.commitCollections([{ kind: "delete", storeName: STORES.tripItems, key: id }])).event?.id;
+  }
+  async undo(id: UUID): Promise<void> { await this.database.graph.undo(id); }
+
   /** Saves new permanent items and trip items together: all or nothing. */
   /** Library items and trip items written together, with trip items removed, in one transaction. */
   saveBatch(items: readonly Item[], tripItems: readonly TripItem[], removedTripItemIds: readonly TripItemId[] = []): Promise<void> {
@@ -403,22 +413,22 @@ function persistedPut<K extends UserStoreName>(
 }
 
 /** Each journey's whereabouts (HERO.md §5): its latest position and its landscape, if chosen. */
-export class TripWhereaboutsRepository extends EntityRepository<typeof STORES.tripWhereabouts> {
-  constructor(database: AppDatabase) {
-    super(database, STORES.tripWhereabouts);
-  }
+export class TripWhereaboutsRepository {
+  constructor(private readonly database: AppDatabase) {}
+  get(id: TripId) { return this.database.getRecord(STORES.tripWhereabouts, id); }
+  list() { return this.database.getAll(STORES.tripWhereabouts); }
 
-  /** Kept only while its journey is there: a position read as the journey is deleted is let go. */
-  keep(whereabouts: TripWhereabouts): Promise<boolean> {
-    return this.database.putIfTripExists(STORES.tripWhereabouts, PersistedRecordAdapters.toPersisted(STORES.tripWhereabouts, whereabouts) as DatabaseRecordMap[typeof STORES.tripWhereabouts], whereabouts.tripId);
+  append(point: import("../domain/graph/trail").TrailPoint, tripId: TripId, zone: string): Promise<boolean> {
+    return new TrailRepository(this.database).append(tripId, point, zone);
   }
-
-  /** Several changed together (forgetting where journeys have been): all or none. */
-  replace(save: readonly TripWhereabouts[], remove: readonly TripId[]): Promise<void> {
-    return this.database.writeAtomically([
-      ...save.map((whereabouts) => persistedPut(STORES.tripWhereabouts, whereabouts)),
-      ...remove.map((tripId): AtomicWrite => ({ kind: "delete", storeName: STORES.tripWhereabouts, key: tripId })),
-    ]);
+  points(tripId: TripId) { return new TrailRepository(this.database).points(tripId); }
+  forget(tripId?: TripId) { return new TrailRepository(this.database).forget(tripId); }
+  async landscape(tripId: TripId, landscape: import("../domain").Landscape | undefined): Promise<void> {
+    await this.database.graph.editFeatures((snapshot) => {
+      const journey = snapshot.records.find((row) => isLive(row) && row.kind === "journey" && row.id === String(tripId));
+      if (!journey || !isLive(journey) || journey.kind !== "journey") return { writes: [] };
+      return { writes: [], action: { expect: [{ id: journey.id, revision: journey.revision }], put: [{ id: journey.id, kind: "journey", inbox: journey.inbox, data: { ...journey.data, landscape } }] } };
+    });
   }
 }
 

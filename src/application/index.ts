@@ -41,3 +41,7 @@ export * as Astronomy from "./astronomy";
 export * from "./snapshots";
 export * from "./services";
 export * from "./router";
+
+export * from "./journeys";
+
+export * from "./rates";

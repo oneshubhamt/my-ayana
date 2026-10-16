@@ -1,3 +1,4 @@
+import { unpackTrail } from "./trail";
 import { DEFAULT_SETTINGS } from "./settings";
 import { boolean, ContractError, list, object, optional } from "./codec";
 import { advanceRevision, revision, revisionRelation, type ChangeStamp, type Revision } from "./clocks";
@@ -39,14 +40,26 @@ export function detachGraphAction(value: unknown, depth = 0): unknown {
 /** Field edits cannot quietly complete, pay, lose or retype a record. */
 function stateMove(before: GraphRecord, after: GraphRecord, transition: boolean, retype: boolean): void {
     if (before.kind !== after.kind) {
+        if (before.kind === "trail" || after.kind === "trail") throw new ContractError("Trail observations cannot be retyped.");
         if (!retype) throw new ContractError("Changing kind requires an explicit retype action.");
         return;
     }
     if (retype) throw new ContractError("A retype action must change kind.");
+    if (before.kind === "journey" && after.kind === "journey" && before.data.currency !== after.data.currency && before.data.rates.length) {
+        throw new ContractError("Clear this journey's exchange rates before changing its home currency.");
+    }
     if (before.kind === "carried" && after.kind === "carried" && !same(before.data.condition, after.data.condition)) {
         if (!transition) throw new ContractError("Packing state changes require an explicit transition.");
         const from = before.data.condition, to = after.data.condition;
         if (from.state === "lost" ? to.state !== from.previous : to.state === "lost" && to.previous !== from.state) throw new ContractError("Losing retains the previous state; finding restores it.");
+    }
+    if (before.kind === "trail" && after.kind === "trail") {
+        const old = before.data, next = after.data;
+        if (before.owner !== after.owner || old.day !== next.day || old.part !== next.part) throw new ContractError("A trail keeps its journey and day identity.");
+        const previous = unpackTrail(old.day, old.points), points = unpackTrail(next.day, next.points);
+        if (transition) {
+            if (next.points !== "" || next.forgottenThrough === undefined || next.forgottenThrough < Math.max(old.forgottenThrough ?? -Infinity, ...previous.map((point) => point.milliseconds))) throw new ContractError("Forgetting must erase the entire chunk and retain its boundary.");
+        } else if (next.forgottenThrough !== old.forgottenThrough || !same(points.slice(0, previous.length), previous)) throw new ContractError("Trail points can only be appended.");
     }
     if (before.kind === "intent" && after.kind === "intent" && !same(before.data.status, after.data.status)) {
         if (!transition) throw new ContractError("Intent state changes require an explicit transition.");

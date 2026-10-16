@@ -11,10 +11,10 @@ import { ResourceValidation, ResourceValidationError } from "./validation";
 
 /** Once a thing is packed, it has been got: the "to get" mark goes. */
 function gotten(state: TripItemState): { toGet?: undefined } {
-    return state === "need" || state === "ready" ? {} : { toGet: undefined };
+    return state === "need" || state === "ready" || state === "lost" ? {} : { toGet: undefined };
 }
 
-const PACKING_STATES: readonly TripItemState[] = ["need", "ready", "packed", "with-me", "return-packed", "home"];
+const PACKING_STATES: readonly TripItemState[] = ["need", "ready", "packed", "with-me", "return-packed", "home", "lost"];
 const isTripItemState = (value: unknown): value is TripItemState => PACKING_STATES.includes(value as TripItemState);
 
 /** One thing as written on a list: "2 gingers", "trimmer charger?", "cream (for the eyes)". */
@@ -64,6 +64,7 @@ export class PackingService {
         private readonly tripItemRepository: TripItemRepository,
         private readonly grouping: ThingGrouping,
     ) {}
+    relationshipChoices(tripId: TripId) { return this.tripItemRepository.relationshipChoices(tripId); }
     getTripItem(id: TripItemId): Promise<TripItem | undefined> {
         return this.tripItemRepository.get(id);
     }
@@ -81,7 +82,7 @@ export class PackingService {
         if (tripItems.some((candidate) => candidate.itemId === item.id)) throw new PackingValidationError("That item is already on this trip.");
         const tripItem = this.createTripItem(tripId, item.id, quantity, input.acquiredDuringTrip);
         await this.tripItemRepository.saveBatch(existing ? [] : [item], [tripItem]);
-        return { item: await Records.require(this.itemRepository.get(item.id), "Item not found."), tripItem };
+        return { item: await Records.require(this.itemRepository.get(item.id), "Item not found."), tripItem: await this.requireTripItem(tripItem.id) };
     }
     /** Adds library items that are not on the trip yet, in one atomic write. Returns how many were added. */
     async addItems(tripId: TripId, itemIds: readonly ItemId[]): Promise<number> {
@@ -108,7 +109,7 @@ export class PackingService {
         const onTrip = new Set(current.map((tripItem) => tripItem.itemId));
         const chosen = source
             .filter((tripItem) => !tripItem.acquiredDuringTrip && !onTrip.has(tripItem.itemId))
-            .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+            .sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || a.createdAt.localeCompare(b.createdAt));
         const times = stamps(chosen.length);
         const additions = chosen.map((tripItem, index) => Records.patch(
             this.createTripItem(tripId, tripItem.itemId, tripItem.quantity, false, times[index]),
@@ -128,13 +129,17 @@ export class PackingService {
         await this.tripItemRepository.saveBatch([], changed);
         return changed.length;
     }
+    async find(id: TripItemId): Promise<TripItem> {
+        const item = await this.requireTripItem(id);
+        return item.state === "lost" ? this.setState(id, item.previousState ?? "need") : item;
+    }
     async setState(id: TripItemId, state: TripItemState): Promise<TripItem> {
         const existing = await this.requireTripItem(id);
         const validState = this.validateState(state);
         if (existing.state === validState) return existing;
         const next = Records.patch(existing, { state: validState, ...gotten(validState), updatedAt: Records.now() });
         await this.tripItemRepository.save(next);
-        return next;
+        return this.requireTripItem(next.id);
     }
     /**
      * Adds a written line of things in one atomic step, in order. Things already on the
@@ -222,13 +227,13 @@ export class PackingService {
         const existing = await this.requireTripItem(id);
         const next = Records.patch(existing, { toGet: toGet || undefined, updatedAt: Records.now() });
         await this.tripItemRepository.save(next);
-        return next;
+        return this.requireTripItem(next.id);
     }
     async setMaybe(id: TripItemId, maybe: boolean): Promise<TripItem> {
         const existing = await this.requireTripItem(id);
         const next = Records.patch(existing, { maybe: maybe || undefined, updatedAt: Records.now() });
         await this.tripItemRepository.save(next);
-        return next;
+        return this.requireTripItem(next.id);
     }
     /** Decides a "maybe" by packing it: sets the state and clears the doubt in one step. */
     async settle(id: TripItemId, state: TripItemState): Promise<TripItem> {
@@ -236,7 +241,7 @@ export class PackingService {
         const valid = this.validateState(state);
         const next = Records.patch(existing, { state: valid, maybe: undefined, ...gotten(valid), updatedAt: Records.now() });
         await this.tripItemRepository.save(next);
-        return next;
+        return this.requireTripItem(next.id);
     }
     async updateTripItem(id: TripItemId, input: TripItemUpdateInput): Promise<TripItem> {
         const existing = await this.requireTripItem(id);
@@ -246,20 +251,24 @@ export class PackingService {
             state,
             ...gotten(state),
             acquiredDuringTrip: input.acquiredDuringTrip,
-            bag: this.optional(input.bag, 100, "Keep the bag name under 100 characters."),
+            bagId: input.bagId === undefined ? (input.bag === undefined ? existing.bagId : undefined) : input.bagId || undefined,
+            placeId: input.placeId === undefined ? existing.placeId : input.placeId || undefined,
+            personId: input.personId === undefined ? existing.personId : input.personId || undefined,
+            intentIds: input.intentIds ?? existing.intentIds,
+            bag: this.optional(input.bag ?? (input.bagId === "" ? "" : existing.bag), 100, "Keep the bag name under 100 characters."),
             location: this.optional(input.location, 120, "Keep the location under 120 characters."),
             notes: this.optional(input.notes, 600, "Keep notes under 600 characters."),
             updatedAt: Records.now(),
         });
         await this.tripItemRepository.save(next);
-        return next;
+        return this.requireTripItem(next.id);
     }
-    removeFromTrip(id: TripItemId): Promise<void> {
-        return this.tripItemRepository.delete(id);
+    removeFromTrip(id: TripItemId): Promise<UUID | undefined> {
+        return this.tripItemRepository.remove(id);
     }
-    /** Puts a thing taken off a journey back exactly as it was, for undo. */
-    restoreTripItem(tripItem: TripItem): Promise<void> {
-        return this.tripItemRepository.save(tripItem);
+    /** Checked undo restores the deletion only while none of its relationships have changed. */
+    async restoreTripItem(event: UUID | undefined): Promise<void> {
+        if (event) await this.tripItemRepository.undo(event);
     }
     /**
      * Makes the trip's list match a written-out list, in one atomic step. The text is the
@@ -490,8 +499,6 @@ export class ItemLibraryService {
         return this.items.renameGroup(from, target);
     }
     async delete(id: ItemId): Promise<void> {
-        if ((await this.tripItems.list()).some((entry) => entry.itemId === id))
-            throw new ResourceValidationError("Remove this item from its trips before deleting it from the Item Library.");
         await this.items.delete(id);
     }
     private async normalize(input: ItemInput, exceptId?: ItemId): Promise<Pick<Item, "name" | "category"> & { essential: true | undefined; defaultQuantity: number | undefined }> {

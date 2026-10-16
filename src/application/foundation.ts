@@ -71,7 +71,7 @@ export interface ZonedDateParts {
 
 export interface TemporalApi {
     localIsoDate(date?: Date): ISODate;
-    classifyTrip(trip: Pick<Trip, "startDate" | "endDate">, today?: string): "active" | "upcoming" | "past";
+    classifyTrip(trip: Pick<Trip, "startDate" | "endDate">, today?: string): "active" | "upcoming" | "past" | "unscheduled";
     dayDistance(start: string, end: string): number;
     isoDateAtNoon(value: string): Date;
     addDays(value: string, days: number): ISODate;
@@ -312,7 +312,8 @@ export const Temporal = {} as TemporalApi;
         return `${year}-${month}-${day}` as ISODate;
     }
     Temporal.localIsoDate = localIsoDate;
-    function classifyTrip(trip: Pick<Trip, "startDate" | "endDate">, today: string = localIsoDate()): "active" | "upcoming" | "past" {
+    function classifyTrip(trip: Pick<Trip, "startDate" | "endDate">, today: string = localIsoDate()): "active" | "upcoming" | "past" | "unscheduled" {
+        if (!trip.startDate || !trip.endDate) return "unscheduled";
         if (trip.endDate < today)
             return "past";
         if (trip.startDate > today)

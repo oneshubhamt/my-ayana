@@ -41,7 +41,7 @@ function rows(value: readonly unknown[], maximum: number): void {
 }
 
 /** Library directories use kind indexes; grouping and overall budgets also read the 'in' range. */
-export function readLibrary(database: IDBDatabase, kinds: readonly Kind[], membership: boolean): Promise<GraphRead<Pick<JourneyGraph, "records" | "links">>> {
+export function readLibrary(database: IDBDatabase, kinds: readonly Kind[], roles: readonly Role[]): Promise<GraphRead<Pick<JourneyGraph, "records" | "links">>> {
     const dependencies = new Set(kinds.map(dependency.kind)), records: GraphRecord[] = [];
     let links: readonly StoredLink[] = [];
     return read(database, (transaction, enqueue) => {
@@ -50,8 +50,8 @@ export function readLibrary(database: IDBDatabase, kinds: readonly Kind[], membe
             records.push(...raw.map(recordState).filter(isLive));
             rows(records, GRAPH_READ_LIMITS.records);
         });
-        if (membership) enqueue(transaction.objectStore(GRAPH_STORES.links).index("role").getAll("in", GRAPH_READ_LIMITS.links + 1), (raw) => {
-            rows(raw, GRAPH_READ_LIMITS.links); links = raw.map(storedLink).filter((link) => !link.deleted);
+        for (const role of roles) enqueue(transaction.objectStore(GRAPH_STORES.links).index("role").getAll(role, GRAPH_READ_LIMITS.links + 1), (raw) => {
+            rows(raw, GRAPH_READ_LIMITS.links); links = [...links, ...raw.map(storedLink).filter((link) => !link.deleted)];
         });
     }, () => {
         const byId = new Map(records.map((record) => [record.id, record]));
@@ -59,9 +59,9 @@ export function readLibrary(database: IDBDatabase, kinds: readonly Kind[], membe
         for (const link of selected) {
             const source = byId.get(recordId(link.from))!;
             if (link.key !== linkKey(link, source)) throw new ContractError("A library relationship has an invalid slot.");
-            if (source.kind === "thing" && byId.get(recordId(link.to))?.kind !== "group") throw new ContractError("A thing's group no longer exists.");
+            if (source.kind === "thing" && kinds.includes("group") && byId.get(recordId(link.to))?.kind !== "group") throw new ContractError("A thing's group no longer exists.");
         }
-        if (membership) for (const id of byId.keys()) dependencies.add(dependency.from(id));
+        if (roles.length) for (const id of byId.keys()) dependencies.add(dependency.from(id));
         return { value: Object.freeze({ records: sorted(records, (record) => record.id), links: sorted(selected, (link) => link.key) }), dependencies };
     });
 }

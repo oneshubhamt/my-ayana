@@ -5,7 +5,7 @@ import { STORAGE } from "../domain/storage";
  * anywhere. Ayana asks with its own card first, so the browser's prompt comes only after *Allow*, and
  * *Not now* never uses it up. Settings → Location shows the state as it really is, and a way forward.
  */
-import { Temporal, type TripService, type WhereaboutsService } from "../application";
+import { selectRecordingTrip, Temporal, type TripService, type WhereaboutsService } from "../application";
 import type { Trip, TripId } from "../domain";
 import { html, type SafeHtml } from "./dom";
 import { icon } from "./icons";
@@ -38,6 +38,12 @@ let needs: Needs | undefined;
 /** The browser's answer, from the Permissions API: unknown where it has none (older Safari). */
 let permission: PermissionState | "unknown" = "unknown";
 let watching: number | undefined;
+let firstReading = true;
+let recorder: AbortController | undefined, releaseRecorder: (() => void) | undefined, updateVersion = 0;
+const stopRecording = () => {
+    if (watching !== undefined) navigator.geolocation.clearWatch(watching);
+    firstReading = true; watching = undefined; recorder?.abort(); recorder = undefined; releaseRecorder?.(); releaseRecorder = undefined;
+};
 /** When the phone last gave a position in this visit. */
 let lastReading: number | undefined;
 const listeners = new Set<() => void>();
@@ -84,28 +90,40 @@ export function notHereBecause(): string {
 async function underWay(): Promise<Trip | undefined> {
     if (!needs) return undefined;
     const now = new Date();
-    const active = (await needs.trips.catalog("all")).items.filter((trip) => Temporal.classifyTrip(trip, Temporal.dateInTimeZone(now, trip.timeZone)) === "active");
-    const focus = needs.focus();
-    return active.find((trip) => trip.id === focus) ?? [...active].sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+    return selectRecordingTrip((await needs.trips.catalog("all")).items, now, needs.focus());
 }
 
 /** Reading only when allowed (never bringing the browser's prompt up by itself), switched on, on screen, and with a journey under way. */
 const mayRead = () => canRead() && locationOn() && !document.hidden && (permission === "granted" || (permission === "unknown" && read(ASKED) === "yes"));
 
 async function update(): Promise<void> {
+    const version = ++updateVersion;
     const want = mayRead() && (await underWay()) !== undefined && mayRead();
-    if (want && watching === undefined) watching = navigator.geolocation.watchPosition((position) => void reading(position), refused, READING);
-    if (!want && watching !== undefined) { navigator.geolocation.clearWatch(watching); watching = undefined; }
+    if (version !== updateVersion) return;
+    if (!want) { stopRecording(); changed(); return; }
+    if (recorder) return;
+    const controller = new AbortController(); recorder = controller;
+    const watch = async () => {
+        if (controller.signal.aborted || !mayRead()) return;
+        watching = navigator.geolocation.watchPosition((position) => { if (!controller.signal.aborted && mayRead()) void reading(position); }, refused, READING);
+        await new Promise<void>((resolve) => { releaseRecorder = resolve; });
+    };
+    if (navigator.locks) void navigator.locks.request(STORAGE.trailLock, { signal: controller.signal }, watch).catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === "AbortError")) { stopRecording(); changed(); }
+    });
+    else void watch();
     changed();
 }
 
 async function reading(position: GeolocationPosition): Promise<void> {
+    if (!mayRead()) return;
     lastReading = Date.now();
     if (permission === "unknown" || permission === "prompt") permission = "granted";
     const trip = await underWay();
-    if (trip && needs) {
+    if (trip && needs && mayRead()) {
         const { latitude, longitude, accuracy } = position.coords;
-        const { redraw } = await needs.whereabouts.note(trip.id, { latitude, longitude, accuracy, at: new Date(position.timestamp || Date.now()), timeZone: Temporal.systemTimeZone() });
+        const { kept, redraw } = await needs.whereabouts.note(trip.id, { latitude, longitude, accuracy, at: new Date(position.timestamp || Date.now()), timeZone: Temporal.systemTimeZone(), opening: firstReading });
+        if (kept) firstReading = false;
         if (redraw) needs.redraw();
     }
     changed();
@@ -123,7 +141,7 @@ export function askLocation(): void {
     write(ASKED, "yes");
     write(USE, "on");
     if (!canRead()) { changed(); return; }
-    navigator.geolocation.getCurrentPosition((position) => { void reading(position).then(update); }, refused, READING);
+    navigator.geolocation.getCurrentPosition(() => { permission = "granted"; void update(); }, refused, READING);
     changed();
 }
 
@@ -151,6 +169,9 @@ export function startLocation(options: Needs): void {
     }, () => void update());
     if (!permissions) void update();
     document.addEventListener("visibilitychange", () => void update());
+    window.addEventListener("pagehide", stopRecording);
+    window.addEventListener("storage", (event) => { if (event.key === USE || event.key === ASKED) void update(); });
+    window.setInterval(() => { if (!document.hidden) void update(); }, 60_000);
     // a journey may start or end, or another come into focus
     window.addEventListener("hashchange", () => void update());
     document.addEventListener("click", (event) => {

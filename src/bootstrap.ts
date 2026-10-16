@@ -234,7 +234,7 @@ export function composeServices() {
     library: itemLibraryService,
     grouping,
     corrections: new CorrectionService(correctionRepository),
-    whereabouts: new WhereaboutsService(whereaboutsRepository),
+    whereabouts: new WhereaboutsService(whereaboutsRepository, (work, owner) => backupSafety.forgetTrail(work, owner)),
     money: moneyService,
     itinerary: itineraryService,
     tasks: taskService,

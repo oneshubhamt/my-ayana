@@ -2,7 +2,7 @@
 export const STORAGE = Object.freeze({
     database: "ayana", checkpoints: "ayana-checkpoints", checkpointStore: "checkpoints",
     graph: Object.freeze({ records: "records", links: "links", settings: "settings", events: "events" }),
-    installation: "@installation", writeLock: "ayana.graph.write", channel: "ayana.database",
+    installation: "@installation", writeLock: "ayana.graph.write", trailLock: "ayana.trail.recorder", recoveryLock: "ayana.recovery", channel: "ayana.database",
     healthPrefix: "foundation-health:",
     local: Object.freeze({ theme: "ayana.theme", lastExport: "ayana.backup.lastExportedAt", tip: "ayana.tip.",
         shortcutTip: "ayana.tip.shortcut", starsTip: "ayana.tip.stars", holdHint: "ayana.hint.hold",

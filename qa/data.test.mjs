@@ -31,7 +31,7 @@ describe("the database's shape", () => {
     const database = app.database.db;
     for (const store of [...Data.USER_STORES, ...Data.GRAPH_STORE_NAMES, Data.STORES.appMeta]) assert.ok(database.objectStoreNames.contains(store), `${store} exists`);
     const unique = (store, index) => database.transaction(store).objectStore(store).index(index).unique;
-    assert.equal(unique(Data.STORES.tripItems, "byTripAndItem"), true);
+    assert.equal(database.objectStoreNames.contains(Data.STORES.tripItems), false, "carried uniqueness is checked by graph topology");
     assert.equal(unique(Data.STORES.habitCheckIns, "byHabitAndDate"), true);
     assert.equal(unique(Data.STORES.categoryBudgets, "byTripAndCategory"), true);
   });
@@ -209,7 +209,7 @@ describe("backups", () => {
       "from a newer Ayana": JSON.stringify({ ...good, databaseSchemaVersion: Data.DATABASE_VERSION + 1 }),
       "a store Ayana doesn't know": JSON.stringify({ ...good, data: { ...good.data, mystery: [] } }),
       "a record pointing at a missing journey": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.filter((record) => record.kind !== "journey") } }),
-      "a field of the wrong kind": JSON.stringify({ ...good, data: { ...good.data, tripItems: good.data.tripItems.map((entry, index) => (index ? entry : { ...entry, quantity: "two" })) } }),
+      "a field of the wrong kind": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.map((record) => record.kind === "carried" ? { ...record, data: { ...record.data, quantity: "two" } } : record) } }),
       "a date that isn't one": JSON.stringify({ ...good, data: { ...good.data, itineraryEvents: good.data.itineraryEvents.map((event) => ({ ...event, endDate: "next week" })) } }),
       "an unsupported currency": JSON.stringify({ ...good, settings: { ...good.settings, defaultCurrency: "JPY" } }),
       "a journey in a currency without two decimals": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.map((record) => record.kind === "journey" ? { ...record, data: { ...record.data, currency: "JPY" } } : record) } }),

@@ -1,5 +1,5 @@
 import type { PackingEntry } from "../../application";
-import type { TripItemState } from "../../domain";
+import type { TripItemState, TripItem } from "../../domain";
 import type { ScreenContext } from "../contracts";
 import { errorMessage, formValue, haptic, html } from "../dom";
 import { icon } from "../icons";
@@ -11,14 +11,18 @@ const STATE_WORDS: Readonly<Record<TripItemState, string>> = {
     packed: "Packed",
     "with-me": "With me",
     "return-packed": "Packed for home",
-    home: "Home",
+    home: "Home", lost: "Lost",
 };
 
 const STATE_CHOICES: readonly TripItemState[] = ["need", "packed", "with-me", "return-packed", "home"];
 
 /** Everything about one belonging on one trip, without leaving the list. */
 export function openItemSheet(context: ScreenContext, entry: PackingEntry, groups: readonly string[], onChange: () => Promise<void>): void {
+    void context.deps.packing.relationshipChoices(entry.tripItem.tripId).then((choices) => showItemSheet(context, entry, groups, onChange, choices)).catch((error: unknown) => toast(errorMessage(error)));
+}
+function showItemSheet(context: ScreenContext, entry: PackingEntry, groups: readonly string[], onChange: () => Promise<void>, choices: Awaited<ReturnType<ScreenContext["deps"]["packing"]["relationshipChoices"]>>): void {
     let current = entry;
+    const choose = (name: string, label: string, value: string | undefined, options: readonly { readonly id: string; readonly name: string }[]) => html`<label class="field"><span class="field__label">${label}</span><select name="${name}"><option value="">None</option>${options.map((option) => html`<option value="${option.id}" ${option.id === value ? "selected" : ""}>${option.name}</option>`)}</select></label>`;
     // "To get" belongs before packing; "Bought here" once it's travelling.
     const atHome = () => current.tripItem.state === "need" || current.tripItem.state === "ready";
     const body = (message = "") => html`
@@ -43,13 +47,16 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
             </fieldset>
             <fieldset class="choices">
                 <legend class="field__label">Status</legend>
-                ${STATE_CHOICES.map((state) => html`
+                ${(current.tripItem.state === "lost" ? [] : STATE_CHOICES).map((state) => html`
                     <button class="chip ${STATE_WORDS[current.tripItem.state] === STATE_WORDS[state] ? "is-on" : ""}" type="button" data-act="state" data-state="${state}">${STATE_WORDS[state]}</button>`)}
+                <button class="chip" type="button" data-act="${current.tripItem.state === "lost" ? "found" : "lost"}">${current.tripItem.state === "lost" ? "Found it" : "Mark as lost"}</button>
             </fieldset>
             <div class="field-row">
                 <label class="field"><span class="field__label">Bag or pocket</span><input name="bag" maxlength="100" autocomplete="off" placeholder="Cabin bag…" value="${current.tripItem.bag ?? ""}"></label>
-                <label class="field"><span class="field__label">Where it is now</span><input name="location" maxlength="120" autocomplete="off" placeholder="Hotel desk…" value="${current.tripItem.location ?? ""}"></label>
+                <label class="field"><span class="field__label">Exact spot</span><input name="location" maxlength="120" autocomplete="off" placeholder="Hotel desk…" value="${current.tripItem.location ?? ""}"></label>
             </div>
+            <div class="field-row">${choose("placeId", "At", current.tripItem.placeId, choices.places)}${choose("personId", "With", current.tripItem.personId, choices.people)}</div>
+            ${choices.intents.length ? html`<fieldset><legend class="field__label">Needed for</legend>${choices.intents.map((intent) => html`<label class="toggle"><input type="checkbox" name="intent" value="${intent.id}" ${current.tripItem.intentIds?.includes(intent.id) ? "checked" : ""}><span>${intent.name}</span></label>`)}</fieldset>` : ""}
             <label class="field"><span class="field__label">Note</span><input name="notes" maxlength="600" autocomplete="off" placeholder="Anything to remember" value="${current.tripItem.notes ?? ""}"></label>
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
@@ -58,7 +65,7 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
             </div>
         </form>`;
     // Every field goes back on each save, so nothing unseen (like a location) is lost.
-    const save = async (patch: { quantity?: number; state?: TripItemState; acquiredDuringTrip?: boolean; bag?: string; location?: string; notes?: string }) => {
+    const save = async (patch: { quantity?: number; state?: TripItemState; acquiredDuringTrip?: boolean; bag?: string; location?: string; notes?: string; placeId?: TripItem["placeId"] | ""; personId?: TripItem["personId"] | ""; intentIds?: readonly string[] }) => {
         current = {
             item: current.item,
             tripItem: await context.deps.packing.updateTripItem(current.tripItem.id, {
@@ -66,6 +73,9 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
                 state: patch.state ?? current.tripItem.state,
                 acquiredDuringTrip: patch.acquiredDuringTrip ?? current.tripItem.acquiredDuringTrip,
                 bag: patch.bag ?? current.tripItem.bag ?? "",
+                ...(patch.placeId === undefined ? {} : { placeId: patch.placeId }),
+                ...(patch.personId === undefined ? {} : { personId: patch.personId }),
+                ...(patch.intentIds === undefined ? {} : { intentIds: patch.intentIds }),
                 location: patch.location ?? current.tripItem.location ?? "",
                 notes: patch.notes ?? current.tripItem.notes ?? "",
             }),
@@ -73,21 +83,27 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
         context.changed();
         await onChange();
     };
+    let pending: Promise<unknown> = Promise.resolve();
     openSheet({
         title: entry.item.name,
         body: body(),
-        async onAction(action, sheet) {
+        onAction(action, sheet) {
+            return pending = pending.then(async () => {
             // Chips repaint the sheet; keep whatever is half-typed in the fields.
-            const typed = [...sheet.element.querySelectorAll<HTMLInputElement>("input[name]")].map((input) => [input.name, input.value] as const);
             const repaint = (message = "") => {
+                const typed = [...sheet.element.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input[name]:not([type=checkbox]), select[name]")].map((input) => [input.name, input.value] as const);
+                const checked = [...sheet.element.querySelectorAll<HTMLInputElement>("input[name=intent]:checked")].map((input) => input.value);
                 sheet.update(body(message));
                 for (const [name, value] of typed) {
-                    const input = sheet.element.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+                    const input = sheet.element.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`);
                     if (input) input.value = value;
                 }
+                sheet.element.querySelectorAll<HTMLInputElement>("input[name=intent]").forEach((input) => { input.checked = checked.includes(input.value); });
             };
             try {
                 switch (action.dataset.act) {
+                    case "found": current = { ...current, tripItem: await context.deps.packing.find(current.tripItem.id) }; context.changed(); await onChange(); break;
+                    case "lost": await save({ state: "lost" }); break;
                     case "less": await save({ quantity: Math.max(1, current.tripItem.quantity - 1) }); break;
                     case "more": await save({ quantity: current.tripItem.quantity + 1 }); break;
                     case "state": haptic(); await save({ state: action.dataset.state as TripItemState }); break;
@@ -119,18 +135,19 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
                         toast(item.essential ? `${item.name} will join every new journey` : `${item.name} is no longer automatic`);
                         break;
                     }
-                    case "remove":
-                        await context.deps.packing.removeFromTrip(current.tripItem.id);
+                    case "remove": {
+                        const removal = await context.deps.packing.removeFromTrip(current.tripItem.id);
                         context.changed();
                         await onChange();
                         toast(`${current.item.name} removed`, {
                             label: "Undo",
                             run: async () => {
-                                await context.deps.packing.restoreTripItem(current.tripItem);
+                                await context.deps.packing.restoreTripItem(removal);
                                 await onChange();
                             },
                         });
                         return true;
+                    }
                 }
                 repaint();
             }
@@ -138,10 +155,13 @@ export function openItemSheet(context: ScreenContext, entry: PackingEntry, group
                 repaint(errorMessage(error));
             }
             return false;
+            });
         },
         async onSubmit(form, sheet) {
+            const patch = { bag: formValue(form, "bag"), location: formValue(form, "location"), notes: formValue(form, "notes"), placeId: formValue(form, "placeId") as NonNullable<TripItem["placeId"]> | "", personId: formValue(form, "personId") as NonNullable<TripItem["personId"]> | "", intentIds: [...form.querySelectorAll<HTMLInputElement>("input[name=intent]:checked")].map((input) => input.value) };
+            await pending;
             try {
-                await save({ bag: formValue(form, "bag"), location: formValue(form, "location"), notes: formValue(form, "notes") });
+                await save(patch);
                 return true;
             }
             catch (error) {

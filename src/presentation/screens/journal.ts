@@ -71,7 +71,7 @@ export class JournalScreen implements Screen {
         const trip = this.trip;
         const catalog = this.catalog;
         const today = Temporal.dateInTimeZone(new Date(), trip.timeZone);
-        const phase = this.journey?.phase ?? (trip.endDate < today ? "after" : trip.startDate > today ? "before" : "away");
+        const phase = this.journey?.phase ?? (trip.endDate && trip.endDate < today ? "after" : !trip.startDate || trip.startDate > today ? "before" : "away");
         const composer = html`<form class="card composer" data-form="entry">
                 <textarea name="content" rows="3" maxlength="6000" placeholder="${phase === "before" ? "What are you looking forward to?" : "What stayed with you today?"}" aria-label="Write an entry"></textarea>
                 <div class="composer__row">
@@ -180,9 +180,9 @@ export class JournalScreen implements Screen {
         const trip = this.trip;
         if (!trip) return "";
         const date = Temporal.instantToTripLocal(instant, trip.timeZone).slice(0, 10);
-        const number = Temporal.dayDistance(trip.startDate, date) + 1;
+        const number = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
         const name = dayName(date, today);
-        return number >= 1 && date <= trip.endDate ? `Day ${number} · ${name}` : name;
+        return number >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number} · ${name}` : name;
     }
 
     /** Entries by the day they happened, newest first; anything kept in view sits on top. */
@@ -196,8 +196,8 @@ export class JournalScreen implements Screen {
             byDay.set(date, [...(byDay.get(date) ?? []), entry]);
         }
         const dayOf = (date: string) => {
-            const number = Temporal.dayDistance(trip.startDate, date) + 1;
-            return number >= 1 && date <= trip.endDate ? `Day ${number}` : date < trip.startDate ? "Before" : "After";
+            const number = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
+            return number >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number}` : !trip.startDate ? "" : date < trip.startDate ? "Before" : "After";
         };
         return html`<div class="memories">
             ${pinned.length ? html`<section class="journal-day journal-day--pinned" data-key="day-pinned">

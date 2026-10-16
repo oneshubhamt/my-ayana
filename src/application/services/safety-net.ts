@@ -1,3 +1,5 @@
+import { STORAGE } from "../../domain/storage";
+import { unpackTrail } from "../../domain/graph/trail";
 import type { AppSettingsRepository, BackupEnvelope } from "../../data";
 import type { Checkpoint, CheckpointRepository, ISOInstant } from "../../domain";
 import { Records } from "../foundation";
@@ -63,7 +65,13 @@ export class SafetyNetService {
 
     private capturedAt: number | undefined;
 
-    async capture(now: Date = new Date()): Promise<CaptureResult> {
+    private pending: Promise<unknown> = Promise.resolve();
+    private exclusive<T>(work: () => Promise<T>): Promise<T> {
+        const run = () => typeof navigator !== "undefined" && navigator.locks ? navigator.locks.request(STORAGE.recoveryLock, work) : work();
+        const next = this.pending.then(run, run); this.pending = next.catch(() => undefined); return next;
+    }
+    capture(now: Date = new Date()): Promise<CaptureResult> { return this.exclusive(() => this.captureChecked(now)); }
+    private async captureChecked(now: Date): Promise<CaptureResult> {
         const mark = this.changes?.();
         if (mark !== undefined && mark === this.capturedAt)
             return "unchanged";
@@ -97,10 +105,30 @@ export class SafetyNetService {
     }
 
     /** Restores a snapshot. The current state is captured first, so a restore can itself be undone. */
-    async restore(id: string, now: Date = new Date()): Promise<BackupRestoreResult> {
+    restore(id: string, now: Date = new Date()): Promise<BackupRestoreResult> {
+        return this.exclusive(() => this.restoreNow(id, now));
+    }
+    private async restoreNow(id: string, now: Date): Promise<BackupRestoreResult> {
         const checkpoint = await Records.require(this.checkpoints.get(id), "That snapshot is no longer available.");
-        await this.capture(now);
+        await this.captureChecked(now);
         return this.backups.restoreBackup(this.backups.encodeBackup(checkpoint.payload.envelope));
+    }
+
+    /** Scrub local recovery copies before forgetting the live trail; retries are harmless. */
+    forgetTrail(work: () => Promise<number>, owner?: string): Promise<number> {
+        return this.exclusive(async () => {
+            for (const checkpoint of await this.checkpoints.list()) {
+                const envelope = checkpoint.payload.envelope;
+                const records = envelope.graph.records.map((record) => {
+                    if (!isLive(record) || record.kind !== "trail" || (owner && record.owner !== owner)) return record;
+                    return { ...record, data: { ...record.data, points: "", forgottenThrough: Math.max(Date.now(), record.data.forgottenThrough ?? 0, ...unpackTrail(record.data.day, record.data.points).map((point) => point.milliseconds)) } };
+                });
+                const next = { ...envelope, graph: { ...envelope.graph, records } };
+                await this.checkpoints.save({ ...checkpoint, payload: { ...checkpoint.payload, envelope: next, fingerprint: fingerprint(JSON.stringify([next.data, next.graph])) } });
+            }
+            this.capturedAt = undefined;
+            return work();
+        });
     }
 
     async markExported(now: Date = new Date()): Promise<void> {
